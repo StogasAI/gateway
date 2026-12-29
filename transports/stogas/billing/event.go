@@ -25,7 +25,6 @@ const (
 	maxProviderRequestIDBytes  = 128
 	maxProviderResponseIDBytes = 256
 	maxProviderModelBytes      = 128
-	maxProviderLocationBytes   = 32
 	// A provider's transport names at most this many attestation facts for a call, each with a
 	// name and a value of at most these bytes that JSON writes as they are, so the largest record
 	// keeps a known size.
@@ -56,7 +55,7 @@ type EventInput struct {
 	// Interface is the interface that the client called, where RequestType names another: a
 	// Messages request runs as a Responses request.
 	Interface        string
-	RequestSettings  RequestSettings
+	RequestParams    RequestParams
 	SessionID        string
 	TraceID          string
 	EncryptionKeyIDs []string
@@ -92,12 +91,8 @@ type ProviderAttemptInput struct {
 	Provider                 string
 	Byok                     string
 	AccountOptions           []string
-	DroppedSettings          []string
-	DroppedHistory           []string
-	// Location is the place that the reply names, and Mismatch what the reply says of its execution
-	// that differs from the deployment.
-	Location string
-	Mismatch []string
+	DroppedParams            []string
+	CappedParams             []string
 	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
 	DataHandling   json.RawMessage
 	StartedAt      time.Time
@@ -204,7 +199,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		WorkloadIdentityID:      input.Token.workloadIdentity(),
 		Interface:               requestInterface,
 		Stream:                  stream,
-		RequestSettings:         input.RequestSettings,
+		RequestParams:           input.RequestParams,
 		SessionID:               input.SessionID,
 		TraceID:                 input.TraceID,
 		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
@@ -352,12 +347,10 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			ProviderRequestID:        NullableString(boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes)),
 			ProviderResponseID:       NullableString(providerResponseID(observed.Response)),
 			ProviderModel:            NullableString(boundedTelemetryValue(observed.Upstream.Model, maxProviderModelBytes)),
-			ProviderLocation:         NullableString(boundedTelemetryValue(observed.Location, maxProviderLocationBytes)),
-			ProviderMismatch:         append([]string{}, observed.Mismatch...),
 			ProviderAttestation:      providerAttestation(observed.Upstream.Attestation),
 			FinishReason:             NullableString(finishReason(observed.Response)),
-			DroppedSettings:          append([]string{}, observed.DroppedSettings...),
-			DroppedHistory:           append([]string{}, observed.DroppedHistory...),
+			DroppedParams:            append([]string{}, observed.DroppedParams...),
+			CappedParams:             append([]string{}, observed.CappedParams...),
 			ReservedCapacity:         observed.ReservedCapacity,
 			Byok:                     loggedCredentialID(observed.Byok),
 			AccountOptions:           append([]string{}, observed.AccountOptions...),
@@ -411,14 +404,6 @@ func requestOptionalUSD(raw *string, name string) (*string, error) {
 	}
 	normalized := value.String()
 	return &normalized, nil
-}
-
-func cloneUint32Pointer(value *uint32) *uint32 {
-	if value == nil {
-		return nil
-	}
-	copy := *value
-	return &copy
 }
 
 // loggedCredentialID returns the customer's credential ID, or nil for ours.
@@ -539,13 +524,15 @@ func providerAttestation(facts map[string]string) map[string]string {
 	return kept
 }
 
+// boundedTelemetryValue is a value of a provider or a client as the record keeps it, or empty for a longer one and for
+// one that holds what no ID or name does. JSON writes every other value as it is, so the largest record keeps its size.
 func boundedTelemetryValue(value string, maximum int) string {
 	value = strings.TrimSpace(value)
 	if len(value) > maximum {
 		return ""
 	}
 	for i := range len(value) {
-		if value[i] < 0x20 || value[i] > 0x7e {
+		if value[i] < 0x20 || value[i] > 0x7e || value[i] == '"' || value[i] == '\\' {
 			return ""
 		}
 	}

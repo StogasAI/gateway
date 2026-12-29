@@ -400,7 +400,13 @@ func settingsOf(t testing.TB, config *Config) string {
 			filters = append(filters, filter.Source)
 		}
 	}
-	return encode(map[string]any{"access": config.Access, "input": config.Input, "timeouts": config.Timeouts, "routing": routing,
+	// The plain chain holds the parts of the rules after every policy, so checkChain compares the order.
+	if plugins != nil && plugins.Instructions != nil {
+		texts := strings.Split(plugins.Instructions.Text, "\n\n")
+		slices.Sort(texts)
+		plugins.Instructions = &Instructions{Text: strings.Join(texts, "\n\n")}
+	}
+	return encode(map[string]any{"access": config.Access, "input": config.Input, "output": config.Output, "timeouts": config.Timeouts, "routing": routing,
 		"filters": filters, "plugins": plugins, "opaque": opaque})
 }
 
@@ -425,6 +431,18 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	}
 	if got, want := settingsOf(t, active), settingsOf(t, plain(sources)); got != want {
 		t.Fatalf("%+v: the settings differ\n got %s\nwant %s\n%s", request, got, want, describeChain(chain))
+	}
+	var texts []string
+	for _, part := range slices.SortedStableFunc(slices.Values(want.parts), func(a, b modelPart) int {
+		return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.rule, b.rule))
+	}) {
+		instructions, _ := part.settings["plugins.instructions"].(map[string]any)
+		if text, _ := instructions["text"].(string); text != "" && !slices.Contains(texts, text) {
+			texts = append(texts, text)
+		}
+	}
+	if got, want := active.Instructions(), strings.Join(texts, "\n\n"); got != want {
+		t.Fatalf("%+v: instructions %q, want %q\n%s", request, got, want, describeChain(chain))
 	}
 	if !slices.Equal(active.ActiveLimits, want.limits) {
 		t.Fatalf("%+v: limits %v, want %v\n%s", request, active.ActiveLimits, want.limits, describeChain(chain))
@@ -495,7 +513,7 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
 	check("missing keys", func(c *Config) bool { return c.Routing.RefusesMissingKeys() }, active.MissingEncryptionKeysOrigin)
-	check("deployments", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.DeploymentsOrigin(anyNames, &candidate) })
+	check("nodes", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.NodesOrigin(anyNames, &candidate) })
 	for index, want := range filters {
 		if got, found := active.FilterOrigin(index); !found || got != want {
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))

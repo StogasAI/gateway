@@ -123,7 +123,7 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 			}
 			name := string(text)
 			if kind == termKind {
-				kind, name, _ = strings.Cut(name, ":")
+				kind, name = cutTerm(name)
 			}
 			add(kind, name)
 		}))
@@ -147,7 +147,7 @@ func (s *Source) lists(yield func(*Selectors) bool) {
 		}
 	}
 	for _, config := range configs {
-		for _, both := range config.Routing.Deployments {
+		for _, both := range config.Routing.Nodes {
 			lists = append(lists, both.Allow, both.Deny)
 		}
 		if query := config.Routing.Query; query != nil {
@@ -314,6 +314,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if compiled.Input != nil {
 		effective["input"] = compiled.Input
 	}
+	if compiled.Output != nil {
+		effective["output"] = compiled.Output
+	}
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
 	}
@@ -343,8 +346,8 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		effective["access"] = shown
 	}
 	routing := map[string]any{}
-	if len(compiled.Routing.Deployments) > 0 {
-		routing["deployments"] = effectiveDeployments(compiled.Routing.Deployments)
+	if len(compiled.Routing.Nodes) > 0 {
+		routing["nodes"] = effectiveNodes(compiled.Routing.Nodes)
 	}
 	if compiled.Routing.Query != nil {
 		if len(compiled.Routing.Query.Filters) > 0 {
@@ -517,7 +520,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts)}
+	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts), Instructions: combineInstructions(parts)}
 	var err error
 	if plugins.Export, err = combineExports(parts); err != nil {
 		return nil, err
@@ -609,12 +612,20 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if compiled.Input != nil && compiled.Input.MediaTypes != nil {
 		add("input.mediaTypes", permissionMediaTypes, true, func(c *Config) bool { return c.Input != nil && c.Input.MediaTypes != nil })
 	}
+	if o := compiled.Output; o != nil {
+		add("output.maxReasoningEffort", permissionMaxReasoningEffort, false, func(c *Config) bool {
+			return c.Output != nil && c.Output.MaxReasoningEffort == o.MaxReasoningEffort
+		})
+		add("output.maxTokens", permissionMaxTokens, false, func(c *Config) bool {
+			return c.Output != nil && equal(c.Output.MaxTokens, o.MaxTokens)
+		})
+	}
 	// These plugins name the policies whose settings for them combine. A required plugin replaces
 	// the defaults of that plugin alone.
 	for _, plugin := range []struct {
 		setting string
 		unit    Permission
-	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.pacing", permissionPacing}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
+	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.instructions", permissionInstructions}, {"plugins.pacing", permissionPacing}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
 		for _, part := range compiled.PluginSources {
 			if part.units()&plugin.unit != 0 {
 				add(plugin.setting, plugin.unit, true, always)
@@ -650,8 +661,8 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	if mode := combinePromptCaching(compiled.PluginSources); mode != "" {
 		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Plugins != nil && c.Plugins.PromptCaching == mode })
 	}
-	if len(compiled.Routing.Deployments) > 0 {
-		add("routing.deployments", permissionDeployments, true, func(c *Config) bool { return len(c.Routing.Deployments) > 0 })
+	if len(compiled.Routing.Nodes) > 0 {
+		add("routing.nodes", permissionNodes, true, func(c *Config) bool { return len(c.Routing.Nodes) > 0 })
 	}
 	add("routing.fallbacks", permissionFallbacks, false, func(c *Config) bool { return c.Routing.Fallbacks == compiled.Routing.Fallbacks })
 	if compiled.Routing.FallbackOrder != "" {
@@ -828,7 +839,7 @@ func ruleSettings(fields map[string]json.RawMessage) []string {
 	var settings []string
 	for name, raw := range fields {
 		switch name {
-		case "input", "access", "plugins", "routing", "timeouts":
+		case "input", "output", "access", "plugins", "routing", "timeouts":
 			eachSetting(name, raw, func(setting string, _ json.RawMessage) {
 				if setting = settingSection(setting); !slices.Contains(settings, setting) {
 					settings = append(settings, setting)

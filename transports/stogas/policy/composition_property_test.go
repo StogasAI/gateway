@@ -23,6 +23,7 @@ var scalarUnits = []scalarUnit{
 	{"routing", "fallbacks", []int{0, 1, 2}, true},
 	{"timeouts", "totalSeconds", []int{1, 30, 600, 3600}, true},
 	{"timeouts", "outputIdleSeconds", []int{1, 15, 300, 3600}, false},
+	{"output", "maxTokens", []int{1, 1024, 8192, 10_000_000}, false},
 }
 
 // A policy part: a source's top level, which is required, or one of its rules.
@@ -150,6 +151,11 @@ func activeScalar(t *testing.T, config *Config, unit int) (int, bool) {
 			return int(config.Timeouts.Total() / time.Second), false
 		}
 		return *config.Timeouts.TotalSeconds, true
+	case "maxTokens":
+		if config.Output == nil || config.Output.MaxTokens == nil {
+			return 0, false
+		}
+		return *config.Output.MaxTokens, true
 	default:
 		if config.Timeouts == nil || config.Timeouts.OutputIdleSeconds == nil {
 			return int(config.Timeouts.OutputIdle() / time.Second), false
@@ -164,7 +170,7 @@ func activeScalar(t *testing.T, config *Config, unit int) (int, bool) {
 // in it.
 func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 31))
-	builtIn := map[string]int{"retries": 0, "fallbacks": DefaultFallbacks, "totalSeconds": int(MaxRequestTimeout / time.Second), "outputIdleSeconds": int(DefaultOutputIdleTimeout / time.Second)}
+	builtIn := map[string]int{"retries": 0, "fallbacks": DefaultFallbacks, "totalSeconds": int(MaxRequestTimeout / time.Second), "outputIdleSeconds": int(DefaultOutputIdleTimeout / time.Second), "maxTokens": 0}
 	scopes := []Scope{FolderScope, FolderScope, RoleScope, RoleScope, MemberScope, KeyScope}
 	for trial := range 3000 {
 		var parts []scalarPart
@@ -273,10 +279,13 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"access.workloadIssuers":        {"candidate", "restriction", "allowed issuers intersect and denied issuers join"},
 		"input.asciiOnly":               {"candidate", "restriction", "any true requires ASCII"},
 		"input.mediaTypes":              {"candidate", "restriction", "allowed types intersect and denied types join"},
+		"output.maxTokens":              {"candidate", "restriction", "minimum"},
+		"output.maxReasoningEffort":     {"candidate", "restriction", "the lowest effort"},
+		"plugins.instructions":          {"candidate", "step", "every text, the broadest policy's first"},
 		"plugins.pacing":                {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},
 		"plugins.redaction":             {"candidate", "step", "union of presets and expressions"},
-		"plugins.encrypted":             {"candidate", "step", "hides an export, redaction or screening, which then combines as readable"},
+		"plugins.encrypted":             {"candidate", "step", "hides an export, instructions, a redaction or a screening, which then combine as readable"},
 		"plugins.textExtraction.text":   {"candidate", "step", "the strongest mode: always, then auto, then off"},
 		"plugins.textExtraction.office": {"candidate", "step", "the strongest mode: always, then auto, then off"},
 		"plugins.textExtraction.pdf":    {"candidate", "step", "the strongest mode: always, then auto, then off"},
@@ -285,7 +294,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"plugins.promptCaching":         {"candidate", "step", "the strongest mode: 12h, then 1h, then 5m, then off"},
 		"plugins.classification":        {"candidate", "step", "union of classifiers"},
 		"routing.filter":                {"candidate", "restriction", "every filter must match"},
-		"routing.deployments":           {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
+		"routing.nodes":                 {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
 		"routing.retries":               {"candidate", "restriction", "minimum"},
 		"routing.missingEncryptionKeys": {"candidate", "restriction", "refuse when any policy sets it"},
 		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},

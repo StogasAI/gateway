@@ -54,6 +54,7 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 					redaction: { encrypted: envelope(byte) },
 					...(index === 1 && {
 						textExtraction: { text: 'always' },
+						instructions: { text: { encrypted: envelope(7, 1000) } },
 						export: { encrypted: envelope(4, 1000) }
 					})
 				}
@@ -78,6 +79,7 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 			[
 				['redaction', { encrypted: envelope(1) }],
 				['export', { encrypted: envelope(4, 1000) }],
+				['instructions', { text: { encrypted: envelope(7, 1000) } }],
 				['redaction', { encrypted: envelope(2) }],
 				['screening', { encrypted: envelope(6, 1000) }],
 				['redaction', { encrypted: envelope(1) }],

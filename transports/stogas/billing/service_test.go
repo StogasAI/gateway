@@ -597,14 +597,14 @@ func TestRecordHoldsWholeAttestationDigests(t *testing.T) {
 
 // A log that does not fit, or that its batch's signature cannot cover, makes the gateway
 // refuse new requests, so the largest log that clients and providers can cause must fit and
-// sign. Every field holds its largest value, and strings are quotes, which JSON writes as two
-// bytes each. A request records fewer than 25 meters with today's catalog.
+// sign. Every field holds its largest value. Strings are quotes, which JSON writes as two bytes each,
+// where boundedTelemetryValue lets them through. A request records fewer than 25 meters with today's catalog.
 func TestLargestRequestLogFitsTheLimit(t *testing.T) {
-	quotes := func(n int) string { return strings.Repeat(`"`, n) }
+	quotes, plain := func(n int) string { return strings.Repeat(`"`, n) }, func(n int) string { return strings.Repeat("p", n) }
 	policyName := strings.Repeat("p", 48)
-	setting, usd, count := quotes(maxSettingBytes), "9"+strings.Repeat("9", money.Precision-money.Scale-1)+"."+strings.Repeat("9", money.Scale), uint32(1<<32-1)
+	setting, usd, count := plain(maxParamBytes), "9"+strings.Repeat("9", money.Precision-money.Scale-1)+"."+strings.Repeat("9", money.Scale), uint32(1<<32-1)
 	integer, number, flag := maxExactJSONInteger, -1.2345678901234567e-300, true
-	include := make([]string, maxSettingValues)
+	include := make([]string, maxParamValues)
 	for i := range include {
 		include[i] = setting
 	}
@@ -613,7 +613,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		RequestCount: count, APIKeyID: uuid.NewString(),
 		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, RefusedBy: RefusedBy{Policy: PolicyName{policy.OrganizationScope, uuid.NewString()}, Rule: policyName, Limit: policyName, Each: "member"}},
 		MemberFolderID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
-		RequestSettings: RequestSettings{
+		RequestParams: RequestParams{
 			MaxOutputTokens: &integer, ReasoningEnabled: &flag, ReasoningEffort: setting, ReasoningMaxTokens: &integer, ReasoningSummary: setting,
 			ReasoningDisplay: setting, TaskBudgetTokens: &integer, Temperature: &number, TopP: &number, TopK: &integer, FrequencyPenalty: &number,
 			PresencePenalty: &number, RepetitionPenalty: &number, Seed: &integer, Logprobs: &flag, TopLogprobs: &integer, Verbosity: setting,
@@ -637,7 +637,8 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 				HiddenCharacters: &plugins.HiddenCharactersMetrics{Input: count, Output: &count}, DurationUS: count},
 			Pacing:          &plugins.PacingMetrics{FirstTokenDelayUS: count},
 			ResponseHealing: &plugins.ResponseHealingMetrics{Repaired: count, DurationUS: count},
-			Screening:       &plugins.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count}},
+			Screening:       &plugins.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count},
+			Instructions:    &plugins.InstructionsMetrics{Bytes: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
 		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128)},
 	}
@@ -682,34 +683,34 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A request can send every setting that a deployment can lack, and 16 names of 80 bytes that the gateway does not know.
-	var droppedSettings []string
-	for _, setting := range slices.Sorted(maps.Keys(policy.RequestSettings)) {
-		if policy.RequestSettings[setting] {
-			droppedSettings = append(droppedSettings, setting)
+	// A deployment can lack every parameter that one can, the grammars of the request's custom tools and what other
+	// models left in the conversation, beside the 800 bytes of fields that the gateway may not know.
+	droppedParams := []string{"history.code_interpreter", "history.file_search", "history.image_generation", "history.mcp", "history.reasoning",
+		"history.shell", "history.tool_search", "history.web_fetch", "history.web_search", "tools.custom.format", "tools.format", "tools.tools.format"}
+	for name, canLack := range policy.RequestParams {
+		if canLack {
+			droppedParams = append(droppedParams, name)
 		}
 	}
-	// The most fields that a request may hold which the gateway does not know.
-	for i := range 16 {
-		event.RequestSettings.UnknownFields = append(event.RequestSettings.UnknownFields, fmt.Sprintf("%080d", i))
+	for i := range 200 {
+		droppedParams = append(droppedParams, fmt.Sprint(i%10))
 	}
-	droppedHistory := []string{"code_interpreter", "file_search", "mcp", "reasoning", "shell", "web_fetch", "web_search"}
 	for range 12 {
 		status := 599
 		event.ProviderAttempts = append(event.ProviderAttempts, ProviderAttempt{
 			CatalogChainHash: NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: NullableString("sha512:" + strings.Repeat("e", 128)),
 			// The catalog's IDs have at most 128 characters.
 			Deployment: NullableString(strings.Repeat("d", 128)),
-			Provider:   NullableString(quotes(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", outcome.MaxCodeBytes)),
+			Provider:   NullableString(plain(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", outcome.MaxCodeBytes)),
 			StartMS: count, LatencyMS: count,
-			OutputObserved: true, ProviderRequestID: NullableString(quotes(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(quotes(maxProviderResponseIDBytes)),
-			ProviderModel: NullableString(quotes(maxProviderModelBytes)), FinishReason: NullableString(quotes(maxProviderReasonBytes)),
-			ProviderLocation: NullableString(quotes(maxProviderLocationBytes)), ProviderMismatch: []string{"model", "location"}, DroppedHistory: droppedHistory,
+			OutputObserved: true, ProviderRequestID: NullableString(plain(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(plain(maxProviderResponseIDBytes)),
+			ProviderModel: NullableString(plain(maxProviderModelBytes)), FinishReason: NullableString(plain(maxProviderReasonBytes)),
 			ProviderAttestation: map[string]string{
 				strings.Repeat("a", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes), strings.Repeat("b", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 				strings.Repeat("c", maxProviderAttestationNameBytes): strings.Repeat("f", maxProviderAttestationValueBytes),
 			},
-			DroppedSettings: droppedSettings, Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
+			DroppedParams: droppedParams, CappedParams: []string{"max_output_tokens", "reasoning_effort", "reasoning_max_tokens"},
+			Byok: new(uuid.NewString()), ReservedCapacity: true, AccountOptions: accountOptions, DataHandling: dataHandling,
 		})
 	}
 	for i := range MaxEventMeters {
@@ -725,7 +726,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		event.Performance.AnsweredCalls = append(event.Performance.AnsweredCalls, fmt.Sprintf("%0*d", maxToolCallIDBytes, i))
 	}
 	for i := range MaxLoggedTools {
-		event.RequestSettings.Tools = append(event.RequestSettings.Tools, Tool{
+		event.RequestParams.Tools = append(event.RequestParams.Tools, Tool{
 			Type: strings.Repeat("t", maxToolTypeBytes), Name: fmt.Sprintf("%0*d", maxToolCallNameBytes, i), Namespace: strings.Repeat("c", maxToolCallNameBytes),
 		})
 	}
@@ -776,9 +777,9 @@ func emptyFields(value reflect.Value, path string) []string {
 
 // Go writes a float from 2^53 up to 10^21 as an integer that no record can hold, so a client's
 // sampling setting in that range would stop the gateway's signing.
-func TestRequestSettingsLeaveOutNumbersThatARecordCannotHold(t *testing.T) {
+func TestRequestParamsLeaveOutNumbersThatARecordCannotHold(t *testing.T) {
 	huge, negative, tiny, kept := 1e20, -float64(1<<53), 1e-300, 0.7
-	settings := ChatRequestSettings(&schemas.ChatParameters{
+	settings := ChatRequestParams(&schemas.ChatParameters{
 		Temperature: &huge, TopP: &tiny, FrequencyPenalty: &negative, PresencePenalty: &kept,
 		ExtraParams: map[string]any{"repetition_penalty": math.Inf(1)},
 	})
@@ -789,7 +790,7 @@ func TestRequestSettingsLeaveOutNumbersThatARecordCannotHold(t *testing.T) {
 		t.Fatalf("settings lost a number that a record can hold: %+v", settings)
 	}
 	event := testGatewayRequestEvent()
-	event.RequestSettings = settings
+	event.RequestParams = settings
 	row, err := encodeRequestRow(&event)
 	if err != nil {
 		t.Fatal(err)

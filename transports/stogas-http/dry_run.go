@@ -46,11 +46,11 @@ type dryRunCall struct {
 	Byok       *string             `json:"byok"`
 	Body       json.RawMessage     `json:"body,omitempty"`
 	Headers    map[string][]string `json:"headers,omitempty"`
-	// DroppedSettings and DroppedHistory name what the body lacks of the request's settings and of its
-	// conversation, as an attempt in the request log does.
-	DroppedSettings []string `json:"dropped_settings,omitzero"`
-	DroppedHistory  []string `json:"dropped_history,omitzero"`
-	Error           any      `json:"error,omitempty"`
+	// DroppedParams names what the body lacks of the request, and CappedParams what a policy's cap lowered in it, as
+	// an attempt in the request log does.
+	DroppedParams []string `json:"dropped_params,omitzero"`
+	CappedParams  []string `json:"capped_params,omitzero"`
+	Error         any      `json:"error,omitempty"`
 }
 
 // dryRun answers with the body of each provider call that the request can make: every pair that
@@ -75,9 +75,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 	ctx.writer.Header().Set("Content-Type", "application/json")
 	ctx.writer.Header().Set("Cache-Control", "no-store")
 	ctx.writer.WriteHeader(http.StatusOK)
-	// No body holds a field that the gateway does not know.
-	unknown, _ := json.Marshal(append([]string{}, first.UnknownFields()...))
-	_, _ = writer.Write(append(append([]byte(`{"object":"dry_run","unknown_fields":`), unknown...), `,"calls":[`...))
+	_, _ = writer.Write([]byte(`{"object":"dry_run","calls":[`))
 	first.TakeEveryPair()
 	resolution, separator := first, ""
 	for resolution != nil {
@@ -100,7 +98,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 			call = dryRunCall{Deployment: resolution.Deployment.ID, Provider: string(resolution.Provider)}
 		}
 		if err != nil {
-			call.Body, call.Headers, call.DroppedSettings, call.DroppedHistory, call.Error = nil, nil, nil, nil, localErrorResponse(err).payload["error"]
+			call = dryRunCall{Deployment: call.Deployment, Provider: call.Provider, Byok: call.Byok, Error: localErrorResponse(err).payload["error"]}
 		}
 		data, encodeErr := sonic.Marshal(call)
 		run.finishPreprocessing()
@@ -152,9 +150,8 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	body, _ := providerutils.PreparedRequestBody(pair.ctx)
 	// The spaces that pad it are no part of what the provider reads.
 	call.Body = bytes.TrimRight(body, " ")
-	// A call that goes whole says so with an empty list.
-	call.DroppedSettings = append([]string{}, resolution.DroppedSettings()...)
-	call.DroppedHistory = append([]string{}, resolution.DroppedHistory()...)
+	// A call that goes whole and as the client sent it says so with empty lists.
+	call.DroppedParams, call.CappedParams = append([]string{}, resolution.DroppedParams()...), append([]string{}, resolution.CappedParams()...)
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}

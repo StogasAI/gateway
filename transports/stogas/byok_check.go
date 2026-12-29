@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -106,8 +107,8 @@ func newByokChecker(config Config) (*byokChecker, error) {
 		fallback = keyexchange.RequireHybridOrP384(nil)
 	}
 	return &byokChecker{
-		openAIBaseURL:         strings.TrimRight(defaultString(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
-		anthropicBaseURL:      strings.TrimRight(defaultString(config.AnthropicBaseURL, "https://api.anthropic.com"), "/"),
+		openAIBaseURL:         strings.TrimRight(cmp.Or(config.OpenAIBaseURL, "https://api.openai.com"), "/"),
+		anthropicBaseURL:      strings.TrimRight(cmp.Or(config.AnthropicBaseURL, "https://api.anthropic.com"), "/"),
 		chutesAPIBaseURL:      chutesAPIBaseURL,
 		googleAIStudioBaseURL: googleAIStudioBaseURL(config),
 		client:                byokCheckClient(modern),
@@ -115,13 +116,6 @@ func newByokChecker(config Config) (*byokChecker, error) {
 		now:                   time.Now,
 		slots:                 newCheckSlots(byokCheckLimit),
 	}, nil
-}
-
-func defaultString(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
 }
 
 // byokCheckClient never follows a redirect.

@@ -22,33 +22,27 @@ import (
 // ReservedCapacity is true when the provider reported that capacity which the credential's account
 // reserved ran the call, which the account paid for ahead.
 type ProviderAttempt struct {
-	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
-	Provider                 NullableString `json:"provider"`
-	Deployment               NullableString `json:"deployment"`
-	Status                   string         `json:"status"`
-	StatusCode               *int           `json:"status_code"`
-	ErrorCode                NullableString `json:"error_code"`
-	StartMS                  uint32         `json:"start_ms"`
-	LatencyMS                uint32         `json:"latency_ms"`
-	OutputObserved           bool           `json:"output_observed"`
-	ProviderRequestID        NullableString `json:"provider_request_id"`
-	ProviderResponseID       NullableString `json:"provider_response_id"`
-	ProviderModel            NullableString `json:"provider_model"`
-	// ProviderLocation is the place where the provider reported that it ran the call. ProviderMismatch
-	// lists what it reported that differs from the deployment, model and location, and is an empty list
-	// when nothing does.
-	ProviderLocation    NullableString    `json:"provider_location"`
-	ProviderMismatch    []string          `json:"provider_mismatch"`
-	ProviderAttestation map[string]string `json:"provider_attestation"`
-	FinishReason        NullableString    `json:"finish_reason"`
-	// DroppedSettings names, in order, the settings of the request that the deployment served it
-	// without (policy.RequestSettings), and is an empty list when there were none.
-	DroppedSettings []string `json:"dropped_settings"`
-	// DroppedHistory names, in order, the kinds of the conversation's items that the deployment got the
-	// request without, such as the reasoning of another model (catalog.ResolvedRequest.DroppedHistory),
-	// and is an empty list when there were none.
-	DroppedHistory   []string `json:"dropped_history"`
+	CatalogChainHash         NullableString    `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash NullableString    `json:"resolved_catalog_chain_hash"`
+	Provider                 NullableString    `json:"provider"`
+	Deployment               NullableString    `json:"deployment"`
+	Status                   string            `json:"status"`
+	StatusCode               *int              `json:"status_code"`
+	ErrorCode                NullableString    `json:"error_code"`
+	StartMS                  uint32            `json:"start_ms"`
+	LatencyMS                uint32            `json:"latency_ms"`
+	OutputObserved           bool              `json:"output_observed"`
+	ProviderRequestID        NullableString    `json:"provider_request_id"`
+	ProviderResponseID       NullableString    `json:"provider_response_id"`
+	ProviderModel            NullableString    `json:"provider_model"`
+	ProviderAttestation      map[string]string `json:"provider_attestation"`
+	FinishReason             NullableString    `json:"finish_reason"`
+	// DroppedParams names, in order, what the deployment got the request without
+	// (catalog.ResolvedRequest.DroppedParams), and is an empty list when it got everything.
+	DroppedParams []string `json:"dropped_params"`
+	// CappedParams names, in order, the parameters that a cap of the request's policies lowered
+	// (catalog.ResolvedRequest.CappedParams), and is an empty list when none did.
+	CappedParams     []string `json:"capped_params"`
 	Byok             *string  `json:"byok"`
 	ReservedCapacity bool     `json:"reserved_capacity"`
 	// AccountOptions are the options of the credential's provider account that changed the facts
@@ -132,7 +126,7 @@ type RequestEvent struct {
 	Interface string `json:"interface"`
 	// Stream is true when the request body asked for a stream.
 	Stream                  bool              `json:"stream"`
-	RequestSettings         RequestSettings   `json:"request_settings"`
+	RequestParams           RequestParams     `json:"request_params"`
 	SessionID               string            `json:"session_id"`
 	TraceID                 string            `json:"trace_id"`
 	EncryptionKeyIDs        []string          `json:"encryption_key_ids"`
@@ -215,13 +209,13 @@ type ReceiptCommitments struct {
 	Response string `json:"response"`
 }
 
-// RequestSettings records the settings that control what the model generates,
+// RequestParams records the parameters that control what the model generates,
 // as the gateway prepared them for the provider. It never holds content, tool
 // definitions, identifiers or metadata. The request type records streaming, the
 // deployment chain records the service tier that ran, speed, region and reasoning
 // mode, and usage records caching. Clients choose these values, so the log leaves out a
 // value that is long, not printable ASCII, or a number JavaScript would round.
-type RequestSettings struct {
+type RequestParams struct {
 	MaxOutputTokens    *int     `json:"max_output_tokens,omitempty"`
 	ReasoningEnabled   *bool    `json:"reasoning_enabled,omitempty"`
 	ReasoningEffort    string   `json:"reasoning_effort,omitempty"`
@@ -267,9 +261,6 @@ type RequestSettings struct {
 	// generated image by its ID, and vertex_ai_search when Agent Search read a data store or a
 	// search app.
 	ProviderState []string `json:"provider_state,omitempty"`
-	// UnknownFields are the paths of the request's fields that the gateway does not know, which the
-	// provider did not get (catalog.ResolvedRequest.UnknownFields).
-	UnknownFields []string `json:"unknown_fields,omitempty"`
 }
 
 // A request's metadata follows OpenAI's: up to 16 pairs, with keys up to 64
@@ -283,111 +274,111 @@ const (
 )
 
 const (
-	// Provider settings are short words, and an include list names a few
-	// response parts, so these bounds keep the settings far below the log limit.
-	maxSettingBytes  = 64
-	maxSettingValues = 16
+	// Parameters are short words, and an include list names a few response parts, so these
+	// bounds keep them far below the log limit.
+	maxParamBytes  = 64
+	maxParamValues = 16
 	// maxExactJSONInteger is the largest integer that JavaScript reads exactly.
 	maxExactJSONInteger = 1<<53 - 1
 )
 
-func ChatRequestSettings(params *schemas.ChatParameters) RequestSettings {
+func ChatRequestParams(params *schemas.ChatParameters) RequestParams {
 	if params == nil {
-		return RequestSettings{}
+		return RequestParams{}
 	}
-	settings := RequestSettings{
-		MaxOutputTokens:   settingInt(params.MaxCompletionTokens),
-		Temperature:       settingFloat(params.Temperature),
-		TopP:              settingFloat(params.TopP),
-		TopK:              settingInt(params.TopK),
-		FrequencyPenalty:  settingFloat(params.FrequencyPenalty),
-		PresencePenalty:   settingFloat(params.PresencePenalty),
-		Seed:              settingInt(params.Seed),
-		Logprobs:          settingValue(params.LogProbs),
-		TopLogprobs:       settingInt(params.TopLogProbs),
-		Verbosity:         settingText(derefString(params.Verbosity)),
-		ParallelToolCalls: settingValue(params.ParallelToolCalls),
+	sent := RequestParams{
+		MaxOutputTokens:   paramInt(params.MaxCompletionTokens),
+		Temperature:       paramFloat(params.Temperature),
+		TopP:              paramFloat(params.TopP),
+		TopK:              paramInt(params.TopK),
+		FrequencyPenalty:  paramFloat(params.FrequencyPenalty),
+		PresencePenalty:   paramFloat(params.PresencePenalty),
+		Seed:              paramInt(params.Seed),
+		Logprobs:          paramValue(params.LogProbs),
+		TopLogprobs:       paramInt(params.TopLogProbs),
+		Verbosity:         paramText(derefString(params.Verbosity)),
+		ParallelToolCalls: paramValue(params.ParallelToolCalls),
 	}
 	if reasoning := params.Reasoning; reasoning != nil {
-		settings.ReasoningEnabled = settingValue(reasoning.Enabled)
-		settings.ReasoningEffort = settingText(derefString(reasoning.Effort))
-		settings.ReasoningMaxTokens = settingInt(reasoning.MaxTokens)
-		settings.ReasoningDisplay = settingText(derefString(reasoning.Display))
+		sent.ReasoningEnabled = paramValue(reasoning.Enabled)
+		sent.ReasoningEffort = paramText(derefString(reasoning.Effort))
+		sent.ReasoningMaxTokens = paramInt(reasoning.MaxTokens)
+		sent.ReasoningDisplay = paramText(derefString(reasoning.Display))
 	}
 	if params.TaskBudget != nil {
-		settings.TaskBudgetTokens = settingInt(&params.TaskBudget.Total)
+		sent.TaskBudgetTokens = paramInt(&params.TaskBudget.Total)
 	}
 	if params.ResponseFormat != nil {
 		format, _ := (*params.ResponseFormat).(map[string]any)
 		formatType, _ := format["type"].(string)
-		settings.ResponseFormat = settingText(formatType)
+		sent.ResponseFormat = paramText(formatType)
 	}
 	var offered OfferedTools
 	offered.AddChatTools(params.Tools)
-	offered.Record(&settings)
+	offered.Record(&sent)
 	if choice := params.ToolChoice; choice != nil {
 		if choice.ChatToolChoiceStruct != nil {
-			settings.ToolChoice = settingText(string(choice.ChatToolChoiceStruct.Type))
+			sent.ToolChoice = paramText(string(choice.ChatToolChoiceStruct.Type))
 		} else {
-			settings.ToolChoice = settingText(derefString(choice.ChatToolChoiceStr))
+			sent.ToolChoice = paramText(derefString(choice.ChatToolChoiceStr))
 		}
 	}
-	addExtraSettings(&settings, params.ExtraParams)
-	return settings
+	addExtraParams(&sent, params.ExtraParams)
+	return sent
 }
 
-func ResponsesRequestSettings(params *schemas.ResponsesParameters) RequestSettings {
+func ResponsesRequestParams(params *schemas.ResponsesParameters) RequestParams {
 	if params == nil {
-		return RequestSettings{}
+		return RequestParams{}
 	}
-	settings := RequestSettings{
-		MaxOutputTokens:   settingInt(params.MaxOutputTokens),
-		Temperature:       settingFloat(params.Temperature),
-		TopP:              settingFloat(params.TopP),
-		FrequencyPenalty:  settingFloat(params.FrequencyPenalty),
-		PresencePenalty:   settingFloat(params.PresencePenalty),
-		TopLogprobs:       settingInt(params.TopLogProbs),
-		Include:           settingTexts(params.Include),
-		ParallelToolCalls: settingValue(params.ParallelToolCalls),
-		MaxToolCalls:      settingInt(params.MaxToolCalls),
-		Truncation:        settingText(derefString(params.Truncation)),
+	sent := RequestParams{
+		MaxOutputTokens:   paramInt(params.MaxOutputTokens),
+		Temperature:       paramFloat(params.Temperature),
+		TopP:              paramFloat(params.TopP),
+		FrequencyPenalty:  paramFloat(params.FrequencyPenalty),
+		PresencePenalty:   paramFloat(params.PresencePenalty),
+		TopLogprobs:       paramInt(params.TopLogProbs),
+		Include:           paramTexts(params.Include),
+		ParallelToolCalls: paramValue(params.ParallelToolCalls),
+		MaxToolCalls:      paramInt(params.MaxToolCalls),
+		Truncation:        paramText(derefString(params.Truncation)),
 	}
 	if reasoning := params.Reasoning; reasoning != nil {
-		settings.ReasoningEffort = settingText(derefString(reasoning.Effort))
-		settings.ReasoningMaxTokens = settingInt(reasoning.MaxTokens)
-		settings.ReasoningSummary = settingText(derefString(reasoning.Summary))
+		sent.ReasoningEffort = paramText(derefString(reasoning.Effort))
+		sent.ReasoningMaxTokens = paramInt(reasoning.MaxTokens)
+		sent.ReasoningSummary = paramText(derefString(reasoning.Summary))
 	}
 	if programs := params.AccessPrograms; programs != nil {
-		settings.CyberAccessProgram = derefString(programs.Cyber)
+		sent.CyberAccessProgram = derefString(programs.Cyber)
 	}
 	if text := params.Text; text != nil {
-		settings.Verbosity = settingText(derefString(text.Verbosity))
+		sent.Verbosity = paramText(derefString(text.Verbosity))
 		if text.Format != nil {
-			settings.ResponseFormat = settingText(text.Format.Type)
+			sent.ResponseFormat = paramText(text.Format.Type)
 		}
 	}
 	if choice := params.ToolChoice; choice != nil {
 		if choice.ResponsesToolChoiceStruct != nil {
-			settings.ToolChoice = settingText(string(choice.ResponsesToolChoiceStruct.Type))
+			sent.ToolChoice = paramText(string(choice.ResponsesToolChoiceStruct.Type))
 		} else {
-			settings.ToolChoice = settingText(derefString(choice.ResponsesToolChoiceStr))
+			sent.ToolChoice = paramText(derefString(choice.ResponsesToolChoiceStr))
 		}
 	}
-	addExtraSettings(&settings, params.ExtraParams)
-	return settings
+	addExtraParams(&sent, params.ExtraParams)
+	return sent
 }
 
-// addExtraSettings reads the settings that Bifrost keeps as extra parameters:
+// addExtraParams reads the parameters that Bifrost keeps apart from the typed ones:
 // top_k and task_budget on Responses, and the repetition penalty.
-func addExtraSettings(settings *RequestSettings, extra map[string]any) {
+func addExtraParams(sent *RequestParams, extra map[string]any) {
 	if budget, ok := extra["task_budget"].(map[string]any); ok {
-		settings.TaskBudgetTokens = extraInt(budget["total"])
+		sent.TaskBudgetTokens = extraInt(budget["total"])
 	}
 	if topK := extraInt(extra["top_k"]); topK != nil {
-		settings.TopK = topK
+		sent.TopK = topK
 	}
 	if penalty, ok := extra["repetition_penalty"].(float64); ok {
-		settings.RepetitionPenalty = settingFloat(&penalty)
+		sent.RepetitionPenalty = paramFloat(&penalty)
 	}
 }
 
@@ -402,14 +393,14 @@ func extraInt(value any) *int {
 		number := int(value)
 		return &number
 	case int:
-		return settingInt(&value)
+		return paramInt(&value)
 	}
 	return nil
 }
 
-// settingValue copies a setting, so later changes to the request never reach
+// paramValue copies a parameter, so later changes to the request never reach
 // the log.
-func settingValue[T any](value *T) *T {
+func paramValue[T any](value *T) *T {
 	if value == nil {
 		return nil
 	}
@@ -417,33 +408,33 @@ func settingValue[T any](value *T) *T {
 	return &copied
 }
 
-// settingFloat copies a sampling setting up to the integer that JavaScript reads exactly. Go
+// paramFloat copies a sampling parameter up to the integer that JavaScript reads exactly. Go
 // writes a larger float below 10^21 as an integer, which a record cannot hold, and no provider
 // samples with such a value.
-func settingFloat(value *float64) *float64 {
+func paramFloat(value *float64) *float64 {
 	if value == nil || !(math.Abs(*value) <= maxExactJSONInteger) {
 		return nil
 	}
-	return settingValue(value)
+	return paramValue(value)
 }
 
-func settingInt(value *int) *int {
+func paramInt(value *int) *int {
 	if value == nil || *value > maxExactJSONInteger || *value < -maxExactJSONInteger {
 		return nil
 	}
-	return settingValue(value)
+	return paramValue(value)
 }
 
-func settingText(value string) string {
-	return boundedTelemetryValue(value, maxSettingBytes)
+func paramText(value string) string {
+	return boundedTelemetryValue(value, maxParamBytes)
 }
 
-func settingTexts(values []string) []string {
-	if len(values) > maxSettingValues {
+func paramTexts(values []string) []string {
+	if len(values) > maxParamValues {
 		return nil
 	}
 	for _, value := range values {
-		if value == "" || settingText(value) != value {
+		if value == "" || paramText(value) != value {
 			return nil
 		}
 	}

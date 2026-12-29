@@ -22,6 +22,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/readiness"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 const (
@@ -274,8 +275,8 @@ func retryStartup(ctx context.Context, step string, attempt func() (time.Duratio
 			wait = jitter(delay)
 			delay = min(delay*2, maxStartupWait)
 		}
-		if err := waitContext(ctx, wait); err != nil {
-			return err
+		if !retry.Wait(ctx, wait) {
+			return ctx.Err()
 		}
 	}
 }
@@ -288,16 +289,6 @@ var startupWaiting = func(step string) {
 
 func jitter(interval time.Duration) time.Duration {
 	return interval - interval/10 + time.Duration(rand.Int64N(int64(interval/5)+1))
-}
-func waitContext(ctx context.Context, duration time.Duration) error {
-	timer := time.NewTimer(duration)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }
 
 func (r *Runtime) run(ctx context.Context) {

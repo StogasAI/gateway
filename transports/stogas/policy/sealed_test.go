@@ -179,6 +179,46 @@ func TestSealedScreeningServicesOpen(t *testing.T) {
 	}
 }
 
+// The text of the instructions and the whole plugin can be sealed, also in a rule.
+func TestSealedInstructionsOpen(t *testing.T) {
+	root := make([]byte, 32)
+	rand.Read(root)
+	const org, text = "org", "The code name of the launch is Falcon."
+	section := func(instructions string) string { return `"plugins":{"instructions":` + instructions + `}` }
+	inText := section(`{"text":` + sealTest(t, root, org, "plugins/instructions/text", `"`+text+`"`) + `}`)
+	whole := section(sealTest(t, root, org, "plugins/instructions", `{"text":"`+text+`"}`))
+	for _, raw := range []string{inText, whole} {
+		if _, err := ParseSourceDocument([]byte(`{"rules":{"told":{` + raw + `}}}`)); err != nil {
+			t.Fatal(err)
+		}
+		document, err := ParseSourceDocument([]byte(`{` + raw + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if document.EncryptedUnits() != permissionInstructions {
+			t.Fatalf("encrypted units %b", document.EncryptedUnits())
+		}
+		if _, err := document.Open(org, nil); !errors.Is(err, customerkey.ErrKey) {
+			t.Fatalf("opened without its key: %v", err)
+		}
+		source, err := document.Open(org, sealTestKeys(t, map[string][]byte{"root": root}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := combined.Activate(ruleValues{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := active.Instructions(); got != text {
+			t.Fatalf("instructions %q", got)
+		}
+	}
+}
+
 // Sealed values count by their plaintext against the policy's size limit.
 func TestSealedValuesCountTheirPlaintext(t *testing.T) {
 	root := make([]byte, 32)

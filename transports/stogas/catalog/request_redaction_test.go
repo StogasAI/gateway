@@ -72,7 +72,7 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied := policyConfig(1)
-	denied.Routing.Deployments = allowDeployments()
+	denied.Routing.Nodes = allowDeployments()
 	filtered := policyConfig(1)
 	filtered.Routing.Query = mustRouting(t, `provider.id == 'not-a-provider'`, nil)
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {

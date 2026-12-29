@@ -125,16 +125,15 @@ func ReadDelay(err error, attempt int, maximum time.Duration) (delay time.Durati
 	return Jitter(min(delay, maximum)), true
 }
 
-// Wait sleeps for delay, and reports false when ctx ends first.
+// Wait sleeps for delay, and reports false when ctx ended by then.
 func Wait(ctx context.Context, delay time.Duration) bool {
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return false
 	case <-timer.C:
-		return true
 	}
+	return ctx.Err() == nil
 }
 
 // Read runs a read that is safe to repeat, such as a GET of a signed document, up to three

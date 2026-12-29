@@ -175,17 +175,17 @@ func observeResponsesReply(state *State, response *schemas.BifrostResponsesRespo
 	return echoRequest(state, response)
 }
 
-// observeResponsesEvent reads an event of a Responses stream. The client's numbers run on without the events
-// that it does not get.
+// observeResponsesEvent reads an event of a Responses stream, and numbers those that the client gets, because it
+// does not get every event that the provider sent.
 func observeResponsesEvent(state *State, event *schemas.BifrostResponsesStreamResponse) error {
 	if state == nil || state.Resolution == nil || event == nil {
 		return nil
 	}
-	event.SequenceNumber -= state.responsesUnlisted
-	if eventWithoutResponsesForm(state, event.Type) {
-		state.responsesUnlisted++
+	if eventWithoutResponsesForm(state, event) {
 		return nil
 	}
+	event.SequenceNumber = state.responsesEvents
+	state.responsesEvents++
 	state.responsesStreamSeen = true
 	if stateUsesClaudeWire(state) {
 		// Core sends Claude's block index as content_index. Each block becomes its own output item, so its
@@ -372,16 +372,23 @@ func (s *State) encryptedParameters(name toolName) []string {
 }
 
 // eventWithoutResponsesForm reports a chunk that a Responses client gets no event for: a ping, the results of
-// one of Claude's safeguards, or, in a Messages stream, whose client gets Claude's own events, any event that
-// core makes no other chunk of.
-func eventWithoutResponsesForm(state *State, kind schemas.ResponsesStreamResponseType) bool {
-	switch kind {
+// one of Claude's safeguards, the signature of its thinking, or, in a Messages stream, whose client gets
+// Claude's own events, any event that core makes no other chunk of.
+func eventWithoutResponsesForm(state *State, event *schemas.BifrostResponsesStreamResponse) bool {
+	switch event.Type {
 	case schemas.ResponsesStreamResponseTypePing, schemas.ResponsesStreamResponseTypeSafeguardsUpdate:
 		return true
 	case schemas.ResponsesStreamResponseTypeProviderRawEvent:
 		return state.Resolution.Messages
 	}
-	return false
+	return SignatureEvent(event)
+}
+
+// SignatureEvent reports the event in which core sends the signature of Claude's thinking on its own. The
+// reasoning item holds the signature when it ends, and OpenAI's event, whose fields it has, always has a delta,
+// which OpenAI's SDKs append without looking.
+func SignatureEvent(event *schemas.BifrostResponsesStreamResponse) bool {
+	return event.Type == schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta && event.Delta == nil
 }
 
 // completeClaudeReply fills in what core leaves out of a reply of Claude's: its object, and the status
@@ -463,8 +470,8 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 		}
 	}
 	response.Instructions = nil
-	if sent.Instructions != nil {
-		response.Instructions = &schemas.ResponsesResponseInstructions{ResponsesResponseInstructionsStr: sent.Instructions}
+	if own := state.Resolution.ClientInstructions(sent.Instructions); own != nil {
+		response.Instructions = &schemas.ResponsesResponseInstructions{ResponsesResponseInstructionsStr: own}
 	}
 	response.PreviousResponseID = sent.PreviousResponseID
 	response.Include = sent.Include

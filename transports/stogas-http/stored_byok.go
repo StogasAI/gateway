@@ -102,9 +102,9 @@ func (s *Server) listStoredAzureDeployments(ctx *requestContext) {
 // the target of an AWS or Google Cloud credential, the account options that its account holds, and
 // the models that the account can call.
 type storedByokReachRequest struct {
-	Target         *billing.CloudTarget    `json:"target"`
-	AccountOptions []string                `json:"accountOptions"`
-	ModelAccess    *policy.DeploymentLists `json:"modelAccess"`
+	Target         *billing.CloudTarget `json:"target"`
+	AccountOptions []string             `json:"accountOptions"`
+	ModelAccess    *policy.NodeLists    `json:"modelAccess"`
 }
 
 // Why a credential does not reach a deployment: the company that runs it or the credential's Region,

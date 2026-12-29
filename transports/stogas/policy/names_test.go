@@ -61,6 +61,7 @@ func TestExpressionsSayHowToNameARecord(t *testing.T) {
 	for expression, advice := range map[string]string{
 		`model.id == 'model:gpt-5.6-sol'`:               "model.id cannot be 'model:gpt-5.6-sol'; compare model.id with 'gpt-5.6-sol'",
 		`model.id != 'group:claude'`:                    "model.id cannot be 'group:claude'; compare model.groupIds with 'claude'",
+		`model.id != 'Group:Claude'`:                    "model.id cannot be 'Group:Claude'; compare model.groupIds with 'claude'",
 		`provider.id in ['openai', 'provider:azure']`:   "provider.id cannot be 'provider:azure'; compare provider.id with 'azure'",
 		`'group:claude' in model.groupIds`:              "model.groupIds cannot be 'group:claude'; compare model.groupIds with 'claude'",
 		`model.id == 'openai/gpt-5.6-sol'`:              "model.id cannot be 'openai/gpt-5.6-sol'; use a catalog ID",
@@ -81,6 +82,8 @@ func TestExpressionsSayHowToNameARecord(t *testing.T) {
 		`'group:claude' in request.model`, `size(request.model) == 0`, `!('model:gpt-5.5' in request.model)`,
 		`request.model.exists(term, term.startsWith('provider:'))`, `request.model.exists(term, term in ['group:claude', 'group:gpt'])`,
 		`model.groupIds == ['claude', 'claude-opus']`, `'claude' in model.groupIds`,
+		// The name of a record ignores case, as in a list.
+		`model.id == 'GPT-5_5'`, `provider.id in ['Azure', 'AWS']`, `'Group:Claude' in request.model`,
 	} {
 		if _, err := CompileCEL(expression); err != nil {
 			t.Errorf("%s: %v", expression, err)

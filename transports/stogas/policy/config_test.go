@@ -185,7 +185,7 @@ func TestPolicyFieldRegistryIsClosed(t *testing.T) {
 // testdata/fields.json gives other implementations the registry as data.
 func TestPolicyRegistriesMatchTestdata(t *testing.T) {
 	matchTestdata(t, "testdata/fields.json", exactFieldTypes)
-	matchTestdata(t, "testdata/settings.json", RequestSettings)
+	matchTestdata(t, "testdata/params.json", RequestParams)
 }
 
 func matchTestdata[Value comparable](t *testing.T, path string, registry map[string]Value) {

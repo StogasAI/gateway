@@ -183,7 +183,7 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 		{"anthropic-claude-sonnet-4-6", ``, "xhigh", "", "high"},
 	} {
 		body, _, state := providerBody(t, "/v1/messages", `{"model":"deployment:`+test.deployment+`",`+test.fields+strings.Replace(messages, "%", test.effort, 1)+`}`)
-		if recorded := state.RequestSettings.ReasoningEffort; recorded != cmp.Or(test.message, test.request) {
+		if recorded := state.RequestParams.ReasoningEffort; recorded != cmp.Or(test.message, test.request) {
 			t.Errorf("%s: the record names the effort %q instead of the one in effect", test.deployment, recorded)
 		}
 		var sent struct {

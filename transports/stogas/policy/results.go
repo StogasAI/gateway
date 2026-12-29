@@ -56,8 +56,6 @@ const (
 	// (requestWideFacts), and readsRequestOnDeployment for those that a deployment can change.
 	readsRequest
 	readsRequestOnDeployment
-	// readsRecords is every record of a candidate.
-	readsRecords = readsRequest - 1
 )
 
 // celReads are the values that an expression reads fields from, by their names.

@@ -242,6 +242,11 @@ jobs:
         run: |
           go mod verify
           go mod tidy -diff
+      # Bugs, code that can be simpler and code that nothing uses. SA1019 would report what core
+      # marks as deprecated, which goes when upstream removes it.
+      - name: Run staticcheck
+        working-directory: transports
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 '-checks=SA*,-SA1019,S*,U1000' -tags=stogas_gateway ./...
       # A release needs a passing run, so none ships with a known vulnerability that it calls.
       - name: Run Go vulnerability scan
         working-directory: transports

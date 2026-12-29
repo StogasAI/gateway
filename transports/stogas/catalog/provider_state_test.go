@@ -306,7 +306,7 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 // checks input reads the code. The container and the image bind only OpenAI's deployments to one account.
 func TestGeminiGoesOnFromWhatOneAccountOfOpenAIHolds(t *testing.T) {
 	loadGeminiToolsCatalog(t)
-	const either = `{"routing":{"deployments":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
+	const either = `{"routing":{"nodes":{"allow":["gemini-3.8-flash","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
 	for _, tc := range []struct {
 		name, model, tools, code, policy string
 		google, openai                   []int
@@ -368,6 +368,88 @@ func TestGeminiGoesOnFromWhatOneAccountOfOpenAIHolds(t *testing.T) {
 			}
 			if state := resolved.ProviderState(); resolved.Provider != ProviderGoogleCloud || state.Reads != tc.reads || state.Keeps || state.Container != "" || state.Network != "" || (tc.reads == "") != (len(state.Fields) == 0) {
 				t.Fatalf("provider state %+v at %s, want reads %q", state, resolved.Provider, tc.reads)
+			}
+		})
+	}
+}
+
+// The first letters of a container's ID say whose it is, so a request that names one goes only to deployments of that
+// provider, through the one account that holds the container. An earlier run of Claude's alone binds a request to
+// nothing, because each request to Claude makes a new container unless it names one.
+func TestAContainerGoesToTheProviderThatMadeIt(t *testing.T) {
+	loadTestCatalog(t)
+	const (
+		either   = `{"routing":{"nodes":{"allow":["claude-sonnet-5-5","gpt-5.6-sol"]},"sort":[{"by":"deployment.id"}]}}`
+		messages = `"max_tokens":64,"messages":[{"role":"user","content":"Read the file."}]`
+		run      = `{"type":"code_interpreter_call","id":"srvtoolu_1","status":"completed","container_id":"container_1","code":"ls","outputs":[{"type":"logs","logs":"notes.txt"}],` +
+			`"code_execution_tool_name":"bash_code_execution","code_execution_input":"{\"command\":\"ls\"}","code_execution_result_type":"bash_code_execution_result","code_execution_stdout":"notes.txt","code_execution_return_code":0}`
+	)
+	tool := func(container string) string {
+		return `"tools":[{"type":"code_interpreter","container":` + container + `}]`
+	}
+	for _, tc := range []struct {
+		name, path, model, body, policy string
+		claude, openai                  []int
+		provider                        schemas.ModelProvider
+		reads, wantErr                  string
+	}{
+		{name: "Anthropic's", body: tool(`"container_1"`), policy: either, claude: []int{0}, openai: []int{0, 1}, provider: schemas.Anthropic, reads: "tools[0].container"},
+		{name: "OpenAI's", body: tool(`"cntr_1"`), policy: either, claude: []int{0, 1}, openai: []int{0}, provider: schemas.OpenAI, reads: "tools[0].container"},
+		{name: "a new one", body: tool(`{"type":"auto"}`), policy: either, claude: []int{0, 1}, openai: []int{0}, provider: schemas.Anthropic},
+		{name: "Anthropic's in a Messages request", path: "/v1/messages", model: "claude-sonnet-5-5", body: `"container":"container_1"`, claude: []int{0}, provider: schemas.Anthropic, reads: "container"},
+		{name: "none in a Messages request", path: "/v1/messages", model: "claude-sonnet-5-5", body: `"container":null`, claude: []int{0, 1}, provider: schemas.Anthropic},
+		{name: "an earlier run of Claude's", body: tool(`{"type":"auto"}`) + `,"input":[` + run + `,{"role":"user","content":"Again."}]`, model: "claude-sonnet-5-5", claude: []int{0, 1}, provider: schemas.Anthropic},
+		{name: "an earlier run of Claude's with GPT", body: tool(`{"type":"auto"}`) + `,"input":[` + run + `,{"role":"user","content":"Again."}]`, model: "gpt-5.6-sol", openai: []int{0, 1}, provider: schemas.OpenAI},
+		{name: "a policy that allows stored input", body: tool(`"container_1"`), model: "claude-sonnet-5-5", claude: []int{0}, provider: schemas.Anthropic, reads: "tools[0].container",
+			policy: `{"routing":{"filter":"request.storedInput && !request.store","sort":[{"by":"deployment.id"}]}}`},
+
+		{name: "Anthropic's with two accounts", body: tool(`"container_1"`), policy: either, claude: []int{0, 1}, openai: []int{0},
+			wantErr: "tools[0].container names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
+		{name: "Anthropic's in a Messages request with two accounts", path: "/v1/messages", model: "claude-sonnet-5-5", body: `"container":"container_1"`, claude: []int{0, 1},
+			wantErr: "container names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
+		{name: "Anthropic's with GPT", body: tool(`"container_1"`), model: "gpt-5.6-sol", openai: []int{0},
+			wantErr: `tools[0].container names a container of Anthropic's, which only a Claude model that Anthropic runs can use. Set it to {"type":"auto"} to run code in a new container.`},
+		{name: "OpenAI's with Claude", body: tool(`"cntr_1"`), model: "claude-sonnet-5-5", claude: []int{0},
+			wantErr: `tools[0].container needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Set it to {"type":"auto"} to run code in a new container.`},
+		{name: "Anthropic's with a Claude that a cloud runs", path: "/v1/messages", model: "deployment:aws-claude-haiku-5-5", body: `"container":"container_1"`,
+			wantErr: "container names a container of Anthropic's, which only a Claude model that Anthropic runs can use. Omit it to run code in a new container."},
+		{name: "a policy that refuses stored input", body: tool(`"container_1"`), model: "claude-sonnet-5-5", claude: []int{0}, policy: `{"routing":{"filter":"!request.storedInput"}}`,
+			wantErr: "The routing lists and filters of the organization policy leave no deployment for this request."},
+		{name: "a policy that checks input", path: "/v1/messages", model: "claude-sonnet-5-5", body: `"container":"container_1"`, claude: []int{0}, policy: `{"input":{"asciiOnly":true}}`,
+			wantErr: "container names content that your provider account holds, which input.asciiOnly cannot check. Omit it to run code in a new container."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.body
+			switch {
+			case tc.path == "/v1/messages":
+				body += "," + messages
+			case !strings.Contains(body, `"input"`):
+				body += `,"input":"Read the file."`
+			}
+			if tc.model != "" {
+				body += `,"model":"` + tc.model + `"`
+			}
+			config := policyConfig(1)
+			if tc.policy != "" {
+				config = composedPolicy(t, tc.policy)
+			}
+			resolved, err := ResolveRequest(RequestInput{
+				Body: []byte("{" + body + "}"), Method: "POST", Path: cmp.Or(tc.path, "/v1/responses"), Policy: config,
+				AvailableCredentials: map[string][]int{"anthropic": tc.claude, "openai": tc.openai, "aws": {0}},
+				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
+			})
+			if tc.wantErr != "" {
+				if public := PublicError(err); public.StatusCode != 400 || !strings.Contains(public.Message, tc.wantErr) {
+					t.Fatalf("want %q: %+v", tc.wantErr, public)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := resolved.ProviderState()
+			if resolved.Provider != tc.provider || state.Reads != tc.reads || state.Keeps || state.Store {
+				t.Fatalf("provider state %+v at %s, want reads %q at %s", state, resolved.Provider, tc.reads, tc.provider)
 			}
 		})
 	}

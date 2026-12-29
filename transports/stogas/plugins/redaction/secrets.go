@@ -266,7 +266,7 @@ func scanDatabaseCredentials(text []byte, found *matchList, enabled entityMask) 
 			emptyUsernameAllowed := scheme.emptyUserIsValid && passwordSeparator == 0
 			// The path of an address can hold both signs too, as in css2?family=Inter:wght@400.
 			if (passwordSeparator < 1 && !emptyUsernameAllowed) || passwordSeparator == len(userinfo)-1 ||
-				bytes.IndexAny(userinfo[:passwordSeparator], "/?#") >= 0 || !databasePasswordValid(userinfo[passwordSeparator+1:]) || portAndPath(userinfo[passwordSeparator+1:]) {
+				bytes.ContainsAny(userinfo[:passwordSeparator], "/?#") || !databasePasswordValid(userinfo[passwordSeparator+1:]) || portAndPath(userinfo[passwordSeparator+1:]) {
 				continue
 			}
 			found.add(start, end, scheme.entity, 99)

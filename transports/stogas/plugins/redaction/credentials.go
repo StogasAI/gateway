@@ -232,7 +232,7 @@ func (r *Redactor) addCredential(text []byte, value credentialValue, kind creden
 	if kind == credentialBearer || kind == credentialBasic {
 		// The credentials of an HTTP scheme have an alphabet of their own (RFC 9110, token68).
 		length := bytes.IndexFunc(text[value.start:value.end], func(character rune) bool {
-			return character >= utf8.RuneSelf || !isASCIIAlphanumeric(byte(character)) && strings.IndexRune("-._~+/=", character) < 0
+			return character >= utf8.RuneSelf || !isASCIIAlphanumeric(byte(character)) && !strings.ContainsRune("-._~+/=", character)
 		})
 		if length >= 0 {
 			value.end = value.start + length
@@ -733,11 +733,11 @@ func sayingEnd(text []byte) (saying int, read bool) {
 			}
 		}
 		read = end == len(text)
-		written := string(bytes.ToLower(text[at:end]))
-		if credentialCopulas[written] {
+		written := bytes.ToLower(text[at:end])
+		if credentialCopulas[string(written)] {
 			return end, read
 		}
-		if word == 0 && !credentialPrepositions[written] || read || end == at {
+		if word == 0 && !credentialPrepositions[string(written)] || read || end == at {
 			return 0, read
 		}
 		if text[end] == ':' {
@@ -989,7 +989,7 @@ func describesCredential(value []byte) bool {
 func sourceCode(value []byte) bool {
 	if bracket := bytes.IndexAny(value, "([<>{"); bracket > 0 && !isASCIIDigit(value[0]) &&
 		bytes.IndexFunc(value[:bracket], func(character rune) bool {
-			return character >= utf8.RuneSelf || !isIdentifierByte(byte(character)) && strings.IndexRune(".$#?!:", character) < 0
+			return character >= utf8.RuneSelf || !isIdentifierByte(byte(character)) && !strings.ContainsRune(".$#?!:", character)
 		}) < 0 {
 		return value[bracket] != '>' || bracket+1 == len(value)
 	}

@@ -269,7 +269,7 @@ type RequestInput struct {
 	// CredentialAccess gives the models that a credential's owner says its account can call, or
 	// nil for every model. A credential serves no deployment that its access leaves out, as it
 	// serves none outside its target. Nil means that no credential states an access.
-	CredentialAccess func(schemas.ModelProvider, int) *policy.DeploymentLists
+	CredentialAccess func(schemas.ModelProvider, int) *policy.NodeLists
 	// CredentialClass numbers the class of a credential. Credentials of one class have the same
 	// kind, account options, encryption key and policy, and the same target where the provider has
 	// no holders, so the first ones of a class show what the others could do. Nil puts each in a
@@ -447,13 +447,14 @@ type ResolvedRequest struct {
 	// leaves the tier to the model. Fast and Ultrafast run lower where a route lacks them
 	// (servingTiers), so the deployment can name another tier.
 	requestedTier string
-	// settings are what the request sets beside its prompt, or nil where no request is served, and dropped those
-	// that the deployment serves it without.
-	settings *requestSettings
-	dropped  []string
-	// droppedHistory are the kinds of the conversation's items that the deployment gets the request without
-	// (DroppedHistory).
-	droppedHistory []string
+	// params are what the request sets beside its prompt, or nil where no request is served. dropped are those that
+	// the deployment serves it without, and droppedHistory the kinds of the conversation's items (DroppedParams).
+	params                  *requestParams
+	dropped, droppedHistory []string
+	// capped are the parameters that a policy's cap lowered (CappedParams), and instructions the text that the
+	// policies put in front of the request's system prompt.
+	capped       []string
+	instructions string
 
 	chat               *openaiprovider.OpenAIChatRequest
 	inputTokenLimit    int
@@ -484,9 +485,8 @@ type ResolvedRequest struct {
 	wireBody   map[string]json.RawMessage
 	wire       *ResolvedRequest
 	translated bool
-	// namespaceAliases maps each name that a bridged request's flattened namespace tools take on
-	// Chat Completions to the namespace and name that a call to it returns with.
-	namespaceAliases map[string]schemas.NamespaceToolAlias
+	// clientTools holds what a Responses request's tools became on Chat Completions (ClientTools).
+	clientTools *schemas.BifrostResponsesRequest
 	// policy is the candidate's activated policy, and refusers its plugins that can refuse the
 	// request or its reply.
 	policy         RequestPolicy
@@ -655,6 +655,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.inputFiles = variant.files
 	r.redactionSummary = variant.summary
 	r.replyRedaction, r.restored = variant.redaction, variant.restored
+	r.instructions = variant.instructions
 	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
 	r.clock = input.clock
 	r.ExportConfig, r.ScreeningConfig, r.refusers = variant.exports, variant.screenings, variant.refusers
@@ -1195,7 +1196,7 @@ func (r *ResolvedRequest) ReleaseInput() {
 	if r == nil {
 		return
 	}
-	r.chat, r.responses, r.ownSettings, r.settings = nil, nil, nil, nil
+	r.chat, r.responses, r.ownSettings, r.params = nil, nil, nil, nil
 	r.pricing, r.updates = r.pricing.withoutInput(), r.updates.withoutItems()
 	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
 	// call reads them and lets go of the input.
@@ -1425,19 +1426,16 @@ func (r *ResolvedRequest) CapHostedToolUses(most int, toolTypes ...schemas.Respo
 	}
 }
 
-// keepClaudeWebToolVersions gives each parsed web search and web fetch tool the Claude version
-// that its type names, such as web_fetch_20260209. Core reads every dated type as the unversioned
-// tool and would pick a version of its own for it.
-func (r *ResolvedRequest) keepClaudeWebToolVersions() {
+// keepClaudeToolVersions gives each parsed web search, web fetch and code interpreter the version of
+// Claude's tool that its type names, such as web_fetch_20260209. Core reads every dated type as the
+// unversioned tool and would pick a version of its own for it.
+func (r *ResolvedRequest) keepClaudeToolVersions() {
 	versions := map[schemas.ResponsesToolType][]*string{}
 	for _, tool := range r.pricing.RawTools {
 		rawType := rawjson.NormalizedStringField(tool, "type")
 		kind := CanonicalResponsesToolType(rawType)
-		if kind != schemas.ResponsesToolTypeWebSearch && kind != schemas.ResponsesToolTypeWebFetch {
-			continue
-		}
 		var version *string
-		if ClaudeWebToolDate(rawType) != "" {
+		if ClaudeToolDate(rawType) != "" {
 			version = &rawType
 		}
 		versions[kind] = append(versions[kind], version)
@@ -1462,6 +1460,11 @@ func (r *ResolvedRequest) keepClaudeWebToolVersions() {
 				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
 			}
 			tool.ResponsesToolWebFetch.Version = version
+		case tool.Type == schemas.ResponsesToolTypeCodeInterpreter:
+			if tool.ResponsesToolCodeInterpreter == nil {
+				tool.ResponsesToolCodeInterpreter = &schemas.ResponsesToolCodeInterpreter{}
+			}
+			tool.ResponsesToolCodeInterpreter.Version = version
 		}
 	}
 }
@@ -1719,11 +1722,11 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	settings, err := readRequestSettings(rawData, route, input, own, updates)
+	params, err := readRequestParams(rawData, route, input, own, updates)
 	if err != nil {
 		return nil, err
 	}
-	selections, ruledOut, err := filterRequestParameters(selections, rawData, route, input.messages, bridgeGap, settings)
+	selections, ruledOut, err := filterRequestParameters(selections, rawData, route, input.messages, bridgeGap, params)
 	input.trace.ruleOut(ruledOut)
 	if err != nil {
 		return nil, err
@@ -1747,7 +1750,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates, settings: settings,
+		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates, params: params,
 		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested.Terms(), providerPreference, variants)
@@ -1798,7 +1801,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.clientCalls = slices.ContainsFunc(request.Messages, func(message openaiprovider.OpenAIMessage) bool {
 			return message.OpenAIChatAssistantMessage != nil && len(message.ToolCalls) > 0
 		})
-		resolution.providerState = variants.providerState.on(resolution.Provider, resolution.Deployment, resolution.Route)
+		resolution.providerState = variants.providerState.at(resolution.Provider, resolution.Deployment, resolution.Route)
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
@@ -1894,12 +1897,15 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Reasoning = deploymentReasoning(request.ResponsesParameters.Reasoning, resolution.Deployment)
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses, resolution.settingItems = &request, variants.settingItems
-		resolution.keepClaudeWebToolVersions()
+		resolution.keepClaudeToolVersions()
 		resolution.tools = variants.tools
 		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
 			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 		})
-		resolution.providerState = variants.providerState.on(resolution.Provider, resolution.Deployment, resolution.Route)
+		resolution.providerState = variants.providerState.at(resolution.Provider, resolution.Deployment, resolution.Route)
+		if container := resolution.providerState.claude.id; container != "" {
+			resolution.SetExtraParam("container", container)
+		}
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
@@ -1939,7 +1945,7 @@ type ruledOut struct {
 
 // Apply catalog-known parameter constraints before credential checks, redaction,
 // typed message decoding or tokenization.
-func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() string, settings *requestSettings) ([]routingSelection, []ruledOut, error) {
+func filterRequestParameters(selections []routingSelection, raw map[string]json.RawMessage, route Route, messages bool, bridgeGap func() string, params *requestParams) ([]routingSelection, []ruledOut, error) {
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
@@ -1957,9 +1963,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		outputLimit, err := effectiveOutputTokenLimit(settings.outputLimit, selection.deployment.MaxOutputTokens)
-		if err == nil && settings.reasoning != nil {
-			_, err = settings.reasoning(*selection.deployment, outputLimit)
+		outputLimit, err := effectiveOutputTokenLimit(params.outputLimit, selection.deployment.MaxOutputTokens)
+		if err == nil && params.reasoning != nil {
+			_, err = params.reasoning(*selection.deployment, outputLimit)
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = selection.deployment.NoPlace("logit_bias")
@@ -2404,10 +2410,8 @@ func twoLetterCode(value string) bool {
 // accurately. Meaningful unsupported values remain and are rejected by route
 // policy.
 func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route) {
-	body := requestBodies[route]
 	for name, raw := range rawData {
-		// A refused field that is still here asks for nothing.
-		if _, refused := body[name].(refusedShape); refused || name != "model" && name != "messages" && name != "input" && rawJSONNull(raw) {
+		if name != "model" && name != "messages" && name != "input" && rawJSONNull(raw) {
 			delete(rawData, name)
 		}
 	}

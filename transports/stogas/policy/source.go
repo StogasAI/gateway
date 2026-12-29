@@ -161,7 +161,7 @@ func (v sealedValue) plaintextBytes() int { return len(v.envelope.Blob)*3/4 - 16
 var encryptablePlugins = []struct {
 	name string
 	unit Permission
-}{{"export", permissionExport}, {"redaction", permissionRedaction}, {"screening", permissionScreening}}
+}{{"export", permissionExport}, {"instructions", permissionInstructions}, {"redaction", permissionRedaction}, {"screening", permissionScreening}}
 
 // maxSealedDepth bounds how deep inside a plugin the parser looks for sealed
 // values. The plugins' own settings nest five levels deep.
@@ -192,15 +192,16 @@ type sourceBody struct {
 	Delegation Delegation      `json:"delegation"`
 	Access     *Access         `json:"access"`
 	Input      *Input          `json:"input"`
+	Output     *Output         `json:"output"`
 	Timeouts   *Timeouts       `json:"timeouts"`
 	Plugins    json.RawMessage `json:"plugins"`
 	Routing    *struct {
-		Deployments *DeploymentLists `json:"deployments"`
-		Filter      *string          `json:"filter"`
-		Sort        []Sort           `json:"sort"`
-		Affinity    *string          `json:"affinity"`
-		Retries     *int             `json:"retries"`
-		Fallbacks   *int             `json:"fallbacks"`
+		Nodes     *NodeLists `json:"nodes"`
+		Filter    *string    `json:"filter"`
+		Sort      []Sort     `json:"sort"`
+		Affinity  *string    `json:"affinity"`
+		Retries   *int       `json:"retries"`
+		Fallbacks *int       `json:"fallbacks"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder *string `json:"fallbackOrder"`
 		// MissingEncryptionKeys is skip or refuse: see the MissingEncryptionKeys constants.
@@ -351,7 +352,7 @@ func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[64]byt
 		return nil
 	}
 	if section["encrypted"] != nil {
-		return configError("encrypt plugins.export, plugins.redaction, plugins.screening or a value inside one, not the plugins section")
+		return configError("encrypt plugins.export, plugins.instructions, plugins.redaction, plugins.screening or a value inside one, not the plugins section")
 	}
 	for _, plugin := range encryptablePlugins {
 		member := section[plugin.name]
@@ -584,7 +585,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 	if err := validateSourceMembers(canonical, "", reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Timeouts: doc.Timeouts,
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts,
 		Routing: Routing{Fallbacks: DefaultFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
@@ -606,8 +607,8 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 				}
 			}
 		}
-		if doc.Routing.Deployments != nil {
-			config.Routing.Deployments = []*DeploymentLists{doc.Routing.Deployments}
+		if doc.Routing.Nodes != nil {
+			config.Routing.Nodes = []*NodeLists{doc.Routing.Nodes}
 		}
 		if doc.Routing.Retries != nil {
 			config.Routing.Retries = *doc.Routing.Retries
@@ -693,6 +694,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	var doc struct {
 		Classification []string             `json:"classification"`
 		Export         *exportconfig.Config `json:"export"`
+		Instructions   *Instructions        `json:"instructions"`
 		Pacing         *struct {
 			IntervalMilliseconds *int `json:"intervalMilliseconds"`
 		} `json:"pacing"`
@@ -707,7 +709,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err := validateSourceMembers(raw, "plugins", reflect.TypeOf(doc)); err != nil {
 		return nil, err
 	}
-	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Pacing == nil && doc.Screening == nil {
+	if doc.Redaction == nil && doc.TextExtraction == nil && doc.Export == nil && doc.PromptCaching == nil && doc.Classification == nil && doc.Pacing == nil && doc.Screening == nil && doc.Instructions == nil {
 		return nil, configError("plugins require explicit configuration")
 	}
 	var pacing *Pacing
@@ -725,7 +727,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening}
+	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
@@ -1135,10 +1137,10 @@ func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {
 	return c.first(permissionSchedule, func(source *Source, _ Permission) bool { return source.Config.Access.schedule().refuses(now) })
 }
 
-// DeploymentsOrigin locates the first policy whose deployment lists leave a path out, reading each
-// name as names reads it.
-func (c *Config) DeploymentsOrigin(names *Names, path *Path) (Origin, bool) {
-	return c.first(permissionDeployments, func(source *Source, _ Permission) bool { return !source.Config.Routing.Admits(names, path) })
+// NodesOrigin locates the first policy whose node lists leave a path out, reading each name as names
+// reads it.
+func (c *Config) NodesOrigin(names *Names, path *Path) (Origin, bool) {
+	return c.first(permissionNodes, func(source *Source, _ Permission) bool { return !source.Config.Routing.Admits(names, path) })
 }
 
 // FallbacksOrigin locates the policy that sets the composed fallback count.
@@ -1474,6 +1476,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				out.Input = out.Input.combine(&Input{MediaTypes: in.MediaTypes})
 			}
 		}
+		out.Output = out.Output.lowest(config.Output, allowed)
 		if config.Timeouts != nil {
 			if out.Timeouts == nil {
 				out.Timeouts = &Timeouts{}
@@ -1535,8 +1538,8 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		// A candidate must be in every allow list and in no deny list. The lists stay those of
 		// their policies, because they have no common form: two policies can name one record by
 		// different names, and one can allow a group and another a group inside it.
-		if allowed&permissionDeployments != 0 {
-			out.Routing.Deployments = append(out.Routing.Deployments, config.Routing.Deployments...)
+		if allowed&permissionNodes != 0 {
+			out.Routing.Nodes = append(out.Routing.Nodes, config.Routing.Nodes...)
 		}
 		set := allowed & source.settings
 		if set&permissionRetries != 0 && (retries == nil || *retries > config.Routing.Retries) {

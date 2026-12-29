@@ -442,6 +442,10 @@
   },
   {
     "filter": "provider.id == \"OpenAI\"",
+    "valid": true
+  },
+  {
+    "filter": "provider.id == \"Open AI\"",
     "valid": false
   },
   {

@@ -20,7 +20,7 @@ const (
 	RemovedReasoningMode = "reasoning_mode"
 	// The provider does not run the model at the requested service tier.
 	RemovedServiceTier = "service_tier"
-	// An allow or deny list of routing.deployments leaves the deployment out.
+	// An allow or deny list of routing.nodes leaves the deployment out.
 	RemovedLists = "lists"
 	// Stogas does not serve the deployment with the credential's kind: a customer's own, or
 	// Stogas's account.
@@ -239,10 +239,6 @@ func (t *routingTrace) skip(count int) {
 
 func (t *routingTrace) removeProvider(provider schemas.ModelProvider, reason string) {
 	t.remove(RemovedCandidate{Reason: reason, Provider: provider})
-}
-
-func (t *routingTrace) removeSelection(selection routingSelection, reason string, origin *policy.Origin) {
-	t.remove(RemovedCandidate{Reason: reason, Provider: selection.provider, Deployment: selection.deployment.ID, Model: selection.deployment.ModelID, Origin: origin})
 }
 
 // ruleOut records the deployments that the request's own content rules out.

@@ -397,7 +397,7 @@ func TestCredentialAlternativesHaveNoSharedBound(t *testing.T) {
 		for index := range models {
 			models[index] = fmt.Sprintf("model-%d-%08d-abcdefghij", choice, index)
 		}
-		raw, err := json.Marshal(map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": models}}})
+		raw, err := json.Marshal(map[string]any{"routing": map[string]any{"nodes": map[string]any{"allow": models}}})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -160,6 +160,8 @@ var requirementChoices = []struct {
 	{"access.workloadIssuers.allow", []any{[]string{"https://a.example", "https://b.example"}, []string{"https://b.example"}}},
 	{"access.workloadIssuers.deny", []any{[]string{"https://a.example"}, []string{"https://c.example"}}},
 	{"input.asciiOnly", []any{true}},
+	{"output.maxTokens", []any{1, 8192, 10_000_000}},
+	{"output.maxReasoningEffort", []any{"minimal", "medium", "xhigh", "max"}},
 	{"plugins.pacing", []any{map[string]any{}, map[string]any{"intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
@@ -171,11 +173,12 @@ var requirementChoices = []struct {
 	{"plugins.textExtraction.office", []any{"off", "auto", "always"}},
 	{"plugins.textExtraction.text", []any{"off", "auto", "always"}},
 	{"plugins.promptCaching", []any{"off", "5m", "1h", "12h"}},
+	{"plugins.instructions", []any{map[string]any{}, map[string]any{"text": "Answer in German."}, map[string]any{"text": "Never give legal advice."}}},
 	{"plugins.classification", []any{[]string{"language"}}},
 	{"routing.filter", []any{"provider.id != 'x'", "model.id != 'y'", "deployment.id != 'z'"}},
-	{"routing.deployments.allow", []any{[]string{"provider:openai", "provider:azure"}, []string{"provider:azure", "group:claude"}, []string{"provider:azure"},
+	{"routing.nodes.allow", []any{[]string{"provider:openai", "provider:azure"}, []string{"provider:azure", "group:claude"}, []string{"provider:azure"},
 		[]string{"gpt-5.5", "group:gpt provider:azure", "author:openai route:openai-responses", "deployment:azure-gpt-5.6-sol"}}},
-	{"routing.deployments.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
+	{"routing.nodes.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
 		[]string{"route:openai-chat-completions", "deployment:azure-gpt-5.6-sol"}}},
 	{"routing.missingEncryptionKeys", []any{"skip", "refuse"}},
 	{"routing.retries", []any{0, 1, 2, 3}},
@@ -231,8 +234,8 @@ func combineRequirements(t *testing.T, scopes []Scope, documents []map[string]an
 	return combined, false
 }
 
-// normalize sorts what the combined policy lists in chain order: the conjuncts of the filter and
-// lists of plain values.
+// normalize sorts what the combined policy lists in chain order: the conjuncts of the filter, the
+// texts of the instructions and lists of plain values.
 func normalize(value any) {
 	switch value := value.(type) {
 	case map[string]any:
@@ -241,6 +244,12 @@ func normalize(value any) {
 				parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(filter, "("), ")"), ") && (")
 				sort.Strings(parts)
 				value[key] = strings.Join(slices.Compact(parts), " && ")
+				continue
+			}
+			if text, ok := member.(string); ok && key == "text" {
+				parts := strings.Split(text, "\n\n")
+				sort.Strings(parts)
+				value[key] = strings.Join(parts, "\n\n")
 				continue
 			}
 			normalize(member)
@@ -293,6 +302,16 @@ func widened(path string, before, after any) string {
 		if path == "routing.filter" {
 			for _, part := range strings.Split(before, " && ") {
 				if !slices.Contains(strings.Split(later, " && "), part) {
+					return path + " lost " + part
+				}
+			}
+		} else if path == "output.maxReasoningEffort" {
+			if at := slices.Index(ReasoningEfforts, later); at < 0 || at > slices.Index(ReasoningEfforts, before) {
+				return path + " grew"
+			}
+		} else if path == "plugins.instructions.text" {
+			for _, part := range strings.Split(before, "\n\n") {
+				if !slices.Contains(strings.Split(later, "\n\n"), part) {
 					return path + " lost " + part
 				}
 			}

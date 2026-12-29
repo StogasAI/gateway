@@ -36,7 +36,7 @@ type Pair struct {
 	PreparedCredential *billing.PreparedCredential
 	PolicyVersions     *billing.LoggedPolicyVersions
 	Authorization      *billing.Authorization
-	RequestSettings    billing.RequestSettings
+	RequestParams      billing.RequestParams
 	PluginMetrics      plugins.Metrics
 	Execution
 	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
@@ -117,7 +117,7 @@ type State struct {
 	chatStreamUsageEnded   bool
 	responsesStreamSeen    bool
 	responsesStreamEnded   bool
-	responsesUnlisted      int                    // events that the client gets no Responses event for
+	responsesEvents        int                    // events that the client got
 	chatToolCalls          []providerChatToolCall // in the order in which they start
 	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
 	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
@@ -183,8 +183,8 @@ type providerAttemptObservation struct {
 	Provider         string
 	Byok             string
 	AccountOptions   []string
-	DroppedSettings  []string
-	DroppedHistory   []string
+	DroppedParams    []string
+	CappedParams     []string
 	// DataHandling is the data handling of the request on the attempt's deployment and credential.
 	DataHandling *catalog.DataHandling
 	StartedAt    time.Time
@@ -233,6 +233,9 @@ func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary != nil {
 		pair.PluginMetrics.Redaction = &plugins.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsRecorded: summary.ItemsRecorded}
+	}
+	if added := resolution.AddedInstructions(); added != "" {
+		pair.PluginMetrics.Instructions = &plugins.InstructionsMetrics{Bytes: uint32(min(len(added), math.MaxUint32))}
 	}
 	return pair
 }
@@ -351,7 +354,7 @@ func (s *State) beginProviderAttempt(startedAt time.Time) int {
 		attempt.Provider = string(s.Resolution.Provider)
 		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
 		attempt.AccountOptions = s.Resolution.AccountOptions()
-		attempt.DroppedSettings, attempt.DroppedHistory = s.Resolution.DroppedSettings(), s.Resolution.DroppedHistory()
+		attempt.DroppedParams, attempt.CappedParams = s.Resolution.DroppedParams(), s.Resolution.CappedParams()
 		handling := s.Resolution.EffectiveDataHandling()
 		attempt.DataHandling = &handling
 	}
@@ -456,8 +459,8 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 			Provider:                 attempt.Provider,
 			Byok:                     attempt.Byok,
 			AccountOptions:           attempt.AccountOptions,
-			DroppedSettings:          attempt.DroppedSettings,
-			DroppedHistory:           attempt.DroppedHistory,
+			DroppedParams:            attempt.DroppedParams,
+			CappedParams:             attempt.CappedParams,
 			DataHandling:             loggedDataHandling(attempt.DataHandling),
 			Deployment:               attempt.Deployment,
 			CatalogChainHash:         attempt.CatalogChainHash,
@@ -488,7 +491,6 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	}
 	finalAttempt.Refusal = s.responseRefusal()
 	finalAttempt.ReservedCapacity = s.ReservedCapacity
-	finalAttempt.Location = s.ActualLocation
 	// A streamed call ends without the hook that reads its reply, so its model comes from the
 	// final response. Azure names other models only in the header read as the stream started.
 	if finalAttempt.Upstream.Model == "" && s.Resolution != nil && replyNamesModel(s.Resolution) {
@@ -501,7 +503,6 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	if s.OtherModel != "" {
 		finalAttempt.Upstream.Model = s.OtherModel
 	}
-	finalAttempt.Mismatch = s.Mismatch()
 	if s.BifrostError != nil {
 		finalAttempt.Error = s.BifrostError
 	}

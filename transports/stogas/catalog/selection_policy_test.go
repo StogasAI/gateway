@@ -49,7 +49,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	}
 	slices.SortFunc(pairs, byID)
 
-	// spelled returns a name of a record: its ID or an alias, with any separators.
+	// spelled returns a name of a record: its ID or an alias, with any separators and in any case.
 	spelled := func(kind, id string) string {
 		names := []string{id}
 		switch kind {
@@ -60,12 +60,16 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		case "provider":
 			names = append(names, snap.graph.Providers[id].Aliases...)
 		}
-		return strings.Map(func(r rune) rune {
+		name := strings.Map(func(r rune) rune {
 			if strings.ContainsRune("._-", r) {
 				return rune("._-"[random.IntN(3)])
 			}
 			return r
 		}, names[random.IntN(len(names))])
+		if chance(4) {
+			name = strings.ToUpper(name)
+		}
+		return name
 	}
 	// some returns IDs of a kind. All but a few are of the pair near, so that what is drawn often
 	// meets.
@@ -181,7 +185,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			}
 		}
 		if len(sides) > 0 {
-			section["deployments"] = sides
+			section["nodes"] = sides
 		}
 		return section, func(own records, terms []string) bool {
 			return !slices.ContainsFunc(checks, func(admits check) bool { return !admits(own, terms) })
@@ -212,7 +216,11 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			names[i] = spelled(kind, id)
 		}
 		if chance(3) {
-			return strconv.Quote(kind+":"+names[0]) + " in request.model", func(_ records, terms []string) bool { return slices.Contains(terms, kind+":"+ids[0]) }
+			term := kind + ":" + names[0]
+			if chance(3) {
+				term = strings.ToUpper(term)
+			}
+			return strconv.Quote(term) + " in request.model", func(_ records, terms []string) bool { return slices.Contains(terms, kind+":"+ids[0]) }
 		}
 		if kind == "group" {
 			return strconv.Quote(names[0]) + " in model.groupIds", func(own records, _ []string) bool { return slices.Contains(own["group"], ids[0]) }
@@ -336,7 +344,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		if field != "" && names["route"] == "" && names["deployment"] == "" && baseErr == nil {
 			without := maps.Clone(fields)
 			delete(without, "model")
-			allowed := map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": []string{field}}}}
+			allowed := map[string]any{"routing": map[string]any{"nodes": map[string]any{"allow": []string{field}}}}
 			if listed, err := reach(route, compose(ordered(allowed)), without, &routingTrace{}); err != nil || !slices.Equal(listed, base) {
 				t.Fatalf("%s %v: a list reaches %v (%v), and the model field %v", route, fields, listed, err, base)
 			}

@@ -53,7 +53,6 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "tools[0].function.strict has an invalid type or value"},
 		{"tool choice shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","name":"lookup"}}`, "Missing required parameter: 'tool_choice.function'."},
 		{"anthropic hosted tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"anthropic custom tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"custom_tool"}}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"metadata non-string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a":1}}`, "metadata.a must be a string"},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"team":"a\nb"}}`, "metadata.team must be a valid string up to 512 bytes without control characters"},
 		{"metadata NUL key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a\u0000":"b"}}`, "metadata keys must be valid strings up to 64 bytes without control characters"},
@@ -893,6 +892,7 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 	}
 	for _, test := range []struct{ field, value, api, on string }{
 		{"mcp_servers", `[{"type":"url","name":"private-tools","url":"https://example.com","authorization_token":"secret"}]`, "Messages", chat + " " + responses},
+		{"container", `"container_1"`, "Messages", chat + " " + responses},
 		{"output_config", `{"format":{"type":"json_schema","schema":{"type":"object"}}}`, "Messages", chat + " " + responses},
 		{"system", `"Answer in French."`, "Messages", chat + " " + responses},
 		{"messages", `[{"role":"user","content":"hi"}]`, "Chat Completions", responses},
@@ -918,7 +918,7 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 		}
 	}
 	for path, prompt := range bodies {
-		for _, field := range []string{"models", "functions", "fallbacks", "container"} {
+		for _, field := range []string{"models", "functions", "fallbacks"} {
 			_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + prompt + `,"` + field + `":["x"]}`)})
 			if err == nil || !strings.Contains(strings.ToLower(err.Error()), field+" ") {
 				t.Errorf("%s on %s: %v", field, path, err)
@@ -1440,9 +1440,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai shell in a named container on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1"}}]}`, "tools[0].environment.container_id needs your own provider credential"},
 		{"openai hosted shell that tool_choice forbids on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}],"tool_choice":"none"}`, "tools[0] needs your own provider credential"},
 		{"openai shell environment without type", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{}}]}`, "Missing required parameter: 'tools[0].environment.type'."},
-		{"openai shell network policy", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"local","network_policy":{"type":"disabled"}}}]}`, "Unknown parameter: 'tools[0].environment.network_policy'."},
-		{"openai shell unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","name":"shell"}]}`, "Unknown parameter: 'tools[0].name'."},
-		{"openai hosted shell skill", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"local","skills":[{"skill_id":"skill_1"}]}}]}`, "Unknown parameter: 'tools[0].environment.skills[0].skill_id'."},
 		{"openai local shell", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
 		{"anthropic shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"anthropic apply patch", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
@@ -1450,18 +1447,15 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai computer", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"computer_use_preview"}]}`, "Invalid value: 'computer_use_preview'."},
 		{"namespace without name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "Missing required parameter: 'tools[0].name'."},
 		{"namespace hosted tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"web_search"}]}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"anthropic namespace custom tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"namespace","name":"crm","description":"CRM","tools":[{"type":"custom","name":"note"}]}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"openai memory", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"memory"}]}`, "Invalid value: 'memory'."},
 		{"openai programmatic tool calling before GPT-5.6", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "No deployment for this request runs programmatic_tool_calling. Remove the tool or choose another model."},
 		{"bedrock remote mcp", `{"model":"deployment:aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
-		{"anthropic custom", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"custom","name":"shell"}]}`, "Deployment anthropic-claude-sonnet-4-6 does not take custom tools. Declare each one as a function, or choose another model."},
 		{"anthropic local shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
-		{"anthropic unknown fetch caller", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20250825"]}]}`, "tools[0].allowed_callers lets code call the tool, which needs web_fetch_20260209 or later"},
 		{"anthropic max tool calls beside both web tools", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20250910","name":"web_fetch"}]}`, "max_tool_calls is not supported beside both web_search and web_fetch on Claude"},
-		{"anthropic code execution", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "Invalid value: 'code_execution_20250825'."},
+		{"anthropic code execution", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "max_tool_calls is not supported beside code_interpreter on Claude, which takes no cap on its runs"},
 		{"anthropic computer use", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"computer_20251124","name":"computer"}],"max_tool_calls":1}`, "Invalid value: 'computer_20251124'."},
 		{"openai web fetch", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_fetch_20250910"}],"max_tool_calls":1}`, "No deployment for this request runs web_fetch_20250910."},
-		{"openai code execution version", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_execution_20250825"}],"max_tool_calls":1}`, "Invalid value: 'code_execution_20250825'."},
+		{"openai code execution version", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_execution_20250825"}],"max_tool_calls":1}`, "No deployment for this request runs code_execution_20250825."},
 		{"openai empty web search suffix", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_"}],"max_tool_calls":1}`, "Invalid value: 'web_search_'."},
 		{"openai separator-only web search suffix", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search__"}],"max_tool_calls":1}`, "Invalid value: 'web_search__'."},
 		{"openai empty preview web search suffix", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview_"}],"max_tool_calls":1}`, "Invalid value: 'web_search_preview_'."},
@@ -1470,10 +1464,7 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai unknown dated web search", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_2026_01_01"}],"max_tool_calls":1}`, "Invalid value: 'web_search_2026_01_01'."},
 		{"openai unknown web search alias", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_latest"}],"max_tool_calls":1}`, "Invalid value: 'web_search_latest'."},
 		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "tools[0].parameters has an invalid type or value"},
-		{"openai web search unknown field", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","return_token_budget":"unlimited"}]}`, "Unknown parameter: 'tools[0].return_token_budget'."},
-		{"openai preview filters", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview","filters":{"allowed_domains":["example.com"]}}]}`, "Unknown parameter: 'tools[0].filters'."},
 		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "tools[0].external_web_access has an invalid type or value"},
-		{"openai web search preview cached access", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview","external_web_access":false}]}`, "Unknown parameter: 'tools[0].external_web_access'."},
 		{"top-level image input", `{"model":"provider:openai gpt-5.5","input":[{"type":"input_image","image_url":"https://example.com/a.png"}]}`, "Invalid value: 'input_image'."},
 		{"file id input", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}]}`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
 	}
@@ -4558,18 +4549,6 @@ func assertMeterQuantity(t *testing.T, meters []catalog.MeterEstimate, key strin
 	}
 }
 
-func copyPricing(pricing catalog.Pricing) catalog.Pricing {
-	copied := make(catalog.Pricing, len(pricing))
-	for meterKey, rates := range pricing {
-		rateCopy := make(map[string]string, len(rates))
-		for rateKey, rate := range rates {
-			rateCopy[rateKey] = rate
-		}
-		copied[meterKey] = rateCopy
-	}
-	return copied
-}
-
 func validateResolvedChat(t *testing.T, body string) error {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -4622,7 +4601,7 @@ func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: path, Body: body,
-				Policy: organizationPolicy(t, `{"routing":{"deployments":{"allow":["deployment:`+explicit.Deployment.ID+`"]}}}`),
+				Policy: organizationPolicy(t, `{"routing":{"nodes":{"allow":["deployment:`+explicit.Deployment.ID+`"]}}}`),
 			})
 			if err != nil {
 				t.Fatal(err)

@@ -106,16 +106,18 @@ func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "deployment.dataHandling.processingLocation cannot be 'EU'; use 'eu'") {
 		t.Fatalf("error = %v", err)
 	}
-	// Some of a request's settings have another name on some interfaces, and a policy names each by one.
+	// Some parameters have another name on some interfaces, and a policy names each by one.
+	const lacking = "use a parameter that a deployment can lack, such as 'seed', or the path of a field that the gateway does not know, such as 'messages.priority'"
 	for source, want := range map[string]string{
-		`'max_tokens' in request.settings`:                             "request.settings cannot be 'max_tokens'; use 'max_output_tokens'",
-		`request.settings.exists(s, s == 'stop')`:                      "request.settings cannot be 'stop'; use 'stop_sequences'",
-		`request.settings.all(s, s in ['model', 'reasoning.effort'])`:  "request.settings cannot be 'reasoning.effort'; use 'reasoning_effort'",
-		`'messages' in request.settings`:                               "request.settings cannot be 'messages'; use the name of a setting, such as 'temperature' or 'max_output_tokens'",
-		`'text.verbosity' in request.droppedSettings`:                  "request.droppedSettings cannot be 'text.verbosity'; use 'verbosity'",
-		`request.droppedSettings.all(s, s in ['user', 'tool_choice'])`: "request.droppedSettings cannot be 'tool_choice'; use a setting that a deployment can lack, such as 'seed'",
-		`request.droppedSettings == ['stop']`:                          "request.droppedSettings cannot be 'stop'; use a setting that a deployment can lack, such as 'seed'",
-		`request.reasoningEffort == 'extreme'`:                         "request.reasoningEffort cannot be 'extreme'; use",
+		`'max_tokens' in request.params`:                             "request.params cannot be 'max_tokens'; use 'max_output_tokens'",
+		`request.params.exists(p, p == 'stop')`:                      "request.params cannot be 'stop'; use 'stop_sequences'",
+		`request.params.all(p, p in ['model', 'reasoning.effort'])`:  "request.params cannot be 'reasoning.effort'; use 'reasoning_effort'",
+		`'messages' in request.params`:                               "request.params cannot be 'messages'; use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
+		`'text.verbosity' in request.droppedParams`:                  "request.droppedParams cannot be 'text.verbosity'; use 'verbosity'",
+		`request.droppedParams.all(p, p in ['user', 'tool_choice'])`: "request.droppedParams cannot be 'tool_choice'; " + lacking,
+		`request.droppedParams == ['stop']`:                          "request.droppedParams cannot be 'stop'; " + lacking,
+		`request.droppedParams == ['messages[0].priority']`:          "request.droppedParams cannot be 'messages[0].priority'; " + lacking,
+		`request.reasoningEffort == 'extreme'`:                       "request.reasoningEffort cannot be 'extreme'; use",
 	} {
 		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", source, err, want)
@@ -304,6 +306,36 @@ func TestAStringFunctionCostsItsLength(t *testing.T) {
 		known, matched, cost, err := program.Evaluate(values)
 		if err != nil || !known || !matched || cost < 5_000 || cost > 5_100 {
 			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", source, known, matched, cost, err)
+		}
+	}
+}
+
+// Every list field compares with an empty list, so no condition has to count, and a field that a
+// deployment does not state is neither empty nor filled.
+func TestEveryListComparesWithAnEmptyOne(t *testing.T) {
+	for _, path := range FieldPaths() {
+		if fieldType, _ := FieldType(path); fieldType != "string_list" {
+			continue
+		}
+		for operator, wantEmpty := range map[string]bool{" == []": true, " != []": false} {
+			expression, err := CompileCEL(path + operator)
+			if err != nil {
+				t.Errorf("%s%s: %v", path, operator, err)
+				continue
+			}
+			for _, test := range []struct {
+				values       testValues
+				known, empty bool
+			}{
+				{testValues{path: {Type: "string_list"}}, true, true},
+				{testValues{path: {Type: "string_list", Strings: []string{"a"}}}, true, false},
+				{testValues{}, false, false},
+			} {
+				known, matched, _, err := expression.Evaluate(test.values)
+				if err != nil || known != test.known || known && matched != (test.empty == wantEmpty) {
+					t.Errorf("%s%s with %v: known=%v matched=%v err=%v", path, operator, test.values, known, matched, err)
+				}
+			}
 		}
 	}
 }

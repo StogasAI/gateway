@@ -21,6 +21,9 @@ type routingSelection struct {
 	deployment *Deployment
 	provider   schemas.ModelProvider
 	credential int
+	// params are the request's parameters as the pair's policies leave them (requestParams.under), and nil before
+	// the plan takes the pair.
+	params *requestParams
 }
 
 type policyDeploymentData struct {
@@ -75,8 +78,8 @@ type policyRequestData struct {
 	ClientCountry string   `json:"clientCountry"`
 	ClientTools   []string `json:"clientTools"`
 	ClientWithin  []string `json:"clientWithin"`
-	// DroppedSettings lists the settings that the deployment serves the request without.
-	DroppedSettings     func() []string `json:"droppedSettings"`
+	// DroppedParams lists what the deployment serves the request without.
+	DroppedParams       func() []string `json:"droppedParams"`
 	EstimatedTextTokens func() int      `json:"estimatedTextTokens"`
 	HostedTools         []string        `json:"hostedTools"`
 	Interface           string          `json:"interface"`
@@ -89,10 +92,10 @@ type policyRequestData struct {
 	MCPTools                  []string `json:"mcpTools"`
 	// Model lists the terms that the request's model field names.
 	Model []string `json:"model"`
+	// Params lists what the request sets beside its prompt.
+	Params []string `json:"params"`
 	// ReasoningEffort is how much the model reasons for the request on the deployment.
 	ReasoningEffort func() string `json:"reasoningEffort"`
-	// Settings lists what the request sets beside its prompt.
-	Settings []string `json:"settings"`
 	// Store reports whether the request asks its provider to keep its content: store,
 	// conversation or a container.
 	Store bool `json:"store"`
@@ -102,8 +105,6 @@ type policyRequestData struct {
 	StoredInput    bool        `json:"storedInput"`
 	SystemMessages func() bool `json:"systemMessages"`
 	Transport      string      `json:"transport"`
-	// UnknownFields lists what the request sends that the gateway does not know, which no deployment gets.
-	UnknownFields []string `json:"unknownFields"`
 }
 
 // resolvedPolicyValues are the facts that policies read about one candidate. Most expressions of a
@@ -195,7 +196,7 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 // refusedBy locates the setting that leaves a path out.
 func (q routingQuery) refusedBy(path *policy.Path, by refusal) (policy.Origin, bool) {
 	if by == refusedByLists {
-		return q.policy.DeploymentsOrigin(q.state.policyNames(), path)
+		return q.policy.NodesOrigin(q.state.policyNames(), path)
 	}
 	return q.policy.FilterOrigin(int(by))
 }
@@ -848,10 +849,9 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
 		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
 	}
-	if r.settings != nil {
-		// A request without unknown fields has an empty list of them, not a missing one.
-		data.Settings, data.UnknownFields = r.settings.names, append([]string{}, r.settings.unknown...)
-		data.DroppedSettings, data.MaxOutputTokens, data.ReasoningEffort = r.droppedSettings, r.maxOutputTokens, r.reasoningLevel
+	if r.params != nil {
+		data.Params, data.DroppedParams = r.params.names, r.droppedParams
+		data.MaxOutputTokens, data.ReasoningEffort = r.maxOutputTokens, r.reasoningLevel
 	}
 	if arrival := r.policyArrival; arrival != nil {
 		data.ClientCountry, data.ClientWithin = arrival.Client.RecordedCountry(), arrival.Client.Within()
@@ -870,7 +870,7 @@ func (v *resolvedPolicyValues) admits(config *policy.Config) bool {
 // listsOrigin locates the first of a configuration's deployment lists that leaves the candidate's
 // deployment out.
 func (v *resolvedPolicyValues) listsOrigin(config *policy.Config) *policy.Origin {
-	if origin, ok := config.DeploymentsOrigin(v.context.Names, &v.context.Records.Path); ok {
+	if origin, ok := config.NodesOrigin(v.context.Names, &v.context.Records.Path); ok {
 		return &origin
 	}
 	return nil

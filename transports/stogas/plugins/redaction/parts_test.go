@@ -181,7 +181,7 @@ func TestTheStrictestActionWinsWherePartsOverlap(t *testing.T) {
 
 	// The same value under a replacing and a restoring redaction is replaced for good.
 	both := partsPolicy(t, Options{Patterns: emails, Action: ActionRestore}, Options{Patterns: emails, Parts: PartsOf(PartUser)})
-	fields, redactor, err = redactFields(t, both, SurfaceChat, `{"messages":[{"role":"user","content":"a@corp.io"},{"role":"system","content":"a@corp.io"}]}`)
+	fields, _, err = redactFields(t, both, SurfaceChat, `{"messages":[{"role":"user","content":"a@corp.io"},{"role":"system","content":"a@corp.io"}]}`)
 	if err != nil || string(fields["messages"]) != `[{"role":"user","content":"<EMAIL_ADDRESS>"},{"role":"system","content":"<EMAIL_ADDRESS_1>"}]` {
 		t.Fatalf("messages=%s err=%v", fields["messages"], err)
 	}

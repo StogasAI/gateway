@@ -511,9 +511,9 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 	}
 	for fields, routing := range map[string]string{
 		`,"model":"gpt-5.6-sol"`:     ``,
-		``:                           `,"deployments":{"allow":["gpt-5.6-sol"]}`,
-		`,"service_tier":"flex"`:     `,"deployments":{"allow":["provider:openai"],"deny":["group:openai-more"]}`,
-		`,"model":"provider:openai"`: `,"deployments":{"allow":["deployment:openai-gpt-5.6-sol"]}`,
+		``:                           `,"nodes":{"allow":["gpt-5.6-sol"]}`,
+		`,"service_tier":"flex"`:     `,"nodes":{"allow":["provider:openai"],"deny":["group:openai-more"]}`,
+		`,"model":"provider:openai"`: `,"nodes":{"allow":["deployment:openai-gpt-5.6-sol"]}`,
 		`,"model":"group:gpt-5.6 provider:openai"`: ``,
 		` `:                                   `,"filter":"model.id == 'gpt-5.6-sol' && deployment.contextWindowTokens > 1000"`,
 		`,"model":"author:openai"`:            `,"filter":"author.id == 'openai' && !('openai-more' in model.groupIds)"`,
@@ -523,10 +523,10 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 			t.Fatalf("%q with %q: %v", fields, routing, err)
 		}
 	}
-	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"deployments":{"allow":["openai-more"]}`); PublicError(err).Code != ErrServiceTierUnavailable.Code {
+	if _, err := resolve(`,"model":"author:openai provider:openai","service_tier":"flex"`, `,"nodes":{"allow":["openai-more"]}`); PublicError(err).Code != ErrServiceTierUnavailable.Code {
 		t.Fatalf("a tier that the model lacks: %v", err)
 	}
-	for _, routing := range []string{`,"deployments":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
+	for _, routing := range []string{`,"nodes":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
 		if _, err := resolve(``, routing); PublicError(err).Message != "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy." {
 			t.Fatalf("%q admits nothing: %v", routing, err)
 		}
@@ -1022,7 +1022,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	allowing := func(deployments ...string) *policy.Config {
 		config := policyConfig(2)
-		config.Routing.Deployments = allowDeployments(deployments...)
+		config.Routing.Nodes = allowDeployments(deployments...)
 		return config
 	}
 	for _, test := range []struct {
@@ -1737,39 +1737,44 @@ func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 	}
 }
 
-// The public catalog states each route's facts with its provider's facts applied, and each
-// deployment's facts per route, so readers never combine nodes themselves.
-func TestCatalogStatesDataHandlingOnRoutes(t *testing.T) {
+// The public catalog states every fact of how content is handled for each route of a deployment, and on
+// no other record, so readers never combine records themselves.
+func TestCatalogStatesDataHandlingOnDeploymentsAlone(t *testing.T) {
 	release := testCatalogRelease(t)
-	for id, provider := range release.root["summaries"].(map[string]any)["providers"].(map[string]any) {
-		if _, ok := provider.(map[string]any)["dataHandling"]; ok {
-			t.Fatalf("provider %s repeats facts that its routes state", id)
-		}
-	}
 	var fields map[string]any
 	encoded, _ := json.Marshal(DataHandling{})
 	if err := json.Unmarshal(encoded, &fields); err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range release.parts {
-		graph := part["graph"].(map[string]any)
-		routes, _ := graph["routes"].(map[string]any)
-		for id, route := range routes {
-			handling, _ := route.(map[string]any)["dataHandling"].(map[string]any)
-			for field := range fields {
-				if _, ok := handling[field]; !ok {
-					t.Fatalf("route %s data handling lacks %s", id, field)
-				}
+	states := func(kind string, records any) {
+		t.Helper()
+		listed, _ := records.(map[string]any)
+		for id, record := range listed {
+			if _, ok := record.(map[string]any)["dataHandling"]; ok {
+				t.Errorf("%s %s states data handling, which its deployments state", kind, id)
 			}
 		}
+	}
+	for kind, records := range release.root["summaries"].(map[string]any) {
+		states(kind, records)
+	}
+	stated := 0
+	for _, part := range release.parts {
+		graph := part["graph"].(map[string]any)
+		states("models", graph["models"])
+		states("routes", graph["routes"])
 		// The deployments' routes name these by position.
 		for position, handling := range part["facts"].(map[string]any)["dataHandling"].([]any) {
+			stated++
 			for field := range fields {
 				if _, ok := handling.(map[string]any)[field]; !ok {
 					t.Fatalf("data handling %d lacks %s", position, field)
 				}
 			}
 		}
+	}
+	if stated == 0 {
+		t.Fatal("no deployment states data handling")
 	}
 }
 

@@ -26,10 +26,10 @@ var Certifications = []string{
 	"hipaa-eligible", "hipaa", "fedramp-moderate", "fedramp-high", "dod-il2", "dod-il4", "dod-il5",
 }
 
-// RequestSettings names what a request can set beside its prompt, in one name for every API, and says whether a
-// deployment that lacks the setting serves the request without it. A setting that the request record holds has its
-// name there (request_settings).
-var RequestSettings = map[string]bool{
+// RequestParams names what a request can set beside its prompt, in one name for every API, and says whether a
+// deployment that lacks the parameter serves the request without it. A parameter that the request record holds has its
+// name there (request_params).
+var RequestParams = map[string]bool{
 	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": false,
 	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
 	"include": false, "labels": true, "logit_bias": false, "logprobs": false, "max_output_tokens": false,
@@ -44,9 +44,9 @@ var RequestSettings = map[string]bool{
 	"top_logprobs": false, "top_p": true, "truncation": true, "user": true, "verbosity": true,
 }
 
-// settingFields are the fields that write a setting under another name in one of the APIs. A dot stands before a
+// paramFields are the fields that write a parameter under another name in one of the APIs. A dot stands before a
 // member of an object.
-var settingFields = map[string][]string{
+var paramFields = map[string][]string{
 	"max_output_tokens":    {"max_completion_tokens", "max_tokens"},
 	"reasoning_context":    {"reasoning.context"},
 	"reasoning_effort":     {"reasoning.effort"},
@@ -60,29 +60,37 @@ var settingFields = map[string][]string{
 	"verbosity":            {"text.verbosity"},
 }
 
-var settingsByField = func() map[string]string {
-	settings := map[string]string{}
-	for setting, fields := range settingFields {
+var paramsByField = func() map[string]string {
+	params := map[string]string{}
+	for name, fields := range paramFields {
 		for _, field := range fields {
-			settings[field] = setting
+			params[field] = name
 		}
 	}
-	return settings
+	return params
 }()
 
-// SettingOf names the setting that a field of a request writes.
-func SettingOf(field string) string { return cmp.Or(settingsByField[field], field) }
+// ParamOf names the parameter that a field of a request writes.
+func ParamOf(field string) string { return cmp.Or(paramsByField[field], field) }
 
-// SettingFields lists the fields that write a setting in one of the APIs.
-func SettingFields(setting string) []string {
-	return append([]string{setting}, settingFields[setting]...)
+// ParamFields lists the fields that write a parameter in one of the APIs.
+func ParamFields(name string) []string {
+	return append([]string{name}, paramFields[name]...)
 }
 
-// settingDomain holds the settings, or only those that a deployment can lack.
-func settingDomain(droppable bool, hint string) fieldDomain {
-	valid := func(value string) bool { canLack, ok := RequestSettings[value]; return ok && (canLack || !droppable) }
-	return fieldDomain{valid, hint, func(value string) (string, bool) { return SettingOf(value), true }}
-}
+// paramDomain holds the parameters, and droppedDomain those that a deployment can lack and the path of any field that
+// the gateway does not know.
+var (
+	paramDomain = fieldDomain{func(value string) bool { _, known := RequestParams[value]; return known },
+		"the name of a parameter, such as 'temperature' or 'max_output_tokens'", meantParam}
+	droppedDomain = fieldDomain{func(value string) bool {
+		canLack, known := RequestParams[value]
+		return canLack || !known && ParamOf(value) == value && requestPath.MatchString(value)
+	}, "a parameter that a deployment can lack, such as 'seed', or the path of a field that the gateway does not know, such as 'messages.priority'", meantParam}
+	requestPath = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
+)
+
+func meantParam(value string) (string, bool) { return ParamOf(value), true }
 
 // fieldDomain describes the strings that a field, or an item of a list field, can hold when they
 // form a closed set or have a fixed form. A comparison with any other string could never match, so
@@ -141,7 +149,7 @@ func meantCountry(value string) (string, bool) {
 }
 
 var (
-	catalogID = patternDomain(`^[a-z0-9][a-z0-9._-]*$`, "a catalog ID, which uses lowercase letters, digits, '.', '_' and '-'")
+	catalogID = patternDomain(`^[a-z0-9][a-z0-9._-]*$`, "a catalog ID, which uses letters, digits, '.', '_' and '-'")
 	modelTerm = fieldDomain{func(value string) bool { _, _, ok := modelFieldTerm(value); return ok },
 		"one term with its kind, which is " + strings.Join(SelectionKinds[:len(SelectionKinds)-1], ", ") + " or " +
 			SelectionKinds[len(SelectionKinds)-1] + ", such as 'model:gpt-5.6-sol' or 'group:claude'", nil}
@@ -247,15 +255,15 @@ var fieldDomains = map[string]fieldDomain{
 	"request.authentication":            oneOf(authentications...),
 	"request.clientCountry":             countryOrUnknown,
 	"request.clientWithin":              clientPlace,
-	"request.droppedSettings":           settingDomain(true, "a setting that a deployment can lack, such as 'seed'"),
+	"request.droppedParams":             droppedDomain,
 	"request.interface":                 interfaces,
 	"request.keyExchange":               oneOf(keyExchanges...),
 	"request.mcpServers":                mcpServer,
 	"request.mcpServersWithoutApproval": mcpServer,
 	"request.mcpTools":                  mcpTool,
 	"request.model":                     modelTerm,
+	"request.params":                    paramDomain,
 	"request.reasoningEffort":           reasoningLevel,
-	"request.settings":                  settingDomain(false, "the name of a setting, such as 'temperature' or 'max_output_tokens'"),
 	"request.transport":                 oneOf(transports...),
 }
 
@@ -413,16 +421,22 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 			continue
 		}
 		text, ok := value.AsLiteral().(types.String)
-		if kind, record := namedFields[path]; ok && record {
+		if !ok {
+			continue
+		}
+		held := string(text)
+		if kind, record := namedFields[path]; record {
 			named[value.ID()] = kind
+			// The name of a record ignores case, as in a selector.
+			held = strings.ToLower(held)
 			// A field holds IDs alone, whose kind its name says, and never a term of a model field.
-			if kind, id, term := modelFieldTerm(string(text)); term && path != "request.model" {
+			if kind, id, term := modelFieldTerm(held); term && path != "request.model" {
 				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, recordFields[kind], id)
 			}
 		}
-		if ok && !domain.valid(string(text)) {
+		if !domain.valid(held) {
 			if domain.meant != nil {
-				if meant, ok := domain.meant(string(text)); ok && domain.valid(meant) {
+				if meant, ok := domain.meant(held); ok && domain.valid(meant) {
 					return configError("%s cannot be '%s'; use '%s'", path, text, meant)
 				}
 			}

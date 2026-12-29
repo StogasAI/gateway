@@ -82,6 +82,7 @@ type Config struct {
 	pluginOrigins     []Origin
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
+	Output            *Output           `json:"output,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
 	CompilerVersion   int               `json:"compilerVersion"`
 	Plugins           *Plugins          `json:"plugins"`
@@ -105,11 +106,6 @@ type MediaTypes struct {
 	Allow []string `json:"allow,omitzero"`
 	// Deny refuses attachments of its types.
 	Deny []string `json:"deny,omitzero"`
-}
-
-// applies reports whether the input section checks anything.
-func (in *Input) applies() bool {
-	return in != nil && (in.ASCIIOnly || in.MediaTypes != nil)
 }
 
 func (in *Input) validate() error {
@@ -256,7 +252,7 @@ func (t *Timeouts) OutputIdle() time.Duration {
 	return time.Duration(*t.OutputIdleSeconds) * time.Second
 }
 
-// Deployments limit what a request can use, by the lists of each policy,
+// Nodes limit what a request can use, by the lists of each policy,
 // which must all admit a deployment. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
 // calls at most three pairs; what failed decides which pair follows. Query
@@ -264,10 +260,10 @@ func (t *Timeouts) OutputIdle() time.Duration {
 // credential lists draw from. Sorting never adds a deployment that lists,
 // filters or credentials exclude.
 type Routing struct {
-	Deployments []*DeploymentLists `json:"deployments,omitempty"`
-	Fallbacks   int                `json:"fallbacks"`
-	Query       *Query             `json:"query"`
-	Retries     int                `json:"retries"`
+	Nodes     []*NodeLists `json:"nodes,omitempty"`
+	Fallbacks int          `json:"fallbacks"`
+	Query     *Query       `json:"query"`
+	Retries   int          `json:"retries"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
 	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
@@ -340,7 +336,7 @@ func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrde
 // Admits reports whether the lists of every policy leave a path, reading each name as names reads
 // it. A name that the catalog in effect does not list selects nothing.
 func (r *Routing) Admits(names *Names, path *Path) bool {
-	for _, lists := range r.Deployments {
+	for _, lists := range r.Nodes {
 		if !lists.Admits(names, path) {
 			return false
 		}
@@ -401,6 +397,8 @@ type Plugins struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
 	Classification []string             `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
+	// Instructions keeps a value without text, which replaces the defaults' text.
+	Instructions *Instructions `json:"instructions,omitempty"`
 	// Pacing keeps a value without an interval, which replaces the defaults' pacing.
 	Pacing         *Pacing                 `json:"pacing,omitempty"`
 	PromptCaching  string                  `json:"promptCaching,omitempty"`
@@ -601,7 +599,7 @@ func (r *Redaction) Changes(parts redaction.Parts) bool {
 
 // pluginUnits are the plugins that combine on their own: a required plugin
 // setting replaces only the defaults of the same plugin.
-const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening
+const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
 
 func (p *Plugins) units() Permission {
 	var units Permission
@@ -625,6 +623,9 @@ func (p *Plugins) units() Permission {
 	}
 	if p != nil && p.Screening != nil {
 		units |= permissionScreening
+	}
+	if p != nil && p.Instructions != nil {
+		units |= permissionInstructions
 	}
 	return units
 }
@@ -666,6 +667,9 @@ func (p *Plugins) only(units Permission) *Plugins {
 	if units&permissionScreening != 0 {
 		part.Screening = p.Screening
 	}
+	if units&permissionInstructions != 0 {
+		part.Instructions = p.Instructions
+	}
 	return part
 }
 
@@ -698,8 +702,8 @@ func (c *Config) validate() error {
 			}
 		}
 	}
-	for _, lists := range c.Routing.Deployments {
-		if err := lists.validate("routing.deployments"); err != nil {
+	for _, lists := range c.Routing.Nodes {
+		if err := lists.validate("routing.nodes"); err != nil {
 			return err
 		}
 	}
@@ -711,6 +715,9 @@ func (c *Config) validate() error {
 		return err
 	}
 	if err := c.Input.validate(); err != nil {
+		return err
+	}
+	if err := c.Output.validate(); err != nil {
 		return err
 	}
 	if err := c.Plugins.validate(); err != nil {
@@ -898,6 +905,9 @@ func (p *Plugins) validate() error {
 			return err
 		}
 		if err := p.Pacing.validate(); err != nil {
+			return err
+		}
+		if err := p.Instructions.validate(); err != nil {
 			return err
 		}
 	}
@@ -1120,14 +1130,13 @@ var exactFieldTypes = map[string]string{
 	"provider.companyId": "string", "provider.headquarteredCountry": "string",
 	"provider.name": "string", "provider.id": "string",
 	"request.authentication": "string", "request.bodyBytes": "integer", "request.clientCountry": "string",
-	"request.clientTools": "string_list", "request.clientWithin": "string_list", "request.droppedSettings": "string_list",
+	"request.clientTools": "string_list", "request.clientWithin": "string_list", "request.droppedParams": "string_list",
 	"request.estimatedTextTokens": "integer", "request.hostedTools": "string_list",
 	"request.interface": "string", "request.keyExchange": "string", "request.maxOutputTokens": "integer",
 	"request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
-	"request.mcpTools": "string_list", "request.model": "string_list", "request.reasoningEffort": "string",
-	"request.settings": "string_list", "request.store": "boolean", "request.storedInput": "boolean",
+	"request.mcpTools": "string_list", "request.model": "string_list", "request.params": "string_list",
+	"request.reasoningEffort": "string", "request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp", "request.transport": "string",
-	"request.unknownFields":    "string_list",
 	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.postQuantumTls": "boolean",
 	"route.providerId": "string", "route.id": "string",
 }

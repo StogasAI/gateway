@@ -60,7 +60,7 @@ func composeChain(t testing.TB, places []policy.ScopedSource, settings ...string
 func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 	loadTestCatalog(t)
 	providers := func(list, provider string) string {
-		return `"routing":{"deployments":{"` + list + `":["provider:` + provider + `"]}}`
+		return `"routing":{"nodes":{"` + list + `":["provider:` + provider + `"]}}`
 	}
 	const several = "The routing lists and filters of the %s leave no deployment for this request. Change the request or the %s."
 	folder := func(id string) billing.PolicyName { return billing.PolicyName{Scope: policy.FolderScope, ID: id} }
@@ -75,13 +75,13 @@ func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 			message: fmt.Sprintf(several, "folder policies", "policies")},
 		{name: "a list and a filter", organization: providers("deny", "openai"), key: `"routing":{"filter":"deployment.contextWindowTokens < 10"}`,
 			message: fmt.Sprintf(several, "organization and key policies", "policies")},
-		{name: "a list that leaves deployments to no other policy", organization: providers("deny", "chutes"), key: `"routing":{"filter":"deployment.contextWindowTokens < 10"}`,
+		{name: "a list that leaves nodes to no other policy", organization: providers("deny", "chutes"), key: `"routing":{"filter":"deployment.contextWindowTokens < 10"}`,
 			message: fmt.Sprintf(several, "key policy", "policy"), by: billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.KeyScope, ID: "key"}}},
 		{name: "two folders with a rule of one name", outer: `"rules":{"home":{` + providers("deny", "openai") + `}}`, inner: `"rules":{"home":{` + providers("allow", "openai") + `}}`,
 			message: fmt.Sprintf(several, "folder policies", "policies")},
 		{name: "one folder", inner: providers("allow", "chutes"),
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("inner")}},
-		{name: "two settings of one folder", outer: `"routing":{"deployments":{"deny":["provider:openai"]},"filter":"provider.id == 'openai'"}`,
+		{name: "two settings of one folder", outer: `"routing":{"nodes":{"deny":["provider:openai"]},"filter":"provider.id == 'openai'"}`,
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("outer")}},
 		{name: "two rules of one folder", outer: `"rules":{"home":{` + providers("deny", "openai") + `},"away":{` + providers("allow", "openai") + `}}`,
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("outer")}},
@@ -115,7 +115,13 @@ type refusingSetting struct {
 	ownFirst bool
 }
 
-func refusingSettings() []refusingSetting {
+// refusingSettings loads the test catalog, in which one deployment then takes no system message.
+func refusingSettings(t *testing.T) []refusingSetting {
+	const silent = "openai-gpt-5.6-terra"
+	snap := loadTestCatalog(t)
+	capabilities := snap.graph.Deployments[silent].Routes["openai-responses"].Capabilities
+	capabilities.SystemMessages = false
+	setTestCapabilities(snap.graph.Deployments[silent], capabilities)
 	list := func(name, entry string) string { return `"access":{"` + name + `":{"allow":["` + entry + `"]}}` }
 	plugin := func(presets, more string) string {
 		return `"plugins":{"redaction":{"presets":["` + presets + `"]` + more + `}}`
@@ -132,7 +138,7 @@ func refusingSettings() []refusingSetting {
 	const email, phone = "email_address", "phone_number"
 	held := `{"model":"deployment:openai-gpt-5.6-sol","input":"hello","store":false,"previous_response_id":"resp_1"}`
 	return []refusingSetting{
-		{name: "lists", admits: `"routing":{"deployments":{"deny":["provider:chutes"]}}`, refuses: `"routing":{"deployments":{"allow":["provider:chutes"]}}`, code: "model_unavailable", ownFirst: true},
+		{name: "lists", admits: `"routing":{"nodes":{"deny":["provider:chutes"]}}`, refuses: `"routing":{"nodes":{"allow":["provider:chutes"]}}`, code: "model_unavailable", ownFirst: true},
 		{name: "filter", admits: `"routing":{"filter":"provider.id != 'chutes'"}`, refuses: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable", ownFirst: true},
 		{name: "schedule", refuses: `"access":{"schedule":{"deny":[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}`, code: "schedule_denied"},
 		{name: "networks", admits: list("networks", "203.0.113.0/24"), refuses: list("networks", "198.51.100.0/24"), code: "network_denied"},
@@ -160,6 +166,8 @@ func refusingSettings() []refusingSetting {
 			refuses: `"plugins":{"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"refuse"}}`, code: "redaction_refused", body: content(`"about Project Zephyr"`)},
 		{name: "an identifier that a redaction refuses", admits: plugin(phone, `,"action":"refuse"`), refuses: plugin(email, `,"action":"refuse"`), code: "redaction_refused",
 			body: string(deploymentBody(`"hello"`, `,"user":"a@corp.io"`))},
+		{name: "instructions", admits: `"plugins":{"instructions":{}}`, refuses: `"plugins":{"instructions":{"text":"Be careful."}}`, code: "invalid_request",
+			body: strings.ReplaceAll(content(`"hello"`), "openai-gpt-5.6-sol", silent)},
 		{name: "log probabilities of a redacted response", admits: plugin(email, ""), refuses: plugin(email, `,"parts":["response"]`), code: "", body: string(deploymentBody(`"hello"`, `,"logprobs":true`))},
 	}
 }
@@ -181,8 +189,7 @@ func (s refusingSetting) request(value RequestPolicy) RequestInput {
 // A refusal names the policy that decided, and its rule, wherever the chain holds them. The other
 // policies admit the request with a setting of the same kind.
 func TestARefusalNamesItsPolicyAtEveryPlaceOfTheChain(t *testing.T) {
-	loadTestCatalog(t)
-	for _, test := range refusingSettings() {
+	for _, test := range refusingSettings(t) {
 		for place, holder := range everyPlace {
 			for _, rule := range []bool{false, true} {
 				if test.rule && !rule {
@@ -211,9 +218,8 @@ func TestARefusalNamesItsPolicyAtEveryPlaceOfTheChain(t *testing.T) {
 // order of the chain, where a policy's own settings stand before its rules. Routing lists and
 // filters that no rule holds decide first.
 func TestOfSeveralPoliciesARefusalNamesTheFirst(t *testing.T) {
-	loadTestCatalog(t)
 	random := rand.New(rand.NewPCG(1, 2))
-	for _, test := range refusingSettings() {
+	for _, test := range refusingSettings(t) {
 		if test.rule || test.policy {
 			continue
 		}
@@ -288,8 +294,8 @@ func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 		// alone and shared are the policies that the request names with one credential and with two.
 		alone, shared string
 	}{
-		{name: "lists", credential: `"routing":{"deployments":{"allow":["provider:chutes"]}}`, code: "model_unavailable", alone: "first"},
-		{name: "lists of a rule", credential: `"rules":{"own":{"routing":{"deployments":{"allow":["provider:chutes"]}}}}`, code: "model_unavailable", alone: "first own"},
+		{name: "lists", credential: `"routing":{"nodes":{"allow":["provider:chutes"]}}`, code: "model_unavailable", alone: "first"},
+		{name: "lists of a rule", credential: `"rules":{"own":{"routing":{"nodes":{"allow":["provider:chutes"]}}}}`, code: "model_unavailable", alone: "first own"},
 		{name: "filter", credential: `"routing":{"filter":"deployment.contextWindowTokens < 10"}`, code: "model_unavailable", alone: "first"},
 		{name: "media types", credential: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, alone: "first"},
 		{name: "media types of the organization", organization: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, alone: "org", shared: "org"},
@@ -388,7 +394,7 @@ func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "folder"}}
 	allow := func(deployment string) string {
-		return `"routing":{"deployments":{"allow":["deployment:` + deployment + `"]}}`
+		return `"routing":{"nodes":{"allow":["deployment:` + deployment + `"]}}`
 	}
 	const model, tier, mode = `"model":"provider:openai gpt-5.6-sol"`, `,"service_tier":"flex"`, `,"reasoning":{"mode":"pro"}`
 	for _, test := range []struct {
@@ -460,5 +466,10 @@ func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 	}
 	if got := (*ResolvedRequest)(nil).RefusedBy(service.Identity()); got != (billing.RefusedBy{}) {
 		t.Errorf("no request names %+v", got)
+	}
+	// The organization's text stands first, also where it opens after the others are known.
+	resolved, err = resolve(composeChain(t, places, "", `"plugins":{"instructions":{"text":"Be brief."}}`, ""), &policy.Plugins{Instructions: &policy.Instructions{Text: "Be careful."}})
+	if err != nil || resolved.AddedInstructions() != "Be careful.\n\nBe brief." {
+		t.Errorf("opened instructions: %q, %v", resolved.AddedInstructions(), err)
 	}
 }

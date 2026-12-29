@@ -89,8 +89,8 @@ func (c *Config) CompositionBytes() int64 {
 	if c.Routing.Query != nil {
 		total += int64(unsafe.Sizeof(*c.Routing.Query)) + int64(cap(c.Routing.Query.Filters))*8
 	}
-	// The deployment lists are the policies' own, which count them.
-	return total + int64(cap(c.Routing.Deployments))*8
+	// The node lists are the policies' own, which count them.
+	return total + int64(cap(c.Routing.Nodes))*8
 }
 
 func (e *CELExpression) MarshalJSON() ([]byte, error) { return json.Marshal(e.Source) }

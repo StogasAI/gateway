@@ -17,8 +17,15 @@ type Metrics struct {
 	Classification *ClassificationMetrics `json:"classification,omitempty"`
 	// Pacing is present when a policy of the request paces its stream and the stream sent a token.
 	Pacing *PacingMetrics `json:"pacing,omitempty"`
+	// Instructions is present when the request's policies added a text to its system prompt.
+	Instructions *InstructionsMetrics `json:"instructions,omitempty"`
 	// ResponseHealing is present when the gateway checked a whole reply's JSON text.
 	ResponseHealing *ResponseHealingMetrics `json:"response_healing,omitempty"`
+}
+
+// InstructionsMetrics holds the length of the text that the policies added, which the record never holds itself.
+type InstructionsMetrics struct {
+	Bytes uint32 `json:"bytes"`
 }
 
 // PacingMetrics holds how long a paced stream held its first token before the write that sent it.

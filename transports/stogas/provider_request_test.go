@@ -193,7 +193,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 			if wire.Thinking.Type != test.thinking || wire.Thinking.BudgetTokens != test.budget || wire.MaxTokens != test.maxTokens {
 				t.Fatalf("Anthropic received %s", body)
 			}
-			logged := state.RequestSettings.ReasoningMaxTokens
+			logged := state.RequestParams.ReasoningMaxTokens
 			if test.budget > 0 && (logged == nil || *logged != test.budget) || test.budget == 0 && logged != nil {
 				t.Fatalf("the request log shows a reasoning budget of %v, want %d", logged, test.budget)
 			}
@@ -549,7 +549,7 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 			if err := PrepareProviderRequest(ctx, state, request); err != nil {
 				t.Fatal(err)
 			}
-			encoded, err := json.Marshal(state.RequestSettings)
+			encoded, err := json.Marshal(state.RequestParams)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -915,7 +915,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 			if item.want != "" {
 				_ = json.Unmarshal([]byte(item.want), &sent)
 			}
-			if got := state.RequestSettings.CyberAccessProgram; got != sent.Cyber {
+			if got := state.RequestParams.CyberAccessProgram; got != sent.Cyber {
 				t.Fatalf("logged cyber access program = %q, want %q", got, sent.Cyber)
 			}
 		})
@@ -1187,7 +1187,7 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatal(err)
 	}
-	if got := state.RequestSettings.HostedTools; !slices.Equal(got, []string{"web_search"}) {
+	if got := state.RequestParams.HostedTools; !slices.Equal(got, []string{"web_search"}) {
 		t.Fatalf("hosted tools = %v", got)
 	}
 }
@@ -1240,8 +1240,8 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := preparedForRecord(t, tc.path, tc.body)
-			if got := state.RequestSettings.Tools; !slices.Equal(got, tc.want) || state.RequestSettings.ToolCount != nil {
-				t.Fatalf("tools = %v, count = %v", got, state.RequestSettings.ToolCount)
+			if got := state.RequestParams.Tools; !slices.Equal(got, tc.want) || state.RequestParams.ToolCount != nil {
+				t.Fatalf("tools = %v, count = %v", got, state.RequestParams.ToolCount)
 			}
 		})
 	}
@@ -1251,10 +1251,10 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 			tools[index] = fmt.Sprintf(`{"type":"function","name":"tool_%d","parameters":{"type":"object"}}`, index)
 		}
 		state := preparedForRecord(t, "/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","input":"hi","tools":[`+strings.Join(tools, ",")+`]}`)
-		got := state.RequestSettings.Tools
+		got := state.RequestParams.Tools
 		if len(got) != billing.MaxLoggedTools || got[0].Name != "tool_0" || got[len(got)-1].Name != fmt.Sprintf("tool_%d", billing.MaxLoggedTools-1) ||
-			state.RequestSettings.ToolCount == nil || *state.RequestSettings.ToolCount != billing.MaxLoggedTools+2 {
-			t.Fatalf("kept %d tools, count = %v", len(got), state.RequestSettings.ToolCount)
+			state.RequestParams.ToolCount == nil || *state.RequestParams.ToolCount != billing.MaxLoggedTools+2 {
+			t.Fatalf("kept %d tools, count = %v", len(got), state.RequestParams.ToolCount)
 		}
 	})
 }
@@ -1395,7 +1395,7 @@ func TestEachAttemptGetsWhatItsModelWouldGetAlone(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 				Method: "POST", Path: test.path, Body: []byte(test.body),
 				AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}, "anthropic": {0}, "google-cloud": {0}, "google-ai-studio": {0}},
-				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"deployments":{"allow":`+list+`},"sort":[{"order":`+list+`}]}}`),
+				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"nodes":{"allow":`+list+`},"sort":[{"order":`+list+`}]}}`),
 			})
 			if err != nil {
 				t.Fatalf("%s to %s: %v", test.name, order, err)

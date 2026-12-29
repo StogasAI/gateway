@@ -101,7 +101,6 @@ func ConfigureTLS(base *tls.Config, admitted func() bool, issue NativeCertificat
 		strict.CurvePreferences = []tls.CurveID{group}
 		strict.NextProtos = []string{"h2", "http/1.1"}
 		strict.Certificates = nil
-		strict.NameToCertificate = nil
 		strict.SessionTicketsDisabled = true
 		strict.WrapSession, strict.UnwrapSession = nil, nil
 		strict.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {

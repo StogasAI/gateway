@@ -14,6 +14,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 // Lease accounts retained export allocations in the gateway's shared budget.
@@ -708,14 +709,14 @@ func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	defer func() { e.finishDeliveries(entries, sent, result) }()
 	receiver := d.receiver()
 	interval := retryDelay
-	for retry := false; ; retry = true {
+	for again := false; ; again = true {
 		leave := e.enter(ctx, receiver)
 		if leave == nil {
 			return
 		}
 		result, sent = e.attempt(ctx, d, entries)
 		leave()
-		if retry {
+		if again {
 			e.retried.Add(uint64(len(sent)))
 		}
 		if result.delivered || !result.retryable || sent == nil {
@@ -730,11 +731,7 @@ func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 			if deadline, _ := ctx.Deadline(); time.Until(deadline) <= delay {
 				return
 			}
-			timer := time.NewTimer(delay)
-			select {
-			case <-timer.C:
-			case <-ctx.Done():
-				timer.Stop()
+			if !retry.Wait(ctx, delay) {
 				return
 			}
 		}

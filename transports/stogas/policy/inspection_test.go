@@ -12,17 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 )
-
-func sameJSON(left, right any) bool {
-	l, _ := json.Marshal(left)
-	r, _ := json.Marshal(right)
-	l, leftErr := jsoncanonicalizer.Transform(l)
-	r, rightErr := jsoncanonicalizer.Transform(r)
-	return leftErr == nil && rightErr == nil && bytes.Equal(l, r)
-}
 
 func TestInspectionAtSavedResourceScopes(t *testing.T) {
 	root := InspectionSource{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"input":{"asciiOnly":true}}`)}
@@ -285,7 +276,7 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 		for j := range ids {
 			ids[j] = fmt.Sprintf("model-%05d", j+index)
 		}
-		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"deployments": map[string]any{"allow": ids}}})
+		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"nodes": map[string]any{"allow": ids}}})
 		source, err := CompileSource(raw)
 		if err != nil {
 			t.Fatal(err)
@@ -299,7 +290,7 @@ func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allowed := result.Effective["routing"].(map[string]any)["deployments"].(*EffectiveDeployments).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
+	if allowed := result.Effective["routing"].(map[string]any)["nodes"].(*EffectiveNodes).Allow; len(allowed) != 3 || len(allowed[2]) != 14_500 {
 		t.Fatalf("the combined view holds %d allow lists, want each policy's own", len(allowed))
 	}
 	if _, err := ComposeSources(sources); err != nil {
@@ -684,8 +675,8 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 		{"timeouts", "outputIdleSeconds", "60"},
 		{"routing", "retries", "1"},
 		{"routing", "filter", `"provider.id != 'x'"`},
-		{"routing", "deployments", `{"allow":["provider:openai"]}`},
-		{"routing", "deployments", `{"deny":["group:gpt"]}`},
+		{"routing", "nodes", `{"allow":["provider:openai"]}`},
+		{"routing", "nodes", `{"deny":["group:gpt"]}`},
 		{"input", "mediaTypes", `{"deny":["image/svg+xml"]}`},
 		{"plugins", "textExtraction", `{"text":"off"}`},
 		{"plugins", "redaction", `{"presets":["email_address"]}`},
@@ -870,12 +861,12 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 	result, err := InspectSource([]byte(`{
 		"routing":{
-			"deployments":{"allow":["gpt-5.5","anthropic/claude-sonnet-5-5","provider:azure group:gpt-5"],"deny":["group:gpt-image"]},
+			"nodes":{"allow":["gpt-5.5","anthropic/claude-sonnet-5-5","provider:azure group:gpt-5"],"deny":["group:gpt-image"]},
 			"filter":"model.id != 'gpt-4o-mini' && 'frontier' in model.groupIds && !('model:gpt-5' in request.model) && request.interface != 'responses'",
 			"sort":[{"order":["provider:openai","gpt-5.5"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
 		},
 		"rules":{
-			"cheap":{"when":"author.id == 'openai'","routing":{"deployments":{"deny":["azure-gpt-5.5"]}}},
+			"cheap":{"when":"author.id == 'openai'","routing":{"nodes":{"deny":["azure-gpt-5.5"]}}},
 			"order":{"mode":"default","routing":{"sort":[{"order":["group:claude"]}]}}
 		}
 	}`))

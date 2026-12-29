@@ -23,7 +23,7 @@ const (
 	permissionEncryptedPlugins
 	permissionFilter
 	permissionSort
-	permissionDeployments
+	permissionNodes
 	permissionRetries
 	permissionFallbacks
 	permissionDelegation
@@ -46,13 +46,19 @@ const (
 	permissionFallbackOrder
 	permissionMissingEncryptionKeys
 	permissionScreening
-	allPermissions     = permissionScreening | (permissionScreening - 1)
+	permissionMaxTokens
+	permissionMaxReasoningEffort
+	permissionInstructions
+	allPermissions     = permissionInstructions | (permissionInstructions - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
 // accessUnits are the settings of access, which decide whether a request may
 // use the key at all.
 const accessUnits = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges | permissionAuthentication | permissionWorkloadIssuers
+
+// outputUnits are the caps of output.
+const outputUnits = permissionMaxTokens | permissionMaxReasoningEffort
 
 var permissionSections = map[string]Permission{
 	"access":                        accessUnits,
@@ -66,14 +72,18 @@ var permissionSections = map[string]Permission{
 	"input":                         permissionASCIIOnly | permissionMediaTypes,
 	"input.asciiOnly":               permissionASCIIOnly,
 	"input.mediaTypes":              permissionMediaTypes,
+	"output":                        outputUnits,
+	"output.maxTokens":              permissionMaxTokens,
+	"output.maxReasoningEffort":     permissionMaxReasoningEffort,
 	"limits":                        permissionLimits,
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening,
+	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions,
 	"plugins.classification":        permissionClassification,
 	"plugins.pacing":                permissionPacing,
 	"plugins.export":                permissionExport,
+	"plugins.instructions":          permissionInstructions,
 	"plugins.promptCaching":         permissionPromptCaching,
 	"plugins.textExtraction":        textExtractionUnits,
 	"plugins.textExtraction.text":   permissionTextExtraction,
@@ -82,11 +92,11 @@ var permissionSections = map[string]Permission{
 	"plugins.redaction":             permissionRedaction,
 	"plugins.screening":             permissionScreening,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionDeployments | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
+	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
-	"routing.deployments":           permissionDeployments,
+	"routing.nodes":                 permissionNodes,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
 	"routing.fallbackOrder":         permissionFallbackOrder,
@@ -113,7 +123,7 @@ func sectionPermission(setting string) Permission {
 // sectionGroups name several settings. Text extraction is a group of its
 // families, because each family combines on its own.
 var sectionGroups = map[string]bool{
-	"access": true, "input": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
+	"access": true, "input": true, "output": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
 }
 
 // eachSetting visits the settings of one top-level field with their values.

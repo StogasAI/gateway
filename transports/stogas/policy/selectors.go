@@ -286,24 +286,24 @@ func (s *Selectors) validate(setting string) error {
 	return nil
 }
 
-// DeploymentLists limit the deployments that a request can use: to those that allow holds, when it is
-// present, and to those that deny does not. The routing of policies and the model access of
-// credentials use them.
-type DeploymentLists struct {
+// NodeLists limit the deployments that a request can use by the catalog's nodes: to those that allow
+// holds, when it is present, and to those that deny does not. The routing of policies and the model
+// access of credentials use them.
+type NodeLists struct {
 	Allow *Selectors `json:"allow,omitempty"`
 	Deny  *Selectors `json:"deny,omitempty"`
 }
 
 // Admits reports whether the lists leave a path, reading each name as names reads it.
-func (l *DeploymentLists) Admits(names *Names, path *Path) bool {
+func (l *NodeLists) Admits(names *Names, path *Path) bool {
 	return l == nil || (l.Allow == nil || l.Allow.holds(names, path)) && (l.Deny == nil || !l.Deny.holds(names, path))
 }
 
 // Valid reports whether the lists that a credential states hold one at all.
-func (l *DeploymentLists) Valid() bool { return l == nil || l.Allow != nil || l.Deny != nil }
+func (l *NodeLists) Valid() bool { return l == nil || l.Allow != nil || l.Deny != nil }
 
 // Key identifies what the lists say, so that credentials with one key can use the same models.
-func (l *DeploymentLists) Key() string {
+func (l *NodeLists) Key() string {
 	if l == nil {
 		return ""
 	}
@@ -312,7 +312,7 @@ func (l *DeploymentLists) Key() string {
 }
 
 // validate checks the lists of a setting, and puts each in order.
-func (l *DeploymentLists) validate(setting string) error {
+func (l *NodeLists) validate(setting string) error {
 	if l == nil {
 		return nil
 	}
@@ -333,15 +333,15 @@ func (l *DeploymentLists) validate(setting string) error {
 	return lists.validate(setting, "entry", "", func(string) bool { return true })
 }
 
-// EffectiveDeployments shows the deployment lists of several policies: the allow lists that a
-// deployment must each be in, and what any policy denies.
-type EffectiveDeployments struct {
+// EffectiveNodes shows the node lists of several policies: the allow lists that a deployment must
+// each be in, and what any policy denies.
+type EffectiveNodes struct {
 	Allow [][]string `json:"allow,omitzero"`
 	Deny  []string   `json:"deny,omitzero"`
 }
 
-func effectiveDeployments(policies []*DeploymentLists) *EffectiveDeployments {
-	out := &EffectiveDeployments{}
+func effectiveNodes(policies []*NodeLists) *EffectiveNodes {
+	out := &EffectiveNodes{}
 	var allowed [][]string
 	for _, lists := range policies {
 		if lists.Allow != nil {

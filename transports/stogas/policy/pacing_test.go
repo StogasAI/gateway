@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -73,28 +74,31 @@ func TestPacingOfEveryPolicyCombines(t *testing.T) {
 	}
 }
 
-// Pacing and screening are plugins of their own names, which an edit needs permission for like
-// any other.
-func TestPluginsNeedTheirPermissions(t *testing.T) {
-	for name, plugin := range map[string]struct {
+// An edit needs permission for each plugin and for each cap of the output, by its own name or by its section's.
+func TestSettingsNeedTheirPermissions(t *testing.T) {
+	for name, setting := range map[string]struct {
 		permission Permission
-		settings   string
+		config     string
 	}{
-		"plugins.pacing":    {permissionPacing, `{"pacing":{"intervalMilliseconds":100}}`},
-		"plugins.screening": {permissionScreening, `{"screening":{"services":[{"url":"https://check.example/"}]}}`},
+		"plugins.pacing":            {permissionPacing, `{"plugins":{"pacing":{"intervalMilliseconds":100}}}`},
+		"plugins.screening":         {permissionScreening, `{"plugins":{"screening":{"services":[{"url":"https://check.example/"}]}}}`},
+		"plugins.instructions":      {permissionInstructions, `{"plugins":{"instructions":{"text":"Be careful."}}}`},
+		"output.maxTokens":          {permissionMaxTokens, `{"output":{"maxTokens":8192}}`},
+		"output.maxReasoningEffort": {permissionMaxReasoningEffort, `{"output":{"maxReasoningEffort":"low"}}`},
 	} {
 		var permission Permission
 		if err := json.Unmarshal([]byte(`{"allow":["`+name+`"]}`), &permission); err != nil {
 			t.Fatal(err)
 		}
-		if raw, _ := json.Marshal(permission); permission != plugin.permission || string(raw) != `{"allow":["`+name+`"]}` {
+		if raw, _ := json.Marshal(permission); permission != setting.permission || string(raw) != `{"allow":["`+name+`"]}` {
 			t.Fatalf("permission %b written as %s", permission, raw)
 		}
+		section, _, _ := strings.Cut(name, ".")
 		edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
-		for delegated, allowed := range map[string]bool{`"timeouts"`: false, `"plugins.redaction"`: false, `"plugins"`: true, `"` + name + `"`: true} {
+		for delegated, allowed := range map[string]bool{"timeouts": false, "plugins.redaction": false, section: true, name: true} {
 			_, err := InspectSources([]InspectionSource{
-				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":{"allow":[` + delegated + `]}}}`)},
-				{Scope: KeyScope, Config: json.RawMessage(`{"plugins":` + plugin.settings + `}`)},
+				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":{"allow":["` + delegated + `"]}}}`)},
+				{Scope: KeyScope, Config: json.RawMessage(setting.config)},
 			}, edit)
 			if allowed != (err == nil) || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {
 				t.Errorf("%s: keys may set %s: %v", name, delegated, err)

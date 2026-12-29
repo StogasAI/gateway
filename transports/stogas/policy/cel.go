@@ -791,14 +791,14 @@ func celNodeTypeName(path string) string { return "stogas.policy." + path }
 
 // requestWideFacts are the request fields that every candidate of a request
 // reads alike. request.store is not one: a deployment that keeps nothing for
-// a container reads it as false. Nor are the settings that a deployment runs
+// a container reads it as false. Nor are the parameters that a deployment runs
 // the request with or drops. A new field stays out until its values are known
 // to be the same for every candidate.
 var requestWideFacts = map[string]bool{
 	"authentication": true, "bodyBytes": true, "clientCountry": true, "clientTools": true, "clientWithin": true,
 	"estimatedTextTokens": true, "hostedTools": true, "interface": true, "keyExchange": true, "mcpServers": true,
-	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "settings": true, "storedInput": true,
-	"systemMessages": true, "time": true, "transport": true, "unknownFields": true,
+	"mcpServersWithoutApproval": true, "mcpTools": true, "model": true, "params": true, "storedInput": true,
+	"systemMessages": true, "time": true, "transport": true,
 }
 
 // factsOfDeployments names the fields that can differ between the candidates of a request: those of the catalog and of

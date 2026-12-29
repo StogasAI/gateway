@@ -37,12 +37,12 @@ func planPolicies(tb testing.TB) map[string]*policy.Config {
 	// Lists of every kind of record that leave each deployment, so that a request reaches as many as
 	// without them.
 	const allowed = `"allow":["author:anthropic","author:openai","provider:chutes","provider:azure","provider:aws","provider:google-cloud","group:claude provider:aws"]`
-	organization := `{"routing":{"deployments":{` + allowed + `,"deny":["group:blocked"]},"filter":"deployment.dataHandling.trainingUse == false && deployment.dataHandling.retentionDays <= 30"},
+	organization := `{"routing":{"nodes":{` + allowed + `,"deny":["group:blocked"]},"filter":"deployment.dataHandling.trainingUse == false && deployment.dataHandling.retentionDays <= 30"},
 		"rules":{` + defaults + `,"long":{"when":"request.estimatedTextTokens > 200000","mode":"default","timeouts":{"outputIdleSeconds":120}},
 		"tools":{"when":"request.clientTools.exists(tool, tool.startsWith('deploy'))","routing":{"filter":"author.id == 'anthropic'"}}}}`
-	folder := `{"routing":{"deployments":{"deny":["blocked","openai/blocked"]},"filter":"provider.id != 'chutes' || deployment.dataHandling.teeVerified == true"},"limits":{"claude":{"usd":"100","when":"author.id == 'anthropic'"}}}`
+	folder := `{"routing":{"nodes":{"deny":["blocked","openai/blocked"]},"filter":"provider.id != 'chutes' || deployment.dataHandling.teeVerified == true"},"limits":{"claude":{"usd":"100","when":"author.id == 'anthropic'"}}}`
 	role := func(i int) string {
-		return fmt.Sprintf(`{"routing":{"deployments":{`+allowed+`,"deny":["blocked-%d"]},"filter":"model.id != 'blocked-%d' && deployment.contextWindowTokens >= %d"},"rules":{"own":{"when":"credential.kind == 'stored' && provider.id == 'openai'","timeouts":{"outputIdleSeconds":%d}}}}`, i, i, 1000+i, 60+i)
+		return fmt.Sprintf(`{"routing":{"nodes":{`+allowed+`,"deny":["blocked-%d"]},"filter":"model.id != 'blocked-%d' && deployment.contextWindowTokens >= %d"},"rules":{"own":{"when":"credential.kind == 'stored' && provider.id == 'openai'","timeouts":{"outputIdleSeconds":%d}}}}`, i, i, 1000+i, 60+i)
 	}
 	key := `{"routing":{"filter":"deployment.dataHandling.trainingUse == false"},"limits":{"daily":{"usd":"50","per":{"count":1,"unit":"day","timeZone":"UTC"}}}}`
 	scopes, long := []policy.Scope{policy.OrganizationScope, policy.FolderScope}, []string{organization, folder}

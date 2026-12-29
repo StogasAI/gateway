@@ -43,7 +43,7 @@ type drawnCredential struct {
 	places map[string]string
 	// access is the models that its owner says the account can call, and serves says the same
 	// without reading it, so that a test can tell what routing must find.
-	access *policy.DeploymentLists
+	access *policy.NodeLists
 	serves func(author string, groups []string, model, deployment string) bool
 }
 
@@ -51,25 +51,25 @@ type drawnCredential struct {
 // none. The alias names a model as an earlier release named it. A model's groups include their
 // ancestors, so "gpt-5" names the models of "gpt-5.5" and "gpt-5.6" too.
 var drawnAccesses = []struct {
-	access *policy.DeploymentLists
+	access *policy.NodeLists
 	serves func(author string, groups []string, model, deployment string) bool
 }{
 	{}, {}, {},
-	{&policy.DeploymentLists{Allow: selectors("author:anthropic")}, func(author string, _ []string, _, _ string) bool { return author == "anthropic" }},
-	{&policy.DeploymentLists{Deny: selectors("gpt-5.6-sol")}, func(_ string, _ []string, model, _ string) bool { return model != "gpt-5.6-sol" }},
-	{&policy.DeploymentLists{Allow: selectors("gpt-5.6-sol", "deployment:anthropic-claude-opus-5-5", "deployment:azure-gpt-5.6-luna")}, func(_ string, _ []string, model, deployment string) bool {
+	{&policy.NodeLists{Allow: selectors("author:anthropic")}, func(author string, _ []string, _, _ string) bool { return author == "anthropic" }},
+	{&policy.NodeLists{Deny: selectors("gpt-5.6-sol")}, func(_ string, _ []string, model, _ string) bool { return model != "gpt-5.6-sol" }},
+	{&policy.NodeLists{Allow: selectors("gpt-5.6-sol", "deployment:anthropic-claude-opus-5-5", "deployment:azure-gpt-5.6-luna")}, func(_ string, _ []string, model, deployment string) bool {
 		return model == "gpt-5.6-sol" || deployment == "anthropic-claude-opus-5-5" || deployment == "azure-gpt-5.6-luna"
 	}},
-	{&policy.DeploymentLists{Deny: selectors("author:openai", "deployment:anthropic-claude-opus-5-5")}, func(author string, _ []string, _, deployment string) bool {
+	{&policy.NodeLists{Deny: selectors("author:openai", "deployment:anthropic-claude-opus-5-5")}, func(author string, _ []string, _, deployment string) bool {
 		return author != "openai" && deployment != "anthropic-claude-opus-5-5"
 	}},
-	{&policy.DeploymentLists{Allow: selectors("group:claude-opus", "group:gpt-5")}, func(_ string, groups []string, _, _ string) bool {
+	{&policy.NodeLists{Allow: selectors("group:claude-opus", "group:gpt-5")}, func(_ string, groups []string, _, _ string) bool {
 		return slices.Contains(groups, "claude-opus") || slices.Contains(groups, "gpt-5")
 	}},
-	{&policy.DeploymentLists{Deny: selectors("group:claude", "gpt-5.6-sol")}, func(_ string, groups []string, model, _ string) bool {
+	{&policy.NodeLists{Deny: selectors("group:claude", "gpt-5.6-sol")}, func(_ string, groups []string, model, _ string) bool {
 		return !slices.Contains(groups, "claude") && model != "gpt-5.6-sol"
 	}},
-	{&policy.DeploymentLists{Allow: selectors("group:claude", "author:openai group:gpt-5.6"), Deny: selectors("provider:azure group:claude")}, func(author string, groups []string, _, deployment string) bool {
+	{&policy.NodeLists{Allow: selectors("group:claude", "author:openai group:gpt-5.6"), Deny: selectors("provider:azure group:claude")}, func(author string, groups []string, _, deployment string) bool {
 		return slices.Contains(groups, "claude") && !strings.HasPrefix(deployment, "azure-") || author == "openai" && slices.Contains(groups, "gpt-5.6")
 	}},
 }
@@ -82,7 +82,7 @@ var drawnPolicies = []string{
 	`{"routing":{"filter":"credential.kind != 'managed'"}}`,
 	`{"routing":{"filter":"\"europe\" in deployment.dataHandling.storageWithin"}}`,
 	`{"routing":{"filter":"'zero-data-retention' in credential.accountOptions"}}`,
-	`{"routing":{"deployments":{"deny":["provider:openai"]}}}`,
+	`{"routing":{"nodes":{"deny":["provider:openai"]}}}`,
 	`{"input":{"asciiOnly":true}}`,
 	`{"rules":{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}}`,
 	`{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
@@ -215,7 +215,7 @@ func (k *drawnKey) input(classes bool, planned *[]string) RequestInput {
 			place, holds := of(provider, index).places[deployment.ID]
 			return place, holds
 		},
-		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.DeploymentLists {
+		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.NodeLists {
 			return of(provider, index).access
 		},
 		CheckRoots: func(pairs []PlannedPair, plan bool) error {

@@ -14,16 +14,22 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// requestSettings are what a request sets beside its prompt. Every candidate shares them, and each deployment
+// requestParams are what a request sets beside its prompt. Every candidate shares them, and each deployment
 // serves them in its own way, which policies read and the record of a provider call shows.
-type requestSettings struct {
-	// names are the settings that the request sends, in order (policy.RequestSettings).
+type requestParams struct {
+	// names are the parameters that the request sends, in order (policy.RequestParams).
 	names []string
 	// unknown are the fields that the gateway does not know, which every deployment serves the request
-	// without (unknownFields).
-	unknown []string
-	// fields are the request's top-level fields as routing read them.
-	fields map[string]json.RawMessage
+	// without (unknownFields), and grammars those of its custom tools, which only some models take (takesCustomTools).
+	unknown  []string
+	grammars func() []string
+	// fields are the request's top-level fields as routing read them, on route, and limits the names of its output
+	// limit there. thinking is what a Messages request says beside its Responses form, which messages marks.
+	fields   map[string]json.RawMessage
+	route    Route
+	limits   []string
+	messages bool
+	thinking messagesReasoning
 	// outputLimit is the output limit that the client set, or nil.
 	outputLimit *int
 	// reasoning returns the request's reasoning control as a deployment gets it under an output limit. It is
@@ -64,44 +70,50 @@ func saysNothing(field string, value json.RawMessage) bool {
 	return false
 }
 
-// readRequestSettings reads a request's settings from its fields, whose reasoning controls have one name
+// readRequestParams reads a request's parameters from its fields, whose reasoning controls have one name
 // each. own names those of ownFields that the request sent.
-func readRequestSettings(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestSettings, error) {
-	settings := &requestSettings{unknown: input.UnknownFields, fields: raw, updates: updates, marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
-	limits := []string{"max_output_tokens"}
+func readRequestParams(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestParams, error) {
+	params := &requestParams{unknown: input.UnknownFields, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
+		grammars:    sync.OnceValue(func() []string { return toolGrammars(raw["tools"]) }),
+		marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
 	if route == RouteChat {
-		limits = []string{"max_completion_tokens", "max_tokens"}
+		params.limits = []string{"max_completion_tokens", "max_tokens"}
 	}
-	for _, field := range limits {
+	for _, field := range params.limits {
 		if value, ok := raw[field]; ok {
 			limit, err := readOutputLimit(value, outputLimitName(field, input.messages))
 			if err != nil {
 				return nil, err
 			}
-			settings.outputLimit = &limit
+			params.outputLimit = &limit
 			break
 		}
 	}
-	thinking, _ := input.messagesContext[messagesReasoningKey{}].(messagesReasoning)
-	var err error
-	if settings.reasoning, err = requestReasoning(raw, route, input.messages, thinking); err != nil {
+	params.thinking, _ = input.messagesContext[messagesReasoningKey{}].(messagesReasoning)
+	if err := params.readReasoning(); err != nil {
 		return nil, err
 	}
-	settings.reasoningOff = thinking.off || rawJSONFalse(settings.value("reasoning_enabled"))
-	sent := append(own, thinking.names...)
+	params.reasoningOff = params.thinking.off || rawJSONFalse(params.value("reasoning_enabled"))
+	sent := append(own, params.thinking.names...)
 	if input.standardOnly {
 		sent = append(sent, "service_tier")
 	}
-	settings.names = settingNames(raw, sent, input.messages)
-	return settings, nil
+	params.names = paramNames(raw, sent, input.messages)
+	return params, nil
 }
 
-// settingNames adds the settings that a request's fields write to sent, and names each once. messages marks the
+// readReasoning reads the request's reasoning control from its fields.
+func (p *requestParams) readReasoning() (err error) {
+	p.reasoning, err = requestReasoning(p.fields, p.route, p.messages, p.thinking)
+	return err
+}
+
+// paramNames adds the parameters that a request's fields write to sent, and names each once. messages marks the
 // Responses form of a Messages request, whose own fields name its reasoning (messagesReasoning).
-func settingNames(raw map[string]json.RawMessage, sent []string, messages bool) []string {
+func paramNames(raw map[string]json.RawMessage, sent []string, messages bool) []string {
 	add := func(field string, value json.RawMessage) {
-		if _, setting := policy.RequestSettings[policy.SettingOf(field)]; setting && !saysNothing(field, value) {
-			sent = append(sent, policy.SettingOf(field))
+		if _, known := policy.RequestParams[policy.ParamOf(field)]; known && !saysNothing(field, value) {
+			sent = append(sent, policy.ParamOf(field))
 		}
 	}
 	for field, value := range raw {
@@ -149,19 +161,19 @@ func promptMarked(raw map[string]json.RawMessage) bool {
 	return false
 }
 
-func (s *requestSettings) sends(setting string) bool {
-	return s != nil && slices.Contains(s.names, setting)
+func (p *requestParams) sends(name string) bool {
+	return p != nil && slices.Contains(p.names, name)
 }
 
-// value returns a setting as the request writes it, under whichever of its names.
-func (s *requestSettings) value(setting string) json.RawMessage {
-	if s == nil {
+// value returns a parameter as the request writes it, under whichever of its names.
+func (p *requestParams) value(name string) json.RawMessage {
+	if p == nil {
 		return nil
 	}
-	for _, field := range policy.SettingFields(setting) {
-		value := s.fields[field]
+	for _, field := range policy.ParamFields(name) {
+		value := p.fields[field]
 		if object, member, nested := strings.Cut(field, "."); nested && value == nil {
-			members, _ := rawObjectValue(s.fields[object])
+			members, _ := rawObjectValue(p.fields[object])
 			value = members[member]
 		}
 		if !rawJSONEmpty(value) {
@@ -172,26 +184,26 @@ func (s *requestSettings) value(setting string) json.RawMessage {
 }
 
 // cacheOption returns a member of the request's prompt_cache_options.
-func (s *requestSettings) cacheOption(name string) string {
-	options, _ := rawObjectValue(s.value("prompt_cache_options"))
+func (p *requestParams) cacheOption(name string) string {
+	options, _ := rawObjectValue(p.value("prompt_cache_options"))
 	return rawStringValue(options[name])
 }
 
 // maxOutputTokens is the most that the candidate's deployment writes for the request.
 func (r *ResolvedRequest) maxOutputTokens() int {
-	limit, _ := effectiveOutputTokenLimit(r.settings.outputLimit, r.Deployment.MaxOutputTokens)
+	limit, _ := effectiveOutputTokenLimit(r.params.outputLimit, r.Deployment.MaxOutputTokens)
 	return limit
 }
 
 // givenReasoning is the request's reasoning control as the candidate's deployment gets it, which is empty where
 // nothing is sent.
 func (r *ResolvedRequest) givenReasoning() normalizedReasoning {
-	if r.settings == nil || r.settings.reasoning == nil {
+	if r.params == nil || r.params.reasoning == nil {
 		return normalizedReasoning{}
 	}
-	given, _ := r.settings.reasoning(r.Deployment, r.maxOutputTokens())
+	given, _ := r.params.reasoning(r.Deployment, r.maxOutputTokens())
 	// An update inside a conversation cannot turn Claude's thinking off (configurationItem).
-	if given.off() && r.UsesClaudeWire() && r.settings.updates.stay(routingSelection{deployment: &r.Deployment, provider: r.Provider}, r.settings.fields, false).effort {
+	if given.off() && r.UsesClaudeWire() && r.params.updates.stay(routingSelection{deployment: &r.Deployment, provider: r.Provider}, r.params.fields, false).effort {
 		given = normalizedReasoning{Effort: new(r.Deployment.NearestReasoningEffort("none"))}
 	}
 	return given
@@ -222,32 +234,37 @@ func (r *ResolvedRequest) reasoningLevel() string {
 	return level
 }
 
-// droppedSettings lists, in order, the settings that the candidate's deployment serves the request without, in
-// whole or in part.
-func (r *ResolvedRequest) droppedSettings() []string {
-	dropped := []string{}
-	for _, name := range r.settings.names {
+// droppedParams lists, in order, what the candidate's deployment serves the request without, in whole or in part: the
+// parameters that it has no control for, by their names in policies, and by their paths the fields that the gateway does
+// not know and the grammars that the model is only told of.
+func (r *ResolvedRequest) droppedParams() []string {
+	dropped := append([]string{}, r.params.unknown...)
+	for _, name := range r.params.names {
 		if preference, ok := preferences[name]; ok && preference.dropped(r) {
 			dropped = append(dropped, name)
 		}
 	}
-	return dropped
-}
-
-// UnknownFields lists, in order, the fields of the request that the gateway does not know, which no deployment
-// gets (unknownFields).
-func (r *ResolvedRequest) UnknownFields() []string {
-	if r == nil || r.settings == nil {
-		return nil
+	if !r.takesCustomTools() {
+		dropped = append(dropped, r.params.grammars()...)
 	}
-	return r.settings.unknown
+	return sortedNames(dropped)
 }
 
-// DroppedSettings lists the settings that the deployment serves the request without, by their names in policies
-// (request.droppedSettings).
-func (r *ResolvedRequest) DroppedSettings() []string {
+// DroppedParams lists, in order, what the deployment got the request without: what policies read as
+// request.droppedParams, and the kinds of the conversation's items that it does not take back (dropHistory). Policies do
+// not read those, because a conversation that goes on with another model loses its reasoning whatever the client sends.
+func (r *ResolvedRequest) DroppedParams() []string {
 	if r == nil {
 		return nil
 	}
-	return r.dropped
+	return sortedNames(slices.Concat(r.dropped, r.droppedHistory))
+}
+
+// CappedParams lists, in order, the parameters that a cap of the request's policies lowered (policy.Output):
+// max_output_tokens, reasoning_effort and reasoning_max_tokens.
+func (r *ResolvedRequest) CappedParams() []string {
+	if r == nil {
+		return nil
+	}
+	return r.capped
 }

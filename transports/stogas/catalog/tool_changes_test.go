@@ -51,7 +51,7 @@ func TestToolChangesReachOnlyDeploymentsThatReadThem(t *testing.T) {
 
 	// A model whose first deployment reads no definition serves the request on the next one that does.
 	input := changedTools("claude-fable-5-1", definedOrders, "")
-	input.Policy = composedPolicy(t, `{"routing":{"deployments":{"allow":["deployment:aws-claude-fable-5-1","deployment:aws-claude-fable-5-1-anthropic-hosted"]},"sort":[{"by":"deployment.id"}]}}`)
+	input.Policy = composedPolicy(t, `{"routing":{"nodes":{"allow":["deployment:aws-claude-fable-5-1","deployment:aws-claude-fable-5-1-anthropic-hosted"]},"sort":[{"by":"deployment.id"}]}}`)
 	resolution, err := ResolveRequest(input)
 	if err != nil || resolution.Deployment.ID != "aws-claude-fable-5-1-anthropic-hosted" {
 		t.Errorf("resolved %+v, %v", resolution, err)

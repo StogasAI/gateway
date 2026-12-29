@@ -48,7 +48,7 @@
         "delegation": {
           "requests": {
             "allow": [
-              "routing.deployments",
+              "routing.nodes",
               "routing.filter"
             ]
           }
@@ -69,7 +69,7 @@
         }
       }
     ],
-    "digest": "6fc20dec5ce93e5b0d46416a74ad867be1ffd86a4709cf5b82f9fd80b26adeba368086f7240ac7052b85bc28be043af2f4de43a8e7c773247ee623aedbd14e55",
+    "digest": "1fef26d5c218fb4f3729feaeadb6c1805506d691309f3802f137f33663940d699abc69f07d62f5f49ef9be341034d3207f089e1bfcb8bac1bdf56a92d1855ce7",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
@@ -86,8 +86,8 @@
       },
       "requestPermission": {
         "allow": [
-          "routing.deployments",
-          "routing.filter"
+          "routing.filter",
+          "routing.nodes"
         ]
       },
       "schema": "stogas.key-config.compiled.v1"
@@ -98,7 +98,7 @@
     "sources": [
       {
         "routing": {
-          "deployments": {
+          "nodes": {
             "allow": [
               "provider:openai",
               "provider:azure group:gpt"
@@ -112,7 +112,7 @@
       null,
       {
         "routing": {
-          "deployments": {
+          "nodes": {
             "allow": [
               "provider:chutes"
             ],
@@ -124,13 +124,13 @@
         }
       }
     ],
-    "digest": "325b3333250942ab816f0f857b4a4bc8aab752a9f56a10f72211b18a7da5220295edb30786e2739baf6c99b4824d4b52f3e99ad97ea6f1f223fda72eecb6bb6f",
+    "digest": "908d5353e00e919edcdca1873c223f411552e73674d9cbde85cf95e0af389e49bf1cd55c35c837e89bfc3b11f4b9c3a5f1697c4d751a6d1c811d85825ee9570c",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
       "plugins": null,
       "routing": {
-        "deployments": [
+        "nodes": [
           {
             "allow": [
               "provider:azure group:gpt",
@@ -998,6 +998,67 @@
       "access": null,
       "compilerVersion": 1,
       "plugins": null,
+      "routing": {
+        "query": null,
+        "retries": 0,
+        "fallbacks": 0
+      },
+      "requestPermission": false,
+      "schema": "stogas.key-config.compiled.v1"
+    }
+  },
+  {
+    "name": "the lowest output caps and the instructions of every policy",
+    "sources": [
+      {
+        "output": {
+          "maxTokens": 8192
+        },
+        "plugins": {
+          "instructions": {
+            "text": "Be careful."
+          }
+        },
+        "rules": {
+          "effort": {
+            "mode": "default",
+            "output": {
+              "maxReasoningEffort": "high"
+            }
+          }
+        }
+      },
+      {
+        "output": {
+          "maxTokens": 32000,
+          "maxReasoningEffort": "medium"
+        }
+      },
+      {
+        "output": {
+          "maxTokens": 4000,
+          "maxReasoningEffort": "max"
+        },
+        "plugins": {
+          "instructions": {
+            "text": "Be brief."
+          }
+        }
+      }
+    ],
+    "digest": "c019ff3720105845fe584ca5131d6037da8c4451d112506f17ef3ee07c119ec69e2a10b179d1648681f78392420f7723db5d2fea896fdbf832a0957daf8fe622",
+    "compiled": {
+      "access": null,
+      "compilerVersion": 1,
+      "plugins": {
+        "instructions": {
+          "text": "Be careful.\n\nBe brief."
+        }
+      },
+      "output": {
+        "maxTokens": 4000,
+        "maxReasoningEffort": "medium"
+      },
       "routing": {
         "query": null,
         "retries": 0,

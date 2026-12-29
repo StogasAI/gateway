@@ -42,9 +42,9 @@ func requestParent(t *testing.T, raw string) *Config {
 }
 
 func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
-	parent := requestParent(t, `{"delegation":{"requests":true},"routing":{"deployments":{"allow":["provider:openai"]},"filter":"deployment.capabilities.streaming == false"},"rules":{"baseline":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"desc"}]}}}}`)
+	parent := requestParent(t, `{"delegation":{"requests":true},"routing":{"nodes":{"allow":["provider:openai"]},"filter":"deployment.capabilities.streaming == false"},"rules":{"baseline":{"mode":"default","routing":{"sort":[{"by":"provider.id","direction":"desc"}]}}}}`)
 	before, _ := json.Marshal(parent)
-	child, err := applyRequestJSON(parent, []byte(`{"routing":{"filter":"provider.id == \"anthropic\"","sort":[{"by":"provider.id","direction":"asc"},{"by":"model.id","direction":"asc"}],"deployments":{"allow":["provider:anthropic"]}}}`))
+	child, err := applyRequestJSON(parent, []byte(`{"routing":{"filter":"provider.id == \"anthropic\"","sort":[{"by":"provider.id","direction":"asc"},{"by":"model.id","direction":"asc"}],"nodes":{"allow":["provider:anthropic"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestRequestPolicyIntersectionAndIsolation(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("request changed cached parent")
 	}
-	next, err := applyRequestJSON(parent, []byte(`{"routing":{"deployments":{"allow":["gpt"]}}}`))
+	next, err := applyRequestJSON(parent, []byte(`{"routing":{"nodes":{"allow":["gpt"]}}}`))
 	if err != nil || !next.Routing.Admits(anyNames, on("openai")) || next.Routing.Admits(anyNames, on("anthropic")) {
 		t.Fatalf("request restriction leaked: %v", err)
 	}
@@ -97,9 +97,9 @@ func TestRequestPolicyPermissionsAndClosedDocument(t *testing.T) {
 		`null`, `{"version":1}`, `{"version":2,"routing":{"filter": "has(provider.id)"}}`,
 		`{"routing":{"filter":null}}`,
 		`{"routing":{"filter":""}}`, `{"routing":{"providers":{"allow":["openai"]}}}`,
-		`{"routing":{"deployments":null}}`, `{"routing":{"deployments":{}}}`, `{"routing":{"deployments":{"allow":[]}}}`,
-		`{"routing":{"deployments":{"allow":["gpt"],"only":["gpt"]}}}`, `{"routing":{"deployments":["gpt"]}}`,
-		`{"routing":{"deployments":{"allow":["gpt"],"deny":["gpt"]}}}`, `{"routing":{"deployments":{"deny":["GPT 5"]}}}`,
+		`{"routing":{"nodes":null}}`, `{"routing":{"nodes":{}}}`, `{"routing":{"nodes":{"allow":[]}}}`,
+		`{"routing":{"nodes":{"allow":["gpt"],"only":["gpt"]}}}`, `{"routing":{"nodes":["gpt"]}}`,
+		`{"routing":{"nodes":{"allow":["gpt"],"deny":["gpt"]}}}`, `{"routing":{"nodes":{"deny":["GPT 5"]}}}`,
 		`{"routing":{"Models":{"allow":["gpt"]}}}`,
 		`{"Version":1,"routing":{"filter": "has(provider.id)"}}`,
 		`{"routing":{"Query":"where exists(provider.id)"}}`,
@@ -111,7 +111,7 @@ func TestRequestPolicyPermissionsAndClosedDocument(t *testing.T) {
 			t.Fatalf("accepted invalid request: %s", raw)
 		}
 	}
-	if _, err := applyRequestJSON(parent, []byte(`{"routing":{"deployments":{"deny":[]}}}`)); err != nil {
+	if _, err := applyRequestJSON(parent, []byte(`{"routing":{"nodes":{"deny":[]}}}`)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -237,14 +237,14 @@ func TestRequestPolicyRefusesNamesOfOtherKinds(t *testing.T) {
 	encrypted, _ := json.Marshal(map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}})
 	const group = "claude is a group, not a model. Write group:claude"
 	for raw, want := range map[string]string{
-		`{"routing":{"deployments":{"allow":["claude"]}}}`:                                             group,
-		`{"routing":{"deployments":{"allow":["group:claude"],"deny":["gpt-5.6-sol","aws"]}}}`:          "aws is a provider, not a model. Write provider:aws",
-		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:             "aws-nova-3 is a deployment, not a model. Write deployment:aws-nova-3",
-		`{"rules":{"r":{"when":"true","routing":{"deployments":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     "azure is a provider, not an author. Write provider:azure gpt-5.6-sol",
-		`{"routing":{"deployments":{"deny":["claude"]}},"plugins":` + string(encrypted) + `}`:          group,
-		`{"routing":{"deployments":{"allow":["opus-latest","deployment:aws-nova-3","group:claude"]}}}`: "",
-		`{"routing":{"deployments":{"deny":["claude-opus-9","group:claude-opus-9"]}}}`:                 "",
-		`{"routing":{"filter":"provider.id == 'aws'"}}`:                                                "",
+		`{"routing":{"nodes":{"allow":["claude"]}}}`:                                             group,
+		`{"routing":{"nodes":{"allow":["group:claude"],"deny":["gpt-5.6-sol","aws"]}}}`:          "aws is a provider, not a model. Write provider:aws",
+		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:       "aws-nova-3 is a deployment, not a model. Write deployment:aws-nova-3",
+		`{"rules":{"r":{"when":"true","routing":{"nodes":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     "azure is a provider, not an author. Write provider:azure gpt-5.6-sol",
+		`{"routing":{"nodes":{"deny":["claude"]}},"plugins":` + string(encrypted) + `}`:          group,
+		`{"routing":{"nodes":{"allow":["opus-latest","deployment:aws-nova-3","group:claude"]}}}`: "",
+		`{"routing":{"nodes":{"deny":["claude-opus-9","group:claude-opus-9"]}}}`:                 "",
+		`{"routing":{"filter":"provider.id == 'aws'"}}`:                                          "",
 	} {
 		request, err := CompileRequest([]byte(raw), fixture.OrganizationID, customerkey.Keys{"test": key})
 		if err != nil {

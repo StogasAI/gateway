@@ -163,7 +163,7 @@ func TestRoutingPassesOverGeminiForAForcedToolOfItsOwn(t *testing.T) {
 				if test.gemini {
 					want = gemini
 				}
-				config := organizationPolicy(t, `{"routing":{"deployments":{"allow":["deployment:`+gemini+`","deployment:`+gpt+`"]},"sort":[{"order":["deployment:`+gemini+`","deployment:`+gpt+`"]}]}}`)
+				config := organizationPolicy(t, `{"routing":{"nodes":{"allow":["deployment:`+gemini+`","deployment:`+gpt+`"]},"sort":[{"order":["deployment:`+gemini+`","deployment:`+gpt+`"]}]}}`)
 				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials,
 					Body: []byte(`{"input":"hi","tools":[` + test.tools + `],"tool_choice":` + test.choice + `}`),
 					CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment catalog.Deployment) error {

@@ -20,7 +20,6 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 		}{
 			{"stream", `"stream":true`, `"stream":true`, func(c *Capabilities) { c.Streaming = false }, map[Route]string{RouteChat: "stream", RouteResponses: "stream"}},
 			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
-			{"custom tools", `"tools":[{"type":"custom","custom":{"name":"test"}}]`, `"tools":[{"type":"custom","name":"test"}]`, func(c *Capabilities) { c.CustomTools = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
 			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
 			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }, map[Route]string{RouteChat: "response_format", RouteResponses: "text"}},
 			{"system message", `"messages":[{"role":"developer","content":"hello"}]`, `"instructions":"hello"`, func(c *Capabilities) { c.SystemMessages = false }, map[Route]string{RouteChat: "messages", RouteResponses: "instructions"}},
@@ -35,7 +34,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 					setTestCapabilities(snap.graph.Deployments["openai-gpt-5.6-sol"], lacking)
 					setTestCapabilities(snap.graph.Deployments["anthropic-claude-sonnet-4-6"], capable)
 					config := policyConfig(1)
-					config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
+					config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 					fields := map[string]json.RawMessage{}
 					extra, path := tc.chat, "/v1/chat/completions"
 					fields["messages"] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
@@ -98,7 +97,7 @@ func TestToolChoiceNonePrefersADeploymentThatKeepsToIt(t *testing.T) {
 				setTestCapabilities(snap.graph.Deployments[id], capabilities)
 			}
 			config := policyConfig(1)
-			config.Routing.Deployments = allowDeployments(order...)
+			config.Routing.Nodes = allowDeployments(order...)
 			config.Routing.Query = orderedQuery(t, "", order...)
 			resolved, err := ResolveRequest(RequestInput{
 				Body: []byte(`{"messages":[{"role":"user","content":"hello"}],"tool_choice":"` + tc.choice +
@@ -131,7 +130,7 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 			}
 			config := policyConfig(1)
 			if tc.want != "" {
-				config.Routing.Deployments = allowDeployments(order...)
+				config.Routing.Nodes = allowDeployments(order...)
 				config.Routing.Query = orderedQuery(t, "", order...)
 			}
 			checks := 0
@@ -199,36 +198,27 @@ func TestNamespaceToolsRequireFunctionCalling(t *testing.T) {
 	}
 }
 
-// A custom tool needs a deployment that takes custom tools: on its own, in a namespace, or with its
-// type spelled with escapes. A function tool does not, whatever its name.
-func TestCustomToolsNeedADeploymentThatTakesThem(t *testing.T) {
-	for _, tc := range []struct {
-		name, body string
-		route      Route
-		custom     bool
+// A custom tool goes to every model that calls functions, as a function where the model has none of its own.
+func TestCustomToolsRequireFunctionCalling(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body  string
+		route Route
 	}{
-		{"Chat Completions", `{"messages":[{"role":"user","content":"hello"}],"tools":[{"type":"custom","custom":{"name":"dial"}}]}`, RouteChat, true},
-		{"Responses", `{"input":"hello","tools":[{"type":"custom","name":"dial"}]}`, RouteResponses, true},
-		{"a namespace", `{"input":"hello","tools":[{"type":"namespace","name":"phone","description":"Phone tools.","tools":[{"type":"function","name":"hang_up"},{"type":"custom","name":"dial"}]}]}`, RouteResponses, true},
-		{"an escaped type", `{"input":"hello","tools":[{"type":"\u0063ustom","name":"dial"}]}`, RouteResponses, true},
-		{"a function named custom", `{"input":"hello","tools":[{"type":"function","name":"custom"}]}`, RouteResponses, false},
+		"Chat Completions": {`{"messages":[{"role":"user","content":"hello"}],"tools":[{"type":"custom","custom":{"name":"dial"}}]}`, RouteChat},
+		"Responses":        {`{"input":"hello","tools":[{"type":"custom","name":"dial"}]}`, RouteResponses},
+		"an escaped type":  {`{"input":"hello","tools":[{"type":"\u0063ustom","name":"dial"}]}`, RouteResponses},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			raw, err := DecodeRequestBody([]byte(tc.body), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			functions := Capabilities{FunctionCalling: true}
-			required, err := requestCapabilities(raw, tc.route, functions)
-			if err != nil || required.CustomTools != tc.custom {
+			required, err := requestCapabilities(raw, tc.route, Capabilities{})
+			if err != nil || required != (Capabilities{FunctionCalling: true}) {
 				t.Fatalf("required %+v, %v", required, err)
 			}
-			err = capabilityRefusal(nil, false, required, Deployment{Capabilities: functions})
-			if tc.custom != (err != nil && PublicError(err).Param == "tools") {
-				t.Fatalf("a deployment without custom tools: %v", err)
-			}
-			if err := capabilityRefusal(nil, false, required, Deployment{Capabilities: Capabilities{FunctionCalling: true, CustomTools: true}}); err != nil {
-				t.Fatalf("a deployment with custom tools: %v", err)
+			if err := capabilityRefusal(nil, false, required, Deployment{}); PublicError(err).Param != "tools" {
+				t.Fatalf("a deployment without functions: %v", err)
 			}
 		})
 	}

@@ -484,7 +484,7 @@ func (s *Service) callWithRetry(ctx context.Context, call func(context.Context) 
 		f.failedCalls.Add(1)
 		retrying := ctx.Err() == nil && !contentError(err) && !errors.Is(err, errLogUnsigned)
 		f.retrying.Store(retrying)
-		if !retrying || !sleepContext(ctx, retry.Jitter(delay)) {
+		if !retrying || !retry.Wait(ctx, retry.Jitter(delay)) {
 			return err
 		}
 	}
@@ -647,20 +647,6 @@ func sqlState(err error) string {
 	return pgErr.Code
 }
 
-func sleepContext(ctx context.Context, delay time.Duration) bool {
-	if delay <= 0 {
-		return ctx.Err() == nil
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return true
-	case <-ctx.Done():
-		return false
-	}
-}
-
 // PostgreSQL can still commit a hold after authorization stopped waiting for
 // it, and the gateway never runs that request. Closing it releases any such
 // hold at zero charge once authorizeBefore passes. The close keeps the
@@ -685,7 +671,7 @@ func (s *Service) closeUnconfirmedAuthorization(requestID string, keyID string, 
 		defer release()
 		wait := time.Until(authorizeBefore)
 		for delay := retryInitialDelay; ; delay = min(retryMaxDelay, delay*2) {
-			if !sleepContext(ctx, wait) {
+			if !retry.Wait(ctx, wait) {
 				return
 			}
 			err := s.closeRequestOnce(ctx, requestID, keyID, authorizeBefore)

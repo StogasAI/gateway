@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 // Control replaces the Tor exit list about every hour and the other lists
@@ -144,17 +145,9 @@ func startNetworkLists(ctx context.Context, files networkListFiles) *networkList
 	n.stop = stop
 	go func() {
 		defer close(n.done)
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		for {
-			select {
-			case <-refresh.Done():
-				return
-			case <-timer.C:
-				if err := n.load(refresh, files); err != nil && refresh.Err() == nil {
-					slog.Warn("network list refresh failed", "error", err)
-				}
-				timer.Reset(n.nextCheck())
+		for ; retry.Wait(refresh, wait); wait = n.nextCheck() {
+			if err := n.load(refresh, files); err != nil && refresh.Err() == nil {
+				slog.Warn("network list refresh failed", "error", err)
 			}
 		}
 	}()

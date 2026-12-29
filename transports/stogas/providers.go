@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -60,7 +61,7 @@ const googleTimeoutHeader = "X-Server-Timeout"
 // googleAIStudioBaseURL is the host of the Gemini Developer API. Requests take its v1beta version,
 // which has every field and tool that Google documents, while v1 refuses labels.
 func googleAIStudioBaseURL(config Config) string {
-	return strings.TrimRight(defaultString(config.GoogleAIStudioBaseURL, "https://generativelanguage.googleapis.com"), "/")
+	return strings.TrimRight(cmp.Or(config.GoogleAIStudioBaseURL, "https://generativelanguage.googleapis.com"), "/")
 }
 
 // newProviders builds each provider that a route of the catalog names, on core's implementation of
@@ -162,6 +163,7 @@ func (p providers) Call(ctx *schemas.BifrostContext, request *schemas.BifrostReq
 	if chat := request.ChatRequest; chat != nil {
 		response.ChatResponse, failure = call.ChatCompletion(ctx, call.key, chat)
 		response.ChatResponse.BackfillParams(chat)
+		utils.RestoreChatCustomToolCalls(chat, response.ChatResponse)
 	} else {
 		response.ResponsesResponse, failure = call.Responses(ctx, call.key, request.ResponsesRequest)
 		response.ResponsesResponse.BackfillParams(request.ResponsesRequest)
@@ -185,7 +187,8 @@ func (p providers) Stream(ctx *schemas.BifrostContext, request *schemas.BifrostR
 	}
 	var chunks chan *schemas.BifrostStreamChunk
 	if request.ChatRequest != nil {
-		chunks, failure = call.ChatCompletionStream(ctx, readStreamFailure, nil, call.key, request.ChatRequest)
+		runner := utils.WrapChatCustomToolRestorePostHookRunner(readStreamFailure, request.ChatRequest)
+		chunks, failure = call.ChatCompletionStream(ctx, runner, nil, call.key, request.ChatRequest)
 	} else {
 		runner := utils.WrapResponsesToolRestorePostHookRunner(readStreamFailure, request.ResponsesRequest)
 		chunks, failure = call.ResponsesStream(ctx, runner, nil, call.key, request.ResponsesRequest)

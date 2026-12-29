@@ -90,7 +90,7 @@ func TestTheFailureDecidesWhetherTheNextPairSharesTheDeployment(t *testing.T) {
 	} {
 		config := policyConfig(3)
 		config.Routing.FallbackOrder = test.order
-		config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
+		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
 		sorts := []policy.Sort{{Order: selectors("deployment:openai-gpt-5.6-sol", "deployment:azure-gpt-5.6-sol")}}
 		if test.encrypted != nil {
 			sorts = append([]policy.Sort{{By: "credential.kind == 'encrypted' ? 1 : 0"}}, sorts...)
@@ -152,7 +152,7 @@ func TestAFixedOrderSetsBackThePairsOfTheFailedNodeAtItsLevel(t *testing.T) {
 	} {
 		config := policyConfig(3)
 		config.Routing.FallbackOrder = test.order
-		config.Routing.Deployments = allowDeployments(test.deployments...)
+		config.Routing.Nodes = allowDeployments(test.deployments...)
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Order: deployments(test.deployments...)}})
 		var called []string
 		next, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
@@ -189,7 +189,7 @@ func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 		{3, 2, true},
 	} {
 		config := policyConfig(test.pairs)
-		config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "anthropic-claude-sonnet-4-6")
+		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "anthropic-claude-sonnet-4-6")
 		// The listed deployments come first, and nothing orders the others.
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Order: deployments([]string{"deployment:openai-gpt-5.6-sol", "deployment:azure-gpt-5.6-sol"}[:test.listed]...)}})
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
@@ -415,7 +415,7 @@ func TestRoutingOrderNeverWidensCatalogAuthorizationOrPinnedSelectors(t *testing
 	loadTestCatalog(t)
 	for _, model := range []string{"", "gpt-5.6-sol", "provider:openai gpt-5.6-sol", "openai-gpt-5.6-sol"} {
 		config := policyConfig(3)
-		config.Routing.Deployments = allowDeployments("provider:anthropic")
+		config.Routing.Nodes = allowDeployments("provider:anthropic")
 		config.Routing.Query = orderedQuery(t, "", "openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 		body := map[string]any{"input": "hello"}
 		if model != "" {
@@ -446,7 +446,7 @@ func TestRandomSortTriesEachDeploymentOnceAndStopsOnTerminalCredentialErrors(t *
 	loadTestCatalog(t)
 	for _, terminal := range []bool{false, true} {
 		config := policyConfig(3)
-		config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6", "azure-gpt-5.6-sol")
+		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6", "azure-gpt-5.6-sol")
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "random()"}})
 		seen := map[string]bool{}
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
@@ -476,7 +476,7 @@ func TestRandomSortTriesEachDeploymentOnceAndStopsOnTerminalCredentialErrors(t *
 func TestWeightedRandomSortSplitsFirstAttemptsByWeight(t *testing.T) {
 	loadTestCatalog(t)
 	config := policyConfig(3)
-	config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
+	config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
 	config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: `random(provider.id == "openai" ? 3 : 1)`}})
 	const runs = 4000
 	first := map[string]int{}
@@ -511,7 +511,7 @@ func TestTheAffinityChoosesTheSeedOfEveryDraw(t *testing.T) {
 	for _, affinity := range []string{"", policy.AffinityConversation, policy.AffinityNone} {
 		config := policyConfig(3)
 		config.Routing.Affinity = affinity
-		config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
+		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol")
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "random()"}})
 		var asked []bool
 		var drawn []uint64
@@ -694,7 +694,7 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 		{"price, then provider: the credential lists order the rest", `"sort":[{"by":"blendedPrice(3, 1)"},{"by":"provider.id"}]`,
 			[]string{"azure stored", "azure encrypted", "openai encrypted", "openai stored"}},
 	} {
-		source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"deployments":{"allow":["deployment:openai-gpt-5.6-sol","deployment:azure-gpt-5.6-sol"]},` + test.routing + `}}`))
+		source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":2,"nodes":{"allow":["deployment:openai-gpt-5.6-sol","deployment:azure-gpt-5.6-sol"]},` + test.routing + `}}`))
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
@@ -719,7 +719,7 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 // candidates differently for different requests. A rule with a condition cannot set the sort.
 func TestASortExpressionThatReadsTheRequestOrdersEachRequestItsOwnWay(t *testing.T) {
 	loadTestCatalog(t)
-	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1,"deployments":{"allow":["deployment:openai-gpt-5.6-sol","deployment:azure-gpt-5.6-sol"]},
+	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1,"nodes":{"allow":["deployment:openai-gpt-5.6-sol","deployment:azure-gpt-5.6-sol"]},
 		"sort":[{"by":"request.interface == 'responses' && provider.id == 'openai' ? 0 : 1"},{"by":"provider.id"}]}}`))
 	if err != nil {
 		t.Fatal(err)

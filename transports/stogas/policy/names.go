@@ -124,8 +124,14 @@ func (n *Names) read(kind, value string) string {
 	if kind != termKind {
 		return n.ID(kind, value)
 	}
-	kind, name, _ := strings.Cut(value, ":")
+	kind, name := cutTerm(value)
 	return kind + ":" + n.ID(kind, name)
+}
+
+// cutTerm splits a constant that request.model is compared with, whose kind ignores case.
+func cutTerm(value string) (kind, name string) {
+	kind, name, _ = strings.Cut(value, ":")
+	return strings.ToLower(kind), name
 }
 
 // termKind marks request.model, whose constants are terms that state the kind of the record that

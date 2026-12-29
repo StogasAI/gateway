@@ -44,6 +44,8 @@ type requestBodyVariant struct {
 	hidden   int
 	// stay are the settings of the request's configuration updates that stay in its input.
 	stay updatedSettings
+	// instructions is the text that the policies put in front of the request's system prompt.
+	instructions string
 }
 
 type requestPolicyResult struct {
@@ -91,8 +93,8 @@ type requestVariants struct {
 	ciphertexts []accountCiphertext
 	// updates are the configuration updates of a Responses request.
 	updates *configurationUpdates
-	// settings are what the request sets beside its prompt.
-	settings *requestSettings
+	// params are what the request sets beside its prompt.
+	params *requestParams
 	// tier is the tier that the request's service_tier names (ResolvedRequest.RequestedTier).
 	tier string
 	// facts are what policies read about the request's tools and messages.
@@ -542,7 +544,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			policyModel:  model, Provider: selection.provider, Deployment: *selection.deployment,
 			policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: input.bodyBytes,
 			tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
-			providerState: variants.providerState.on(selection.provider, *selection.deployment, route), requestedTier: variants.tier, settings: variants.settings,
+			providerState: variants.providerState.at(selection.provider, *selection.deployment, route), requestedTier: variants.tier, params: variants.params,
 		}
 		pool := pools[selection.provider]
 		if pool == nil {
@@ -611,7 +613,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				fileIDManaged = true
 				continue
 			}
-			if len(variants.providerState.on(selection.provider, *selection.deployment, route).Fields) > 0 && !byok {
+			if len(variants.providerState.at(selection.provider, *selection.deployment, route).Fields) > 0 && !byok {
 				stateManaged = true
 				continue
 			}
@@ -1020,12 +1022,15 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		value, _ := p.variants.policyFor(candidate.Provider, choice.index)
 		value.Config = candidate.policy.Config
 		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index}
-		p.variants.selections = []routingSelection{selection}
-		resolved, err := p.resolve(selection, value)
+		resolved, capped, err := (*ResolvedRequest)(nil), []string(nil), error(nil)
+		if selection, capped, err = p.variants.params.under(value.Config.OutputCaps(), selection); err == nil {
+			p.variants.selections = []routingSelection{selection}
+			resolved, err = p.resolve(selection, value)
+		}
 		if err == nil {
-			resolved.plan, resolved.settings = p, p.variants.settings
+			resolved.plan, resolved.params, resolved.capped = p, selection.params, capped
 			resolved.credentialKind, resolved.accountOptions = candidate.credentialKind, candidate.accountOptions
-			resolved.dropped = resolved.droppedSettings()
+			resolved.dropped = resolved.droppedParams()
 			return resolved, nil
 		}
 		if StopsPlan(err) {
@@ -1248,7 +1253,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if slices.Contains(classifiers, policy.ClassifierHiddenCharacters) {
 		redactor.CountHidden()
 	}
-	fields := copyRawRequestData(v.fields)
+	fields := copyRawRequestData(selection.params.fields)
 	var reserveExpansion func(int) error
 	if v.reserveBody != nil {
 		reserveExpansion = func(bytes int) error { return v.reserve(v.inputBytes, bytes) }
@@ -1343,13 +1348,24 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := v.step(); err != nil {
 		return nil, err
 	}
+	instructions := opened.Config.Instructions()
+	if instructions != "" {
+		if !selection.deployment.Capabilities.SystemMessages {
+			return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
+				Message:   "Policy adds instructions, and deployment " + selection.deployment.ID + " does not take system messages",
+				RefusedBy: opened.refusedBy(opened.Config.InstructionsOrigin())}
+		}
+		if err := addInstructions(fields, v.route, selection.deployment.bridges(v.route), instructions); err != nil {
+			return nil, err
+		}
+	}
 	size, restored := fieldsBytes(fields), redactor.Restorer()
 	if v.reserveBody != nil {
 		if err := v.reserve(size, restored.Bytes()); err != nil {
 			return nil, err
 		}
 	}
-	variant := &requestBodyVariant{exports: exports, screenings: screenings, refusers: refusers, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes(), stay: stay}
+	variant := &requestBodyVariant{exports: exports, screenings: screenings, refusers: refusers, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes() + len(instructions), stay: stay, instructions: instructions}
 	variant.restored = restored
 	if compiled.ReadsResponse() {
 		variant.redaction = compiled

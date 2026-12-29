@@ -228,7 +228,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, header c
 		},
 		CredentialTarget:  stogas.CredentialTarget(keyConfig),
 		CredentialAccount: stogas.CredentialAccount(keyConfig),
-		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.DeploymentLists {
+		CredentialAccess: func(provider schemas.ModelProvider, index int) *policy.NodeLists {
 			return keyConfig.ModelAccess(string(provider), index)
 		},
 		CredentialKind: func(provider schemas.ModelProvider, index int) string {

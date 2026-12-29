@@ -122,10 +122,14 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 			// Materialize only in the test to compare the old flat execution contract.
 			// Runtime retains references to these sections and their individual matchers.
 			if len(got.PluginSources) > 0 {
-				p := &Redaction{Presets: []string{}}
+				p, redacts := &Redaction{Presets: []string{}}, false
 				presets, patterns := map[string]bool{}, map[string]bool{}
 				for _, part := range got.PluginSources {
 					r := part.Redaction
+					if r == nil {
+						continue
+					}
+					redacts = true
 					for _, s := range r.Presets {
 						presets[s] = true
 					}
@@ -143,7 +147,10 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 				sort.Strings(p.Presets)
 				sort.Strings(p.CustomPatterns)
 				p.Literals = redaction.NormalizeLiterals(p.Literals)
-				got.Plugins = &Plugins{Redaction: p}
+				got.Plugins = &Plugins{Instructions: combineInstructions(got.PluginSources)}
+				if redacts {
+					got.Plugins.Redaction = p
+				}
 			}
 			actualJSON, _ := json.Marshal(got)
 			var actual, expected map[string]any

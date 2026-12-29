@@ -146,15 +146,14 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 // The route refuses in Anthropic's form what Anthropic takes and the gateway does not.
 func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 	const message = `"messages":[{"role":"user","content":"hi"}]`
-	const mcpServer = `{"type":"url","url":"https://mcp.example.com","name":"wiki"}`
 	for _, test := range []struct {
 		name, body, want string
 	}{
 		{"a block that it does not read",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"container_upload","file_id":"f"}]}]}`,
 			"messages.0.content.0: Input tag 'container_upload' found using 'type' does not match any of the expected tags: "},
-		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"code_execution_20260120","name":"code_execution"}]}`,
-			"tools.0: Input tag 'code_execution_20260120' found using 'type' does not match any of the expected tags: "},
+		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"advisor_20260301","name":"advisor"}]}`,
+			"tools.0: Input tag 'advisor_20260301' found using 'type' does not match any of the expected tags: "},
 		{"no output token limit", `{"model":"m",` + message + `}`, "max_tokens: Field required"},
 		{"no message", `{"model":"m","max_tokens":1,"messages":[]}`, "messages: at least one message is required"},
 		// Core's conversion would leave these out.
@@ -310,11 +309,6 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 	}
 }
 
-func encodeReasoning(reasoning schemas.ResponsesParametersReasoning) string {
-	encoded, _ := json.Marshal(reasoning)
-	return string(encoded)
-}
-
 // An mcp_toolset and its server become one remote MCP tool of the Responses form, which Claude runs
 // without asking. A toolset that turns off the tools that it does not name lists the ones that it
 // turns on in allowed_tools, which policies read, and keeps its own settings, from which core
@@ -430,10 +424,10 @@ func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	for _, test := range []struct{ model, routing, want string }{
 		{"provider:openai", ``, others},
 		{"gpt-5.6-sol", ``, others},
-		{"gpt-5.6-sol", `,"deployments":{"allow":["provider:azure"]}`, others},
-		{"gpt-5.6-sol", `,"deployments":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
-		{"provider:anthropic", `,"deployments":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
-		{"provider:anthropic", `,"deployments":{"allow":["author:openai"]}`,
+		{"gpt-5.6-sol", `,"nodes":{"allow":["provider:azure"]}`, others},
+		{"gpt-5.6-sol", `,"nodes":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
+		{"provider:anthropic", `,"nodes":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
+		{"provider:anthropic", `,"nodes":{"allow":["author:openai"]}`,
 			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
 	} {
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),

@@ -104,7 +104,7 @@ func TestReasoningCompatibilityFiltersBeforeCredentialPreparationAndRedaction(t 
 			t.Run(path+"/"+test.name, func(t *testing.T) {
 				loadTestCatalog(t)
 				config := policyConfig(1)
-				config.Routing.Deployments = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
+				config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 				content := `"messages":[{"role":"user","content":"private@example.com"}],"max_completion_tokens":4096`
 				if path == "/v1/responses" {
 					content = `"input":"private@example.com","max_output_tokens":4096`
@@ -323,7 +323,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 		{name: "issuers of a request without a workload", rule: `"access":{"workloadIssuers":{"allow":["https://gitlab.example.com"]}}`},
 		{name: "filter on every candidate", rule: `"routing":{"filter":"provider.id == 'chutes'"}`, code: "model_unavailable"},
 		{name: "filter on one provider", rule: `"routing":{"filter":"provider.id == 'openai'"}`},
-		{name: "lists on every candidate", rule: `"routing":{"deployments":{"deny":["provider:azure","provider:openai"]}}`, code: "model_unavailable"},
+		{name: "lists on every candidate", rule: `"routing":{"nodes":{"deny":["provider:azure","provider:openai"]}}`, code: "model_unavailable"},
 		{name: "undecided condition", rule: `"when":"deployment.upstream.inferenceGeo == 'us'",` + closed, code: "invalid_request"},
 		{name: "condition that matches nothing", rule: `"when":"provider.id == 'blocked'",` + closed},
 		{name: "one credential's policy", rule: every + closed, credentials: true},
@@ -405,7 +405,7 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 		// Required settings keep only Azure, so a report-only rule that removes Azure would refuse the
 		// request, and one that removes OpenAI changes nothing.
 		{name: "on the candidates that required settings keep",
-			org:  `{"routing":{"deployments":{"allow":["provider:azure"]}},"rules":{"no_azure":{"mode":"report_only","routing":{"deployments":{"deny":["provider:azure"]}}},"no_openai":{"mode":"report_only","routing":{"deployments":{"deny":["provider:openai"]}}}}}`,
+			org:  `{"routing":{"nodes":{"allow":["provider:azure"]}},"rules":{"no_azure":{"mode":"report_only","routing":{"nodes":{"deny":["provider:azure"]}}},"no_openai":{"mode":"report_only","routing":{"nodes":{"deny":["provider:openai"]}}}}}`,
 			want: []string{"organization/org/no_azure/model_unavailable"}},
 		// The rule's expression costs more than a policy may spend. The request's own policies keep
 		// their allowance, so the request runs and the record names the rule first, as it does
@@ -567,13 +567,13 @@ func TestOnlyTheSelectedCredentialTransformsInput(t *testing.T) {
 func TestCredentialFilteringRunsBeforeItsDictionaryAndCannotWeakenTheKey(t *testing.T) {
 	loadTestCatalog(t)
 	base := policyConfig(2)
-	base.Routing.Deployments = allowDeployments("provider:openai", "provider:azure")
+	base.Routing.Nodes = allowDeployments("provider:openai", "provider:azure")
 	loads := 0
 	resolved, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions", Policy: base, CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 		config := policyConfig(2)
-		config.Routing.Deployments = allowDeployments("azure-gpt-5.6-sol")
+		config.Routing.Nodes = allowDeployments("azure-gpt-5.6-sol")
 		if provider == schemas.OpenAI {
-			config.Routing.Deployments = allowDeployments()
+			config.Routing.Nodes = allowDeployments()
 		}
 		return RequestPolicy{Config: config, LoadRedactionPolicy: func() (*redaction.Policy, error) {
 			if provider == schemas.OpenAI {
@@ -1332,7 +1332,7 @@ func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 	for _, test := range []struct{ request, message string }{
 		{`{"routing":{"filter":"provider.id == ''"}}`, "provider.id cannot be ''"},
 		// An entry of a list names a model unless it states another kind.
-		{`{"routing":{"deployments":{"allow":["claude"]}}}`, "claude is a group, not a model. Write group:claude."},
+		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "claude is a group, not a model. Write group:claude."},
 		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "azure is a provider, not a model. Write provider:azure."},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
@@ -1345,7 +1345,7 @@ func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 		}
 	}
 	// Whether a key may send a policy is decided first, so its names tell nothing.
-	body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":{"access":{"networks":{"allow":["10.0.0.0/8"]}},"routing":{"deployments":{"allow":["claude"]}}}}`)
+	body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":{"access":{"networks":{"allow":["10.0.0.0/8"]}},"routing":{"nodes":{"allow":["claude"]}}}}`)
 	_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})
 	var apiErr APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 403 {

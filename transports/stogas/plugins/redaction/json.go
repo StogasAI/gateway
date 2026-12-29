@@ -1100,6 +1100,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		"moderation", "output_format", "input_fidelity", "memory_limit", "version", "button", "keys",
 		"file_ids", "vector_store_ids", "exclude_tools", "clear_tool_inputs", "tool_references",
 		"code_execution_result_type", "code_execution_abort_reason", "code_execution_error_code", "code_execution_container_expires_at",
+		"code_execution_file_type",
 		"web_fetch_result_type", "web_fetch_error_code", "web_fetch_retrieved_at":
 		return jsonKeyWord
 	case "choices":

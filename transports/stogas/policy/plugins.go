@@ -118,13 +118,16 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 // RedactionOrigin locates the first policy whose readable plugins.redaction changes or refuses text
 // in one of parts.
 func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {
-	var first Origin
-	found := false
+	return c.firstPlugins(func(plugins *Plugins) bool { return plugins.Redaction.Changes(parts) })
+}
+
+// firstPlugins locates the first policy whose readable plugins match.
+func (c *Config) firstPlugins(match func(*Plugins) bool) (first Origin, found bool) {
 	if c == nil {
 		return first, found
 	}
 	for i, plugins := range c.PluginSources {
-		if origin := c.pluginOrigins[i]; plugins.Redaction.Changes(parts) && (!found || origin.before(first)) {
+		if origin := c.pluginOrigins[i]; match(plugins) && (!found || origin.before(first)) {
 			first, found = origin, true
 		}
 	}
