@@ -602,7 +602,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	converted := request.ToBifrostResponsesRequest(ctx)
-	responses := make(map[string]json.RawMessage, len(fields)+4)
+	responses := make(map[string]json.RawMessage, len(fields))
 	for _, name := range messagesPassedFields {
 		if raw := fields[name]; rawJSONValueSet(raw) {
 			responses[name] = bytes.Clone(raw)

@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -102,9 +103,9 @@ func prepended(list, item []byte) []byte {
 		return list
 	}
 	rest := bytes.TrimSpace(list[1:])
-	joined := append(append(make([]byte, 0, len(item)+len(rest)+2), '['), item...)
-	if rest[0] != ']' {
-		joined = append(joined, ',')
+	separator := []byte{','}
+	if rest[0] == ']' {
+		separator = nil
 	}
-	return append(joined, rest...)
+	return slices.Concat([]byte{'['}, item, separator, rest)
 }
