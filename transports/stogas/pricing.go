@@ -73,85 +73,17 @@ func calculateUpstreamCost(state *State, billed Signals, extraMeters []catalog.M
 		state.FinalMeters = nil
 		return billing.ZeroChargeUSD, nil
 	}
-	promptTokens := 0
-	completionTokens := 0
-	reasoningTokens := 0
-	cachedInputTokens := 0
-	cacheWriteTokens := 0
-	cacheWrite5mTokens := 0
-	cacheWrite1hTokens := 0
-	cacheWrite12hTokens := 0
-	if billed != nil {
-		promptTokens = billed.PromptTokens()
-		completionTokens = billed.CompletionTokens()
-		reasoningTokens = billed.ReasoningTokens()
-		cachedInputTokens = billed.CachedInputTokens()
-		cacheWriteTokens = billed.CacheWriteInputTokens()
-		cacheWrite5mTokens = billed.CacheWrite5mInputTokens()
-		cacheWrite1hTokens = billed.CacheWrite1hInputTokens()
-		cacheWrite12hTokens = billed.CacheWrite12hInputTokens()
-	}
-	rateMode := billing.TokenRateForPrompt(promptTokens)
 	pricing := catalog.Pricing{}
+	var meters []catalog.MeterEstimate
 	if state.Resolution != nil {
-		pricing = effectivePricingForState(state)
-	}
-	// A provider can add a cache detail before its price reaches the catalog. Keep
-	// the usable prompt aggregate as ordinary input instead of subtracting an
-	// unpriced partition and silently losing billable usage.
-	cacheQuantities := []struct {
-		meterKey string
-		quantity *int
-	}{
-		{meterKey: billing.MeterCachedInputTokens, quantity: &cachedInputTokens},
-		{meterKey: billing.MeterCacheWriteInputTokens, quantity: &cacheWriteTokens},
-		{meterKey: billing.MeterCacheWrite5mInputTokens, quantity: &cacheWrite5mTokens},
-		{meterKey: billing.MeterCacheWrite1hInputTokens, quantity: &cacheWrite1hTokens},
-		{meterKey: billing.MeterCacheWrite12hInputTokens, quantity: &cacheWrite12hTokens},
-	}
-	for _, cache := range cacheQuantities {
-		_, _, ok := billing.PricingRate(pricing, cache.meterKey, rateMode)
-		if !ok {
-			*cache.quantity = 0
+		deployment := ExecutionDeployment(state)
+		pricing = effectivePricingForDeployment(deployment)
+		meters = appendUsageCost(meters, pricing, billed)
+		if usage, ok := billed.(*StandardSignals); ok && usage != nil && deployment.Advisor != nil {
+			for _, pass := range usage.Advisor {
+				meters = append(meters, advisorMeters(appendUsageCost(nil, effectivePricingForDeployment(*deployment.Advisor), pass))...)
+			}
 		}
-	}
-	// A reasoning count above its completion total contradicts it, so the total bills at the
-	// output rate, as signal normalization already decides.
-	if reasoningTokens < 0 || reasoningTokens > completionTokens {
-		reasoningTokens = 0
-	}
-	outputTokens := completionTokens - reasoningTokens
-	inputTokens := 0
-	partitionedInputTokens, ok := addTokenCounts(
-		cachedInputTokens,
-		cacheWriteTokens,
-		cacheWrite5mTokens,
-		cacheWrite1hTokens,
-		cacheWrite12hTokens,
-	)
-	if ok && partitionedInputTokens <= promptTokens {
-		inputTokens = promptTokens - partitionedInputTokens
-	} else {
-		// The aggregate prompt count is still usable when optional cache detail
-		// is contradictory. Bill the aggregate as ordinary input and discard only
-		// the invalid partition instead of failing or losing the whole prompt.
-		inputTokens = promptTokens
-		cachedInputTokens = 0
-		cacheWriteTokens = 0
-		cacheWrite5mTokens = 0
-		cacheWrite1hTokens = 0
-		cacheWrite12hTokens = 0
-	}
-	meters := []catalog.MeterEstimate{}
-	if state.Resolution != nil {
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterInputTokens, inputTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterCachedInputTokens, cachedInputTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterCacheWriteInputTokens, cacheWriteTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterCacheWrite5mInputTokens, cacheWrite5mTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterCacheWrite1hInputTokens, cacheWrite1hTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterCacheWrite12hInputTokens, cacheWrite12hTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterOutputTokens, outputTokens, false, rateMode)
-		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterReasoningTokens, reasoningTokens, false, rateMode)
 	}
 	meters = append(meters, extraMeters...)
 	meters, upstreamCostUSD, err := canonicalizeMeters(meters, pricing)
@@ -160,6 +92,57 @@ func calculateUpstreamCost(state *State, billed Signals, extraMeters []catalog.M
 	}
 	state.FinalMeters = meters
 	return upstreamCostUSD, nil
+}
+
+// appendUsageCost prices the tokens of one report of usage.
+func appendUsageCost(meters []catalog.MeterEstimate, pricing catalog.Pricing, billed Signals) []catalog.MeterEstimate {
+	if !hasMeasuredUsage(billed) {
+		return meters
+	}
+	promptTokens, completionTokens := billed.PromptTokens(), billed.CompletionTokens()
+	rateMode := billing.TokenRateForPrompt(promptTokens)
+	inputs := []struct {
+		meterKey string
+		quantity int
+	}{
+		{billing.MeterCachedInputTokens, billed.CachedInputTokens()},
+		{billing.MeterCacheWriteInputTokens, billed.CacheWriteInputTokens()},
+		{billing.MeterCacheWrite5mInputTokens, billed.CacheWrite5mInputTokens()},
+		{billing.MeterCacheWrite1hInputTokens, billed.CacheWrite1hInputTokens()},
+		{billing.MeterCacheWrite12hInputTokens, billed.CacheWrite12hInputTokens()},
+	}
+	partitionedInputTokens, partitioned := 0, true
+	for i := range inputs {
+		cache := &inputs[i]
+		// A provider can add a cache detail before its price reaches the catalog. Keep
+		// the usable prompt aggregate as ordinary input instead of subtracting an
+		// unpriced partition and silently losing billable usage.
+		if _, _, priced := billing.PricingRate(pricing, cache.meterKey, rateMode); !priced {
+			cache.quantity = 0
+		}
+		if partitioned {
+			partitionedInputTokens, partitioned = addTokenCounts(partitionedInputTokens, cache.quantity)
+		}
+	}
+	inputTokens := promptTokens - partitionedInputTokens
+	if !partitioned || inputTokens < 0 {
+		// The aggregate prompt count is still usable when optional cache detail
+		// is contradictory. Bill the aggregate as ordinary input and discard only
+		// the invalid partition instead of failing or losing the whole prompt.
+		inputTokens, inputs = promptTokens, nil
+	}
+	// A reasoning count above its completion total contradicts it, so the total bills at the
+	// output rate, as signal normalization already decides.
+	reasoningTokens := billed.ReasoningTokens()
+	if reasoningTokens < 0 || reasoningTokens > completionTokens {
+		reasoningTokens = 0
+	}
+	meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterInputTokens, inputTokens, false, rateMode)
+	for _, cache := range inputs {
+		meters = billing.AppendTokenMeterCost(meters, pricing, cache.meterKey, cache.quantity, false, rateMode)
+	}
+	meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterOutputTokens, completionTokens-reasoningTokens, false, rateMode)
+	return billing.AppendTokenMeterCost(meters, pricing, billing.MeterReasoningTokens, reasoningTokens, false, rateMode)
 }
 
 func cacheReadSavingsUSD(state *State) (*string, error) {
@@ -342,8 +325,29 @@ func effectivePricingForState(state *State) catalog.Pricing {
 	return effectivePricingForDeployment(ExecutionDeployment(state))
 }
 
+// advisorMeterPrefix begins the names of the token meters of a request's advisor (catalog.HostedToolAdvisor),
+// whose tokens bill at the prices of its own model's deployment.
+const advisorMeterPrefix = "advisor_"
+
+// advisorMeters gives meters of the advisor's own prices the names that tell them from the request's.
+func advisorMeters(meters []catalog.MeterEstimate) []catalog.MeterEstimate {
+	for i := range meters {
+		meters[i].MeterKey = advisorMeterPrefix + meters[i].MeterKey
+	}
+	return meters
+}
+
+// effectivePricingForDeployment is the price list that every hold and charge has to match.
 func effectivePricingForDeployment(deployment catalog.Deployment) catalog.Pricing {
-	return billing.WithReasoningTokenFallback(clonePricing(deployment.Pricing))
+	pricing := billing.WithReasoningTokenFallback(clonePricing(deployment.Pricing))
+	if deployment.Advisor != nil {
+		for meterKey, rates := range effectivePricingForDeployment(*deployment.Advisor) {
+			if isInputTokenMeter(meterKey) || isOutputTokenMeter(meterKey) {
+				pricing[advisorMeterPrefix+meterKey] = rates
+			}
+		}
+	}
+	return pricing
 }
 
 // Authorization uses the deployment selected by the request. Paid execution
@@ -424,13 +428,13 @@ func heldTokens(meters []catalog.MeterEstimate) HeldTokens {
 	return held
 }
 
-// heldInputCostUSD is the part of a hold's cost that its input tokens cost. Everything else that
-// the hold prices, output tokens and hosted tool calls, is output cost, so the two parts add up
-// to the hold.
+// heldInputCostUSD is the part of a hold's cost that its input tokens cost, those that an advisor
+// reads included. Everything else that the hold prices, output tokens and hosted tool calls, is
+// output cost, so the two parts add up to the hold.
 func heldInputCostUSD(meters []catalog.MeterEstimate) (string, error) {
 	total := new(money.USD)
 	for _, meter := range meters {
-		if !isInputTokenMeter(meter.MeterKey) {
+		if !isInputTokenMeter(strings.TrimPrefix(meter.MeterKey, advisorMeterPrefix)) {
 			continue
 		}
 		amount, err := billing.ParseUSD(meter.AmountUSD)

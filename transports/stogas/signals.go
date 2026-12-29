@@ -44,7 +44,10 @@ type StandardSignals struct {
 	CacheWrite12h int
 	WebSearch     int
 	// FileSearch counts OpenAI's file searches that completed, each once by its item ID.
-	FileSearch  int
+	FileSearch int
+	// Advisor is the usage of each pass of the request's advisor, which the provider lists apart from the
+	// request's own (capture anthropic/advisor).
+	Advisor     []*StandardSignals
 	inputKnown  bool
 	outputKnown bool
 	// reasoningKnown is true once the provider reports how many completion tokens were
@@ -248,6 +251,9 @@ func (s *StandardSignals) FileSearchCalls() int {
 	return s.FileSearch
 }
 
+// advisorPass is the type that Claude gives a pass of the request's advisor among usage's iterations.
+const advisorPass = "advisor_message"
+
 func signalsFromUsage(usage *schemas.BifrostLLMUsage) *StandardSignals {
 	if usage == nil {
 		return nil
@@ -288,7 +294,17 @@ func signalsFromUsage(usage *schemas.BifrostLLMUsage) *StandardSignals {
 			webSearch = *usage.CompletionTokensDetails.NumSearchQueries
 		}
 	}
-	next := &StandardSignals{Prompt: promptTokens, Completion: completionTokens, Reasoning: reasoningTokens, Cached: cached, CacheWrite: cacheWrite, CacheWrite5m: cacheWrite5m, CacheWrite1h: cacheWrite1h, CacheWrite12h: cacheWrite12h, WebSearch: webSearch}
+	var advisor []*StandardSignals
+	for index := range usage.Iterations {
+		pass := &usage.Iterations[index]
+		if pass.Type == nil || *pass.Type != advisorPass {
+			continue
+		}
+		if advice := signalsFromUsage(pass.ToBifrostLLMUsage()); advice != nil {
+			advisor = append(advisor, advice)
+		}
+	}
+	next := &StandardSignals{Advisor: advisor, Prompt: promptTokens, Completion: completionTokens, Reasoning: reasoningTokens, Cached: cached, CacheWrite: cacheWrite, CacheWrite5m: cacheWrite5m, CacheWrite1h: cacheWrite1h, CacheWrite12h: cacheWrite12h, WebSearch: webSearch}
 	next.inputKnown, next.outputKnown = promptTokens > 0, completionTokens > 0
 	next.reasoningKnown = reasoningTokens > 0 || reportsNoReasoning(usage.CompletionTokensDetails)
 	if total, ok := addTokenCounts(promptTokens, completionTokens); ok && usage.TotalTokens > 0 && total == usage.TotalTokens {
@@ -468,15 +484,14 @@ func setSignalsFromUsage(state *State, usage *schemas.BifrostLLMUsage) {
 		return
 	}
 	normalizeUsagePartitions(next)
-	if state.Resolution != nil &&
-		stateUsesClaudeWire(state) &&
-		next.CacheWrite > 0 {
-		combined, ok := addTokenCounts(next.CacheWrite5m, next.CacheWrite)
-		if !ok {
-			return
+	if state.Resolution != nil && stateUsesClaudeWire(state) {
+		for _, pass := range append([]*StandardSignals{next}, next.Advisor...) {
+			combined, ok := addTokenCounts(pass.CacheWrite5m, pass.CacheWrite)
+			if !ok {
+				return
+			}
+			pass.CacheWrite5m, pass.CacheWrite = combined, 0
 		}
-		next.CacheWrite5m = combined
-		next.CacheWrite = 0
 	}
 	current, ok := state.Signals.(*StandardSignals)
 	if !ok || current == nil {
@@ -501,6 +516,10 @@ func mergeUsageSignals(current, next *StandardSignals) {
 	mergeCachePartition(current, next)
 	if next.WebSearch > current.WebSearch {
 		current.WebSearch = next.WebSearch
+	}
+	// Each report of a stream lists every pass so far.
+	if len(next.Advisor) >= len(current.Advisor) {
+		current.Advisor = next.Advisor
 	}
 	normalizeUsagePartitions(current)
 }

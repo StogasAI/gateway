@@ -38,7 +38,7 @@ const claudeCallID = "srvtoolu_"
 // readWaitingCalls reads a Responses input once, in order.
 func readWaitingCalls(input json.RawMessage) waitingCalls {
 	calls := waitingCalls{runs: map[string]HostedTool{}, lost: map[string]bool{}}
-	if !slices.ContainsFunc([]string{"mcp_", "web_", "code_interpreter_call", "tool_search_call"}, func(text string) bool { return bytes.Contains(input, []byte(text)) }) {
+	if !slices.ContainsFunc([]string{"mcp_", "web_", "code_interpreter_call", "tool_search_call", "advisor_call"}, func(text string) bool { return bytes.Contains(input, []byte(text)) }) {
 		return calls
 	}
 	lose := func() {
@@ -191,7 +191,7 @@ func (r *ResolvedRequest) claudeGets(tool HostedTool) bool {
 
 // claudeReadsResult reports whether Claude takes back the result that a hosted call holds: the pages
 // of a search, each with its encrypted content, or the search's error, what a fetch got, what a
-// run of code returned, and the names of the tools that a tool search loaded. Codex keeps only a
+// run of code returned, the names of the tools that a tool search loaded, and an advisor's advice. Codex keeps only a
 // search's query, so Claude does not read a search that Codex sends back.
 func claudeReadsResult(call *schemas.ResponsesToolMessage, tool HostedTool) bool {
 	switch tool {
@@ -204,6 +204,8 @@ func claudeReadsResult(call *schemas.ResponsesToolMessage, tool HostedTool) bool
 		return run != nil && run.ToolName != "" && run.ResultType != ""
 	case HostedToolToolSearch:
 		return call.Error.IsError() || call.ResponsesToolSearchCall != nil
+	case HostedToolAdvisor:
+		return call.ResponsesAdvisorCall != nil && call.ResponsesAdvisorCall.ResultType != ""
 	}
 	return tool == HostedToolMCP
 }

@@ -41,6 +41,8 @@ type anthropicAdapterContext struct {
 	RawBody              map[string]json.RawMessage
 	RawTools             []map[string]json.RawMessage
 	ActualWebSearchCalls int
+	// Advisor is the deployment of the request's advisor, or nil.
+	Advisor *catalog.Deployment
 	// WaitingCalls holds the tool of each call that the input leaves for Claude to run before its
 	// first pass (catalog.ResolvedRequest.WaitingCalls).
 	WaitingCalls []catalog.HostedTool
@@ -98,13 +100,15 @@ func estimateAnthropicWireHold(state *State) error {
 	pricing := effectivePricingForState(state)
 	state.Hold.Meters = appendOutputTokenHoldCost(tokenFreeMeters, pricing, outputTokens)
 	state.Hold.Meters = append(state.Hold.Meters, anthropicHoldMeters(req, inputTokens)...)
+	advice, adviceTokens := anthropicAdvisorHold(req)
+	state.Hold.Meters = append(state.Hold.Meters, advice...)
 	meters, total, err := canonicalizeHoldMeters(state.Hold.Meters, pricing)
 	if err != nil {
 		return err
 	}
 	state.Hold.Meters = meters
 	state.Hold.EstimatedUpstreamCostUSD = total
-	state.Hold.ReservedTokens = HeldTokens{Input: int64(inputTokens), Output: int64(outputTokens)}
+	state.Hold.ReservedTokens = HeldTokens{Input: int64(inputTokens), Output: int64(outputTokens)}.plus(adviceTokens)
 	return nil
 }
 
@@ -219,11 +223,10 @@ func applyAnthropicResponsesToolCap(state *State) {
 		return
 	}
 	toolTypes := state.Resolution.CallableToolTypes()
-	if usesToolType(toolTypes, string(schemas.ResponsesToolTypeWebSearch)) {
-		state.Resolution.CapHostedToolUses(cap, schemas.ResponsesToolTypeWebSearch)
-	}
-	if usesToolType(toolTypes, string(schemas.ResponsesToolTypeWebFetch)) {
-		state.Resolution.CapHostedToolUses(cap, schemas.ResponsesToolTypeWebFetch)
+	for _, tool := range []schemas.ResponsesToolType{schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeAdvisor} {
+		if usesToolType(toolTypes, string(tool)) {
+			state.Resolution.CapHostedToolUses(cap, tool)
+		}
 	}
 }
 
@@ -246,6 +249,7 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 		RawBody:               state.Resolution.RawBody(),
 		RawTools:              state.Resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
+		Advisor:               deployment.Advisor,
 		WaitingCalls:          slices.Collect(maps.Values(state.Resolution.WaitingCalls())),
 		MCPListsTaken:         deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing(),
 		PromptCache:           state.promptCache,
@@ -278,7 +282,86 @@ func anthropicSamplingIterationLimit(req anthropicAdapterContext) int {
 	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "web_fetch") {
 		searches += anthropicHostedCallsHeld(req, anthropicResponsesHostedToolType)
 	}
-	return 1 + min(9, searches)
+	return 1 + min(9, searches+anthropicAdvisorCallsHeld(req))
+}
+
+const (
+	// Anthropic has the model ask its advisor before it settles on an approach and again before it
+	// declares the task done, which gives two calls for a request that sets no cap.
+	anthropicAdvisorCalls = 2
+	// What Anthropic writes besides the conversation: 980 tokens in each pass of a model that has an
+	// advisor, and 1,605 for the advisor itself (Claude Haiku 5.5, capture anthropic/advisor).
+	anthropicAdvisorToolTokens, anthropicAdvisorPromptTokens = 1000, 2000
+	// The advice of one call, thinking included, without the tool's own max_tokens. Anthropic names
+	// 1,400 to 1,800 tokens as typical, and harder tasks settle above the hold.
+	anthropicAdviceTokens = 2000
+)
+
+// anthropicAdvisorCallsHeld is the number of the advisor's calls that the hold covers where the model may make
+// them: the tool's cap, at most ten.
+func anthropicAdvisorCallsHeld(req anthropicAdapterContext) int {
+	if req.Route != anthropicAdapterRouteResponses || !req.ToolChoiceAllowsCalls || !usesToolType(req.ToolTypes, "advisor") {
+		return 0
+	}
+	if calls, ok := rawIntegerValue(anthropicAdvisorTool(req)["max_uses"]); ok && calls > 0 {
+		return min(calls, defaultResponsesHostedToolCalls)
+	}
+	return anthropicAdvisorCalls
+}
+
+// anthropicAdvisorTool is the request's advisor, of which Claude takes one.
+func anthropicAdvisorTool(req anthropicAdapterContext) map[string]json.RawMessage {
+	for _, tool := range req.RawTools {
+		if hosted, _ := catalog.HostedToolOf(tool); hosted == catalog.HostedToolAdvisor {
+			return tool
+		}
+	}
+	return nil
+}
+
+// anthropicAdviceHoldTokens is the most that one call of the advisor writes where the tool caps it, and
+// otherwise the typical amount.
+func anthropicAdviceHoldTokens(req anthropicAdapterContext) int {
+	if most, ok := rawIntegerValue(anthropicAdvisorTool(req)["max_tokens"]); ok && most > 0 {
+		return most
+	}
+	return anthropicAdviceTokens
+}
+
+// anthropicAdvisorHold prices the advisor's calls that the hold covers, those that the input leaves to Claude
+// included. Each reads the conversation that the pass before it read, writes it to the cache where the tool
+// asks for that, and bills at the advisor's own prices.
+func anthropicAdvisorHold(req anthropicAdapterContext) ([]billing.MeterEstimate, HeldTokens) {
+	calls := anthropicAdvisorCallsHeld(req)
+	for _, tool := range req.WaitingCalls {
+		if tool == catalog.HostedToolAdvisor {
+			calls++
+		}
+	}
+	if req.Advisor == nil || calls == 0 {
+		return nil, HeldTokens{}
+	}
+	pricing := effectivePricingForDeployment(*req.Advisor)
+	inputMeter := billing.MeterInputTokens
+	if caching, ok := rawObject(anthropicAdvisorTool(req)["caching"]); ok {
+		inputMeter = highestInputHoldMeter(pricing, promptCacheWriteMeter(rawString(caching["ttl"])))
+	}
+	output := anthropicAdviceHoldTokens(req)
+	passes := anthropicPassInputs(req)
+	var meters []billing.MeterEstimate
+	var held HeldTokens
+	for call := range calls {
+		read := passes[min(call, len(passes)-1)]
+		input := min(read, math.MaxInt-anthropicAdvisorPromptTokens) + anthropicAdvisorPromptTokens
+		if limit := req.Advisor.MaxInputTokens; limit > 0 {
+			input = min(input, limit)
+		}
+		rate := billing.TokenRateForPrompt(input)
+		meters = billing.AppendTokenMeterCost(meters, pricing, inputMeter, input, true, rate)
+		meters = billing.AppendTokenMeterCost(meters, pricing, billing.MeterOutputTokens, output, true, rate)
+		held = held.plus(HeldTokens{Input: int64(input), Output: int64(output)})
+	}
+	return advisorMeters(meters), held
 }
 
 func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error) {
@@ -327,12 +410,16 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // tool itself (capture anthropic/code-execution), and 3,792 more for a fetch and 5,186 more for a
 // search that lets code call it than with the tool called directly (captures
 // anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering). None
-// of these has a known size, so each takes what a hosted call typically reads.
+// of these has a known size, so each takes what a hosted call typically reads. Its
+// instructions on an advisor have one (anthropicAdvisorToolTokens).
 func anthropicPassInputs(req anthropicAdapterContext) []int {
 	limit := req.Deployment.MaxInputTokens
 	first := min(limit, req.InputTokenLimit)
 	if anthropicCodeExecutionRuns(req) {
 		first += min(limit-first, hostedCallContentTokens)
+	}
+	if anthropicAdvisorTool(req) != nil {
+		first += min(limit-first, anthropicAdvisorToolTokens)
 	}
 	if req.Route == anthropicAdapterRouteResponses {
 		for _, tool := range req.WaitingCalls {
@@ -340,6 +427,8 @@ func anthropicPassInputs(req anthropicAdapterContext) []int {
 			switch tool {
 			case catalog.HostedToolWebFetch:
 				read = anthropicFetchContentTokens(req)
+			case catalog.HostedToolAdvisor:
+				read = anthropicAdviceHoldTokens(req)
 			case catalog.HostedToolToolSearch:
 				// The request declares the tools that a search loads, whose tokens it counts already.
 				read = 0
@@ -453,6 +542,9 @@ func anthropicHostedContentHoldTokens(req anthropicAdapterContext) int {
 	}
 	if usesToolType(req.ToolTypes, "web_fetch") {
 		content = max(content, anthropicFetchContentTokens(req))
+	}
+	if usesToolType(req.ToolTypes, "advisor") {
+		content = max(content, anthropicAdviceHoldTokens(req))
 	}
 	return content
 }

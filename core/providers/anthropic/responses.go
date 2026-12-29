@@ -1947,23 +1947,15 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				state.AdvisorToolID = chunk.ContentBlock.ID
 				state.AdvisorOutputIndex = schemas.Ptr(outputIndex)
 				state.ItemIDs[outputIndex] = *chunk.ContentBlock.ID
+				state.openServerCall(chunk.ContentBlock, outputIndex)
 
-				item := &schemas.ResponsesMessage{
-					ID:     chunk.ContentBlock.ID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeAdvisorCall),
-					Status: schemas.Ptr("in_progress"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID: chunk.ContentBlock.ID,
-						Name:   schemas.Ptr(string(AnthropicToolNameAdvisor)),
-					},
-				}
-
+				item := buildAdvisorCall(*chunk.ContentBlock)
 				return []*schemas.BifrostResponsesStreamResponse{{
 					Type:           schemas.ResponsesStreamResponseTypeOutputItemAdded,
 					SequenceNumber: sequenceNumber,
 					OutputIndex:    schemas.Ptr(outputIndex),
 					ContentIndex:   chunk.Index,
-					Item:           item,
+					Item:           &item,
 				}}, nil, false
 			}
 
@@ -1975,9 +1967,10 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 				if chunk.Index != nil {
 					state.ContentIndexToBlockType[*chunk.Index] = AnthropicContentBlockTypeAdvisorToolResult
 				}
-				if state.AdvisorToolID != nil && *state.AdvisorToolID == *chunk.ContentBlock.ToolUseID {
-					state.AdvisorResult = chunk.ContentBlock
+				if !state.resumeServerCall(outputIndex) {
+					return state.startLateServerResult(chunk, outputIndex, sequenceNumber), nil, false
 				}
+				state.AdvisorResult = chunk.ContentBlock
 				return nil, nil, false
 			}
 
@@ -2872,32 +2865,9 @@ func (chunk *AnthropicStreamEvent) ToBifrostResponsesStream(ctx context.Context,
 
 			// End of an advisor_tool_result block — emit the advisor_call done.
 			if state.AdvisorResult != nil && state.AdvisorToolID != nil {
-				advisor := &schemas.ResponsesAdvisorCall{}
-				// content is a single object on the wire (ContentObj); UnmarshalJSON
-				// wraps incoming objects into ContentBlocks, so accept either.
-				if c := state.AdvisorResult.Content; c != nil {
-					inner := c.ContentObj
-					if inner == nil && len(c.ContentBlocks) > 0 {
-						inner = &c.ContentBlocks[0]
-					}
-					if inner != nil {
-						advisor.ResultType = string(inner.Type)
-						advisor.Text = inner.Text
-						advisor.EncryptedContent = inner.EncryptedContent
-						advisor.ErrorCode = inner.ErrorCode
-						advisor.StopReason = inner.StopReason
-					}
-				}
-				item := &schemas.ResponsesMessage{
-					ID:     state.AdvisorToolID,
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeAdvisorCall),
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						CallID:               state.AdvisorToolID,
-						Name:                 schemas.Ptr(string(AnthropicToolNameAdvisor)),
-						ResponsesAdvisorCall: advisor,
-					},
-				}
+				finished := buildAdvisorCall(state.AdvisorCall)
+				item := &finished
+				setAdvisorResult(item, *state.AdvisorResult)
 				outputIdx := state.AdvisorOutputIndex
 				// Persist into OutputItems so message_stop includes the advisor_call
 				// in response.completed (mirrors the web_search_call handling).
@@ -6929,7 +6899,7 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 			// Advisor calls, like web search, emit a server_tool_use + result
 			// pair that lives inside the assistant message.
 			flushPendingToolResults()
-			advisorBlocks := convertBifrostAdvisorCallToAnthropicBlocks(&msg)
+			advisorBlocks := markCall(convertBifrostAdvisorCallToAnthropicBlocks(&msg), msg.CacheControl)
 			if len(advisorBlocks) > 0 {
 				if currentAssistantMessage == nil {
 					currentAssistantMessage = &AnthropicMessage{
@@ -8672,17 +8642,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			} else if block.Name != nil && *block.Name == string(AnthropicToolNameAdvisor) {
 				// advisor server_tool_use — the paired advisor_tool_result is
 				// attached onto this message when it is encountered below.
-				bifrostMsg := schemas.ResponsesMessage{
-					Type:   schemas.Ptr(schemas.ResponsesMessageTypeAdvisorCall),
-					ID:     block.ID,
-					Status: schemas.Ptr("completed"),
-					ResponsesToolMessage: &schemas.ResponsesToolMessage{
-						Name:   schemas.Ptr(string(AnthropicToolNameAdvisor)),
-						CallID: block.ID,
-					},
-				}
 				if isOutputMessage {
-					bifrostMessages = append(bifrostMessages, bifrostMsg)
+					bifrostMessages = append(bifrostMessages, buildAdvisorCall(block))
 				}
 			} else if block.Name != nil && isAnthropicCodeExecutionToolName(*block.Name) {
 				// code_execution / bash_code_execution / text_editor_code_execution
@@ -8716,36 +8677,10 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			}
 
 		case AnthropicContentBlockTypeAdvisorToolResult:
-			// Attach the advisor result onto the matching advisor_call.
-			if block.ToolUseID != nil {
-				for i := len(bifrostMessages) - 1; i >= 0; i-- {
-					msg := &bifrostMessages[i]
-					if msg.Type == nil || *msg.Type != schemas.ResponsesMessageTypeAdvisorCall {
-						continue
-					}
-					if msg.ResponsesToolMessage == nil || msg.ResponsesToolMessage.CallID == nil ||
-						*msg.ResponsesToolMessage.CallID != *block.ToolUseID {
-						continue
-					}
-					advisor := &schemas.ResponsesAdvisorCall{}
-					// content is a single object on the wire (ContentObj); UnmarshalJSON
-					// wraps incoming objects into ContentBlocks, so accept either.
-					if c := block.Content; c != nil {
-						inner := c.ContentObj
-						if inner == nil && len(c.ContentBlocks) > 0 {
-							inner = &c.ContentBlocks[0]
-						}
-						if inner != nil {
-							advisor.ResultType = string(inner.Type)
-							advisor.Text = inner.Text
-							advisor.EncryptedContent = inner.EncryptedContent
-							advisor.ErrorCode = inner.ErrorCode
-							advisor.StopReason = inner.StopReason
-						}
-					}
-					msg.ResponsesToolMessage.ResponsesAdvisorCall = advisor
-					break
-				}
+			// Attach the advisor result onto the matching advisor_call. A deferred call's result has
+			// none in this message and is kept as a result-only call, as for a web search.
+			if block.ToolUseID != nil && !attachAdvisorResult(resultCalls(block), block) && isOutputMessage {
+				bifrostMessages = append(bifrostMessages, newAdvisorResultOnlyCall(block))
 			}
 
 		case AnthropicContentBlockTypeWebSearchToolResult:
@@ -9807,7 +9742,8 @@ func convertBifrostWebFetchCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 
 // convertBifrostAdvisorCallToAnthropicBlocks rebuilds the advisor server_tool_use
 // block and its paired advisor_tool_result block from a neutral advisor_call.
-// Anthropic requires both blocks to appear together in the assistant message.
+// A call that waits comes alone, and so does the result of one in an earlier message
+// (ServerCallBlocks).
 func convertBifrostAdvisorCallToAnthropicBlocks(msg *schemas.ResponsesMessage) []AnthropicContentBlock {
 	// Resolve the tool-use id (server_tool_use.id == advisor_tool_result.tool_use_id).
 	var toolUseID *string
@@ -9824,6 +9760,16 @@ func convertBifrostAdvisorCallToAnthropicBlocks(msg *schemas.ResponsesMessage) [
 		ID:    toolUseID,
 		Name:  schemas.Ptr(string(AnthropicToolNameAdvisor)),
 		Input: json.RawMessage("{}"),
+	}
+	if tm := msg.ResponsesToolMessage; tm != nil && tm.Caller != nil {
+		serverToolUseBlock.Caller = &AnthropicToolCaller{
+			Type:   AnthropicToolCallerType(tm.Caller.Type),
+			ToolID: providerUtils.SanitizeAnthropicToolUseIDPtr(tm.Caller.ToolID),
+		}
+	}
+	call, hasResult := ServerCallBlocks(msg)
+	if !hasResult {
+		return []AnthropicContentBlock{serverToolUseBlock}
 	}
 
 	// 2. advisor_tool_result block carrying the advisor's result content.
@@ -9848,6 +9794,9 @@ func convertBifrostAdvisorCallToAnthropicBlocks(msg *schemas.ResponsesMessage) [
 		}
 	}
 
+	if !call {
+		return []AnthropicContentBlock{resultBlock}
+	}
 	return []AnthropicContentBlock{serverToolUseBlock, resultBlock}
 }
 
@@ -11423,12 +11372,14 @@ func convertResponsesToolChoiceToAnthropic(toolChoice *schemas.ResponsesToolChoi
 		return anthropicChoice
 	}
 
-	// A web tool or tool search selector carries the tool's type, and Anthropic names the tool.
+	// A web tool, advisor or tool search selector carries the tool's type, and Anthropic names the tool.
 	switch schemas.CanonicalResponsesToolType(*toolChoiceType) {
 	case schemas.ResponsesToolTypeWebSearch:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebSearch)}
 	case schemas.ResponsesToolTypeWebFetch:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebFetch)}
+	case schemas.ResponsesToolTypeAdvisor:
+		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameAdvisor)}
 	case schemas.ResponsesToolTypeToolSearch:
 		// BM25 is what convertBifrostToolToAnthropic makes of a search that names no variant.
 		return &AnthropicToolChoice{Type: "tool", Name: cmp.Or(schemas.ToolSearchVariantName(*toolChoiceType), string(AnthropicToolNameToolSearchBM25))}

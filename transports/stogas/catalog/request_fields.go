@@ -266,6 +266,9 @@ var (
 			"code_execution_old_lines", "code_execution_new_start", "code_execution_new_lines"), each(stringValues, "code_execution_lines"), fields{
 			"outputs": listShape{leaves("type", "logs", "url")}, "code_execution_caller": hostedCaller,
 			"code_execution_files": listShape{leaves("file_id")}}),
+		// The advice of another Claude model, which only Claude takes back.
+		"advisor_call": itemFields.and(leaves("call_id", "name", "result_type", "advisor_text", "advisor_encrypted_content", "advisor_error_code",
+			"advisor_stop_reason"), fields{"tool_caller": hostedCaller}),
 		// Only the ID of a generated image goes on (keepImageCallIDs), so the image and its settings can come
 		// back in any form.
 		"image_generation_call": anyFields,
@@ -277,6 +280,9 @@ var (
 	responsesFormat = taggedShape{tag: "type", open: leaves("type", "name", "description", "schema", "strict")}
 	namedTool       = leaves("type").and(each(stringValue, "name", "description"))
 	responsesNeeds  = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
+	// A choice names an advisor by its type alone.
+	responsesToolNeeds = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"},
+		"advisor": {"model"}, anthropicAdvisorToolType: {"model"}}
 	// Who may call a tool of the client's: the model and its programs, which only OpenAI's models write.
 	toolCallers        = fields{"allowed_callers": listShape{oneOf{callerModel, callerProgram}}}
 	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading"))
@@ -298,6 +304,7 @@ var (
 	claudeToolSearch = leaves("type").and(each(stringValue, "name"), cacheControlFields)
 	claudeCode       = claudeToolSearch.and(fields{"container": containerFields})
 	claudeClientTool = claudeToolSearch.and(each(boolValue, "defer_loading"))
+	claudeAdvisor    = claudeClientTool.and(leaves("model", "max_uses", "max_tokens"), fields{"caching": each(stringValue, "type", "ttl")})
 
 	responsesToolShapes = map[string]fields{
 		"function":  functionToolFields.and(cacheControlFields),
@@ -336,12 +343,14 @@ var (
 		AnthropicBashToolType:             claudeClientTool,
 		AnthropicTextEditorToolType:       claudeClientTool.and(each(integerValue, "max_characters")),
 		AnthropicMemoryToolType:           claudeClientTool,
+		"advisor":                         claudeAdvisor,
+		anthropicAdvisorToolType:          claudeAdvisor,
 
 		string(ResponsesToolTypeEnterpriseWebSearch): leaves("type"),
 		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
-	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
+	responsesTools = listShape{taggedShape{needs: responsesToolNeeds, tag: "type", shapes: responsesToolShapes,
 		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields, "code_execution_": claudeCode}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.

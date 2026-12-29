@@ -71,3 +71,5 @@ routes:
         storageLocation: unknown
         retentionDays: 30
         zeroDataRetention: false
+    - tool: advisor
+      notes: The tokens that the advisor reads and writes are billed at the prices of its own model.

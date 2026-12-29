@@ -1,0 +1,1678 @@
+{
+	"shows": "Claude's advisor tool, whole and streamed: a second Claude model that reads the conversation and answers the first, encrypted from Claude Haiku 5.5 and as text from Claude Sonnet 4.6. The usage lists each call of the advisor with its model and tokens and leaves them out of its totals. A later request takes the calls back with the tool and without it. A call that Claude writes beside a call of the client's tool waits, and its answer opens the next reply. Anthropic names the pair when a model cannot advise the other, and token counting shows what the declaration adds to the input.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "encrypted advice",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKioRdfkpEuMac2QEtC",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSiAYKEAgkGAI4AUIIdGhpbmtpbmcSDKlLYQfIZF8qbJdxDRoMX530mRDL3n5Yr0MbIjBJNypFnuzW2xawAS5hPrsMwV62yEG761bcnB5365OJ7nD4UbkFVJA8qtZYSZAMei4qpQVlPq1Gn9Ti97uSdV31oR3UqAnh0AN3Jlz/Jn8gWaVtjLOH5etnR/DHF8+hfSceuREkU7qnQpFSwjoEy4ncaMh48gCTK9L5r/npq+UmRtdMem3v6pdCQn9AFP/ovVTNvaAc+UBFUWlum1W5A64JEJMk6yIagnEHRF1t4Db4KBrznCM0DsdKEaPvAvk1SLHr2faVPDpxYYVlu9oc1XSDjAs1HEuqoKsEalaK/VppJOstEFK6s/TxEM9zXFioVSVDXqRhag+XfHy/SQZ7P9jDwTD3vsa/hW85+7uWfSENXg8R20lGxsedcPXBhsvf1SshgSDRt0dsTkHgf/fEnmO8aYUkB4j/Y+tWazSJP4BuGE/k4f1m++8t7UmvxU1uM9uHfEQQXnBCS+IF+2LFjSrXCmqW10rBHIHPqbPZMdtFoAD6ZAG5J/SdEXZPhh6282DizbfnAM0mMBJfl9mmascUql5ddybeYlpqcMJFHdufWeiDDw8KGlwiHZSiLl11DXnm2S22yY+rHkkNgBL6qOgSxc+98Avz3oLj/Ev/9C4V61HSZJqvBlkGM/J5qf3r/Jy7a3ZYI4LfexL3s/om4lC/0NmCbgDeulfMODCiMxdYMrxl8EZD78jgNDZbC59iF1Qwm5gpgQg+npc7i8YE8Qauwkfg0waXTzx6PRuRyuqAGQdtnBUbQUoqjiaScA9lsjYxBmARqh1VVPotpKAjl1Y/jFENZW4Vm2n+XFi7OVEbg+MnsQazoOXSiSR57MRSOF5zVKNj/3S5rzTuycG/iLJJZiW2/tz3izLKTQWZFEm/4IjpkRfnJXgXf7I2/JYg5LNZdmiWaW6SkBxhZ0N01Spc1GxoPt7dNFWPRt1WnbaY1QdH8m5Z5YnDyresJTjcTLbVt4mBsHZzbBgB"
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+							"name": "advisor",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+							"content": {
+								"type": "advisor_redacted_result",
+								"encrypted_content": "EpoDCjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDD8Jp+0Zl8HuYZFAbxoMd26Z3tVvQVTgghpWIjA2XY7E8oGtz4qCXcE2wwJCfHke8aGpwyyP1w6/vIX2GOypjeskHQfcUd3Elyg0n0oqkQJiw3cxJ5YI+h2EA9Ugr3vVb3eJMVrUtAHYArY0+a8M6GozOdaU8SSk1MsE/D8TEwyVKTccLV8fMnzBBzp1i/C0gpREjzCgpKGQJC1ZU7axBCtLDorP0qN0X8sz+uPi/iai4192se1SWPH6iGmxxD6A+3CfP9e7NABYwR/sGF8i7GiD9928w+96jYqK1wBWDI3WtKnl0Rm9Z99NSvwgxc70kYdYJjnuRzK1sT+Zx6tRot1ih9eLXBCQxKVEG1mpha/e7b/7HYFbCbw1NifpXU0s6JradYLY2I6yoKFGcQU/H89NBXlnGc7eUj5zvkaLdzZM8xp7vdHgTJ9DQ8mkufvBFWcu1CAuSp7flcIJJqcK23IYCQ==",
+								"stop_reason": "end_turn"
+							}
+						},
+						{
+							"type": "text",
+							"text": "no"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2220,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1019,
+								"output_tokens": 85,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							},
+							{
+								"input_tokens": 2624,
+								"output_tokens": 262,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "advisor_message",
+								"model": "claude-haiku-5-5"
+							},
+							{
+								"input_tokens": 1201,
+								"output_tokens": 3,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 88,
+						"output_tokens_details": {
+							"thinking_tokens": 58
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "advice streamed from the United States",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024,
+							"caching": {
+								"type": "ephemeral",
+								"ttl": "5m"
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					],
+					"stream": true,
+					"inference_geo": "us"
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiVKizZ7ioqrf3MgMqxME",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1019,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 8,
+								"service_tier": "standard",
+								"inference_geo": "us",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS0QcKEAgkGAI4AUIIdGhpbmtpbmcSDEH/wYGG4OoVpxZSbRoMP5e9qEBIx+SmbaxaIjADSxP/DjQriFcR1CXNbZYlE7M+Ts3W+4uWbygk/fU9iuwma3n6GDZByKnP2BA5oDgq7gYGjqNBxHqeZARRpstre1rI3RG2Enk6/e55u6qFI1lg/gDz5sO0YJnOVdwexuI5Q5so1wsweyuVp0X4ZdMZI4KrxvcV1dvHEP0x1x0SSd7pkorKHlSTi+jddATNN4kx+lBJcClAnTVfgDl5SLkGahhZ5mhC/7fPDKbyraBYz+l1CLneIEgibvLMUNhaLa895JteoOHBgZ48AJMBXULnzdOEhX4/ooJqvk8s8lk9V4A9oRZuU5j1TXQlexQJCBNnvS7QsQ2JxADABNAChHKgLgtA2D7yrWEtDtvwScV84RWCP7nC/upyA9vA1eLnYkm8+SDYe2wLBi7y+Gd3KaV8OMvW73VjakIgRrWRt1gMY3+WGyt8nGwX38L0RuSODEeiAkux45okjvwlQlO9cBChJExACYcIHv0IOW6eP8AEI9qX6kwnD9xjXfFeYwZ3+TnzSz/P+DOD6IO7c/HgK10HNAiEWzou21t7COkhg6rZo6rl04tgdCb2j0AJ3IGjP29wW/K6xVM/W/lB5kMIGkXqxzSTcKuZ91G0w5WlmpcPm3d1RfRTG3wfNCwgmUZ03B5AlegflKXpnwxj8J52g29CCSLNDtHkcdXjNM/dDkJn93adVj2ZTvPUcQ+Jaav/7hNZY5kbqnEV/5VzMLbu67VBGIMkpytW3U1y6QLh2pLlXD6GNA56ZdQkmhqt2OvBtnASkMEgoqfrFFENNZLKwiraAQ6BRay9BQJ1KRE1kAp+3LwG59Sza8ddM8Su0XMGJDagv++Bw++AseWVHpWfrm8gVO9W1ud6FJPrYkewT9W+UohzYCsOEQM2ZOWltNNDYh6mvGcWexE2ZWqmyv75H5yujjZXr28Qjn+efnqB9zpNywmjVyZ7UaoHrPF6slz3+0oj739qc825XZgLFKpaPCBHveE+GFBD/fVgLGlWyJBCpFjGU+U/Bih86u6YgA45jMqr1WBMWcSELM/akvMsj+8SSkSbrGoN5gL3b38+jbSxDFkXG4dxW+NenkMkkHX/5uJlk2cB+aHMJlP5qenX81IcgE8g/TTAOJ4Zn6JmzCFelkjhUqSDs6MiApX1rB8MlLheyyPEiLO78Ia/0WBxv6B1sY+pywQHrcO/acH6QITvfq3UBcupcDznMj4hi5Qfug57T54OFrg1qbQCDS2qQ+nieRgB"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01WQMJK7HQCUPW1zZspZvR7w",
+							"name": "advisor",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01WQMJK7HQCUPW1zZspZvR7w",
+							"content": {
+								"type": "advisor_redacted_result",
+								"encrypted_content": "EpoECjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDGWBh2mKjT5p65FKxxoMnT87RvWPrBI2A3OTIjCJ61v+Me9yPeiDqTAsOrg4G0wLo35jxATj9xcNjkTQt+CE0lCW3jKl/WvjsLe3nL4qkQPMHEby1fBFNK/RmpwCYdynNFV8B+xxO5PHjxXNkrLWa5A1gWows2uvGBdqxV0qNWo+JvZFGC7lnWZLogIAIEtOBX/VErQeynKkZ+6byvhUHC2/ijxvO9zzZgqUmEuP1YNOtCvpjzwjCusmWjDL7YGmLwbNR6Cskl4r6hN3F719ih9QOcd1bAi6r/tceTXmCN0oSAefgj9NeSqGfuw16oprcb4N1DS2lswREUPLo22aLehkPY0TXoPfo+9d1Or6VC26scwShfHCfbuhbyouoZ+5QIZvAyG4Oxj54NEfit2OU4NRL2TYk9Zcg7cN51Awr842aZS6H7CA8TMLfBA7SOEOHQwD+u05jdHl3xH3X0A/qM/MK/YJUZ1zsaQup2sp8WKZk+eZKNZur+4oI5HbB32cRHydktzqzq5pixfhlHDBVF/3mq7E0Pu/xlFTPVjnPIoETFLeMuOxkGf3ghregg6rAOKK/b0X33IDitlKFYVjN0XEYh0aYO0a+waWM1VdtzWNv5eSIbRvmgy81/J8M/BfjBgJ",
+								"stop_reason": "end_turn"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS1gUKEAgkGAI4AUIIdGhpbmtpbmcSDFsGIHVBYsoxWYtUoxoMjtYFRnW8eY4H5h8NIjBfbMMQXNtX1XBdh4MO0y0xs6b+oZ6tOk8WJULYi2me3asZPG//2Gv8jBqReKiiTaQq8wQQjTnUTCKnyGs6b9G+S7WA84FGMMUZ9hDhBPS0bm6pRgXFzKj2sJqVJXwHhH2wBAe5NW0QjaWR3TELWI6Wr3TrE7fX3X0hP6eDO6bTGGZNYsvf7LIkyHSafDp0VqKg4OTQ5JqJRT3Pbr3WDgFvMbFCJMfUR8DjLxdgpSYyCg/CDqJlMPzjAZ6USPHbZzgr10M+Jr5+GlSkDoiLoCpeCY1pJCr/oZ3UhwVOrO+grTLny3TJwMMoxIJ5ppMtNga5al3Xktsu0Dyk5R2PSOZPdZiHPHFAm13VspFtNbTPxBDtln+JpUv+dnGjlVPql7YW1thJzju5Nkm7d6ioCO0FAUnGRxg9MBh7BH4ZSOR3WUYr5tS9zR8reL2bHGIt/ol650oh4kym4uUcGReSRnAKsACqN0tATd/3APmB+yiqCH2fVYp+bjoA81wpnDF3ylAxuxzoSYF8l1Du6gYKsU2Ipp4If/HYe4gcwVgQSFBfT9IsffwI09ZvxjvGxqh/q3cwR4rOI1RfpOpoBe3QxC4wsinsYHK4NsGUN8+B/Y61r3Gr22q9SFcSOu7lhWM6MY19QOAZfWR7wy/TNMrH5+u+wD6xFlMFzI1scEyu8O+Nc4LMURrAK/hYDwCccsfvvWbYMwPowDxVAINbU/N8I6/tnyKyoEV4hn+A5A+w3LcmgiQw8x4b5x3sFPCEMJOcYyE/WtLBI7Qfg+JG3NXY/Qo4ikH8oogia0Vou5NQBTTKI9LQcAOOQg3T6lQAmqqGA9UTLuiU3/gJlTIn5LoE+AeE0DZJly6hWhSU7oJa0m8kl7JPAm27j/xEriEoYR/e7wEEBOSAbcEYAQ=="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "content_block_start",
+						"index": 4,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 4,
+						"delta": {
+							"type": "text_delta",
+							"text": "no"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 4
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 2327,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 175,
+							"output_tokens_details": {
+								"thinking_tokens": 145
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							},
+							"iterations": [
+								{
+									"input_tokens": 1019,
+									"output_tokens": 150,
+									"cache_read_input_tokens": 0,
+									"cache_creation_input_tokens": 0,
+									"cache_creation": {
+										"ephemeral_5m_input_tokens": 0,
+										"ephemeral_1h_input_tokens": 0
+									},
+									"type": "message"
+								},
+								{
+									"input_tokens": 177,
+									"output_tokens": 307,
+									"cache_read_input_tokens": 2447,
+									"cache_creation_input_tokens": 0,
+									"cache_creation": {
+										"ephemeral_5m_input_tokens": 0,
+										"ephemeral_1h_input_tokens": 0
+									},
+									"type": "advisor_message",
+									"model": "claude-haiku-5-5"
+								},
+								{
+									"input_tokens": 1308,
+									"output_tokens": 25,
+									"cache_read_input_tokens": 0,
+									"cache_creation_input_tokens": 0,
+									"cache_creation": {
+										"ephemeral_5m_input_tokens": 0,
+										"ephemeral_1h_input_tokens": 0
+									},
+									"type": "message"
+								}
+							]
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "advice as text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-sonnet-4-6",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-4-5-20251001",
+					"id": "msg_011CiVKjGUppL5QoMkjHRDTZ",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+							"name": "advisor",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+							"content": {
+								"type": "advisor_result",
+								"text": "No",
+								"stop_reason": "end_turn"
+							}
+						},
+						{
+							"type": "text",
+							"text": "No."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2062,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1007,
+								"output_tokens": 49,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							},
+							{
+								"input_tokens": 1891,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "advisor_message",
+								"model": "claude-sonnet-4-6"
+							},
+							{
+								"input_tokens": 1055,
+								"output_tokens": 5,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 54,
+						"service_tier": "standard",
+						"inference_geo": "not_available",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "encrypted, sent back with the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSiAYKEAgkGAI4AUIIdGhpbmtpbmcSDKlLYQfIZF8qbJdxDRoMX530mRDL3n5Yr0MbIjBJNypFnuzW2xawAS5hPrsMwV62yEG761bcnB5365OJ7nD4UbkFVJA8qtZYSZAMei4qpQVlPq1Gn9Ti97uSdV31oR3UqAnh0AN3Jlz/Jn8gWaVtjLOH5etnR/DHF8+hfSceuREkU7qnQpFSwjoEy4ncaMh48gCTK9L5r/npq+UmRtdMem3v6pdCQn9AFP/ovVTNvaAc+UBFUWlum1W5A64JEJMk6yIagnEHRF1t4Db4KBrznCM0DsdKEaPvAvk1SLHr2faVPDpxYYVlu9oc1XSDjAs1HEuqoKsEalaK/VppJOstEFK6s/TxEM9zXFioVSVDXqRhag+XfHy/SQZ7P9jDwTD3vsa/hW85+7uWfSENXg8R20lGxsedcPXBhsvf1SshgSDRt0dsTkHgf/fEnmO8aYUkB4j/Y+tWazSJP4BuGE/k4f1m++8t7UmvxU1uM9uHfEQQXnBCS+IF+2LFjSrXCmqW10rBHIHPqbPZMdtFoAD6ZAG5J/SdEXZPhh6282DizbfnAM0mMBJfl9mmascUql5ddybeYlpqcMJFHdufWeiDDw8KGlwiHZSiLl11DXnm2S22yY+rHkkNgBL6qOgSxc+98Avz3oLj/Ev/9C4V61HSZJqvBlkGM/J5qf3r/Jy7a3ZYI4LfexL3s/om4lC/0NmCbgDeulfMODCiMxdYMrxl8EZD78jgNDZbC59iF1Qwm5gpgQg+npc7i8YE8Qauwkfg0waXTzx6PRuRyuqAGQdtnBUbQUoqjiaScA9lsjYxBmARqh1VVPotpKAjl1Y/jFENZW4Vm2n+XFi7OVEbg+MnsQazoOXSiSR57MRSOF5zVKNj/3S5rzTuycG/iLJJZiW2/tz3izLKTQWZFEm/4IjpkRfnJXgXf7I2/JYg5LNZdmiWaW6SkBxhZ0N01Spc1GxoPt7dNFWPRt1WnbaY1QdH8m5Z5YnDyresJTjcTLbVt4mBsHZzbBgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "advisor_tool_result",
+									"tool_use_id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+									"content": {
+										"type": "advisor_redacted_result",
+										"encrypted_content": "EpoDCjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDD8Jp+0Zl8HuYZFAbxoMd26Z3tVvQVTgghpWIjA2XY7E8oGtz4qCXcE2wwJCfHke8aGpwyyP1w6/vIX2GOypjeskHQfcUd3Elyg0n0oqkQJiw3cxJ5YI+h2EA9Ugr3vVb3eJMVrUtAHYArY0+a8M6GozOdaU8SSk1MsE/D8TEwyVKTccLV8fMnzBBzp1i/C0gpREjzCgpKGQJC1ZU7axBCtLDorP0qN0X8sz+uPi/iai4192se1SWPH6iGmxxD6A+3CfP9e7NABYwR/sGF8i7GiD9928w+96jYqK1wBWDI3WtKnl0Rm9Z99NSvwgxc70kYdYJjnuRzK1sT+Zx6tRot1ih9eLXBCQxKVEG1mpha/e7b/7HYFbCbw1NifpXU0s6JradYLY2I6yoKFGcQU/H89NBXlnGc7eUj5zvkaLdzZM8xp7vdHgTJ9DQ8mkufvBFWcu1CAuSp7flcIJJqcK23IYCQ==",
+										"stop_reason": "end_turn"
+									}
+								},
+								{
+									"type": "text",
+									"text": "no"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjNAP25YtUtR14rmSp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1215,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1215,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "encrypted, sent back without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSiAYKEAgkGAI4AUIIdGhpbmtpbmcSDKlLYQfIZF8qbJdxDRoMX530mRDL3n5Yr0MbIjBJNypFnuzW2xawAS5hPrsMwV62yEG761bcnB5365OJ7nD4UbkFVJA8qtZYSZAMei4qpQVlPq1Gn9Ti97uSdV31oR3UqAnh0AN3Jlz/Jn8gWaVtjLOH5etnR/DHF8+hfSceuREkU7qnQpFSwjoEy4ncaMh48gCTK9L5r/npq+UmRtdMem3v6pdCQn9AFP/ovVTNvaAc+UBFUWlum1W5A64JEJMk6yIagnEHRF1t4Db4KBrznCM0DsdKEaPvAvk1SLHr2faVPDpxYYVlu9oc1XSDjAs1HEuqoKsEalaK/VppJOstEFK6s/TxEM9zXFioVSVDXqRhag+XfHy/SQZ7P9jDwTD3vsa/hW85+7uWfSENXg8R20lGxsedcPXBhsvf1SshgSDRt0dsTkHgf/fEnmO8aYUkB4j/Y+tWazSJP4BuGE/k4f1m++8t7UmvxU1uM9uHfEQQXnBCS+IF+2LFjSrXCmqW10rBHIHPqbPZMdtFoAD6ZAG5J/SdEXZPhh6282DizbfnAM0mMBJfl9mmascUql5ddybeYlpqcMJFHdufWeiDDw8KGlwiHZSiLl11DXnm2S22yY+rHkkNgBL6qOgSxc+98Avz3oLj/Ev/9C4V61HSZJqvBlkGM/J5qf3r/Jy7a3ZYI4LfexL3s/om4lC/0NmCbgDeulfMODCiMxdYMrxl8EZD78jgNDZbC59iF1Qwm5gpgQg+npc7i8YE8Qauwkfg0waXTzx6PRuRyuqAGQdtnBUbQUoqjiaScA9lsjYxBmARqh1VVPotpKAjl1Y/jFENZW4Vm2n+XFi7OVEbg+MnsQazoOXSiSR57MRSOF5zVKNj/3S5rzTuycG/iLJJZiW2/tz3izLKTQWZFEm/4IjpkRfnJXgXf7I2/JYg5LNZdmiWaW6SkBxhZ0N01Spc1GxoPt7dNFWPRt1WnbaY1QdH8m5Z5YnDyresJTjcTLbVt4mBsHZzbBgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "advisor_tool_result",
+									"tool_use_id": "srvtoolu_01LpWFBfKYK4oK5pjXQsNhv1",
+									"content": {
+										"type": "advisor_redacted_result",
+										"encrypted_content": "EpoDCjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDD8Jp+0Zl8HuYZFAbxoMd26Z3tVvQVTgghpWIjA2XY7E8oGtz4qCXcE2wwJCfHke8aGpwyyP1w6/vIX2GOypjeskHQfcUd3Elyg0n0oqkQJiw3cxJ5YI+h2EA9Ugr3vVb3eJMVrUtAHYArY0+a8M6GozOdaU8SSk1MsE/D8TEwyVKTccLV8fMnzBBzp1i/C0gpREjzCgpKGQJC1ZU7axBCtLDorP0qN0X8sz+uPi/iai4192se1SWPH6iGmxxD6A+3CfP9e7NABYwR/sGF8i7GiD9928w+96jYqK1wBWDI3WtKnl0Rm9Z99NSvwgxc70kYdYJjnuRzK1sT+Zx6tRot1ih9eLXBCQxKVEG1mpha/e7b/7HYFbCbw1NifpXU0s6JradYLY2I6yoKFGcQU/H89NBXlnGc7eUj5zvkaLdzZM8xp7vdHgTJ9DQ8mkufvBFWcu1CAuSp7flcIJJqcK23IYCQ==",
+										"stop_reason": "end_turn"
+									}
+								},
+								{
+									"type": "text",
+									"text": "no"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjR8iqfRjxLZFEvR76",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 235,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 235,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "as text, sent back with the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "advisor_tool_result",
+									"tool_use_id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+									"content": {
+										"type": "advisor_result",
+										"text": "No",
+										"stop_reason": "end_turn"
+									}
+								},
+								{
+									"type": "text",
+									"text": "No."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjT1ayyxcEZE5Txawp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSmgYKEAgkGAI4AUIIdGhpbmtpbmcSDIgve5zGqdQnVApfyBoM8npPHRly97OAmCzoIjDVfEyjkPkloYGYQlHOlcKreRYsnXdMZhsm8YME/TtXEWMzkv6AhVW31zEhhWpj6JYqtwWrWKo0VF1x6GLfq91cjvgER6pOka+7ABJQCYM83lL9AEKEYxhUivIwftMbmxwmYkR/EeX/ksQIA30gw7X5fhCuF+VtRLibxdB/dGYK/POY623wqaLBYvQZljI5acXsQCkyMzbsSLWYMmoqrAOtGMVBtjGuiWeqfpWcmWI2mk9QsOJH+Ibvc3WKFSUGCWidRtnsQlyNjXAGSXdk1NmSQk1+z13TBR7LGzivh6HT1FGCNLebepI+3s50Ecisv1jc5urRf9VhMVotywx7M7e1KzkDQ4yWNdxumg2WYOcJYsdvastuVrb5tzf0RBRjE3ScF0/8yeZ4TlH0rOQcrg0vKip/hpBqb6yiO56gBoN0Ujaja6/TjkBceyjBqRHPOp6TqT/ADjA08F1hnlXMIr5P02AOEa8x2zycg7xNmAALpbxU50nQtj/Jfot2BflCMXe5hQTyrxz0H1+2/e0frk5sEw1h22NyeMToPLL2/XPyXzCK9iLL6CVoxCdSxLMrJHTz9cT7HgZHDCFnQuZpWuKN+ZgbTE6mRyXeXKelz7RAV6E2+NrvHdes+e2ZiWIoCOuSUq0uhdggKqZspPsaX/sACw/VclenTFmZuteuCk3BRlt/fiPldT9vyMyIwRXXxS3y74FGKnUUZi9ZrBcRZQXAxyBv1Cb1lIYbVlRn2jRk7Tq/3dscpZMx6I92MahJXVFsCGcimQBV5ekIIxk6aBGcOVu6wKPdHSd4fxavPZmKj0cDntcuS1gDEts4j2X+mXBNIteIhZcxiSH7YT1VJZAPVbVP5CkE/TlZtmj/mB9YYXDLHLaRy+I4m1O12V4Wse9szvm2CgQlocjeE0uiP0FLVfZGSOQLcKfgJO1FRtN6Ir+/2hvctAjz0x24yYB7iMdSwWs4wuvMCjVtzoyXA6ziCQVAO6dsBlhV3BgB"
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1066,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1066,
+								"output_tokens": 68,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 68,
+						"output_tokens_details": {
+							"thinking_tokens": 64
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "as text, sent back without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 100,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "advisor_tool_result",
+									"tool_use_id": "srvtoolu_01Wy3x7qBEGE1aJe8ivWsCHX",
+									"content": {
+										"type": "advisor_result",
+										"text": "No",
+										"stop_reason": "end_turn"
+									}
+								},
+								{
+									"type": "text",
+									"text": "No."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjXUy1FdTEtYSi8h3G",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS+wUKEAgkGAI4AUIIdGhpbmtpbmcSDKY2yoJVpR4DeklI0hoMHqtB7JaYSIXrH658IjDfQIZN3O9pz8UuZg3CqRCvT+NkIauecEDSxR6e3/1omwWUvRyhamkYbUGjt+eBCG4qmAWFmYnm6d+Jf7qpAUKBdBhkyKuv8t/rhqVWStFhsqj3cHVwmjJyiCkHzoOmsTH+nYd8/j2BaIljR1Nn6AkPVlIQAVpRH6mQQCzA7pjarE4BAHmMVH0n15OuTrdxxGDpChKOsk5HGbua1VgNR1PzjC0e+c98gBTfySORelv00l7vbulJybzzvYupMTpWG/1HY9pxrBOcTHYZEq1SPUOTi+buCNi80CniI6LGqZwjhxt72vJ7d1CjU46rrtONdinga/U152DTIzMbo774snv+gh6rhT3ApLMAakDhzAGohIY8gFT1jwWcAgacN6EVfwVZNX8noR7EBr8Yj7470GS4Luv+udJI1g4QQIzbEJbS2LlSaj7VQU+2CMlZsplwsF2vWZN8r/Dbe4dEfbzi0j8eZScw9gv54q6BU7bogFih8fHU7HdEiZWZ5ZE/SQHyz+0NZB+LAMPNQg+zE9OrLJW/kNGqvxubIBxnbu8c4IQ3xbPWWD1Ub/2l6Jvpvcf0yORZpcDsTaRJfMNSrsc42uFGhZnC6XeM9oT7ihdB4Kh/k1T9cBuNLtiCeFk5Ho+rJPFK+R2e1fH+BGfzkZePpeCIDCQA/gR/cP5pptOyNuTVCJMl1bgW/mbLPJnf1cfQeO/OskGwGRUT2M1+6fHQw7KyCHqYGpNWgc5nbVNAo7WNhpYpm/Hh34hJLYe5Veyps/DdHWIRC4XSfV4Z0C6gVbXLoKAoRSdqVLnWX/upkmlvPzHCzKcqOTF1gDX6UeZZmqCjsu5ez5ARU9mbLc76V3cMroTgRIrxqFwbSkYQ7mAt4GbHaLRuPfRUJbmQewXI0gkoAobw2zIkyTknFXj09PapxJmY5xTqytwrJC8mREtTtTM0/93fXbiv1QxSGAE="
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 86,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 86,
+								"output_tokens": 54,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 54,
+						"output_tokens_details": {
+							"thinking_tokens": 50
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a choice that names the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "advisor"
+					}
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjb2HsDUJPWiyBt7Jy",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01FQAh8BpnQKiBi7SbkNRwVi",
+							"name": "advisor",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01FQAh8BpnQKiBi7SbkNRwVi",
+							"content": {
+								"type": "advisor_redacted_result",
+								"encrypted_content": "Eo0ECjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDDYH3FQMBLImOWMMKhoMquCxi9Qr2GbffftiIjCZP6egQw4hABMxUPuJ8syJJAbGrlY4iT2p1dHnjloDeAYWXMrnuGcOWwTNBimLzQIqhAMrXVIrLAPEnpXj6349Nd8NIQvw+IPqqKwMolmb+sX8CvFKdjjhJqirIKkbGMtwk8VOYjfPeu7UCD+ooEy8qa6OxxW+1l6ieAW9bv2hes9l07fCKe4bo1W9dFN3GH2iidxlKFFsqCEAm/cbBgFdHfcmMUdVx5nq5gwo++tDFBigu0zi11ZfzZXszs92DnUfvkrOawFcuEhgbaVCN/+0ql9uWlnchjQ3KdLuagdJdSVlLuKxv620eJLLFhnZZv3ebYRu3B6JMepqhd6pXq5GEW3Re4NMtwuTV0+uO8DuVs/99c7U/s3DWU0hhtWoL2/Bs5kDUrmfW3zbtf5U+y/LgOhTWJqS+FZ862+XZ/81XTHP/hKZtc6S2sM2kTyjXzdPztWI08Gd99Hm3SsgzE1SZPqnlguwGgmmXaWdSkX463jbxS6/0A28BnKFcT7QpMlnnflYYTWxDxw4P4u2/nm7YjQ+H3qUpca5GeB3AV1aNXA1gLTmFxYUEm6Yo4Qlb5A23qL8lIpgGAk=",
+								"stop_reason": "end_turn"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSmAUKEAgkGAI4AUIIdGhpbmtpbmcSDHXgj1Iv7KBd+xRnHxoMW9y2tMxWB17NwVhyIjB2FM2UMMQnyHwjX0UJCamqHVYPkpPnscWKbV7fWGoQY/lqnTeTqKIovrOGRSsGeDQqtQSm+xnqQEGyzx/iIfHPG7WC5sVcvCpM7YCUgvgALXy4lGhI5Ru7cfrXyRXAVTjk6j8WdK6Nsfj/5W02sgdo1xWge8EasqszeQOVG3nVP0VCN52Srp1dZ9oCEXhARLVRItj1gbbwB2JhXhcp8WcssBIXLurdV/OhQhGzLMb36ddW09FEmj3RZGWndMIIDfI3uFj/lPgDdACetZDGwZOKGNuH/Uw295rN+ZtgMp4wUfOHehVO3WOsI5njV6ZJG44XqXZnNAMiDB0CfGo+32Mx3OoJBQ0aRcwlvMtP6jDgqfBUBCCDVJ06jyaD94qRGkuqBYDOMvx7NmheKRtXpxj1ezEoSE29JrAjcw7Ip6K6lloJGmKGOvTni6aeO6HLj0cQNdQfg652Q3Nm2odNtTK3m51dgu2RTDp1swGUStayGzzn320FcpS7is2aiTgq7Pjh/0YaXCM56fZQHJG89NM43shICqiTJghfdj1xMxfLiHOtR55NC5nZ1li5r32je5Tr3bcA479b9EixHuWkEDTIX6OeoHh2rnWZ9XdmumcRJ+U30pnfF7s3A2ZLswmnWKzdMqGP5wDY2SiIVAykyzqUtenkxn544aALrMFNo72PnsEOJotHrMDq5yEL/8WDD6HpPc6hMvV0Nf0V8C6gAEqrgbB5yRx07ZJFYNOGFOgnqvTe1/km/X1dDBvy2ElUVIL7HOiaDyAdtIQSx2K97UX1qNYhHoV4bsmBx/CVO2Khjg5YQBR04iTmGAE="
+						},
+						{
+							"type": "text",
+							"text": "No"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2439,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1144,
+								"output_tokens": 34,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							},
+							{
+								"input_tokens": 2734,
+								"output_tokens": 340,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "advisor_message",
+								"model": "claude-haiku-5-5"
+							},
+							{
+								"input_tokens": 1295,
+								"output_tokens": 25,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 59,
+						"output_tokens_details": {
+							"thinking_tokens": 22
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a call beside the client's",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one step and before any text, call get_weather for Oslo and your advisor together. Once you have both answers, reply with OK alone."
+						}
+					],
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						},
+						{
+							"name": "get_weather",
+							"description": "The weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjqALd1DTUjGsXfwdS",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01MVJqgQ6not64HniLiacFu5",
+							"name": "get_weather",
+							"input": {
+								"city": "Oslo"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01QR9nFJCNaWsp1m93uECBAW",
+							"name": "advisor",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1098,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 1098,
+								"output_tokens": 74,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 74,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the advice that opens the next reply",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one step and before any text, call get_weather for Oslo and your advisor together. Once you have both answers, reply with OK alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01MVJqgQ6not64HniLiacFu5",
+									"name": "get_weather",
+									"input": {
+										"city": "Oslo"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01QR9nFJCNaWsp1m93uECBAW",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01MVJqgQ6not64HniLiacFu5",
+									"content": "Sunny, 12 °C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						},
+						{
+							"name": "get_weather",
+							"description": "The weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": false
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiVKjt1zQYEpG6oeMnkwm",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01QR9nFJCNaWsp1m93uECBAW",
+							"content": {
+								"type": "advisor_redacted_result",
+								"encrypted_content": "EvUDCjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDCBsDka1gS4doqa4JBoMi7RKalffs0bFPQzZIjDAzKNTa39jtpX3REJumCEvAmMs03pjFOFZC5jCP9DQMdeFPPPacPSvktiWWCSbpOkq7AIeo7ECQV137cvf3SEkSwG/a8/AlTOnsfOasAN4MYBZcfpE37rik5t3Qv8mBLOZKU5nZSNvnn3+bgtk73QsUV79DRc+2CVkUD6xsb+voJ6rqqt71+zQeRdKGqmbPzcMhayXtubGDyRpKf+xhoAtRDKMjU2GggyxZPktuofsA5QBGk7o9VT7P9c1FmNumAQFXRH3d3BY8IW0938qVREWpy2zyqbq/MLKHR+WBxPJE/1ZF3BKDI39v2bgXVDZgdleN5Tqo2XLW1yvw9XIF9BQoLQAT3NB4PlQVAzDBrnCVFZg+YPopXbL5Y/31widYkbWK10H3aiGgFGTLHEs8NfP6qVYnixnhhCj4MDi38mAUVC1CqXYZeDMD/7FOjDa0O0DRU17KQWS0LnVEdYcKqxGipqIPcozprCwF43mgZ5o2KulEnLEHnAFBZD9RVSFnYeCZ+KY6N2jhizx1WPIhuIKQDbGzwwBXiRP1CSx6lHwGAk=",
+								"stop_reason": "end_turn"
+							}
+						},
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1346,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"iterations": [
+							{
+								"input_tokens": 2703,
+								"output_tokens": 240,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "advisor_message",
+								"model": "claude-haiku-5-5"
+							},
+							{
+								"input_tokens": 1346,
+								"output_tokens": 4,
+								"cache_read_input_tokens": 0,
+								"cache_creation_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"type": "message"
+							}
+						],
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the advice that opens the next reply, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "In one step and before any text, call get_weather for Oslo and your advisor together. Once you have both answers, reply with OK alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01MVJqgQ6not64HniLiacFu5",
+									"name": "get_weather",
+									"input": {
+										"city": "Oslo"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01QR9nFJCNaWsp1m93uECBAW",
+									"name": "advisor",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01MVJqgQ6not64HniLiacFu5",
+									"content": "Sunny, 12 °C"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						},
+						{
+							"name": "get_weather",
+							"description": "The weather in a city.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								]
+							}
+						}
+					],
+					"stream": true
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiVKk2w23d7tMT6vQfdA4",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 1309,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 4,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "advisor_tool_result",
+							"tool_use_id": "srvtoolu_01QR9nFJCNaWsp1m93uECBAW",
+							"content": {
+								"type": "advisor_redacted_result",
+								"encrypted_content": "EusCCjYIFxgCIiRkNTQ0Y2Y2MS01MmI5LTQxMDYtOWMyMS00ZjAwOTY4NjAxZTkqCmFkdmlzb3JfdjESDCAaWvqHd+OQ9g3d4RoMlvgb86R6ksPGgwUPIjDXmGLGHkXRaLYuN1+BMqlV9347T732Ka6vTgGUMFZRzE1VLxhcibkcEhYfwTxsTb8q4gF774dEkR/dzmLe9OdGpcxZRzentjp85nUdVGDL4+vYvKE7XdUsNLtd20qPcRrcPyoinGQxMGYvRoRrhIrubMHwgrxa4EwYRfBQU5kvXdYMTnHBj7td0QnxK6iIxBR6tgh77O7uB1jbjB9vdlTphdyVhewBLkP1MyFF0HBow74foF8xtFS2aLO2v3J/aQZ8LJV/Bs8cJs+uCNuCujuyrUcrNVoB0wBHCDHE+jUQrB3eSGWxxUBdVWIaVzXwFl4qlTqHDUz3vjTOEXU9HEONo4O5ez4SPtRj36XeZ45Oyk0j0waXGAk=",
+								"stop_reason": "end_turn"
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "text_delta",
+							"text": "OK"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 1309,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 4,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							},
+							"iterations": [
+								{
+									"input_tokens": 2703,
+									"output_tokens": 208,
+									"cache_read_input_tokens": 0,
+									"cache_creation_input_tokens": 0,
+									"cache_creation": {
+										"ephemeral_5m_input_tokens": 0,
+										"ephemeral_1h_input_tokens": 0
+									},
+									"type": "advisor_message",
+									"model": "claude-haiku-5-5"
+								},
+								{
+									"input_tokens": 1309,
+									"output_tokens": 4,
+									"cache_read_input_tokens": 0,
+									"cache_creation_input_tokens": 0,
+									"cache_creation": {
+										"ephemeral_5m_input_tokens": 0,
+										"ephemeral_1h_input_tokens": 0
+									},
+									"type": "message"
+								}
+							]
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "a model that cannot advise the other",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-4-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.model: 'claude-haiku-4-5' cannot be used as an advisor."
+					},
+					"request_id": "req_011CiVKkAyi1Rcdsg8YC94iU"
+				}
+			}
+		},
+		{
+			"name": "a model that Anthropic does not know",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 500,
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-nobody",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.0.model: claude-nobody"
+					},
+					"request_id": "req_011CiVKkC1UDnP3krLGbEUXi"
+				}
+			}
+		},
+		{
+			"name": "tokens without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 39
+				}
+			}
+		},
+		{
+			"name": "tokens with the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"tools": [
+						{
+							"type": "advisor_20260301",
+							"name": "advisor",
+							"model": "claude-haiku-5-5",
+							"max_uses": 1,
+							"max_tokens": 1024
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Ask your advisor once whether 91 is a prime number. Then reply with yes or no alone."
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "advisor-tool-2026-03-01"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1019
+				}
+			}
+		}
+	]
+}

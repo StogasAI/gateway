@@ -273,8 +273,8 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 		s.logToolCall(key, call)
 		return
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall,
-		schemas.ResponsesMessageTypeProgram:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeAdvisorCall,
+		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeProgram:
 	default:
 		return
 	}
@@ -310,7 +310,8 @@ func claudeCallBlocks(state *State, item *schemas.ResponsesMessage) (call, resul
 	}
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall,
+		schemas.ResponsesMessageTypeAdvisorCall:
 		if item.Status != nil && *item.Status == "incomplete" {
 			return true, false
 		}
@@ -334,6 +335,8 @@ func calledHostedTool(item *schemas.ResponsesMessage) (catalog.HostedTool, bool)
 		return catalog.HostedToolCodeInterpreter, true
 	case schemas.ResponsesMessageTypeImageGenerationCall:
 		return catalog.HostedToolImageGeneration, true
+	case schemas.ResponsesMessageTypeAdvisorCall:
+		return catalog.HostedToolAdvisor, true
 	case schemas.ResponsesMessageTypeShellCall:
 		return catalog.HostedToolShell, hostedShellCall(item)
 	}
@@ -404,7 +407,7 @@ func completeClaudeReply(state *State, response *schemas.BifrostResponsesRespons
 	}
 }
 
-// requestEcho are the settings of a request that a Responses reply repeats.
+// requestEcho are the parameters of a request that a Responses reply repeats.
 type requestEcho struct {
 	Conversation         *schemas.ResponsesResponseConversation `json:"conversation"`
 	PreviousResponseID   *string                                `json:"previous_response_id"`
@@ -431,7 +434,7 @@ type requestEcho struct {
 	Truncation           *string                                `json:"truncation"`
 }
 
-// echoRequest writes the settings that a reply repeats as the client sent them, because the provider got some
+// echoRequest writes the parameters that a reply repeats as the client sent them, because the provider got some
 // of them in another form: a redacted text, the hash of an identifier, or a tool's credentials. A setting that
 // the client left out, or that the deployment serves the request without, keeps what the provider says it ran
 // with, except where the gateway sent one of its own, and so does one that lets the model choose: OpenAI

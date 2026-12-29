@@ -120,7 +120,8 @@ var carriedToolSettings = struct {
 		catalog.HostedToolWebFetch:        {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
 		catalog.HostedToolCodeInterpreter: {"container"},
 		// A Messages request keeps the settings of its own toolset.
-		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
+		catalog.HostedToolMCP:     {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
+		catalog.HostedToolAdvisor: {"model", "max_uses", "max_tokens", "caching", "defer_loading"},
 		// Claude knows its own tool search and takes no description of it.
 		catalog.HostedToolToolSearch: {"execution"},
 	},
@@ -286,15 +287,15 @@ func checkClaudeToolChoice(state *State, raw json.RawMessage) error {
 	choice, _ := rawObject(raw)
 	switch catalog.CanonicalResponsesToolType(rawString(choice["type"])) {
 	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeWebSearch,
-		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeToolSearch:
+		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeAdvisor, schemas.ResponsesToolTypeToolSearch:
 		return nil
 	}
 	return noPlace(state, "tool_choice.type")
 }
 
 // checkClaudeCallCap refuses max_tool_calls where it has nothing to become. Claude caps the calls of each web
-// tool by itself (capture anthropic/web-search-and-fetch), so the same cap on two would let twice the calls
-// run, and neither its MCP connector nor its code execution takes a cap at all.
+// tool and of its advisor by itself (capture anthropic/web-search-and-fetch), so the same cap on two would let
+// twice the calls run, and neither its MCP connector nor its code execution takes a cap at all.
 func checkClaudeCallCap(state *State) error {
 	resolution := state.Resolution
 	if !rawJSONValueSet(resolution.RawBody()["max_tool_calls"]) {
@@ -307,9 +308,12 @@ func checkClaudeCallCap(state *State) error {
 	if slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeCodeInterpreter)) {
 		return invalidRequest("max_tool_calls is not supported beside code_interpreter on Claude, which takes no cap on its runs")
 	}
-	reached := resolution.ReachedHostedTools()
-	if slices.Contains(reached, catalog.HostedToolWebSearch) && slices.Contains(reached, catalog.HostedToolWebFetch) {
-		return invalidRequest("max_tool_calls is not supported beside both web_search and web_fetch on Claude, which caps each tool's calls separately. Set max_uses on each tool")
+	capped := slices.DeleteFunc(slices.Clone(resolution.ReachedHostedTools()), func(tool catalog.HostedTool) bool {
+		return tool != catalog.HostedToolWebSearch && tool != catalog.HostedToolWebFetch && tool != catalog.HostedToolAdvisor
+	})
+	if len(capped) > 1 {
+		return invalidRequest("max_tool_calls is not supported beside both " + string(capped[0]) + " and " + string(capped[1]) +
+			" on Claude, which caps each tool's calls separately. Set max_uses on each tool.")
 	}
 	return nil
 }

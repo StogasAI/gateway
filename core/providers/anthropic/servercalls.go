@@ -21,8 +21,12 @@ type serverCallState struct {
 	// ToolSearchCaller who started the tool search.
 	WebFetchCaller, ToolSearchCaller *AnthropicToolCaller
 
-	// ServerCalls holds each web_search, web_fetch, tool search or code-execution server_tool_use whose
-	// result has not arrived, by output index. Claude can start several before the first result, so
+	// AdvisorCall is the advisor's call whose result the state follows, which has only its ID where the
+	// previous message holds the call.
+	AdvisorCall AnthropicContentBlock
+
+	// ServerCalls holds each web_search, web_fetch, advisor, tool search or code-execution server_tool_use
+	// whose result has not arrived, by output index. Claude can start several before the first result, so
 	// upstream's fields follow one call at a time, and resumeServerCall loads the call that a result
 	// answers.
 	ServerCalls map[int]AnthropicContentBlock
@@ -70,6 +74,8 @@ func (state *AnthropicResponsesStreamState) resumeServerCall(outputIndex int) bo
 	case AnthropicToolNameWebFetch:
 		state.WebFetchToolID, state.WebFetchOutputIndex, state.WebFetchCaller = call.ID, &outputIndex, call.Caller
 		state.WebFetchURL = schemas.Ptr(providerUtils.GetJSONField(call.Input, "url").Str)
+	case AnthropicToolNameAdvisor:
+		state.AdvisorToolID, state.AdvisorOutputIndex, state.AdvisorCall = call.ID, &outputIndex, call
 	case AnthropicToolNameToolSearchRegex, AnthropicToolNameToolSearchBM25:
 		state.ToolSearchToolID, state.ToolSearchOutputIndex, state.ToolSearchCaller = call.ID, &outputIndex, call.Caller
 		state.ToolSearchToolName, state.ToolSearchInput = call.Name, anthropicToolSearchArguments(call.Input)
@@ -93,6 +99,9 @@ func (state *AnthropicResponsesStreamState) startLateServerResult(chunk *Anthrop
 	case AnthropicContentBlockTypeWebFetchToolResult:
 		state.WebFetchToolID, state.WebFetchOutputIndex, state.WebFetchCaller = block.ToolUseID, &outputIndex, block.Caller
 		state.WebFetchURL, state.WebFetchResult = nil, block
+	case AnthropicContentBlockTypeAdvisorToolResult:
+		state.AdvisorToolID, state.AdvisorOutputIndex = block.ToolUseID, &outputIndex
+		state.AdvisorCall, state.AdvisorResult = AnthropicContentBlock{ID: block.ToolUseID}, block
 	case AnthropicContentBlockTypeToolSearchToolResult:
 		state.ToolSearchToolID, state.ToolSearchOutputIndex, state.ToolSearchCaller = block.ToolUseID, &outputIndex, nil
 		state.ToolSearchToolName, state.ToolSearchInput, state.ToolSearchResult = nil, nil, block
@@ -239,6 +248,56 @@ func newAnthropicCodeExecutionResultOnlyCall(block AnthropicContentBlock) schema
 	return msgs[0]
 }
 
+// buildAdvisorCall converts an advisor's server_tool_use, which stays in_progress until its advisor_tool_result
+// arrives (setAdvisorResult).
+func buildAdvisorCall(block AnthropicContentBlock) schemas.ResponsesMessage {
+	call := &schemas.ResponsesToolMessage{CallID: block.ID, Name: block.Name}
+	if block.Caller != nil {
+		call.Caller = &schemas.ResponsesToolCaller{Type: string(block.Caller.Type), ToolID: block.Caller.ToolID}
+	}
+	return schemas.ResponsesMessage{
+		ID:                   block.ID,
+		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeAdvisorCall),
+		Status:               schemas.Ptr("in_progress"),
+		ResponsesToolMessage: call,
+	}
+}
+
+// newAdvisorResultOnlyCall builds the advisor_call for an advisor_tool_result whose server_tool_use is not in
+// the same message, as newWebSearchResultOnlyCall does for a search. It has no name.
+func newAdvisorResultOnlyCall(block AnthropicContentBlock) schemas.ResponsesMessage {
+	item := buildAdvisorCall(AnthropicContentBlock{ID: block.ToolUseID})
+	setAdvisorResult(&item, block)
+	return item
+}
+
+// attachAdvisorResult finishes the advisor_call that a result answers, and reports whether items hold it.
+func attachAdvisorResult(items []schemas.ResponsesMessage, result AnthropicContentBlock) bool {
+	for index := len(items) - 1; index >= 0; index-- {
+		if item := &items[index]; item.Type != nil && *item.Type == schemas.ResponsesMessageTypeAdvisorCall &&
+			item.ID != nil && *item.ID == *result.ToolUseID && item.ResponsesToolMessage != nil {
+			setAdvisorResult(item, result)
+			return true
+		}
+	}
+	return false
+}
+
+// setAdvisorResult finishes an advisor_call with its advisor_tool_result: the advice, as text or encrypted, or
+// the error of a call that failed.
+func setAdvisorResult(item *schemas.ResponsesMessage, result AnthropicContentBlock) {
+	advice := &schemas.ResponsesAdvisorCall{}
+	if inner := getAnthropicContentObject(result.Content); inner != nil {
+		advice.ResultType, advice.Text, advice.EncryptedContent = string(inner.Type), inner.Text, inner.EncryptedContent
+		advice.ErrorCode, advice.StopReason = inner.ErrorCode, inner.StopReason
+	}
+	item.Status = schemas.Ptr("completed")
+	if advice.ErrorCode != nil {
+		item.Status = schemas.Ptr("failed")
+	}
+	item.ResponsesToolMessage.ResponsesAdvisorCall = advice
+}
+
 // buildBifrostToolSearchCall converts a tool search's server_tool_use, which stays in_progress until its
 // tool_search_tool_result arrives (setToolSearchResult). OpenAI's Agents SDK waits for the client to answer a
 // search that does not name the server.
@@ -319,8 +378,8 @@ func setURLCitationIndices(annotation *schemas.ResponsesOutputMessageContentText
 	annotation.StartIndex, annotation.EndIndex = &start, &end
 }
 
-// ServerCallBlocks reports which blocks of a web tool's, a tool search's, a code execution's or an MCP
-// server's call an item holds: the call (server_tool_use or mcp_tool_use), its result, or both. Anthropic defers a
+// ServerCallBlocks reports which blocks of a web tool's, an advisor's, a tool search's, a code execution's or an
+// MCP server's call an item holds: the call (server_tool_use or mcp_tool_use), its result, or both. Anthropic defers a
 // call that it writes beside a client tool's call or when a turn pauses: the call comes alone, runs
 // once the next request sends it back, and its result opens the next assistant message.
 func ServerCallBlocks(msg *schemas.ResponsesMessage) (call, result bool) {
@@ -343,6 +402,9 @@ func ServerCallBlocks(msg *schemas.ResponsesMessage) (call, result bool) {
 		return !claude || !ran || run.Input != nil, ran || msg.Status == nil || *msg.Status != "in_progress"
 	case schemas.ResponsesMessageTypeToolSearchCall:
 		result = msg.Status == nil || *msg.Status != "in_progress"
+		return !claude || !result || tool.Name != nil, result
+	case schemas.ResponsesMessageTypeAdvisorCall:
+		result = tool.ResponsesAdvisorCall != nil
 		return !claude || !result || tool.Name != nil, result
 	case schemas.ResponsesMessageTypeMCPCall:
 		return tool.Name != nil, tool.Output != nil || tool.Error.IsError()
@@ -377,4 +439,17 @@ func setWebSearchResult(msg *schemas.ResponsesMessage, action *schemas.Responses
 		failure.Code, _ = providerUtils.MarshalSorted(*inner.ErrorCode)
 	}
 	msg.ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{ResponsesToolMessageErrorStruct: failure}
+}
+
+// requestHoldsAdvisorCall reports whether the body holds an earlier call of the advisor or its result.
+func requestHoldsAdvisorCall(req *AnthropicMessageRequest) bool {
+	for _, message := range req.Messages {
+		for _, block := range message.Content.ContentBlocks {
+			if block.Type == AnthropicContentBlockTypeAdvisorToolResult ||
+				block.Type == AnthropicContentBlockTypeServerToolUse && block.Name != nil && *block.Name == string(AnthropicToolNameAdvisor) {
+				return true
+			}
+		}
+	}
+	return false
 }

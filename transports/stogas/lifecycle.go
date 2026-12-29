@@ -509,14 +509,20 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 		}
 	}
 	if observed != nil {
+		// The totals count toward token limits, so they hold every token that the provider bills, which a
+		// reply's usage leaves out for an advisor.
+		totalInput, totalOutput := observed.Prompt, observed.Completion
+		for _, pass := range observed.Advisor {
+			totalInput, totalOutput = saturatingTokenTotal(totalInput, pass.Prompt), saturatingTokenTotal(totalOutput, pass.Completion)
+		}
 		if observed.inputKnown {
-			addCount(billing.MeterTotalInputTokens, observed.Prompt)
+			addCount(billing.MeterTotalInputTokens, totalInput)
 		}
 		if observed.outputKnown {
-			addCount(billing.MeterTotalOutputTokens, observed.Completion)
+			addCount(billing.MeterTotalOutputTokens, totalOutput)
 		}
 		if observed.inputKnown && observed.outputKnown {
-			if total, ok := addTokenCounts(observed.Prompt, observed.Completion); ok {
+			if total, ok := addTokenCounts(totalInput, totalOutput); ok {
 				addCount(billing.MeterTotalTokens, total)
 			}
 		}

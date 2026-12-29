@@ -109,9 +109,9 @@ const MaxLoggedTools = 128
 // tool_search_tool_regex_20251119.
 const maxToolTypeBytes = 40
 
-// Tool is one tool that a request offered: its type as the request wrote it, the name of a tool
-// that has one, or the label of an MCP server, and the namespace that holds a function or custom
-// tool. The log keeps no descriptions or schemas.
+// Tool is one tool that a request offered: its type, the name of a tool that has one, the label of an
+// MCP server or the model of an advisor, and the namespace that holds a function or custom tool. The
+// log keeps no descriptions or schemas.
 type Tool struct {
 	Type      string `json:"type"`
 	Name      string `json:"name,omitempty"`
@@ -157,7 +157,8 @@ func (o *OfferedTools) AddChatTools(tools []schemas.ChatTool) {
 }
 
 // AddResponsesTools adds the tools of a Responses request: each tool of a namespace under its own
-// name and its namespace's, as its calls name it, and an MCP server under its label.
+// name and its namespace's, as its calls name it, an MCP server under its label and an advisor
+// under its model.
 func (o *OfferedTools) AddResponsesTools(tools []schemas.ResponsesTool) {
 	o.addResponsesTools(tools, "")
 }
@@ -175,6 +176,8 @@ func (o *OfferedTools) addResponsesTools(tools []schemas.ResponsesTool, namespac
 			}
 		case tool.ResponsesToolMCP != nil:
 			o.add(string(tool.Type), "", tool.ServerLabel)
+		case tool.ResponsesToolAdvisor != nil:
+			o.add(string(tool.Type), "", tool.ResponsesToolAdvisor.Model)
 		case tool.Name != nil:
 			o.add(string(tool.Type), namespace, *tool.Name)
 		default:

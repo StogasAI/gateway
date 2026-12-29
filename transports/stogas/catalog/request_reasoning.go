@@ -153,7 +153,7 @@ func normalizeReasoningEnabled(enabled bool, deployment Deployment, outputTokenL
 	return normalizeReasoningEffort("medium", deployment, outputTokenLimit)
 }
 
-// normalizeChatReasoning gives a Chat Completions reasoning control the settings of a deployment.
+// normalizeChatReasoning gives a Chat Completions reasoning control the values of a deployment.
 func normalizeChatReasoning(reasoning *schemas.ChatReasoning, deployment Deployment, outputTokenLimit int) error {
 	given, err := givenChatReasoning(reasoning, deployment, outputTokenLimit)
 	if reasoning == nil || err != nil {
@@ -223,7 +223,7 @@ func deploymentReasoning(reasoning *schemas.ResponsesParametersReasoning, deploy
 	return &copied
 }
 
-// normalizeResponsesReasoning gives a Responses reasoning control the settings of a deployment. messages marks the
+// normalizeResponsesReasoning gives a Responses reasoning control the values of a deployment. messages marks the
 // Responses form of a Messages request.
 func normalizeResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning, messages bool, deployment Deployment, outputTokenLimit int) error {
 	given, err := givenResponsesReasoning(reasoning, messages, deployment, outputTokenLimit)
@@ -416,7 +416,7 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 
 // messagesReasoning is what a Messages request says about its reasoning that its Responses form does not hold.
 type messagesReasoning struct {
-	// names are the settings that the request sends (policy.RequestParams).
+	// names are the parameters that the request sends (policy.RequestParams).
 	names []string
 	// thinks reports thinking that the request turns on, and off thinking that it turns off.
 	thinks, off bool

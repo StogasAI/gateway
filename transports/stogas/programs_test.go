@@ -109,7 +109,7 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 
 const callerOfPrograms = `"programmatic"`
 
-// Claude would run its own code for a caller of its own, in a container whose time no reply reports.
+// Claude's own caller, the code that it runs in its container, is no value of this API.
 func TestAToolNamesNoCallerOfClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, tool := range []string{

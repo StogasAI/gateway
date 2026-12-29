@@ -30,6 +30,10 @@ const (
 	HostedToolCodeInterpreter HostedTool = "code_interpreter"
 	HostedToolShell           HostedTool = "shell"
 	HostedToolImageGeneration HostedTool = "image_generation"
+	// HostedToolAdvisor lets Claude ask another Claude model for advice while it writes. That model
+	// reads the whole conversation on a deployment of its own (Deployment.Advisor), at whose prices
+	// its tokens bill.
+	HostedToolAdvisor HostedTool = "advisor"
 	// Grounding with Google Maps, which only Gemini runs, and Web Grounding for Enterprise and
 	// grounding with a data store of Agent Search, which it runs only on Google Cloud. OpenAI's
 	// formats have no type for them, so a request names each by its ID, which is the name of
@@ -57,7 +61,7 @@ const (
 // HostedTools lists every hosted tool in canonical order.
 var HostedTools = []HostedTool{
 	HostedToolWebSearch, HostedToolWebFetch, HostedToolMCP, HostedToolFileSearch, HostedToolCodeInterpreter, HostedToolShell,
-	HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch,
+	HostedToolImageGeneration, HostedToolAdvisor, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch,
 }
 
 func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool) }
@@ -157,6 +161,9 @@ func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, 
 		if offer, ok := d.HostedTools[tool]; ok {
 			d.join(&handling, offer.DataHandling)
 		}
+		if tool == HostedToolAdvisor && d.Advisor != nil {
+			d.join(&handling, d.Advisor.EffectiveDataHandling(options, nil, false, false).asEffect())
+		}
 	}
 	if unknown {
 		d.join(&handling, unknownDestination)
@@ -184,6 +191,38 @@ func (d Deployment) repair(handling *DataHandling) {
 		handling.RetentionDays != nil && *handling.RetentionDays == 0 && isFalse(handling.TrainingUse)
 	handling.TEEVerified = handling.TEEVerified && handling.TEE
 	handling.EndToEndEncrypted = handling.EndToEndEncrypted && handling.TEE
+}
+
+// asEffect states the facts as those of a tool, for the deployment of an advisor, which reads what the
+// request's own does.
+func (h DataHandling) asEffect() HostedToolDataHandling {
+	return HostedToolDataHandling{
+		ProcessingLocation: h.ProcessingLocation, StorageLocation: h.StorageLocation,
+		RetentionDays: Stated[int]{true, h.RetentionDays}, TrainingUse: Stated[bool]{true, h.TrainingUse},
+		ZeroDataRetention: &h.ZeroDataRetention, EndToEndEncrypted: &h.EndToEndEncrypted, TEE: &h.TEE, TEEVerified: &h.TEEVerified,
+		SharedWith: h.SharedWith, Certifications: append([]string{}, h.Certifications...),
+	}
+}
+
+// advisor returns the deployment that runs the model that a request's advisor names: the model's Standard
+// deployment on the same route, in the same place, because Anthropic runs the advisor where it runs the
+// request. Without one nothing states what the advice costs or where it goes.
+func (d Deployment) advisor(model string) *Deployment {
+	state := d.snapshot
+	if state == nil || model == "" {
+		return nil
+	}
+	for _, id := range state.index.deployments[state.index.ids["model"][normalizedID(model)]][d.RouteID] {
+		upstream := state.graph.Deployments[id].Upstream
+		// A model before Anthropic had regions states none and runs like a global one.
+		if upstream.ServiceTier != TierStandard || upstream.ReasoningMode != "" || cmp.Or(upstream.InferenceGeo, "global") != cmp.Or(d.Upstream.InferenceGeo, "global") {
+			continue
+		}
+		if advisor, serves := state.deploymentFromCompiledAt(id, state.graph.Routes[d.RouteID], d.startedAt); serves {
+			return &advisor
+		}
+	}
+	return nil
 }
 
 // join makes handling hold for what a tool's processing does too.
@@ -285,6 +324,7 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 // it can make worse and lists only certifications of the route, web search prices exactly the call
 // meters of webSearch and file search OpenAI's, so no call bills at zero, and nothing else prices
 // them.
+// An advisor's tokens bill at the prices of its model's own deployment.
 // Code interpreter, a hosted shell and image generation price nothing, so each serves only customers' own
 // credentials and bills its tokens alone: the provider bills the time of containers and the tokens of the image model
 // to the account, which no reply reports whole, and the offer's notes say how much.
@@ -331,6 +371,10 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 		case HostedToolImageGeneration:
 			if wire != toolWireOpenAI {
 				return fmt.Errorf("%s offers image generation on %s, which has none", owner, wire)
+			}
+		case HostedToolAdvisor:
+			if wire != toolWireClaude {
+				return fmt.Errorf("%s offers an advisor on %s, which has none", owner, wire)
 			}
 		case HostedToolMCP:
 			if wire == toolWireGemini {
@@ -505,7 +549,8 @@ func addHostedTool(tools []HostedTool, tool HostedTool) []HostedTool {
 
 // filterHostedTools keeps the candidates whose route runs every hosted tool that the request
 // lists, at the version that it names, since the others refuse the tool's declaration, and lists
-// the others as ruled out. The tools' data handling is for policies to weigh.
+// the others as ruled out. Each kept one gets the deployment of the request's advisor. The tools'
+// data handling is for policies to weigh.
 func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *routingTrace) ([]routingSelection, []ruledOut, error) {
 	if len(use.listed) == 0 {
 		return selections, nil, nil
@@ -513,6 +558,7 @@ func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
+		selection.deployment.Advisor = selection.deployment.advisor(use.advisor)
 		missing := selection.deployment.missingHostedTools(selection.provider, use)
 		if len(missing) == 0 {
 			kept = append(kept, selection)
@@ -558,6 +604,8 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 		switch {
 		case !offered:
 			missing = append(missing, string(tool))
+		case tool == HostedToolAdvisor && d.Advisor == nil:
+			missing = append(missing, use.advisorName())
 		// An offer with versions is Claude's connector, and one that lacks the listing version
 		// takes neither a listing nor a pinned list.
 		case tool == HostedToolMCP && use.mcpToolListing && len(offer.Versions) > 0 && !offer.RunsMCPToolListing():
@@ -649,6 +697,8 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		return HostedToolFileSearch, true
 	case schemas.ResponsesToolTypeImageGeneration:
 		return HostedToolImageGeneration, true
+	case schemas.ResponsesToolTypeAdvisor:
+		return HostedToolAdvisor, true
 	case ResponsesToolTypeEnterpriseWebSearch:
 		return HostedToolEnterpriseWebSearch, true
 	case ResponsesToolTypeGoogleMaps:
@@ -703,8 +753,8 @@ func (o HostedToolOffer) RunsMCPToolListing() bool {
 
 // ClaudeToolVersions lists the versions of Claude's web search, web fetch and code execution that the
 // gateway sends, oldest first. The first is the basic version, which the unversioned name gets. A request
-// never runs another version than the one it names, so a version outside the list is refused.
-// Reviewed 2026-12-29:
+// never runs another version than the one it names, and one that the list lacks runs only with a
+// customer's credential (newVersionsRefusal). Reviewed 2026-12-29:
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#:~:text=Three%20versions%20of%20the%20web%20search%20tool%20are%20available,
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool#:~:text=The%20latest%20web%20fetch%20tool%20version,web_fetch_20260318
 // and https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool
@@ -713,6 +763,10 @@ var ClaudeToolVersions = map[HostedTool][]string{
 	HostedToolWebFetch:        {"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318"},
 	HostedToolCodeInterpreter: {"code_execution_20250825", ClaudeCodeCaller, "code_execution_20260521"},
 }
+
+// anthropicAdvisorToolType is the only version of Claude's advisor, and the one that core sends. Reviewed
+// 2026-12-29: https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool
+const anthropicAdvisorToolType = "advisor_20260301"
 
 // ClaudeCodeCaller is the caller that a Claude web tool names to let code execution call it.
 const ClaudeCodeCaller = "code_execution_20260120"
@@ -770,6 +824,8 @@ func hostedCallTool(item *schemas.ResponsesMessage, shells map[string]bool) (Hos
 		return HostedToolCodeInterpreter, true
 	case schemas.ResponsesMessageTypeImageGenerationCall:
 		return HostedToolImageGeneration, true
+	case schemas.ResponsesMessageTypeAdvisorCall:
+		return HostedToolAdvisor, true
 	case schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeMCPApprovalRequest, schemas.ResponsesMessageTypeMCPApprovalResponses:
 		return HostedToolMCP, true
 	case schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeShellCallOutput:
@@ -940,6 +996,8 @@ func CanonicalResponsesToolType(rawType string) schemas.ResponsesToolType {
 		return schemas.ResponsesToolTypeWebFetch
 	case strings.HasPrefix(string(toolType), "code_execution"):
 		return schemas.ResponsesToolTypeCodeInterpreter
+	case toolType == anthropicAdvisorToolType:
+		return schemas.ResponsesToolTypeAdvisor
 	case schemas.ToolSearchVariantName(string(toolType)) != "":
 		return schemas.ResponsesToolTypeToolSearch
 	// OpenAI's computer tool is computer, and Anthropic's dated computer tools read as OpenAI's
@@ -960,8 +1018,8 @@ func SelectsHostedTool(rawBody map[string]json.RawMessage, rawType string) bool 
 	switch CanonicalResponsesToolType(rawType) {
 	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch,
 		schemas.ResponsesToolTypeMCP, schemas.ResponsesToolTypeFileSearch, schemas.ResponsesToolTypeCodeInterpreter,
-		schemas.ResponsesToolTypeImageGeneration, ResponsesToolTypeEnterpriseWebSearch, ResponsesToolTypeGoogleMaps,
-		ResponsesToolTypeVertexAISearch, schemas.ResponsesToolTypeProgrammaticToolCalling:
+		schemas.ResponsesToolTypeImageGeneration, schemas.ResponsesToolTypeAdvisor, ResponsesToolTypeEnterpriseWebSearch,
+		ResponsesToolTypeGoogleMaps, ResponsesToolTypeVertexAISearch, schemas.ResponsesToolTypeProgrammaticToolCalling:
 		return true
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeToolSearch:
 		tools, _ := rawjson.Array(rawBody["tools"])

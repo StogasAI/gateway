@@ -188,7 +188,7 @@ func TestClaudeOnBedrockIsNeverAskedForHostedTools(t *testing.T) {
 		"web_fetch_20260209":      `{"type":"web_fetch_20260209","name":"web_fetch"}`,
 		"code_execution_20250825": `{"type":"code_execution_20250825","name":"code_execution"}`,
 		"code_execution_20260120": `{"type":"code_execution_20260120","name":"code_execution"}`,
-		"advisor_20260301":        `{"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"}`,
+		"advisor":                 `{"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"}`,
 	}
 	for _, deployment := range []string{"aws-claude-opus-5-5-us-east-1", "aws-claude-opus-5-5-us", "aws-claude-opus-4-8-us"} {
 		for name, tool := range tools {
