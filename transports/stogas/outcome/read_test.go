@@ -70,7 +70,7 @@ func recordedRefusals(t *testing.T) map[string]refusal {
 func providerFailure(body any) *schemas.BifrostError {
 	status := http.StatusBadGateway // Core stamps failures of a stream with statuses of its own.
 	return &schemas.BifrostError{
-		StatusCode: &status, Type: schemas.Ptr("outer"), Error: &schemas.ErrorField{Message: "core's own words"},
+		StatusCode: &status, Type: new("outer"), Error: &schemas.ErrorField{Message: "core's own words"},
 		ExtraFields: schemas.BifrostErrorExtraFields{RawRequest: json.RawMessage(`{}`), RawResponse: body},
 	}
 }

@@ -300,7 +300,7 @@ func widened(path string, before, after any) string {
 	case string:
 		later, _ := after.(string)
 		if path == "routing.filter" {
-			for _, part := range strings.Split(before, " && ") {
+			for part := range strings.SplitSeq(before, " && ") {
 				if !slices.Contains(strings.Split(later, " && "), part) {
 					return path + " lost " + part
 				}
@@ -310,7 +310,7 @@ func widened(path string, before, after any) string {
 				return path + " grew"
 			}
 		} else if path == "plugins.instructions.text" {
-			for _, part := range strings.Split(before, "\n\n") {
+			for part := range strings.SplitSeq(before, "\n\n") {
 				if !slices.Contains(strings.Split(later, "\n\n"), part) {
 					return path + " lost " + part
 				}

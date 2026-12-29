@@ -109,15 +109,6 @@ func StandardTierDeployment(provider schemas.ModelProvider, route Route, current
 	return Deployment{}, false
 }
 
-func providerInList(provider schemas.ModelProvider, providers []schemas.ModelProvider) bool {
-	for _, candidate := range providers {
-		if candidate == provider {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *snapshot) resolveProviderPreferences(preferences []string) ([]schemas.ModelProvider, error) {
 	if len(preferences) == 0 {
 		return nil, nil
@@ -159,7 +150,7 @@ func InferencePaths() []string {
 	return stableStrings(paths)
 }
 
-func FilterExtraParams(provider schemas.ModelProvider, route Route, params map[string]interface{}) map[string]interface{} {
+func FilterExtraParams(provider schemas.ModelProvider, route Route, params map[string]any) map[string]any {
 	if len(params) == 0 {
 		return nil
 	}
@@ -167,7 +158,7 @@ func FilterExtraParams(provider schemas.ModelProvider, route Route, params map[s
 	if len(allowed) == 0 {
 		return nil
 	}
-	filtered := make(map[string]interface{})
+	filtered := make(map[string]any)
 	for name, value := range params {
 		if allowed[name] {
 			filtered[name] = value
@@ -218,15 +209,6 @@ func (s *snapshot) routes(provider schemas.ModelProvider, route Route) []compile
 		return routes[i].ID < routes[j].ID
 	})
 	return routes
-}
-
-func stringIn(values []string, expected string) bool {
-	for _, value := range values {
-		if value == expected {
-			return true
-		}
-	}
-	return false
 }
 
 // deploymentFromCompiledAt resolves the deployment for a request that started at an instant. Its

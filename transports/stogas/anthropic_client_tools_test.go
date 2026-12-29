@@ -169,8 +169,8 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 		response := validUnaryResponsesProviderResponse("resp_bash")
 		itemType := schemas.ResponsesMessageTypeFunctionCall
 		response.Output = []schemas.ResponsesMessage{{
-			ID: schemas.Ptr("fc_1"), Type: &itemType, Status: schemas.Ptr("completed"),
-			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("toolu_1"), Name: &name, Arguments: &arguments},
+			ID: new("fc_1"), Type: &itemType, Status: new("completed"),
+			ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: new("toolu_1"), Name: &name, Arguments: &arguments},
 		}}
 		return response
 	}

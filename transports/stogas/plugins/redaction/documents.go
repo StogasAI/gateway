@@ -1,5 +1,9 @@
 package redaction
 
+import (
+	"slices"
+)
+
 // Each country, and each kind of document in it, writes the numbers of passports, driver's licenses, identity
 // cards, tax and company registrations, vehicles and health records its own way, and each bank its account
 // numbers, so only the label right before such a value tells it: "Passport No.: C01X00T47",
@@ -288,7 +292,7 @@ func detectIndiaPANAt(text []byte, near *numberContext, start, end int, found *m
 			return
 		}
 	}
-	if !containsByte([]byte("ABCFGHJKLPT"), upperASCII(value[3])) || string(value[5:9]) == "0000" || !upper && !near.names(EntityIndiaPAN, start, end) {
+	if !slices.Contains([]byte("ABCFGHJKLPT"), upperASCII(value[3])) || string(value[5:9]) == "0000" || !upper && !near.names(EntityIndiaPAN, start, end) {
 		return
 	}
 	found.add(start, end, EntityIndiaPAN, 78)

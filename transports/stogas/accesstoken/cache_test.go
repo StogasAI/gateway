@@ -39,7 +39,7 @@ func TestCacheBoundsIsolationAndExpiry(t *testing.T) {
 		if token, err := c.Token(context.Background(), "tenantclient", "", "secret", "scope"); err != nil || token == first {
 			t.Fatal("credential boundary crossed")
 		}
-		for i := 0; i < maximumTokens+100; i++ {
+		for i := range maximumTokens + 100 {
 			if _, err := c.Token(context.Background(), "tenant", "client", fmt.Sprint(i), "scope"); err != nil {
 				t.Fatal(err)
 			}
@@ -131,7 +131,7 @@ func TestCacheRejectsInvalidTokensAndDoesNotCacheErrors(t *testing.T) {
 		return Token{}, ErrCredential
 	}, nil)
 	defer c.Close()
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if _, err := c.Token(context.Background()); !errors.Is(err, ErrCredential) {
 			t.Fatal(err)
 		}

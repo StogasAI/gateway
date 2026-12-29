@@ -399,11 +399,11 @@ func chatReasoning(reasoning *schemas.ResponsesParametersReasoning) *schemas.Cha
 	if reasoning.Summary != nil {
 		switch *reasoning.Summary {
 		case "auto", "concise", "detailed":
-			display = schemas.Ptr("summarized")
+			display = new("summarized")
 		case "none":
-			display = schemas.Ptr("omitted")
+			display = new("omitted")
 		case "updates":
-			display = schemas.Ptr("updates")
+			display = new("updates")
 		}
 	}
 	if reasoning.Effort == nil && reasoning.MaxTokens == nil && display == nil {

@@ -571,14 +571,12 @@ func TestAzureAccountSupportsInstantProjectBinding(t *testing.T) {
 func TestApplyUpstreamCredentialsInstallsAzureAccount(t *testing.T) {
 	binding := azureTestBinding()
 	state := &State{
-		Pair: Pair{
-			Authorization: &billing.Authorization{
-				AzureBinding:       &binding,
-				UpstreamByok:       "00000000-0000-8000-8000-000000000001",
-				UpstreamByokSecret: azureTestCredential(t),
-			},
-			Resolution: azureTestResolution(),
+		Authorization: &billing.Authorization{
+			AzureBinding:       &binding,
+			UpstreamByok:       "00000000-0000-8000-8000-000000000001",
+			UpstreamByokSecret: azureTestCredential(t),
 		},
+		Resolution: azureTestResolution(),
 	}
 	state.Authorization.OrganizationID = testOrganizationID
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -602,10 +600,10 @@ func TestApplyUpstreamCredentialsInstallsAzureAccount(t *testing.T) {
 		t.Fatal("Azure SDK credentials retained")
 	}
 	// An API key needs no sign-in: the key's value reaches Azure as it is.
-	keyed := &State{Pair: Pair{Authorization: &billing.Authorization{
+	keyed := &State{Authorization: &billing.Authorization{
 		AzureBinding: &binding, UpstreamByok: "00000000-0000-8000-8000-000000000001",
 		UpstreamByokSecret: `{"apiKey":"azure-api-key","schema":"` + azureByokSchema + `"}`,
-	}, Resolution: azureTestResolution()}}
+	}, Resolution: azureTestResolution()}
 	keyedCtx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	if err := applyUpstreamCredentials(keyedCtx, keyed, nil, cloudSignIns{}); err != nil {
 		t.Fatal(err)

@@ -477,10 +477,7 @@ func (l *requestMemoryLease) shrink(bytes int) {
 	if l.released.Load() {
 		return
 	}
-	delta := int64(bytes)
-	if delta > l.weight-l.retained {
-		delta = l.weight - l.retained
-	}
+	delta := min(int64(bytes), l.weight-l.retained)
 	l.weight -= delta
 	if l.parent != nil {
 		l.parent.unpin(l.class, delta)

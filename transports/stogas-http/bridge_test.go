@@ -63,12 +63,12 @@ func sendBridgedChunks(stream chan<- *schemas.BifrostStreamChunk, state *stogas.
 		Role: schemas.Ptr(string(schemas.ChatMessageRoleAssistant)), Reasoning: &reasoning,
 		ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText, Text: &reasoning}},
 	}, nil, nil)
-	stream <- chunk(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Hello")}, nil, nil)
+	stream <- chunk(schemas.ChatStreamResponseChoiceDelta{Content: new("Hello")}, nil, nil)
 	usage := &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 4, TotalTokens: 7}
 	if usageWithFinish {
-		stream <- chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop"), usage)
+		stream <- chunk(schemas.ChatStreamResponseChoiceDelta{}, new("stop"), usage)
 	} else {
-		stream <- chunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop"), nil)
+		stream <- chunk(schemas.ChatStreamResponseChoiceDelta{}, new("stop"), nil)
 		stream <- chunk(schemas.ChatStreamResponseChoiceDelta{}, nil, usage)
 	}
 	close(stream)
@@ -227,9 +227,9 @@ func TestWriteSSEStreamRecordsTheOutputOfTheChunkThatEndsASignedStream(t *testin
 			stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 				ID: "chatcmpl-bridged", Object: "chat.completion.chunk", Created: 1_700_000_000, Model: state.Resolution.Model,
 				Choices: []schemas.BifrostResponseChoice{{
-					FinishReason: schemas.Ptr("stop"),
+					FinishReason: new("stop"),
 					ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{
-						Role: schemas.Ptr(string(schemas.ChatMessageRoleAssistant)), Content: schemas.Ptr("Hello"),
+						Role: schemas.Ptr(string(schemas.ChatMessageRoleAssistant)), Content: new("Hello"),
 					}},
 				}},
 				Usage: &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 4, TotalTokens: 7},
@@ -254,9 +254,9 @@ func TestUnaryBridgedReplyReachesTheClientAsResponses(t *testing.T) {
 	response := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl-unary", Object: "chat.completion", Created: 1_700_000_000, Model: state.Resolution.Model,
 		Choices: []schemas.BifrostResponseChoice{{
-			FinishReason: schemas.Ptr("stop"),
+			FinishReason: new("stop"),
 			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
-				Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Hello")},
+				Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new("Hello")},
 			}},
 		}},
 		Usage: &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 1, TotalTokens: 4},
@@ -293,12 +293,12 @@ const chatBridgeBody = `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":
 
 // responsesReply is a Responses reply without output, as OpenAI gives it.
 func responsesReply(status string) *schemas.BifrostResponsesResponse {
-	return &schemas.BifrostResponsesResponse{ID: schemas.Ptr("resp_bridged"), Object: "response", CreatedAt: 1_700_000_000, Status: &status}
+	return &schemas.BifrostResponsesResponse{ID: new("resp_bridged"), Object: "response", CreatedAt: 1_700_000_000, Status: &status}
 }
 
 func responsesTextItem(status, text string) *schemas.ResponsesMessage {
 	item := &schemas.ResponsesMessage{
-		ID: schemas.Ptr("msg_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
+		ID: new("msg_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
 		Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Status: &status,
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{}},
 	}
@@ -320,7 +320,7 @@ func responsesTextPart(text string) *schemas.ResponsesMessageContentBlock {
 func sendResponsesEvents(stream chan<- *schemas.BifrostStreamChunk, text string) {
 	sequence, output, content, id := 0, 0, 0, "msg_1"
 	added := responsesTextItem("in_progress", "")
-	added.Status = schemas.Ptr("completed")
+	added.Status = new("completed")
 	send := func(event *schemas.BifrostResponsesStreamResponse) {
 		event.SequenceNumber = sequence
 		sequence++

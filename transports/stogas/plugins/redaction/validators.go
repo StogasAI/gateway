@@ -1,5 +1,9 @@
 package redaction
 
+import (
+	"slices"
+)
+
 import "strings"
 
 func luhnValid(digits []byte) bool {
@@ -8,8 +12,8 @@ func luhnValid(digits []byte) bool {
 	}
 	sum := 0
 	double := false
-	for index := len(digits) - 1; index >= 0; index-- {
-		value := int(digits[index] - '0')
+	for _, digit := range slices.Backward(digits) {
+		value := int(digit - '0')
 		if double {
 			value *= 2
 			if value > 9 {
@@ -358,7 +362,7 @@ func nhsNumberValid(digits []byte) bool {
 		return false
 	}
 	sum := 0
-	for index := 0; index < 9; index++ {
+	for index := range 9 {
 		sum += int(digits[index]-'0') * (10 - index)
 	}
 	check := 11 - sum%11
@@ -517,7 +521,7 @@ func italyVATValid(digits []byte) bool {
 		return false
 	}
 	sum := 0
-	for index := 0; index < 10; index++ {
+	for index := range 10 {
 		value := int(digits[index] - '0')
 		if index%2 == 1 {
 			value *= 2
@@ -622,7 +626,7 @@ func germanySocialSecurityValid(value []byte) bool {
 }
 
 func medicareLetter(value byte) bool {
-	return value >= 'A' && value <= 'Z' && !containsByte([]byte("SLOIBZ"), value)
+	return value >= 'A' && value <= 'Z' && !slices.Contains([]byte("SLOIBZ"), value)
 }
 
 var verhoeffD = [10][10]uint8{
@@ -653,7 +657,7 @@ func verhoeffValid(digits []byte) bool {
 		return false
 	}
 	checksum := uint8(0)
-	for offset := 0; offset < len(digits); offset++ {
+	for offset := range digits {
 		digit := digits[len(digits)-1-offset] - '0'
 		checksum = verhoeffD[checksum][verhoeffP[offset%8][digit]]
 	}
@@ -770,7 +774,7 @@ func thailandIDValid(digits []byte) bool {
 		return false
 	}
 	sum := 0
-	for index := 0; index < 12; index++ {
+	for index := range 12 {
 		sum += int(digits[index]-'0') * (13 - index)
 	}
 	return (11-sum%11)%10 == int(digits[12]-'0')
@@ -882,7 +886,7 @@ func ukUTRValid(digits []byte) bool {
 // usDEAValid reports whether value, in capitals, is a DEA registration number: the kind of registrant, the
 // first letter of the last name or 9, and 7 digits, of which the last checks the others.
 func usDEAValid(value []byte) bool {
-	if len(value) != 9 || !containsByte([]byte("ABCDEFGHJKLMPRSTUX"), value[0]) || !isASCIIUpper(value[1]) && value[1] != '9' ||
+	if len(value) != 9 || !slices.Contains([]byte("ABCDEFGHJKLMPRSTUX"), value[0]) || !isASCIIUpper(value[1]) && value[1] != '9' ||
 		!allASCIIDigits(value[2:]) {
 		return false
 	}
@@ -902,7 +906,7 @@ func indiaGSTINValid(value []byte) bool {
 		letters++
 	}
 	if letters < 4 || !allASCIIDigits(holder[letters:9]) || !isASCIIUpper(holder[9]) ||
-		letters == 5 && !containsByte([]byte("ABCFGHJKLPT"), holder[3]) || value[12] == '0' {
+		letters == 5 && !slices.Contains([]byte("ABCFGHJKLPT"), holder[3]) || value[12] == '0' {
 		return false
 	}
 	sum := 0
@@ -958,7 +962,7 @@ func singaporeUENValid(value []byte) bool {
 		return value[8] == "XMKECAWLJDB"[weightedDigitSum(value, 10, 4, 9, 3, 8, 2, 7, 1)%11]
 	case len(value) == 10 && allASCIIDigits(value[:9]):
 		return value[9] == "ZKCMDNERGWH"[weightedDigitSum(value, 10, 8, 6, 4, 9, 7, 5, 3, 1)%11]
-	case len(value) == 10 && containsByte([]byte("RST"), value[0]) && allASCIIDigits(value[1:3]) && allASCIIDigits(value[5:9]) &&
+	case len(value) == 10 && slices.Contains([]byte("RST"), value[0]) && allASCIIDigits(value[1:3]) && allASCIIDigits(value[5:9]) &&
 		singaporeEntityKind(value[3:5]):
 		const alphabet = "ABCDEFGHJKLMNPQRSTUVWX0123456789"
 		sum := 0

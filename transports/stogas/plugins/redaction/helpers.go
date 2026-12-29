@@ -2,6 +2,7 @@ package redaction
 
 import (
 	"iter"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -22,12 +23,7 @@ func isASCIIAlphanumeric(value byte) bool {
 }
 
 func anyASCIIDigit(value []byte) bool {
-	for _, character := range value {
-		if isASCIIDigit(character) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(value, isASCIIDigit)
 }
 
 func allASCIIAlphanumeric(value []byte) bool {
@@ -157,7 +153,7 @@ func escapeEnd(text []byte, word int) int {
 			return word + 5
 		case rest[0] == 'x' && hexDigits(rest[1:], 2):
 			return word + 3
-		case containsByte([]byte("nrtbfv0"), rest[0]):
+		case slices.Contains([]byte("nrtbfv0"), rest[0]):
 			return word + 1
 		}
 	case '%':

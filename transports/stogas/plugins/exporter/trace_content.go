@@ -3,6 +3,7 @@ package exporter
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -240,12 +241,8 @@ func with(object, shared fields) fields {
 		return object
 	}
 	joined := make(fields, len(object)+len(shared))
-	for key, value := range shared {
-		joined[key] = value
-	}
-	for key, value := range object {
-		joined[key] = value
-	}
+	maps.Copy(joined, shared)
+	maps.Copy(joined, object)
 	return joined
 }
 
@@ -412,9 +409,7 @@ func (p *protobuf) chatMessage(message fields, finish []byte, choice fields) {
 				source[key] = value
 			}
 		}
-		for key, value := range message {
-			source[key] = value
-		}
+		maps.Copy(source, message)
 	}
 	p.beginMessage(role, message["name"], finish)
 	if word(role) == "tool" {
@@ -795,8 +790,8 @@ func (p *protobuf) without(item fields, keys ...string) []byte {
 // Text deltas are JSON strings, whose escaped text joins into one string as it
 // is.
 func responsesStreamItems(events [][]byte) []json.RawMessage {
-	for i := len(events) - 1; i >= 0; i-- {
-		event := members(events[i])
+	for _, event := range slices.Backward(events) {
+		event := members(event)
 		switch word(event["type"]) {
 		case "response.completed", "response.incomplete", "response.failed":
 			if output, err := rawjson.Array(members(event["response"])["output"]); err == nil {
@@ -1030,15 +1025,11 @@ func (p *protobuf) toolDefinition(tool fields) {
 		return
 	}
 	definition := fields{}
-	for key, value := range tool {
-		definition[key] = value
-	}
+	maps.Copy(definition, tool)
 	// Chat Completions holds a function's fields one level down.
 	if function := members(tool["function"]); function != nil {
 		delete(definition, "function")
-		for key, value := range function {
-			definition[key] = value
-		}
+		maps.Copy(definition, function)
 		definition["type"] = kind
 	}
 	if len(inner(definition["name"])) == 0 {

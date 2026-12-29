@@ -1027,7 +1027,7 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 		}
 		// Limits stand only in a saved policy's own limits, with the same conditions and lists as a rule.
 		for _, limit := range []modelLimit{{}, {when: "request.storedInput"}, {when: "provider.id == 'openai'"},
-			{modelTargets: modelTargets{include: []string{"key:member"}}}, {modelTargets: modelTargets{exclude: []string{"member:" + other}}}} {
+			{include: []string{"key:member"}}, {exclude: []string{"member:" + other}}} {
 			want := scope != RequestScope && (above || limit.include == nil && limit.exclude == nil)
 			document := modelPolicy{scope: FolderScope, limits: map[string]modelLimit{"l": limit}}.document()
 			if err := accepted(scope, document); (err == nil) != want {

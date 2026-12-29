@@ -43,10 +43,9 @@ func failedState(customer bool) *stogas.State {
 	if customer {
 		byok = "byok_1"
 	}
-	return &stogas.State{Pair: stogas.Pair{
+	return &stogas.State{
 		Resolution:    &catalog.ResolvedRequest{Provider: "anthropic"},
-		Authorization: &billing.Authorization{UpstreamByok: byok, UpstreamByokSecret: testProviderSecret},
-	}}
+		Authorization: &billing.Authorization{UpstreamByok: byok, UpstreamByokSecret: testProviderSecret}}
 }
 
 // TestWhatAClientGetsForAFailure has each kind of failure as the provider or the gateway states it,

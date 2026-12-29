@@ -29,7 +29,7 @@ const (
 func messagesState(requestType schemas.RequestType) *stogas.State {
 	resolution := &catalog.ResolvedRequest{Route: catalog.RouteResponses, RequestType: requestType, Provider: schemas.Anthropic, Messages: true}
 	resolution.Deployment.ModelID = messagesModel
-	return &stogas.State{Pair: stogas.Pair{Resolution: resolution}, RequestID: messagesRequestID}
+	return &stogas.State{Resolution: resolution, RequestID: messagesRequestID}
 }
 
 // recordedExchange is a request that a provider received and its reply, whole or as the data of each
@@ -154,7 +154,7 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	// A receipt names the catalog that the request resolved in.
 	state := &stogas.State{
-		Pair:      stogas.Pair{Resolution: mustResolvedRequest(t, "/v1/messages", string(ctx.body)), Adapter: stogas.DefaultAdapter{}},
+		Resolution: mustResolvedRequest(t, "/v1/messages", string(ctx.body)), Adapter: stogas.DefaultAdapter{},
 		RequestID: messagesRequestID, NodeID: strings.Repeat("6", 64),
 	}
 	// The record of the call that Claude served, which the receipt signs.
@@ -171,7 +171,7 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 		created := claudeEventChunk(schemas.ResponsesStreamResponseTypeCreated, json.RawMessage(
 			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"`+recordedClaudeModel+
 				`","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":1}}}`))
-		created.BifrostResponsesStreamResponse.Response = &schemas.BifrostResponsesResponse{ID: schemas.Ptr("msg_1"), Object: "response", Status: &inProgress}
+		created.BifrostResponsesStreamResponse.Response = &schemas.BifrostResponsesResponse{ID: new("msg_1"), Object: "response", Status: &inProgress}
 		stream <- created
 		events := []string{
 			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
@@ -188,7 +188,7 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 		stop := claudeEventChunk(schemas.ResponsesStreamResponseTypeCompleted, json.RawMessage(`{"type":"message_stop"}`))
 		stop.BifrostResponsesStreamResponse.SequenceNumber = len(events) + 1
 		stop.BifrostResponsesStreamResponse.Response = &schemas.BifrostResponsesResponse{
-			ID: schemas.Ptr("msg_1"), Object: "response", Status: &completed,
+			ID: new("msg_1"), Object: "response", Status: &completed,
 			Usage: &schemas.ResponsesResponseUsage{InputTokens: 3, OutputTokens: 2, TotalTokens: 5},
 		}
 		stream <- stop

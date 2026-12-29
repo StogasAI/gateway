@@ -273,7 +273,7 @@ func TestInvalidPoliciesFailWithoutEchoingExpressions(t *testing.T) {
 	tooMany := Options{CustomPatterns: make([]CustomPattern, maxCustomPatterns+1)}
 	tests = append(tests, tooMany)
 	totalTooLarge := Options{}
-	for index := 0; index < 9; index++ {
+	for index := range 9 {
 		totalTooLarge.CustomPatterns = append(totalTooLarge.CustomPatterns, CustomPattern{Expression: fmt.Sprintf("Q%d%s", index, strings.Repeat("q", 495))})
 	}
 	tests = append(tests, totalTooLarge)
@@ -402,16 +402,14 @@ func TestCompiledPolicyCanBeSharedConcurrently(t *testing.T) {
 	const workers = 32
 	var wait sync.WaitGroup
 	errorsFound := make(chan error, workers)
-	for index := 0; index < workers; index++ {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+	for range workers {
+		wait.Go(func() {
 			redactor := NewWithPolicy(policy)
 			out, changed, err := redactor.redactBytes([]byte("alice@corp.io 10.0.0.1 EMP-123456"))
 			if err != nil || !changed || string(out) != "<EMAIL_ADDRESS> <IP_ADDRESS> <CUSTOM_PII>" || redactor.Summary().ItemsRedacted != 3 {
 				errorsFound <- fmt.Errorf("output=%q changed=%t summary=%#v err=%v", out, changed, redactor.Summary(), err)
 			}
-		}()
+		})
 	}
 	wait.Wait()
 	close(errorsFound)

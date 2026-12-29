@@ -199,8 +199,7 @@ func PublicError(err error) APIError {
 	if err == nil {
 		return APIError{}
 	}
-	var apiErr APIError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[APIError](err); ok {
 		return apiErr
 	}
 	return APIError{StatusCode: http.StatusInternalServerError, Type: ErrorTypeInternal, Message: "Internal server error"}
@@ -691,7 +690,7 @@ type RoutingPreference struct {
 }
 
 type requestWithSettableExtraParams interface {
-	SetExtraParams(params map[string]interface{})
+	SetExtraParams(params map[string]any)
 }
 
 // ResolveRequest selects a deployment and credential, then redacts and counts
@@ -1344,7 +1343,7 @@ func (r *ResolvedRequest) RequireUpstreamUsage() {
 	if r.chat.ChatParameters.StreamOptions == nil {
 		r.chat.ChatParameters.StreamOptions = &schemas.ChatStreamOptions{}
 	}
-	r.chat.ChatParameters.StreamOptions.IncludeUsage = schemas.Ptr(true)
+	r.chat.ChatParameters.StreamOptions.IncludeUsage = new(true)
 }
 
 func (r *ResolvedRequest) ApplyProviderSamplingParameters() {
@@ -1529,9 +1528,7 @@ func copyRawRequestData(source map[string]json.RawMessage) map[string]json.RawMe
 		return nil
 	}
 	copy := make(map[string]json.RawMessage, len(source))
-	for name, value := range source {
-		copy[name] = value
-	}
+	maps.Copy(copy, source)
 	return copy
 }
 
@@ -2158,7 +2155,7 @@ func resolvedRequest(
 	provider schemas.ModelProvider,
 	model string,
 	deployment Deployment,
-	extraParams map[string]interface{},
+	extraParams map[string]any,
 	outputTokenLimit int,
 	inputTokenLimit int,
 	pricing requestPricingContext,
@@ -2321,7 +2318,7 @@ func routeForInput(input RequestInput) (Route, bool, bool) {
 	return route, true, strings.ToUpper(spec.Method) == normalizedMethod
 }
 
-func filterRequestExtraParams(rawData map[string]json.RawMessage, provider schemas.ModelProvider, route Route) (map[string]interface{}, error) {
+func filterRequestExtraParams(rawData map[string]json.RawMessage, provider schemas.ModelProvider, route Route) (map[string]any, error) {
 	typedFields := typedOpenAIRequestFields(provider, route)
 	if len(typedFields) == 0 {
 		return nil, ErrCatalogUnavailable
@@ -2575,8 +2572,8 @@ func rawJSONNullOrEmptyString(raw json.RawMessage) bool {
 	return bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(`""`))
 }
 
-func extractExtraParams(rawData map[string]json.RawMessage, knownFields map[string]bool) map[string]interface{} {
-	extraParams := make(map[string]interface{})
+func extractExtraParams(rawData map[string]json.RawMessage, knownFields map[string]bool) map[string]any {
+	extraParams := make(map[string]any)
 	for key, value := range rawData {
 		if knownFields[key] {
 			continue
@@ -2598,13 +2595,13 @@ func extractExtraParams(rawData map[string]json.RawMessage, knownFields map[stri
 func typedOpenAIRequestFields(provider schemas.ModelProvider, route Route) map[string]bool {
 	fields := KnownFields(route)
 	if allowedClientExtraParams(provider, route)["repetition_penalty"] {
-		fields = copyBoolMap(fields)
+		fields = maps.Clone(fields)
 		delete(fields, "repetition_penalty")
 	}
 	if route != RouteResponses {
 		return fields
 	}
-	fields = copyBoolMap(fields)
+	fields = maps.Clone(fields)
 	delete(fields, "cache_control")
 	delete(fields, "context_management")
 	delete(fields, "reasoning.effort")
@@ -2612,19 +2609,9 @@ func typedOpenAIRequestFields(provider schemas.ModelProvider, route Route) map[s
 	return fields
 }
 
-func copyBoolMap(values map[string]bool) map[string]bool {
-	out := make(map[string]bool, len(values))
-	for key, value := range values {
-		out[key] = value
-	}
-	return out
-}
-
-func copyStringAnyMap(values map[string]interface{}) map[string]interface{} {
-	out := make(map[string]interface{}, len(values))
-	for key, value := range values {
-		out[key] = value
-	}
+func copyStringAnyMap(values map[string]any) map[string]any {
+	out := make(map[string]any, len(values))
+	maps.Copy(out, values)
 	return out
 }
 

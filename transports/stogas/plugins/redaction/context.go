@@ -374,7 +374,7 @@ var fieldEntityMask = maskOf(EntityPassport, EntityDriverLicense, EntityIDCard, 
 // a file, or a count or time of a record.
 var otherFields = func() map[string]bool {
 	words := map[string]bool{}
-	for _, word := range strings.Fields(`expiry expires expired expiration exp issued issue issuing date dated valid validity until
+	for word := range strings.FieldsSeq(`expiry expires expired expiration exp issued issue issuing date dated valid validity until
 		dob birth born birthday renewal renewed application appointment address street zip postal postcode phone mobile fax email
 		office fee fees price cost amount balance limit total count version time timestamp routing sort transit iban branch pin
 		photo picture image scan copy file url link name holder holders owner`) {

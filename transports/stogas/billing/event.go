@@ -141,10 +141,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	totalTimeMS := uint32Duration(finishedAt.Sub(startedAt))
 	var clientStopMS *uint32
 	if !input.ClientStoppedAt.IsZero() && !input.ClientStoppedAt.Before(startedAt) {
-		value := uint32Duration(input.ClientStoppedAt.Sub(startedAt))
-		if value > totalTimeMS {
-			value = totalTimeMS
-		}
+		value := min(uint32Duration(input.ClientStoppedAt.Sub(startedAt)), totalTimeMS)
 		clientStopMS = &value
 	}
 	upstreamCostRaw := input.UpstreamCostUSD

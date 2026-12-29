@@ -801,8 +801,7 @@ func floodFailure(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "no answer"
 	}
-	var network *net.OpError
-	if errors.As(err, &network) {
+	if network, ok := errors.AsType[*net.OpError](err); ok {
 		return "connection: " + network.Err.Error()
 	}
 	return err.Error()

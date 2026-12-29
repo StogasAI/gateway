@@ -169,8 +169,7 @@ func droppedToolRefusal(state *State, dropped []string) error {
 // refused it: one of the gateway's own, or one of core's about what the caller sent.
 func bodyRefusal(failure *schemas.BifrostError) error {
 	if failure != nil && failure.Error != nil {
-		var refusal catalog.APIError
-		if errors.As(failure.Error.Error, &refusal) {
+		if refusal, ok := errors.AsType[catalog.APIError](failure.Error.Error); ok {
 			return refusal
 		}
 		if failure.ExtraFields.ErrorType == schemas.ErrorTypeCallerInvalidRequest {
@@ -259,7 +258,7 @@ func applyRequiredChatOutputLimit(resolution *catalog.ResolvedRequest, request *
 		return
 	}
 	if limit := resolvedOutputLimit(resolution); limit > 0 {
-		request.Params.MaxCompletionTokens = schemas.Ptr(limit)
+		request.Params.MaxCompletionTokens = new(limit)
 	}
 }
 
@@ -274,7 +273,7 @@ func applyRequiredResponsesOutputLimit(resolution *catalog.ResolvedRequest, requ
 		return
 	}
 	if limit := resolvedOutputLimit(resolution); limit > 0 {
-		request.Params.MaxOutputTokens = schemas.Ptr(limit)
+		request.Params.MaxOutputTokens = new(limit)
 	}
 }
 
@@ -299,7 +298,7 @@ func sanitizeChatProviderFields(resolution *catalog.ResolvedRequest, request *sc
 	request.Params.User, request.Params.SafetyIdentifier = resolution.EndUserIDs(customerAccount, request.Params.User, request.Params.SafetyIdentifier)
 	request.Params.Store = nil
 	if resolution.Provider == schemas.OpenAI || resolution.Provider == schemas.Azure && !resolution.UsesClaudeWire() && !resolution.RunsOtherModelFormat() {
-		request.Params.Store = schemas.Ptr(store)
+		request.Params.Store = new(store)
 	}
 }
 
@@ -318,7 +317,7 @@ func sanitizeResponsesProviderFields(resolution *catalog.ResolvedRequest, reques
 	// The gateway keeps state only on OpenAI and Azure, so store is false elsewhere. Google takes
 	// that for Meta's models and refuses true (capture google-cloud/responses-fields).
 	if !resolution.UsesClaudeWire() {
-		request.Params.Store = schemas.Ptr(store)
+		request.Params.Store = new(store)
 	}
 }
 
@@ -399,7 +398,7 @@ func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Re
 func claudeChatParameters(params schemas.ChatParameters, thinks bool) *schemas.ChatParameters {
 	switch reasoning := params.Reasoning; {
 	case reasoning == nil && thinks:
-		params.Reasoning = &schemas.ChatReasoning{Display: schemas.Ptr("summarized")}
+		params.Reasoning = &schemas.ChatReasoning{Display: new("summarized")}
 	case reasoning != nil && reasoning.Effort == nil && reasoning.MaxTokens == nil && reasoning.Enabled == nil && !thinks:
 		params.Reasoning = nil
 	}
@@ -415,7 +414,7 @@ func claudeResponsesParameters(params schemas.ResponsesParameters, thinks bool) 
 		params.Reasoning = nil
 	case reasoning.Summary == nil:
 		quiet := *reasoning
-		quiet.Summary = schemas.Ptr("none")
+		quiet.Summary = new("none")
 		params.Reasoning = &quiet
 	}
 	return &params
@@ -567,8 +566,8 @@ func prepareOpenAIChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	return providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIChatRequest, error) {
 		wire := openaiprovider.ToOpenAIChatRequest(ctx, request)
 		if wire != nil && streaming {
-			wire.Stream = schemas.Ptr(true)
-			wire.StreamOptions = &schemas.ChatStreamOptions{IncludeUsage: schemas.Ptr(true)}
+			wire.Stream = new(true)
+			wire.StreamOptions = &schemas.ChatStreamOptions{IncludeUsage: new(true)}
 		}
 		return wire, nil
 	})
@@ -578,7 +577,7 @@ func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.Bi
 	return providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIResponsesRequest, error) {
 		wire := openaiprovider.ToOpenAIResponsesRequest(ctx, request)
 		if wire != nil && streaming {
-			wire.Stream = schemas.Ptr(true)
+			wire.Stream = new(true)
 		}
 		return wire, nil
 	})

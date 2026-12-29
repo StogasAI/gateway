@@ -19,8 +19,8 @@ func TestIdentityNamesEverySetting(t *testing.T) {
 		"TimeoutSeconds":        {URL: service.URL, TimeoutSeconds: new(6)},
 		"OnFailure":             {URL: service.URL, OnFailure: FailureAllow},
 	}
-	for i := range reflect.TypeFor[Service]().NumField() {
-		name := reflect.TypeFor[Service]().Field(i).Name
+	for field := range reflect.TypeFor[Service]().Fields() {
+		name := field.Name
 		other, ok := changed[name]
 		if !ok {
 			t.Errorf("no case changes %s", name)

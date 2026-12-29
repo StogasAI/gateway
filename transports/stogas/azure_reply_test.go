@@ -59,10 +59,9 @@ const azureHeldChain = "sha512:a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a7a2a
 func azureReplyState(binding *billing.AzureBinding, served string) *State {
 	resolution := azureTestResolution()
 	resolution.Deployment.ChainHash = azureHeldChain
-	state := &State{Pair: Pair{
+	state := &State{
 		Authorization: &billing.Authorization{AzureBinding: binding, OrganizationID: testOrganizationID, RequestID: "request", CreatedAt: time.Now().UTC()},
-		Resolution:    resolution,
-	}, StartedAt: time.Now().UTC(), UpstreamCostUSD: "0", RequestType: string(schemas.ChatCompletionRequest)}
+		Resolution:    resolution, StartedAt: time.Now().UTC(), UpstreamCostUSD: "0", RequestType: string(schemas.ChatCompletionRequest)}
 	state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().UTC()), billing.UpstreamRecord{Model: served})
 	return state
 }

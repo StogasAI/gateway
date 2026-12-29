@@ -78,8 +78,8 @@ func TestTermsMatchEveryWayOfWriting(t *testing.T) {
 		{Literal{Text: "new"}, map[string]string{`C:\new\news`: `C:\` + found + `\news`}},
 		{Literal{Text: "ACME_HOME"}, map[string]string{"%ACME_HOME%\\bin": "%" + found + "%\\bin"}},
 		{Literal{Text: "Acme"}, map[string]string{"Acme™, Acme² and Acme®": found + "™, Acme² and " + found + "®"}},
-		{Literal{Text: "fi", IgnoreCase: true, WholeWord: boolPtr(false)}, map[string]string{"ofﬁce": "of" + found + "ce"}},
-		{Literal{Text: "Office", WholeWord: boolPtr(false)}, map[string]string{"BackOﬃces": "Back" + found + "s"}},
+		{Literal{Text: "fi", IgnoreCase: true, WholeWord: new(false)}, map[string]string{"ofﬁce": "of" + found + "ce"}},
+		{Literal{Text: "Office", WholeWord: new(false)}, map[string]string{"BackOﬃces": "Back" + found + "s"}},
 		{Literal{Text: "Halvorsen", Fuzzy: true}, map[string]string{
 			"Ｈａｌｖｏｒｓｅｎ Halv&#111;rse \u200bHalvorsenn HALVORSEN": found + " " + found + " \u200b" + found + " HALVORSEN",
 		}},
@@ -133,7 +133,7 @@ func TestTermsMatchWhatAReaderSees(t *testing.T) {
 		if !utf8.ValidString(term) || strings.TrimSpace(term) == "" || strings.HasPrefix(term, " ") || strings.HasSuffix(term, " ") {
 			continue
 		}
-		rule := Literal{Text: term, IgnoreCase: true, WholeWord: boolPtr(false)}
+		rule := Literal{Text: term, IgnoreCase: true, WholeWord: new(false)}
 		if string(foldedForms.ofTerm(term)) != term {
 			// The parts of a text can make an escape together.
 			continue
@@ -344,8 +344,8 @@ func TestPlusSignsInQueries(t *testing.T) {
 	t.Parallel()
 	searchBack := func(text []byte) bool {
 		valued := false
-		for index := len(text) - 1; index >= 0; index-- {
-			switch b := text[index]; {
+		for _, b := range slices.Backward(text) {
+			switch {
 			case b == '=':
 				valued = true
 			case b == '?' && valued:
@@ -371,7 +371,7 @@ func TestPlusSignsInQueries(t *testing.T) {
 				}
 			}
 		}
-		r := termReader{termText: termText{source: text}, query: webQuery{ended: -1, asked: -1, valued: -1}}
+		r := termReader{source: text, query: webQuery{ended: -1, asked: -1, valued: -1}}
 		for position, b := range text {
 			if b != '+' {
 				continue

@@ -220,8 +220,8 @@ func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "tool_calls", &schemas.ChatMessage{
 		Role: schemas.ChatMessageRoleAssistant,
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-			Type: schemas.Ptr("function"), ID: schemas.Ptr("call_1"),
-			Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("crm__find"), Arguments: `{"id":"a1"}`},
+			Type: new("function"), ID: new("call_1"),
+			Function: schemas.ChatAssistantMessageToolCallFunction{Name: new("crm__find"), Arguments: `{"id":"a1"}`},
 		}}},
 	}))
 	if call := reply.Output[len(reply.Output)-1].ResponsesToolMessage; call == nil || *call.Name != "find" || call.Namespace == nil || *call.Namespace != "crm" {
@@ -283,7 +283,7 @@ func bridgedChatReply(state *State, finish string, message *schemas.ChatMessage)
 	return &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl-bridge", Object: "chat.completion", Created: 1_700_000_000, Model: state.Resolution.Model,
 		Choices: []schemas.BifrostResponseChoice{{
-			FinishReason:                schemas.Ptr(finish),
+			FinishReason:                new(finish),
 			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: message},
 		}},
 		Usage: &schemas.BifrostLLMUsage{
@@ -316,15 +316,15 @@ func TestBridgedReplyBecomesResponses(t *testing.T) {
 	reasoning := "Need the tool."
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "tool_calls", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
-		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Looking it up.")},
+		Content: &schemas.ChatMessageContent{ContentStr: new("Looking it up.")},
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{
 			Reasoning: &reasoning,
 			ReasoningDetails: []schemas.ChatReasoningDetails{{
 				Type: schemas.BifrostReasoningDetailsTypeText, Text: &reasoning,
 			}},
 			ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-				Type: schemas.Ptr("function"), ID: schemas.Ptr("call_1"),
-				Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("lookup"), Arguments: `{"id":"a1"}`},
+				Type: new("function"), ID: new("call_1"),
+				Function: schemas.ChatAssistantMessageToolCallFunction{Name: new("lookup"), Arguments: `{"id":"a1"}`},
 			}},
 		},
 	}))
@@ -357,7 +357,7 @@ func TestBridgedReplyCutShortIsIncomplete(t *testing.T) {
 	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"Count.","max_output_tokens":16}`)
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "length", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
-		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("One, two")},
+		Content: &schemas.ChatMessageContent{ContentStr: new("One, two")},
 	}))
 	if *reply.Status != schemas.ResponsesResponseStatusIncomplete || reply.IncompleteDetails == nil ||
 		reply.IncompleteDetails.Reason != schemas.ResponsesResponseIncompleteReasonMaxOutputTokens ||
@@ -370,7 +370,7 @@ func TestBridgedReplyRefusal(t *testing.T) {
 	state := bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":"Do harm."}`)
 	reply := ingestBridgedReply(t, state, bridgedChatReply(state, "stop", &schemas.ChatMessage{
 		Role:                 schemas.ChatMessageRoleAssistant,
-		ChatAssistantMessage: &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("I can't help with that.")},
+		ChatAssistantMessage: &schemas.ChatAssistantMessage{Refusal: new("I can't help with that.")},
 	}))
 	blocks := reply.Output[0].Content.ContentBlocks
 	if *reply.Status != schemas.ResponsesResponseStatusCompleted || len(reply.Output) != 1 || len(blocks) != 1 ||
@@ -477,18 +477,18 @@ func (s *bridgedStream) types() string {
 func callDelta(index uint16, id, name, arguments string) schemas.ChatStreamResponseChoiceDelta {
 	call := schemas.ChatAssistantMessageToolCall{Index: index, Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}
 	if id != "" {
-		call.ID, call.Type, call.Function.Name = &id, schemas.Ptr("function"), &name
+		call.ID, call.Type, call.Function.Name = &id, new("function"), &name
 	}
 	return schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{call}}
 }
 
 func TestBridgedStreamBecomesResponsesEvents(t *testing.T) {
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1 and b2.","stream":true,`+bridgedTestTools+`}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("Need ")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("the tool.")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Looking")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(" it up.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: new("Need ")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: new("the tool.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("Looking")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new(" it up.")}, "", false)
 	s.send(callDelta(0, "call_1", "lookup", ""), "", false)
 	s.send(callDelta(0, "", "", `{"id":`), "", false)
 	s.send(callDelta(0, "", "", `"a1"}`), "", false)
@@ -537,7 +537,7 @@ func TestBridgedStreamBecomesResponsesEvents(t *testing.T) {
 
 func TestBridgedStreamCutShortIsIncomplete(t *testing.T) {
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Count.","max_output_tokens":16,"stream":true}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("One, two")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("One, two")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "length", true)
 	want := "created in_progress output_item.added content_part.added output_text.delta " +
 		"output_text.done content_part.done output_item.done incomplete"
@@ -554,8 +554,8 @@ func TestBridgedStreamCutShortIsIncomplete(t *testing.T) {
 
 func TestBridgedStreamTextThenRefusal(t *testing.T) {
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Do harm.","stream":true}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Well. ")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Refusal: schemas.Ptr("I can't help.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("Well. ")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Refusal: new("I can't help.")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "stop", true)
 	want := "created in_progress output_item.added content_part.added output_text.delta " +
 		"output_text.done content_part.done content_part.added refusal.delta " +
@@ -571,12 +571,12 @@ func TestBridgedStreamTextThenRefusal(t *testing.T) {
 
 func TestBridgedStreamTextAcrossCallsJoinsTheMessage(t *testing.T) {
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("Need ")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: new("Need ")}, "", false)
 	s.send(callDelta(0, "call_1", "lookup", `{"id":"a1"}`), "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("the tool.")}, "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Asked.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Reasoning: new("the tool.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("Asked.")}, "", false)
 	s.send(callDelta(1, "call_2", "lookup", `{"id":"b2"}`), "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(" Twice.")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new(" Twice.")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "tool_calls", true)
 	want := "created in_progress output_item.added content_part.added reasoning_text.delta reasoning_text.delta " +
 		"reasoning_text.done content_part.done output_item.done " +
@@ -597,7 +597,7 @@ func TestBridgedStreamTextAcrossCallsJoinsTheMessage(t *testing.T) {
 
 func TestBridgedStreamEndsWithoutOutput(t *testing.T) {
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Say nothing.","stream":true}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "stop", true)
 	if got := s.types(); got != "created in_progress completed" {
 		t.Fatalf("events = %s", got)
@@ -619,13 +619,13 @@ func TestBridgedReplyGoesBackAsHistory(t *testing.T) {
 	reasoning := "\n\n"
 	reply := ingestBridgedReply(t, first, bridgedChatReply(first, "tool_calls", &schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
-		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("Looking it up.")},
+		Content: &schemas.ChatMessageContent{ContentStr: new("Looking it up.")},
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{
 			Reasoning:        &reasoning,
 			ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText, Text: &reasoning}},
 			ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-				Type: schemas.Ptr("function"), ID: schemas.Ptr("call_1"),
-				Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr("lookup"), Arguments: `{"id":"a1"}`},
+				Type: new("function"), ID: new("call_1"),
+				Function: schemas.ChatAssistantMessageToolCallFunction{Name: new("lookup"), Arguments: `{"id":"a1"}`},
 			}},
 		},
 	}))
@@ -641,9 +641,9 @@ func TestBridgedReplyGoesBackAsHistory(t *testing.T) {
 	// Text that a model streams after its calls joins the message that precedes them, so that the
 	// calls' results can follow the calls.
 	s := newBridgedStream(t, `{"model":"deployment:chutes-glm-5.2","input":"Find a1.","stream":true,`+bridgedTestTools+`}`)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Asked")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new("Asked")}, "", false)
 	s.send(callDelta(0, "call_1", "lookup", `{"id":"a1"}`), "", false)
-	s.send(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(".")}, "", false)
+	s.send(schemas.ChatStreamResponseChoiceDelta{Content: new(".")}, "", false)
 	s.send(schemas.ChatStreamResponseChoiceDelta{}, "tool_calls", true)
 	streamed := s.events[len(s.events)-1].Response.Output
 	next = bridgedState(t, `{"model":"deployment:chutes-glm-5.2","input":[{"role":"user","content":"Find a1."},`+replayed(t, streamed)+

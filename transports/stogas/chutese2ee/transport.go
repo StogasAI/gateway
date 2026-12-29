@@ -434,8 +434,7 @@ func (t *Transport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.Request,
 // that credential.
 func ticketFailure(err error, managed bool) *outcome.Error {
 	wait := time.Second
-	var backoff *ticketRefillBackoffError
-	if errors.As(err, &backoff) {
+	if backoff, ok := errors.AsType[*ticketRefillBackoffError](err); ok {
 		wait = max(wait, backoff.RetryAfter)
 	}
 	var status *retry.StatusError

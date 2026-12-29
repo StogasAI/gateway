@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -104,9 +105,7 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 				} else {
 					raw["messages"] = []map[string]string{{"role": "user", "content": text}}
 				}
-				for key, value := range test.extra {
-					raw[key] = value
-				}
+				maps.Copy(raw, test.extra)
 				body, err := json.Marshal(raw)
 				if err != nil {
 					t.Fatal(err)

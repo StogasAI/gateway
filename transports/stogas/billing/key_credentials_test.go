@@ -37,7 +37,7 @@ func TestCredentialSelectionRequiresTheOrganizationKey(t *testing.T) {
 		{"stored plugins can use root", CredentialSelection{Mode: "stored", ID: id}, customerkey.Keys{"default": key}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			snapshot := &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}}, Credentials: map[string][]CredentialSelection{"chutes": {tc.selection}}}
+			snapshot := &KeyConfigSnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}, Credentials: map[string][]CredentialSelection{"chutes": {tc.selection}}}
 			selection, err := snapshot.credentialSelection("chutes", 0, tc.key)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
@@ -49,7 +49,7 @@ func TestCredentialSelectionRequiresTheOrganizationKey(t *testing.T) {
 	}
 	// Applying the credential's policy needs no root, so planning can name a
 	// missing one for the pairs it tries. A wrong root still fails at once.
-	snapshot := &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}}, Credentials: map[string][]CredentialSelection{"chutes": {registered}}}
+	snapshot := &KeyConfigSnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}, Credentials: map[string][]CredentialSelection{"chutes": {registered}}}
 	if _, err := snapshot.assignedSelection("chutes", 0, nil); err != nil {
 		t.Fatalf("applying the policy needed the credential's root: %v", err)
 	}
@@ -74,8 +74,8 @@ func TestEncryptedCredentialsKeepTheirPlaceAndNameMissingRoots(t *testing.T) {
 	openAIID, chutesID, strayID := "01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002", "01900000-0000-7000-8000-000000000003"
 	registry := map[string]string{"providers": keys["providers"].ID(), "redaction": keys["redaction"].ID()}
 	snapshot := &KeyConfigSnapshot{
-		Claims:         &APIKeyClaims{OrganizationID: "org"},
-		PolicySnapshot: PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: registry},
+		Claims: &APIKeyClaims{OrganizationID: "org"},
+		Config: &policy.Config{}, EncryptionKeys: registry,
 		Credentials: map[string][]CredentialSelection{
 			"openai": {
 				{Mode: "encrypted", ID: openAIID, Credential: &CachedCredential{ID: openAIID, EncryptionKeyID: keys["providers"].ID(), EncryptedSecret: "invalid ciphertext"}},
@@ -303,8 +303,8 @@ func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
 	service := &Service{byok: decryptor}
 	const id = "0198f4cc-6c25-7000-8000-000000000001"
 	snapshot := &KeyConfigSnapshot{
-		Claims:         &APIKeyClaims{OrganizationID: "org-test"},
-		PolicySnapshot: PolicySnapshot{Config: &policy.Config{}},
+		Claims: &APIKeyClaims{OrganizationID: "org-test"},
+		Config: &policy.Config{},
 		Credentials: map[string][]CredentialSelection{"openai": {{Mode: "stored", ID: id, Credential: &CachedCredential{
 			ID: id, OrganizationID: "org-test", Provider: "openai", Kind: "stored", Enabled: true,
 			EncryptedSecret: "v1.AAECAwQFBgcICQoL.XPi2mGK0ozGAt6aSno3MV5agc_ect5VRipyp9lhsPZJSnkpNCflU",
@@ -458,7 +458,7 @@ func TestCredentialClassesSplitWhatRoutingReads(t *testing.T) {
 	for number, change := range []func(*CredentialSelection){
 		// The first four differ only in their secret, their deployments and the day that they expire.
 		same, same, expires(&future), func(s *CredentialSelection) {
-			s.Credential.Bindings = []AzureCredentialBinding{{AzureBinding: AzureBinding{DeploymentName: "one"}}}
+			s.Credential.Bindings = []AzureCredentialBinding{{DeploymentName: "one"}}
 		},
 		expires(&past),
 		func(s *CredentialSelection) { s.Mode, s.ID, s.Credential = "managed", "", nil },

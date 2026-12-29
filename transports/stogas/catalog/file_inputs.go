@@ -281,8 +281,7 @@ func attachmentRefusal(path, reason string) error {
 // its part.
 func partRefusal(err error) error {
 	public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error()}
-	var part *inputfiles.PartError
-	if errors.As(err, &part) {
+	if part, ok := errors.AsType[*inputfiles.PartError](err); ok {
 		public.Param = part.Path
 	}
 	return errors.Join(err, public)

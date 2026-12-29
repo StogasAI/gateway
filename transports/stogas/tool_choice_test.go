@@ -645,7 +645,7 @@ func TestCallsOfANamedFunctionReachTheChatClient(t *testing.T) {
 	// A reply that the output limit cut says so, with the calls before the cut.
 	recorded := exchange(t, capture, "Gemma 4")
 	reply, cut := googleChatReply(t, recorded), state("Gemma 4", recorded, "")
-	reply.Choices[0].FinishReason = schemas.Ptr("length")
+	reply.Choices[0].FinishReason = new("length")
 	calls := reply.Choices[0].Message.ChatAssistantMessage.ToolCalls
 	calls[len(calls)-1].Function.Arguments = `{"city":"Par`
 	if err := cut.Adapter.IngestResponse(cut, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {

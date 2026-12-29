@@ -38,8 +38,8 @@ func TestTextMaterialUnknownAndKnownEmpty(t *testing.T) {
 		response := validUnaryChatProviderResponse()
 		response.Choices[0].Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{
 			ReasoningDetails: []schemas.ChatReasoningDetails{
-				{Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("visible")},
-				{Type: kind, Summary: schemas.Ptr("summary"), Data: schemas.Ptr("ciphertext")},
+				{Type: schemas.BifrostReasoningDetailsTypeText, Text: new("visible")},
+				{Type: kind, Summary: new("summary"), Data: new("ciphertext")},
 			},
 		}
 		state.observeChatTextMaterial(response)
@@ -70,7 +70,7 @@ func TestResponsesTextMaterialReplacesStreamSnapshots(t *testing.T) {
 	item := &schemas.ResponsesMessage{
 		Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
-			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("café")},
+			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: new("café")},
 		}},
 	}
 	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
@@ -108,21 +108,21 @@ func TestResponsesReasoningContentAndSummaries(t *testing.T) {
 	index := 0
 	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
 		Type:        schemas.ResponsesStreamResponseTypeReasoningTextDelta,
-		OutputIndex: &index, ContentIndex: &index, Delta: schemas.Ptr("推理"),
+		OutputIndex: &index, ContentIndex: &index, Delta: new("推理"),
 	})
 	if bytes, known := state.reasoningTextBytes(); !known || bytes != 6 {
 		t.Fatalf("raw content bytes = %d, %v", bytes, known)
 	}
 	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
 		Type:        schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta,
-		OutputIndex: &index, SummaryIndex: &index, Delta: schemas.Ptr("summary"),
+		OutputIndex: &index, SummaryIndex: &index, Delta: new("summary"),
 	})
 	if _, known := state.reasoningTextBytes(); known {
 		t.Fatal("summary must leave reasoning unknown")
 	}
 	state.observeResponsesTextMaterial(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
 		Type:               schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
-		ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("ciphertext")},
+		ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: new("ciphertext")},
 	}}})
 	if _, known := state.reasoningTextBytes(); known || state.textMaterial.output != 0 {
 		t.Fatal("encrypted reasoning must not contribute standard text units")

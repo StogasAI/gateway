@@ -181,7 +181,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 			if !slices.Contains(strings.Split(changed.deployments, "|"), field.deployment) {
 				continue
 			}
-			for _, pattern := range strings.Fields(changed.fields) {
+			for pattern := range strings.FieldsSeq(changed.fields) {
 				if matches, _ := path.Match(pattern, field.field); matches {
 					if known = true; seen[changed] == nil {
 						seen[changed] = map[string]bool{}

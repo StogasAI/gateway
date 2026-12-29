@@ -204,7 +204,7 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	// Google AI Studio refuses the two kinds of tool together (capture
 	// google-cloud/generate-content-tool-combination).
 	if len(ownTools) > 0 {
-		params.IncludeServerSideToolInvocations = schemas.Ptr(true)
+		params.IncludeServerSideToolInvocations = new(true)
 	}
 	for index := range request.Input {
 		request.Input[index].Content = withGeminiFiles(request.Input[index].Content, request.Provider, deployment)
@@ -275,7 +275,7 @@ func withGeminiFiles(content *schemas.ChatMessageContent, provider schemas.Model
 			continue
 		}
 		if file.FileID != nil {
-			file.FileURL, file.FileID = schemas.Ptr(catalog.GeminiFileURI(provider, *file.FileID)), nil
+			file.FileURL, file.FileID = new(catalog.GeminiFileURI(provider, *file.FileID)), nil
 		}
 		mediaType := stringValue(file.FileType)
 		if file.FileData != nil {

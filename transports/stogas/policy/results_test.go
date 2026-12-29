@@ -28,7 +28,7 @@ func (v *candidateValues) PolicyValue(path string) (Value, bool) {
 }
 
 func testRecords(model, deployment, route, account string) Records {
-	return Records{Path: Path{Selection: Selection{ModelKind: model, DeploymentKind: deployment, RouteKind: route}}, Account: account}
+	return Records{Selection: Selection{ModelKind: model, DeploymentKind: deployment, RouteKind: route}, Account: account}
 }
 
 // resultFacts are facts of each kind of record and of a request whose client has 200 tools.

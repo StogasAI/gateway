@@ -35,7 +35,7 @@ func referenceCredentialLabel(word string) credentialKind {
 			if word[start-1] != '_' || word[start] == '_' || word[start] == '-' || letters(word[start:]) != "key" {
 				continue
 			}
-			for _, part := range strings.Split(word[:start-1], "_") {
+			for part := range strings.SplitSeq(word[:start-1], "_") {
 				if slices.Contains(openKeys, strings.ToLower(part)) {
 					return credentialNone
 				}

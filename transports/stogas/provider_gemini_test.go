@@ -830,7 +830,7 @@ func TestGeminiSendsToolCallsBackAsGoogleTookThem(t *testing.T) {
 	details, _ := json.Marshal(assistant.ReasoningDetails)
 	want, _ := json.Marshal([]schemas.ChatReasoningDetails{
 		{Index: 0, Type: schemas.BifrostReasoningDetailsTypeSummary, Summary: &parts[0].Text},
-		{Index: 1, Type: schemas.BifrostReasoningDetailsTypeEncrypted, ID: schemas.Ptr("tool_call_" + parts[1].FunctionCall.ID), Data: schemas.Ptr("gemini:" + testAccount + ":" + parts[1].ThoughtSignature)},
+		{Index: 1, Type: schemas.BifrostReasoningDetailsTypeEncrypted, ID: new("tool_call_" + parts[1].FunctionCall.ID), Data: new("gemini:" + testAccount + ":" + parts[1].ThoughtSignature)},
 	})
 	if *message.ToolCalls[0].ID != parts[1].FunctionCall.ID || *message.ToolCalls[1].ID != parts[2].FunctionCall.ID ||
 		assistant.Reasoning == nil || *assistant.Reasoning != parts[0].Text || string(details) != string(want) {
@@ -969,7 +969,7 @@ func TestGeminiStreamGivesSignaturesBack(t *testing.T) {
 			// A client joins the parts of each detail by index.
 			for _, detail := range delta.ReasoningDetails {
 				if joined, ok := details[detail.Index]; ok && detail.Summary != nil {
-					detail.Summary = schemas.Ptr(*joined.Summary + *detail.Summary)
+					detail.Summary = new(*joined.Summary + *detail.Summary)
 				}
 				details[detail.Index] = detail
 			}
@@ -982,9 +982,9 @@ func TestGeminiStreamGivesSignaturesBack(t *testing.T) {
 	}
 	message, err := json.Marshal(schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
-		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr(content.String())},
+		Content: &schemas.ChatMessageContent{ContentStr: new(content.String())},
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{
-			Reasoning:        schemas.Ptr(reasoning.String()),
+			Reasoning:        new(reasoning.String()),
 			ReasoningDetails: []schemas.ChatReasoningDetails{details[0], details[1]},
 		},
 	})

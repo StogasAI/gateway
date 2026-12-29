@@ -675,19 +675,15 @@ func (a *attestor) refreshLoop() {
 			return
 		case now := <-ticker.C:
 			if a.holdsVerifications() && a.policies.due(now) && readingPolicy.TryLock() {
-				refreshes.Add(1)
-				go func() {
-					defer refreshes.Done()
+				refreshes.Go(func() {
 					defer readingPolicy.Unlock()
 					_, _ = a.policies.current(a.ctx)
-				}()
+				})
 			}
 			for _, batch := range a.dueRefreshes(now) {
-				refreshes.Add(1)
-				go func() {
-					defer refreshes.Done()
+				refreshes.Go(func() {
 					a.refreshObserved(batch.Target, batch.Instances, batch.Renewing)
-				}()
+				})
 			}
 		}
 	}

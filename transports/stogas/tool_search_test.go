@@ -611,7 +611,7 @@ func TestClaudeCallsAClientsSearch(t *testing.T) {
 		call := run(t, asked+`,{"type":"tool_search_call","call_id":"toolu_01UjVpkQb2LdFQjb75Qk4gWc","execution":"client","status":"completed","arguments":{"query":"weather in Paris"}},`+
 			`{"type":"tool_search_output","call_id":"toolu_01UjVpkQb2LdFQjb75Qk4gWc","execution":"client","status":"completed","tools":[`+loadedWeather+`]}`, false, took)
 		sent, want := gjson.ParseBytes(call.sent), gjson.ParseBytes(took.Request.Body)
-		for _, path := range strings.Fields(`messages.1.content.0.id messages.1.content.0.name messages.1.content.0.input messages.2.content.0.tool_use_id
+		for path := range strings.FieldsSeq(`messages.1.content.0.id messages.1.content.0.name messages.1.content.0.input messages.2.content.0.tool_use_id
 			messages.2.content.0.content tools.# tools.1.name tools.1.description tools.1.input_schema tools.1.defer_loading`) {
 			if got, took := sent.Get(path).Raw, want.Get(path).Raw; !sameJSON(t, []byte(got), []byte(took)) {
 				t.Errorf("%s is %s, and Claude took %s", path, got, took)

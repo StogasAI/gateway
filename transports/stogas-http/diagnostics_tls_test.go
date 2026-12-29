@@ -85,11 +85,11 @@ func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 		{name: "classical TLS 1.3", certificate: &valid, groups: []tls.CurveID{tls.X25519}},
 		{name: "classical P-384", certificate: &valid, groups: []tls.CurveID{tls.CurveP384}},
 		{name: "hybrid of a 256-bit curve", certificate: &valid, groups: []tls.CurveID{tls.X25519MLKEM768}},
-		{name: "other key", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth))},
-		{name: "expired", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(-2*time.Hour), now.Add(-time.Hour), x509.ExtKeyUsageClientAuth))},
-		{name: "future", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(time.Hour), now.Add(2*time.Hour), x509.ExtKeyUsageClientAuth))},
-		{name: "wrong usage", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageServerAuth))},
-		{name: "renewed certificate same key", certificate: ptrDiagnosticsCertificate(diagnosticsTestCertificate(t, key, now.Add(-time.Minute), now.Add(2*time.Hour), x509.ExtKeyUsageClientAuth)), allowed: true},
+		{name: "other key", certificate: new(diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth))},
+		{name: "expired", certificate: new(diagnosticsTestCertificate(t, key, now.Add(-2*time.Hour), now.Add(-time.Hour), x509.ExtKeyUsageClientAuth))},
+		{name: "future", certificate: new(diagnosticsTestCertificate(t, key, now.Add(time.Hour), now.Add(2*time.Hour), x509.ExtKeyUsageClientAuth))},
+		{name: "wrong usage", certificate: new(diagnosticsTestCertificate(t, key, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageServerAuth))},
+		{name: "renewed certificate same key", certificate: new(diagnosticsTestCertificate(t, key, now.Add(-time.Minute), now.Add(2*time.Hour), x509.ExtKeyUsageClientAuth)), allowed: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			clientTLS := &tls.Config{RootCAs: roots, ServerName: "example.com", MaxVersion: test.maxVersion}
@@ -110,8 +110,6 @@ func TestDiagnosticsTLSRejectsUnauthorizedClientsBeforeHTTP(t *testing.T) {
 		})
 	}
 }
-
-func ptrDiagnosticsCertificate(certificate tls.Certificate) *tls.Certificate { return &certificate }
 
 func TestDiagnosticsClientVerificationChecksResumedConnectionsAndExactExpiry(t *testing.T) {
 	now := time.Now().Truncate(time.Second)

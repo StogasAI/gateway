@@ -203,8 +203,6 @@ const (
 	testParentID = "00f067aa0ba902b7"
 )
 
-func pointer[T any](value T) *T { return &value }
-
 // traceEvent is a streamed request that a second provider served after the
 // first failed.
 func traceEvent() *billing.RequestEvent {
@@ -212,16 +210,16 @@ func traceEvent() *billing.RequestEvent {
 	return &billing.RequestEvent{
 		SchemaVersion: billing.RequestLogSchemaVersion, RequestID: "req_trace", CreatedAt: "2026-11-20T10:00:00.250Z", LastRequestAt: "2026-11-20T10:00:00.250Z",
 		RequestCount: 1, APIKeyID: "key_1", MemberID: "member_1", OrganizationID: "org_1", Interface: chat, Stream: stream,
-		RequestParams: billing.RequestParams{MaxOutputTokens: pointer(512), Temperature: pointer(0.5), TopK: pointer(40), Seed: pointer(7), ResponseFormat: "json_schema", HostedTools: []string{"web_search"}},
+		RequestParams: billing.RequestParams{MaxOutputTokens: new(512), Temperature: new(0.5), TopK: new(40), Seed: new(7), ResponseFormat: "json_schema", HostedTools: []string{"web_search"}},
 		SessionID:     "session-1", TraceID: testTraceID, Metadata: map[string]string{"team": "search"}, Transport: "http/2",
 		ProviderAttempts: []billing.ProviderAttempt{
-			{Provider: "azure", Status: "rate_limited", StatusCode: pointer(429), ErrorCode: "rate_limit_exceeded", StartMS: 5, LatencyMS: 40},
-			{Provider: "openai", Status: "success", StatusCode: pointer(200), StartMS: 50, LatencyMS: 900, ProviderResponseID: "chatcmpl-1", ProviderModel: "gpt-5.6-sol-2026-05-01", FinishReason: "tool_calls"},
+			{Provider: "azure", Status: "rate_limited", StatusCode: new(429), ErrorCode: "rate_limit_exceeded", StartMS: 5, LatencyMS: 40},
+			{Provider: "openai", Status: "success", StatusCode: new(200), StartMS: 50, LatencyMS: 900, ProviderResponseID: "chatcmpl-1", ProviderModel: "gpt-5.6-sol-2026-05-01", FinishReason: "tool_calls"},
 		},
-		Performance: billing.RequestPerformance{TotalMS: 1000, TTFCMS: pointer(uint32(250)), TTFTMS: pointer(uint32(400))},
+		Performance: billing.RequestPerformance{TotalMS: 1000, TTFCMS: new(uint32(250)), TTFTMS: new(uint32(400))},
 		Usage: billing.RequestUsage{UpstreamCostUSD: "0.01", BilledCostUSD: "0.0123", Meters: billing.EventMeters{
 			"total_input_tokens": {Quantity: "120"}, "cached_input_tokens": {Quantity: "100"}, "total_cache_write_tokens": {Quantity: "8"},
-			"total_output_tokens": {Quantity: "60"}, "reasoning_tokens": {Quantity: "20", USD: pointer("0.001")},
+			"total_output_tokens": {Quantity: "60"}, "reasoning_tokens": {Quantity: "20", USD: new("0.001")},
 		}},
 		GatewayVersion: "v1.2.3",
 	}
@@ -344,8 +342,8 @@ func TestTraceExportFollowsTheConventionsItNames(t *testing.T) {
 // The conventions type the sampling parameters, which the record writes as plain JSON numbers.
 func TestTraceExportTypesTheRequestParametersAsTheConventionsDo(t *testing.T) {
 	event := traceEvent()
-	event.RequestParams.Temperature, event.RequestParams.TopP = pointer(1.0), pointer(1.0)
-	event.RequestParams.FrequencyPenalty, event.RequestParams.PresencePenalty = pointer(0.0), pointer(-2.0)
+	event.RequestParams.Temperature, event.RequestParams.TopP = new(1.0), new(1.0)
+	event.RequestParams.FrequencyPenalty, event.RequestParams.PresencePenalty = new(0.0), new(-2.0)
 	for v, topK := range map[conventions]any{conventions141: float64(40), conventions01: int64(40)} {
 		attributes := encodeTrace(t, v, event, `{}`, Trace{}, nil).spans[0].attributes
 		for key, want := range map[string]any{
@@ -382,8 +380,8 @@ func TestStructuredValuesKeepEveryJSONType(t *testing.T) {
 func TestTraceExportTimesEachStreamedToolCall(t *testing.T) {
 	event := traceEvent()
 	event.Performance.ToolCalls = []billing.ToolCall{
-		{Type: "web_search_call", StartMS: pointer(uint32(300)), LatencyMS: pointer(uint32(450))},
-		{Type: "function_call", Name: "lookup", StartMS: pointer(uint32(800)), CallID: "call_lookup"},
+		{Type: "web_search_call", StartMS: new(uint32(300)), LatencyMS: new(uint32(450))},
+		{Type: "function_call", Name: "lookup", StartMS: new(uint32(800)), CallID: "call_lookup"},
 		// A whole response times no call.
 		{Type: "function_call", CallID: "call_whole"},
 	}
@@ -496,7 +494,7 @@ func TestTraceExportMarksFailuresAndRejections(t *testing.T) {
 
 	// A provider that refused the request with an error reply ended it in an error.
 	refused := traceEvent()
-	refused.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "content_filter", StatusCode: pointer(400)}}
+	refused.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "content_filter", StatusCode: new(400)}}
 	if spans := encodeTrace(t, conventions141, refused, `{}`, Trace{}, nil).spans; spans[0].statusCode != 2 || spans[0].attributes["error.type"] != "content_filter" ||
 		spans[1].statusCode != 2 || spans[1].attributes["error.type"] != "content_filter" {
 		t.Fatalf("unexpected refusal: %+v", spans)
@@ -504,20 +502,20 @@ func TestTraceExportMarksFailuresAndRejections(t *testing.T) {
 
 	// A reply that a content filter stopped and a caller that stopped end a request without an error.
 	filtered := traceEvent()
-	filtered.ProviderAttempts = []billing.ProviderAttempt{{Provider: "aws", Status: "content_filter", StatusCode: pointer(200), FinishReason: "content_filter"}}
+	filtered.ProviderAttempts = []billing.ProviderAttempt{{Provider: "aws", Status: "content_filter", StatusCode: new(200), FinishReason: "content_filter"}}
 	if root := encodeTrace(t, conventions141, filtered, `{}`, Trace{}, nil).spans[0]; root.statusCode != 0 || root.attributes["error.type"] != nil ||
 		!reflect.DeepEqual(root.attributes["gen_ai.response.finish_reasons"], []any{"content_filter"}) || root.attributes["gen_ai.provider.name"] != "aws.bedrock" {
 		t.Fatalf("unexpected filtered reply: %+v", root)
 	}
 	// A Responses reply that refuses has no finish reason, and it is no error either.
 	declined := traceEvent()
-	declined.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "content_filter", StatusCode: pointer(200)}}
+	declined.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "content_filter", StatusCode: new(200)}}
 	if spans := encodeTrace(t, conventions141, declined, `{}`, Trace{}, nil).spans; spans[0].statusCode != 0 || spans[0].attributes["error.type"] != nil ||
 		spans[1].statusCode != 0 || spans[1].attributes["error.type"] != nil {
 		t.Fatalf("a reply that refused is an error: %+v", spans)
 	}
 	stopped := traceEvent()
-	stopped.ClientStopMS = pointer(uint32(300))
+	stopped.ClientStopMS = new(uint32(300))
 	stopped.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: "cancelled"}}
 	if spans := encodeTrace(t, conventions141, stopped, `{}`, Trace{}, nil).spans; spans[0].statusCode != 0 || spans[1].statusCode != 0 ||
 		!reflect.DeepEqual(spans[0].attributes["gen_ai.response.finish_reasons"], []any{"interrupted"}) {
@@ -552,7 +550,7 @@ func TestTraceExportNamesWhyAReplyEnded(t *testing.T) {
 			event.ProviderAttempts = []billing.ProviderAttempt{{Provider: "openai", Status: tc.status, FinishReason: billing.NullableString(tc.reason)}}
 			event.Performance.ToolCalls = tc.calls
 			if tc.stopped {
-				event.ClientStopMS = pointer(uint32(300))
+				event.ClientStopMS = new(uint32(300))
 			}
 			trace := encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: []byte(`{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hi"}]}]}`)})
 			if got := trace.spans[0].attributes["gen_ai.response.finish_reasons"]; !reflect.DeepEqual(got, tc.want) {

@@ -2,6 +2,7 @@ package redaction
 
 import (
 	"bytes"
+	"slices"
 	"unicode"
 )
 
@@ -263,13 +264,11 @@ func ninoValid(value []byte) bool {
 	if len(value) != 9 || !isASCIILetter(value[0]) || !isASCIILetter(value[1]) {
 		return false
 	}
-	if containsByte([]byte("DFIQUV"), value[0]) || containsByte([]byte("DFIOQUV"), value[1]) {
+	if slices.Contains([]byte("DFIQUV"), value[0]) || slices.Contains([]byte("DFIOQUV"), value[1]) {
 		return false
 	}
-	for _, invalid := range []string{"BG", "GB", "NK", "KN", "TN", "NT", "ZZ"} {
-		if string(value[:2]) == invalid {
-			return false
-		}
+	if slices.Contains([]string{"BG", "GB", "NK", "KN", "TN", "NT", "ZZ"}, string(value[:2])) {
+		return false
 	}
 	for _, digit := range value[2:8] {
 		if !isASCIIDigit(digit) {
@@ -277,15 +276,6 @@ func ninoValid(value []byte) bool {
 		}
 	}
 	return value[8] >= 'A' && value[8] <= 'D'
-}
-
-func containsByte(value []byte, target byte) bool {
-	for _, item := range value {
-		if item == target {
-			return true
-		}
-	}
-	return false
 }
 
 func detectDNIAt(text []byte, near *numberContext, start int, found *matchList) {
@@ -373,7 +363,7 @@ func italyFiscalCodeValid(value []byte) bool {
 			return false
 		}
 	}
-	if !isASCIILetter(value[15]) || !containsByte([]byte("ABCDEHLMPRST"), value[8]) {
+	if !isASCIILetter(value[15]) || !slices.Contains([]byte("ABCDEHLMPRST"), value[8]) {
 		return false
 	}
 	month := italyFiscalMonth(value[8])
@@ -414,7 +404,7 @@ func italyFiscalCodeValid(value []byte) bool {
 }
 
 func italyFiscalDigit(character byte) bool {
-	return isASCIIDigit(character) || containsByte([]byte("LMNPQRSTUV"), character)
+	return isASCIIDigit(character) || slices.Contains([]byte("LMNPQRSTUV"), character)
 }
 
 func italyFiscalNumber(value []byte) (int, bool) {
@@ -453,7 +443,7 @@ func detectSingaporeIDAt(text []byte, near *numberContext, start int, found *mat
 	if first >= 'a' && first <= 'z' {
 		first -= 'a' - 'A'
 	}
-	if !containsByte([]byte("STFGM"), first) || start+9 > len(text) || !valueEnds(text, start+9) {
+	if !slices.Contains([]byte("STFGM"), first) || start+9 > len(text) || !valueEnds(text, start+9) {
 		return
 	}
 	var value [9]byte
@@ -521,7 +511,7 @@ func detectGermanySocialSecurityAt(text []byte, near *numberContext, start int, 
 }
 
 func singaporeIDValid(value []byte) bool {
-	if len(value) != 9 || !containsByte([]byte("STFGM"), value[0]) || !isASCIILetter(value[8]) {
+	if len(value) != 9 || !slices.Contains([]byte("STFGM"), value[0]) || !isASCIILetter(value[8]) {
 		return false
 	}
 	weights := [...]int{2, 7, 6, 5, 4, 3, 2}
@@ -586,7 +576,7 @@ func finlandIDValid(value []byte) bool {
 	default:
 		return false
 	}
-	for index := 0; index < 10; index++ {
+	for index := range 10 {
 		if index != 6 && !isASCIIDigit(value[index]) {
 			return false
 		}

@@ -589,7 +589,7 @@ func CombinePolicies(policies []*Policy) (*Policy, error) {
 			cells.at[part][action] = cell
 		}
 	}
-	for part := PartSystem; part < PartResponse; part++ {
+	for part := range PartResponse {
 		if cells.at[part] != cells.at[PartSystem] {
 			cells.uniform = false
 		}

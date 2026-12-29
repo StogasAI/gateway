@@ -61,7 +61,7 @@ func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Opt
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &State{Pair: Pair{Resolution: resolution}}
+	state := &State{Resolution: resolution}
 	return newReplyRedaction(state, func() *redaction.Redactor { return redaction.NewReply(policy, request.Restorer()) }, nil)
 }
 
@@ -104,7 +104,7 @@ func chatArguments(index uint16, arguments string) *schemas.BifrostStreamChunk {
 
 func chatCustomInput(index uint16, input string) *schemas.BifrostStreamChunk {
 	return chatDelta(0, schemas.ChatStreamResponseChoiceDelta{ToolCalls: []schemas.ChatAssistantMessageToolCall{
-		{Index: index, Type: schemas.Ptr("custom"), Custom: &schemas.ChatAssistantMessageToolCallCustom{Input: input}},
+		{Index: index, Type: new("custom"), Custom: &schemas.ChatAssistantMessageToolCallCustom{Input: input}},
 	}})
 }
 
@@ -161,8 +161,8 @@ func TestReplyRedactionChangesAStreamedChatReply(t *testing.T) {
 		chatArguments(0, `ADDRESS_1>"}`),
 		chatCustomInput(2, "dial +44 20 7123"),
 		chatCustomInput(2, " 4567 for <EMAIL_ADDRESS_1>"),
-		chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Refusal: schemas.Ptr("Not +44 20 7123 4567")}),
-		chatReasoning("+44 20 7123 4567 <EMAIL_ADDRESS_1>", schemas.ChatReasoningDetails{Text: schemas.Ptr("+44 20 7123 4567")}),
+		chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Refusal: new("Not +44 20 7123 4567")}),
+		chatReasoning("+44 20 7123 4567 <EMAIL_ADDRESS_1>", schemas.ChatReasoningDetails{Text: new("+44 20 7123 4567")}),
 	}
 	if _, err := streamReply(reply, chunks); err != nil {
 		t.Fatal(err)
@@ -214,9 +214,9 @@ func TestReplyRedactionChangesAStreamedShellOutput(t *testing.T) {
 	t.Parallel()
 	chunks := func() []*schemas.BifrostStreamChunk {
 		return []*schemas.BifrostStreamChunk{
-			shellDelta(0, 0, schemas.Ptr("Call +44 20 "), schemas.Ptr("dial +44 20 7123")),
-			shellDelta(0, 1, schemas.Ptr("other command 4567"), nil),
-			shellDelta(0, 0, schemas.Ptr("7123 4567"), schemas.Ptr(" 4567 failed")),
+			shellDelta(0, 0, new("Call +44 20 "), new("dial +44 20 7123")),
+			shellDelta(0, 1, new("other command 4567"), nil),
+			shellDelta(0, 0, new("7123 4567"), new(" 4567 failed")),
 		}
 	}
 	replaced := chunks()
@@ -265,14 +265,14 @@ func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &State{Pair: Pair{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}}, UpstreamCostUSD: "0", StartedAt: time.Now()}
+	state := &State{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}, UpstreamCostUSD: "0", StartedAt: time.Now()}
 	_, err = streamReply(NewReplyRedaction(state, nil), []*schemas.BifrostStreamChunk{chatText(0, "Call +44 20 "), chatText(0, "7123 4567")})
 	failure := ReplyRedactionError(resolution, err)
 	if *failure.StatusCode != 400 || *failure.Error.Code != "redaction_refused" || failure.Error.Message != "Policy refuses a response that matches <PHONE_NUMBER>" {
 		t.Fatalf("failure=%+v %+v", failure, failure.Error)
 	}
 	state.ProcessingError = failure
-	want := billing.EventError{Code: "redaction_refused", Status: 400, RefusedBy: billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "inner"}, Rule: "calls"}}
+	want := billing.EventError{Code: "redaction_refused", Status: 400, Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "inner"}, Rule: "calls"}
 	if event := PrepareFinalState(state); event == nil || event.GatewayError == nil || *event.GatewayError != want {
 		t.Fatalf("event=%+v, want %+v", event, want)
 	}
@@ -487,7 +487,7 @@ func TestTheFirstChunkOfAStreamHasText(t *testing.T) {
 func TestClaudesSignedReasoningStaysInAChatStream(t *testing.T) {
 	t.Parallel()
 	const thought = "They gave +44 20 7123 4567."
-	signature := chatDelta(0, schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Index: 0, Signature: schemas.Ptr("sig")}}})
+	signature := chatDelta(0, schemas.ChatStreamResponseChoiceDelta{ReasoningDetails: []schemas.ChatReasoningDetails{{Index: 0, Signature: new("sig")}}})
 	thinking := func() *schemas.BifrostStreamChunk {
 		return chatReasoning(thought, schemas.ChatReasoningDetails{Index: 0, Text: schemas.Ptr(thought)})
 	}

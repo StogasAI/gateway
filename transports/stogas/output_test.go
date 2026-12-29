@@ -439,7 +439,7 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 		return schemas.BifrostResponseChoice{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}
 	}
 	sealed := &schemas.ResponsesMessage{
-		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("sealed")},
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: new("sealed")},
 	}
 	gemini := func(parts string) *schemas.BifrostStreamChunk {
 		chunk := chat(delta(schemas.ChatStreamResponseChoiceDelta{}))
@@ -452,7 +452,7 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 		"a reasoning's start":   event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: sealed}),
 		"a ping":                event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypePing}),
 		"Claude's empty update": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`}}),
-		"a role":                chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("")})),
+		"a role":                chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: new("assistant"), Content: new("")})),
 		"no choice":             chat(),
 		"Gemini's empty text":   gemini(`{"text":""}`),
 	} {
@@ -463,14 +463,14 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 	for name, chunk := range map[string]*schemas.BifrostStreamChunk{
 		"nothing":                 nil,
 		"an error":                {BifrostError: &schemas.BifrostError{}},
-		"text":                    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, Delta: schemas.Ptr("Hi")}),
+		"text":                    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, Delta: new("Hi")}),
 		"encrypted reasoning":     event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, Item: sealed}),
 		"a tool call's start":     event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: &schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeWebSearchCall)}}),
 		"an empty response":       event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCompleted, Response: empty}),
 		"a response that was cut": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeIncomplete, Response: empty}),
 		"a failed response":       event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFailed, Response: empty}),
-		"Chat text":               chat(delta(schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("Hi")})),
-		"a finish reason":         chat(schemas.BifrostResponseChoice{FinishReason: schemas.Ptr("length")}),
+		"Chat text":               chat(delta(schemas.ChatStreamResponseChoiceDelta{Content: new("Hi")})),
+		"a finish reason":         chat(schemas.BifrostResponseChoice{FinishReason: new("length")}),
 		"Gemini's own tool":       gemini(`{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["a"]},"id":"call_1"}}`),
 	} {
 		if StreamStarting(chunk) {
@@ -615,8 +615,8 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		schemas.ResponsesStreamResponseTypeReasoningTextDelta, schemas.ResponsesStreamResponseTypeReasoningTextDone,
 	} {
 		for _, event := range []*schemas.BifrostResponsesStreamResponse{
-			{Type: reasoning, Delta: schemas.Ptr("x")}, {Type: reasoning, Text: schemas.Ptr("x")},
-			{Type: reasoning, Part: &schemas.ResponsesMessageContentBlock{Text: schemas.Ptr("x")}},
+			{Type: reasoning, Delta: new("x")}, {Type: reasoning, Text: new("x")},
+			{Type: reasoning, Part: &schemas.ResponsesMessageContentBlock{Text: new("x")}},
 		} {
 			if got := responsesEventOutput(event); got != reasoningOutput {
 				t.Errorf("a %s event is output of kind %d", reasoning, got)
@@ -624,7 +624,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		}
 	}
 	for _, reasoning := range []schemas.ResponsesMessageContentBlockType{schemas.ResponsesOutputMessageContentTypeReasoning, schemas.ResponsesOutputMessageContentTypeSummaryText} {
-		if got := responsesBlockOutput(&schemas.ResponsesMessageContentBlock{Type: reasoning, Text: schemas.Ptr("x")}); got != reasoningOutput {
+		if got := responsesBlockOutput(&schemas.ResponsesMessageContentBlock{Type: reasoning, Text: new("x")}); got != reasoningOutput {
 			t.Errorf("a %s block is output of kind %d", reasoning, got)
 		}
 	}
@@ -701,7 +701,7 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 			continue
 		}
 		delete(want, kind)
-		empty := &schemas.ResponsesMessage{ID: schemas.Ptr("item_1"), Type: &kind, Status: schemas.Ptr("in_progress")}
+		empty := &schemas.ResponsesMessage{ID: new("item_1"), Type: &kind, Status: new("in_progress")}
 		whole := filled(reflect.TypeFor[*schemas.ResponsesMessage](), 10).Interface().(*schemas.ResponsesMessage)
 		whole.Type = &kind
 		starts, ends := itemEvent(schemas.ResponsesStreamResponseTypeOutputItemAdded), itemEvent(schemas.ResponsesStreamResponseTypeOutputItemDone)
@@ -773,7 +773,7 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 	}
 	created := event(schemas.ResponsesStreamResponseTypeCreated, nil, "")
 	reasoning := &schemas.ResponsesMessage{
-		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: schemas.Ptr("sealed")},
+		Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: new("sealed")},
 	}
 	reasoningStart := event(schemas.ResponsesStreamResponseTypeOutputItemAdded, reasoning, "")
 	sealed := event(schemas.ResponsesStreamResponseTypeOutputItemDone, reasoning, "")
@@ -811,7 +811,7 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 
 	// Reasoning that the client reads is its first token, and the answer after it its first answer.
 	summary := &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
-		Type: schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, Delta: schemas.Ptr("Adding"),
+		Type: schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, Delta: new("Adding"),
 	}}
 	thinking := &State{StartedAt: time.Now().Add(-20 * time.Millisecond)}
 	if !thinking.FirstTokenIn(summary) {
@@ -871,7 +871,7 @@ func TestWholeReplyHasOutputWithoutATimeToFirstToken(t *testing.T) {
 		content string
 		output  bool
 	}{{"hello", true}, {"", false}} {
-		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now().Add(-time.Second)}
+		state := &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now().Add(-time.Second)}
 		reply := validUnaryChatProviderResponse()
 		reply.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: &test.content}
 		if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {

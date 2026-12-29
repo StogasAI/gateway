@@ -105,11 +105,9 @@ func signCall(in signIn, body []byte) (map[string]string, *schemas.BifrostError)
 
 func testCallState(provider schemas.ModelProvider, requestType schemas.RequestType) *State {
 	return &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, RequestType: requestType, Provider: provider, Model: "gpt-5"},
-			Authorization: &billing.Authorization{
-				AuthorizedBilledCostUSD: new(money.USD), ProviderKey: string(provider), RequestID: "request-attempts",
-			},
+		Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, RequestType: requestType, Provider: provider, Model: "gpt-5"},
+		Authorization: &billing.Authorization{
+			AuthorizedBilledCostUSD: new(money.USD), ProviderKey: string(provider), RequestID: "request-attempts",
 		},
 		StartedAt: time.Now().UTC(), RequestType: string(requestType), UpstreamCostUSD: "0",
 	}
@@ -603,7 +601,7 @@ func TestACallPassesOverADeadConnectionAndNeverRepeatsAReceivedRequest(t *testin
 // request, and each invocation is an attempt.
 func TestChutesRetriesWithinACallAreAttempts(t *testing.T) {
 	base := time.Now().Add(-time.Second)
-	state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes}}}
+	state := &State{Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes}}
 	call := &providerCall{ctx: testCallContext(t, state), state: state, attempt: state.beginProviderAttempt(base)}
 	// The transport keeps the status of each invocation's answer on the call's context.
 	providerio.RecordStatus(call.ctx)

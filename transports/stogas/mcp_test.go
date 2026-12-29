@@ -212,7 +212,7 @@ func TestRemoteMCPHoldsATypicalResultForEachListingAndCall(t *testing.T) {
 func TestRemoteMCPRequestsSendOnlyTheClientsCap(t *testing.T) {
 	for body, want := range map[string]*int{
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[` + mcpServerTool + `]}`:                                                                                  nil,
-		`{"model":"provider:openai gpt-5.5","input":"hi","max_tool_calls":2,"tools":[` + mcpServerTool + `]}`:                                                               schemas.Ptr(2),
+		`{"model":"provider:openai gpt-5.5","input":"hi","max_tool_calls":2,"tools":[` + mcpServerTool + `]}`:                                                               new(2),
 		`{"model":"provider:openai gpt-5.5","input":"hi","tool_choice":"none","tools":[` + mcpServerTool + `]}`:                                                             nil,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}]}`: nil,
 	} {
@@ -293,30 +293,30 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 }
 
 func mcpOutputItem(itemType schemas.ResponsesMessageType, id, label string, tool schemas.ResponsesToolMessage) schemas.ResponsesMessage {
-	tool.ServerLabel = schemas.Ptr(label)
-	return schemas.ResponsesMessage{ID: schemas.Ptr(id), Type: schemas.Ptr(itemType), ResponsesToolMessage: &tool}
+	tool.ServerLabel = new(label)
+	return schemas.ResponsesMessage{ID: new(id), Type: new(itemType), ResponsesToolMessage: &tool}
 }
 
 func mcpListing(id, label string) schemas.ResponsesMessage {
 	return mcpOutputItem(schemas.ResponsesMessageTypeMCPListTools, id, label, schemas.ResponsesToolMessage{
 		ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: []schemas.ResponsesMCPTool{
-			{Name: "ask", InputSchema: map[string]any{"type": "object"}, Description: schemas.Ptr("Ask the wiki")},
+			{Name: "ask", InputSchema: map[string]any{"type": "object"}, Description: new("Ask the wiki")},
 		}},
 	})
 }
 
 func mcpCall(id, label string) schemas.ResponsesMessage {
 	item := mcpOutputItem(schemas.ResponsesMessageTypeMCPCall, id, label, schemas.ResponsesToolMessage{
-		Name: schemas.Ptr("ask"), Arguments: schemas.Ptr(`{"q":"x"}`),
-		Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: schemas.Ptr("answer")},
+		Name: new("ask"), Arguments: new(`{"q":"x"}`),
+		Output: &schemas.ResponsesToolMessageOutputStruct{ResponsesToolCallOutputStr: new("answer")},
 	})
-	item.Status = schemas.Ptr("completed")
+	item.Status = new("completed")
 	return item
 }
 
 func mcpApprovalRequest(id, label string) schemas.ResponsesMessage {
 	return mcpOutputItem(schemas.ResponsesMessageTypeMCPApprovalRequest, id, label, schemas.ResponsesToolMessage{
-		Name: schemas.Ptr("ask"), Arguments: schemas.Ptr(`{"q":"x"}`),
+		Name: new("ask"), Arguments: new(`{"q":"x"}`),
 	})
 }
 
@@ -345,10 +345,10 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 	state = resolvedResponseValidationState(t, unattended)
 	response = validUnaryResponsesProviderResponse("resp_mcp_calls")
 	failed := mcpCall("mcp_2", "wiki")
-	failed.Status = schemas.Ptr("failed")
+	failed.Status = new("failed")
 	failed.ResponsesToolMessage.Output = nil
 	failed.ResponsesToolMessage.Error = &schemas.ResponsesToolMessageError{ResponsesToolMessageErrorStruct: &schemas.ResponsesToolMessageErrorStruct{
-		Type: "mcp_protocol_error", Code: json.RawMessage(`-32600`), Message: schemas.Ptr("bad request"),
+		Type: "mcp_protocol_error", Code: json.RawMessage(`-32600`), Message: new("bad request"),
 	}}
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpCall("mcp_1", "wiki"), failed}
 	if err := observeResponsesReply(state, response); err != nil {
@@ -368,12 +368,12 @@ func TestAStreamedMCPCallCountsOnce(t *testing.T) {
 	end.Response.Output = []schemas.ResponsesMessage{listing, call, mcpCall("mcp_2", "wiki")}
 	for sequence, event := range []*schemas.BifrostResponsesStreamResponse{
 		validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_mcp_stream"),
-		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(0), Item: &listing},
-		{Type: schemas.ResponsesStreamResponseTypeMCPListToolsCompleted, OutputIndex: schemas.Ptr(0), ItemID: schemas.Ptr("mcpl_1")},
-		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: schemas.Ptr(0), Item: &listing},
-		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: schemas.Ptr(1), Item: &call},
-		{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta, OutputIndex: schemas.Ptr(1), ItemID: schemas.Ptr("mcp_1"), Delta: schemas.Ptr("{}")},
-		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: schemas.Ptr(1), Item: &call},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: new(0), Item: &listing},
+		{Type: schemas.ResponsesStreamResponseTypeMCPListToolsCompleted, OutputIndex: new(0), ItemID: new("mcpl_1")},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: new(0), Item: &listing},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: new(1), Item: &call},
+		{Type: schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta, OutputIndex: new(1), ItemID: new("mcp_1"), Delta: new("{}")},
+		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: new(1), Item: &call},
 		end,
 	} {
 		event.SequenceNumber = sequence

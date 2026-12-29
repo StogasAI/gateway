@@ -234,17 +234,17 @@ func TestMessagesToolChoice(t *testing.T) {
 // 4.5 a budget alone, and newer models adaptive thinking with an effort (Claude Code 2.1.330). The
 // checks read each as sent, with no effort that the client did not send.
 func TestMessagesReasoningKeepsClaudeCodesControls(t *testing.T) {
-	omitted := schemas.Ptr("none")
+	omitted := new("none")
 	for _, test := range []struct {
 		name, fields string
 		want         schemas.ResponsesParametersReasoning
 	}{
 		{"a budget", `"thinking":{"type":"enabled","budget_tokens":31999,"display":"omitted"}`,
-			schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(31999), Summary: omitted}},
+			schemas.ResponsesParametersReasoning{MaxTokens: new(31999), Summary: omitted}},
 		{"a budget with an effort", `"thinking":{"type":"enabled","budget_tokens":31999,"display":"omitted"},"output_config":{"effort":"high"}`,
-			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), MaxTokens: schemas.Ptr(31999), Summary: omitted}},
+			schemas.ResponsesParametersReasoning{Effort: new("high"), MaxTokens: new(31999), Summary: omitted}},
 		{"adaptive thinking with an effort", `"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}`,
-			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), Summary: omitted}},
+			schemas.ResponsesParametersReasoning{Effort: new("high"), Summary: omitted}},
 	} {
 		body := `{"model":"m","max_tokens":32000,"messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
 		responses, _, err := messagesToResponses(messagesFields(t, body))
@@ -296,13 +296,13 @@ func TestNormalizeMessagesReasoning(t *testing.T) {
 		want       schemas.ResponsesParametersReasoning
 	}{
 		{"both controls", Deployment{Reasoning: "optional", ReasoningMaxTokens: budgets, ReasoningEfforts: efforts},
-			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), MaxTokens: schemas.Ptr(31999)}},
+			schemas.ResponsesParametersReasoning{Effort: new("high"), MaxTokens: new(31999)}},
 		{"budgets alone", Deployment{Reasoning: "optional", ReasoningMaxTokens: budgets},
-			schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(31999)}},
+			schemas.ResponsesParametersReasoning{MaxTokens: new(31999)}},
 		{"efforts alone", Deployment{Reasoning: "optional", ReasoningEfforts: efforts},
-			schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high")}},
+			schemas.ResponsesParametersReasoning{Effort: new("high")}},
 	} {
-		reasoning := schemas.ResponsesParametersReasoning{Effort: schemas.Ptr("high"), MaxTokens: schemas.Ptr(31999)}
+		reasoning := schemas.ResponsesParametersReasoning{Effort: new("high"), MaxTokens: new(31999)}
 		if err := normalizeResponsesReasoning(&reasoning, true, test.deployment, 32000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
 			t.Errorf("%s: %+v, err = %v, want %+v", test.name, reasoning, err, test.want)
 		}

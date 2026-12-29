@@ -184,7 +184,7 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 		by, screened := models[modelID]
 		if !screened {
 			by = refusal(routing.Query.Refuses(func() policy.Values {
-				records := policy.Records{Path: policy.Path{Selection: policy.Selection{policy.ModelKind: modelID}}}
+				records := policy.Records{Selection: policy.Selection{policy.ModelKind: modelID}}
 				return &resolvedPolicyValues{context: q.state.policyContext(q.now, q.budget, records), state: q.state}
 			}))
 			models[modelID] = by
@@ -260,7 +260,7 @@ func filterProviderSelections(snap *snapshot, selections []routingSelection, pre
 	}
 	kept := selections[:0]
 	for _, selection := range selections {
-		if providerInList(selection.provider, only) {
+		if slices.Contains(only, selection.provider) {
 			kept = append(kept, selection)
 		} else {
 			trace.ruleOut([]ruledOut{{selection, APIError{Message: "The request's provider field does not list this provider"}}})

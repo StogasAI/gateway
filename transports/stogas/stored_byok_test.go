@@ -278,7 +278,7 @@ func TestCheckStoredByokRecordsTheResult(t *testing.T) {
 	server, seen := byokCheckTestServer(t, &status)
 	checker := newTestByokChecker(server, nil, time.Now())
 	grant := storedTestGrant("openai", billing.StoredByokCheck)
-	store := &fakeStoredCheck{fakeStoredOpener: fakeStoredOpener{secret: "sk-stored"}, target: billing.ByokCheckTarget{
+	store := &fakeStoredCheck{secret: "sk-stored", target: billing.ByokCheckTarget{
 		Grant: billing.ByokCheckGrant{OrganizationID: grant.OrganizationID, ByokID: grant.ByokID}, Provider: "openai", EncryptedSecret: "sealed",
 	}}
 	if result, err := checkStoredByok(context.Background(), store, checker, grant); err != nil || result.CheckedAt.IsZero() ||

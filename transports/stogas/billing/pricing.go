@@ -1,6 +1,8 @@
 package billing
 
 import (
+	"maps"
+
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"math"
 	"math/big"
@@ -97,9 +99,7 @@ func WithReasoningTokenFallback(pricing Pricing) Pricing {
 		return pricing
 	}
 	withFallback := make(Pricing, len(pricing)+1)
-	for meterKey, rates := range pricing {
-		withFallback[meterKey] = rates
-	}
+	maps.Copy(withFallback, pricing)
 	withFallback[MeterReasoningTokens] = pricing[MeterOutputTokens]
 	return withFallback
 }

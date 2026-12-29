@@ -119,15 +119,15 @@ func (c Client) postJSON(ctx context.Context, path string, body any, out any) (h
 	if limit <= 0 {
 		limit = DefaultMaxResponseBytes
 	}
-	bytes, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(bytes)) > limit {
+	if int64(len(raw)) > limit {
 		return nil, fmt.Errorf("control response exceeded %d bytes", limit)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		controlErr := parseControlError(bytes)
+		controlErr := parseControlError(raw)
 		return nil, &HTTPResponseError{
 			Code:       controlErr.Code,
 			Message:    controlErr.Message,
@@ -136,7 +136,7 @@ func (c Client) postJSON(ctx context.Context, path string, body any, out any) (h
 			StatusCode: resp.StatusCode,
 		}
 	}
-	decoder := json.NewDecoder(bytesReader(bytes))
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(out); err != nil {
 		return nil, fmt.Errorf("decode control %s response: %w", path, err)
@@ -163,9 +163,9 @@ func (c Client) endpoint(path string) (string, error) {
 	return joined.String(), nil
 }
 
-func parseControlError(bytes []byte) controlError {
+func parseControlError(raw []byte) controlError {
 	var response controlError
-	if err := json.Unmarshal(bytes, &response); err != nil {
+	if err := json.Unmarshal(raw, &response); err != nil {
 		return controlError{}
 	}
 	return response
@@ -186,5 +186,3 @@ func isLowerHash(value string) bool {
 	}
 	return true
 }
-
-func bytesReader(data []byte) *bytes.Reader { return bytes.NewReader(data) }

@@ -15,11 +15,11 @@ func TestPublicResponsesStreamPreservesWireShapeWithoutCoreMetadata(t *testing.T
 		response := &schemas.BifrostResponsesStreamResponse{
 			Type:           schemas.ResponsesStreamResponseTypeCompleted,
 			SequenceNumber: 7,
-			OutputIndex:    schemas.Ptr(0),
+			OutputIndex:    new(0),
 			LogProbs:       logprobs,
 			ExtraFields:    schemas.BifrostResponseExtraFields{RawRequest: "private-stream-request"},
 			Response: &schemas.BifrostResponsesResponse{
-				ID:          schemas.Ptr("resp_1"),
+				ID:          new("resp_1"),
 				ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: "private-response"},
 				Usage:       &schemas.ResponsesResponseUsage{InputTokens: 3, OutputTokens: 5, TotalTokens: 8},
 			},
@@ -51,7 +51,7 @@ func TestPublicResponsesStreamPreservesWireShapeWithoutCoreMetadata(t *testing.T
 func TestPublicResponsesResponseKeepsCoreWireShapeWithoutCoreMetadata(t *testing.T) {
 	toolUsage := &schemas.ToolUsage{WebSearch: &schemas.WebSearchToolUsage{NumRequests: 2}}
 	response := &schemas.BifrostResponsesResponse{
-		ID:          schemas.Ptr("resp_1"),
+		ID:          new("resp_1"),
 		Object:      "response",
 		ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: "private-response"},
 		Usage:       &schemas.ResponsesResponseUsage{InputTokens: 3, OutputTokens: 5, TotalTokens: 8, ToolUsage: toolUsage},
@@ -89,8 +89,8 @@ func TestPublicResponsesDeltaPreservesUserContentAndOmittedFields(t *testing.T) 
 	delta := `{"extra_fields":{"response":{"extra_fields":"customer content"}}}`
 	response := &schemas.BifrostResponsesStreamResponse{
 		Type:        schemas.ResponsesStreamResponseTypeOutputTextDelta,
-		OutputIndex: schemas.Ptr(0), ContentIndex: schemas.Ptr(0),
-		ItemID: schemas.Ptr("msg_1"), Delta: &delta,
+		OutputIndex: new(0), ContentIndex: new(0),
+		ItemID: new("msg_1"), Delta: &delta,
 		ExtraFields: schemas.BifrostResponseExtraFields{RawRequest: "private request"},
 	}
 	object := publicPayloadObject(t, publicResponsePayload(response, ""))
@@ -111,10 +111,10 @@ func TestPublicResponsesDeltaPreservesUserContentAndOmittedFields(t *testing.T) 
 
 func TestPublicResponsesNameTheCatalogModelThatServed(t *testing.T) {
 	chat := &schemas.BifrostChatResponse{ID: "chatcmpl_1", Object: "chat.completion", Model: "gpt-5.6-sol-2026-07-09"}
-	responses := &schemas.BifrostResponsesResponse{ID: schemas.Ptr("resp_1"), Object: "response", Model: "probe-sol"}
+	responses := &schemas.BifrostResponsesResponse{ID: new("resp_1"), Object: "response", Model: "probe-sol"}
 	event := &schemas.BifrostResponsesStreamResponse{
 		Type:     schemas.ResponsesStreamResponseTypeCreated,
-		Response: &schemas.BifrostResponsesResponse{ID: schemas.Ptr("resp_1"), Model: "probe-sol"},
+		Response: &schemas.BifrostResponsesResponse{ID: new("resp_1"), Model: "probe-sol"},
 	}
 	for name, payload := range map[string]any{"chat": chat, "responses": responses} {
 		if model := publicPayloadObject(t, publicResponsePayload(payload, "gpt-5.6-sol"))["model"]; model != "gpt-5.6-sol" {

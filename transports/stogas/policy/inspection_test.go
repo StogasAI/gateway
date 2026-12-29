@@ -94,7 +94,7 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 		t.Run(fmt.Sprintf("conditional=%v", conditional), func(t *testing.T) {
 			inspector := NewInspector(nil, true)
 			var sources []ScopedSource
-			for index := 0; index < 3; index++ {
+			for index := range 3 {
 				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128),
 					Salt: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 					Blob: base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(index)}, 250_000))}

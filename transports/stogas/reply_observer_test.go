@@ -27,7 +27,7 @@ func validUnaryChatProviderResponse() *schemas.BifrostChatResponse {
 		Object: "chat.completion",
 		Choices: []schemas.BifrostResponseChoice{{
 			Index:        0,
-			FinishReason: schemas.Ptr("stop"),
+			FinishReason: new("stop"),
 			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
 				Role: schemas.ChatMessageRoleAssistant,
 			}},
@@ -51,17 +51,17 @@ func validChatProviderChunk(id string, finish bool) *schemas.BifrostChatResponse
 		}},
 	}
 	if finish {
-		response.Choices[0].FinishReason = schemas.Ptr("stop")
+		response.Choices[0].FinishReason = new("stop")
 	}
 	return response
 }
 
 func chatResponseValidationState() *State {
-	return &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+	return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 }
 
 func responsesValidationState() *State {
-	return &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}}}
+	return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}}
 }
 
 func resolvedResponseValidationState(t *testing.T, body string) *State {
@@ -106,7 +106,7 @@ func validResponsesProviderEvent(eventType schemas.ResponsesStreamResponseType, 
 
 func validUnaryResponsesProviderResponse(id string) *schemas.BifrostResponsesResponse {
 	return &schemas.BifrostResponsesResponse{
-		ID:     schemas.Ptr(id),
+		ID:     new(id),
 		Object: "response",
 		Status: schemas.Ptr(schemas.ResponsesResponseStatusCompleted),
 	}
@@ -118,7 +118,7 @@ func providerFunctionOutputItem(id, callID, name string) schemas.ResponsesMessag
 	return schemas.ResponsesMessage{
 		ID: &id, Type: &itemType, Status: &completed,
 		ResponsesToolMessage: &schemas.ResponsesToolMessage{
-			CallID: &callID, Name: &name, Arguments: schemas.Ptr(`{}`),
+			CallID: &callID, Name: &name, Arguments: new(`{}`),
 		},
 	}
 }
@@ -338,12 +338,12 @@ func TestAChatReplyReachesTheClientAsTheProviderWroteIt(t *testing.T) {
 // aborted, whose reply is not the model's, whole and at the end of a stream.
 func TestARequestThatTheServerDroppedHasNoReply(t *testing.T) {
 	reply := validUnaryChatProviderResponse()
-	reply.Choices[0].FinishReason = schemas.Ptr("abort")
+	reply.Choices[0].FinishReason = new("abort")
 	if err := observeChatReply(chatResponseValidationState(), reply, false); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("a whole reply: %v", err)
 	}
 	end := validChatProviderChunk("chatcmpl_valid", true)
-	end.Choices[0].FinishReason = schemas.Ptr("abort")
+	end.Choices[0].FinishReason = new("abort")
 	if err := observeChatReply(chatResponseValidationState(), end, true); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("a stream: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestTheUsageOfAChatStreamEndsIt(t *testing.T) {
 	usage := &schemas.BifrostLLMUsage{PromptTokens: 1, CompletionTokens: 1, TotalTokens: 2}
 	finished := func() *schemas.BifrostChatResponse {
 		chunk := validChatProviderChunk("chatcmpl_1", true)
-		chunk.Choices[0].ChatStreamResponseChoice.Delta.Content = schemas.Ptr("done")
+		chunk.Choices[0].ChatStreamResponseChoice.Delta.Content = new("done")
 		return chunk
 	}
 	withFinish, alone, silent := finished(), validChatProviderChunk("chatcmpl_1", false), validChatProviderChunk("chatcmpl_1", false)
@@ -436,7 +436,7 @@ func TestChunksHaveOneIDOneTimeAndOneRole(t *testing.T) {
 				chunk.Created = one.created
 				delta := chunk.Choices[0].ChatStreamResponseChoice.Delta
 				if delta.Role = nil; one.role {
-					delta.Role = schemas.Ptr("assistant")
+					delta.Role = new("assistant")
 				}
 				if err := observeChatReply(state, chunk, true); err != nil {
 					t.Fatalf("%s: chunk %d was refused: %v", name, index, err)
@@ -484,7 +484,7 @@ func TestACallCountsOnce(t *testing.T) {
 		chunk := validChatProviderChunk("chatcmpl_1", false)
 		call := schemas.ChatAssistantMessageToolCall{Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}
 		if index == 0 {
-			call.ID, call.Type, call.Function.Name = schemas.Ptr("call_1"), schemas.Ptr("function"), schemas.Ptr("look")
+			call.ID, call.Type, call.Function.Name = new("call_1"), new("function"), new("look")
 		}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
 		if err := observeChatReply(chat, chunk, true); err != nil {
@@ -497,7 +497,7 @@ func TestACallCountsOnce(t *testing.T) {
 
 	responses, item := responsesValidationState(), providerFunctionOutputItem("fc_1", "call_1", "look")
 	for sequence, kind := range []schemas.ResponsesStreamResponseType{schemas.ResponsesStreamResponseTypeOutputItemAdded, schemas.ResponsesStreamResponseTypeOutputItemDone} {
-		if err := observeResponsesEvent(responses, &schemas.BifrostResponsesStreamResponse{Type: kind, SequenceNumber: sequence, OutputIndex: schemas.Ptr(0), Item: &item}); err != nil {
+		if err := observeResponsesEvent(responses, &schemas.BifrostResponsesStreamResponse{Type: kind, SequenceNumber: sequence, OutputIndex: new(0), Item: &item}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -511,7 +511,7 @@ func TestACallCountsOnce(t *testing.T) {
 	whole, output := validUnaryChatProviderResponse(), validUnaryResponsesProviderResponse("resp_1")
 	message := &schemas.ChatAssistantMessage{}
 	for index := range maxObservedItems + 10 {
-		message.ToolCalls = append(message.ToolCalls, schemas.ChatAssistantMessageToolCall{ID: schemas.Ptr("call_" + strconv.Itoa(index))})
+		message.ToolCalls = append(message.ToolCalls, schemas.ChatAssistantMessageToolCall{ID: new("call_" + strconv.Itoa(index))})
 		output.Output = append(output.Output, providerFunctionOutputItem("fc_"+strconv.Itoa(index), "call_"+strconv.Itoa(index), "look"))
 	}
 	whole.Choices[0].Message.ChatAssistantMessage = message

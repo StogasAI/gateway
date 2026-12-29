@@ -26,9 +26,9 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 	}{
 		{name: "keepalives only", wantTime: 5 * time.Minute},
 		{name: "empty delta", delta: &schemas.ChatStreamResponseChoiceDelta{}, wantTime: 5 * time.Minute},
-		{name: "reasoning renews idle", delta: &schemas.ChatStreamResponseChoiceDelta{Reasoning: schemas.Ptr("thinking"), ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("thinking")}}}, wantTime: 9 * time.Minute},
-		{name: "text cannot renew total", delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("hello")}, total: 6 * time.Minute, wantTime: 6 * time.Minute},
-		{name: "completion stops idle", delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr("done")}, completed: true, wantTime: 4 * time.Minute},
+		{name: "reasoning renews idle", delta: &schemas.ChatStreamResponseChoiceDelta{Reasoning: new("thinking"), ReasoningDetails: []schemas.ChatReasoningDetails{{Type: schemas.BifrostReasoningDetailsTypeText, Text: new("thinking")}}}, wantTime: 9 * time.Minute},
+		{name: "text cannot renew total", delta: &schemas.ChatStreamResponseChoiceDelta{Content: new("hello")}, total: 6 * time.Minute, wantTime: 6 * time.Minute},
+		{name: "completion stops idle", delta: &schemas.ChatStreamResponseChoiceDelta{Content: new("done")}, completed: true, wantTime: 4 * time.Minute},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -43,7 +43,7 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 				startCall(ctx.responseWait, 5*time.Minute)
 				cancel := func() { ctx.responseWait.stop(); cancelRequest() }
 				defer cancel()
-				state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+				state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 				provider := make(chan *schemas.BifrostStreamChunk)
 				releaseProvider := make(chan struct{})
 				release := sync.OnceFunc(func() { close(releaseProvider) })
@@ -57,12 +57,12 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 					chunk := func(delta *schemas.ChatStreamResponseChoiceDelta, complete bool) *schemas.BifrostStreamChunk {
 						response := &schemas.BifrostChatResponse{ID: "timeout_probe", Object: "chat.completion.chunk", Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: delta}}}}
 						if complete {
-							response.Choices[0].FinishReason = schemas.Ptr("stop")
+							response.Choices[0].FinishReason = new("stop")
 							response.Usage = &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}
 						}
 						return &schemas.BifrostStreamChunk{BifrostChatResponse: response}
 					}
-					provider <- chunk(&schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant")}, false)
+					provider <- chunk(&schemas.ChatStreamResponseChoiceDelta{Role: new("assistant")}, false)
 					if test.delta != nil {
 						time.Sleep(4 * time.Minute)
 						provider <- chunk(test.delta, test.completed)
@@ -157,7 +157,7 @@ func TestOutputTimeoutPreservesUsageOnProviderStartupFailure(t *testing.T) {
 		if request.Err() != nil {
 			t.Fatal("caller timeout canceled the upstream request")
 		}
-		state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+		state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 		failure := &schemas.BifrostError{Type: schemas.Ptr(schemas.RequestCancelled), Error: &schemas.ErrorField{Message: "provider canceled"}, ExtraFields: schemas.BifrostErrorExtraFields{BilledUsage: &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}}}
 		run := testRun(&Server{}, ctx, request, state, cancel)
 		run.called, run.last, run.lastCtx = run.pair, failure, request

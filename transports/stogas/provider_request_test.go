@@ -204,9 +204,9 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesStorePolicy(t *testing.T) {
 	_, customer := customerOpenAICredential(t)
 	managed, err := (&billing.Service{}).PrepareCredential(&billing.KeyConfigSnapshot{
-		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
-		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}},
-		Credentials:    map[string][]billing.CredentialSelection{"chutes": {{Mode: "managed"}}},
+		Claims:      &billing.APIKeyClaims{OrganizationID: "org-test"},
+		Config:      &policy.Config{},
+		Credentials: map[string][]billing.CredentialSelection{"chutes": {{Mode: "managed"}}},
 	}, "chutes", 0, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 						Provider: tc.provider,
 						Model:    tc.model,
 						Input:    []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: &text}}},
-						Params:   &schemas.ChatParameters{Metadata: &metadata, SafetyIdentifier: safety, Store: schemas.Ptr(true), User: user},
+						Params:   &schemas.ChatParameters{Metadata: &metadata, SafetyIdentifier: safety, Store: new(true), User: user},
 					}
 				} else {
 					role := schemas.ResponsesInputMessageRoleUser
@@ -264,7 +264,7 @@ func TestPrepareProviderRequestSendsEndUserIDsOnlyToCustomerAccountsAndAppliesSt
 						Provider: tc.provider,
 						Model:    tc.model,
 						Input:    []schemas.ResponsesMessage{{Role: &role, Content: &schemas.ResponsesMessageContent{ContentStr: &text}}},
-						Params:   &schemas.ResponsesParameters{Metadata: &metadata, SafetyIdentifier: safety, Store: schemas.Ptr(true), User: user},
+						Params:   &schemas.ResponsesParameters{Metadata: &metadata, SafetyIdentifier: safety, Store: new(true), User: user},
 					}
 				}
 				ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
@@ -327,9 +327,9 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
 	_, customer := customerOpenAICredential(t)
 	managed, err := (&billing.Service{}).PrepareCredential(&billing.KeyConfigSnapshot{
-		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
-		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}},
-		Credentials:    map[string][]billing.CredentialSelection{"chutes": {{Mode: "managed"}}},
+		Claims:      &billing.APIKeyClaims{OrganizationID: "org-test"},
+		Config:      &policy.Config{},
+		Credentials: map[string][]billing.CredentialSelection{"chutes": {{Mode: "managed"}}},
 	}, "chutes", 0, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -653,7 +653,7 @@ func TestPrepareProviderRequestUsesNativeAnthropicBodiesForAzureClaude(t *testin
 						Role:    schemas.ChatMessageRoleUser,
 						Content: &schemas.ChatMessageContent{ContentStr: &text},
 					}},
-					Params: &schemas.ChatParameters{Store: schemas.Ptr(true)},
+					Params: &schemas.ChatParameters{Store: new(true)},
 				}
 			} else {
 				role := schemas.ResponsesInputMessageRoleUser
@@ -664,7 +664,7 @@ func TestPrepareProviderRequestUsesNativeAnthropicBodiesForAzureClaude(t *testin
 						Role:    &role,
 						Content: &schemas.ResponsesMessageContent{ContentStr: &text},
 					}},
-					Params: &schemas.ResponsesParameters{Store: schemas.Ptr(true)},
+					Params: &schemas.ResponsesParameters{Store: new(true)},
 				}
 			}
 
@@ -1078,13 +1078,11 @@ func providerRequestTestState(provider schemas.ModelProvider, model string, requ
 		}
 	}
 	return &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Provider:    provider,
-				Model:       model,
-				RequestType: requestType,
-				Deployment:  deployment,
-			},
+		Resolution: &catalog.ResolvedRequest{
+			Provider:    provider,
+			Model:       model,
+			RequestType: requestType,
+			Deployment:  deployment,
 		},
 	}
 }

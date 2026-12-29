@@ -37,14 +37,14 @@ func checkMeters(state *State) string {
 
 func chatToolCallResponse(calls ...[2]string) *schemas.BifrostChatResponse {
 	response := validUnaryChatProviderResponse()
-	response.Choices[0].FinishReason = schemas.Ptr("tool_calls")
+	response.Choices[0].FinishReason = new("tool_calls")
 	assistant := &schemas.ChatAssistantMessage{}
 	for index, call := range calls {
 		assistant.ToolCalls = append(assistant.ToolCalls, schemas.ChatAssistantMessageToolCall{
-			Type: schemas.Ptr("function"),
-			ID:   schemas.Ptr(fmt.Sprintf("call_%d", index)),
+			Type: new("function"),
+			ID:   new(fmt.Sprintf("call_%d", index)),
 			Function: schemas.ChatAssistantMessageToolCallFunction{
-				Name: schemas.Ptr(call[0]), Arguments: call[1],
+				Name: new(call[0]), Arguments: call[1],
 			},
 		})
 	}
@@ -104,7 +104,7 @@ func TestToolCallChecksReadStreamedArgumentsOnceComplete(t *testing.T) {
 			call := schemas.ChatAssistantMessageToolCall{Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = nil
 			if index == 0 {
-				call.Type, call.ID, call.Function.Name = schemas.Ptr("function"), schemas.Ptr("call_1"), schemas.Ptr("lookup")
+				call.Type, call.ID, call.Function.Name = new("function"), new("call_1"), new("lookup")
 				chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = &role
 			}
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
@@ -114,7 +114,7 @@ func TestToolCallChecksReadStreamedArgumentsOnceComplete(t *testing.T) {
 		}
 		if finish {
 			chunk := validChatProviderChunk("chatcmpl_tool", true)
-			chunk.Choices[0].FinishReason = schemas.Ptr("tool_calls")
+			chunk.Choices[0].FinishReason = new("tool_calls")
 			if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +139,7 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 	}
 	reply := func(finish string, content *string, refusal *string) *schemas.BifrostChatResponse {
 		response := validUnaryChatProviderResponse()
-		response.Choices[0].FinishReason = schemas.Ptr(finish)
+		response.Choices[0].FinishReason = new(finish)
 		message := response.Choices[0].ChatNonStreamResponseChoice.Message
 		if content != nil {
 			message.Content = &schemas.ChatMessageContent{ContentStr: content}
@@ -154,19 +154,19 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 		content, refusal     *string
 		want                 string
 	}{
-		{"matches", schemaFormat, "stop", schemas.Ptr(` {"city":"Paris"} `), nil, "- - 1 0"},
-		{"value outside the enum", schemaFormat, "stop", schemas.Ptr(`{"city":"Lyon"}`), nil, "- - 1 1"},
-		{"not JSON", schemaFormat, "stop", schemas.Ptr("Paris"), nil, "- - 1 1"},
-		{"fenced JSON", schemaFormat, "stop", schemas.Ptr("```json\n{\"city\":\"Paris\"}\n```"), nil, "- - 1 1"},
-		{"two JSON values", schemaFormat, "stop", schemas.Ptr(`{"city":"Paris"}{"city":"Rome"}`), nil, "- - 1 1"},
+		{"matches", schemaFormat, "stop", new(` {"city":"Paris"} `), nil, "- - 1 0"},
+		{"value outside the enum", schemaFormat, "stop", new(`{"city":"Lyon"}`), nil, "- - 1 1"},
+		{"not JSON", schemaFormat, "stop", new("Paris"), nil, "- - 1 1"},
+		{"fenced JSON", schemaFormat, "stop", new("```json\n{\"city\":\"Paris\"}\n```"), nil, "- - 1 1"},
+		{"two JSON values", schemaFormat, "stop", new(`{"city":"Paris"}{"city":"Rome"}`), nil, "- - 1 1"},
 		{"empty", schemaFormat, "stop", nil, nil, "- - 1 1"},
-		{"refusal", schemaFormat, "stop", nil, schemas.Ptr("I can't help with that."), "- - - -"},
-		{"cut at the token limit", schemaFormat, "length", schemas.Ptr(`{"city":`), nil, "- - - -"},
-		{"content filter", schemaFormat, "content_filter", schemas.Ptr(""), nil, "- - - -"},
-		{"JSON mode object", `"response_format":{"type":"json_object"}`, "stop", schemas.Ptr(`{"any":1}`), nil, "- - 1 0"},
-		{"JSON mode array", `"response_format":{"type":"json_object"}`, "stop", schemas.Ptr(`[1]`), nil, "- - 1 1"},
-		{"text format", `"response_format":{"type":"text"}`, "stop", schemas.Ptr("Paris"), nil, "- - - -"},
-		{"no format", `"temperature":1`, "stop", schemas.Ptr("Paris"), nil, "- - - -"},
+		{"refusal", schemaFormat, "stop", nil, new("I can't help with that."), "- - - -"},
+		{"cut at the token limit", schemaFormat, "length", new(`{"city":`), nil, "- - - -"},
+		{"content filter", schemaFormat, "content_filter", new(""), nil, "- - - -"},
+		{"JSON mode object", `"response_format":{"type":"json_object"}`, "stop", new(`{"any":1}`), nil, "- - 1 0"},
+		{"JSON mode array", `"response_format":{"type":"json_object"}`, "stop", new(`[1]`), nil, "- - 1 1"},
+		{"text format", `"response_format":{"type":"text"}`, "stop", new("Paris"), nil, "- - - -"},
+		{"no format", `"temperature":1`, "stop", new("Paris"), nil, "- - - -"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ingestUnaryChat(t, request(tc.format), reply(tc.finish, tc.content, tc.refusal))
@@ -185,7 +185,7 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 			if index > 0 {
 				chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = nil
 			}
-			chunk.Choices[0].ChatStreamResponseChoice.Delta.Content = schemas.Ptr(part)
+			chunk.Choices[0].ChatStreamResponseChoice.Delta.Content = new(part)
 			if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
 				t.Fatal(err)
 			}
@@ -193,7 +193,7 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 		if refusal != "" {
 			chunk := validChatProviderChunk("chatcmpl_json", false)
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = nil
-			chunk.Choices[0].ChatStreamResponseChoice.Delta.Refusal = schemas.Ptr(refusal)
+			chunk.Choices[0].ChatStreamResponseChoice.Delta.Refusal = new(refusal)
 			if err := state.Adapter.IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}); err != nil {
 				t.Fatal(err)
 			}
@@ -224,7 +224,7 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 
 func responsesFunctionItem(id, name, arguments string) schemas.ResponsesMessage {
 	item := providerFunctionOutputItem(id, "call_"+id, name)
-	item.ResponsesToolMessage.Arguments = schemas.Ptr(arguments)
+	item.ResponsesToolMessage.Arguments = new(arguments)
 	return item
 }
 
@@ -232,13 +232,13 @@ func responsesMessageItem(id string, blocks ...schemas.ResponsesMessageContentBl
 	itemType := schemas.ResponsesMessageTypeMessage
 	role := schemas.ResponsesInputMessageRoleAssistant
 	return schemas.ResponsesMessage{
-		ID: schemas.Ptr(id), Type: &itemType, Status: schemas.Ptr("completed"), Role: &role,
+		ID: new(id), Type: &itemType, Status: new("completed"), Role: &role,
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: blocks},
 	}
 }
 
 func responsesText(text string) schemas.ResponsesMessageContentBlock {
-	return schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr(text)}
+	return schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesOutputMessageContentTypeText, Text: new(text)}
 }
 
 func TestResponsesChecksReadTheCompletedOutput(t *testing.T) {
@@ -269,7 +269,7 @@ func TestResponsesChecksReadTheCompletedOutput(t *testing.T) {
 			state := resolvedResponseValidationState(t, request)
 			state.RequestType = string(schemas.ResponsesRequest)
 			response := validUnaryResponsesProviderResponse("resp_1")
-			response.Status = schemas.Ptr(tc.status)
+			response.Status = new(tc.status)
 			if tc.status == schemas.ResponsesResponseStatusIncomplete {
 				response.IncompleteDetails = &schemas.ResponsesResponseIncompleteDetails{Reason: schemas.ResponsesResponseIncompleteReasonMaxOutputTokens}
 			}
@@ -299,7 +299,7 @@ func TestResponsesChecksReadTheCompletedOutput(t *testing.T) {
 			t.Fatalf("checks without a status = %q", got)
 		}
 		// Anthropic's wire ends a paused turn with response.completed and no status.
-		terminal.Response.StopReason = schemas.Ptr("pause_turn")
+		terminal.Response.StopReason = new("pause_turn")
 		if got := checkMeters(state); got != "- - - -" {
 			t.Fatalf("paused turn checks = %q", got)
 		}
@@ -327,7 +327,7 @@ func TestResponsesChecksFollowTheSchemaOfTheNamespaceTool(t *testing.T) {
 			state.RequestType = string(schemas.ResponsesRequest)
 			item := responsesFunctionItem("fc_1", "find", tc.arguments)
 			if tc.namespace != "" {
-				item.ResponsesToolMessage.Namespace = schemas.Ptr(tc.namespace)
+				item.ResponsesToolMessage.Namespace = new(tc.namespace)
 			}
 			response := validUnaryResponsesProviderResponse("resp_1")
 			response.Output = []schemas.ResponsesMessage{item}
@@ -505,8 +505,8 @@ func TestResponseRefusalReadsTheReply(t *testing.T) {
 	}{
 		{"no reply", &State{}, false},
 		{"Chat answer", chat(nil), false},
-		{"Chat empty refusal", chat(schemas.Ptr("")), false},
-		{"Chat refusal", chat(schemas.Ptr("I can't help with that.")), true},
+		{"Chat empty refusal", chat(new("")), false},
+		{"Chat refusal", chat(new("I can't help with that.")), true},
 		{"streamed Chat refusal", &State{chatRefusal: true}, true},
 		{"Responses answer", &State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(responsesText("4"))}}, false},
 		{"Responses refusal", &State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(refusal)}}, true},

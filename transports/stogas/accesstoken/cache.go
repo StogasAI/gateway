@@ -122,9 +122,7 @@ func NewClient(requirePostQuantumTLS bool) (*http.Client, *http.Transport) {
 func New(ctx context.Context, load Loader, transport *http.Transport) *Cache {
 	ctx, cancel := context.WithCancel(ctx)
 	c := &Cache{ctx: ctx, cancel: cancel, load: load, transport: transport, entries: make(map[fingerprint]*list.Element), flights: make(map[fingerprint]*tokenLoad)}
-	c.wg.Add(1)
-	go func() {
-		defer c.wg.Done()
+	c.wg.Go(func() {
 		ticker := time.NewTicker(cleanupInterval)
 		defer ticker.Stop()
 		for {
@@ -142,7 +140,7 @@ func New(ctx context.Context, load Loader, transport *http.Transport) *Cache {
 				c.mu.Unlock()
 			}
 		}
-	}()
+	})
 	return c
 }
 

@@ -51,7 +51,7 @@ func TestMetadataValidation(t *testing.T) {
 func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 	status, count, version := 200, uint32(7), uint64(23)
 	credential := strings.Repeat("c", 36)
-	versions := billing.LoggedPolicyVersions{{PolicyVersion: billing.PolicyVersion{Scope: "key", ID: "key", Revision: 1}, SHA512: strings.Repeat("b", 128)}}
+	versions := billing.LoggedPolicyVersions{{Scope: "key", ID: "key", Revision: 1, SHA512: strings.Repeat("b", 128)}}
 	event := billing.RequestEvent{
 		SchemaVersion: billing.RequestLogSchemaVersion, RequestID: "req_1", CreatedAt: "2026-08-24T12:34:56.789Z", LastRequestAt: "2026-08-24T12:34:56.789Z",
 		RequestCount: 1, APIKeyID: "key", MemberID: "member", OrganizationID: "organization", Interface: "chat_completions",
@@ -151,9 +151,7 @@ func testMetadata() Metadata {
 func cloneMetadata(metadata Metadata) Metadata {
 	metadata.ProviderAttempts = slices.Clone(metadata.ProviderAttempts)
 	meters := make(map[string]Meter, len(metadata.Usage.Meters))
-	for key, meter := range metadata.Usage.Meters {
-		meters[key] = meter
-	}
+	maps.Copy(meters, metadata.Usage.Meters)
 	metadata.Usage.Meters = meters
 	if metadata.Performance.TTFTMS != nil {
 		value := *metadata.Performance.TTFTMS

@@ -110,7 +110,7 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 	listIndex, callIndex := 0, 1
 	listing := mcpListing("mcpl_1", "wiki")
 	addedListing := listing
-	addedListing.ResponsesToolMessage = &schemas.ResponsesToolMessage{ServerLabel: schemas.Ptr("wiki"), ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: []schemas.ResponsesMCPTool{}}}
+	addedListing.ResponsesToolMessage = &schemas.ResponsesToolMessage{ServerLabel: new("wiki"), ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: []schemas.ResponsesMCPTool{}}}
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &listIndex, Item: &addedListing})
 	if len(state.toolCalls) != 1 || state.toolCalls[0].startedAt.IsZero() || !state.toolCalls[0].doneAt.IsZero() {
 		t.Fatalf("listing after it was added = %+v, want started and not done", state.toolCalls)
@@ -118,15 +118,15 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &listIndex, Item: &listing})
 	itemType, inProgress, completed := schemas.ResponsesMessageTypeFunctionCall, "in_progress", "completed"
 	added := schemas.ResponsesMessage{
-		ID: schemas.Ptr("fc_1"), Type: &itemType, Status: &inProgress,
-		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr("call_1"), Name: schemas.Ptr("lookup"), Arguments: schemas.Ptr("")},
+		ID: new("fc_1"), Type: &itemType, Status: &inProgress,
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: new("call_1"), Name: new("lookup"), Arguments: new("")},
 	}
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &callIndex, Item: &added})
-	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, OutputIndex: &callIndex, ItemID: schemas.Ptr("fc_1"), Delta: schemas.Ptr("{}")})
-	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone, OutputIndex: &callIndex, ItemID: schemas.Ptr("fc_1"), Arguments: schemas.Ptr("{}")})
+	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, OutputIndex: &callIndex, ItemID: new("fc_1"), Delta: new("{}")})
+	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone, OutputIndex: &callIndex, ItemID: new("fc_1"), Arguments: new("{}")})
 	done := added
 	done.Status = &completed
-	done.ResponsesToolMessage = &schemas.ResponsesToolMessage{CallID: schemas.Ptr("call_1"), Name: schemas.Ptr("lookup"), Arguments: schemas.Ptr("{}")}
+	done.ResponsesToolMessage = &schemas.ResponsesToolMessage{CallID: new("call_1"), Name: new("lookup"), Arguments: new("{}")}
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &callIndex, Item: &done})
 	terminal := validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCompleted, sequence, "resp_tools")
 	terminal.Response.Output = []schemas.ResponsesMessage{listing, done}
@@ -177,7 +177,7 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 		call := schemas.ChatAssistantMessageToolCall{Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = nil
 		if index == 0 {
-			call.Type, call.ID, call.Function.Name = schemas.Ptr("function"), schemas.Ptr("call_1"), schemas.Ptr("lookup")
+			call.Type, call.ID, call.Function.Name = new("function"), new("call_1"), new("lookup")
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = &role
 		}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}

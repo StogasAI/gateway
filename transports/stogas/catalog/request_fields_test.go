@@ -48,7 +48,7 @@ func TestEveryRequestFieldHasARequest(t *testing.T) {
 				continue
 			}
 			known := false
-			for _, pattern := range strings.Fields(elsewhere[api]) {
+			for pattern := range strings.FieldsSeq(elsewhere[api]) {
 				if matches, _ := path.Match(pattern, name); matches {
 					known, used[pattern] = true, true
 				}
@@ -57,7 +57,7 @@ func TestEveryRequestFieldHasARequest(t *testing.T) {
 				t.Errorf("no request of %s holds %s", api, name)
 			}
 		}
-		for _, pattern := range strings.Fields(elsewhere[api]) {
+		for pattern := range strings.FieldsSeq(elsewhere[api]) {
 			if !used[pattern] {
 				t.Errorf("%s needs no test of %s elsewhere", api, pattern)
 			}
@@ -115,9 +115,7 @@ func namesIn(s shape, in string, value any, found map[string]bool) {
 		namesIn(listShape{s.taggedShape}, in, list, found)
 	case taggedShape:
 		shapes := joinShapes(s.shapes)
-		for prefix, dated := range s.dated {
-			shapes[prefix] = dated
-		}
+		maps.Copy(shapes, s.dated)
 		if s.open != nil {
 			shapes["*"] = s.open
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -178,12 +179,12 @@ func streamedTextLeaves(events []json.RawMessage, requestInterface string, leave
 	}
 	switch requestInterface {
 	case "responses":
-		for index := len(events) - 1; index >= 0; index-- {
+		for _, raw := range slices.Backward(events) {
 			var event struct {
 				Type     string         `json:"type"`
 				Response map[string]any `json:"response"`
 			}
-			if json.Unmarshal(events[index], &event) != nil {
+			if json.Unmarshal(raw, &event) != nil {
 				continue
 			}
 			switch event.Type {

@@ -96,7 +96,7 @@ func TestFailedCallRecordsItsPairsWait(t *testing.T) {
 			resolution := &catalog.ResolvedRequest{Provider: schemas.OpenAI, CredentialIndex: 0, Deployment: catalog.Deployment{ID: "openai-gpt-5.6-sol"}}
 			run := &providerRun{server: server, client: newTestRequest(t), state: &stogas.State{},
 				keyConfig: &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"openai": {{Mode: test.mode, ID: "byok"}}}},
-				pair:      &providerPair{Pair: stogas.Pair{Resolution: resolution}},
+				pair:      &providerPair{Resolution: resolution},
 			}
 			failure := providerAnswered(test.status, test.headers, `{"error":{"message":"provider failure","code":"`+test.code+`"}}`)
 			run.action = failureActionFor(failure, answeredContext(test.headers), nil)

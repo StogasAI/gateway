@@ -709,12 +709,9 @@ func signedISODatePrefix(raw []byte) bool {
 }
 
 func validCallingCode(digits []byte) bool {
-	limit := 3
-	if len(digits) < limit {
-		limit = len(digits)
-	}
+	limit := min(len(digits), 3)
 	value := 0
-	for index := 0; index < limit; index++ {
+	for index := range limit {
 		value = value*10 + int(digits[index]-'0')
 		if callingCodeValid(value) {
 			return true

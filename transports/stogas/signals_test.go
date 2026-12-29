@@ -348,12 +348,10 @@ func TestDefaultAdapterKeepsLargestUsableCumulativeStreamUsage(t *testing.T) {
 
 func TestUsageAboveHoldRetainsActualCumulativeUsage(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
-				{MeterKey: billing.MeterInputTokens, Quantity: "10", HoldRequired: true},
-				{MeterKey: billing.MeterOutputTokens, Quantity: "5", HoldRequired: true},
-			}},
-		},
+		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
+			{MeterKey: billing.MeterInputTokens, Quantity: "10", HoldRequired: true},
+			{MeterKey: billing.MeterOutputTokens, Quantity: "5", HoldRequired: true},
+		}},
 	}
 	first := &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{Usage: &schemas.BifrostLLMUsage{
 		PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15,
@@ -417,7 +415,7 @@ func TestProviderUsageIsIndependentOfHeldTokenEstimates(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &State{Pair: Pair{Hold: HoldEstimate{Meters: tc.meters}}}
+			state := &State{Hold: HoldEstimate{Meters: tc.meters}}
 			err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
 				ChatResponse: &schemas.BifrostChatResponse{Usage: tc.usage},
 			}, nil)
@@ -441,7 +439,7 @@ func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve request: %v", err)
 	}
-	state := &State{Pair: Pair{Resolution: resolution}}
+	state := &State{Resolution: resolution}
 	usage := &schemas.BifrostLLMUsage{
 		PromptTokens:        100,
 		CompletionTokens:    1,
@@ -460,7 +458,7 @@ func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 	}
 
 	usage.PromptTokensDetails.CachedWriteTokens = 101
-	rejectedState := &State{Pair: Pair{Resolution: resolution}}
+	rejectedState := &State{Resolution: resolution}
 	rejectedResponse := validUnaryChatProviderResponse()
 	rejectedResponse.Usage = usage
 	if err := (DefaultAdapter{}).IngestResponse(rejectedState, &schemas.BifrostResponse{
@@ -575,13 +573,11 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(provider.name+"/"+tc.name, func(t *testing.T) {
 				state := &State{
-					Pair: Pair{
-						Resolution: &catalog.ResolvedRequest{
-							Provider: provider.provider,
-							Deployment: catalog.Deployment{
-								Pricing:  pricing,
-								Upstream: catalog.Upstream{ModelFormat: provider.format},
-							},
+					Resolution: &catalog.ResolvedRequest{
+						Provider: provider.provider,
+						Deployment: catalog.Deployment{
+							Pricing:  pricing,
+							Upstream: catalog.Upstream{ModelFormat: provider.format},
 						},
 					},
 				}
@@ -734,11 +730,9 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			state := &State{
-				Pair: Pair{
-					Resolution: &catalog.ResolvedRequest{
-						Provider:   test.provider,
-						Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: test.format}},
-					},
+				Resolution: &catalog.ResolvedRequest{
+					Provider:   test.provider,
+					Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: test.format}},
 				},
 			}
 			setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
@@ -797,11 +791,9 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 											}
 										}
 										state := &State{
-											Pair: Pair{
-												Resolution: &catalog.ResolvedRequest{
-													Provider:   provider.provider,
-													Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
-												},
+											Resolution: &catalog.ResolvedRequest{
+												Provider:   provider.provider,
+												Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 											},
 										}
 										setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
@@ -910,11 +902,9 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 		}
 		provider := providers[int(providerIndex)%len(providers)]
 		state := &State{
-			Pair: Pair{
-				Resolution: &catalog.ResolvedRequest{
-					Provider:   provider.provider,
-					Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
-				},
+			Resolution: &catalog.ResolvedRequest{
+				Provider:   provider.provider,
+				Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 			},
 		}
 		if withHold {
@@ -1005,9 +995,9 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 		if test.chose == "" {
 			test.chose = catalog.TierStandard
 		}
-		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
+		state := &State{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
 			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose, ModelFormat: test.format},
-		}}}}
+		}}}
 		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed)
 		if state.ActualTier != test.ran {
 			t.Errorf("%s: ran at %q, want %q", name, state.ActualTier, test.ran)
@@ -1017,11 +1007,9 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 
 func TestStreamingExecutionObservationCannotBeErased(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Provider:   schemas.OpenAI,
-				Deployment: catalog.Deployment{Upstream: catalog.Upstream{ServiceTier: catalog.TierFast}},
-			},
+		Resolution: &catalog.ResolvedRequest{
+			Provider:   schemas.OpenAI,
+			Deployment: catalog.Deployment{Upstream: catalog.Upstream{ServiceTier: catalog.TierFast}},
 		},
 	}
 	priority := schemas.BifrostServiceTierPriority
@@ -1044,15 +1032,13 @@ func TestStreamingExecutionObservationCannotBeErased(t *testing.T) {
 
 func TestOptionalExecutionMetadataCanBeOmitted(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Model:    "claude-opus-4-8",
-				Provider: schemas.Anthropic,
-				Deployment: catalog.Deployment{Upstream: catalog.Upstream{
-					ServiceTier:  catalog.TierFast,
-					InferenceGeo: "us",
-				}},
-			},
+		Resolution: &catalog.ResolvedRequest{
+			Model:    "claude-opus-4-8",
+			Provider: schemas.Anthropic,
+			Deployment: catalog.Deployment{Upstream: catalog.Upstream{
+				ServiceTier:  catalog.TierFast,
+				InferenceGeo: "us",
+			}},
 		},
 	}
 	if err := ValidateCompletedExecution(state); err != nil {
@@ -1061,7 +1047,7 @@ func TestOptionalExecutionMetadataCanBeOmitted(t *testing.T) {
 }
 
 func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
-	state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}}}
+	state := &State{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}}
 	unknownTier := schemas.BifrostServiceTier("future-tier")
 	unknownSpeed := "future-speed"
 	observeActualExecution(state, &unknownTier, &unknownSpeed)
@@ -1073,18 +1059,16 @@ func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
 func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 	statusCode := 500
 	state := &State{
-		Pair: Pair{
-			Adapter: OpenAIAdapter{},
-			Resolution: &catalog.ResolvedRequest{
-				Provider: schemas.OpenAI,
-				Route:    catalog.RouteResponses,
-				Deployment: catalog.Deployment{Pricing: catalog.Pricing{
-					billing.MeterInputTokens:       {billing.RatePerMillionTokens: "1000000"},
-					billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "100000"},
-					billing.MeterOutputTokens:      {billing.RatePerMillionTokens: "2000000"},
-					billing.MeterReasoningTokens:   {billing.RatePerMillionTokens: "3000000"},
-				}},
-			},
+		Adapter: OpenAIAdapter{},
+		Resolution: &catalog.ResolvedRequest{
+			Provider: schemas.OpenAI,
+			Route:    catalog.RouteResponses,
+			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
+				billing.MeterInputTokens:       {billing.RatePerMillionTokens: "1000000"},
+				billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "100000"},
+				billing.MeterOutputTokens:      {billing.RatePerMillionTokens: "2000000"},
+				billing.MeterReasoningTokens:   {billing.RatePerMillionTokens: "3000000"},
+			}},
 		},
 	}
 	providerErr := &schemas.BifrostError{
@@ -1127,8 +1111,8 @@ func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
 	const chosen, other = "gpt-5.5-2026-04-23", "gpt-5-nano-2025-08-07"
 	newState := func() *State {
-		return &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, Model: chosen, Provider: schemas.OpenAI,
-			Deployment: catalog.Deployment{ModelID: "openai/gpt-5.5", Upstream: catalog.Upstream{Model: chosen}}}}}
+		return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, Model: chosen, Provider: schemas.OpenAI,
+			Deployment: catalog.Deployment{ModelID: "openai/gpt-5.5", Upstream: catalog.Upstream{Model: chosen}}}}
 	}
 	check := func(t *testing.T, state *State, err error) {
 		t.Helper()

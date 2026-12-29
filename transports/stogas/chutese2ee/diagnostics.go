@@ -555,8 +555,7 @@ func diagnosticErrorClass(err error) string {
 	case errors.Is(err, errEvidenceMissing):
 		return "evidence_missing"
 	}
-	var statusError *retry.StatusError
-	if errors.As(err, &statusError) {
+	if statusError, ok := errors.AsType[*retry.StatusError](err); ok {
 		if statusError.StatusCode == 429 {
 			return "rate_limited"
 		}

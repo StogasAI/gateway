@@ -36,7 +36,7 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 			BilledCostUSD: "2"},
 	}
 
-	metadata := stogas.FinalMetadata(&stogas.State{Pair: stogas.Pair{Resolution: testResolution()}, FinalEvent: event})
+	metadata := stogas.FinalMetadata(&stogas.State{Resolution: testResolution(), FinalEvent: event})
 	timing := metadata.Performance
 	if timing.TotalMS != 180 || timing.GatewayUS != 21000 || timing.RateLimitWaitMS != 4 {
 		t.Fatalf("proof timing = %#v, want total=180 gateway=21000 wait=4", timing)
@@ -57,12 +57,12 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 // request's own policy has a null ID.
 func TestFinalMetadataNamesTheLoggedPolicyList(t *testing.T) {
 	versions := billing.LoggedPolicyVersions{
-		{PolicyVersion: billing.PolicyVersion{Scope: "organization", ID: "org<&>", Revision: 7}, SHA512: strings.Repeat("a", 128)},
-		{PolicyVersion: billing.PolicyVersion{Scope: "key", ID: "key", Revision: 1}, SHA512: strings.Repeat("b", 128)},
+		{Scope: "organization", ID: "org<&>", Revision: 7, SHA512: strings.Repeat("a", 128)},
+		{Scope: "key", ID: "key", Revision: 1, SHA512: strings.Repeat("b", 128)},
 	}
 	versions = *versions.WithRequest(strings.Repeat("c", 128))
 	event := &billing.RequestEvent{PolicyVersions: &versions, Usage: billing.RequestUsage{UpstreamCostUSD: "0", BilledCostUSD: "0"}}
-	metadata := stogas.FinalMetadata(&stogas.State{Pair: stogas.Pair{Resolution: testResolution()}, FinalEvent: event})
+	metadata := stogas.FinalMetadata(&stogas.State{Resolution: testResolution(), FinalEvent: event})
 	want := sha512.Sum512([]byte(`[{"id":"org<&>","scope":"organization","sha512":"` + strings.Repeat("a", 128) +
 		`"},{"id":"key","scope":"key","sha512":"` + strings.Repeat("b", 128) +
 		`"},{"id":null,"scope":"request","sha512":"` + strings.Repeat("c", 128) + `"}]`))
@@ -70,7 +70,7 @@ func TestFinalMetadataNamesTheLoggedPolicyList(t *testing.T) {
 		t.Fatalf("receipt policy hash = %q", metadata.PolicyVersionsSHA512)
 	}
 	event.PolicyVersions = nil
-	if metadata := stogas.FinalMetadata(&stogas.State{Pair: stogas.Pair{Resolution: testResolution()}, FinalEvent: event}); metadata.PolicyVersionsSHA512 != "" {
+	if metadata := stogas.FinalMetadata(&stogas.State{Resolution: testResolution(), FinalEvent: event}); metadata.PolicyVersionsSHA512 != "" {
 		t.Fatal("a request without policies named a policy hash")
 	}
 }

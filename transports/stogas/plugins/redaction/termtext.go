@@ -283,7 +283,7 @@ type webQuery struct{ read, ended, asked, valued int }
 
 // readTerms returns the form of source. reserve admits memory.
 func readTerms(source []byte, forms *termForms, reserve func(int) error) (termText, error) {
-	r := termReader{termText: termText{source: source, work: uint64(len(source))}, forms: forms, reserve: reserve, open: -1, query: webQuery{ended: -1, asked: -1, valued: -1}}
+	r := termReader{source: source, work: uint64(len(source)), forms: forms, reserve: reserve, open: -1, query: webQuery{ended: -1, asked: -1, valued: -1}}
 	for position := 0; position < len(source) && r.err == nil; {
 		if end, letter, blank := r.same(position); end > position {
 			r.keep(position, end, letter)

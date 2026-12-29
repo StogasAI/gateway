@@ -3,6 +3,7 @@ package billing
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -284,7 +285,7 @@ func completeAzureBinding(t *testing.T) map[string]any {
 
 // fillZero sets every zero field to a value of its kind.
 func fillZero(value reflect.Value) {
-	if value.Type() == reflect.TypeOf(time.Time{}) {
+	if value.Type() == reflect.TypeFor[time.Time]() {
 		if value.IsZero() {
 			value.Set(reflect.ValueOf(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)))
 		}
@@ -349,9 +350,7 @@ func pathValue(value map[string]any, path string) any {
 func withPath(value map[string]any, path string, replacement any, remove bool) map[string]any {
 	key, rest, nested := strings.Cut(path, ".")
 	copied := make(map[string]any, len(value))
-	for k, v := range value {
-		copied[k] = v
-	}
+	maps.Copy(copied, value)
 	switch {
 	case nested:
 		copied[key] = withPath(value[key].(map[string]any), rest, replacement, remove)

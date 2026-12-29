@@ -455,10 +455,10 @@ func TestEmptyReplyArraysInChatHistoryAreAccepted(t *testing.T) {
 func TestChatReplyWithReasoningTextGoesBackUnchanged(t *testing.T) {
 	reply, err := sonic.Marshal(schemas.ChatMessage{
 		Role:    schemas.ChatMessageRoleAssistant,
-		Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("4")},
+		Content: &schemas.ChatMessageContent{ContentStr: new("4")},
 		ChatAssistantMessage: &schemas.ChatAssistantMessage{
-			Reasoning:        schemas.Ptr("two and two"),
-			ReasoningDetails: []schemas.ChatReasoningDetails{{Index: 0, Type: schemas.BifrostReasoningDetailsTypeText, Text: schemas.Ptr("two and two")}},
+			Reasoning:        new("two and two"),
+			ReasoningDetails: []schemas.ChatReasoningDetails{{Index: 0, Type: schemas.BifrostReasoningDetailsTypeText, Text: new("two and two")}},
 		},
 	})
 	if err != nil {
@@ -637,7 +637,7 @@ func TestGeminiReasoningGoesBackOnlyToItsAccount(t *testing.T) {
 		ReasoningDetails: slices.Clone(details),
 		ToolCalls:        message.ChatAssistantMessage.ToolCalls,
 	}
-	other.ChatAssistantMessage.ReasoningDetails[1].Data = schemas.Ptr("gemini:acct-other:" + signature)
+	other.ChatAssistantMessage.ReasoningDetails[1].Data = new("gemini:acct-other:" + signature)
 	body, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":`+geminiCallsBackMessages(t, &other)+`,`+geminiWeather+`}`)
 	if history := providerHistory(body); strings.Contains(history, signature) || strings.Count(history, `"thoughtSignature":"skip_thought_signature_validator"`) != 2 {
 		t.Fatalf("another account's calls reached Gemini as %s", history)

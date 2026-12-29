@@ -176,7 +176,7 @@ func TestOpenAIFileSearchBillsOnlyCompletedSearches(t *testing.T) {
 			state := customerFileSearchState(t, request)
 			reply := recorded.responsesReply(t)
 			reply.Model = state.Resolution.Deployment.Upstream.Model
-			reply.Output[0].Status = schemas.Ptr(status)
+			reply.Output[0].Status = new(status)
 			state.Signals = &StandardSignals{Prompt: 10, Completion: 10}
 			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil); err != nil {
 				t.Fatalf("reply refused: %v", err)

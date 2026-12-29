@@ -471,7 +471,7 @@ func TestChatBridgeTakesBackEncryptedReasoning(t *testing.T) {
 
 func chatBridgeReply(output ...schemas.ResponsesMessage) *schemas.BifrostResponse {
 	return &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
-		ID: schemas.Ptr("resp_bridge"), Object: "response", CreatedAt: 1_700_000_000,
+		ID: new("resp_bridge"), Object: "response", CreatedAt: 1_700_000_000,
 		Status: schemas.Ptr(schemas.ResponsesResponseStatusCompleted), Output: output,
 		Usage: &schemas.ResponsesResponseUsage{
 			InputTokens: 20, OutputTokens: 15, TotalTokens: 35,
@@ -482,17 +482,17 @@ func chatBridgeReply(output ...schemas.ResponsesMessage) *schemas.BifrostRespons
 
 func encryptedReasoningItem(id, data string) schemas.ResponsesMessage {
 	return schemas.ResponsesMessage{
-		ID: schemas.Ptr(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
-		ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: schemas.Ptr(data)},
+		ID: new(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
+		ResponsesReasoning: &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: new(data)},
 	}
 }
 
 func textItem(id, text string) schemas.ResponsesMessage {
 	return schemas.ResponsesMessage{
-		ID: schemas.Ptr(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
-		Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Status: schemas.Ptr("completed"),
+		ID: new(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
+		Role: schemas.Ptr(schemas.ResponsesInputMessageRoleAssistant), Status: new("completed"),
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{
-			Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr(text),
+			Type: schemas.ResponsesOutputMessageContentTypeText, Text: new(text),
 			ResponsesOutputMessageContentText: &schemas.ResponsesOutputMessageContentText{Annotations: []schemas.ResponsesOutputMessageContentTextAnnotation{}},
 		}}},
 	}
@@ -500,8 +500,8 @@ func textItem(id, text string) schemas.ResponsesMessage {
 
 func functionCallItem(id, callID, name, arguments string) schemas.ResponsesMessage {
 	return schemas.ResponsesMessage{
-		ID: schemas.Ptr(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), Status: schemas.Ptr("completed"),
-		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: schemas.Ptr(callID), Name: schemas.Ptr(name), Arguments: schemas.Ptr(arguments)},
+		ID: new(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), Status: new("completed"),
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{CallID: new(callID), Name: new(name), Arguments: new(arguments)},
 	}
 }
 
@@ -623,35 +623,35 @@ func (s *chatBridgeStream) reasoning(id, data string) {
 
 func (s *chatBridgeStream) text(id string, deltas ...string) {
 	added := textItem(id, "")
-	added.Status = schemas.Ptr("in_progress")
+	added.Status = new("in_progress")
 	added.Content.ContentBlocks = []schemas.ResponsesMessageContentBlock{}
 	text := strings.Join(deltas, "")
 	s.item(added, textItem(id, text), func(output int, id *string) {
 		content := 0
 		part := func(text string) *schemas.ResponsesMessageContentBlock {
 			return &schemas.ResponsesMessageContentBlock{
-				Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr(text),
+				Type: schemas.ResponsesOutputMessageContentTypeText, Text: new(text),
 				ResponsesOutputMessageContentText: &schemas.ResponsesOutputMessageContentText{Annotations: []schemas.ResponsesOutputMessageContentTextAnnotation{}},
 			}
 		}
 		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeContentPartAdded, OutputIndex: &output, ContentIndex: &content, ItemID: id, Part: part("")})
 		for _, delta := range deltas {
-			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, OutputIndex: &output, ContentIndex: &content, ItemID: id, Delta: schemas.Ptr(delta)})
+			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, OutputIndex: &output, ContentIndex: &content, ItemID: id, Delta: new(delta)})
 		}
-		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDone, OutputIndex: &output, ContentIndex: &content, ItemID: id, Text: schemas.Ptr(text)})
+		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputTextDone, OutputIndex: &output, ContentIndex: &content, ItemID: id, Text: new(text)})
 		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeContentPartDone, OutputIndex: &output, ContentIndex: &content, ItemID: id, Part: part(text)})
 	})
 }
 
 func (s *chatBridgeStream) call(id, callID, name string, fragments ...string) {
 	added := functionCallItem(id, callID, name, "")
-	added.Status = schemas.Ptr("in_progress")
+	added.Status = new("in_progress")
 	arguments := strings.Join(fragments, "")
 	s.item(added, functionCallItem(id, callID, name, arguments), func(output int, id *string) {
 		for _, fragment := range fragments {
-			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, OutputIndex: &output, ItemID: id, Delta: schemas.Ptr(fragment)})
+			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, OutputIndex: &output, ItemID: id, Delta: new(fragment)})
 		}
-		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone, OutputIndex: &output, ItemID: id, Arguments: schemas.Ptr(arguments)})
+		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone, OutputIndex: &output, ItemID: id, Arguments: new(arguments)})
 	})
 }
 

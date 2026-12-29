@@ -217,10 +217,8 @@ func (m *MediaTypes) Refuses(class, value string) bool {
 		}
 		return true
 	}
-	for _, pattern := range m.Deny {
-		if could(pattern) {
-			return true
-		}
+	if slices.ContainsFunc(m.Deny, could) {
+		return true
 	}
 	if m.Allow == nil {
 		return false

@@ -59,8 +59,8 @@ var (
 		"code_execution_output":      {"type": stringValue, "file_id": stringValue},
 		"bash_code_execution_output": {"type": stringValue, "file_id": stringValue},
 	}}}
-	messagesSystemContent = contentShape{text: true, taggedShape: taggedShape{tag: "type", plain: true,
-		shapes: map[string]fields{"text": messagesText}}}
+	messagesSystemContent = contentShape{text: true, tag: "type", plain: true,
+		shapes: map[string]fields{"text": messagesText}}
 	// A system message after the conversation's start can also offer the model a tool or withdraw one, by
 	// the name of a tool that the request declares. An offer can define a function instead, which holds,
 	// policies and redaction read as one of the request's tools (ResponsesLoadedTools).
@@ -69,7 +69,7 @@ var (
 		"mcp_tool_reference":    {"type": stringValue, "server_name": stringValue, "name": stringValue},
 		"mcp_toolset_reference": {"type": stringValue, "server_name": stringValue},
 	}
-	messagesTurnContent = contentShape{text: true, taggedShape: taggedShape{tag: "type",
+	messagesTurnContent = contentShape{text: true, tag: "type",
 		needs: map[string][]string{"tool_addition": {"tool"}, "tool_removal": {"tool"}}, shapes: map[string]fields{
 			"text": messagesText,
 			"tool_addition": {"type": stringValue, "cache_control": messagesCacheControl,
@@ -79,7 +79,7 @@ var (
 				})}},
 			"tool_removal": {"type": stringValue, "cache_control": messagesCacheControl,
 				"tool": taggedShape{tag: "type", shapes: messagesToolReferences}},
-		}}}
+		}}
 	// Claude names who made each tool call, which the client sends back with its message. The route
 	// takes no tool that code execution calls, so Claude makes every call itself.
 	messagesCaller = taggedShape{tag: "type", shapes: map[string]fields{"direct": {"type": stringValue}}}
@@ -179,11 +179,11 @@ var (
 	// Core's conversion leaves out a block that lacks one of these, which Anthropic requires.
 	messagesBlockNeeds = map[string][]string{"image": {"source"}, "document": {"source"}, "thinking": {"signature"},
 		"redacted_thinking": {"data"}, "tool_use": {"id", "name"}, "tool_result": {"tool_use_id"}}
-	messagesBlocks = contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: messagesBlockShapes}}
+	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, shapes: messagesBlockShapes}
 	// Claude writes the calls of its MCP connector and their results in its own messages, and
 	// Anthropic refuses them in a user message (capture anthropic/mcp-connector). A result holds
 	// text alone.
-	messagesAssistantBlocks = contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds,
+	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
 				"input": objectValue, "cache_control": messagesCacheControl},
@@ -194,7 +194,7 @@ var (
 			// The tools that a server lists, which the connector writes from
 			// ClaudeMCPToolListingVersion on and takes back (capture anthropic/mcp-tool-listing).
 			"mcp_tool_listing": {"type": stringValue, "mcp_server_name": stringValue, "tools": messagesMCPListedTools},
-		})}}
+		})}
 	messagesMCPToolConfig = fields{"enabled": boolValue, "defer_loading": boolValue}
 	// A server's tools as the connector lists them and as a toolset pins them.
 	messagesMCPListedTools = listShape{fields{"name": stringValue, "description": stringValue,
@@ -456,7 +456,7 @@ func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBl
 			}
 			if source := block.Source.SourceObj; source != nil && source.Type == "text" && source.Data != nil {
 				encoded := base64.StdEncoding.EncodeToString([]byte(*source.Data))
-				source.Type, source.Data, source.MediaType = "base64", &encoded, schemas.Ptr("text/plain")
+				source.Type, source.Data, source.MediaType = "base64", &encoded, new("text/plain")
 			}
 		case anthropicprovider.AnthropicContentBlockTypeToolResult:
 			if block.Content != nil {

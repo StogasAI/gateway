@@ -295,8 +295,7 @@ func usableAzureBinding(binding billing.AzureBinding) bool {
 
 func trustedAzureInferenceHost(host string) bool {
 	for _, suffix := range []string{".openai.azure.com", ".services.ai.azure.com"} {
-		if strings.HasSuffix(host, suffix) {
-			name := strings.TrimSuffix(host, suffix)
+		if name, ok := strings.CutSuffix(host, suffix); ok {
 			return name != "" && !strings.Contains(name, ".")
 		}
 	}

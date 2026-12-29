@@ -985,8 +985,7 @@ func sourceJSONFields(shape reflect.Type) map[string]reflect.Type {
 		return fields.(map[string]reflect.Type)
 	}
 	fields := make(map[string]reflect.Type, shape.NumField())
-	for i := 0; i < shape.NumField(); i++ {
-		field := shape.Field(i)
+	for field := range shape.Fields() {
 		if field.PkgPath != "" {
 			continue
 		}
@@ -1667,8 +1666,8 @@ func (c *Config) placeSorts(required, defaults []placedOrdering) ([]Sort, error)
 		add(placed)
 	}
 	c.requiredSorts = len(sorts)
-	for i := len(defaults) - 1; i >= 0; i-- {
-		add(defaults[i])
+	for _, placed := range slices.Backward(defaults) {
+		add(placed)
 	}
 	return sorts, nil
 }

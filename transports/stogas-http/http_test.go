@@ -771,14 +771,14 @@ func TestWriteInferenceJSONAddsContentReceipt(t *testing.T) {
 	testRequestBody(ctx, `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	bifrostCtx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	bifrostCtx.SetValue(stogasMetadataKey, true)
-	state := &stogas.State{Pair: stogas.Pair{Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body))}, RequestID: "req_1", FinalEvent: servedEvent("req_1")}
+	state := &stogas.State{Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body)), RequestID: "req_1", FinalEvent: servedEvent("req_1")}
 	state.FinalEvent.Usage.Meters = billing.EventMeters{
 		"input_tokens":        billing.PricedMeter("1000", "per_mill_tokens", "2", "0.002"),
 		"cached_input_tokens": billing.PricedMeter("300", "per_mill_tokens", "0", "0"),
 		"total_input_tokens":  {Quantity: "1300"},
 	}
 	state.FinalEvent.Usage.UpstreamCostUSD, state.FinalEvent.Usage.BilledCostUSD = "0.002", "0.00004"
-	state.FinalEvent.Usage.CacheReadSavingsUSD, state.FinalEvent.Usage.CacheWriteOverheadUSD = schemas.Ptr("0.0006"), schemas.Ptr("0")
+	state.FinalEvent.Usage.CacheReadSavingsUSD, state.FinalEvent.Usage.CacheWriteOverheadUSD = new("0.0006"), new("0")
 	request := bytes.Clone(ctx.body)
 	if _, err := ctx.receiptRequestDigest(); err != nil {
 		t.Fatal(err)
@@ -825,10 +825,8 @@ func TestWriteInferenceJSONFailsClosedWhenProofCannotBeBuilt(t *testing.T) {
 	bifrostCtx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Resolution:    testResolution(),
-			Authorization: &billing.Authorization{AuthorizedBilledCostUSD: new(money.USD)},
-		},
+		Resolution:      testResolution(),
+		Authorization:   &billing.Authorization{AuthorizedBilledCostUSD: new(money.USD)},
 		FinalEvent:      &billing.RequestEvent{CreatedAt: "2026-08-24T12:34:56.789Z"},
 		StartedAt:       time.Now().Add(-time.Second),
 		UpstreamCostUSD: "0",
@@ -866,7 +864,7 @@ func TestWriteSSEStreamCompletesDrainTrackingWhenProofCannotBeBuilt(t *testing.T
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	completed := make(chan struct{})
-	state := &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}
+	state := &stogas.State{Resolution: testResolution()}
 	stream := make(chan *schemas.BifrostStreamChunk)
 	close(stream)
 
@@ -895,9 +893,7 @@ func TestWriteSSEStreamRetainsProofFailureAtCompletion(t *testing.T) {
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	stream := make(chan *schemas.BifrostStreamChunk)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body)),
-		},
+		Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body)),
 		RequestID:  "", // Invalid final metadata must not become a successful receipt.
 		NodeID:     strings.Repeat("3", 64),
 		FinalEvent: &billing.RequestEvent{CreatedAt: "2026-08-24T12:34:56.789Z", Usage: billing.RequestUsage{BilledCostUSD: "0", UpstreamCostUSD: "0", Meters: billing.EventMeters{}}},
@@ -1823,13 +1819,11 @@ func TestPrepareProviderRequestCoversPublicProvidersAndRoutes(t *testing.T) {
 				deployment.Upstream.ModelFormat = "OpenAI"
 			}
 			state := &stogas.State{
-				Pair: stogas.Pair{
-					Resolution: &catalog.ResolvedRequest{
-						Provider:    provider,
-						Model:       model,
-						RequestType: tt.req.RequestType,
-						Deployment:  deployment,
-					},
+				Resolution: &catalog.ResolvedRequest{
+					Provider:    provider,
+					Model:       model,
+					RequestType: tt.req.RequestType,
+					Deployment:  deployment,
 				},
 			}
 
@@ -1906,7 +1900,7 @@ func TestWriteSSEStreamUsesExistingReservationAtSaturation(t *testing.T) {
 	}}
 	close(stream)
 	complete := make(chan struct{})
-	reader := startTestStream(server, ctx, bifrostCtx, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, stream, cancel, func() { lease.release(); close(complete) })
+	reader := startTestStream(server, ctx, bifrostCtx, &stogas.State{Resolution: testResolution()}, stream, cancel, func() { lease.release(); close(complete) })
 	body := readResponseBodyStream(t, reader)
 	<-complete
 	if !strings.Contains(body, "chatcmpl_capacity") || !strings.Contains(body, "[DONE]") || strings.Contains(body, "gateway_capacity_exceeded") {
@@ -1925,7 +1919,7 @@ func TestWriteSSEStreamEmitsOpenAIFramesFromBodyStream(t *testing.T) {
 
 	resolution := testResolution()
 	resolution.Deployment.ModelID = "gpt-4o-mini"
-	streamBodyReader := startTestStream(server, ctx, bifrostCtx, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, stream, cancel, nil)
+	streamBodyReader := startTestStream(server, ctx, bifrostCtx, &stogas.State{Resolution: resolution}, stream, cancel, nil)
 	defer streamBodyReader.Close()
 
 	if !(streamBodyReader != nil) {
@@ -1978,10 +1972,10 @@ func TestWriteSSEStreamLeavesOutAChunkThatSaysNothing(t *testing.T) {
 			raw   string
 			chunk schemas.BifrostChatResponse
 		}{
-			{`{"candidates":[{"content":{"parts":[{"text":"Bern."}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("Bern.")}, nil, nil)},
+			{`{"candidates":[{"content":{"parts":[{"text":"Bern."}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{Role: new("assistant"), Content: new("Bern.")}, nil, nil)},
 			{`{"candidates":[{"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com/a","title":"a"}}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, nil, nil)},
 			{`{"candidates":[{"groundingMetadata":{"groundingSupports":[{"segment":{"endIndex":5},"groundingChunkIndices":[0]}]}}]}`, testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, nil, nil)},
-			{"", testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, schemas.Ptr("stop"), &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 1, TotalTokens: 4})},
+			{"", testChatChunk(schemas.ChatStreamResponseChoiceDelta{}, new("stop"), &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 1, TotalTokens: 4})},
 		} {
 			if event.raw != "" {
 				event.chunk.ExtraFields.RawResponse = event.raw
@@ -2039,11 +2033,9 @@ func TestWriteSSEStreamKeepsForcedUsagePrivateUnlessClientRequestedIt(t *testing
 			bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			stream := make(chan *schemas.BifrostStreamChunk)
 			state := &stogas.State{
-				Pair: stogas.Pair{
-					Adapter:    stogas.DefaultAdapter{},
-					Resolution: mustResolvedRequest(t, "/v1/chat/completions", body),
-				},
-				StartedAt: time.Now().Add(-5 * time.Millisecond),
+				Adapter:    stogas.DefaultAdapter{},
+				Resolution: mustResolvedRequest(t, "/v1/chat/completions", body),
+				StartedAt:  time.Now().Add(-5 * time.Millisecond),
 			}
 
 			streamBodyReader := startTestStream(server, ctx, bifrostCtx, state, stream, cancel, nil)
@@ -2117,11 +2109,9 @@ func TestWriteSSEStreamIgnoresFramesAfterBillableTerminal(t *testing.T) {
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	stream := make(chan *schemas.BifrostStreamChunk, 3)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Adapter: stogas.DefaultAdapter{},
-			Resolution: mustResolvedRequest(t, "/v1/chat/completions",
-				`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}`),
-		},
+		Adapter: stogas.DefaultAdapter{},
+		Resolution: mustResolvedRequest(t, "/v1/chat/completions",
+			`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}`),
 	}
 	role := string(schemas.ChatMessageRoleAssistant)
 	content := "hello"
@@ -2165,10 +2155,8 @@ func TestWriteSSEStreamCompletesWithoutTerminalTokenUsage(t *testing.T) {
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	stream := make(chan *schemas.BifrostStreamChunk)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Adapter:    stogas.DefaultAdapter{},
-			Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat},
-		},
+		Adapter:    stogas.DefaultAdapter{},
+		Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat},
 	}
 
 	streamBodyReader := startTestStream(server, ctx, bifrostCtx, state, stream, cancel, nil)
@@ -2218,10 +2206,8 @@ func TestWriteSSEStreamIgnoresUnusableUsageWithoutFailingOutput(t *testing.T) {
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	stream := make(chan *schemas.BifrostStreamChunk)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Adapter:    stogas.DefaultAdapter{},
-			Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat},
-		},
+		Adapter:    stogas.DefaultAdapter{},
+		Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat},
 	}
 
 	streamBodyReader := startTestStream(server, ctx, bifrostCtx, state, stream, cancel, nil)
@@ -2280,10 +2266,8 @@ func TestWriteSSEStreamEmitsFinalConfidentialProof(t *testing.T) {
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	stream := make(chan *schemas.BifrostStreamChunk)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Resolution: mustResolvedRequest(t, "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-			Adapter:    stogas.DefaultAdapter{},
-		},
+		Resolution: mustResolvedRequest(t, "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
+		Adapter:    stogas.DefaultAdapter{},
 		RequestID:  "018f4f70-7c88-7b9a-baf8-31a93d2cf613",
 		NodeID:     strings.Repeat("3", 64),
 		FinalEvent: servedEvent(""),
@@ -2399,10 +2383,8 @@ func TestWriteSSEStreamEmitsReceiptBeforeResponsesTerminalEvent(t *testing.T) {
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	stream := make(chan *schemas.BifrostStreamChunk)
 	state := &stogas.State{
-		Pair: stogas.Pair{
-			Resolution: mustResolvedRequest(t, "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","stream":true}`),
-			Adapter:    stogas.DefaultAdapter{},
-		},
+		Resolution: mustResolvedRequest(t, "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","stream":true}`),
+		Adapter:    stogas.DefaultAdapter{},
 		RequestID:  "018f4f70-7c88-7b9a-baf8-31a93d2cf615",
 		NodeID:     strings.Repeat("5", 64),
 		FinalEvent: servedEvent(""),
@@ -2416,13 +2398,13 @@ func TestWriteSSEStreamEmitsReceiptBeforeResponsesTerminalEvent(t *testing.T) {
 		stream <- &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
 			Type: schemas.ResponsesStreamResponseTypeCreated,
 			Response: &schemas.BifrostResponsesResponse{
-				ID: schemas.Ptr("resp_stream_proof"), Object: "response", Status: &inProgress,
+				ID: new("resp_stream_proof"), Object: "response", Status: &inProgress,
 			},
 		}}
 		stream <- &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
 			Type: schemas.ResponsesStreamResponseTypeCompleted, SequenceNumber: 1,
 			Response: &schemas.BifrostResponsesResponse{
-				ID: schemas.Ptr("resp_stream_proof"), Object: "response", Status: &completed,
+				ID: new("resp_stream_proof"), Object: "response", Status: &completed,
 				Usage: &schemas.ResponsesResponseUsage{InputTokens: 1, OutputTokens: 1, TotalTokens: 2},
 			},
 		}}
@@ -2500,12 +2482,10 @@ func TestWriteSSEStreamDoesNotProofMalformedStream(t *testing.T) {
 			bifrostCtx.SetValue(stogasMetadataKey, true)
 			stream := make(chan *schemas.BifrostStreamChunk)
 			state := &stogas.State{
-				Pair: stogas.Pair{
-					Resolution: mustResolvedRequest(t, "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
-					Adapter:    stogas.DefaultAdapter{},
-				},
-				RequestID: "018f4f70-7c88-7b9a-baf8-31a93d2cf614",
-				NodeID:    strings.Repeat("4", 64),
+				Resolution: mustResolvedRequest(t, "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true}`),
+				Adapter:    stogas.DefaultAdapter{},
+				RequestID:  "018f4f70-7c88-7b9a-baf8-31a93d2cf614",
+				NodeID:     strings.Repeat("4", 64),
 			}
 
 			streamBodyReader := startTestStream(server, ctx, bifrostCtx, state, stream, cancel, nil)
@@ -2533,7 +2513,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBodyStreamClose(t *testing.T) {
 	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer bifrostCancel()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now()}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now()}
 	cancelled := make(chan struct{})
 	var once sync.Once
 
@@ -2569,7 +2549,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBodyStreamClose(t *testing.T) {
 
 	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl_finish", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
-		Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+		Choices: []schemas.BifrostResponseChoice{{FinishReason: new("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
 			Delta: &schemas.ChatStreamResponseChoiceDelta{},
 		}}},
 	}}
@@ -2612,7 +2592,7 @@ func TestWriteSSEStreamReadsUsageAfterTheGatewayFailsTheStream(t *testing.T) {
 	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer bifrostCancel()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now()}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now()}
 	cancelled := make(chan struct{})
 	var once sync.Once
 	reader := startTestStream(server, ctx, bifrostCtx, state, stream, func() {
@@ -2623,7 +2603,7 @@ func TestWriteSSEStreamReadsUsageAfterTheGatewayFailsTheStream(t *testing.T) {
 	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl_large", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
 		Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
-			Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(strings.Repeat("a", 1<<20))},
+			Delta: &schemas.ChatStreamResponseChoiceDelta{Content: new(strings.Repeat("a", 1<<20))},
 		}}},
 	}}
 	if body := readResponseBodyStream(t, reader); strings.Contains(body, "aaaa") {
@@ -2637,7 +2617,7 @@ func TestWriteSSEStreamReadsUsageAfterTheGatewayFailsTheStream(t *testing.T) {
 
 	stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl_finish", Object: "chat.completion.chunk", Model: "gpt-4o-mini",
-		Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+		Choices: []schemas.BifrostResponseChoice{{FinishReason: new("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
 			Delta: &schemas.ChatStreamResponseChoiceDelta{},
 		}}},
 	}}
@@ -2665,7 +2645,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBlockedSendClose(t *testing.T) {
 	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer bifrostCancel()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 	cancelled := make(chan struct{})
 	var once sync.Once
 
@@ -2683,7 +2663,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBlockedSendClose(t *testing.T) {
 				Object: "chat.completion.chunk",
 				Model:  "gpt-4o-mini",
 				Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
-					Delta: &schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant")},
+					Delta: &schemas.ChatStreamResponseChoiceDelta{Role: new("assistant")},
 				}}},
 			},
 		}
@@ -2702,7 +2682,7 @@ func TestWriteSSEStreamDrainsUpstreamAfterBlockedSendClose(t *testing.T) {
 				ID:     "chatcmpl_second",
 				Object: "chat.completion.chunk",
 				Model:  "gpt-4o-mini",
-				Choices: []schemas.BifrostResponseChoice{{FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+				Choices: []schemas.BifrostResponseChoice{{FinishReason: new("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
 					Delta: &schemas.ChatStreamResponseChoiceDelta{},
 				}}},
 			},
@@ -2770,7 +2750,7 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 			reported := &schemas.BifrostLLMUsage{PromptTokens: 11, CompletionTokens: 7, TotalTokens: 18}
 			call.SetValue(schemas.BifrostContextKeyStreamAccumulatedUsage, reported)
 			stream := make(chan *schemas.BifrostStreamChunk, 1)
-			state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}, StartedAt: time.Now()}
+			state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now()}
 			completed := make(chan struct{})
 			run := &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancelRequest}
 			body := server.startSSEStream(ctx, run, providerStreamStart{response: stogas.ProviderStream{Chunks: stream}, ctx: call, called: true}, nil, nil, func() { close(completed) })
@@ -2779,7 +2759,7 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 			stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 				ID: "chatcmpl_first", Object: "chat.completion.chunk", Model: "gemma-4-31b",
 				Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
-					Delta: &schemas.ChatStreamResponseChoiceDelta{Role: schemas.Ptr("assistant"), Content: schemas.Ptr("One")},
+					Delta: &schemas.ChatStreamResponseChoiceDelta{Role: new("assistant"), Content: new("One")},
 				}}},
 			}}
 			if err := body.Close(); err != nil {
@@ -2824,7 +2804,7 @@ func TestWriteSSEStreamStopsAtRequestLifetime(t *testing.T) {
 	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithTimeout(t.Context(), 10*time.Millisecond)
 	defer bifrostCancel()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}}}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}}
 	completed := make(chan struct{})
 	var once sync.Once
 
@@ -2854,7 +2834,7 @@ func TestWriteSSEStreamAllowsQuietChatStream(t *testing.T) {
 	bifrostCtx, bifrostCancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer bifrostCancel()
 	stream := make(chan *schemas.BifrostStreamChunk)
-	state := &stogas.State{Pair: stogas.Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+	state := &stogas.State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 	cancelled := make(chan struct{})
 	var once sync.Once
 
@@ -2959,7 +2939,7 @@ func requireSSEDataFrames(t *testing.T, body string, id string) []string {
 
 	var matches []string
 
-	for _, frame := range strings.Split(body, "\n\n") {
+	for frame := range strings.SplitSeq(body, "\n\n") {
 		data, ok := strings.CutPrefix(strings.TrimSpace(frame), "data: ")
 		if !ok || data == "[DONE]" {
 			continue
@@ -2988,7 +2968,7 @@ func requireSSEDataFrames(t *testing.T, body string, id string) []string {
 func requireSSEErrorPayload(t *testing.T, body string) map[string]any {
 	t.Helper()
 
-	for _, frame := range strings.Split(body, "\n\n") {
+	for frame := range strings.SplitSeq(body, "\n\n") {
 		data, ok := strings.CutPrefix(strings.TrimSpace(frame), "data: ")
 		if !ok || data == "[DONE]" {
 			continue
@@ -3038,7 +3018,7 @@ func TestSilentStreamKeepaliveDoesNotCountAsOutput(t *testing.T) {
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := &stogas.State{Pair: stogas.Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+		state := &stogas.State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 		provider := make(chan *schemas.BifrostStreamChunk)
 		finished := make(chan struct{})
 		reader := startTestStream(server, ctx, request, state, provider, cancel, func() { close(finished) })
@@ -3114,7 +3094,7 @@ func TestHTTP2DisconnectRetainsInferenceAdmissionUntilProviderEnds(t *testing.T)
 		}
 		ctx.memory = lease
 		request, cancel := schemas.NewBifrostContextWithTimeout(context.Background(), time.Minute)
-		reader := startTestStream(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, provider, cancel, func() { lease.release(); server.requests.end(); close(providerDone) })
+		reader := startTestStream(server, ctx, request, &stogas.State{Resolution: testResolution()}, provider, cancel, func() { lease.release(); server.requests.end(); close(providerDone) })
 		server.writeStream(ctx, reader)
 	}))
 	httpServer.EnableHTTP2 = true
@@ -3162,7 +3142,7 @@ func TestKeepaliveWhileProviderStartupIsSilent(t *testing.T) {
 		server := &Server{memory: newRequestMemoryAdmission()}
 		ctx := newTestRequest(t)
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
-		state := &stogas.State{Pair: stogas.Pair{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}}
+		state := &stogas.State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
 		run := testRun(server, ctx, request, state, cancel)
 		open := make(chan struct{})
 		provider := make(chan *schemas.BifrostStreamChunk)
@@ -3218,15 +3198,15 @@ func TestRepliesReachTheClientWithTheStoreThatTheProviderGot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution := mustResolvedRequest(t, "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi"`+tc.fields+`}`)
 			state := &stogas.State{
-				Pair:      stogas.Pair{Resolution: resolution, Adapter: stogas.AdapterFor(resolution.Provider)},
+				Resolution: resolution, Adapter: stogas.AdapterFor(resolution.Provider),
 				StartedAt: time.Now().Add(-5 * time.Millisecond),
 			}
 			bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			defer cancel()
 			completed := responsesReply("completed")
-			completed.Store = schemas.Ptr(tc.store)
+			completed.Store = new(tc.store)
 			if tc.store && strings.Contains(tc.fields, "previous_response_id") {
-				completed.PreviousResponseID = schemas.Ptr("resp_1")
+				completed.PreviousResponseID = new("resp_1")
 			}
 			completed.Output = []schemas.ResponsesMessage{*responsesTextItem("completed", "Hello")}
 			completed.Usage = &schemas.ResponsesResponseUsage{InputTokens: 3, OutputTokens: 1, TotalTokens: 4}

@@ -153,7 +153,7 @@ func TestCiphertextFindsItsAccount(t *testing.T) {
 	for i := range 12 {
 		many = append(many, stored(fmt.Sprintf("openai-%d", i)))
 	}
-	keyConfig := &billing.KeyConfigSnapshot{PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}}, Credentials: map[string][]billing.CredentialSelection{"openai": many}}
+	keyConfig := &billing.KeyConfigSnapshot{Config: &policy.Config{}, Credentials: map[string][]billing.CredentialSelection{"openai": many}}
 	indexes := make([]int, len(many))
 	for i := range indexes {
 		indexes[i] = i
@@ -273,7 +273,7 @@ func TestStoppedWaitMarksOnlyACallInFlight(t *testing.T) {
 			defer ctx.responseWait.stop()
 			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			defer cancel()
-			state := &stogas.State{Pair: stogas.Pair{Resolution: testResolution(), Authorization: &billing.Authorization{StartAt: time.Now().Add(test.rate)}}}
+			state := &stogas.State{Resolution: testResolution(), Authorization: &billing.Authorization{StartAt: time.Now().Add(test.rate)}}
 			release := make(chan struct{})
 			_, pending := runProvider(ctx, testRun(nil, ctx, request, state, cancel), func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 				<-release
@@ -511,7 +511,7 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 			ctx.responseWait = newResponseDeadline(time.Now(), time.Minute)
 			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			server := &Server{}
-			run := testRun(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+			run := testRun(server, ctx, request, &stogas.State{Resolution: resolution}, cancel)
 			run.pair.ownKey = test.ownKey
 			started, own := time.Now(), (*schemas.BifrostError)(nil)
 			result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (string, *schemas.BifrostError) {
@@ -537,7 +537,7 @@ func TestProviderPanicReachesTheOwner(t *testing.T) {
 	ctx := &requestContext{writer: &sessionResponse{}, request: httptest.NewRequest(http.MethodPost, "/v1/responses", nil)}
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, cancel)
+	run := testRun(&Server{}, ctx, request, &stogas.State{Resolution: testResolution()}, cancel)
 	calls := 0
 	result, pending := runProvider(ctx, run, func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 		calls++
@@ -940,7 +940,7 @@ func TestProviderCallsTakeTheKeyExchangeOfTheirRoute(t *testing.T) {
 		}
 		ctx := &requestContext{writer: &sessionResponse{}, request: httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)}
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
-		run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+		run := testRun(&Server{}, ctx, request, &stogas.State{Resolution: resolution}, cancel)
 		result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (*fasthttp.Client, *schemas.BifrostError) {
 			return clients.For(attempt), nil
 		})
@@ -977,7 +977,7 @@ func TestChutesCallsGoToTheRoutedChute(t *testing.T) {
 	ctx := &requestContext{writer: &sessionResponse{}, request: httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)}
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+	run := testRun(&Server{}, ctx, request, &stogas.State{Resolution: resolution}, cancel)
 	result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (outcome.Outcome, *schemas.BifrostError) {
 		call, reply := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
 		defer fasthttp.ReleaseRequest(call)

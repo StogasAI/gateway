@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ func corsAllowedHeaders(ctx *requestContext) string {
 	}
 	names := make([]string, 0, strings.Count(requested, ",")+1)
 	seen := make(map[string]bool, cap(names))
-	for _, raw := range strings.Split(requested, ",") {
+	for raw := range strings.SplitSeq(requested, ",") {
 		name := strings.ToLower(strings.TrimSpace(raw))
 		if !validHTTPFieldName(name) || seen[name] {
 			continue
@@ -328,8 +329,8 @@ func isInferencePath(path string) bool {
 }
 
 func chain(handler requestHandler, middlewares ...func(requestHandler) requestHandler) requestHandler {
-	for i := len(middlewares) - 1; i >= 0; i-- {
-		handler = middlewares[i](handler)
+	for _, middleware := range slices.Backward(middlewares) {
+		handler = middleware(handler)
 	}
 	return handler
 }

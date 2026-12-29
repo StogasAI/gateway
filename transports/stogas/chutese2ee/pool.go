@@ -276,20 +276,11 @@ func (s *poolState) shouldWarmLocked(chuteID string, now time.Time) bool {
 	if len(activity.Takes) == 0 {
 		return false
 	}
-	elapsed := now.Sub(activity.Takes[0])
-	if elapsed < time.Second {
-		elapsed = time.Second
-	}
-	headroom := int(
+	elapsed := max(now.Sub(activity.Takes[0]), time.Second)
+	headroom := min(max(int(
 		(int64(len(activity.Takes))*int64(ticketRefillRunway)+int64(elapsed)-1)/
 			int64(elapsed),
-	) + 1
-	if headroom < 2 {
-		headroom = 2
-	}
-	if headroom > 50 {
-		headroom = 50
-	}
+	)+1, 2), 50)
 	return remaining <= headroom
 }
 
@@ -499,8 +490,7 @@ func (s *poolState) recordRefillResult(chuteID string, err error) {
 	if delay > ticketRefillRetryMaximum {
 		delay = ticketRefillRetryMaximum
 	}
-	var statusErr *retry.StatusError
-	if errors.As(err, &statusErr) {
+	if statusErr, ok := errors.AsType[*retry.StatusError](err); ok {
 		switch {
 		case statusErr.StatusCode == http.StatusTooManyRequests && statusErr.RetryAfter > delay:
 			delay = statusErr.RetryAfter

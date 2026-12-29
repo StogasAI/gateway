@@ -277,11 +277,11 @@ func givenResponsesReasoning(reasoning *schemas.ResponsesParametersReasoning, me
 func (d Deployment) switchEffort(on bool) *string {
 	switch {
 	case !on:
-		return schemas.Ptr("none")
+		return new("none")
 	case d.ReasonsByDefault():
 		return nil
 	}
-	return schemas.Ptr("high")
+	return new("high")
 }
 
 // NearestReasoningEffort is the effort of the deployment that serves a request for effort: the one as

@@ -79,7 +79,7 @@ func (v *LoggedPolicyVersions) WithRequest(sha512 string) *LoggedPolicyVersions 
 	}
 	logged := make(LoggedPolicyVersions, len(*v), len(*v)+1)
 	copy(logged, *v)
-	logged = append(logged, LoggedPolicyVersion{PolicyVersion: PolicyVersion{Scope: policy.RequestScope}, SHA512: sha512})
+	logged = append(logged, LoggedPolicyVersion{Scope: policy.RequestScope, SHA512: sha512})
 	return &logged
 }
 
@@ -439,8 +439,8 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 		refs := make([]*sharedPolicySource, len(row.Sources))
 		copy(refs, sources)
 		return &KeyConfigSnapshot{
-			Claims:                row.Claims,
-			PolicySnapshot:        PolicySnapshot{Versions: &versions, sourceRefs: refs},
+			Claims:   row.Claims,
+			Versions: &versions, sourceRefs: refs,
 			CredentialsGeneration: *row.CredentialsGeneration,
 			failure:               err,
 		}, err
@@ -460,13 +460,11 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
 	}
 	return &KeyConfigSnapshot{
-		Claims: row.Claims,
-		PolicySnapshot: PolicySnapshot{
-			Versions: &versions, Logged: loggedVersions(versions, sources), Config: compiled, Digest: digest,
-			EncryptionKeys: row.EncryptionKeys,
-			cacheBytes:     compiled.CompositionBytes(),
-			sourceRefs:     sources,
-		},
+		Claims:   row.Claims,
+		Versions: &versions, Logged: loggedVersions(versions, sources), Config: compiled, Digest: digest,
+		EncryptionKeys:        row.EncryptionKeys,
+		cacheBytes:            compiled.CompositionBytes(),
+		sourceRefs:            sources,
 		CredentialsGeneration: *row.CredentialsGeneration,
 		Credentials:           row.Credentials,
 		index:                 indexCredentials(row.Credentials),

@@ -76,9 +76,8 @@ func (tracker *operationalLogTracker) record(event operationalLogEvent, now time
 			state = tracker.series[key]
 		}
 		if state == nil {
-			state = &operationalLogState{OperationalLogSeries: OperationalLogSeries{
-				Event: key.event, ReasonCode: key.reason, ErrorType: key.errorType, Severity: key.severity, Source: key.source,
-			}}
+			state = &operationalLogState{
+				Event: key.event, ReasonCode: key.reason, ErrorType: key.errorType, Severity: key.severity, Source: key.source}
 			tracker.series[key] = state
 		}
 	}
@@ -157,8 +156,7 @@ func safeOperationalErrorType(err error) string {
 	if errors.Is(err, context.Canceled) {
 		return "Canceled"
 	}
-	var networkError net.Error
-	if errors.As(err, &networkError) {
+	if _, ok := errors.AsType[net.Error](err); ok {
 		return "NetworkError"
 	}
 	return "Error"

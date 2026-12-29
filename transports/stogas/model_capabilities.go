@@ -20,42 +20,42 @@ import (
 var baseCapabilities = schemas.ModelCapabilities{
 	// A Fast deployment is one of its own, and the adapters send speed for no other. Core would run
 	// a newer model's at Standard.
-	SupportsFastMode: schemas.Ptr(true),
+	SupportsFastMode: new(true),
 	// Every Claude streams the arguments of a tool on every hosting. Claude checks that tools are
 	// unchanged before it accepts earlier reasoning, so a conversation needs the same tools
 	// everywhere, while core would opt in by hosting and by name.
-	SupportsEagerInputStreaming: schemas.Ptr(true),
+	SupportsEagerInputStreaming: new(true),
 	// Every Claude takes examples of a tool's input. Core would leave them out on Google Cloud.
-	SupportsInputExamples: schemas.Ptr(true),
+	SupportsInputExamples: new(true),
 	// Routing sends an image or a document in a tool result only to a deployment that reads it.
 	// Core would name it in text on Chat Completions, for Kimi on Bedrock too, which reads it.
-	SupportsMultimodalToolOutput: schemas.Ptr(true),
+	SupportsMultimodalToolOutput: new(true),
 	// Core would leave out the JSON format of a request with functions for a Gemini model whose name
 	// states no version, such as Gemini Helium.
-	SupportsResponseSchemaWithTools: schemas.Ptr(true),
+	SupportsResponseSchemaWithTools: new(true),
 	// Core would write a JSON schema as an invented tool, and drop strict from the tools, for a Claude model
 	// whose name it does not know. The catalog says which models take a schema.
-	SupportsNativeStructuredOutput: schemas.Ptr(true),
+	SupportsNativeStructuredOutput: new(true),
 	// Core drops a final assistant message for every Gemini model, which changes what the reply
 	// holds, while Gemini 3.5 Flash and 3.1 Flash-Lite continue its text and Gemini 3.8 Flash and
 	// 3.5 Flash-Lite refuse it (capture google-cloud/generate-content-trailing-model-turn).
-	SupportsAssistantPrefill: schemas.Ptr(true),
+	SupportsAssistantPrefill: new(true),
 	// Core would let a model that refuses a forced tool choice answer without the tool. Routing
 	// refuses the request instead, as Anthropic does.
-	SupportsForcedToolChoice: schemas.Ptr(true),
+	SupportsForcedToolChoice: new(true),
 	// Core keeps a task budget from Claude on Google Cloud and Azure, where Anthropic documents it.
-	SupportsTaskBudgets: schemas.Ptr(true),
+	SupportsTaskBudgets: new(true),
 	// Core asks only the newest Claude models to review their own tool calls, and Claude Haiku 4.5 does it
 	// too (capture anthropic/safeguards).
-	SupportsSafeguards: schemas.Ptr(true),
+	SupportsSafeguards: new(true),
 	// Audio in a Responses message goes only to a deployment that takes it.
-	SupportsResponsesAudioInput: schemas.Ptr(true),
+	SupportsResponsesAudioInput: new(true),
 	// A deployment without OpenAI's prompt cache marks gets neither the marks nor the options.
-	SupportsPromptCacheBreakpoint: schemas.Ptr(true),
+	SupportsPromptCacheBreakpoint: new(true),
 	// Only a deployment that reasons gets reasoning controls, an effort of its own scale, and
 	// reasoning turned off only where it can be.
-	SupportsReasoning:        schemas.Ptr(true),
-	SupportsReasoningDisable: schemas.Ptr(true),
+	SupportsReasoning:        new(true),
+	SupportsReasoningDisable: new(true),
 	ReasoningEffortLevels: []string{
 		schemas.ReasoningEffortNone, schemas.ReasoningEffortMinimal, schemas.ReasoningEffortLow, schemas.ReasoningEffortMedium,
 		schemas.ReasoningEffortHigh, schemas.ReasoningEffortXHigh, schemas.ReasoningEffortMax,
@@ -66,7 +66,7 @@ var baseCapabilities = schemas.ModelCapabilities{
 		schemas.FieldLogprobs: false, schemas.FieldTopLogprobs: false, schemas.FieldTemperature: false, schemas.FieldTopP: false,
 	},
 	// The gateway sets the output limit of every request that needs one, from the deployment.
-	MaxOutputTokens: schemas.Ptr(1 << 30),
+	MaxOutputTokens: new(1 << 30),
 	// A request names the version of its text editor tool, which core would replace by the one that
 	// it lists for the model.
 	ServerTools: map[string]string{anthropicprovider.ServerToolTextEditor: catalog.AnthropicTextEditorToolType},
@@ -90,10 +90,10 @@ var bedrockOpenAICapabilities = func() map[bool]*schemas.ModelCapabilities {
 // Core would give one whose family it does not know the budget of the oldest models, which the model refuses.
 var adaptiveClaudeCapabilities = func() map[bool]*schemas.ModelCapabilities {
 	capabilities := baseCapabilities
-	capabilities.SupportsAdaptiveThinking = schemas.Ptr(true)
-	capabilities.SupportsNativeEffort = schemas.Ptr(true)
+	capabilities.SupportsAdaptiveThinking = new(true)
+	capabilities.SupportsNativeEffort = new(true)
 	// Core reads from this that the model has no budget. The catalog says the same of its sampling.
-	capabilities.SupportsSamplingParams = schemas.Ptr(false)
+	capabilities.SupportsSamplingParams = new(false)
 	return bySearch(capabilities)
 }()
 
@@ -101,7 +101,7 @@ var adaptiveClaudeCapabilities = func() map[bool]*schemas.ModelCapabilities {
 // for the rest. Core sends the tools to those at once, and gives the others the search that they need.
 func bySearch(capabilities schemas.ModelCapabilities) map[bool]*schemas.ModelCapabilities {
 	without := capabilities
-	capabilities.SupportsToolSearch, without.SupportsToolSearch = schemas.Ptr(true), schemas.Ptr(false)
+	capabilities.SupportsToolSearch, without.SupportsToolSearch = new(true), new(false)
 	return map[bool]*schemas.ModelCapabilities{true: &capabilities, false: &without}
 }
 

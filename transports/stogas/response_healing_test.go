@@ -122,8 +122,8 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 	}
 	reply := func(finish, content string) *schemas.BifrostResponse {
 		response := validUnaryChatProviderResponse()
-		response.Choices[0].FinishReason = schemas.Ptr(finish)
-		response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: schemas.Ptr(content)}
+		response.Choices[0].FinishReason = new(finish)
+		response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: new(content)}
 		return &schemas.BifrostResponse{ChatResponse: response}
 	}
 	text := func(response *schemas.BifrostResponse) string {
@@ -161,7 +161,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 	t.Run("a refusal and a tool call stay", func(t *testing.T) {
 		state := resolvedChatValidationState(t, chat(format, plugin))
 		refused := reply("stop", fenced)
-		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: schemas.Ptr("No.")}
+		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: new("No.")}
 		healed := HealReply(state, refused, nil)
 		if metrics := state.PluginMetrics.ResponseHealing; text(healed) != fenced || metrics == nil || metrics.Repaired != 0 {
 			t.Fatalf("a refusal was repaired: %+v", metrics)
@@ -207,7 +207,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 func TestARepairedReplyStaysInvalidInTheRecord(t *testing.T) {
 	response := validUnaryChatProviderResponse()
 	response.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{
-		ContentBlocks: []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeText, Text: schemas.Ptr("```json\n{\"city\": \"Paris\",}\n```")}},
+		ContentBlocks: []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeText, Text: new("```json\n{\"city\": \"Paris\",}\n```")}},
 	}
 	state := ingestUnaryChat(t, `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],`+
 		`"response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}]}`, response)

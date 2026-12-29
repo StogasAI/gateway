@@ -205,7 +205,6 @@ func TestInternationalPhonePresentations(t *testing.T) {
 		"Call +888 123 456 789.",
 		"Call +979 123 456 789.",
 	} {
-		source := source
 		t.Run(source, func(t *testing.T) {
 			t.Parallel()
 			out, changed, err := newTestRedactor().redactBytes([]byte(source))

@@ -19,11 +19,11 @@ import (
 )
 
 func keyConfigSnapshot(credentialsGeneration int, digest string) *KeyConfigSnapshot {
-	return &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Config: &policy.Config{
+	return &KeyConfigSnapshot{Config: &policy.Config{
 		CompilerVersion: policy.CompilerVersion,
 		Schema:          "stogas.key-config.compiled.v1",
 	},
-		Digest: digest}, CredentialsGeneration: credentialsGeneration,
+		Digest: digest, CredentialsGeneration: credentialsGeneration,
 	}
 }
 
@@ -145,7 +145,7 @@ func TestKeyConfigCacheIsBoundedExpiringAndGenerationMonotonic(t *testing.T) {
 		t.Fatal("snapshot remained live at the exclusive TTL boundary")
 	}
 
-	for index := 0; index < 5000; index++ {
+	for index := range 5000 {
 		cache.put(
 			"key-"+strings.Repeat("x", index%17)+time.Unix(int64(index), 0).String(),
 			keyConfigSnapshot(1, strings.Repeat("c", 128)),
@@ -395,7 +395,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		snapshot := cache.put(fmt.Sprint(i), &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Config: config, Digest: digest, sourceRefs: sources, cacheBytes: 16 << 10}, CredentialsGeneration: 1}, now)
+		snapshot := cache.put(fmt.Sprint(i), &KeyConfigSnapshot{Config: config, Digest: digest, sourceRefs: sources, cacheBytes: 16 << 10, CredentialsGeneration: 1}, now)
 		cache.releaseSources(sources)
 		if first == nil {
 			first = snapshot
@@ -461,7 +461,7 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := policy.ChainDigest(values)
-	cache.put("first", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Versions: versions, Config: config, Digest: digest, sourceRefs: []*sharedPolicySource{sources[0], sources[2]}}, Claims: claims, CredentialsGeneration: 1}, time.Now())
+	cache.put("first", &KeyConfigSnapshot{Versions: versions, Config: config, Digest: digest, sourceRefs: []*sharedPolicySource{sources[0], sources[2]}, Claims: claims, CredentialsGeneration: 1}, time.Now())
 	cache.releaseSources(sources)
 	sibling := *claims
 	sibling.KeyID = "second"
@@ -470,7 +470,7 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 		t.Fatal("sibling hints include the wrong source identity")
 	}
 	cache.remove("first")
-	reused, err := cache.acquireSourceDelta([]policySourceRecord{{PolicyVersion: PolicyVersion{Scope: policy.OrganizationScope, ID: "org", Revision: 7}}, {PolicyVersion: PolicyVersion{Scope: policy.KeyScope, ID: "second", Revision: 1}, Source: json.RawMessage(`null`)}}, "org", pins, nil)
+	reused, err := cache.acquireSourceDelta([]policySourceRecord{{Scope: policy.OrganizationScope, ID: "org", Revision: 7}, {Scope: policy.KeyScope, ID: "second", Revision: 1, Source: json.RawMessage(`null`)}}, "org", pins, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +487,7 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 func TestSourceDeltaRequiresPinnedIdentityAndRevision(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
-	record := policySourceRecord{PolicyVersion: PolicyVersion{Scope: policy.OrganizationScope, ID: "org", Revision: 2}}
+	record := policySourceRecord{Scope: policy.OrganizationScope, ID: "org", Revision: 2}
 	for _, pins := range []policySourcePins{
 		{},
 		{known: map[string]int{"organization:org": 2}},
@@ -720,8 +720,8 @@ func TestFailedChainAnswersFromCacheAndSharesItsCompiledSources(t *testing.T) {
 	claims := &APIKeyClaims{OrganizationID: "org", KeyID: "first", ResponsibleID: "user"}
 	generation := 1
 	row := keyConfigRow{Claims: claims, CredentialsGeneration: &generation, Sources: []policySourceRecord{
-		{PolicyVersion: PolicyVersion{Scope: policy.OrganizationScope, ID: "org", Revision: 3}, Source: json.RawMessage(`{"input":{"asciiOnly":true}}`)},
-		{PolicyVersion: PolicyVersion{Scope: policy.KeyScope, ID: "first", Revision: 1}, Source: json.RawMessage(`{"removedField":true}`)},
+		{Scope: policy.OrganizationScope, ID: "org", Revision: 3, Source: json.RawMessage(`{"input":{"asciiOnly":true}}`)},
+		{Scope: policy.KeyScope, ID: "first", Revision: 1, Source: json.RawMessage(`{"removedField":true}`)},
 	}}
 	failed, err := s.composeKeyConfig(row, policySourcePins{}, nil)
 	if !errors.Is(err, policy.ErrInvalidConfig) || failed == nil || len(failed.sourceRefs) != 2 || failed.sourceRefs[0] == nil || failed.sourceRefs[1] != nil {
@@ -750,8 +750,8 @@ func TestDelayedSourceRefreshCannotReplaceNewerParentSnapshot(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
 	old := time.Now()
-	first := cache.put("key", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Digest: "old-parent"}, CredentialsGeneration: 1}, old)
-	second := cache.put("key", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Digest: "new-parent"}, CredentialsGeneration: 1}, old.Add(time.Second))
+	first := cache.put("key", &KeyConfigSnapshot{Digest: "old-parent", CredentialsGeneration: 1}, old)
+	second := cache.put("key", &KeyConfigSnapshot{Digest: "new-parent", CredentialsGeneration: 1}, old.Add(time.Second))
 	if got := cache.put("key", first, old.Add(time.Millisecond)); got != second {
 		t.Fatal("a delayed refresh replaced a newer parent revision")
 	}

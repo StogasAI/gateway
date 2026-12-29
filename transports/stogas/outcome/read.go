@@ -59,8 +59,7 @@ func Read(failure *schemas.BifrostError, head Head) {
 		failure.Error = &schemas.ErrorField{}
 	}
 	field := failure.Error
-	var own *Error
-	if errors.As(field.Error, &own) {
+	if own, ok := errors.AsType[*Error](field.Error); ok {
 		raise(failure, own)
 		return
 	}

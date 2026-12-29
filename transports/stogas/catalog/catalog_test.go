@@ -1277,7 +1277,7 @@ func TestDeploymentLifecycleCutoffsFailClosed(t *testing.T) {
 			RetirementDate: nil,
 		},
 		"future retirement": {
-			RetirementDate: stringPointer("2026-07-28"),
+			RetirementDate: new("2026-07-28"),
 		},
 	} {
 		if !deploymentAvailableAt(deployment, now) {
@@ -1286,7 +1286,7 @@ func TestDeploymentLifecycleCutoffsFailClosed(t *testing.T) {
 	}
 	for name, deployment := range map[string]*compiledDeployment{
 		"retired": {
-			RetirementDate: stringPointer("2026-07-23"),
+			RetirementDate: new("2026-07-23"),
 		},
 	} {
 		if deploymentAvailableAt(deployment, now) {
@@ -1657,11 +1657,11 @@ func TestReasoningEffortSelectsABudgetWhereADeploymentHasNoLevels(t *testing.T) 
 		reasoning schemas.ChatReasoning
 		want      schemas.ChatReasoning
 	}{
-		{"an effort", schemas.ChatReasoning{Effort: effort("high")}, schemas.ChatReasoning{MaxTokens: schemas.Ptr(51404)}},
-		{"reasoning on", schemas.ChatReasoning{Enabled: enabled(true)}, schemas.ChatReasoning{MaxTokens: schemas.Ptr(27788)}},
-		{"reasoning on with an effort", schemas.ChatReasoning{Enabled: enabled(true), Effort: effort("low")}, schemas.ChatReasoning{MaxTokens: schemas.Ptr(10470)}},
+		{"an effort", schemas.ChatReasoning{Effort: effort("high")}, schemas.ChatReasoning{MaxTokens: new(51404)}},
+		{"reasoning on", schemas.ChatReasoning{Enabled: enabled(true)}, schemas.ChatReasoning{MaxTokens: new(27788)}},
+		{"reasoning on with an effort", schemas.ChatReasoning{Enabled: enabled(true), Effort: effort("low")}, schemas.ChatReasoning{MaxTokens: new(10470)}},
 		{"reasoning off", schemas.ChatReasoning{Enabled: enabled(false)}, schemas.ChatReasoning{Effort: effort("none")}},
-		{"a manual budget", schemas.ChatReasoning{MaxTokens: schemas.Ptr(2048)}, schemas.ChatReasoning{MaxTokens: schemas.Ptr(2048)}},
+		{"a manual budget", schemas.ChatReasoning{MaxTokens: new(2048)}, schemas.ChatReasoning{MaxTokens: new(2048)}},
 	} {
 		reasoning := test.reasoning
 		if err := normalizeChatReasoning(&reasoning, budgeted, 64000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
@@ -1674,16 +1674,16 @@ func TestReasoningEffortSelectsABudgetWhereADeploymentHasNoLevels(t *testing.T) 
 		reasoning schemas.ResponsesParametersReasoning
 		want      schemas.ResponsesParametersReasoning
 	}{
-		{"an effort", schemas.ResponsesParametersReasoning{Effort: effort("low")}, schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(10470)}},
+		{"an effort", schemas.ResponsesParametersReasoning{Effort: effort("low")}, schemas.ResponsesParametersReasoning{MaxTokens: new(10470)}},
 		{"reasoning off", schemas.ResponsesParametersReasoning{Effort: effort("none")}, schemas.ResponsesParametersReasoning{Effort: effort("none")}},
-		{"a manual budget", schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(2048)}, schemas.ResponsesParametersReasoning{MaxTokens: schemas.Ptr(2048)}},
+		{"a manual budget", schemas.ResponsesParametersReasoning{MaxTokens: new(2048)}, schemas.ResponsesParametersReasoning{MaxTokens: new(2048)}},
 	} {
 		reasoning := test.reasoning
 		if err := normalizeResponsesReasoning(&reasoning, false, budgeted, 64000); err != nil || !reflect.DeepEqual(reasoning, test.want) {
 			t.Fatalf("Responses with %s = %#v, err=%v, want %#v", test.name, reasoning, err, test.want)
 		}
 	}
-	both := schemas.ResponsesParametersReasoning{Effort: effort("low"), MaxTokens: schemas.Ptr(2048)}
+	both := schemas.ResponsesParametersReasoning{Effort: effort("low"), MaxTokens: new(2048)}
 	if err := normalizeResponsesReasoning(&both, false, budgeted, 64000); err == nil {
 		t.Fatal("Responses accepted an effort together with a manual budget")
 	}
@@ -2460,10 +2460,6 @@ func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
 		!strings.Contains(err.Error(), "is not a compiled gateway transport contract") {
 		t.Fatalf("catalog that names another API for a route than the gateway calls was accepted: %v", err)
 	}
-}
-
-func stringPointer(value string) *string {
-	return &value
 }
 
 func TestCatalogErrorsRemainPubliclyStable(t *testing.T) {

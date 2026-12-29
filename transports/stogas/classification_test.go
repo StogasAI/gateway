@@ -123,7 +123,7 @@ func TestClassificationOfResponses(t *testing.T) {
 		{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &index, Item: &schemas.ResponsesMessage{
 			Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
 			Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{
-				Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr(germanReply + "\U000E0041"),
+				Type: schemas.ResponsesOutputMessageContentTypeText, Text: new(germanReply + "\U000E0041"),
 			}}},
 		}},
 	} {
@@ -136,7 +136,7 @@ func TestClassificationOfResponses(t *testing.T) {
 	unary := classifiedState(t, "/v1/responses", `["language"]`, body)
 	unary.classifyResponsesOutput(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
 		Type:                 schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall),
-		ResponsesToolMessage: &schemas.ResponsesToolMessage{Arguments: schemas.Ptr(`{"text":"` + germanReply + `"}`)},
+		ResponsesToolMessage: &schemas.ResponsesToolMessage{Arguments: new(`{"text":"` + germanReply + `"}`)},
 	}}})
 	// A reply without text has no language.
 	if got, want := classificationJSON(t, unary), `{"language":{"input":"de"}}`; got != want {
@@ -149,7 +149,7 @@ func TestClassificationOfResponses(t *testing.T) {
 		return &schemas.ResponsesMessage{
 			Type: schemas.Ptr(schemas.ResponsesMessageTypeImageGenerationCall),
 			ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesImageGenerationCall: &schemas.ResponsesImageGenerationCall{
-				Result: "UklGRg==", RevisedPrompt: schemas.Ptr(germanReply + "\U000E0041"),
+				Result: "UklGRg==", RevisedPrompt: new(germanReply + "\U000E0041"),
 			}},
 		}
 	}
@@ -176,7 +176,7 @@ func TestNoClassifiersLeaveNoSection(t *testing.T) {
 	state.classifyResponsesOutput(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
 		Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage),
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{
-			Type: schemas.ResponsesOutputMessageContentTypeText, Text: schemas.Ptr("​​"),
+			Type: schemas.ResponsesOutputMessageContentTypeText, Text: new("​​"),
 		}}},
 	}}})
 	if metrics := state.pluginMetrics(); metrics != (plugins.Metrics{}) {

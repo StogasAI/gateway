@@ -275,9 +275,9 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 	// Node crypto fixture: HKDF-SHA512 + AES-256-GCM, bound to org-test/byok/openai.
 	const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc","nonce":"CQkJCQkJCQkJCQkJ","blob":"fzd3VULCt0ow_RBCPBB56Dsqu7F7bLBpOitWdU7PKMd0BdGJSgM1"}`
 	snapshot := &billing.KeyConfigSnapshot{
-		Claims:         &billing.APIKeyClaims{OrganizationID: "org-test"},
-		PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}},
-		Credentials:    map[string][]billing.CredentialSelection{"openai": {{Mode: "encrypted", ID: id, Credential: &billing.CachedCredential{ID: id, OrganizationID: "org-test", Provider: "openai", Kind: "encrypted", Enabled: true, EncryptionKeyID: key.ID(), EncryptedSecret: envelope}}}},
+		Claims: &billing.APIKeyClaims{OrganizationID: "org-test"},
+		Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()},
+		Credentials: map[string][]billing.CredentialSelection{"openai": {{Mode: "encrypted", ID: id, Credential: &billing.CachedCredential{ID: id, OrganizationID: "org-test", Provider: "openai", Kind: "encrypted", Enabled: true, EncryptionKeyID: key.ID(), EncryptedSecret: envelope}}}},
 	}
 	prepared, err := (&billing.Service{}).PrepareCredential(snapshot, "openai", 0, customerkey.Keys{"default": key})
 	if err != nil {

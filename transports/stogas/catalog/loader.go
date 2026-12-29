@@ -717,26 +717,24 @@ func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]served
 			}
 			reached[routeID] = true
 			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
-				Path: policy.Path{Groups: models[deployment.ModelID].GroupIDs, Selection: policy.Selection{
+				Groups: models[deployment.ModelID].GroupIDs, Selection: policy.Selection{
 					policy.AuthorKind: model.AuthorID, policy.ProviderKind: route.ProviderID, policy.RouteKind: routeID,
 					policy.ModelKind: deployment.ModelID, policy.DeploymentKind: deploymentID,
-				}},
+				},
 				retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
 			})
 		}
 	}
 	for id, model := range summaries.Models {
 		if len(paths[id]) == 0 {
-			paths[id] = []servedPath{{unsupported: true, Path: policy.Path{
-				Groups: models[id].GroupIDs, Selection: policy.Selection{policy.AuthorKind: model.AuthorID, policy.ModelKind: id},
-			}}}
+			paths[id] = []servedPath{{unsupported: true,
+				Groups: models[id].GroupIDs, Selection: policy.Selection{policy.AuthorKind: model.AuthorID, policy.ModelKind: id}}}
 		}
 	}
 	for id, route := range summaries.Routes {
 		if !reached[id] {
-			paths[""] = append(paths[""], servedPath{unsupported: true, Path: policy.Path{
-				Selection: policy.Selection{policy.ProviderKind: route.ProviderID, policy.RouteKind: id},
-			}})
+			paths[""] = append(paths[""], servedPath{unsupported: true,
+				Selection: policy.Selection{policy.ProviderKind: route.ProviderID, policy.RouteKind: id}})
 		}
 	}
 	return paths, nil
@@ -1883,8 +1881,8 @@ func validateModelReasoning(modelID string, model compiledModel) error {
 		return fmt.Errorf("model %s exposes controls for unsupported reasoning", modelID)
 	}
 	for alias, effort := range model.ReasoningEffortAliases {
-		if reasoningEffortIndex(alias) < 0 || stringIn(model.ReasoningEfforts, alias) ||
-			!stringIn(model.ReasoningEfforts, effort) && (effort != "none" || model.Reasoning != "optional") {
+		if reasoningEffortIndex(alias) < 0 || slices.Contains(model.ReasoningEfforts, alias) ||
+			!slices.Contains(model.ReasoningEfforts, effort) && (effort != "none" || model.Reasoning != "optional") {
 			return fmt.Errorf("model %s has an invalid alias of the reasoning effort %s", modelID, alias)
 		}
 	}
@@ -1903,7 +1901,7 @@ func validateDeploymentReasoningInheritance(deploymentID string, model compiledM
 	}
 	for _, route := range deployment.Routes {
 		for _, effort := range route.ReasoningEfforts {
-			if !stringIn(model.ReasoningEfforts, effort) {
+			if !slices.Contains(model.ReasoningEfforts, effort) {
 				return fmt.Errorf("deployment %s enables a model-unsupported reasoning effort", deploymentID)
 			}
 		}

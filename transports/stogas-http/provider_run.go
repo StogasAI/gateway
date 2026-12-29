@@ -426,8 +426,7 @@ func (r *providerRun) accountPolicyMemory() error {
 // avoids. Billing refusals of one pair, catalog checks and request preparation
 // leave the next pair.
 func stopsRequest(err error) bool {
-	var refusal billingFailure
-	if errors.As(err, &refusal) {
+	if refusal, ok := errors.AsType[billingFailure](err); ok {
 		return !billing.PairRefused(refusal.error)
 	}
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
@@ -885,8 +884,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 
 // cancelledLocally reports a failure that says only that the caller left.
 func cancelledLocally(err error) bool {
-	var unsent *unsentCall
-	if errors.As(err, &unsent) {
+	if unsent, ok := errors.AsType[*unsentCall](err); ok {
 		return outcome.Of(unsent.failure) == outcome.Cancelled
 	}
 	return errors.Is(err, context.Canceled)
@@ -960,9 +958,8 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, action fail
 // caller's retry does.
 func localFailure(err error, pair int, deployment string) *runFailure {
 	f := &runFailure{pair: pair, response: localErrorResponse(err), at: time.Now(), local: true, whole: stopsRequest(err), deployment: deployment}
-	var unsent *unsentCall
 	var refusal interface{ RetryAfter() time.Duration }
-	if errors.As(err, &unsent) {
+	if unsent, ok := errors.AsType[*unsentCall](err); ok {
 		if wait := failureWait(f.response.status, unsent.failure); wait > 0 {
 			f.until = f.at.Add(wait)
 		}

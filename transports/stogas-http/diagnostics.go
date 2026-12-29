@@ -275,7 +275,7 @@ func currentProcessDiagnostics(startedAt time.Time) processDiagnostics {
 // /proc reports the whole guest, not a container or this process alone.
 // Missing or malformed measurements remain absent, including on non-Linux.
 func parseMemoryPressure(raw string) (some, full *uint64) {
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 || (fields[0] != "some" && fields[0] != "full") {
 			continue
@@ -332,7 +332,7 @@ func linuxHostMemory() (uint64, uint64) {
 		return 0, 0
 	}
 	values := map[string]uint64{}
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue

@@ -54,7 +54,7 @@ func newCustomMatcher(expression string, program *syntax.Prog) *customMatcher {
 			matcher.firstWeight += 1 + uint64(bits.Len(uint(len(instruction.Rune))))
 		}
 	}
-	for character := rune(0); character < utf8.RuneSelf; character++ {
+	for character := range rune(utf8.RuneSelf) {
 		matcher.firstASCII[character] = matcher.canStart(character)
 	}
 	return matcher

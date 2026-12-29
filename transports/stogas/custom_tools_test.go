@@ -159,9 +159,9 @@ func TestChatCustomToolsReachTheChatWireUnchanged(t *testing.T) {
 
 func customToolCallItem(id, callID, name, input string) schemas.ResponsesMessage {
 	return schemas.ResponsesMessage{
-		ID: schemas.Ptr(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeCustomToolCall), Status: schemas.Ptr("completed"),
+		ID: new(id), Type: schemas.Ptr(schemas.ResponsesMessageTypeCustomToolCall), Status: new("completed"),
 		ResponsesToolMessage: &schemas.ResponsesToolMessage{
-			CallID: schemas.Ptr(callID), Name: schemas.Ptr(name),
+			CallID: new(callID), Name: new(name),
 			ResponsesCustomToolCall: &schemas.ResponsesCustomToolCall{Input: input},
 		},
 	}
@@ -217,12 +217,12 @@ func TestChatCustomToolStreamGoesThroughResponses(t *testing.T) {
 	s := newChatBridgeStream(t, `{"model":"provider:openai gpt-5.5","reasoning_effort":"low","stream":true,`+
 		`"messages":[{"role":"user","content":"Call five five five, one two three four."}],`+dialTool+`}`)
 	added := customToolCallItem("ctc_1", "call_1", "dial", "")
-	added.Status = schemas.Ptr("in_progress")
+	added.Status = new("in_progress")
 	s.item(added, customToolCallItem("ctc_1", "call_1", "dial", "555-1234"), func(output int, id *string) {
 		for _, delta := range []string{"555", "-1234"} {
-			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: &output, ItemID: id, Delta: schemas.Ptr(delta)})
+			s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta, OutputIndex: &output, ItemID: id, Delta: new(delta)})
 		}
-		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCustomToolCallInputDone, OutputIndex: &output, ItemID: id, Input: schemas.Ptr("555-1234")})
+		s.send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCustomToolCallInputDone, OutputIndex: &output, ItemID: id, Input: new("555-1234")})
 	})
 	s.end(schemas.ResponsesStreamResponseTypeCompleted)
 	// The deltas take the form of OpenAI's own Chat Completions stream (capture openai/custom-tools).

@@ -224,8 +224,8 @@ func TestMessagesEffortOfOneMessage(t *testing.T) {
 func TestUnknownClaudeModelGetsTheNewestForm(t *testing.T) {
 	for model, budget := range map[string]bool{"claude-opus-9": false, "claude-opus-4-6": false, "claude-haiku-4-5": true} {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		request := &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: model, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("hi")}}},
-			Params: &schemas.ChatParameters{MaxCompletionTokens: schemas.Ptr(8192), Reasoning: &schemas.ChatReasoning{Effort: schemas.Ptr("high")}}}
+		request := &schemas.BifrostChatRequest{Provider: schemas.Anthropic, Model: model, Input: []schemas.ChatMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{ContentStr: new("hi")}}},
+			Params: &schemas.ChatParameters{MaxCompletionTokens: new(8192), Reasoning: &schemas.ChatReasoning{Effort: new("high")}}}
 		body, bifrostErr := chatProviderBody(ctx, &catalog.ResolvedRequest{Provider: schemas.Anthropic}, request, false)
 		if bifrostErr != nil {
 			t.Fatal(bifrostErr.Error)

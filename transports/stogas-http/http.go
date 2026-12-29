@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -989,12 +990,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// begin reads the stream of a call that started.
 		begin := func(started providerStreamStart) (ended bool) {
 			call, stream = started.ctx, started.response.Chunks
-			for _, chunk := range started.response.Started {
-				if take(chunk) {
-					return true
-				}
-			}
-			return false
+			return slices.ContainsFunc(started.response.Started, take)
 		}
 		if pending == nil && begin(started) {
 			return

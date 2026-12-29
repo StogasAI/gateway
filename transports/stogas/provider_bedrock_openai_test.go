@@ -344,8 +344,7 @@ func TestBedrockCompactsWithATrigger(t *testing.T) {
 			if err == nil {
 				err = state.Adapter.SanitizeRequest(state)
 			}
-			var refusal catalog.OtherAccountError
-			if !errors.As(err, &refusal) {
+			if _, ok := errors.AsType[catalog.OtherAccountError](err); !ok {
 				t.Errorf("stream %t: %s of %s takes the compaction of another: %v", stream, other.deployment, other.account, err)
 			}
 		}

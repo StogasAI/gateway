@@ -409,8 +409,7 @@ func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
 	workers.Wait()
 	e.cancel()
 	for range 3 {
-		workers.Add(1)
-		go func() { defer workers.Done(); e.Close() }()
+		workers.Go(func() { ; e.Close() })
 	}
 	workers.Wait()
 	if d := e.Diagnostics(); d.PendingDeliveries != 0 || d.ReservedBytes != 0 || d.Failed != 720 || e.Start(config, "id", "", Trace{}).Active() {

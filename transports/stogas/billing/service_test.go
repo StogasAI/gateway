@@ -611,7 +611,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	event := RequestEvent{
 		SchemaVersion: RequestLogSchemaVersion, RequestID: uuid.NewString(), CreatedAt: "2026-10-16T12:00:00.000Z", LastRequestAt: "2026-10-16T12:00:00.000Z",
 		RequestCount: count, APIKeyID: uuid.NewString(),
-		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, RefusedBy: RefusedBy{Policy: PolicyName{policy.OrganizationScope, uuid.NewString()}, Rule: policyName, Limit: policyName, Each: "member"}},
+		GatewayError:   &EventError{Code: "upstream_authentication_failed", Status: 599, Policy: PolicyName{policy.OrganizationScope, uuid.NewString()}, Rule: policyName, Limit: policyName, Each: "member"},
 		MemberFolderID: new(uuid.NewString()), MemberID: uuid.NewString(), OrganizationID: uuid.NewString(), Interface: "chat_completions", Stream: true,
 		RequestParams: RequestParams{
 			MaxOutputTokens: &integer, ReasoningEnabled: &flag, ReasoningEffort: setting, ReasoningMaxTokens: &integer, ReasoningSummary: setting,
@@ -661,7 +661,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	// Every saved policy that a request can have, and the request's own, each as long as a saved one.
 	for range policy.MaxSources + 1 {
 		*event.PolicyVersions = append(*event.PolicyVersions, LoggedPolicyVersion{
-			PolicyVersion: PolicyVersion{Scope: "credential", ID: uuid.NewString(), Revision: 1<<31 - 1}, SHA512: strings.Repeat("f", 128),
+			Scope: "credential", ID: uuid.NewString(), Revision: 1<<31 - 1, SHA512: strings.Repeat("f", 128),
 		})
 	}
 	// Today's catalog names at most one company that a deployment shares content with, and a

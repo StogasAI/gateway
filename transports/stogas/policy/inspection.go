@@ -751,7 +751,7 @@ func requirements(sources []ScopedSource) []replacer {
 	var required []replacer
 	for i, entry := range sources {
 		if entry.Value.settings != 0 {
-			required = append(required, replacer{ruleKey: ruleKey{source: i}, kinds: entry.Value.settings})
+			required = append(required, replacer{source: i, kinds: entry.Value.settings})
 		}
 		for _, rule := range entry.Value.Rules {
 			if rule.Default || rule.ReportOnly || rule.Value.settings == 0 {

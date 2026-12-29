@@ -191,7 +191,7 @@ func observeResponsesEvent(state *State, event *schemas.BifrostResponsesStreamRe
 		// Core sends Claude's block index as content_index. Each block becomes its own output item, so its
 		// content part is the item's first.
 		if event.ContentIndex != nil {
-			event.ContentIndex = schemas.Ptr(0)
+			event.ContentIndex = new(0)
 		}
 		if event.Response != nil && event.Response.Status == nil && (event.Type == schemas.ResponsesStreamResponseTypeCreated || event.Type == schemas.ResponsesStreamResponseTypeInProgress) {
 			event.Response.Status = schemas.Ptr(schemas.ResponsesResponseStatusInProgress)
@@ -481,8 +481,8 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 	response.StreamOptions = sent.StreamOptions
 	response.Tools = redactResponsesToolCredentials(sent.Tools)
 
-	response.Background = cmp.Or(response.Background, schemas.Ptr(false))
-	response.Store = cmp.Or(response.Store, schemas.Ptr(state.Resolution.ProviderState().Store))
+	response.Background = cmp.Or(response.Background, new(false))
+	response.Store = cmp.Or(response.Store, new(state.Resolution.ProviderState().Store))
 	response.MaxOutputTokens = cmp.Or(sent.MaxOutputTokens, response.MaxOutputTokens)
 	response.MaxToolCalls = cmp.Or(sent.MaxToolCalls, response.MaxToolCalls)
 	response.ParallelToolCalls = cmp.Or(sent.ParallelToolCalls, response.ParallelToolCalls)

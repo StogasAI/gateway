@@ -58,7 +58,7 @@ func heldReplyStateFor(t *testing.T, body string, options ...redaction.Options) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: resolution}, StartedAt: time.Now()}
+	return &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
 }
 
 // readHeldReply reads what the client of a stream gets, and gives what it has got so far.
@@ -105,10 +105,10 @@ func heldReplyContents(t *testing.T, body string) []string {
 
 func heldReplyChunk(content string, finish bool) *schemas.BifrostStreamChunk {
 	response := &schemas.BifrostChatResponse{ID: "chatcmpl_held", Object: "chat.completion.chunk", Model: "gpt-5.6-sol", Choices: []schemas.BifrostResponseChoice{{
-		ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: schemas.Ptr(content)}},
+		ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{Content: new(content)}},
 	}}}
 	if finish {
-		response.Choices[0].FinishReason = schemas.Ptr("stop")
+		response.Choices[0].FinishReason = new("stop")
 	}
 	return &schemas.BifrostStreamChunk{BifrostChatResponse: response}
 }
@@ -218,7 +218,7 @@ func TestStreamWithoutUsageKeepsReplyRedaction(t *testing.T) {
 		last.BifrostChatResponse.Model = state.Resolution.ReportedModel()
 		last.BifrostChatResponse.Choices[0].Delta.Annotations = []schemas.ChatAssistantMessageAnnotation{{
 			Type:        "url_citation",
-			URLCitation: schemas.ChatAssistantMessageAnnotationCitation{Title: "Call +44 20 7123 4567", URL: schemas.Ptr("https://example.com/")},
+			URLCitation: schemas.ChatAssistantMessageAnnotationCitation{Title: "Call +44 20 7123 4567", URL: new("https://example.com/")},
 		}}
 		last.BifrostChatResponse.Usage = &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}
 		stream <- last
@@ -378,7 +378,7 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	ctx := newTestRequest(t)
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: resolution}, StartedAt: time.Now()}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
 	stream := make(chan *schemas.BifrostStreamChunk)
 	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 	defer reader.Close()
@@ -415,14 +415,14 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &stogas.State{Pair: stogas.Pair{Adapter: stogas.DefaultAdapter{}, Resolution: resolution}, StartedAt: time.Now()}
+	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
 	reply := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl_repaired", Object: "chat.completion", Created: 1_700_000_000, Model: resolution.Model,
 		Choices: []schemas.BifrostResponseChoice{{
-			FinishReason: schemas.Ptr("stop"),
+			FinishReason: new("stop"),
 			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
 				Role:    schemas.ChatMessageRoleAssistant,
-				Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr("```json\n{\"note\": \"<CUSTOM_PII_1>\",}\n```")},
+				Content: &schemas.ChatMessageContent{ContentStr: new("```json\n{\"note\": \"<CUSTOM_PII_1>\",}\n```")},
 			}},
 		}},
 	}}

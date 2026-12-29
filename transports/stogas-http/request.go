@@ -336,7 +336,7 @@ func internalHeader(name string) bool {
 func validateAcceptHeaders(values []string) bool {
 	listed := false
 	for _, value := range values {
-		for _, item := range strings.Split(value, ",") {
+		for item := range strings.SplitSeq(value, ",") {
 			mediaType, _, _ := strings.Cut(item, ";")
 			switch strings.ToLower(strings.TrimSpace(mediaType)) {
 			case "":

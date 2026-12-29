@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-func boolPtr(value bool) *bool { return &value }
-
 // Independent optimal-string-alignment oracle; deliberately not used at runtime.
 func editDistance(a, b string) int {
 	d := make([][]int, len(a)+1)
@@ -128,8 +126,8 @@ func TestLiteralMixedOptionsOverlapsAndOriginalText(t *testing.T) {
 	rules := []Literal{
 		{Text: "ProjectAurora", IgnoreCase: true},
 		{Text: "ProjectAurora", Fuzzy: true},
-		{Text: "https://private.test/", IgnoreCase: true, WholeWord: boolPtr(false)},
-		{Text: "日本語"}, {Text: "abcdef", WholeWord: boolPtr(false)}, {Text: "defgh", WholeWord: boolPtr(false)},
+		{Text: "https://private.test/", IgnoreCase: true, WholeWord: new(false)},
+		{Text: "日本語"}, {Text: "abcdef", WholeWord: new(false)}, {Text: "defgh", WholeWord: new(false)},
 	}
 	p, err := CompilePolicy(Options{Literals: rules})
 	if err != nil {
@@ -157,7 +155,7 @@ func TestLiteralMixedOptionsOverlapsAndOriginalText(t *testing.T) {
 }
 
 func TestLiteralResourceBoundsAndAdversarialSeeds(t *testing.T) {
-	for _, rule := range []Literal{{Text: ""}, {Text: strings.Repeat("x", 257)}, {Text: "abcdefgh", Fuzzy: true, WholeWord: boolPtr(false)}, {Text: "短い文字列", Fuzzy: true}, {Text: "abcdefg", Fuzzy: true}, {Text: "abcdefgh\n", Fuzzy: true}, {Text: "\xff"}} {
+	for _, rule := range []Literal{{Text: ""}, {Text: strings.Repeat("x", 257)}, {Text: "abcdefgh", Fuzzy: true, WholeWord: new(false)}, {Text: "短い文字列", Fuzzy: true}, {Text: "abcdefg", Fuzzy: true}, {Text: "abcdefgh\n", Fuzzy: true}, {Text: "\xff"}} {
 		if _, err := CompilePolicy(Options{Literals: []Literal{rule}}); err == nil {
 			t.Fatalf("accepted invalid rule %#v", rule)
 		}

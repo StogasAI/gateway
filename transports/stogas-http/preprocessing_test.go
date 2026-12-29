@@ -84,8 +84,8 @@ func TestPreprocessingExcludesAuthorization(t *testing.T) {
 			run := &providerRun{
 				server: server, client: ctx, credential: apiCredential{Raw: "invalid"}, startedAt: time.Now(),
 				keyConfig: &billing.KeyConfigSnapshot{
-					PolicySnapshot: billing.PolicySnapshot{Config: &policy.Config{}},
-					Credentials:    map[string][]billing.CredentialSelection{string(resolution.Provider): {{}}},
+					Config:      &policy.Config{},
+					Credentials: map[string][]billing.CredentialSelection{string(resolution.Provider): {{}}},
 				},
 				finishPreprocessing: server.preprocessing.begin(len(request.body)),
 			}

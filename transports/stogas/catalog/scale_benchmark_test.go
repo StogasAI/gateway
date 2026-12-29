@@ -166,7 +166,7 @@ func BenchmarkSelection(b *testing.B) {
 		for modelID, routes := range snap.index.deployments {
 			for routeID, deployments := range routes {
 				for _, id := range deployments {
-					snap.index.paths[modelID] = append(snap.index.paths[modelID], servedPath{unsupported: true, Path: policy.Path{Selection: policy.Selection{policy.RouteKind: routeID, policy.ModelKind: modelID, policy.DeploymentKind: id}}})
+					snap.index.paths[modelID] = append(snap.index.paths[modelID], servedPath{unsupported: true, Selection: policy.Selection{policy.RouteKind: routeID, policy.ModelKind: modelID, policy.DeploymentKind: id}})
 				}
 			}
 		}

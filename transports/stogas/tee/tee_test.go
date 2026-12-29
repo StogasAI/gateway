@@ -96,7 +96,7 @@ func TestCollateralCacheIsBoundedAndPrunesExpiredEntries(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	getter := &collateralGetter{cache: make(map[string]collateralEntry)}
 	getter.cache["expired"] = collateralEntry{expiresAt: now}
-	for index := 0; index < maxCollateralEntries; index++ {
+	for index := range maxCollateralEntries {
 		key := fmt.Sprintf("entry-%02d", index)
 		getter.store(key, collateralEntry{expiresAt: now.Add(time.Duration(index+1) * time.Minute)}, now)
 	}

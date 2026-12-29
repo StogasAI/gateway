@@ -13,10 +13,10 @@ import (
 )
 
 func matcherSnapshot(digest, literal string) *KeyConfigSnapshot {
-	return &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Digest: digest, Config: &policy.Config{
+	return &KeyConfigSnapshot{Digest: digest, Config: &policy.Config{
 		Plugins: &policy.Plugins{Redaction: &policy.Redaction{Presets: []string{},
 			Literals: []redaction.Literal{{Text: literal, Fuzzy: true}}}},
-	}}, CredentialsGeneration: 1,
+	}, CredentialsGeneration: 1,
 	}
 }
 

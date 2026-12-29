@@ -20,7 +20,7 @@ func TestProviderAttemptStatusUsesCanonicalResponseTerminal(t *testing.T) {
 		{
 			name: "ordinary success",
 			response: &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{{
-				FinishReason: schemas.Ptr("stop"),
+				FinishReason: new("stop"),
 			}}}},
 			want: "success",
 		},
@@ -71,7 +71,7 @@ func TestFinishReasonReadsResponsesIncompleteDetails(t *testing.T) {
 		}
 	}
 	stopped := &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
-		StopReason:        schemas.Ptr("max_tokens"),
+		StopReason:        new("max_tokens"),
 		IncompleteDetails: truncated.IncompleteDetails,
 	}}
 	if got := finishReason(stopped); got != "max_tokens" {

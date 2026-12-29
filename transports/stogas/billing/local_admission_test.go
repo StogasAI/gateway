@@ -343,7 +343,7 @@ func TestVerifiedAPIKeyCacheCopiesClaims(t *testing.T) {
 
 func TestVerifiedAPIKeyCacheIsBounded(t *testing.T) {
 	var cache verifiedAPIKeyCache
-	for index := 0; index < localAdmissionShards*localAdmissionEntriesPerShard*2; index++ {
+	for index := range localAdmissionShards * localAdmissionEntriesPerShard * 2 {
 		cache.put(fmt.Sprintf("key-%d", index), &APIKeyClaims{KeyID: fmt.Sprintf("id-%d", index)})
 	}
 	if entries := cache.entryCount(); entries > localAdmissionShards*localAdmissionEntriesPerShard {
@@ -354,11 +354,11 @@ func TestVerifiedAPIKeyCacheIsBounded(t *testing.T) {
 func TestVerifiedAPIKeyCacheSupportsConcurrentAccess(t *testing.T) {
 	var cache verifiedAPIKeyCache
 	var workers sync.WaitGroup
-	for worker := 0; worker < 32; worker++ {
+	for worker := range 32 {
 		workers.Add(1)
 		go func(worker int) {
 			defer workers.Done()
-			for index := 0; index < 500; index++ {
+			for index := range 500 {
 				key := fmt.Sprintf("key-%d-%d", worker, index%64)
 				cache.put(key, &APIKeyClaims{KeyID: key})
 				if claims, ok := cache.get(key); ok && claims.KeyID != key {
@@ -381,12 +381,12 @@ func TestParseVerifiedAPIKeyCachesOnlyValidClaims(t *testing.T) {
 		"",
 		apiKeyVersion)
 	service := &Service{apiKeyPepper: secret}
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := range 2 {
 		if _, _, _, err := service.parseVerifiedAPIKey(rawKey); err != nil {
 			t.Fatalf("valid key attempt %d failed: %v", attempt+1, err)
 		}
 	}
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := range 2 {
 		if _, _, _, err := service.parseVerifiedAPIKey(rawKey + "invalid"); err == nil {
 			t.Fatalf("invalid key attempt %d succeeded", attempt+1)
 		}
@@ -598,7 +598,7 @@ func TestParseAPIKeyRejectsFailuresBeforeDatabaseAndBodyWork(t *testing.T) {
 func TestLocalRequestLimiterIsBounded(t *testing.T) {
 	var limiter localRequestLimiter
 	now := time.Unix(1_700_000_000, 0)
-	for index := 0; index < localAdmissionShards*localAdmissionEntriesPerShard*2; index++ {
+	for index := range localAdmissionShards * localAdmissionEntriesPerShard * 2 {
 		limiter.allow(string(rune(index+1)), now, credentialRequestLimit(defaultPlatformRequestsPerSecond))
 	}
 	total := 0

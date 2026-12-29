@@ -18,7 +18,7 @@ import (
 
 // convertedState is the state on which a bridged request's converted reply is read.
 func convertedState(state *State) *State {
-	return &State{Pair: Pair{Resolution: state.Resolution.ClientView(), Adapter: state.Adapter}}
+	return &State{Resolution: state.Resolution.ClientView(), Adapter: state.Adapter}
 }
 
 // BridgedResponse returns the reply that the client of a unary request gets: for a bridged

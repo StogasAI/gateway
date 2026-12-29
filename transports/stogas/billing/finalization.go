@@ -785,8 +785,7 @@ func retryableDatabaseError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		if len(pgErr.Code) == 5 {
 			switch pgErr.Code[:2] {
 			case "08", "40", "53": // Connection, transaction rollback, resource exhaustion.

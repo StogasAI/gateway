@@ -211,7 +211,7 @@ func TestListStoredAzureDeploymentsNeedsItsGrant(t *testing.T) {
 	server, _ := newAzureListServer(t, func(*http.Request) (int, string) { return http.StatusOK, azureLegacyList })
 	checker := newTestByokChecker(server, nil, time.Now())
 	grant := storedTestGrant("azure", billing.StoredByokDeployments)
-	store := &fakeStoredTarget{fakeStoredOpener: fakeStoredOpener{secret: azureListKey}, target: billing.ByokCheckTarget{
+	store := &fakeStoredTarget{secret: azureListKey, target: billing.ByokCheckTarget{
 		Provider: "azure", EncryptedSecret: "sealed",
 		Target: &billing.CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", StorageLocation: "US"},
 	}}

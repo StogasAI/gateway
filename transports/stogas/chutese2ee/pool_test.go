@@ -211,14 +211,12 @@ func TestTicketReservationIsAtomicAndNeverReusesTicket(t *testing.T) {
 	reserved := make(chan string, len(values))
 	var wait sync.WaitGroup
 	for range values {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			ticket, ok := state.take(testModelTarget, now)
 			if ok {
 				reserved <- ticket.Value
 			}
-		}()
+		})
 	}
 	wait.Wait()
 	close(reserved)
@@ -293,9 +291,7 @@ func TestColdBurstReservesEveryTicketAcrossSharedRefills(t *testing.T) {
 	errorsFound := make(chan error, requests)
 	var wait sync.WaitGroup
 	for range requests {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			<-start
 			ticket, reserveErr := state.reserve(t.Context(), testModelTarget)
 			if reserveErr != nil {
@@ -303,7 +299,7 @@ func TestColdBurstReservesEveryTicketAcrossSharedRefills(t *testing.T) {
 				return
 			}
 			results <- ticket
-		}()
+		})
 	}
 	close(start)
 	wait.Wait()

@@ -99,7 +99,7 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 	for _, reason := range []string{"tool_calls", "stop"} {
 		state := resolvedChatValidationState(t, cutToolCallRequest(t, recorded))
 		reply := recordedChatReply(t, recorded)
-		reply.Choices[0].FinishReason = schemas.Ptr(reason)
+		reply.Choices[0].FinishReason = new(reason)
 		if err := observeChatReply(state, reply, false); err != nil {
 			t.Fatalf("finish reason %s: %v", reason, err)
 		}

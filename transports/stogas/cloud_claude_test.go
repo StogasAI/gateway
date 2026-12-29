@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -205,9 +206,7 @@ func TestCloudCredentialsRejectEveryMalformedSecret(t *testing.T) {
 	iam := map[string]string{"schema": awsByokSchema, "region": "us-east-1", "accessKeyId": testAWSAccessKeyID, "secretAccessKey": testAWSSecretKey}
 	with := func(base map[string]string, key, value string) map[string]string {
 		changed := map[string]string{}
-		for name, field := range base {
-			changed[name] = field
-		}
+		maps.Copy(changed, base)
 		if value == "" {
 			delete(changed, key)
 		} else {

@@ -164,7 +164,7 @@ func recordedRequest(t *testing.T, recorded recordedExchange, deployment string)
 // provider sent, and the time to first token ends with the first that the model generated.
 func TestAStreamTimesItsFirstOutputAndItsFirstToken(t *testing.T) {
 	catalogtest.UseFallback(t)
-	second := func(count uint32) *uint32 { return schemas.Ptr(1000 * count) }
+	second := func(count uint32) *uint32 { return new(1000 * count) }
 	for name, test := range map[string]struct {
 		capture, exchange string
 		path, deployment  string

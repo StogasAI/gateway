@@ -547,9 +547,9 @@ func TestRouteWithoutDeploymentsIsUnserved(t *testing.T) {
 func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 	retired, now := "2127-01-15", time.Date(2128, time.January, 1, 0, 0, 0, 0, time.UTC)
 	path := func(deployment string, unsupported bool, date *string) servedPath {
-		return servedPath{unsupported: unsupported, retirementDate: date, Path: policy.Path{Selection: policy.Selection{
+		return servedPath{unsupported: unsupported, retirementDate: date, Selection: policy.Selection{
 			policy.AuthorKind: "x", policy.RouteKind: "r", policy.ModelKind: "m", policy.DeploymentKind: deployment,
-		}}}
+		}}
 	}
 	for _, test := range []struct {
 		paths []servedPath
@@ -639,20 +639,20 @@ func TestRoutesServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
 		t.Fatalf("%s did not serve through %s", deploymentID, route.ID)
 	}
 	// The route's date has ended everywhere two days later.
-	route.RetirementDate = stringPointer(now.AddDate(0, 0, -2).Format(time.DateOnly))
+	route.RetirementDate = new(now.AddDate(0, 0, -2).Format(time.DateOnly))
 	if _, ok := snap.deploymentFromCompiledAt(deploymentID, route, now); ok {
 		t.Fatalf("%s served through a retired route", deploymentID)
 	}
 	if servesAt(snap.graph.Deployments[deploymentID], route, now) {
 		t.Fatalf("a retired route served %s", deploymentID)
 	}
-	route.RetirementDate = stringPointer(now.AddDate(0, 0, 1).Format(time.DateOnly))
+	route.RetirementDate = new(now.AddDate(0, 0, 1).Format(time.DateOnly))
 	if _, ok := snap.deploymentFromCompiledAt(deploymentID, route, now); !ok {
 		t.Fatal("a route stopped serving before its date")
 	}
 
 	deployment := &compiledDeployment{}
-	route = compiledRoute{RetirementDate: stringPointer("2026-08-01")}
+	route = compiledRoute{RetirementDate: new("2026-08-01")}
 	ends := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
 	for at, serves := range map[time.Time]bool{
 		ends.Add(-time.Nanosecond): true,
@@ -668,7 +668,7 @@ func TestRoutesServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
 }
 
 func TestDeploymentsServeUntilTheirDateHasEndedEverywhere(t *testing.T) {
-	deployment := &compiledDeployment{RetirementDate: stringPointer("2026-08-01")}
+	deployment := &compiledDeployment{RetirementDate: new("2026-08-01")}
 	ends := time.Date(2026, time.August, 2, 12, 0, 0, 0, time.UTC)
 	for at, available := range map[time.Time]bool{
 		time.Date(2026, time.August, 1, 23, 59, 59, 0, time.FixedZone("UTC-12", -12*60*60)): true,
@@ -708,7 +708,7 @@ func TestNamedFilesCheckWhatARootNames(t *testing.T) {
 	named, err := namedFiles(root(part(1, 1, "null") + "," + part(2, 3, `"2028-02-29"`)))
 	if want := (rootFiles{
 		Schema: catalogSchema,
-		Parts:  []partFile{{File: File{name(1), 1}}, {File: File{name(2), 3}, Through: stringPointer("2028-02-29")}},
+		Parts:  []partFile{{File: File{name(1), 1}}, {File: File{name(2), 3}, Through: new("2028-02-29")}},
 		Chains: File{name(chains), 1},
 	}); err != nil || !reflect.DeepEqual(named, want) {
 		t.Fatalf("named %v, want %v: %v", named, want, err)

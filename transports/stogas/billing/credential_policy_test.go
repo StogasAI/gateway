@@ -18,8 +18,8 @@ import (
 func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization string, organizationPolicy json.RawMessage, credentials map[string][]json.RawMessage) *KeyConfigSnapshot {
 	t.Helper()
 	records := []policySourceRecord{
-		{PolicyVersion: PolicyVersion{Scope: policy.OrganizationScope, ID: organization, Revision: 1}, Source: organizationPolicy},
-		{PolicyVersion: PolicyVersion{Scope: policy.KeyScope, ID: "key", Revision: 1}, Source: json.RawMessage(`null`)},
+		{Scope: policy.OrganizationScope, ID: organization, Revision: 1, Source: organizationPolicy},
+		{Scope: policy.KeyScope, ID: "key", Revision: 1, Source: json.RawMessage(`null`)},
 	}
 	sources, err := cache.acquireSourceDelta(records, organization, policySourcePins{}, nil)
 	if err != nil {
@@ -42,7 +42,7 @@ func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization 
 		}
 	}
 
-	return cache.put("key", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{Config: config, Digest: policy.ChainDigest(values), Versions: &versions, sourceRefs: sources}, Claims: &APIKeyClaims{OrganizationID: organization, KeyID: "key"}, CredentialsGeneration: 1, Credentials: selections}, time.Now())
+	return cache.put("key", &KeyConfigSnapshot{Config: config, Digest: policy.ChainDigest(values), Versions: &versions, sourceRefs: sources, Claims: &APIKeyClaims{OrganizationID: organization, KeyID: "key"}, CredentialsGeneration: 1, Credentials: selections}, time.Now())
 }
 
 func TestCredentialPolicyCacheIsolationAndEviction(t *testing.T) {

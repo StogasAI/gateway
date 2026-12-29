@@ -66,11 +66,9 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 	}
 
 	code := errorType
-	var requestError *gatewaybilling.RequestError
-	var missing *customerkey.MissingError
-	if errors.As(err, &requestError) {
+	if requestError, ok := errors.AsType[*gatewaybilling.RequestError](err); ok {
 		code, message = requestError.Code, requestError.Message
-	} else if errors.As(err, &missing) {
+	} else if missing, ok := errors.AsType[*customerkey.MissingError](err); ok {
 		code, message = "encryption_key_required", missing.Error()
 	} else if errors.Is(err, customerkey.ErrKey) {
 		code, message = "encryption_key_required", customerkey.ErrKey.Error()
@@ -251,8 +249,7 @@ func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State)
 	}
 	if err := billing.FinalizeRequest(state.Authorization, event); err != nil {
 		reason, errorType := "finalization_failed", safeOperationalErrorType(err)
-		var settlementErr *gatewaybilling.SettlementError
-		if errors.As(err, &settlementErr) {
+		if settlementErr, ok := errors.AsType[*gatewaybilling.SettlementError](err); ok {
 			reason = settlementErr.Reason
 			if settlementErr.SQLState != "" {
 				errorType = settlementErr.SQLState

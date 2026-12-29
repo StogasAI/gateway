@@ -83,7 +83,7 @@ func benchmarkStats(read, written, failures *atomic.Uint64) benchmarkMetrics {
 		Read: read.Load(), Written: written.Load(), Errors: failures.Load(),
 	}
 	status, _ := os.ReadFile("/proc/self/status")
-	for _, line := range strings.Split(string(status), "\n") {
+	for line := range strings.SplitSeq(string(status), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue

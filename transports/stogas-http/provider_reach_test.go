@@ -63,7 +63,7 @@ func TestProviderCallsReportTheirReach(t *testing.T) {
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
 	server := &Server{}
-	run := testRun(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, cancel)
+	run := testRun(server, ctx, request, &stogas.State{Resolution: testResolution()}, cancel)
 	result := <-startProviderCall(run, 0, func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 		return "", outcome.Raise(outcome.New(outcome.ConnectionError))
 	})
@@ -140,7 +140,7 @@ func TestStartProviderCallCountsRunningCalls(t *testing.T) {
 	server := &Server{}
 	release := make(chan struct{})
 	running := make(chan struct{})
-	run := testRun(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, cancel)
+	run := testRun(server, ctx, request, &stogas.State{Resolution: testResolution()}, cancel)
 	ready := startProviderCall(run, 0, func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 		close(running)
 		<-release

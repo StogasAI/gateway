@@ -20,7 +20,7 @@ const (
 func scanEmails(text []byte, found *matchList) {
 	// An address starts after the one before it ends.
 	from := 0
-	for at := 0; at < len(text); at++ {
+	for at := range text {
 		sign := emailSign(text, at)
 		if sign == 0 {
 			continue

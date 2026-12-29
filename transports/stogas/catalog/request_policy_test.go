@@ -700,7 +700,7 @@ func TestOrderedCredentialsChooseWithinOneDeployment(t *testing.T) {
 					AvailableCredentials: map[string][]int{"openai": test.indexes},
 					CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 						config := policyConfig(test.limit)
-						config.Timeouts = &policy.Timeouts{TotalSeconds: schemas.Ptr(100 + index), OutputIdleSeconds: schemas.Ptr(10 + index)}
+						config.Timeouts = &policy.Timeouts{TotalSeconds: new(100 + index), OutputIdleSeconds: new(10 + index)}
 						if index == 0 && test.firstFiltered {
 							config.Routing.Query = mustRouting(t, "false", nil)
 						}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -154,8 +155,8 @@ func newResponseBody(ctx context.Context, response *fasthttp.Response, maximum i
 	}
 	encodings := strings.Split(strings.ToLower(encoding), ",")
 	decoded := false
-	for i := len(encodings) - 1; i >= 0; i-- {
-		coding := strings.TrimSpace(encodings[i])
+	for _, encoding := range slices.Backward(encodings) {
+		coding := strings.TrimSpace(encoding)
 		if coding == "" || coding == "identity" {
 			continue
 		}
@@ -268,8 +269,8 @@ func (b *responseBody) CloseWithError(err error) error {
 	}
 	b.readMu.Lock()
 	defer b.readMu.Unlock()
-	for i := len(b.cleanup) - 1; i >= 0; i-- {
-		b.cleanup[i]()
+	for _, v := range slices.Backward(b.cleanup) {
+		v()
 	}
 	b.reader = nil
 	b.cleanup = nil

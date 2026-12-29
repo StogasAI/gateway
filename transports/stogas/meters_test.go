@@ -21,7 +21,7 @@ func TestEstimatedInputMeterIsIndependentOfReportedAndChargedUsage(t *testing.T)
 	if !known || estimate <= 0 {
 		t.Fatal("request has no local estimate")
 	}
-	state := &State{Pair: Pair{Resolution: resolution}}
+	state := &State{Resolution: resolution}
 	before := metersForState(state)
 	if _, invented := before[billing.MeterTotalInputTokens]; invented {
 		t.Fatal("estimate became observed usage")
@@ -50,11 +50,11 @@ func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hold, err := baseHoldEstimate(&State{Pair: Pair{Resolution: resolution}})
+		hold, err := baseHoldEstimate(&State{Resolution: resolution})
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := &State{Pair: Pair{Resolution: resolution, Hold: hold}}
+		state := &State{Resolution: resolution, Hold: hold}
 		want := test.want
 		if want == "" {
 			want = strconv.Itoa(resolution.Deployment.MaxOutputTokens)
@@ -72,12 +72,10 @@ func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
 
 func TestMetersKeepActualUsageAboveHold(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
-				{MeterKey: billing.MeterInputTokens, Quantity: "50", HoldRequired: true},
-				{MeterKey: billing.MeterOutputTokens, Quantity: "20", HoldRequired: true},
-			}},
-		},
+		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
+			{MeterKey: billing.MeterInputTokens, Quantity: "50", HoldRequired: true},
+			{MeterKey: billing.MeterOutputTokens, Quantity: "20", HoldRequired: true},
+		}},
 		FinalMeters: []catalog.MeterEstimate{
 			{MeterKey: billing.MeterInputTokens, Quantity: "100", RateKey: billing.RatePerMillionTokens, RateUSD: "2", AmountUSD: "0.0002"},
 		},

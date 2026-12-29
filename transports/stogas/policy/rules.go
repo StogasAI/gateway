@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"slices"
 	"sort"
 )
 
@@ -246,15 +247,15 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 func yieldDefaults(rules []ScopedSource) {
 	var nearer, own Permission
 	policy := -1
-	for i := len(rules) - 1; i >= 0; i-- {
-		if !rules[i].Value.defaultSettings {
+	for _, rule := range slices.Backward(rules) {
+		if !rule.Value.defaultSettings {
 			continue
 		}
-		if rules[i].policy != policy {
-			nearer, own, policy = nearer|own, 0, rules[i].policy
+		if rule.policy != policy {
+			nearer, own, policy = nearer|own, 0, rule.policy
 		}
-		own |= rules[i].Value.settings
-		rules[i].Value.yielded = nearer & rules[i].Value.settings
+		own |= rule.Value.settings
+		rule.Value.yielded = nearer & rule.Value.settings
 	}
 }
 

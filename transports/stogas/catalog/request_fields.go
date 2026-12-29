@@ -89,10 +89,10 @@ var (
 		"file":        leaves("type").and(markFields, fields{"file": leaves("file_data", "file_url", "file_id", "filename", "file_type")}),
 		"video_url":   leaves("type").and(markFields, fields{"video_url": leaves("url")}),
 	}
-	chatContent = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: chatParts}}
+	chatContent = contentShape{text: true, tag: "type", shapes: chatParts}
 	chatMessage = leaves("role", "name").and(cacheControlFields, fields{"content": chatContent})
-	chatReply   = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(chatParts, map[string]fields{
-		"refusal": leaves("type", "refusal")})}}
+	chatReply   = contentShape{text: true, tag: "type", shapes: joinShapes(chatParts, map[string]fields{
+		"refusal": leaves("type", "refusal")})}
 	chatCall = leaves("index", "type", "id").and(cacheControlFields, fields{
 		"function": leaves("name", "arguments"), "custom": leaves("name", "input")})
 	chatNeeds     = map[string][]string{"function": {"function.name"}, "custom": {"custom.name"}, "allowed_tools": {"allowed_tools.tools"}}
@@ -170,7 +170,7 @@ var (
 	responsesInputText = map[string]fields{"input_text": leaves("type", "text").and(markFields)}
 	tokenLogprob       = leaves("token", "logprob", "bytes")
 	documentCitation   = leaves("type", "text", "index", "filename", "file_id")
-	responsesContent   = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText, map[string]fields{
+	responsesContent   = contentShape{text: true, tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText, map[string]fields{
 		"output_text": leaves("type", "text").and(markFields, fields{
 			"logprobs": listShape{tokenLogprob.and(fields{"top_logprobs": listShape{tokenLogprob}})},
 			"annotations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
@@ -188,17 +188,17 @@ var (
 		"refusal": leaves("type", "refusal"),
 		// Claude's summary of a conversation, which it reads in place of everything before it.
 		"compaction": leaves("type", "summary", "encrypted_content").and(markFields),
-	})}}
+	})}
 	// The parts that a tool's output can hold.
-	responsesOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText)}}
+	responsesOutput = contentShape{text: true, tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText)}
 
 	hostedCaller   = leaves("type", "tool_id")
 	callerFields   = fields{"caller": each(stringValue, "type", "caller_id")}
 	computerAction = leaves("type", "x", "y", "button", "keys", "scroll_x", "scroll_y", "text").and(fields{"path": listShape{leaves("x", "y")}})
 	mcpError       = textOrObject{object: leaves("type", "code", "message", "content")}
 	// Claude's result of more than one text comes back as a list.
-	mcpOutput = contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
-		"output_text": leaves("type", "text"), "input_text": leaves("type", "text")}}}
+	mcpOutput = contentShape{text: true, tag: "type", shapes: map[string]fields{
+		"output_text": leaves("type", "text"), "input_text": leaves("type", "text")}}
 	safetyChecks   = listShape{leaves("id", "code", "message")}
 	toolSearchItem = each(stringValue, "type", "id", "status", "call_id", "execution")
 	itemFields     = leaves("type", "id", "status")

@@ -69,7 +69,7 @@ func TestEncryptedProviderWaitPreservesStatusAndTransfersPendingWork(t *testing.
 					}
 					ctx.responseWait = newResponseDeadline(time.Now(), wait)
 					defer ctx.responseWait.stop()
-					state := &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}
+					state := &stogas.State{Resolution: testResolution()}
 					request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 					defer cancel()
 					run := testRun(&Server{}, ctx, request, state, cancel)
@@ -173,7 +173,7 @@ func TestOrdinaryUnaryWaitLeavesHTTPResponseUncommitted(t *testing.T) {
 		ctx := &requestContext{writer: writer, request: httptest.NewRequest(http.MethodPost, "/v1/responses", nil)}
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		run := testRun(&Server{}, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: testResolution()}}, cancel)
+		run := testRun(&Server{}, ctx, request, &stogas.State{Resolution: testResolution()}, cancel)
 		result, pending := runProvider(ctx, run, func(*schemas.BifrostContext, *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 			time.Sleep(2 * responseKeepaliveInterval)
 			if writer.Flushed || writer.Body.Len() != 0 || len(writer.Header()) != 0 {
@@ -226,7 +226,7 @@ func TestClientDisconnectDrainsFinalUsage(t *testing.T) {
 		ctx := newTestRequest(t)
 		provider, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		defer cancel()
-		state := &stogas.State{Pair: stogas.Pair{Resolution: testResolution(), Adapter: stogas.DefaultAdapter{}}}
+		state := &stogas.State{Resolution: testResolution(), Adapter: stogas.DefaultAdapter{}}
 		stream := make(chan *schemas.BifrostStreamChunk, 1)
 		var closeOnce sync.Once
 		closeStream := func() { closeOnce.Do(func() { close(stream) }) }
@@ -244,7 +244,7 @@ func TestClientDisconnectDrainsFinalUsage(t *testing.T) {
 		}
 		stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 			ID: "chatcmpl_cancel", Object: "chat.completion.chunk", Model: "gpt-5.5",
-			Choices: []schemas.BifrostResponseChoice{{Index: 0, FinishReason: schemas.Ptr("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}}}},
+			Choices: []schemas.BifrostResponseChoice{{Index: 0, FinishReason: new("stop"), ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &schemas.ChatStreamResponseChoiceDelta{}}}},
 			Usage:   &schemas.BifrostLLMUsage{PromptTokens: 17, CompletionTokens: 23, TotalTokens: 40},
 		}}
 		closeStream()

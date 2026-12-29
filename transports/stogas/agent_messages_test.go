@@ -588,9 +588,9 @@ func TestEarlierCallsLoseOnlyTheirBindings(t *testing.T) {
 // agentCall is a call that starts a helper with a message, as a model writes it.
 func agentCall(arguments string) *schemas.ResponsesMessage {
 	return &schemas.ResponsesMessage{
-		ID: schemas.Ptr("fc_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), Status: schemas.Ptr("completed"),
+		ID: new("fc_1"), Type: schemas.Ptr(schemas.ResponsesMessageTypeFunctionCall), Status: new("completed"),
 		ResponsesToolMessage: &schemas.ResponsesToolMessage{
-			CallID: schemas.Ptr("call_1"), Name: schemas.Ptr("spawn_agent"), Namespace: schemas.Ptr("collaboration"), Arguments: &arguments,
+			CallID: new("call_1"), Name: new("spawn_agent"), Namespace: new("collaboration"), Arguments: &arguments,
 		},
 	}
 }
@@ -636,7 +636,7 @@ func TestArgumentsThatAreNoCiphertextStayText(t *testing.T) {
 	t.Run("a function without a marked parameter", func(t *testing.T) {
 		state := agentState(t, codexRequest("provider:openai gpt-6.1-sol", "Find the number.", codexReport))
 		call := agentCall(`{"message":"` + agentCiphertext + `"}`)
-		call.Name = schemas.Ptr("wait_agent")
+		call.Name = new("wait_agent")
 		if got := bindCiphertext(state, call); got != call {
 			t.Fatalf("the call became %s", marshalled(t, got))
 		}
@@ -668,7 +668,7 @@ func TestOtherModelsWriteTheirMessagesInText(t *testing.T) {
 		reply := ingestBridgedReply(t, state, bridgedChatReply(state, "tool_calls", &schemas.ChatMessage{
 			Role: schemas.ChatMessageRoleAssistant,
 			ChatAssistantMessage: &schemas.ChatAssistantMessage{ToolCalls: []schemas.ChatAssistantMessageToolCall{{
-				ID: schemas.Ptr("call_1"), Type: schemas.Ptr("function"),
+				ID: new("call_1"), Type: new("function"),
 				Function: schemas.ChatAssistantMessageToolCallFunction{Name: schemas.Ptr(spawn), Arguments: message},
 			}}},
 		}))

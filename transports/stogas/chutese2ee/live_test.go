@@ -217,7 +217,7 @@ func assertLiveChutesResponseContract(t *testing.T, payload []byte, expectedMode
 	t.Helper()
 	var frames [][]byte
 	if stream {
-		for _, line := range bytes.Split(payload, []byte("\n")) {
+		for line := range bytes.SplitSeq(payload, []byte("\n")) {
 			line = bytes.TrimSpace(line)
 			if !bytes.HasPrefix(line, []byte("data:")) {
 				continue

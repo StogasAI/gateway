@@ -60,7 +60,7 @@ func TestEncryptedPolicyWarmCacheRequiresKeyAndRefreshKeepsPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := s.keyConfigs.put("api", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: policy.ChainDigest([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: sources[0].value}, {Scope: policy.KeyScope, Value: sources[2].value}}), sourceRefs: sources}, CredentialsGeneration: 1}, time.Now())
+	snapshot := s.keyConfigs.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: policy.ChainDigest([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: sources[0].value}, {Scope: policy.KeyScope, Value: sources[2].value}}), sourceRefs: sources, CredentialsGeneration: 1}, time.Now())
 	s.keyConfigs.releaseSources(sources)
 	plan, err := snapshot.RedactionPolicy()
 	if err != nil {
@@ -124,7 +124,7 @@ func TestConditionalEncryptedPluginRequiresOnlyItsActiveRoot(t *testing.T) {
 	raw[0], _ = json.Marshal(fields)
 	validation := &Service{}
 	unchecked, err := validation.ValidatePolicySources(validationSources(raw), org, nil)
-	if err != nil || unchecked.Status != "partial" || len(unchecked.UncheckedPlugins) != 1 || unchecked.UncheckedPlugins[0] != (UncheckedPolicyPlugin{PolicyValidationReference: PolicyValidationReference{Scope: policy.OrganizationScope}, Rule: "private", Plugin: "redaction"}) {
+	if err != nil || unchecked.Status != "partial" || len(unchecked.UncheckedPlugins) != 1 || unchecked.UncheckedPlugins[0] != (UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Rule: "private", Plugin: "redaction"}) {
 		t.Fatalf("conditional plugin incorrectly certified: %+v %v", unchecked, err)
 	}
 	checked, err := validation.ValidatePolicySources(validationSources(raw), org, keys)
@@ -144,7 +144,7 @@ func TestConditionalEncryptedPluginRequiresOnlyItsActiveRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := cache.put("api", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{EncryptionKeys: registryOf(keys), Config: config, Digest: policy.ChainDigest(sources), sourceRefs: refs}, Claims: &APIKeyClaims{OrganizationID: org}, CredentialsGeneration: 1}, time.Now())
+	snapshot := cache.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(keys), Config: config, Digest: policy.ChainDigest(sources), sourceRefs: refs, Claims: &APIKeyClaims{OrganizationID: org}, CredentialsGeneration: 1}, time.Now())
 	cache.releaseSources(refs)
 	for _, provider := range []string{"anthropic", "openai", "anthropic", "openai"} {
 		active, err := snapshot.Config.Activate(conditionalPolicyValues{"provider.id": {Type: "string", String: provider}})
@@ -218,7 +218,7 @@ func TestSuppressedEncryptedDefaultPluginNeedsNoRoot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapshot := cache.put("api", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{EncryptionKeys: registryOf(keys), Config: config, Digest: policy.ChainDigest(sources), sourceRefs: refs}, Claims: &APIKeyClaims{OrganizationID: org}, CredentialsGeneration: 1}, time.Now())
+			snapshot := cache.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(keys), Config: config, Digest: policy.ChainDigest(sources), sourceRefs: refs, Claims: &APIKeyClaims{OrganizationID: org}, CredentialsGeneration: 1}, time.Now())
 			cache.releaseSources(refs)
 			active, err := snapshot.Config.Activate(conditionalPolicyValues{})
 			if err != nil {
@@ -250,7 +250,7 @@ func TestOptionalValidationDistinguishesUncheckedFromInvalid(t *testing.T) {
 			t.Fatal(err)
 		}
 		if supplied == nil {
-			if got.Status != "partial" || len(got.UncheckedPlugins) != 1 || got.UncheckedPlugins[0] != (UncheckedPolicyPlugin{PolicyValidationReference: PolicyValidationReference{Scope: policy.OrganizationScope}, Plugin: "redaction"}) {
+			if got.Status != "partial" || len(got.UncheckedPlugins) != 1 || got.UncheckedPlugins[0] != (UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Plugin: "redaction"}) {
 				t.Fatalf("opaque content certified: %+v", got)
 			}
 		} else if got.Status != "valid" || len(got.UncheckedPlugins) != 0 {
@@ -315,10 +315,10 @@ func TestPolicyValidationOpensEachPluginWithItsOwnRoot(t *testing.T) {
 		}
 		var want []UncheckedPolicyPlugin
 		for _, plugin := range test.missing {
-			want = append(want, UncheckedPolicyPlugin{PolicyValidationReference: PolicyValidationReference{Scope: policy.OrganizationScope}, Plugin: plugin})
+			want = append(want, UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Plugin: plugin})
 		}
 		for _, plugin := range test.missing {
-			want = append(want, UncheckedPolicyPlugin{PolicyValidationReference: PolicyValidationReference{Scope: policy.KeyScope}, Rule: "private", Plugin: plugin})
+			want = append(want, UncheckedPolicyPlugin{Scope: policy.KeyScope, Rule: "private", Plugin: plugin})
 		}
 		status := "valid"
 		if len(want) > 0 {
@@ -392,7 +392,7 @@ func BenchmarkEncryptedPolicy(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		s.keyConfigs.put("api", &KeyConfigSnapshot{PolicySnapshot: PolicySnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: "test", sourceRefs: sources}, CredentialsGeneration: 1}, time.Now())
+		s.keyConfigs.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: "test", sourceRefs: sources, CredentialsGeneration: 1}, time.Now())
 		s.keyConfigs.releaseSources(sources)
 		defer s.keyConfigs.close()
 		for b.Loop() {
@@ -448,7 +448,7 @@ func validationSources(raw []json.RawMessage) []PolicyValidationSource {
 		if i == 1 && string(raw[i]) == "null" {
 			continue
 		}
-		result = append(result, PolicyValidationSource{PolicyValidationReference: PolicyValidationReference{Scope: scope}, Config: raw[i]})
+		result = append(result, PolicyValidationSource{Scope: scope, Config: raw[i]})
 	}
 	return result
 }

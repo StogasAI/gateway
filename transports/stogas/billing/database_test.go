@@ -772,7 +772,7 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 func fakeFields(query string) []pgproto3.FieldDescription {
 	selected, _, _ := strings.Cut(strings.TrimPrefix(query, "select "), " from ")
 	var fields []pgproto3.FieldDescription
-	for _, name := range strings.Split(selected, ", ") {
+	for name := range strings.SplitSeq(selected, ", ") {
 		kind, ok := fakeColumnTypes[name]
 		if !ok {
 			kind = "text"

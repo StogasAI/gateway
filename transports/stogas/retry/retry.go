@@ -97,8 +97,7 @@ func ReadRetryable(err error, retryNotFound bool) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	var statusErr *StatusError
-	if errors.As(err, &statusErr) {
+	if statusErr, ok := errors.AsType[*StatusError](err); ok {
 		if statusErr.StatusCode == http.StatusNotFound {
 			return retryNotFound
 		}
@@ -140,7 +139,7 @@ func Wait(ctx context.Context, delay time.Duration) bool {
 // times while its failure is one that ReadRetryable accepts.
 func Read(ctx context.Context, retryNotFound bool, maximumDelay time.Duration, operation func() error) error {
 	var lastErr error
-	for attempt := 0; attempt < readAttempts; attempt++ {
+	for attempt := range readAttempts {
 		lastErr = operation()
 		if lastErr == nil {
 			return nil

@@ -2011,7 +2011,6 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 				continue
 			}
 			for _, interfaceName := range route.Interfaces {
-				interfaceName := interfaceName
 				catalogRoute := catalog.RouteResponses
 				switch interfaceName {
 				case "chat_completions":
@@ -4102,7 +4101,7 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	if !containsString(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebSearch)) {
+	if !slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebSearch)) {
 		t.Fatalf("expected normalized web_search tool type, got %#v", resolution.ToolTypes())
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
@@ -4181,7 +4180,7 @@ func TestAnthropicResponsesWebFetchIsCappedAndTokenPriced(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	if !containsString(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebFetch)) {
+	if !slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebFetch)) {
 		t.Fatalf("expected normalized web_fetch tool type, got %#v", resolution.ToolTypes())
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
@@ -4433,16 +4432,14 @@ func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 
 func TestAnthropicCalculateUpstreamCostUsesCacheWriteMeters(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Deployment: catalog.Deployment{Pricing: catalog.Pricing{
-					billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
-					billing.MeterCachedInputTokens:       {billing.RatePerMillionTokens: "100000"},
-					billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
-					billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "2000000"},
-					billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
-				}},
-			},
+		Resolution: &catalog.ResolvedRequest{
+			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
+				billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
+				billing.MeterCachedInputTokens:       {billing.RatePerMillionTokens: "100000"},
+				billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
+				billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "2000000"},
+				billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
+			}},
 		},
 		Signals: &StandardSignals{
 			Prompt:       1000,
@@ -4467,16 +4464,14 @@ func TestAnthropicCalculateUpstreamCostUsesCacheWriteMeters(t *testing.T) {
 
 func TestResponsesIngestionPreservesCacheWriteMeters(t *testing.T) {
 	state := &State{
-		Pair: Pair{
-			Resolution: &catalog.ResolvedRequest{
-				Deployment: catalog.Deployment{Pricing: catalog.Pricing{
-					billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
-					billing.MeterCachedInputTokens:       {billing.RatePerMillionTokens: "100000"},
-					billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
-					billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "2000000"},
-					billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
-				}},
-			},
+		Resolution: &catalog.ResolvedRequest{
+			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
+				billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
+				billing.MeterCachedInputTokens:       {billing.RatePerMillionTokens: "100000"},
+				billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
+				billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "2000000"},
+				billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
+			}},
 		},
 	}
 	resp := &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
@@ -4575,15 +4570,6 @@ func validateResolvedResponses(t *testing.T, body string) error {
 	}
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
 	return ValidateRequest(state)
-}
-
-func containsString(values []string, expected string) bool {
-	for _, value := range values {
-		if value == expected {
-			return true
-		}
-	}
-	return false
 }
 
 func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T) {

@@ -3,6 +3,7 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -24,8 +25,8 @@ func newestUserLanguage(route Route, raw map[string]json.RawMessage) string {
 	if err != nil {
 		return ""
 	}
-	for i := len(messages) - 1; i >= 0; i-- {
-		message, err := rawjson.Object(messages[i])
+	for _, message := range slices.Backward(messages) {
+		message, err := rawjson.Object(message)
 		if err != nil {
 			continue
 		}

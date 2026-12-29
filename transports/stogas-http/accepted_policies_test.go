@@ -55,7 +55,7 @@ func TestAcceptPoliciesHeaderTakesOnlyNamedLowercaseHashes(t *testing.T) {
 }
 
 func saved(scope policy.Scope, id string, revision int, sha512 string) billing.LoggedPolicyVersion {
-	return billing.LoggedPolicyVersion{PolicyVersion: billing.PolicyVersion{Scope: scope, ID: id, Revision: revision}, SHA512: sha512}
+	return billing.LoggedPolicyVersion{Scope: scope, ID: id, Revision: revision, SHA512: sha512}
 }
 
 func refusal(t *testing.T, name string, err error, code string) catalog.APIError {

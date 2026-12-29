@@ -24,7 +24,7 @@ import (
 
 func encodeProviderFixture(t *testing.T, data []byte, coding string) []byte {
 	t.Helper()
-	for _, name := range strings.Split(coding, ",") {
+	for name := range strings.SplitSeq(coding, ",") {
 		var output bytes.Buffer
 		var writer io.WriteCloser
 		switch strings.TrimSpace(name) {

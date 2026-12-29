@@ -3,6 +3,7 @@ package stogas
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"strconv"
@@ -382,11 +383,7 @@ func copyRates(rates map[string]string) map[string]string {
 	if len(rates) == 0 {
 		return nil
 	}
-	copied := make(map[string]string, len(rates))
-	for key, value := range rates {
-		copied[key] = value
-	}
-	return copied
+	return maps.Clone(rates)
 }
 
 // ExecutionDeployment returns the deployment that prices the request. A Fast or Ultrafast request that
