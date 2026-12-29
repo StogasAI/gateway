@@ -65,9 +65,9 @@ func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool
 // HostedToolOffer is a hosted tool that a deployment's route runs for it, with the call meters
 // that the tool bills.
 type HostedToolOffer struct {
-	// Versions lists the versions of a Claude web search or web fetch that the route runs for the
-	// deployment, oldest first, from the basic version that an unversioned name gets, and the
-	// versions of Claude's MCP connector (ClaudeMCPConnectorVersions). Every other tool lists
+	// Versions lists the versions of Claude's web search, web fetch or code execution that the route
+	// runs for the deployment, oldest first, from the basic version that an unversioned name gets,
+	// and the versions of Claude's MCP connector (ClaudeMCPConnectorVersions). Every other tool lists
 	// none, because a request does not name its version.
 	Versions     []string               `json:"versions,omitzero"`
 	DataHandling HostedToolDataHandling `json:"dataHandling"`
@@ -131,7 +131,7 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 //
 // A container that can reach the network (ProviderState.Network) can send content to the domains
 // that it allows, third parties that the request or the container names, so the request reads as
-// sending content where no fact holds, as a remote MCP tool does. So does a Claude web tool at a
+// sending content where no fact holds, as a remote MCP tool does. So does one of Claude's tools at a
 // version that this build does not know, which no offer describes. unknown says that the request
 // reaches such a network or version.
 func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, stores, unknown bool) DataHandling {
@@ -285,10 +285,9 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 // it can make worse and lists only certifications of the route, web search prices exactly the call
 // meters of webSearch and file search OpenAI's, so no call bills at zero, and nothing else prices
 // them.
-// Code interpreter, a hosted shell and image generation price nothing, so each serves only
-// customers' own credentials and bills its tokens alone: OpenAI bills containers to the account by
-// the session, which no request's reply reports (ProviderState.Container), and images at the image
-// model's prices, whose cached part no reply reports (the loader's refusal of a managed offer).
+// Code interpreter, a hosted shell and image generation price nothing, so each serves only customers' own
+// credentials and bills its tokens alone: the provider bills the time of containers and the tokens of the image model
+// to the account, which no reply reports whole, and the offer's notes say how much.
 // Gemini's wire runs Google Search, URL context, code execution and file search, which bill their
 // tokens alone, Web Grounding for Enterprise and Grounding with Google Maps, which bill each of their
 // queries on a meter of their own (captures google-cloud/generate-content-grounding-tools and
@@ -323,10 +322,10 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 			case toolWireClaude:
 				return fmt.Errorf("%s offers file search on %s, which has none", owner, wire)
 			}
-		case HostedToolCodeInterpreter, HostedToolShell:
-			// On Claude's wire code interpreter is Anthropic's code execution, which the gateway runs
-			// only where a web search or web fetch lets code call it (WebToolLetsCodeCall).
-			if wire != toolWireOpenAI && tool == HostedToolShell {
+		case HostedToolCodeInterpreter:
+			// On Claude's wire it is Anthropic's code execution, and on Gemini's Google's.
+		case HostedToolShell:
+			if wire != toolWireOpenAI {
 				return fmt.Errorf("%s offers a hosted shell on %s, which has none", owner, wire)
 			}
 		case HostedToolImageGeneration:
@@ -367,10 +366,10 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 	return nil
 }
 
-// validateOfferVersions checks the versions that an offer lists. A Claude web search or web fetch
-// lists those that the route runs, oldest first, from the basic version, Claude's MCP connector
-// lists its connector versions the same way, and every other offer lists none. A catalog can list
-// a version that this release does not know, which then runs with a customer's own credential
+// validateOfferVersions checks the versions that an offer lists. Claude's web search, web fetch and
+// code execution list those that the route runs, oldest first, from the basic version, Claude's MCP
+// connector lists its connector versions the same way, and every other offer lists none. A catalog can
+// list a version that this release does not know, which then runs with a customer's own credential
 // alone (newVersionsRefusal).
 func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) error {
 	if wire == toolWireClaude && tool == HostedToolMCP {
@@ -385,7 +384,7 @@ func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) er
 		}
 		return nil
 	}
-	known := ClaudeWebToolVersions[tool]
+	known := ClaudeToolVersions[tool]
 	if wire != toolWireClaude || len(known) == 0 {
 		if len(versions) > 0 {
 			return fmt.Errorf("lists versions of %s, which a request on %s does not name", tool, wire)
@@ -395,8 +394,9 @@ func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) er
 	if len(versions) == 0 || versions[0] != known[0] {
 		return fmt.Errorf("lists the versions of %s that it runs from %s", tool, known[0])
 	}
+	kind := strings.TrimSuffix(known[0], ClaudeToolDate(known[0]))
 	for i, version := range versions {
-		if !strings.HasPrefix(version, string(tool)+"_") || ClaudeWebToolDate(version) == "" || i > 0 && version <= versions[i-1] {
+		if !strings.HasPrefix(version, kind) || ClaudeToolDate(version) == "" || i > 0 && version <= versions[i-1] {
 			return fmt.Errorf("lists the versions of %s out of order or with %q", tool, version)
 		}
 	}
@@ -533,7 +533,7 @@ func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *
 }
 
 // missingHostedTools names each hosted tool of a request that the deployment does not run: a tool
-// that its route lacks, or the version of a Claude web tool that its offer does not list. A
+// that its route lacks, or the version of one of Claude's that its offer does not list. A
 // version newer than this release runs where the offer lists the newest version that the release
 // knows, since a hosting that runs Anthropic's latest versions is the one that runs a newer one.
 func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hostedToolUse) []string {
@@ -554,7 +554,7 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 			}
 			continue
 		}
-		known := ClaudeWebToolVersions[tool]
+		known := ClaudeToolVersions[tool]
 		switch {
 		case !offered:
 			missing = append(missing, string(tool))
@@ -569,9 +569,6 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 	}
 	return missing
 }
-
-// claudeToolSearches are the types of Claude's own tool search.
-var claudeToolSearches = []string{"tool_search_tool_bm25", "tool_search_tool_bm25_20251119", "tool_search_tool_regex", "tool_search_tool_regex_20251119"}
 
 // searchesTools reports whether the deployment's provider searches a request's deferred tools itself.
 func (d Deployment) searchesTools(provider schemas.ModelProvider) bool {
@@ -606,16 +603,20 @@ func searchedModels(graph compiledGraph) map[string]bool {
 	return searched
 }
 
-// newVersionsRefusal is the error for a request that names a Claude web tool version which this
-// build does not know and that only Stogas's own credentials could serve. Stogas pays for their
-// calls, so they run only the versions that ClaudeWebToolVersions lists, whose prices and data
+// newVersionsRefusal is the error for a request that names a version of one of Claude's tools which
+// this build does not know and that only Stogas's own credentials could serve. Stogas pays for their
+// calls, so they run only the versions that ClaudeToolVersions lists, whose prices and data
 // handling the catalog states.
 func newVersionsRefusal(versions []string) APIError {
-	known := slices.Concat(ClaudeWebToolVersions[HostedToolWebSearch], ClaudeWebToolVersions[HostedToolWebFetch])
+	var known []string
+	for _, tool := range HostedTools {
+		if listed := ClaudeToolVersions[tool]; len(listed) > 0 {
+			known = append(append(known, string(tool)), listed...)
+		}
+	}
 	return APIError{
 		Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools",
-		Message: strings.Join(versions, ", ") + " runs only with your own provider credential. Add one, or name web_search, web_fetch or one of " +
-			strings.Join(known, ", ") + ".",
+		Message: strings.Join(versions, ", ") + " runs only with your own provider credential. Add one, or name one of " + strings.Join(known, ", ") + ".",
 	}
 }
 
@@ -655,11 +656,7 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 	case ResponsesToolTypeVertexAISearch:
 		return HostedToolVertexAISearch, true
 	case schemas.ResponsesToolTypeCodeInterpreter:
-		// Claude's code execution tools read as code interpreter, but they are another tool, which
-		// the gateway does not run.
-		if rawStringValue(tool["type"]) == string(schemas.ResponsesToolTypeCodeInterpreter) {
-			return HostedToolCodeInterpreter, true
-		}
+		return HostedToolCodeInterpreter, true
 	case schemas.ResponsesToolTypeShell:
 		environment, _ := rawObjectValue(tool["environment"])
 		if kind := rawStringValue(environment["type"]); kind != "" && kind != "local" {
@@ -704,16 +701,17 @@ func (o HostedToolOffer) RunsMCPToolListing() bool {
 	return slices.Contains(o.Versions, ClaudeMCPToolListingVersion)
 }
 
-// ClaudeWebToolVersions lists the versions of Claude's web search and web fetch that the gateway
-// sends, oldest first. The first is the basic version, which the unversioned name gets. A request
+// ClaudeToolVersions lists the versions of Claude's web search, web fetch and code execution that the
+// gateway sends, oldest first. The first is the basic version, which the unversioned name gets. A request
 // never runs another version than the one it names, so a version outside the list is refused.
-// Reviewed 2026-12-23:
-// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#:~:text=Three%20versions%20of%20the%20web%20search%20tool%20are%20available
-// and
+// Reviewed 2026-12-29:
+// https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#:~:text=Three%20versions%20of%20the%20web%20search%20tool%20are%20available,
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool#:~:text=The%20latest%20web%20fetch%20tool%20version,web_fetch_20260318
-var ClaudeWebToolVersions = map[HostedTool][]string{
-	HostedToolWebSearch: {"web_search_20250305", "web_search_20260209", "web_search_20260318"},
-	HostedToolWebFetch:  {"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318"},
+// and https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool
+var ClaudeToolVersions = map[HostedTool][]string{
+	HostedToolWebSearch:       {"web_search_20250305", "web_search_20260209", "web_search_20260318"},
+	HostedToolWebFetch:        {"web_fetch_20250910", "web_fetch_20260209", "web_fetch_20260309", "web_fetch_20260318"},
+	HostedToolCodeInterpreter: {"code_execution_20250825", ClaudeCodeCaller, "code_execution_20260521"},
 }
 
 // ClaudeCodeCaller is the caller that a Claude web tool names to let code execution call it.
@@ -723,11 +721,11 @@ const ClaudeCodeCaller = "code_execution_20260120"
 // tool unless the tool says otherwise.
 const claudeCodeCallerDate = "20260209"
 
-// ClaudeWebToolDate is the version date in the type of a Claude web search or web fetch tool, such
+// ClaudeToolDate is the version date in the type of Claude's web search, web fetch or code execution, such
 // as 20260209, or "" for an unversioned name and any other type. OpenAI writes its dates with
 // underscores, so its types have none.
-func ClaudeWebToolDate(rawType string) string {
-	for _, prefix := range []string{"web_search_", "web_fetch_"} {
+func ClaudeToolDate(rawType string) string {
+	for _, prefix := range []string{"web_search_", "web_fetch_", "code_execution_"} {
 		if date, ok := strings.CutPrefix(rawType, prefix); ok && len(date) == 8 && strings.Trim(date, "0123456789") == "" {
 			return date
 		}
@@ -751,7 +749,7 @@ func WebToolLetsCodeCall(tool map[string]json.RawMessage) bool {
 		callers, _ := rawjson.Array(raw)
 		return slices.ContainsFunc(callers, func(caller json.RawMessage) bool { return rawStringValue(caller) != callerModel })
 	}
-	return ClaudeWebToolDate(rawType) >= claudeCodeCallerDate
+	return ClaudeToolDate(rawType) >= claudeCodeCallerDate
 }
 
 // hostedCallTool reads an input item as a step of a hosted tool, if it is one: a call, the output of

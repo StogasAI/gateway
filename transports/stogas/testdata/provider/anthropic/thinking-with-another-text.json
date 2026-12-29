@@ -1,0 +1,358 @@
+{
+	"shows": "Claude Haiku 5.5 takes a thinking block back with its signature alone: with the text as it came, without it and with another text. It refuses a changed signature. So a client may drop or shorten the summary that shows Claude's thinking.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "first turn",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "high"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiUw1mWqeYTxBJR4nb5TP",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "I'm checking the domino tilings of a 3x8 rectangle, which gives 153. The values for 3x2, 3x4, and 3x6 are 3, 11, and 41, and they fit the recurrence a_n = 4a_{n-1} - a_{n-2} with a_0 = 1, so the result holds.\n\n",
+							"signature": "CAQSmAYKEAgkGAI4AUIIdGhpbmtpbmcSDPmhUK+4/F4oQllELBoMwCTkiyU2DF1F+lQbIjB2yVbMTgt1JDnq7EkQpyaVA2x0OQbp08W4ssnQQr7AbKGgmXFp1ppRYixh6OK84dUqtQV4u9s6JyLkJUuCnetCyHkR6mZiI/vWe9QJ/hMw/bf2anac0wZwiCEEhd6EOeTlehxo8uaNY9c56x22Cg/AZIzdjrZr1msBxY5nF0CehmWsk5y3DwAh6L5S7Ae4WubhPUM9EU4xAx+2d6aDuVZUFCVaXSaHHVslh0hrNIQlj0HQqQhzNFO9J9MhjuBQaOVC4dZF7GHlQbMKweEE/wY7wA+rHPYG0Olsi1tomm02req2fgGXBT+e+vkcc+SImGFfnv64raUKGeLbHMwm0IWGzdE5PzC6rhuIaxfMA7TtBlQ0cF7k8siPrF590RYoNiIM8RiGlrmYxkyoQdjYKOJuVgY97rINDK37xpiBG2LZhP3fEWE965EihyJMRC0zQUTym8JLVFoyyLRfB/6COFot+mBBE/M1YIsG16b2Cjoh2xoaJlfUPUw+KlV/cnoJ6JJns6VBhG7ExqHINQbVqHzmMyVcFtXAdzYlTydwPkaKtCMasKKZCQx9/JM9SPE0RHM6id6ZA2DWuvZ22tyt3dNt+dUyJQs+jVlJTPa1CqXnaKAmGDrxdvpL7h3TBYl1TjLotAMyHMvDWmItoxKKVzJxWIeyejYls6L85mJHqgl91w4w9azgv29Dk1H8bRY8xEsP6rGrnQwBXOjAU0pk82/HJ+Srp5BF1UXMfJRsIYtrIdLcIsQTgOce9x2G5/KcqO+S2bynndRHnXgxEcGp1VWwfz5pKV/uBHgQF7B37DUJ9Jp35wCt12X7UmVXdyLRn5qkCwRqq7hIK+z0dP3G4LtRwaPhMl68TQG2pv7eztAO4MtDU8j2syg7djvSy3FyWovrPLesy6O2XsZjm7I8gIn2Ngwi8CWHH0mU5ajzhTU5PShOqHZSis79Gg8oSTcX/Dkyt0O9AFHuU0zkgdvX9UkMcwEPx+VgJzgYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "153"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 49,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 123,
+						"output_tokens_details": {
+							"thinking_tokens": 120
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the text as it came",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "I'm checking the domino tilings of a 3x8 rectangle, which gives 153. The values for 3x2, 3x4, and 3x6 are 3, 11, and 41, and they fit the recurrence a_n = 4a_{n-1} - a_{n-2} with a_0 = 1, so the result holds.\n\n",
+									"signature": "CAQSmAYKEAgkGAI4AUIIdGhpbmtpbmcSDPmhUK+4/F4oQllELBoMwCTkiyU2DF1F+lQbIjB2yVbMTgt1JDnq7EkQpyaVA2x0OQbp08W4ssnQQr7AbKGgmXFp1ppRYixh6OK84dUqtQV4u9s6JyLkJUuCnetCyHkR6mZiI/vWe9QJ/hMw/bf2anac0wZwiCEEhd6EOeTlehxo8uaNY9c56x22Cg/AZIzdjrZr1msBxY5nF0CehmWsk5y3DwAh6L5S7Ae4WubhPUM9EU4xAx+2d6aDuVZUFCVaXSaHHVslh0hrNIQlj0HQqQhzNFO9J9MhjuBQaOVC4dZF7GHlQbMKweEE/wY7wA+rHPYG0Olsi1tomm02req2fgGXBT+e+vkcc+SImGFfnv64raUKGeLbHMwm0IWGzdE5PzC6rhuIaxfMA7TtBlQ0cF7k8siPrF590RYoNiIM8RiGlrmYxkyoQdjYKOJuVgY97rINDK37xpiBG2LZhP3fEWE965EihyJMRC0zQUTym8JLVFoyyLRfB/6COFot+mBBE/M1YIsG16b2Cjoh2xoaJlfUPUw+KlV/cnoJ6JJns6VBhG7ExqHINQbVqHzmMyVcFtXAdzYlTydwPkaKtCMasKKZCQx9/JM9SPE0RHM6id6ZA2DWuvZ22tyt3dNt+dUyJQs+jVlJTPa1CqXnaKAmGDrxdvpL7h3TBYl1TjLotAMyHMvDWmItoxKKVzJxWIeyejYls6L85mJHqgl91w4w9azgv29Dk1H8bRY8xEsP6rGrnQwBXOjAU0pk82/HJ+Srp5BF1UXMfJRsIYtrIdLcIsQTgOce9x2G5/KcqO+S2bynndRHnXgxEcGp1VWwfz5pKV/uBHgQF7B37DUJ9Jp35wCt12X7UmVXdyLRn5qkCwRqq7hIK+z0dP3G4LtRwaPhMl68TQG2pv7eztAO4MtDU8j2syg7djvSy3FyWovrPLesy6O2XsZjm7I8gIn2Ngwi8CWHH0mU5ajzhTU5PShOqHZSis79Gg8oSTcX/Dkyt0O9AFHuU0zkgdvX9UkMcwEPx+VgJzgYAQ=="
+								},
+								{
+									"type": "text",
+									"text": "153"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with the word done."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiUw1ukC3pDX3qNQfbmbp",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "done"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 184,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 3,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "without the text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSmAYKEAgkGAI4AUIIdGhpbmtpbmcSDPmhUK+4/F4oQllELBoMwCTkiyU2DF1F+lQbIjB2yVbMTgt1JDnq7EkQpyaVA2x0OQbp08W4ssnQQr7AbKGgmXFp1ppRYixh6OK84dUqtQV4u9s6JyLkJUuCnetCyHkR6mZiI/vWe9QJ/hMw/bf2anac0wZwiCEEhd6EOeTlehxo8uaNY9c56x22Cg/AZIzdjrZr1msBxY5nF0CehmWsk5y3DwAh6L5S7Ae4WubhPUM9EU4xAx+2d6aDuVZUFCVaXSaHHVslh0hrNIQlj0HQqQhzNFO9J9MhjuBQaOVC4dZF7GHlQbMKweEE/wY7wA+rHPYG0Olsi1tomm02req2fgGXBT+e+vkcc+SImGFfnv64raUKGeLbHMwm0IWGzdE5PzC6rhuIaxfMA7TtBlQ0cF7k8siPrF590RYoNiIM8RiGlrmYxkyoQdjYKOJuVgY97rINDK37xpiBG2LZhP3fEWE965EihyJMRC0zQUTym8JLVFoyyLRfB/6COFot+mBBE/M1YIsG16b2Cjoh2xoaJlfUPUw+KlV/cnoJ6JJns6VBhG7ExqHINQbVqHzmMyVcFtXAdzYlTydwPkaKtCMasKKZCQx9/JM9SPE0RHM6id6ZA2DWuvZ22tyt3dNt+dUyJQs+jVlJTPa1CqXnaKAmGDrxdvpL7h3TBYl1TjLotAMyHMvDWmItoxKKVzJxWIeyejYls6L85mJHqgl91w4w9azgv29Dk1H8bRY8xEsP6rGrnQwBXOjAU0pk82/HJ+Srp5BF1UXMfJRsIYtrIdLcIsQTgOce9x2G5/KcqO+S2bynndRHnXgxEcGp1VWwfz5pKV/uBHgQF7B37DUJ9Jp35wCt12X7UmVXdyLRn5qkCwRqq7hIK+z0dP3G4LtRwaPhMl68TQG2pv7eztAO4MtDU8j2syg7djvSy3FyWovrPLesy6O2XsZjm7I8gIn2Ngwi8CWHH0mU5ajzhTU5PShOqHZSis79Gg8oSTcX/Dkyt0O9AFHuU0zkgdvX9UkMcwEPx+VgJzgYAQ=="
+								},
+								{
+									"type": "text",
+									"text": "153"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with the word done."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiUw1wJCmMBMKkVphuQqW",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "done"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 184,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 3,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "with another text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "The client wrote a shorter summary.",
+									"signature": "CAQSmAYKEAgkGAI4AUIIdGhpbmtpbmcSDPmhUK+4/F4oQllELBoMwCTkiyU2DF1F+lQbIjB2yVbMTgt1JDnq7EkQpyaVA2x0OQbp08W4ssnQQr7AbKGgmXFp1ppRYixh6OK84dUqtQV4u9s6JyLkJUuCnetCyHkR6mZiI/vWe9QJ/hMw/bf2anac0wZwiCEEhd6EOeTlehxo8uaNY9c56x22Cg/AZIzdjrZr1msBxY5nF0CehmWsk5y3DwAh6L5S7Ae4WubhPUM9EU4xAx+2d6aDuVZUFCVaXSaHHVslh0hrNIQlj0HQqQhzNFO9J9MhjuBQaOVC4dZF7GHlQbMKweEE/wY7wA+rHPYG0Olsi1tomm02req2fgGXBT+e+vkcc+SImGFfnv64raUKGeLbHMwm0IWGzdE5PzC6rhuIaxfMA7TtBlQ0cF7k8siPrF590RYoNiIM8RiGlrmYxkyoQdjYKOJuVgY97rINDK37xpiBG2LZhP3fEWE965EihyJMRC0zQUTym8JLVFoyyLRfB/6COFot+mBBE/M1YIsG16b2Cjoh2xoaJlfUPUw+KlV/cnoJ6JJns6VBhG7ExqHINQbVqHzmMyVcFtXAdzYlTydwPkaKtCMasKKZCQx9/JM9SPE0RHM6id6ZA2DWuvZ22tyt3dNt+dUyJQs+jVlJTPa1CqXnaKAmGDrxdvpL7h3TBYl1TjLotAMyHMvDWmItoxKKVzJxWIeyejYls6L85mJHqgl91w4w9azgv29Dk1H8bRY8xEsP6rGrnQwBXOjAU0pk82/HJ+Srp5BF1UXMfJRsIYtrIdLcIsQTgOce9x2G5/KcqO+S2bynndRHnXgxEcGp1VWwfz5pKV/uBHgQF7B37DUJ9Jp35wCt12X7UmVXdyLRn5qkCwRqq7hIK+z0dP3G4LtRwaPhMl68TQG2pv7eztAO4MtDU8j2syg7djvSy3FyWovrPLesy6O2XsZjm7I8gIn2Ngwi8CWHH0mU5ajzhTU5PShOqHZSis79Gg8oSTcX/Dkyt0O9AFHuU0zkgdvX9UkMcwEPx+VgJzgYAQ=="
+								},
+								{
+									"type": "text",
+									"text": "153"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with the word done."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiUw1xqE8ZpKCkqnVCvhH",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "done"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 184,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 3,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "with another signature",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 3000,
+					"thinking": {
+						"type": "adaptive",
+						"display": "summarized"
+					},
+					"output_config": {
+						"effort": "low"
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many ways can you tile a 3 by 8 rectangle with 1 by 2 dominoes? Answer with the number only."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "I'm checking the domino tilings of a 3x8 rectangle, which gives 153. The values for 3x2, 3x4, and 3x6 are 3, 11, and 41, and they fit the recurrence a_n = 4a_{n-1} - a_{n-2} with a_0 = 1, so the result holds.\n\n",
+									"signature": "CAQSmAYKEAgkGAI4AUIIdGhpbmtpbmcSDPmhUK+4/F4oQllELBoMwCTkiyU2DF1F+lQbIjB2yVbMTgt1JDnq7EkQpyaVA2x0OQbp08W4ssnQQr7AbKGgmXFp1ppRYixh6OK84dUqtQV4u9s6JyLkJUuCnetCyHkR6mZiI/vWe9QJ/hMw/bf2anac0wZwiCEEhd6EOeTlehxo8uaNY9c56x22Cg/AZIzdjrZr1msBxY5nF0CehmWsk5y3DwAh6L5S7Ae4WubhPUM9EU4xAx+2d6aDuVZUFCVaXSaHHVslh0hrNIQlj0HQqQhzNFO9J9MhjuBQaOVC4dZF7GHlQbMKweEE/wY7wA+rHPYG0Olsi1tomm02req2fgGXBT+e+vkcc+SImGFfnv64raUKGeLbHMwm0IWGzdE5PzC6rhuIaxfMA7TtBlQ0cF7k8siPrF590RYoNiIM8RiGlrmYxkyoQdjYKOJuVgY97rINDK37xpiBG2LZhP3fEWE965EihyJMRC0zQUTym8JLVFoyyLRfB/6COFot+mBBE/M1YIsG16b2Cjoh2xoaJlfUPUw+KlV/cnoJ6JJns6VBhG7ExqHINQbVqHzmMyVcFtXAdzYlTydwPkaKtCMasKKZCQx9/JM9SPE0RHM6id6ZA2DWuvZ22tyt3dNt+dUyJQs+jVlJTPa1CqXnaKAmGDrxdvpL7h3TBYl1TjLotAMyHMvDWmItoxKKVzJxWIeyejYls6L85mJHqgl91w4w9azgv29Dk1H8bRY8xEsP6rGrnQwBXOjAU0pk82/HJ+Srp5BF1UXMfJRsIYtrIdLcIsQTgOce9x2G5/KcqO+S2bynndRHnXgxEcGp1VWwfz5pKV/uBHgQF7B37DUJ9Jp35wCt12X7UmVXdyLRn5qkCwRqq7hIK+z0dP3G4LtRwaPhMl68TQG2pv7eztAO4MtDU8j2syg7djvSy3FyWovrPLesy6O2XsZjm7I8gIn2Ngwi8CWHH0mU5ajzhTU5PShOqHZSis79Gg8oSTcX/Dkyt0O9AFHuU0zkgdvX9UkMcwEPx+VgAAAAAAA="
+								},
+								{
+									"type": "text",
+									"text": "153"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with the word done."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.0: Invalid `signature` in `thinking` block"
+					},
+					"request_id": "req_011CiUw1yxwWNZ4YnugygmgM"
+				}
+			}
+		}
+	]
+}

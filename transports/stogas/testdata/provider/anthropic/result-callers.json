@@ -1,0 +1,562 @@
+{
+	"shows": "Claude takes the caller of a call of its own tools on the call, and on the result only of a web search and a web fetch. On the result of a code execution, a shell command or a text editor call, it refuses the caller as an unknown field. The token count checks each request, at no cost.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "a caller of web_search on its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "web_search",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_search_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": []
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 73
+				}
+			}
+		},
+		{
+			"name": "a caller of web_search on its result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "web_search",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_search_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": [],
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 73
+				}
+			}
+		},
+		{
+			"name": "a caller of web_fetch on its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "web_fetch",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "web_fetch_tool_result_error",
+										"error_code": "unavailable"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 89
+				}
+			}
+		},
+		{
+			"name": "a caller of web_fetch on its result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "web_fetch",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "web_fetch_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "web_fetch_tool_result_error",
+										"error_code": "unavailable"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 89
+				}
+			}
+		},
+		{
+			"name": "a caller of code_execution on its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 74
+				}
+			}
+		},
+		{
+			"name": "a caller of code_execution on its result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "code_execution_result",
+										"stdout": "",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.1.code_execution_tool_result.caller: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiVBy3ec7vLZ71sCRWmCp"
+				}
+			}
+		},
+		{
+			"name": "a caller of bash_code_execution on its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "bash_code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 77
+				}
+			}
+		},
+		{
+			"name": "a caller of bash_code_execution on its result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "bash_code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.1.bash_code_execution_tool_result.caller: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiVBy44uZsjJT6AZqDXci"
+				}
+			}
+		},
+		{
+			"name": "a caller of text_editor_code_execution on its call",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "text_editor_code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "text_editor_code_execution_create_result",
+										"is_file_update": false
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 66
+				}
+			}
+		},
+		{
+			"name": "a caller of text_editor_code_execution on its result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"name": "text_editor_code_execution",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01A09q90qw90lq917835lq9",
+									"content": {
+										"type": "text_editor_code_execution_create_result",
+										"is_file_update": false
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Done."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.1.text_editor_code_execution_tool_result.caller: Extra inputs are not permitted"
+					},
+					"request_id": "req_011CiVBy4WhJLpsCRpx36u9S"
+				}
+			}
+		}
+	]
+}

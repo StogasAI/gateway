@@ -88,7 +88,7 @@ func TestCustomerRequestBodyKeepsProviderState(t *testing.T) {
 				t.Fatalf("provider lost %s: %s", tc.continues, body)
 			}
 			// The request log names the fields, never their IDs.
-			if logged := state.RequestSettings.ProviderState; !slices.Equal(logged, resolved.ProviderState().Fields) || tc.store != slices.Contains(logged, "store") {
+			if logged := state.RequestParams.ProviderState; !slices.Equal(logged, resolved.ProviderState().Fields) || tc.store != slices.Contains(logged, "store") {
 				t.Fatalf("request settings name %v", logged)
 			}
 		})

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
@@ -76,7 +75,7 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 	}
 	var sent any
 	decodeExactly(t, []byte(body), &sent)
-	dropped := state.Resolution.DroppedHistory()
+	dropped := droppedHistory(state)
 	reasons, reads, hosted := false, false, false
 	for _, part := range partsOf(reply) {
 		arrives := slices.ContainsFunc(append([]string{part.text}, part.asText...), func(text string) bool { return holds(sent, text) })
@@ -102,6 +101,17 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 	if reasons && !reads && (!slices.Contains(dropped, reasoningPart) || sameReader && !hosted) {
 		t.Errorf("%s lost the reply's reasoning, names %v", where, dropped)
 	}
+}
+
+// droppedHistory lists the kinds of the conversation's items that a deployment got a request without.
+func droppedHistory(state *State) []string {
+	var kinds []string
+	for _, name := range state.Resolution.DroppedParams() {
+		if kind, history := strings.CutPrefix(name, "history."); history {
+			kinds = append(kinds, kind)
+		}
+	}
+	return kinds
 }
 
 // TestEveryModelGoesOnFromCallsOfOpenAIsTools sends a conversation with calls of OpenAI's shell, apply_patch and computer
@@ -146,7 +156,7 @@ func TestEveryModelGoesOnFromCallsOfOpenAIsTools(t *testing.T) {
 						t.Errorf("a call of %s lost %q: %s", tool, text, body)
 					}
 				}
-				if dropped := state.Resolution.DroppedHistory(); len(dropped) > 0 {
+				if dropped := droppedHistory(state); len(dropped) > 0 {
 					t.Errorf("a call of %s names %v as left out", tool, dropped)
 				}
 			}
@@ -170,12 +180,7 @@ const (
 
 // ownReasoning is a provider's own content of reasoning, without the account to which the gateway bound it.
 func ownReasoning(content string) string {
-	if block, ok := anthropic.DecodeThinkingBlock(content); ok {
-		if block.Signature != nil && *block.Signature != "" {
-			return *block.Signature
-		}
-		return *block.Data
-	}
+	content = schemas.ReasoningTokenPayload(content)
 	for _, prefix := range []string{"openai:", "gemini:", "model:"} {
 		if bound, ok := strings.CutPrefix(content, prefix); ok {
 			_, content, _ = strings.Cut(bound, ":")
@@ -206,16 +211,21 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 				case "tool_use":
 					add("", name)
 				case "server_tool_use":
-					switch {
+					var asText []string
+					switch input := block.Get("input"); {
 					case strings.HasSuffix(name, "code_execution"):
+						// Claude's code, its shell commands and its work on files.
+						asText = []string{map[string]string{"code_execution": "```python\n" + input.Get("code").Str,
+							"bash_code_execution": "```shell\n" + input.Get("command").Str, "text_editor_code_execution": "```json\n" + input.Raw}[name]}
 						name = "code_interpreter"
 					case strings.HasPrefix(name, "tool_search_tool_"):
 						name = "tool_search"
 					}
-					parts = append(parts, replyPart{name, id, true, []string{"```python\n" + block.Get("input.code").Str}})
+					parts = append(parts, replyPart{name, id, true, asText})
 				case "mcp_tool_use":
 					parts = append(parts, replyPart{"mcp", id, true, []string{" called " + name + " of the MCP server " + block.Get("server_name").Str}})
-				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "mcp_tool_result", "tool_search_tool_result":
+				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "bash_code_execution_tool_result",
+					"text_editor_code_execution_tool_result", "mcp_tool_result", "tool_search_tool_result":
 					// Its call can stand in an earlier reply, which this conversation lacks.
 					parts = append(parts, replyPart{kind: "", text: "Do it.", hosted: true})
 				}
@@ -233,7 +243,7 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 			add("", item.Get("action.commands.0").Str)
 		case strings.HasSuffix(kind, "_call"):
 			call := replyPart{strings.TrimSuffix(kind, "_call"), item.Get("id").Str, true, nil}
-			for _, path := range []string{"code", "action.commands.0", "outputs.#(type==logs).logs", "output", "output.0.text", "error.message", "error.content"} {
+			for _, path := range []string{"code", "code_execution_input", "action.commands.0", "outputs.#(type==logs).logs", "output", "output.0.text", "error.message", "error.content"} {
 				if text := strings.TrimSpace(item.Get(path).String()); text != "" {
 					call.asText = append(call.asText, "\n"+text+"\n```")
 				}
@@ -329,9 +339,6 @@ func earlierReplies(t *testing.T) []earlierReply {
 	captures := providerCaptures(t)
 	kinds := map[string]earlierReply{}
 	for _, id := range slices.Sorted(maps.Keys(captures)) {
-		if id == "anthropic/text-editor-failure" {
-			continue // The files of Claude's code execution, which the gateway does not run.
-		}
 		for _, name := range slices.Sorted(maps.Keys(captures[id])) {
 			recorded := captures[id][name]
 			path, _, _ := strings.Cut(recorded.Request.Path, "?")

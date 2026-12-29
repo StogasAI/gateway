@@ -33,6 +33,9 @@ var baseCapabilities = schemas.ModelCapabilities{
 	// Core would leave out the JSON format of a request with functions for a Gemini model whose name
 	// states no version, such as Gemini Helium.
 	SupportsResponseSchemaWithTools: schemas.Ptr(true),
+	// Core would write a JSON schema as an invented tool, and drop strict from the tools, for a Claude model
+	// whose name it does not know. The catalog says which models take a schema.
+	SupportsNativeStructuredOutput: schemas.Ptr(true),
 	// Core drops a final assistant message for every Gemini model, which changes what the reply
 	// holds, while Gemini 3.5 Flash and 3.1 Flash-Lite continue its text and Gemini 3.8 Flash and
 	// 3.5 Flash-Lite refuse it (capture google-cloud/generate-content-trailing-model-turn).

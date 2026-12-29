@@ -21,20 +21,20 @@ import (
 // prompt, which providers document as a tendency, as best effort or as advice. A deployment that
 // has no control for a preference serves the request without it, because the reply still means
 // what the client asked for, costs no more than the deployment's own prices and keeps no more
-// data. So one set of settings works for every model, and a setting that one provider lacks never
+// data. So one set of parameters works for every model, and one that a provider lacks never
 // costs a request its fallbacks. OpenRouter ignores a parameter that a provider lacks unless the
 // request sets require_parameters, Anthropic's and Google's OpenAI-compatible endpoints ignore
 // these fields, and LiteLLM's proxy drops them with drop_params. The record and the reply name what
-// a deployment went without, and a policy that needs a setting applied reads the same names before the call
-// (request.droppedSettings).
+// a deployment went without, and a policy that needs a parameter applied reads the same names before
+// the call (request.droppedParams).
 //
-// preference is how deployments serve one of these settings.
+// preference is how deployments serve one of these parameters.
 type preference struct {
-	// carried reports whether the deployment has a control for the setting, without which it stays out of the
-	// request. It is nil for a setting that routing used or that the last step of the provider's body leaves out.
+	// carried reports whether the deployment has a control for the parameter, without which it stays out of the
+	// request. It is nil for one that routing used or that the last step of the provider's body leaves out.
 	carried func(*ResolvedRequest) bool
-	// lost reports whether the deployment serves the request without some of what the setting asks for. nil stands
-	// for every setting that is not carried.
+	// lost reports whether the deployment serves the request without some of what the parameter asks for. nil
+	// stands for every parameter that is not carried.
 	lost func(*ResolvedRequest) bool
 	// chat and responses clear the field of the typed request. nil stands for an interface that has none.
 	chat      func(*schemas.ChatParameters)
@@ -48,7 +48,7 @@ func (p preference) dropped(r *ResolvedRequest) bool {
 	return !p.carried(r)
 }
 
-// preferences are the settings that a deployment can lack (policy.RequestSettings), by their names in policies and
+// preferences are the parameters that a deployment can lack (policy.RequestParams), by their names in policies and
 // records. A provider decides the values of one that reaches it.
 var preferences = map[string]preference{
 	"temperature": {carried: (*ResolvedRequest).takesTemperature,
@@ -89,8 +89,8 @@ var preferences = map[string]preference{
 		return (r.RunsOpenAIModel() && !r.runsOpenAIOnBedrock() || r.RunsMetaModel()) && r.Deployment.Capabilities.ImplicitPromptCaching
 	}, chat: func(p *schemas.ChatParameters) { p.PromptCacheRetention = nil }, responses: func(p *schemas.ResponsesParameters) { p.PromptCacheRetention = nil }},
 	"prompt_cache_options": {carried: (*ResolvedRequest).takesPromptCacheOptions, lost: func(r *ResolvedRequest) bool {
-		return !r.takesPromptCacheOptions() || r.settings.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache() ||
-			r.settings.cacheOption("comparison_response_id") != "" && !r.comparesPromptCache()
+		return !r.takesPromptCacheOptions() || r.params.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache() ||
+			r.params.cacheOption("comparison_response_id") != "" && !r.comparesPromptCache()
 	}, chat: func(p *schemas.ChatParameters) { p.PromptCacheOptions = nil }, responses: func(p *schemas.ResponsesParameters) { p.PromptCacheOptions = nil }},
 	// How OpenAI's models compress the images of a request, which changes no price. Only OpenAI's
 	// own Responses API takes it: Azure and Chat Completions refuse the field by name (capture
@@ -131,7 +131,7 @@ func (r *ResolvedRequest) takesTemperature() bool {
 // core sends Claude the temperature.
 func (r *ResolvedRequest) takesTopP() bool {
 	return r.Deployment.Sampling.TopP && !r.reasonsWithoutSampling() &&
-		!(r.UsesClaudeWire() && r.settings.sends("temperature") && r.takesTemperature())
+		!(r.UsesClaudeWire() && r.params.sends("temperature") && r.takesTemperature())
 }
 
 func (r *ResolvedRequest) reasonsWithoutSampling() bool {
@@ -144,14 +144,14 @@ func reasons(r *ResolvedRequest) bool { return r.Deployment.ReasoningSupported }
 // losesReasoningEffort reports whether the model reasons without regard to the request's effort, or not at all where
 // the request asks for some. The nearest effort of the model, or the budget that stands for one, serves the request.
 func (r *ResolvedRequest) losesReasoningEffort() bool {
-	given, none := r.givenReasoning(), rawStringValue(r.settings.value("reasoning_effort")) == "none"
+	given, none := r.givenReasoning(), rawStringValue(r.params.value("reasoning_effort")) == "none"
 	switch {
-	case r.settings.reasoningOff && r.UsesClaudeWire():
+	case r.params.reasoningOff && r.UsesClaudeWire():
 		// Claude writes with an effort also where it does not think.
 		return len(r.Deployment.ReasoningEfforts) == 0
 	case !reasons(r) || given.off():
 		return !none
-	case r.settings.sends("reasoning_max_tokens"):
+	case r.params.sends("reasoning_max_tokens"):
 		return given.Effort == nil
 	}
 	return given == normalizedReasoning{}
@@ -160,7 +160,7 @@ func (r *ResolvedRequest) losesReasoningEffort() bool {
 // losesReasoningBudget is losesReasoningEffort for a token budget.
 func (r *ResolvedRequest) losesReasoningBudget() bool {
 	given := r.givenReasoning()
-	if reasons(r) && !given.off() && r.settings.sends("reasoning_effort") {
+	if reasons(r) && !given.off() && r.params.sends("reasoning_effort") {
 		return given.MaxTokens == nil
 	}
 	return given == normalizedReasoning{} || given.off()
@@ -168,7 +168,7 @@ func (r *ResolvedRequest) losesReasoningBudget() bool {
 
 // losesReasoningSwitch reports whether the model reasons although the request turns that off, or the other way round.
 func (r *ResolvedRequest) losesReasoningSwitch() bool {
-	given, off := r.givenReasoning(), r.settings.reasoningOff
+	given, off := r.givenReasoning(), r.params.reasoningOff
 	if !reasons(r) || given.off() {
 		return !off
 	}
@@ -180,7 +180,7 @@ func (r *ResolvedRequest) losesReasoningSwitch() bool {
 // display to choose. The others return their reasoning whole, and OpenAI's models return none, as does a model that
 // does not reason.
 func (r *ResolvedRequest) losesReasoningSummary() bool {
-	asked := rawStringValue(r.settings.value("reasoning_summary"))
+	asked := rawStringValue(r.params.value("reasoning_summary"))
 	none := asked == "none" || asked == "omitted"
 	switch {
 	case !reasons(r):
@@ -243,9 +243,9 @@ func (r *ResolvedRequest) EndUserIDs(customerAccount bool, user, safetyIdentifie
 const EndUserLabel = "safety_identifier"
 
 // sendsEndUser reports whether the provider gets the user or the safety_identifier of the request.
-func (r *ResolvedRequest) sendsEndUser(setting string) bool {
+func (r *ResolvedRequest) sendsEndUser(name string) bool {
 	sent := func(name string) *string {
-		if !r.settings.sends(name) {
+		if !r.params.sends(name) {
 			return nil
 		}
 		return &name
@@ -253,11 +253,11 @@ func (r *ResolvedRequest) sendsEndUser(setting string) bool {
 	user, safetyIdentifier := r.EndUserIDs(r.customerAccount(), sent("user"), sent("safety_identifier"))
 	if r.Provider == ProviderGoogleAIStudio {
 		// A request can write the label itself.
-		if labels, _ := rawObjectValue(r.settings.value("labels")); labels[EndUserLabel] != nil {
+		if labels, _ := rawObjectValue(r.params.value("labels")); labels[EndUserLabel] != nil {
 			return false
 		}
 	}
-	return user != nil && *user == setting || safetyIdentifier != nil && *safetyIdentifier == setting
+	return user != nil && *user == name || safetyIdentifier != nil && *safetyIdentifier == name
 }
 
 // TakesLabels reports whether the provider gets the request's labels: Google, for Gemini and for Claude, from a
@@ -300,7 +300,7 @@ func (r *ResolvedRequest) takesResponsesControls() bool {
 // GPT-5.4 refuse all_turns, and core knows which.
 func (r *ResolvedRequest) takesReasoningContext() bool {
 	return reasons(r) && r.takesResponsesControls() && openaiprovider.SupportsReasoningContext(
-		schemas.ResolveModelCaps(r.CoreProvider(), r.Deployment.ModelID), rawStringValue(r.settings.value("reasoning_context")))
+		schemas.ResolveModelCaps(r.CoreProvider(), r.Deployment.ModelID), rawStringValue(r.params.value("reasoning_context")))
 }
 
 // marksPromptCache reports whether the deployment takes OpenAI's explicit prompt cache marks:
@@ -324,7 +324,7 @@ func (r *ResolvedRequest) takesPromptCacheOptions() bool {
 // writesNoPromptCache reports whether the request's prompt_cache_options ask for no cache write:
 // the explicit mode in a request that marks no content.
 func (r *ResolvedRequest) writesNoPromptCache() bool {
-	return r.settings.cacheOption("mode") == "explicit" && !r.settings.marksPrompt()
+	return r.params.cacheOption("mode") == "explicit" && !r.params.marksPrompt()
 }
 
 // contentMarked reports whether some part of the conversation, a message, a content block or a tool call,
@@ -405,13 +405,13 @@ func (r *ResolvedRequest) WritesLongPromptCache() bool {
 // answered an earlier turn of the same conversation.
 func (r *ResolvedRequest) comparesPromptCache() bool {
 	return r.Provider == schemas.OpenAI && r.WireRoute() == RouteResponses &&
-		strings.HasPrefix(r.settings.cacheOption("comparison_response_id"), "resp_")
+		strings.HasPrefix(r.params.cacheOption("comparison_response_id"), "resp_")
 }
 
 // keepCarriedPromptCacheOptions leaves out the members of the request's prompt_cache_options that the
 // deployment has no control for: the 12-hour lifetime and the reply to compare with.
 func (r *ResolvedRequest) keepCarriedPromptCacheOptions(raw map[string]json.RawMessage) {
-	long, compares := r.settings.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache(), r.comparesPromptCache()
+	long, compares := r.params.cacheOption("ttl") == PromptCacheTTL12h && !r.WritesLongPromptCache(), r.comparesPromptCache()
 	without := func(options *schemas.PromptCacheOptions) *schemas.PromptCacheOptions {
 		if options == nil {
 			return nil
@@ -465,7 +465,7 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	// request as one without a limit, which each wire sends in the form that its provider takes. Its
 	// maximum would not do: where a deployment states its context window as its output limit, that
 	// leaves the prompt no room, which Google and Bedrock refuse.
-	if limit := r.settings.outputLimit; limit != nil && *limit > r.Deployment.MaxOutputTokens {
+	if limit := r.params.outputLimit; limit != nil && *limit > r.Deployment.MaxOutputTokens {
 		r.leaveOut("max_output_tokens", func(p *schemas.ChatParameters) { p.MaxCompletionTokens = nil }, func(p *schemas.ResponsesParameters) { p.MaxOutputTokens = nil })
 		if r.chat != nil {
 			r.chat.MaxTokens = nil
@@ -474,15 +474,15 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	r.keepCarriedPromptCacheOptions(r.pricing.RawBody)
 	r.keepCarriedContent()
 	if r.responses != nil && !r.Deployment.Capabilities.ProgrammaticToolCalling {
-		r.responses.Tools = withoutProgramSettings(r.responses.Tools)
+		r.responses.Tools = withoutProgramFields(r.responses.Tools)
 	}
 }
 
-// withoutProgramSettings returns a request's tools without what only a program reads (HostedToolPrograms): the schema of
+// withoutProgramFields returns a request's tools without what only a program reads (HostedToolPrograms): the schema of
 // a function's output, which reaches no prompt without one, and the callers of a tool. Models that run no program refuse
 // a tool that one may call, although they may call it as well (capture openai/programmatic-tool-calling), and a tool that
 // only a program may call reaches none of them. The callers of Claude's web tools are Claude's own code.
-func withoutProgramSettings(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
+func withoutProgramFields(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
 	if len(tools) == 0 {
 		return tools
 	}
@@ -490,7 +490,7 @@ func withoutProgramSettings(tools []schemas.ResponsesTool) []schemas.ResponsesTo
 	for index, tool := range tools {
 		switch {
 		case tool.ResponsesToolNamespace != nil:
-			tool.ResponsesToolNamespace = &schemas.ResponsesToolNamespace{Tools: withoutProgramSettings(tool.ResponsesToolNamespace.Tools)}
+			tool.ResponsesToolNamespace = &schemas.ResponsesToolNamespace{Tools: withoutProgramFields(tool.ResponsesToolNamespace.Tools)}
 		case tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil:
 			function := *tool.ResponsesToolFunction
 			function.OutputSchema = nil
@@ -504,10 +504,10 @@ func withoutProgramSettings(tools []schemas.ResponsesTool) []schemas.ResponsesTo
 	return kept
 }
 
-// leaveOut removes a setting from the request's body, under each of its names, and from the typed request.
-func (r *ResolvedRequest) leaveOut(setting string, chat func(*schemas.ChatParameters), responses func(*schemas.ResponsesParameters)) {
+// leaveOut removes a parameter from the request's body, under each of its names, and from the typed request.
+func (r *ResolvedRequest) leaveOut(name string, chat func(*schemas.ChatParameters), responses func(*schemas.ResponsesParameters)) {
 	raw := r.pricing.RawBody
-	for _, field := range policy.SettingFields(setting) {
+	for _, field := range policy.ParamFields(name) {
 		delete(raw, field)
 		r.dropExtraParam(field)
 		if object, member, nested := strings.Cut(field, "."); nested {
@@ -563,7 +563,7 @@ func withoutChatPreferences(request *openaiprovider.OpenAIChatRequest) {
 // Completions.
 func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest) {
 	params := &request.ResponsesParameters
-	params.Truncation, params.Tools = nil, withoutProgramSettings(params.Tools)
+	params.Truncation, params.Tools = nil, withoutProgramFields(params.Tools)
 	if params.Reasoning != nil && params.Reasoning.Context != nil {
 		reasoning := *params.Reasoning
 		reasoning.Context = nil
@@ -655,18 +655,21 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 	}
 }
 
-// takesCitation reports whether the deployment takes back a citation of an earlier answer, which no model
-// reads. OpenAI's own Responses API is the only one that takes one of a file that its account searched or keeps
-// in a container, by the ID of the file, which Gemini never gives (capture openai/file-search-replay). Claude
-// takes one of a web page with the encrypted index that it wrote, and one of a document only beside the document
-// (capture anthropic/citations-without-their-source), so a Messages request alone keeps those.
+// takesCitation reports whether the deployment takes back a citation of an earlier answer. OpenAI's own Responses
+// API is the only one that takes one of a file that its account searched or keeps in a container, by the ID of the
+// file, which Gemini never gives (capture openai/file-search-replay). Claude takes one of a web page with the
+// encrypted index that it wrote, and one of a document only beside the document (capture
+// anthropic/citations-without-their-source), so a Messages request alone keeps those.
 func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	switch {
 	case r.Messages:
 		return true
 	case r.UsesClaudeWire():
 		return citation.EncryptedIndex != nil
-	case citation.Type == "file_citation", citation.Type == "container_file_citation":
+	case citation.Type == "file_citation":
+		// OpenAI and Azure each refuse the ID of a file of the other's (capture azure/calls-of-openai).
+		return citation.FileID != nil && r.takesResponsesControls() && strings.HasPrefix(*citation.FileID, "assistant-") == (r.Provider == schemas.Azure)
+	case citation.Type == "container_file_citation":
 		return citation.FileID != nil && r.takesResponsesControls()
 	}
 	return citation.Type == "url_citation"

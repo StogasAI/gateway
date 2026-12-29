@@ -60,24 +60,35 @@ type ProviderState struct {
 	// of a file search, or tools[0].datastore or tools[0].engine of Agent Search. The model answers
 	// from documents there, which the gateway never reads.
 	Searched string
-	// Container is the path of the first container tool, such as tools[1]. OpenAI bills a
-	// container to the account by the session, a price that no reply reports, so only the
-	// account's owner pays for it.
+	// Container is the path of the first container tool, such as tools[1]. The provider bills a
+	// container to the account by its time, which no reply reports, so only the account's owner
+	// pays for it.
 	Container string
 	// Network is the path of the first thing that can let a container's code reach the network:
 	// a network policy that allows domains, or a container that the request names or sends back,
 	// which keeps the network policy that it was made with and that the gateway never sees.
 	Network string
+	// claude is the container of Anthropic's that the request names to go on with its files.
+	claude claudeContainer
 	// Tunnel is the path of the first remote MCP server that the request names by tunnel_id.
 	// OpenAI reaches a server through a tunnel only for the organizations that its owner chose,
 	// so, as with content in one account, routing must not choose between credentials.
 	Tunnel string
 }
 
-// vectorStoresField and imageCallField name the vector stores of a file search and an earlier image in
-// ProviderState.Fields.
+// claudeContainer is a container that Claude's code ran in, with the place in the request that names it:
+// container in a Messages request, and the container of its code interpreter in a Responses request. No network
+// reaches such a container (https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool).
+type claudeContainer struct{ path, id string }
+
+// claudeContainerID starts the ID of each container of Anthropic's. OpenAI's start with cntr_.
+const claudeContainerID = "container_"
+
+// vectorStoresField, containerField and imageCallField name the vector stores of a file search, a container and
+// an earlier image in ProviderState.Fields.
 const (
 	vectorStoresField = "vector_store_ids"
+	containerField    = "container"
 	imageCallField    = "image_generation_call"
 )
 
@@ -133,6 +144,9 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 				}
 				named, read := containerRead(tool, path)
 				state.read(read)
+				if id := rawStringValue(tool["container"]); state.claude.id == "" && strings.HasPrefix(id, claudeContainerID) {
+					state.claude = claudeContainer{named, id}
+				}
 				if state.Network == "" {
 					state.Network = named
 				}
@@ -145,12 +159,20 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			state.Fields = append(state.Fields, vectorStoresField)
 		}
 		if state.Container != "" {
-			state.Fields = append(state.Fields, "container")
+			state.Fields = append(state.Fields, containerField)
 			replayed := replayedContainer(raw["input"])
 			state.read(replayed)
 			if state.Network == "" {
 				state.Network = replayed
 			}
+		}
+		// Only a Messages request has a container beside its tools.
+		if id := rawStringValue(raw["container"]); id != "" {
+			state.claude = claudeContainer{"container", id}
+			if state.Container == "" {
+				state.Fields = append(state.Fields, containerField)
+			}
+			state.read(state.claude.path)
 		}
 		if state.Image = replayedImageCall(raw["input"]); state.Image != "" {
 			state.Fields = append(state.Fields, imageCallField)
@@ -218,8 +240,8 @@ func networkAllowed(tool map[string]json.RawMessage, path string) string {
 	return ""
 }
 
-// replayedContainer is the path of the container that the input's first call of code interpreter
-// or of a hosted shell names, or "".
+// replayedContainer is the path of the container that the input's first call of OpenAI's code interpreter
+// or of a hosted shell names, or "". A run of Claude's goes to OpenAI as a note (callAsText).
 func replayedContainer(input json.RawMessage) string {
 	if !bytes.Contains(input, []byte("container_id")) {
 		return ""
@@ -229,7 +251,7 @@ func replayedContainer(input json.RawMessage) string {
 		item, _ := rawObjectValue(rawItem)
 		switch rawStringValue(item["type"]) {
 		case "code_interpreter_call":
-			if rawStringValue(item["container_id"]) != "" {
+			if id := rawStringValue(item["container_id"]); id != "" && !strings.HasPrefix(id, claudeContainerID) {
 				return fmt.Sprintf("input[%d].container_id", index)
 			}
 		case "shell_call":
@@ -284,24 +306,20 @@ func (d Deployment) keepsProviderState(provider schemas.ModelProvider, route Rou
 // searchedStores are the fields of the stores that a search reads, which Gemini searches itself.
 var searchedStores = []string{vectorStoresField, string(HostedToolVertexAISearch)}
 
-// onlySearches reports whether all that the state reads at the deployment is stores that Gemini
-// searches, whose route runs the searches that the request lists (filterHostedTools).
-func (s ProviderState) onlySearches(d Deployment) bool {
-	return d.runsGemini() && !slices.ContainsFunc(s.Fields, func(field string) bool { return !slices.Contains(searchedStores, field) })
-}
-
 // filterProviderState keeps the deployments that take the request's provider state.
 func filterProviderState(selections []routingSelection, state ProviderState, route Route) ([]routingSelection, []ruledOut, error) {
 	if len(state.Fields) == 0 {
 		return selections, nil, nil
 	}
-	field := state.field()
-	refusal := providerStateRefusal(field, field+" needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account.")
+	field, needs := state.field(), " needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account."
+	if field == state.claude.path {
+		needs = " names a container of Anthropic's, which only a Claude model that Anthropic runs can use."
+	}
+	refusal := providerStateRefusal(field, field+needs)
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
-		on := state.on(selection.provider, *selection.deployment, route)
-		if selection.deployment.keepsProviderState(selection.provider, route) || len(on.Fields) == 0 || on.onlySearches(*selection.deployment) {
+		if _, takes := state.on(selection.provider, *selection.deployment, route); takes {
 			kept = append(kept, selection)
 			continue
 		}
@@ -313,36 +331,56 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	return kept, removed, nil
 }
 
-// on is the state that the request keeps or reads at the deployment. An earlier image goes only to one that
-// keeps provider state (readsHostedCall), so every other reads none. Gemini runs code in a sandbox
-// that lasts for the request, so a container that the request makes without files, a network
-// policy or anything else at the provider keeps nothing there. It gets an earlier run as a note (callAsText)
-// and no call of a hosted shell, so it reads no container that the input names either, and only the
-// stores that the request searches remain.
-func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) ProviderState {
-	if s.Image != "" && !d.keepsProviderState(provider, route) {
+// at is the state that the request keeps or reads at a deployment that takes it (on).
+func (s ProviderState) at(provider schemas.ModelProvider, d Deployment, route Route) ProviderState {
+	state, _ := s.on(provider, d, route)
+	return state
+}
+
+// on is the state that the request keeps or reads at the deployment, and whether the deployment takes all of
+// it. An earlier image goes only to one that keeps provider state (readsHostedCall), so every other reads none.
+//
+// Gemini runs code in a sandbox that lasts for the request, and Claude in a container whose offer states what
+// Anthropic keeps, so a container that the request makes without files, a network policy or anything else at the
+// provider is no state of the account there. Neither goes on in the container of a run that the input sends back,
+// so of what a request reads, only the stores that Gemini searches and the container that a request names for
+// Claude remain.
+func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) (ProviderState, bool) {
+	if d.keepsProviderState(provider, route) {
+		return s, s.claude.id == ""
+	}
+	if s.Image != "" {
 		s.Fields = slices.DeleteFunc(slices.Clone(s.Fields), func(field string) bool { return field == imageCallField })
 		if s.Reads == s.Image {
 			s.Reads = s.Searched
 		}
 		s.Image = ""
 	}
-	replayed := func(path string) bool {
-		return strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id")
+	if len(s.Fields) == 0 {
+		return s, true
 	}
-	if !d.runsGemini() || s.Network != "" && !replayed(s.Network) || s.Reads != s.Searched && !replayed(s.Reads) {
-		return s
+	_, runsCode := d.HostedTools[HostedToolCodeInterpreter]
+	gemini, claude := d.runsGemini(), runsCode && d.UsesClaudeWire(provider)
+	reads := func(path string) bool {
+		return path != "" && !(claude && path == s.claude.path) && !(strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id"))
 	}
-	on := ProviderState{Reads: s.Searched, Searched: s.Searched, Tunnel: s.Tunnel}
+	if !gemini && !claude || reads(s.Network) || s.Reads != s.Searched && reads(s.Reads) {
+		return s, false
+	}
+	on := ProviderState{Tunnel: s.Tunnel}
 	for _, field := range s.Fields {
 		switch {
-		case slices.Contains(searchedStores, field):
-			on.Fields = append(on.Fields, field)
-		case field != "container":
-			return s
+		case field == containerField:
+		case gemini && slices.Contains(searchedStores, field):
+			on.Fields, on.Reads, on.Searched = append(on.Fields, field), s.Searched, s.Searched
+		default:
+			return s, false
 		}
 	}
-	return on
+	if s.claude.id != "" {
+		on.Fields, on.Reads, on.claude = []string{containerField}, s.claude.path, s.claude
+	}
+	return on, true
 }
 
 // ProviderStateUnsupported is the code of a request whose provider state no pair can take.
@@ -354,6 +392,10 @@ func providerStateRefusal(field, reason string) APIError {
 	switch {
 	case field == "store":
 		fix = "Omit store or set it to false."
+	case field == containerField:
+		fix = "Omit it to run code in a new container."
+	case strings.HasPrefix(field, "tools[") && strings.HasSuffix(field, ".container"):
+		fix = `Set it to {"type":"auto"} to run code in a new container.`
 	case strings.HasPrefix(field, "tools["):
 		fix = "Remove the tool."
 	case strings.HasPrefix(field, "input["):

@@ -5,13 +5,12 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/location"
 )
 
-// A reply can say which model ran the request and where. The provider has read the prompt by then, so a reply
-// that names another model or place than the deployment's reaches the client all the same, at the deployment's
-// price. The call's record says what differs (billing.ProviderAttempt), the reply names the model that ran
-// (ServedModel), and Control alerts the operators.
+// A reply can say which model ran the request. The provider has read the prompt by then, so a reply that names
+// another model than the deployment's reaches the client all the same, at the deployment's price, and names the model
+// that ran (ServedModel). The record keeps the provider's own name for it (billing.ProviderAttempt), which Control
+// compares with what the deployment's earlier calls named.
 
 // Execution is what a pair's reply says about its own execution.
 type Execution struct {
@@ -23,22 +22,6 @@ type Execution struct {
 	// ActualModel is the model that the reply names, and OtherModel the one that it names although the
 	// deployment runs another.
 	ActualModel, OtherModel string
-	// ActualLocation is the place that the reply names, and OtherLocation is set where the catalog
-	// promises that the deployment runs elsewhere.
-	ActualLocation string
-	OtherLocation  bool
-}
-
-// Mismatch lists what of the execution differs from the deployment, in the words of the record.
-func (e *Execution) Mismatch() []string {
-	mismatch := []string{}
-	if e.OtherModel != "" {
-		mismatch = append(mismatch, "model")
-	}
-	if e.OtherLocation {
-		mismatch = append(mismatch, "location")
-	}
-	return mismatch
 }
 
 // ServedModel is the model that the client's reply names: the catalog's ID for the deployment's model, which the
@@ -55,11 +38,10 @@ func (s *State) ServedModel() string {
 
 // observeExecution reads what a reply, or an event of a stream, says about its own execution. Anthropic names a
 // model that stepped in for the request's own in usage.
-func observeExecution(state *State, model string, tier *schemas.BifrostServiceTier, speed, place *string, routing schemas.RoutingInfo) {
+func observeExecution(state *State, model string, tier *schemas.BifrostServiceTier, speed *string, routing schemas.RoutingInfo) {
 	observeActualExecution(state, tier, speed)
 	observeModel(state, model)
 	observeFallbackModel(state, routing.ServerSideFallbackModel)
-	observeLocation(state, place)
 }
 
 func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTier, speed *string) {
@@ -97,23 +79,6 @@ func observeFallbackModel(state *State, model *string) {
 	}
 }
 
-// observeLocation reads the place that a reply names. A value that the gateway cannot place satisfies only a
-// promise that names no narrower location.
-func observeLocation(state *State, place *string) {
-	if state == nil || state.Resolution == nil || place == nil {
-		return
-	}
-	reported := strings.ToLower(strings.TrimSpace(*place))
-	if reported == "" {
-		return
-	}
-	deployment := state.Resolution.Deployment
-	state.ActualLocation = reported
-	if !deployment.Locations.Within(reportedInferenceLocation(reported), deployment.DataHandling.ProcessingLocation) {
-		state.OtherLocation = true
-	}
-}
-
 // runsModel reports whether a model that a reply names is the deployment's.
 func (s *State) runsModel(model string) bool {
 	resolution := s.Resolution
@@ -127,20 +92,6 @@ func (s *State) runsModel(model string) bool {
 	}
 	expected := resolution.BareModel(strings.TrimSpace(resolution.ReportedModel()))
 	return expected == "" || providerModelMatchesSelected(expected, resolution.BareModel(model))
-}
-
-// reportedInferenceLocation maps a reported usage.inference_geo to a catalog location: global,
-// the EU, or the country of a geography that the catalog's upstreams name.
-func reportedInferenceLocation(reported string) string {
-	switch reported {
-	case "global":
-		return location.World
-	case "eu":
-		return "eu"
-	case "us", "jp", "au", "in", "ca":
-		return strings.ToUpper(reported)
-	}
-	return location.Unknown
 }
 
 // providerModelMatchesSelected accepts the selected model alone or with a revision date.

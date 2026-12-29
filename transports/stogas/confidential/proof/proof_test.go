@@ -63,7 +63,7 @@ func TestSelectTakesOnlyTheRecordsOwnValues(t *testing.T) {
 			Provider: "chutes", Deployment: "chutes-deepseek", Status: "success", StatusCode: &status, ErrorCode: "none", StartMS: 3, LatencyMS: 9, OutputObserved: true,
 			ProviderRequestID: "request", ProviderResponseID: "response", ProviderModel: "model",
 			ProviderAttestation: map[string]string{"instance_id": "instance", "measurement_sha512": strings.Repeat("9", 128)},
-			FinishReason:        "stop", DroppedSettings: []string{"seed"}, Byok: &credential, AccountOptions: []string{"option"},
+			FinishReason:        "stop", DroppedParams: []string{"seed"}, Byok: &credential, AccountOptions: []string{"option"},
 		}},
 		Performance: billing.RequestPerformance{TotalMS: 20, GatewayUS: 900, RateLimitWaitMS: 1, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count,
 			ToolCalls: []billing.ToolCall{{Type: "function"}}, AnsweredCalls: []string{"call"}},

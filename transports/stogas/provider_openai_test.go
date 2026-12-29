@@ -81,35 +81,6 @@ func TestValidateOpenAIChatWebSearchOptionsPreservesTypedShape(t *testing.T) {
 	}`); err != nil {
 		t.Fatalf("expected typed web_search_options to pass: %v", err)
 	}
-
-	for _, item := range []struct {
-		name string
-		body string
-		want string
-	}{
-		{
-			name: "unknown option",
-			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"future_option":true},"max_completion_tokens":100}`,
-			want: "Unknown parameter: 'web_search_options.future_option'.",
-		},
-		{
-			name: "unknown location field",
-			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"user_location":{"type":"approximate","future_field":true}},"max_completion_tokens":100}`,
-			want: "Unknown parameter: 'web_search_options.user_location.future_field'.",
-		},
-		{
-			name: "unknown approximate field",
-			body: `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"user_location":{"type":"approximate","approximate":{"postal_code":"94107"}}},"max_completion_tokens":100}`,
-			want: "Unknown parameter: 'web_search_options.user_location.approximate.postal_code'.",
-		},
-	} {
-		t.Run(item.name, func(t *testing.T) {
-			err := validateResolvedChat(t, item.body)
-			if err == nil || !strings.Contains(err.Error(), item.want) {
-				t.Fatalf("expected %q error, got %v", item.want, err)
-			}
-		})
-	}
 }
 
 // TestWebSearchCallsPayTheirToolsPrice prices a search at the meter of the tool that ran it. No call names its tool, so

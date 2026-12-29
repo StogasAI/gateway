@@ -15,11 +15,11 @@ type CloudAdapter struct {
 func (a CloudAdapter) format(state *State) Adapter {
 	switch {
 	case stateUsesClaudeWire(state):
-		return CloudClaudeAdapter{AnthropicAdapter{a.DefaultAdapter}}
+		return CloudClaudeAdapter{AnthropicAdapter(a)}
 	case stateRunsGemini(state):
-		return GeminiAdapter{OpenAIAdapter{a.DefaultAdapter}}
+		return GeminiAdapter{OpenAIAdapter(a)}
 	}
-	return OpenAIFormatAdapter{OpenAIAdapter{a.DefaultAdapter}}
+	return OpenAIFormatAdapter{OpenAIAdapter(a)}
 }
 
 func (a CloudAdapter) SanitizeRequest(state *State) error {

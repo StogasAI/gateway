@@ -416,12 +416,13 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 
 // messagesReasoning is what a Messages request says about its reasoning that its Responses form does not hold.
 type messagesReasoning struct {
-	// names are the settings that the request sends (policy.RequestSettings).
+	// names are the settings that the request sends (policy.RequestParams).
 	names []string
 	// thinks reports thinking that the request turns on, and off thinking that it turns off.
 	thinks, off bool
-	// effort is the effort that a system message sets for the reply, or "".
-	effort string
+	// effort is the effort that a system message sets for the reply, or "", and written the one that the request
+	// itself sets, which Claude also writes with where its thinking is off.
+	effort, written string
 }
 
 type messagesReasoningKey struct{}
@@ -430,7 +431,10 @@ type messagesReasoningKey struct{}
 // thinking that is off nor the effort none on a message lets a message change the effort.
 func messagesReasoningOf(request *anthropicprovider.AnthropicMessageRequest, input []schemas.ResponsesMessage) messagesReasoning {
 	own, effort := messagesReasoning{}, schemas.PerMessageEffortInEffect(input)
-	if effort != "" || request.OutputConfig != nil && request.OutputConfig.Effort != nil {
+	if output := request.OutputConfig; output != nil && output.Effort != nil {
+		own.written = *output.Effort
+	}
+	if effort != "" || own.written != "" {
 		own.names = append(own.names, "reasoning_effort")
 	}
 	if thinking := request.Thinking; thinking != nil {

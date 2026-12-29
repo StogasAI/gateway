@@ -10,7 +10,6 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/bridge"
-	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -205,13 +204,19 @@ func (r *ResolvedRequest) BindGeminiSignature(signature string) (string, bool) {
 	return geminiSignaturePrefix + r.accountTag + ":" + signature, true
 }
 
-// intactReasoning reports whether encrypted reasoning that a client sent back reads as a reply gave it: a
-// block of Claude's, or content in the form that BindEncryptedReasoning or BindGeminiSignature gave it. Content
+// claudeReasoning reports whether encrypted reasoning holds what a block of Claude's thinking goes back with, its
+// signature or its redacted data, under core's label.
+func claudeReasoning(content string) bool {
+	return strings.HasPrefix(content, schemas.ReasoningTokenLabelPrefix)
+}
+
+// intactReasoning reports whether encrypted reasoning that a client sent back reads as a reply gave it: under
+// core's label for Claude's, or in the form that BindEncryptedReasoning or BindGeminiSignature gave it. Content
 // without a prefix of either is not the gateway's.
 func intactReasoning(content string) bool {
-	if anthropicprovider.HoldsThinkingBlock(content) {
-		_, intact := anthropicprovider.DecodeThinkingBlock(content)
-		return intact
+	if claudeReasoning(content) {
+		_, token, intact := schemas.ClaudeReasoningToken(content)
+		return intact && token != ""
 	}
 	format := boundFormat(content)
 	if format == 0 {
@@ -325,13 +330,15 @@ func chatReasoningDetailFormat(detail schemas.ChatReasoningDetails) ReasoningFor
 		}
 		return ClaudeReasoning
 	case schemas.BifrostReasoningDetailsTypeEncrypted:
+		data := ""
 		if detail.Data != nil {
-			if bound := boundFormat(*detail.Data); bound != 0 {
-				return bound
-			}
+			data = *detail.Data
+		}
+		if bound := boundFormat(data); bound != 0 {
+			return bound
 		}
 		switch {
-		case format == openRouterClaudeFormat:
+		case claudeReasoning(data), format == openRouterClaudeFormat:
 			return ClaudeReasoning
 		case otherProviderFormat(format):
 			return 0
@@ -344,9 +351,10 @@ func chatReasoningDetailFormat(detail schemas.ChatReasoningDetails) ReasoningFor
 }
 
 // responsesReasoningFormat is the format of a Responses reasoning item. Its encrypted content holds
-// a Claude block, Gemini's signature, EncryptedReasoning or ModelReasoning, and an item without it
-// holds plain reasoning text in its content. An item with neither has no format, and no deployment
-// takes it back: a summary is what a client shows, not reasoning that a model continues from.
+// a Claude block's signature or data, Gemini's signature, EncryptedReasoning or ModelReasoning, and an
+// item without it holds reasoning text in its content, which Claude signed in a Messages request and
+// which is plain otherwise. An item with neither has no format, and no deployment takes it back: a
+// summary is what a client shows, not reasoning that a model continues from.
 func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 	if reasoning := item.ResponsesReasoning; reasoning != nil && reasoning.EncryptedContent != nil && *reasoning.EncryptedContent != "" {
 		switch content := *reasoning.EncryptedContent; {
@@ -354,7 +362,7 @@ func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 			return GeminiReasoning
 		case strings.HasPrefix(content, modelReasoningPrefix):
 			return ModelReasoning
-		case anthropicprovider.HoldsThinkingBlock(content):
+		case claudeReasoning(content):
 			return ClaudeReasoning
 		}
 		return EncryptedReasoning
@@ -362,17 +370,18 @@ func responsesReasoningFormat(item *schemas.ResponsesMessage) ReasoningFormat {
 	if item.Content == nil || len(item.Content.ContentBlocks) == 0 {
 		return 0
 	}
+	if slices.ContainsFunc(item.Content.ContentBlocks, func(block schemas.ResponsesMessageContentBlock) bool { return block.Signature != nil }) {
+		return ClaudeReasoning
+	}
 	return PlainReasoning
 }
 
 // claudeBlocksFromOpenRouter gives each reasoning item that holds a Claude block as OpenRouter
-// returns it the form that the gateway's own replies give one: the whole block in encrypted content,
-// so that only Claude deployments take it back. OpenRouter returns Claude's thinking as the text of
-// one content block with the block's signature beside it, and its redacted thinking as encrypted
-// content with Claude's format. Encrypted content that the gateway bound or that holds a Claude block
-// already stays as it is. An item signed in another provider's format loses its content, so that
-// no deployment takes it back: redaction leaves a signed item as the client sent it. The one signature of
-// an item covers the text of all its blocks.
+// returns it core's label, so that only Claude deployments take it back. OpenRouter returns Claude's
+// thinking as the text of the item's content with the block's signature beside it, and its redacted
+// thinking as encrypted content with Claude's format. Encrypted content that the gateway bound or that
+// has the label already stays as it is. An item signed in another provider's format loses its content,
+// so that no deployment takes it back: redaction leaves a signed item as the client sent it.
 func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMessage) {
 	items, err := rawjson.Array(raw)
 	if err != nil || len(items) != len(input) {
@@ -387,40 +396,23 @@ func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMe
 		if err != nil {
 			continue
 		}
-		var format, signature string
-		_ = sonic.Unmarshal(fields["format"], &format)
-		_ = sonic.Unmarshal(fields["signature"], &signature)
-		block := anthropicprovider.AnthropicContentBlock{Type: anthropicprovider.AnthropicContentBlockTypeThinking, Signature: &signature}
+		format, kind, token := rawStringValue(fields["format"]), schemas.ReasoningTokenKindSignature, rawStringValue(fields["signature"])
 		if reasoning := item.ResponsesReasoning; reasoning != nil && reasoning.EncryptedContent != nil && *reasoning.EncryptedContent != "" {
-			data := *reasoning.EncryptedContent
-			if format != openRouterClaudeFormat || anthropicprovider.HoldsThinkingBlock(data) || boundReasoning(data) {
+			kind, token = schemas.ReasoningTokenKindRedacted, *reasoning.EncryptedContent
+			if format != openRouterClaudeFormat || claudeReasoning(token) || boundReasoning(token) {
 				continue
 			}
-			block = anthropicprovider.AnthropicContentBlock{Type: anthropicprovider.AnthropicContentBlockTypeRedactedThinking, Data: &data}
-		} else {
-			if signature == "" {
-				continue
-			}
-			if otherProviderFormat(format) {
-				item.Content = nil
-				continue
-			}
-			thinking := ""
-			if item.Content != nil {
-				for _, part := range item.Content.ContentBlocks {
-					if part.Text != nil {
-						thinking += *part.Text
-					}
-				}
-			}
-			block.Thinking = &thinking
+			item.Content = nil
 		}
-		encoded, ok := anthropicprovider.EncodeThinkingBlock(block)
-		if !ok {
+		switch {
+		case token == "":
+			continue
+		case kind == schemas.ReasoningTokenKindSignature && otherProviderFormat(format):
+			item.Content = nil
 			continue
 		}
-		item.Content = nil
-		item.ResponsesReasoning = &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: &encoded}
+		labelled := schemas.LabelClaudeReasoningToken(kind, token)
+		item.ResponsesReasoning = &schemas.ResponsesReasoning{Summary: []schemas.ResponsesReasoningSummary{}, EncryptedContent: &labelled}
 	}
 }
 
@@ -570,7 +562,7 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
 // message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). A run
 // of code or a call of an MCP server that it does not read goes as a note (callAsText), and a call of a tool that
-// only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). DroppedHistory names what the
+// only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). DroppedParams names what the
 // model misses. The request's checks have refused history that no deployment takes back, and an approval that
 // lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
@@ -610,23 +602,16 @@ func (r *ResolvedRequest) readsClientSearches() bool {
 	}))
 }
 
-// reasoningHistory names left out reasoning in DroppedHistory, beside the hosted tools.
+// reasoningHistory names left out reasoning for dropHistory, as a hosted tool's name does its calls.
 const reasoningHistory = "reasoning"
 
-// DroppedHistory lists the kinds of the conversation's items that the deployment got the request without, in
-// order: reasoning, and the hosted tools whose calls or results it does not take back. Another provider, model
-// or account wrote them, or the client kept too little of them. It leaves out what no model misses: a list of
-// tools, a summary of reasoning, and the text of reasoning whose signature the model gets.
-func (r *ResolvedRequest) DroppedHistory() []string {
-	if r == nil {
-		return nil
-	}
-	return sortedNames(slices.Clone(r.droppedHistory))
-}
-
+// dropHistory names a kind of the conversation's items that the deployment gets the request without, such as
+// history.reasoning (DroppedParams): reasoning, or a hosted tool whose calls or results it does not take back. Another
+// provider, model or account wrote them, or the client kept too little of them. What no model misses gets no name: a
+// list of tools, a summary of reasoning, and the text of reasoning whose signature the model gets.
 func (r *ResolvedRequest) dropHistory(kind string) {
-	if !slices.Contains(r.droppedHistory, kind) {
-		r.droppedHistory = append(r.droppedHistory, kind)
+	if name := "history." + kind; !slices.Contains(r.droppedHistory, name) {
+		r.droppedHistory = append(r.droppedHistory, name)
 	}
 }
 
@@ -789,7 +774,7 @@ func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, pro
 		if sonic.Unmarshal(item.ToolSearchOutputTools, &loaded) != nil {
 			break
 		}
-		if tools, err := sonic.Marshal(withoutProgramSettings(loaded)); err == nil {
+		if tools, err := sonic.Marshal(withoutProgramFields(loaded)); err == nil {
 			return item.WithSearchedTools(tools), true, true
 		}
 	case call == nil:
@@ -813,11 +798,10 @@ func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, pro
 // readableResponsesItem returns an input item as the deployment gets it, bound reasoning with the
 // provider's own content, whether the deployment gets it at all, and whether
 // either differs from the item. A reasoning item goes without its summary, which no provider reads
-// back: OpenAI and Azure bill encrypted reasoning the same with its summary as returned, empty or
-// changed (testdata/provider/openai/encrypted-reasoning-summary.json), Claude's block comes back
-// whole from encrypted content, and Chat Completions history has no place for one. Redaction keeps
-// the summary of an item with encrypted content as the client sent it, so it must not reach a
-// provider.
+// back but Claude's, whose thinking it is: OpenAI and Azure bill encrypted reasoning the same with its
+// summary as returned, empty or changed (testdata/provider/openai/encrypted-reasoning-summary.json), and
+// Chat Completions history has no place for one. Redaction keeps the summary of an item with encrypted
+// content as the client sent it, so it must not reach another provider.
 func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, shells map[string]bool) (schemas.ResponsesMessage, bool, bool) {
 	if tool, hosted := hostedCallTool(&item, shells); hosted {
 		if r.readsHostedCall(&item, tool) {
@@ -881,7 +865,7 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 			r.dropHistory(reasoningHistory)
 		}
 		return item, false, true
-	case item.ResponsesReasoning == nil || len(item.ResponsesReasoning.Summary) == 0:
+	case format == ClaudeReasoning, item.ResponsesReasoning == nil || len(item.ResponsesReasoning.Summary) == 0:
 		return item, true, false
 	}
 	reasoning := *item.ResponsesReasoning

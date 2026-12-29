@@ -525,7 +525,7 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 			t.Fatalf("the client gets the call as %+v", restored)
 		}
 	})
-	for _, name := range []string{"web search", "remote MCP server", "custom tool", "tool search"} {
+	for _, name := range []string{"web search", "remote MCP server", "tool search"} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
 				t.Fatal("the gateway took a tool that Google refuses")

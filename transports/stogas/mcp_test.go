@@ -84,9 +84,7 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"a path another reader resolves", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/allowed/../denied"}]}`, "tools[0] must name its server"},
 		{"an unnamed URL beside a connector", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail","server_url":"https://mcp.example.com\\@evil.example/"}]}`, "tools[0] must name its server"},
 		{"a connector ID that is no ID", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail#*"}]}`, "tools[0] must name its server"},
-		{"unknown key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","future":true}]}`, "Unknown parameter: 'tools[0].future'."},
 		{"header values", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","headers":{"X":1}}]}`, "tools[0].headers.X has an invalid type or value"},
-		{"approval filter key", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"maybe":{}}}]}`, "Unknown parameter: 'tools[0].require_approval.maybe'."},
 		{"approval list", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":["search"]}}]}`, "tools[0].require_approval.never has an invalid type or value"},
 		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "tools[0].defer_loading has an invalid type or value"},
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
@@ -495,8 +493,8 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
 			// A call holds no decision, which the provider refuses, so the request goes on without one.
 			body, _, state := providerBody(t, "/v1/responses", cutToolCallRequest(t, exchange(t, capture, "call with a decision")))
-			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.UnknownFields(), []string{"input.approve"}) {
-				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.UnknownFields())
+			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.DroppedParams(), []string{"input.approve"}) {
+				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.DroppedParams())
 			}
 		})
 	}

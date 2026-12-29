@@ -11,6 +11,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // fileSearchExchange returns an exchange of the provider capture openai/file-search (gpt-6-luna,
@@ -297,20 +298,14 @@ func TestOpenAIFileSearchToolReachesOpenAIExactly(t *testing.T) {
 	}
 }
 
-// Core rebuilds the tool, so a key that it drops is refused at any depth, and its own parse refuses
-// a value of the wrong kind and a filter without its parts or with an operator that OpenAI does not
-// document. OpenAI's own rules on the values stay OpenAI's.
+// Core rebuilds the tool, and its parse refuses a value of the wrong kind and a filter without its
+// parts or with an operator that OpenAI does not document. OpenAI's own rules on the values stay
+// OpenAI's.
 func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 	tool := func(fields string) []byte {
 		return []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search",` + fields + `}]}`)
 	}
 	for _, test := range []struct{ name, fields, want string }{
-		{"an unknown key", `"vector_store_ids":["vs_1"],"max_results":2`, "Unknown parameter: 'tools[0].max_results'."},
-		{"an unknown ranking key", `"vector_store_ids":["vs_1"],"ranking_options":{"rank":"auto"}`, "Unknown parameter: 'tools[0].ranking_options.rank'."},
-		{"an unknown hybrid search key", `"vector_store_ids":["vs_1"],"ranking_options":{"hybrid_search":{"weight":1}}`, "Unknown parameter: 'tools[0].ranking_options.hybrid_search.weight'."},
-		{"a comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a","value":1,"case":true}`, "Unknown parameter: 'tools[0].filters.case'."},
-		{"a compound filter with a key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","key":"a","filters":[{"type":"eq","key":"a","value":1}]}`, "Unknown parameter: 'tools[0].filters.key'."},
-		{"a nested comparison with an unknown key", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[{"type":"or","filters":[{"type":"eq","key":"a","value":1,"x":1}]}]}`, "Unknown parameter: 'tools[0].filters.filters[0].filters[0].x'."},
 		{"a filter without a type", `"vector_store_ids":["vs_1"],"filters":{"key":"a","value":1}`, "tools[0].filters has an invalid type or value"},
 		{"an operator that OpenAI does not document", `"vector_store_ids":["vs_1"],"filters":{"type":"contains","key":"a","value":"x"}`, "tools[0].filters has an invalid type or value"},
 		{"a vector store that is not a string", `"vector_store_ids":[1]`, "tools[0].vector_store_ids[0] has an invalid type or value"},
@@ -330,7 +325,7 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 // A refusal of a deployment that runs no file search names the tool, before the vector stores that its
 // account could not hold.
 func TestFileSearchNeedsADeploymentThatRunsIt(t *testing.T) {
-	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "provider:azure gpt-5.5"} {
+	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "provider:aws gpt-5.5"} {
 		body := `{"model":"` + model + `","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`
 		if err := customerRequestError(t, []byte(body)); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {
 			t.Fatalf("%s: %v", model, err)
@@ -398,5 +393,37 @@ func TestOpenAIFileSearchHold(t *testing.T) {
 				t.Fatalf("input hold %+v, want %d plus %d calls of content", state.Hold.Meters, estimate, calls)
 			}
 		})
+	}
+}
+
+// Azure searches files as OpenAI does and bills each search, whole and streamed (capture azure/file-search). An answer
+// that only reads an earlier search bills none.
+func TestAzureBillsEachFileSearch(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for name, want := range map[string]string{"a search": "1", "a streamed search": "1", "a search sent back without the tool": ""} {
+		recorded := exchange(t, providerCapture(t, "azure/file-search"), name)
+		var request map[string]json.RawMessage
+		decodeExactly(t, recorded.Request.Body, &request)
+		request["model"] = json.RawMessage(`"deployment:azure-gpt-5.6-luna"`)
+		state, err := recordedState(t, "/v1/responses", request)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := state.Adapter.EstimateHold(state); err != nil {
+			t.Fatal(err)
+		}
+		if held := fileSearchCalls(state.Hold.Meters); (held == "") != (want == "") {
+			t.Errorf("%s: the hold covers %q searches", name, held)
+		}
+		if call, err := runCall(t, state, answerWithEventNames(recorded)); err != nil || call.failure != nil {
+			t.Fatalf("%s: %v, %+v", name, err, call.failure)
+		}
+		if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+			t.Fatal(err)
+		}
+		if meter := findMeterEstimate(state.FinalMeters, MeterOpenAIResponsesFileSearchCalls); fileSearchCalls(state.FinalMeters) != want ||
+			meter != nil && meter.AmountUSD != "0.0025" {
+			t.Errorf("%s: billed %+v, want %q searches at $2.50 per 1,000", name, state.FinalMeters, want)
+		}
 	}
 }

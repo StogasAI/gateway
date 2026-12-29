@@ -182,7 +182,7 @@ func TestCPUShareTurns(t *testing.T) {
 			if err := running.pause(); err != nil || len(order.list()) != 0 {
 				t.Fatalf("%s: gave its place away during its turn: %v", test.name, err)
 			}
-			time.Sleep(1)
+			time.Sleep(time.Nanosecond)
 			if err := running.pause(); err != nil || !running.holds {
 				t.Fatalf("%s: lost its place: %v", test.name, err)
 			}

@@ -56,7 +56,8 @@ var (
 	messagesDocumentCitation = fields{"type": stringValue, "cited_text": stringValue, "document_index": integerValue,
 		"document_title": stringValue, "file_id": stringValue}
 	messagesCodeExecutionFiles = listShape{taggedShape{tag: "type", shapes: map[string]fields{
-		"code_execution_output": {"type": stringValue, "file_id": stringValue},
+		"code_execution_output":      {"type": stringValue, "file_id": stringValue},
+		"bash_code_execution_output": {"type": stringValue, "file_id": stringValue},
 	}}}
 	messagesSystemContent = contentShape{text: true, taggedShape: taggedShape{tag: "type", plain: true,
 		shapes: map[string]fields{"text": messagesText}}}
@@ -83,7 +84,7 @@ var (
 	// takes no tool that code execution calls, so Claude makes every call itself.
 	messagesCaller = taggedShape{tag: "type", shapes: map[string]fields{"direct": {"type": stringValue}}}
 	// Code execution can call a web search or web fetch that lets it (WebToolLetsCodeCall), and
-	// the call names the code execution call that made it.
+	// the call names the run that made it.
 	messagesHostedCaller = taggedShape{tag: "type", shapes: map[string]fields{
 		"direct":         {"type": stringValue},
 		ClaudeCodeCaller: {"type": stringValue, "tool_id": stringValue},
@@ -148,7 +149,7 @@ var (
 					"content": messagesDocument},
 				"web_fetch_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}},
-		// The result of the code execution that called a web tool (capture
+		// The results of code execution (captures anthropic/code-execution and
 		// anthropic/web-dynamic-filtering). Anthropic encrypts the output of code that read search
 		// results.
 		"code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
@@ -158,6 +159,21 @@ var (
 				"encrypted_code_execution_result": {"type": stringValue, "encrypted_stdout": stringValue, "stderr": stringValue,
 					"return_code": integerValue, "content": messagesCodeExecutionFiles},
 				"code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue},
+			}}},
+		"bash_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+			"content": taggedShape{tag: "type", shapes: map[string]fields{
+				"bash_code_execution_result": {"type": stringValue, "stdout": stringValue, "stderr": stringValue,
+					"return_code": integerValue, "content": messagesCodeExecutionFiles},
+				"bash_code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue},
+			}}},
+		"text_editor_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+			"content": taggedShape{tag: "type", shapes: map[string]fields{
+				"text_editor_code_execution_view_result": {"type": stringValue, "file_type": stringValue, "content": stringValue,
+					"start_line": integerValue, "num_lines": integerValue, "total_lines": integerValue},
+				"text_editor_code_execution_create_result": {"type": stringValue, "is_file_update": boolValue},
+				"text_editor_code_execution_str_replace_result": {"type": stringValue, "lines": stringValues, "old_start": integerValue,
+					"old_lines": integerValue, "new_start": integerValue, "new_lines": integerValue},
+				"text_editor_code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue, "error_message": stringValue},
 			}}},
 	}
 	// Core's conversion leaves out a block that lacks one of these, which Anthropic requires.
@@ -184,7 +200,7 @@ var (
 	messagesMCPListedTools = listShape{fields{"name": stringValue, "description": stringValue,
 		"input_schema": anyValue, "annotations": anyValue}}
 	// Anthropic decides which version takes use_cache and response_inclusion. The gateway holds
-	// allowed_callers to the versions whose code it can bill (checkPlaces).
+	// allowed_callers to the versions that bring their own code (checkPlaces).
 	messagesWebSearchTool = fields{"type": stringValue, "name": stringValue, "max_uses": integerValue,
 		"allowed_domains": stringValues, "blocked_domains": stringValues, "cache_control": messagesCacheControl,
 		"allowed_callers": stringValues, "response_inclusion": stringValue,
@@ -199,11 +215,9 @@ var (
 		"input_examples": listShape{objectValue}}
 	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl}
 	messagesClientTool = messagesToolSearch.and(fields{"defer_loading": boolValue, "input_examples": listShape{objectValue}})
-	// A setting that nobody knows could limit what Claude does with the client's computer.
-	messagesToolset = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": permission{mapShape{messagesMCPToolConfig}}}
-	messagesTools   = permission{listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
-		ownTools: append([]string{"custom", AnthropicBashToolType, AnthropicTextEditorToolType, AnthropicMemoryToolType, AnthropicComputerToolsetType,
-			AnthropicBrowserToolsetType}, claudeToolSearches...), shapes: map[string]fields{
+	messagesToolset    = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": mapShape{messagesMCPToolConfig}}
+	messagesTools      = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
+		shapes: map[string]fields{
 			"custom":                          messagesFunction,
 			"tool_search_tool_bm25":           messagesToolSearch,
 			"tool_search_tool_bm25_20251119":  messagesToolSearch,
@@ -216,7 +230,7 @@ var (
 			AnthropicBrowserToolsetType:       messagesToolset,
 			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
 				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
-		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool}}}}
+		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool, "code_execution_": messagesToolSearch}}}
 	claudeAmount = leaves("type", "value")
 	// Another kind of edit could cost what no hold covers, as a compaction does. The Responses route takes the
 	// edits too, beside the compaction of OpenAI, a list.
@@ -262,8 +276,10 @@ var (
 		"output_config": fields{"effort": messagesEffort, "task_budget": leaves("type", "total", "remaining"),
 			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
-		"cache_control":      messagesCacheControl,
-		"diagnostics":        fields{"previous_message_id": stringValue},
+		// The container of an earlier reply, in which the request's code goes on.
+		"container":     stringValue,
+		"cache_control": messagesCacheControl,
+		"diagnostics":   fields{"previous_message_id": stringValue},
 		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
 			"dangerous_tool_use": {"type": stringValue, "classifier_context": objectValue},
 		}}},
@@ -274,9 +290,9 @@ var (
 		"compaction":     refusedShape{message: "compaction is not supported; use the compact_20260112 edit of context_management"},
 		"output_format":  refusedShape{message: "output_format is not supported; use output_config.format"},
 		"thread":         refusedShape{message: "thread is not supported; send the whole conversation in messages"},
-		"mcp_servers": permission{listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
+		"mcp_servers": listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
-		}}}},
+		}}},
 		"policy":          anyValue,
 		"encryption_keys": anyValue,
 		"labels":          anyValue,
@@ -288,7 +304,7 @@ var (
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
 	"model", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
-	"diagnostics", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
+	"container", "diagnostics", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
 }
 
 // rawJSONValueSet reports a value that names something: present and not null.
@@ -585,7 +601,6 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	anthropicprovider.SetOpenAIReasoning(ctx)
 	converted := request.ToBifrostResponsesRequest(ctx)
 	responses := make(map[string]json.RawMessage, len(fields)+4)
 	for _, name := range messagesPassedFields {
@@ -652,7 +667,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 }
 
 // messagesToolChoice writes a tool_choice into the Responses form: any as required, a named tool as
-// the selector of its kind, a client tool as a function and a web tool or a tool search by its declared
+// the selector of its kind, a client tool as a function and a tool that Claude runs by its declared
 // type, and disable_parallel_tool_use as parallel_tool_calls. Anthropic counts no MCP server as a tool that
 // the request provides, so neither any nor a name can force one (capture anthropic/tool-choice).
 func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.AnthropicTool, responses map[string]json.RawMessage) error {
@@ -672,7 +687,7 @@ func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.Anthropic
 			if tool.MCPToolset != nil || tool.Name != selector.Name || tool.Type == nil {
 				continue
 			}
-			if kind := string(*tool.Type); ClaudeWebToolDate(kind) != "" || schemas.ToolSearchVariantName(kind) != "" {
+			if kind := string(*tool.Type); ClaudeToolDate(kind) != "" || schemas.ToolSearchVariantName(kind) != "" {
 				selector.Type, selector.Name = kind, ""
 				break
 			}
@@ -747,7 +762,7 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				delete(out, "input_schema")
 			}
 		default:
-			if ClaudeWebToolDate(rawStringValue(out["type"])) == "" {
+			if ClaudeToolDate(rawStringValue(out["type"])) == "" {
 				break
 			}
 			filters := map[string]json.RawMessage{}

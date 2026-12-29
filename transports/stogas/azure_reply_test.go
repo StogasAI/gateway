@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -148,8 +147,7 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 		attempts := event.ProviderAttempts
 		if len(attempts) != 1 || attempts[0].Deployment != "azure-gpt-5.6-sol" ||
 			attempts[0].CatalogChainHash != azureHeldChain || attempts[0].ResolvedCatalogChainHash != "" ||
-			attempts[0].ProviderModel != "gpt-5.6-sol-2026-09-22" || attempts[0].DataHandling == nil ||
-			!slices.Equal(attempts[0].ProviderMismatch, []string{"model"}) {
+			attempts[0].ProviderModel != "gpt-5.6-sol-2026-09-22" || attempts[0].DataHandling == nil {
 			t.Fatalf("attempts = %+v", attempts)
 		}
 	}

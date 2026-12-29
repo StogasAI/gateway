@@ -3125,10 +3125,6 @@ func TestPrepareFinalStatePersistsBothCacheEconomics(t *testing.T) {
 	}
 }
 
-func stringPointer(value string) *string {
-	return &value
-}
-
 func TestRequestLogPricingBagCompactsDuplicateMetersBeforeRounding(t *testing.T) {
 	state := &State{
 		Pair: Pair{

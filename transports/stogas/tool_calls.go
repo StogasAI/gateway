@@ -3,6 +3,7 @@ package stogas
 import (
 	"time"
 
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
@@ -59,23 +60,22 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 			CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}
-	// A bridged deployment takes the tools of a namespace under flat names, and its calls name
-	// them so. The log names them as the client sees them: by namespace and name.
-	var aliases map[string]schemas.NamespaceToolAlias
-	if s.Resolution != nil {
-		aliases = s.Resolution.NamespaceToolAliases()
-	}
-	for _, call := range s.chatToolCalls[:min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls))] {
-		name, namespace := call.name, ""
-		if alias, ok := aliases[call.name]; ok {
-			name, namespace = alias.Name, alias.Namespace
-		}
-		itemType := schemas.ResponsesMessageTypeFunctionCall
+	// The log names a call of a translated request as the client sees it.
+	made := s.chatToolCalls[:min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls))]
+	items := make([]schemas.ResponsesMessage, len(made))
+	for i, call := range made {
+		kind := schemas.ResponsesMessageTypeFunctionCall
 		if call.custom {
-			itemType = schemas.ResponsesMessageTypeCustomToolCall
+			kind = schemas.ResponsesMessageTypeCustomToolCall
 		}
+		items[i] = schemas.ResponsesMessage{Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: &call.name}}
+	}
+	if s.Resolution != nil {
+		providerutils.RestoreResponsesToolCalls(s.Resolution.ClientTools(), &schemas.BifrostResponsesResponse{Output: items})
+	}
+	for i, call := range made {
 		calls = append(calls, billing.ToolCallInput{
-			Type: string(itemType), Name: name, Namespace: namespace,
+			Type: string(*items[i].Type), Name: stringValue(items[i].Name), Namespace: callNamespace(items[i].ResponsesToolMessage),
 			CallID: call.id, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}

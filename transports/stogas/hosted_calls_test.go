@@ -70,7 +70,7 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 		t.Fatalf("Claude assistant blocks for a search without results = %s", got)
 	}
 
-	// Azure's route runs no hosted tool.
+	// This route of Azure's runs no search, and neither reads the calls of one.
 	body, _, _ = providerBody(t, "/v1/responses", strings.Replace(request, "provider:openai gpt-5.5", "deployment:azure-gpt-5.5-2026-04-23", 1))
 	if input := string(body["input"]); strings.Contains(input, "web_search_call") || strings.Contains(input, "web_fetch_call") {
 		t.Fatalf("Azure input = %s", input)
@@ -124,8 +124,8 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	}{
 		"deployment:openai-gpt-6-luna": {`{"type":"web_search"}`, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
 			"code_interpreter web_fetch web_search"},
-		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
-			"code_interpreter file_search web_fetch web_search"},
+		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
+			"code_interpreter web_fetch web_search"},
 		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run", "shell"}, everyCall},
 		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs, everyCall},
 		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs, everyCall},
@@ -136,7 +136,7 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 			conversation := hostedCallConversation(deployment, input...)
 			for _, request := range []string{conversation, strings.TrimSuffix(conversation, "}") + `,"tools":[` + test.tools + `]}`} {
 				body, _, state := providerBody(t, "/v1/responses", request)
-				if dropped := strings.Join(state.Resolution.DroppedHistory(), " "); dropped != test.dropped {
+				if dropped := strings.Join(droppedHistory(state), " "); dropped != test.dropped {
 					t.Errorf("the record names %q, want %q", dropped, test.dropped)
 				}
 				delete(body, "tools")
@@ -233,6 +233,38 @@ func TestRecordedSearchReplaysReachOpenAIAsTheyWereTaken(t *testing.T) {
 			t.Fatalf("%s: OpenAI took %v, the gateway sends %v", name, fields.Input[1], searches)
 		case recorded.Response.Status != 200 && len(searches) != 0:
 			t.Fatalf("%s: OpenAI refused the search, the gateway sends %v", name, searches)
+		}
+	}
+}
+
+// TestAConversationGoesOnBetweenOpenAIAndAzure sends the file searches and runs of code of one to the other, which reads
+// both. Each refuses the ID of a file of the other's in a citation, so the answer goes without it, in the request that
+// the provider took (capture azure/calls-of-openai).
+func TestAConversationGoesOnBetweenOpenAIAndAzure(t *testing.T) {
+	catalogtest.UseFallback(t)
+	capture := providerCapture(t, "azure/calls-of-openai")
+	for name, taken := range map[string]string{
+		"a file search of openai, sent to azure":                   "a file search of openai, sent to azure",
+		"a file search with its citation of openai, sent to azure": "a file search of openai, sent to azure",
+		"a run of code of openai, sent to azure":                   "a run of code of openai, sent to azure",
+		"a file search of azure, sent to openai":                   "a file search of azure, sent to openai",
+		"a file search with its citation of azure, sent to openai": "a file search of azure, sent to openai",
+		"a run of code of azure, sent to openai":                   "a run of code of azure, sent to openai",
+	} {
+		sent, want := exchange(t, capture, name), exchange(t, capture, taken)
+		if want.Response.Status != 200 {
+			t.Fatalf("%s answered %s with %d", want.Provider, taken, want.Response.Status)
+		}
+		var request map[string]json.RawMessage
+		decodeExactly(t, sent.Request.Body, &request)
+		deployment := map[string]string{"azure": "azure-gpt-5.6-luna", "openai": "openai-gpt-6-luna"}[sent.Provider]
+		request["model"] = json.RawMessage(`"deployment:` + deployment + `"`)
+		body, _, state := providerBody(t, "/v1/responses", encodeJSON(t, request))
+		if got, took := gjson.ParseBytes(body["input"]), gjson.GetBytes(want.Request.Body, "input"); !sameJSON(t, []byte(got.Raw), []byte(took.Raw)) {
+			t.Errorf("%s: the gateway sends %s, and the provider took %s", name, got.Raw, took.Raw)
+		}
+		if dropped := droppedHistory(state); len(dropped) > 0 {
+			t.Errorf("%s: the record names %v", name, dropped)
 		}
 	}
 }

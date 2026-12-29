@@ -203,11 +203,11 @@ func TestReceiptLeavesRoomForMetadataAndStillBoundsTheCompleteResponseBag(t *tes
 
 // A response must never fail because its metadata is too large, so the caller's part of the
 // largest request record must fit the bound with its receipt. The sizes are the record's own
-// bounds, as billing's TestLargestRequestLogFitsTheLimit fills them: strings are quotes, which
-// JSON writes as two bytes each. It holds the 64 meters that the metadata accepts.
+// bounds, as billing's TestLargestRequestLogFitsTheLimit fills them. It holds the 64 meters that the
+// metadata accepts.
 func TestLargestMetadataFitsTheBound(t *testing.T) {
 	service, _, _ := receiptService(t)
-	quotes := func(n int) string { return strings.Repeat(`"`, n) }
+	plain := func(n int) string { return strings.Repeat("p", n) }
 	usd, count, status := strings.Repeat("9", money.Precision-money.Scale)+"."+strings.Repeat("9", money.Scale), uint32(1<<32-1), 599
 	metadata := proof.Metadata{
 		RequestID: strings.Repeat("r", 36), CreatedAt: "2026-10-16T12:00:00.000Z", Transport: "attested_tls", CatalogVersion: new(uint64(9007199254740991)),
@@ -228,24 +228,23 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var droppedSettings []string
-	for setting, droppable := range policy.RequestSettings {
-		if droppable {
-			droppedSettings = append(droppedSettings, setting)
+	droppedParams := []string{"history.code_interpreter", "history.file_search", "history.image_generation", "history.mcp", "history.reasoning",
+		"history.shell", "history.tool_search", "history.web_fetch", "history.web_search", "tools.custom.format", "tools.format", "tools.tools.format"}
+	for name, canLack := range policy.RequestParams {
+		if canLack {
+			droppedParams = append(droppedParams, name)
 		}
 	}
-	for i := range 16 {
-		metadata.UnknownFields = append(metadata.UnknownFields, fmt.Sprintf("%080d", i))
+	for i := range 200 {
+		droppedParams = append(droppedParams, fmt.Sprint(i%10))
 	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{
 			CatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("f", 128)), ResolvedCatalogChainHash: billing.NullableString("sha512:" + strings.Repeat("e", 128)),
-			Provider: billing.NullableString(quotes(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
-			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(quotes(128)), ProviderResponseID: billing.NullableString(quotes(256)),
-			ProviderModel: billing.NullableString(quotes(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 128), strings.Repeat("b", 24): strings.Repeat("f", 128), strings.Repeat("c", 24): strings.Repeat("f", 128)},
-			ProviderLocation: billing.NullableString(quotes(32)), ProviderMismatch: []string{"model", "location"},
-			FinishReason: billing.NullableString(quotes(128)), DroppedSettings: droppedSettings, DataHandling: dataHandling,
-			DroppedHistory: []string{"code_interpreter", "file_search", "mcp", "reasoning", "shell", "web_fetch", "web_search"},
+			Provider: billing.NullableString(plain(64)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: billing.NullableString(strings.Repeat("e", 48)),
+			StartMS: count, LatencyMS: count, OutputObserved: true, ProviderRequestID: billing.NullableString(plain(128)), ProviderResponseID: billing.NullableString(plain(256)),
+			ProviderModel: billing.NullableString(plain(128)), ProviderAttestation: map[string]string{strings.Repeat("a", 24): strings.Repeat("f", 128), strings.Repeat("b", 24): strings.Repeat("f", 128), strings.Repeat("c", 24): strings.Repeat("f", 128)},
+			FinishReason: billing.NullableString(plain(128)), DroppedParams: droppedParams, DataHandling: dataHandling,
 		})
 	}
 	// A meter's rate and amount stay under the settlement ceiling of 10^12 dollars.

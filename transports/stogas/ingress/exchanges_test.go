@@ -706,7 +706,7 @@ func TestACrowdIsForgottenAndCustomersAreNone(t *testing.T) {
 		halves := func() float64 { // of the crowd until it is forgotten
 			turns.mu.Lock()
 			defer turns.mu.Unlock()
-			return math.Round(max(0, turns.crowds.Get(neighbor(0).network()).Sub(time.Now()).Seconds())/halfLife.Seconds()*1e3) / 1e3
+			return math.Round(max(0, time.Until(turns.crowds.Get(neighbor(0).network())).Seconds())/halfLife.Seconds()*1e3) / 1e3
 		}
 		for number := range 255 {
 			turns.arrives(t, neighbor(number))

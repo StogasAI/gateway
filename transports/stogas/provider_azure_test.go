@@ -89,7 +89,7 @@ func TestAzureCacheParametersThatNoPriceCoversAreRefused(t *testing.T) {
 	}
 }
 
-func TestAzureTakesOnlyClientExecutedTools(t *testing.T) {
+func TestAzureTakesOnlyToolsThatItOffers(t *testing.T) {
 	valid := []struct {
 		body string
 		path string

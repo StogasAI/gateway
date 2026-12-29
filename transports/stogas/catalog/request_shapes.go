@@ -30,19 +30,8 @@ type pass struct {
 	// holds no name, and the typed decoding names it.
 	kinds bool
 	// unknown is set where the request goes on without a name that no shape lists. The pass refuses such a
-	// name where unknown is nil, and inside a permission (permission).
-	unknown    *bool
-	permission bool
-}
-
-// permission is a place that says what a request allows others to do for it, such as a tool that its provider
-// runs. A name that no shape lists could be a limit there, and the request would go on without it, so it is
-// refused.
-type permission struct{ shape }
-
-func (s permission) misfit(raw json.RawMessage, pass pass) *misfit {
-	pass.permission = true
-	return s.shape.misfit(raw, pass)
+	// name where unknown is nil.
+	unknown *bool
 }
 
 // misfit is a place where a request differs from its shape. Each interface writes it in the words of its own
@@ -174,7 +163,7 @@ func (returnedReasoning) misfit(raw json.RawMessage, _ pass) *misfit {
 // refusedShape is a field that an interface names only to refuse it: a control that the gateway does not offer,
 // or another interface's name for one that it does. Its message says what to use instead, and without one the field
 // reads as unknown. A value that asks for nothing passes, because SDKs send fields with their defaults, and the
-// request goes on without it (dropNoOpCompatibilityFields).
+// request goes on without it (checkRequestFields).
 type refusedShape struct {
 	message string
 	// harmless is one more value that asks for nothing.
@@ -252,7 +241,7 @@ func (f fields) member(name string, value json.RawMessage, pass pass) *misfit {
 		return member.misfit(value, pass).in(step)
 	case f == nil:
 		return nil
-	case pass.unknown != nil && !pass.permission && plainName(name):
+	case pass.unknown != nil && plainName(name):
 		*pass.unknown = true
 		return nil
 	}
@@ -352,9 +341,6 @@ type taggedShape struct {
 	untagged string
 	// plain marks an object that Anthropic's errors name without its tag (misfitStep.tag).
 	plain bool
-	// ownTools are the tags of the tools that the client runs itself and of those that search the request's own
-	// tools, which allow nobody anything (permission).
-	ownTools []string
 	// dated holds the shape of Claude's web tools, whose tag names their version after a prefix such as
 	// web_search_. A version that this build does not know goes on with a customer's own credential
 	// (hostedToolUse.newVersions).
@@ -366,7 +352,6 @@ func (s taggedShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	if object == nil {
 		return found
 	}
-	pass.permission = pass.permission && !slices.Contains(s.ownTools, name)
 	found = object.misfit(raw, pass)
 	for _, path := range s.needs[name] {
 		if found == nil {
@@ -406,7 +391,7 @@ func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *mi
 		return "", nil, (&misfit{problem: missingTag}).in(misfitStep{name: s.tag})
 	}
 	object, known := s.shapes[name]
-	if date := ClaudeWebToolDate(name); !known && date != "" {
+	if date := ClaudeToolDate(name); !known && date != "" {
 		object, known = s.dated[strings.TrimSuffix(name, date)]
 	}
 	switch {

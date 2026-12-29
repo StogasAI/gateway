@@ -1194,7 +1194,7 @@ func clientStreamEvent(chunk *schemas.BifrostStreamChunk, model string, includeC
 // for an event that only core uses.
 func responsesStreamPayload(event *schemas.BifrostResponsesStreamResponse, model string) any {
 	normalized := event.WithDefaults()
-	if normalized == nil {
+	if normalized == nil || stogas.SignatureEvent(event) {
 		return nil
 	}
 	withStated(normalized.Response, event.Response)

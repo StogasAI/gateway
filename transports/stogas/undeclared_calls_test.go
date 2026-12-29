@@ -13,8 +13,9 @@ import (
 )
 
 // TestEveryModelTakesBackACallOfAnotherTool sends back calls of a function that the request does not declare, as an
-// agent does whose tools change during a conversation. Each provider gets the conversation as the client wrote it,
-// with a character in a name that some of them refuse.
+// agent does whose tools change during a conversation. Each provider gets the conversation as the client wrote it, but a
+// character that its interface does not document for names becomes an underscore, which Google's for Gemini needs for
+// neither a dot nor a colon.
 func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 	recorded := providerCapture(t, "openai/undeclared-calls")
 	const gone, dot, colon = "a function that is gone", "an earlier call of container.exec", "an earlier call of google:search"
@@ -24,6 +25,10 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 		t.Helper()
 		for _, form := range forms {
 			want := toolLoop(t, exchange(t, recorded, api+": "+form).Request.Body)
+			if !strings.HasPrefix(api, "gemini") {
+				want = strings.NewReplacer("container.exec{", "container_exec{", "container.exec =", "container_exec =",
+					"google:search{", "google_search{", "google:search =", "google_search =").Replace(want)
+			}
 			for path := range clientInterfaces {
 				status := http.StatusOK
 				if slices.Contains(refused[path], form) {
@@ -57,7 +62,9 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 		}
 	})
 
-	for _, name := range []string{"check inbox", "get_weather<|channel|>json", "búsqueda", "mcp-2__Read"} {
+	for name, sent := range map[string]string{
+		"check inbox": "check_inbox", "get_weather<|channel|>json": "get_weather_channel_json", "búsqueda": "b_squeda", "mcp-2__Read": "mcp-2__Read",
+	} {
 		for path, conversation := range map[string]string{
 			"/v1/chat/completions": `"messages":[{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":` + strconv.Quote(name) + `,"arguments":"{}"}},` +
 				`{"id":"call_2","type":"custom","custom":{"name":` + strconv.Quote(name) + `,"input":"{}"}}]},{"role":"tool","tool_call_id":"call_1","content":"No."},{"role":"tool","tool_call_id":"call_2","content":"No."}]`,
@@ -71,7 +78,7 @@ func TestEveryModelTakesBackACallOfAnotherTool(t *testing.T) {
 					got = append(got, called)
 				}
 			}
-			if !slices.Equal(got, []string{name, name}) {
+			if !slices.Equal(got, []string{sent, sent}) {
 				t.Errorf("a call of %q reached OpenAI from %s as %q", name, path, got)
 			}
 		}

@@ -293,7 +293,7 @@ func TestSessionHTTPAcknowledgesBeforeUploadAndPreservesLaterStatus(t *testing.T
 			}
 			wire, decoder = f.request(metadata, body)
 			readSessionResponse(t, f.post(t, wire, true), decoder)
-			if <-addresses != <-addresses {
+			if first, second := <-addresses, <-addresses; first != second {
 				t.Fatal("completed request did not reuse its HTTPS connection")
 			}
 		})

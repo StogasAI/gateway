@@ -431,7 +431,7 @@ type Capabilities struct {
 	FunctionCalling         bool `json:"functionCalling"`
 	ParallelFunctionCalling bool `json:"parallelFunctionCalling"`
 	// CustomTools says that the model takes OpenAI's custom tools itself and keeps a call's input to
-	// the tool's grammar. Routing sends custom tools and custom calls to no other deployment.
+	// the tool's grammar. Any other model gets them as functions (custom_calls.go).
 	CustomTools bool `json:"customTools"`
 	// ToolSearch says that the model takes tools that a request defers (defer_loading) and a search that
 	// loads them. Deployment.searchesTools says whether its provider runs that search.
@@ -468,15 +468,15 @@ type compiledUpstream struct {
 }
 
 type compiledModel struct {
-	// Readers show these. A model's limits, modalities, capabilities and data handling are
+	// Readers show these. A model's limits, modalities, capabilities and minimum retention are
 	// defaults that its deployments and their routes already hold.
 	Capabilities                shown `json:"capabilities"`
 	ContextWindowTokens         shown `json:"contextWindowTokens"`
-	DataHandling                shown `json:"dataHandling"`
 	InputLimits                 shown `json:"inputLimits"`
 	InputModalities             shown `json:"inputModalities"`
 	KnowledgeCutoff             shown `json:"knowledgeCutoff"`
 	MaxInputTokens              shown `json:"maxInputTokens"`
+	MinimumRetentionDays        shown `json:"minimumRetentionDays"`
 	Notes                       shown `json:"notes"`
 	OutputModalities            shown `json:"outputModalities"`
 	PromptCacheMinimumTokens    shown `json:"promptCacheMinimumTokens"`
@@ -529,10 +529,9 @@ type compiledProvider struct {
 }
 
 type compiledRoute struct {
-	// Readers show these. A route's capabilities, data handling, modalities and hosted tools
-	// are defaults and offers that each deployment's route already holds.
+	// Readers show these. A route's capabilities, modalities and hosted tools are defaults and
+	// offers that each deployment's route already holds.
 	Capabilities shown `json:"capabilities"`
-	DataHandling shown `json:"dataHandling"`
 	Batch        shown `json:"batch"`
 	HostedTools  shown `json:"hostedTools"`
 	// Endpoint is the URL that every account calls for the route. The gateway calls the hosts

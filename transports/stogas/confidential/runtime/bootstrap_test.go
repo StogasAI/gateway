@@ -264,9 +264,10 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 // bootFixtureKeys rebuilds the seeded keys committed by the real hardware report.
 func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Material, *verifier.NodeKeys) {
 	t.Helper()
-	scalar := big.NewInt(1)
-	x, y := elliptic.P384().ScalarBaseMult(scalar.Bytes())
-	tlsKey := &ecdsa.PrivateKey{PublicKey: ecdsa.PublicKey{Curve: elliptic.P384(), X: x, Y: y}, D: scalar}
+	tlsKey, err := ecdsa.ParseRawPrivateKey(elliptic.P384(), append(make([]byte, 47), 1))
+	if err != nil {
+		t.Fatal(err)
+	}
 	spki, err := x509.MarshalPKIXPublicKey(&tlsKey.PublicKey)
 	if err != nil {
 		t.Fatal(err)

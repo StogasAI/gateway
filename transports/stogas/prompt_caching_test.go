@@ -88,7 +88,7 @@ func TestPolicyLongPromptCacheReachesOpenAIResponses(t *testing.T) {
 			if got := string(sent["prompt_cache_options"]); got != tc.options {
 				t.Errorf("provider got prompt_cache_options %s, want %s", got, tc.options)
 			}
-			if got := state.RequestSettings.PromptCaching; got != tc.want {
+			if got := state.RequestParams.PromptCaching; got != tc.want {
 				t.Errorf("request settings name %q, want %q", got, tc.want)
 			}
 		})
@@ -113,7 +113,7 @@ func TestAPromptCacheComparisonReachesOnlyOpenAI(t *testing.T) {
 			if got := string(sent["prompt_cache_options"]); got != tc.want {
 				t.Errorf("provider got prompt_cache_options %s, want %s", got, tc.want)
 			}
-			dropped := slices.Contains(state.Resolution.DroppedSettings(), "prompt_cache_options")
+			dropped := slices.Contains(state.Resolution.DroppedParams(), "prompt_cache_options")
 			if kept := strings.Contains(tc.want, "comparison_response_id"); dropped == kept {
 				t.Errorf("the reply names the comparison as left out = %t", dropped)
 			}
@@ -152,7 +152,7 @@ func TestOnlyARequestTurnsCacheWritesOff(t *testing.T) {
 				if got := string(sent[tc.field]); got != want {
 					t.Errorf("provider got %s %s, want %s", tc.field, got, want)
 				}
-				if got := state.RequestSettings.PromptCaching; got != "" {
+				if got := state.RequestParams.PromptCaching; got != "" {
 					t.Errorf("request settings name %q", got)
 				}
 				// Gemini's hold prices the input at its highest rate, whether a request writes or not.
@@ -187,7 +187,7 @@ func TestARequestsOwnCachingDecidesOnEveryDeployment(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state, sent := underPromptCaching(t, tc.mode, tc.provider, tc.path, `{"model":"`+tc.model+`",`+tc.body+`}`)
-			if got := state.RequestSettings.PromptCaching; got != tc.want {
+			if got := state.RequestParams.PromptCaching; got != tc.want {
 				t.Errorf("request settings name %q, want %q", got, tc.want)
 			}
 			if _, marks := sent["cache_control"]; marks != (tc.want == "5m") {
@@ -234,8 +234,8 @@ func TestMessagesMarksReachClaudeAlone(t *testing.T) {
 			if got := providerutils.GetJSONField(body, tc.place+".type").String(); got != "ephemeral" {
 				t.Errorf("no mark at %s: %s", tc.place, body)
 			}
-			if got := strings.Count(string(body), `"cache_control"`); got != 1 || state.RequestSettings.PromptCaching != "" {
-				t.Errorf("the hosting got %d marks, and the request settings name %q: %s", got, state.RequestSettings.PromptCaching, body)
+			if got := strings.Count(string(body), `"cache_control"`); got != 1 || state.RequestParams.PromptCaching != "" {
+				t.Errorf("the hosting got %d marks, and the request settings name %q: %s", got, state.RequestParams.PromptCaching, body)
 			}
 		})
 	}
@@ -291,7 +291,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 			if got := strings.Count(sent, `"ttl":"1h"`); got != hourMarks {
 				t.Fatalf("the hosting got %d one-hour marks, want %d: %s", got, hourMarks, sent)
 			}
-			if got := state.RequestSettings.PromptCaching; got != tc.lifetime {
+			if got := state.RequestParams.PromptCaching; got != tc.lifetime {
 				t.Fatalf("request settings name %q, want %q", got, tc.lifetime)
 			}
 		})

@@ -212,8 +212,8 @@ func traceEvent() *billing.RequestEvent {
 	return &billing.RequestEvent{
 		SchemaVersion: billing.RequestLogSchemaVersion, RequestID: "req_trace", CreatedAt: "2026-11-20T10:00:00.250Z", LastRequestAt: "2026-11-20T10:00:00.250Z",
 		RequestCount: 1, APIKeyID: "key_1", MemberID: "member_1", OrganizationID: "org_1", Interface: chat, Stream: stream,
-		RequestSettings: billing.RequestSettings{MaxOutputTokens: pointer(512), Temperature: pointer(0.5), TopK: pointer(40), Seed: pointer(7), ResponseFormat: "json_schema", HostedTools: []string{"web_search"}},
-		SessionID:       "session-1", TraceID: testTraceID, Metadata: map[string]string{"team": "search"}, Transport: "http/2",
+		RequestParams: billing.RequestParams{MaxOutputTokens: pointer(512), Temperature: pointer(0.5), TopK: pointer(40), Seed: pointer(7), ResponseFormat: "json_schema", HostedTools: []string{"web_search"}},
+		SessionID:     "session-1", TraceID: testTraceID, Metadata: map[string]string{"team": "search"}, Transport: "http/2",
 		ProviderAttempts: []billing.ProviderAttempt{
 			{Provider: "azure", Status: "rate_limited", StatusCode: pointer(429), ErrorCode: "rate_limit_exceeded", StartMS: 5, LatencyMS: 40},
 			{Provider: "openai", Status: "success", StatusCode: pointer(200), StartMS: 50, LatencyMS: 900, ProviderResponseID: "chatcmpl-1", ProviderModel: "gpt-5.6-sol-2026-05-01", FinishReason: "tool_calls"},
@@ -277,7 +277,7 @@ func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 		"gen_ai.usage.cost": 0.01,
 		// Every other field of the record, named by its path.
 		"stogas.request_id": "req_trace", "stogas.organization_id": "org_1", "stogas.metadata.team": "search", "stogas.stream": true,
-		"stogas.request_settings.hosted_tools": []any{"web_search"}, "stogas.usage.billed_cost_usd": "0.0123",
+		"stogas.request_params.hosted_tools": []any{"web_search"}, "stogas.usage.billed_cost_usd": "0.0123",
 		"stogas.usage.meters.reasoning_tokens.usd": "0.001", "stogas.performance.total_ms": int64(1000), "stogas.schema_version": int64(1),
 		// The signed metadata's own fields. The rest of it repeats the record.
 		"stogas.policy_versions_sha512": "feed", "stogas.receipt.signature": "sig",
@@ -311,7 +311,7 @@ func TestTraceExportDescribesTheRequestAndItsAttempts(t *testing.T) {
 // Each version of the conventions names its own schemas and attributes.
 func TestTraceExportFollowsTheConventionsItNames(t *testing.T) {
 	event := traceEvent()
-	event.RequestSettings.ReasoningEffort = "high"
+	event.RequestParams.ReasoningEffort = "high"
 	for _, tc := range []struct {
 		v                 conventions
 		schemas           []string
@@ -344,8 +344,8 @@ func TestTraceExportFollowsTheConventionsItNames(t *testing.T) {
 // The conventions type the sampling parameters, which the record writes as plain JSON numbers.
 func TestTraceExportTypesTheRequestParametersAsTheConventionsDo(t *testing.T) {
 	event := traceEvent()
-	event.RequestSettings.Temperature, event.RequestSettings.TopP = pointer(1.0), pointer(1.0)
-	event.RequestSettings.FrequencyPenalty, event.RequestSettings.PresencePenalty = pointer(0.0), pointer(-2.0)
+	event.RequestParams.Temperature, event.RequestParams.TopP = pointer(1.0), pointer(1.0)
+	event.RequestParams.FrequencyPenalty, event.RequestParams.PresencePenalty = pointer(0.0), pointer(-2.0)
 	for v, topK := range map[conventions]any{conventions141: float64(40), conventions01: int64(40)} {
 		attributes := encodeTrace(t, v, event, `{}`, Trace{}, nil).spans[0].attributes
 		for key, want := range map[string]any{

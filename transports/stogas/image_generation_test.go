@@ -8,6 +8,8 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // Each recorded reply passes. OpenAI makes each image, so the log keeps no call for the client to
@@ -93,6 +95,77 @@ func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 	}
 }
 
+// Azure makes images on the customer's own deployment of an image model. The tool names it in model, as a request names
+// every other deployment, and Azure reads the name in a header alone (capture azure/image-generation). OpenAI gets the
+// name of its model where the client wrote it.
+func TestAzureGetsTheImageDeploymentInAHeader(t *testing.T) {
+	const header = "X-Ms-Oai-Image-Generation-Deployment"
+	catalogtest.UseFallback(t)
+	recorded := func(name string) (providerExchange, map[string]any) {
+		exchange := exchange(t, providerCapture(t, "azure/image-generation"), name)
+		var request map[string]any
+		decodeExactly(t, exchange.Request.Body, &request)
+		return exchange, request
+	}
+	send := func(deployment string, request map[string]any, tools ...any) (*State, error) {
+		request["model"], request["tools"] = "deployment:"+deployment, tools
+		var fields map[string]json.RawMessage
+		decodeExactly(t, []byte(encodeJSON(t, request)), &fields)
+		return recordedState(t, "/v1/responses", fields)
+	}
+	for _, name := range []string{"an image", "a streamed image"} {
+		for deployment, own := range map[string]bool{"azure-gpt-5.6-luna": true, "openai-gpt-5.6-luna": false} {
+			exchange, request := recorded(name)
+			tool := request["tools"].([]any)[0].(map[string]any)
+			tool["model"] = "gpt-image-2.6"
+			state, err := send(deployment, request, tool, map[string]any{"type": "function", "name": "look"})
+			if err != nil {
+				t.Fatalf("%s to %s: %v", name, deployment, err)
+			}
+			call, err := runCall(t, state, answerWithEventNames(exchange))
+			if err != nil || call.failure != nil {
+				t.Fatalf("%s to %s: %v, %+v", name, deployment, err, call.failure)
+			}
+			var headers []string
+			if own {
+				delete(tool, "model")
+				headers = []string{"gpt-image-2.6"}
+			}
+			if got := call.headers.Values(header); !slices.Equal(got, headers) {
+				t.Errorf("%s: %s names %v in the header, want %v", name, deployment, got, headers)
+			}
+			if sent := gjson.GetBytes(call.sent, "tools.0").Raw; !sameJSON(t, []byte(sent), []byte(encodeJSON(t, tool))) {
+				t.Errorf("%s: %s gets the tool %s, want %s", name, deployment, sent, encodeJSON(t, tool))
+			}
+			image := gjson.Get(encodeJSON(t, call.responses(t)), `output.#(type=="image_generation_call").result`).String()
+			if !strings.HasPrefix(image, "/9j/") {
+				t.Errorf("%s: the reply from %s has the image %.20q", name, deployment, image)
+			}
+		}
+	}
+
+	image := func(model any) map[string]any { return map[string]any{"type": "image_generation", "model": model} }
+	const must = "tools[0].model must name your Azure deployment of an image model"
+	for name, test := range map[string]struct {
+		tools []any
+		want  string
+	}{
+		"no name":                 {[]any{map[string]any{"type": "image_generation"}}, must},
+		"an empty name":           {[]any{image("")}, must},
+		"a path":                  {[]any{image("a/b")}, must},
+		"a second line":           {[]any{image("a\r\nx-other: b")}, must},
+		"two deployments":         {[]any{image("a"), image("b")}, "tools[1].model must name the same Azure deployment as tools[0].model"},
+		"one deployment, twice":   {[]any{image("a"), image("a")}, ""},
+		"a second without a name": {[]any{image("a"), map[string]any{"type": "image_generation"}}, "tools[1].model must name the same Azure deployment as tools[0].model"},
+	} {
+		_, request := recorded("an image")
+		_, err := send("azure-gpt-5.6-luna", request, test.tools...)
+		if got := catalog.PublicError(err).Message; test.want == "" && err != nil || test.want != "" && got != test.want {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
+	}
+}
+
 // A call sent back reaches OpenAI as its type and ID alone. OpenAI reads the image by its ID from
 // the stored reply, whatever else the item holds (capture openai/image-generation-replay). No other
 // deployment can read the stored reply, so each one goes on without the image and the record says so.
@@ -141,8 +214,8 @@ func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 		}))
 		body := string(preparedProviderBody(t, ctx))
 		if provider := state.Resolution.ProviderState(); strings.Contains(body, "image_generation_call") || strings.Contains(body, "ig_") ||
-			!slices.Equal(state.Resolution.DroppedHistory(), []string{"image_generation"}) || len(provider.Fields) != 0 || provider.Reads != "" {
-			t.Errorf("%s gets %s, names %v and reads %+v", model, body, state.Resolution.DroppedHistory(), provider)
+			!slices.Equal(droppedHistory(state), []string{"image_generation"}) || len(provider.Fields) != 0 || provider.Reads != "" {
+			t.Errorf("%s gets %s, names %v and reads %+v", model, body, droppedHistory(state), provider)
 		}
 	}
 }
@@ -203,9 +276,8 @@ func TestOpenAIImageGenerationHold(t *testing.T) {
 	}
 }
 
-// Each setting reaches OpenAI as the client sent it, and OpenAI checks its value. A key that the
-// gateway does not know is refused, since core would drop it. Only OpenAI's own Responses API makes
-// images, and policy can refuse the tool by name.
+// Each setting reaches OpenAI as the client sent it, and OpenAI checks its value. Only OpenAI's own
+// Responses API makes images, and policy can refuse the tool by name.
 func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 	for _, tools := range []string{
 		`[{"type":"image_generation","action":"edit","background":"transparent","input_fidelity":"high","input_image_mask":{"file_id":"file-1"},` +
@@ -228,11 +300,8 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 		}
 	}
 	for _, test := range []struct{ name, tools, want string }{
-		{"a key that the gateway does not know", `[{"type":"image_generation","n":2}]`, "Unknown parameter: 'tools[0].n'."},
 		// Core reads each setting as its type, and the body does not parse.
 		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "tools[0].partial_images has an invalid type or value"},
-		{"a mask of another shape", `[{"type":"image_generation","input_image_mask":{"file_id":"file-1","detail":"high"}}]`, "Unknown parameter: 'tools[0].input_image_mask.detail'."},
-		{"an SVG option that the gateway does not know", `[{"type":"image_generation","svg":{"reasoning":{"summary":"auto"}}}]`, "Unknown parameter: 'tools[0].svg.reasoning.summary'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := customerRequestError(t, []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":`+test.tools+`}`))

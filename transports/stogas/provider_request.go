@@ -23,7 +23,7 @@ import (
 // provider's complete local converter and serializer, and installs those bytes
 // for dispatch. It has no client or transport dependency and cannot perform
 // network I/O. A later operation that can change the wire body must prepare it
-// again. The request log records the settings of the last body prepared. Nothing here may depend on
+// again. The request log records the parameters of the last body prepared. Nothing here may depend on
 // a credential's secret, because a dry run returns the body and headers that it
 // prepares; applyUpstreamCredentials adds those that do after the hold.
 func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *schemas.BifrostRequest) error {
@@ -56,7 +56,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	var (
 		body       []byte
 		bifrostErr *schemas.BifrostError
-		settings   billing.RequestSettings
+		sent       billing.RequestParams
 	)
 	customerAccount := state.PreparedCredential.UsesBYOK()
 	store := resolution.ProviderState().Store
@@ -68,8 +68,11 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		}
 		sanitizeChatProviderFields(resolution, chat, customerAccount, store)
 		applyRequiredChatOutputLimit(resolution, chat)
-		body, bifrostErr = prepareChatProviderBody(ctx, resolution, chat, request.RequestType == schemas.ChatCompletionStreamRequest)
-		settings = billing.ChatRequestSettings(chat.Params)
+		sent = billing.ChatRequestParams(chat.Params)
+		// Core gives the reply's calls the client's tools back through the maps that the request carries
+		// (providers.Call, providers.Stream).
+		request.ChatRequest = providerutils.AliasChatToolNames(chat, resolution.ToolNameLimit())
+		body, bifrostErr = prepareChatProviderBody(ctx, resolution, request.ChatRequest, request.RequestType == schemas.ChatCompletionStreamRequest)
 	case request.ResponsesRequest != nil && request.ChatRequest == nil:
 		responses := request.ResponsesRequest
 		if !isResponsesRequestType(request.RequestType) || responses.Provider != resolution.CoreProvider() || responses.Model != resolution.Model {
@@ -86,20 +89,23 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		if responses.Params != nil {
 			offered.AddResponsesTools(responses.Params.Tools)
 		}
-		// Core turns flat names back into the namespace and name in the reply through the map that
-		// the request carries.
 		if resolution.FlattensNamespaces() {
 			if responses, err = catalog.FlattenNamespaces(ctx, responses); err != nil {
 				return err
 			}
 		}
+		// A Messages client reads Claude's own events, whose names nothing changes back.
+		if !resolution.Messages {
+			responses = providerutils.AliasResponsesToolNames(responses, resolution.ToolNameLimit())
+		}
 		request.ResponsesRequest = responses
 		if resolution.UsesClaudeWire() {
 			nameClaudeMCPVersion(ctx, resolution, responses)
 		}
+		nameAzureImageDeployment(ctx, resolution, responses)
 		body, bifrostErr = prepareResponsesProviderBody(ctx, resolution, responses, request.RequestType == schemas.ResponsesStreamRequest)
-		settings = billing.ResponsesRequestSettings(resolution.SettingsInEffect(responses))
-		offered.Record(&settings)
+		sent = billing.ResponsesRequestParams(resolution.SettingsInEffect(responses))
+		offered.Record(&sent)
 	default:
 		return catalog.ErrUnsupportedRequest
 	}
@@ -109,7 +115,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if dropped, _ := ctx.Value(schemas.BifrostContextKeyDroppedUnsupportedTools).([]string); len(dropped) > 0 {
 		return droppedToolRefusal(state, dropped)
 	}
-	settings.ServiceTier = resolution.RequestedTier()
+	sent.ServiceTier = resolution.RequestedTier()
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
@@ -121,7 +127,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		if body, err = setGatewayPromptCache(body, state.promptCache); err != nil {
 			return invalidRequest("Invalid request for selected provider")
 		}
-		settings.PromptCaching = state.promptCache
+		sent.PromptCaching = state.promptCache
 	}
 
 	body, err := addGoogleLabels(ctx, resolution, body, request.ChatRequest, state.Labels, customerAccount)
@@ -141,10 +147,10 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	}
 	// A Responses request that its provider takes on Chat Completions runs its hosted tools there.
 	for _, tool := range resolution.HostedTools() {
-		settings.HostedTools = append(settings.HostedTools, string(tool))
+		sent.HostedTools = append(sent.HostedTools, string(tool))
 	}
-	settings.ProviderState, settings.UnknownFields = resolution.ProviderState().Fields, resolution.UnknownFields()
-	state.RequestSettings = settings
+	sent.ProviderState = resolution.ProviderState().Fields
+	state.RequestParams = sent
 	return nil
 }
 
@@ -431,14 +437,12 @@ func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedR
 		return prepareGeminiChatBody(ctx, request, resolution.Deployment)
 	case schemas.Azure:
 		if resolution.UsesClaudeWire() {
-			// Core gives Azure an output schema as a tool that Claude must call, which changes what
-			// Claude writes and rules out thinking. Azure takes the schema itself, as Anthropic does.
-			claude := *request
-			claude.Provider = schemas.Anthropic
-			return anthropicprovider.BuildAnthropicChatRequestBody(ctx, &claude, anthropicprovider.AnthropicRequestBuildConfig{
-				Provider:    schemas.Azure,
-				Model:       request.Model,
-				IsStreaming: streaming,
+			setCloudClaudeBase(ctx)
+			return anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
+				Provider:               schemas.Azure,
+				Model:                  request.Model,
+				IsStreaming:            streaming,
+				NativeStructuredOutput: true,
 			})
 		}
 		return prepareOpenAIChatBody(ctx, request, streaming)
@@ -476,13 +480,13 @@ func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Reso
 		return prepareResponsesBodyAs(ctx, schemas.BedrockMantle, request, streaming)
 	case schemas.Azure:
 		if resolution.UsesClaudeWire() {
-			claude := *request
-			claude.Provider = schemas.Anthropic // for the output schema, as on Chat Completions
-			return prepareAnthropicResponsesBody(ctx, &claude, anthropicprovider.AnthropicRequestBuildConfig{
-				Provider:      schemas.Azure,
-				Model:         request.Model,
-				IsStreaming:   streaming,
-				ValidateTools: true,
+			setCloudClaudeBase(ctx)
+			return prepareAnthropicResponsesBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
+				Provider:               schemas.Azure,
+				Model:                  request.Model,
+				IsStreaming:            streaming,
+				ValidateTools:          true,
+				NativeStructuredOutput: true,
 			})
 		}
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
@@ -496,14 +500,11 @@ func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Reso
 	}
 }
 
-// prepareAnthropicResponsesBody has core return Claude's thinking as OpenAI's
-// reasoning items, each block whole in an item's encrypted content, which the
-// client sends back because the gateway stores no reply. It sends a web search
-// or web fetch that names no version at the basic one. Core would pick a newer
-// version for recent Claude models, which lets code call the tool, and its
-// container keeps data for up to 30 days.
+// prepareAnthropicResponsesBody sends a web search or web fetch that names no
+// version at the basic one. Core would pick a newer version for recent Claude
+// models, which lets code call the tool, and its container keeps data for up to
+// 30 days. Core sends a code interpreter without a version at the basic one itself.
 func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, config anthropicprovider.AnthropicRequestBuildConfig) ([]byte, *schemas.BifrostError) {
-	anthropicprovider.SetOpenAIReasoning(ctx)
 	if request.Params != nil {
 		for i := range request.Params.Tools {
 			switch tool := &request.Params.Tools[i]; tool.Type {
@@ -512,14 +513,14 @@ func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas
 					tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
 				}
 				if tool.ResponsesToolWebSearch.Version == nil {
-					tool.ResponsesToolWebSearch.Version = &catalog.ClaudeWebToolVersions[catalog.HostedToolWebSearch][0]
+					tool.ResponsesToolWebSearch.Version = &catalog.ClaudeToolVersions[catalog.HostedToolWebSearch][0]
 				}
 			case schemas.ResponsesToolTypeWebFetch:
 				if tool.ResponsesToolWebFetch == nil {
 					tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
 				}
 				if tool.ResponsesToolWebFetch.Version == nil {
-					tool.ResponsesToolWebFetch.Version = &catalog.ClaudeWebToolVersions[catalog.HostedToolWebFetch][0]
+					tool.ResponsesToolWebFetch.Version = &catalog.ClaudeToolVersions[catalog.HostedToolWebFetch][0]
 				}
 			}
 		}
@@ -527,9 +528,9 @@ func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas
 	return anthropicprovider.BuildAnthropicResponsesRequestBody(ctx, request, config)
 }
 
-// setCloudClaudeBase names Anthropic as the provider behind AWS and Google Cloud while core builds
-// their body. Core reads Claude's capabilities by that provider, such as system messages after the
-// conversation starts, which it would otherwise turn into user text.
+// setCloudClaudeBase names Anthropic as the provider behind AWS, Azure and Google Cloud while core
+// builds their body. Core reads Claude's capabilities by that provider, such as system messages after
+// the conversation starts, which it would otherwise turn into user text.
 func setCloudClaudeBase(ctx *schemas.BifrostContext) {
 	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.Anthropic)
 }
@@ -539,9 +540,10 @@ func setCloudClaudeBase(ctx *schemas.BifrostContext) {
 // Mantle: the inference profile as the model, versions as headers. Vertex AI
 // takes the model in the URL and its own anthropic_version. Anthropic takes its
 // own API's body. The gateway rejects URL sources for the clouds first, so
-// core never fetches one to inline it.
+// core never fetches one to inline it. Each takes an output schema and strict tools as Anthropic
+// does, where core would otherwise send the schema as a tool that Claude must call.
 func cloudClaudeBuildConfig(model, hosting string, streaming bool) anthropicprovider.AnthropicRequestBuildConfig {
-	config := anthropicprovider.AnthropicRequestBuildConfig{Provider: schemas.Anthropic, IsStreaming: streaming}
+	config := anthropicprovider.AnthropicRequestBuildConfig{Provider: schemas.Anthropic, IsStreaming: streaming, NativeStructuredOutput: true}
 	switch hosting {
 	case hostingAmazon:
 		config.Provider, config.Model = schemas.BedrockMantle, model

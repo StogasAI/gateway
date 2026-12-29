@@ -45,18 +45,6 @@ func rawIntegerValue(raw json.RawMessage) (int, bool) {
 	return value, true
 }
 
-// rawInteger reads an integer field that a request may leave out, and refuses another value.
-func rawInteger(raw json.RawMessage, name string) (int, bool, error) {
-	if len(raw) == 0 {
-		return 0, false, nil
-	}
-	value, ok := rawIntegerValue(raw)
-	if !ok {
-		return 0, true, invalidRequest(name + " must be an integer")
-	}
-	return value, true, nil
-}
-
 // rawObject reads an object's members, and reports a null as a valid value without members.
 func rawObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
 	if len(raw) == 0 {

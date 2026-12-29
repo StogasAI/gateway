@@ -299,16 +299,11 @@ func TestToolSearchRequestChecks(t *testing.T) {
 			"Invalid value: 'mcp'. Supported values are: 'custom', 'function', 'namespace'."},
 		{"search items on Claude", strings.Replace(request(`{"type":"function","name":"find"}`, `,`+clientCall), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1), ""},
 		{"image search", request(`{"type":"web_search","search_content_types":["text","image"]}`, ""), ""},
-		{"content types on the preview search", request(`{"type":"web_search_preview","search_content_types":["image"]}`, ""),
-			"Unknown parameter: 'tools[0].search_content_types'."},
 		{"image settings", request(`{"type":"web_search","search_content_types":["image"],"image_settings":{"max_results":3,"caption":true}}`, ""), ""},
 		{"empty image settings", request(`{"type":"web_search","image_settings":{}}`, ""), ""},
 		{"a fraction of an image", request(`{"type":"web_search","image_settings":{"max_results":1.5}}`, ""), "tools[0].image_settings.max_results has an invalid type or value"},
 		{"a caption that is not a boolean", request(`{"type":"web_search","image_settings":{"caption":"short"}}`, ""), "tools[0].image_settings.caption has an invalid type or value"},
-		{"an unknown image setting", request(`{"type":"web_search","image_settings":{"size":"large"}}`, ""), "Unknown parameter: 'tools[0].image_settings.size'."},
 		{"image settings that are not an object", request(`{"type":"web_search","image_settings":3}`, ""), "tools[0].image_settings has an invalid type or value"},
-		{"image settings on the preview search", request(`{"type":"web_search_preview","image_settings":{"max_results":3}}`, ""),
-			"Unknown parameter: 'tools[0].image_settings'."},
 		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1),
 			"tools[0].image_settings is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
@@ -515,7 +510,7 @@ func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
 				}
 			}
 			reads := slices.Contains(openAI, deployment) || claude && declared
-			dropped := strings.Join(state.Resolution.DroppedHistory(), " ")
+			dropped := strings.Join(droppedHistory(state), " ")
 			switch {
 			case reads != (dropped == ""), !reads && dropped != "tool_search":
 				t.Errorf("%s: the record names %q", where, dropped)

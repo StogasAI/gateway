@@ -134,9 +134,9 @@ func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}},{"type":"tool_use","id":"toolu_2","name":"look","input":{}}]},` +
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"nothing"},{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"a"},` + image + `]}]}],` +
 			`"tools":[{"name":"look","input_schema":{"type":"object"}}]`, "messages.2.content.1.content.1 URLs are not supported"},
-		"a web tool that code may call": {`"messages":[{"role":"user","content":"hi"}],` +
-			`"tools":[{"name":"look","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","allowed_callers":["code_execution_20260120"]}]`,
-			"tools.1.allowed_callers lets code call the tool"},
+		"a server that no policy can name": {`"messages":[{"role":"user","content":"hi"}],"mcp_servers":[{"type":"url","url":"https://user@example.com/mcp","name":"docs"}],` +
+			`"tools":[{"name":"look","input_schema":{"type":"object"}},{"type":"mcp_toolset","mcp_server_name":"docs"}]`,
+			"tools.1 must name its server by"},
 	} {
 		deployment := "aws-claude-sonnet-4-6"
 		if strings.HasPrefix(test.want, "tools") {

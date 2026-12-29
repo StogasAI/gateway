@@ -24,7 +24,7 @@ var claudeCodeExecutionDeployments = []string{
 // as the client sent them: the tool version that the client named, who may call the tool, and each
 // block of an earlier reply. Claude binds the thinking of a reply to the request's tools and earlier
 // messages, so a change to either can fail the next request.
-func TestClaudeWebToolVersionsReachTheHostingAsSent(t *testing.T) {
+func TestClaudeToolVersionsReachTheHostingAsSent(t *testing.T) {
 	for _, item := range []struct {
 		capture string
 		names   []string
@@ -184,8 +184,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct","code_execution_20260120"]`,
 			tools:  []string{"code_interpreter", "web_fetch"}},
 		{name: "basic version with a code caller", deployment: "deployment:anthropic-claude-haiku-5-5",
-			fields:  `,"type":"web_fetch_20250910","allowed_callers":["code_execution_20260120"]`,
-			refusal: "web_fetch_20260209"},
+			fields: `,"type":"web_fetch_20250910","allowed_callers":["code_execution_20260120"]`, tools: []string{"code_interpreter", "web_fetch"}},
 		// A version newer than this build goes on with the customer's own credential, and like every
 		// version since February 2026 it lets code call the tool unless it says otherwise.
 		{name: "version that this build does not know", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
@@ -235,17 +234,20 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 }
 
 // The Responses route takes the same versions by the tool's type and sends Claude the tool as
-// Anthropic defines it, and a request names no container, which only Anthropic's own code
-// execution tool would use.
-func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
+// Anthropic defines it. OpenAI's code interpreter becomes Claude's code execution, whose container the tool
+// names there and the request on Messages.
+func TestResponsesRouteTakesClaudeToolVersions(t *testing.T) {
 	request := func(tool string, extra string) string {
 		return `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[` + tool + `]` + extra + `}`
 	}
 	for tool, want := range map[string]string{
 		`{"type":"web_search_20260318","response_inclusion":"excluded","allowed_callers":["direct"]}`: `{"type":"web_search_20260318","name":"web_search","response_inclusion":"excluded","allowed_callers":["direct"]}`,
 		`{"type":"web_fetch_20260309","use_cache":false}`:                                             `{"type":"web_fetch_20260309","name":"web_fetch","use_cache":false}`,
-		`{"type":"web_search"}`:          `{"type":"web_search_20250305","name":"web_search"}`,
-		`{"type":"web_search_20270101"}`: `{"type":"web_search_20270101","name":"web_search"}`,
+		`{"type":"web_search"}`:                                              `{"type":"web_search_20250305","name":"web_search"}`,
+		`{"type":"web_search_20270101"}`:                                     `{"type":"web_search_20270101","name":"web_search"}`,
+		`{"type":"web_fetch","allowed_callers":["code_execution_20260120"]}`: `{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20260120"]}`,
+		`{"type":"code_interpreter","container":{"type":"auto"}}`:            `{"type":"code_execution_20250825","name":"code_execution"}`,
+		`{"type":"code_execution_20260521"}`:                                 `{"type":"code_execution_20260521","name":"code_execution"}`,
 	} {
 		body, _, _ := providerBody(t, "/v1/responses", request(tool, ""))
 		var sent, wanted any
@@ -262,9 +264,7 @@ func TestResponsesRouteTakesClaudeWebToolVersions(t *testing.T) {
 	for body, refusal := range map[string]string{
 		request(`{"type":"web_search_20260318","response_inclusion":"excluded"}`, ""):        "",
 		request(`{"type":"web_fetch_20260309","use_cache":false}`, ""):                       "",
-		request(`{"type":"web_fetch","allowed_callers":["code_execution_20260120"]}`, ""):    "web_fetch_20260209",
-		request(`{"type":"web_fetch_20260318"}`, `,"container":"container_012MKBtgTSbSEgs"`): "container",
-		request(`{"type":"code_execution_20260120","name":"code_execution"}`, ""):            "Invalid value: 'code_execution_20260120'.",
+		request(`{"type":"web_fetch_20260318"}`, `,"container":"container_012MKBtgTSbSEgs"`): "container is a Messages field",
 	} {
 		err := requestCheckError(t, "/v1/responses", body)
 		if refusal == "" && err != nil || refusal != "" && (err == nil || !strings.Contains(err.Error(), refusal)) {

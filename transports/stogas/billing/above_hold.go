@@ -87,7 +87,7 @@ func (a *aboveHolds) record(authorization *Authorization, event *RequestEvent, b
 	entry.Count++
 	entry.LargestPercent = max(entry.LargestPercent, percent)
 	entry.LastAt, entry.LastRequestID = now.UTC(), authorization.RequestID
-	if percent > aboveHoldBoundPercent && len(event.RequestSettings.HostedTools) == 0 &&
+	if percent > aboveHoldBoundPercent && len(event.RequestParams.HostedTools) == 0 &&
 		new(money.USD).Sub(billed, held).Cmp(aboveHoldBoundFloor) >= 0 {
 		at := now.UTC()
 		entry.Beyond++

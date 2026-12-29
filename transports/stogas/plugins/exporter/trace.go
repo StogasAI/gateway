@@ -334,7 +334,7 @@ func (p *protobuf) genAIAttributes(record, served map[string]any, trace Trace, f
 	}
 	p.attribute(9, "gen_ai.conversation.id", record["session_id"])
 	p.attribute(9, "gen_ai.request.model", trace.Model)
-	settings, _ := record["request_settings"].(map[string]any)
+	settings, _ := record["request_params"].(map[string]any)
 	switch text(settings["response_format"]) {
 	case "json_object", "json_schema":
 		p.attribute(9, "gen_ai.output.type", "json")

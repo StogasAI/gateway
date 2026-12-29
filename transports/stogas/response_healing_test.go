@@ -253,7 +253,6 @@ func TestRequestPluginsAcceptOnlyResponseHealing(t *testing.T) {
 		`[{}]`:                      "plugins[0].id",
 		`[{"id":7}]`:                "plugins[0].id",
 		`[{"id":"response-healing","enabled":"yes"}]`:           "plugins[0].enabled",
-		`[{"id":"response-healing","max_results":3}]`:           "plugins[0].max_results",
 		`[{"id":"response-healing"},{"id":"response-healing"}]`: "plugins[1].id",
 	} {
 		_, err := resolve(plugins)

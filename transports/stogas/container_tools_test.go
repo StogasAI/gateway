@@ -3,11 +3,15 @@ package stogas
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // hostedToolExchange returns an exchange of a provider capture of OpenAI's hosted tools
@@ -212,13 +216,10 @@ func TestOpenAIContainerToolsReachOpenAIExactly(t *testing.T) {
 	}
 }
 
-// Each key that the gateway does not know could name content in the account, so the gateway
-// refuses it at any depth, and a caller other than the model.
+// A skill that a hosted shell loads names its kind, which decides what its other fields mean, and only the model calls
+// these tools.
 func TestOpenAIContainerToolShapes(t *testing.T) {
 	for _, test := range []struct{ name, tool, want string }{
-		{"a container option that the gateway does not know", `{"type":"code_interpreter","container":{"type":"auto","volumes":["v"]}}`, "Unknown parameter: 'tools[0].container.volumes'."},
-		{"a domain secret of another shape", `{"type":"shell","environment":{"type":"container_auto","network_policy":{"type":"allowlist","allowed_domains":["example.com"],"domain_secrets":[{"domain":"example.com","name":"TOKEN","value":"secret","header":"X-Token"}]}}}`, "Unknown parameter: 'tools[0].environment.network_policy.domain_secrets[0].header'."},
-		{"a container reference with options", `{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1","file_ids":["file-1"]}}`, "Unknown parameter: 'tools[0].environment.file_ids'."},
 		{"a skill of another kind", `{"type":"shell","environment":{"type":"container_auto","skills":[{"name":"lint","description":"Lint","path":"/skills/lint"}]}}`, "Missing required parameter: 'tools[0].environment.skills[0].type'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -234,15 +235,75 @@ func TestOpenAIContainerToolShapes(t *testing.T) {
 	} {
 		customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+tool+`]}`)
 	}
-	// Only OpenAI's own Responses API runs either tool. Claude runs code execution for a web tool
-	// alone, so the request names no code interpreter there.
-	for tool, want := range map[string]string{
-		`{"type":"code_interpreter","container":{"type":"auto"}}`:  "tools[0] needs one of OpenAI's models",
-		`{"type":"shell","environment":{"type":"container_auto"}}`: "No deployment for this request runs",
+	// Claude runs code in a container of Anthropic's, which takes no settings, and has no hosted shell. The Claude
+	// that a cloud hosts itself runs neither.
+	for _, test := range []struct{ deployment, tool, want string }{
+		{"anthropic-claude-sonnet-4-6", `{"type":"code_interpreter","container":{"type":"auto","memory_limit":"4g"}}`, `tools[0].container takes no settings for this model; set it to {"type":"auto"}`},
+		{"anthropic-claude-sonnet-4-6", `{"type":"shell","environment":{"type":"container_auto"}}`, "No deployment for this request runs shell."},
+		{"aws-claude-haiku-5-5", `{"type":"code_interpreter","container":{"type":"auto"}}`, "No deployment for this request runs code_interpreter."},
 	} {
-		err := customerRequestError(t, []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[`+tool+`]}`))
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("Claude with %s got %v", tool, err)
+		err := customerRequestError(t, []byte(`{"model":"deployment:`+test.deployment+`","input":"hi","tools":[`+test.tool+`]}`))
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s with %s got %v, want %q", test.deployment, test.tool, err, test.want)
+		}
+	}
+}
+
+// Claude runs code in a container of Anthropic's, which each request gets anew unless it names one: a Responses request
+// in its tool, and a Messages request beside its tools (capture anthropic/code-execution). Every run reaches the client
+// with its container, so that a later request can go on there, and only the tokens of the reply are billed.
+func TestClaudeRunsCodeInTheContainerThatARequestNames(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const first, second, earlier = "container_01QRJduAdV671EPTypKU2H82", "container_01Jb7CVccvZUWExnWsYs96q2", "the container named again"
+	request := func(tool string, more string) string {
+		return `{"input":"Add the numbers.","max_output_tokens":1000,"tools":[` + tool + `]` + more + `}`
+	}
+	for _, test := range []struct{ name, api, body, version, named, runs string }{
+		{"a run", "/v1/responses", request(`{"type":"code_interpreter","container":{"type":"auto"}}`, ""), "code_execution_20250825", "",
+			"text_editor_code_execution in " + first + ", bash_code_execution in " + first + ` printed "15\n"`},
+		{"a run streamed", "/v1/responses", request(`{"type":"code_execution_20260521","name":"code_execution"}`, `,"stream":true`), "code_execution_20260521", "",
+			"text_editor_code_execution in " + second + ", bash_code_execution in " + second + ` printed "15\n"`},
+		{earlier, "/v1/responses", request(`{"type":"code_interpreter","container":"`+first+`"}`, ""), "code_execution_20250825", first,
+			"bash_code_execution in " + first + ` printed "3 5 7\n"`},
+		{earlier, "/v1/messages", string(exchange(t, providerCapture(t, "anthropic/code-execution"), earlier).Request.Body), "code_execution_20260521", first,
+			"bash_code_execution in " + first + ` printed "3 5 7\n"`},
+	} {
+		var body map[string]json.RawMessage
+		decodeExactly(t, []byte(test.body), &body)
+		body["model"] = json.RawMessage(`"deployment:anthropic-claude-haiku-5-5"`)
+		state, err := recordedState(t, test.api, body)
+		if err != nil {
+			t.Fatalf("%s on %s: %v", test.name, test.api, err)
+		}
+		call, err := runCall(t, state, answerWithEventNames(exchange(t, providerCapture(t, "anthropic/code-execution"), test.name)))
+		if err != nil || call.failure != nil {
+			t.Fatalf("%s on %s: %v, %+v", test.name, test.api, err, call.failure)
+		}
+		if named, tool := gjson.GetBytes(call.sent, "container").String(), gjson.GetBytes(call.sent, "tools.0").Raw; named != test.named ||
+			!sameJSON(t, []byte(tool), []byte(`{"type":"`+test.version+`","name":"code_execution"}`)) {
+			t.Errorf("%s on %s: Anthropic gets %s in the container %q", test.name, test.api, tool, named)
+		}
+		var runs []string
+		for _, item := range call.responses(t).Output {
+			if *item.Type != schemas.ResponsesMessageTypeCodeInterpreterCall {
+				continue
+			}
+			run := item.ResponsesCodeExecutionCall.ToolName + " in " + item.ContainerID
+			for _, output := range item.ResponsesCodeInterpreterToolCall.Outputs {
+				run += " printed " + strconv.Quote(output.ResponsesCodeInterpreterOutputLogs.Logs)
+			}
+			runs = append(runs, run)
+		}
+		if got := strings.Join(runs, ", "); got != test.runs || len(state.loggedToolCalls()) != len(runs) {
+			t.Errorf("%s on %s: the client gets %s, want %s", test.name, test.api, got, test.runs)
+		}
+		if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+			t.Fatal(err)
+		}
+		for _, meter := range state.FinalMeters {
+			if meter.MeterKey != billing.MeterInputTokens && meter.MeterKey != billing.MeterOutputTokens {
+				t.Errorf("%s on %s: a run bills %+v", test.name, test.api, meter)
+			}
 		}
 	}
 }

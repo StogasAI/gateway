@@ -73,18 +73,6 @@ func ValidateRequest(state *State) error {
 	return nil
 }
 
-// wireState is the state of the request that its provider gets. For a bridged request, it is a state of its
-// own that holds the translation, so that a hold reads the provider's interface and changes nothing of the
-// client's state.
-func wireState(state *State) *State {
-	if state == nil || !state.Resolution.Bridged() {
-		return state
-	}
-	pair := state.Pair
-	pair.Resolution = state.Resolution.WireView()
-	return &State{Pair: pair}
-}
-
 func invalidRequest(message string) error {
 	return catalog.APIError{StatusCode: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Message: message}
 }
@@ -128,8 +116,9 @@ var carriedToolSettings = struct {
 		catalog.HostedToolWebSearch: {"search_context_size", "user_location", "filters", "external_web_access", "search_content_types", "image_settings"},
 	},
 	claude: map[catalog.HostedTool][]string{
-		catalog.HostedToolWebSearch: {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
-		catalog.HostedToolWebFetch:  {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
+		catalog.HostedToolWebSearch:       {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
+		catalog.HostedToolWebFetch:        {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
+		catalog.HostedToolCodeInterpreter: {"container"},
 		// A Messages request keeps the settings of its own toolset.
 		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
 		// Claude knows its own tool search and takes no description of it.
@@ -200,6 +189,9 @@ func checkPlaces(state *State) error {
 	if err := checkInclude(state, raw["include"], claude); err != nil {
 		return err
 	}
+	if _, err := azureImageDeployment(resolution); err != nil {
+		return err
+	}
 	fileSearches := 0
 	for index, tool := range resolution.RawTools() {
 		path := "tools[" + strconv.Itoa(index) + "]"
@@ -222,9 +214,11 @@ func checkPlaces(state *State) error {
 		if live := tool["external_web_access"]; (claude || gemini) && rawJSONValueSet(live) && !rawBool(live) {
 			return noPlace(state, path+".external_web_access")
 		}
-		if container := tool["container"]; gemini && rawJSONValueSet(container) {
+		// Gemini runs code in a sandbox and Claude in a container that take no settings. Routing lets a request name
+		// a container only for its own provider.
+		if container := tool["container"]; (claude || gemini) && rawJSONValueSet(container) && rawString(container) == "" {
 			if options, _ := rawObject(container); len(options) != 1 || rawString(options["type"]) != "auto" {
-				return invalidRequest(`Gemini runs code in its own sandbox; set container to {"type":"auto"}`)
+				return invalidRequest(path + `.container takes no settings for this model; set it to {"type":"auto"}`)
 			}
 		}
 		// Google runs only the last of several (capture google-ai-studio/generate-content-file-search).
@@ -232,12 +226,6 @@ func checkPlaces(state *State) error {
 			if fileSearches++; gemini && fileSearches > 1 {
 				return invalidRequest(path + " is a second file_search, and Gemini runs only one. List every store in the vector_store_ids of one tool")
 			}
-		}
-		// Claude's basic web tools run no code. Asked to, Anthropic would add its code execution, whose
-		// container hours no reply measures.
-		if version := catalog.ClaudeWebToolDate(rawString(tool["type"])); claude && catalog.WebToolLetsCodeCall(tool) &&
-			(version == "" || slices.Index(catalog.ClaudeWebToolVersions[hosted], rawString(tool["type"])) == 0) {
-			return invalidRequest(path + ".allowed_callers lets code call the tool, which needs " + catalog.ClaudeWebToolVersions[hosted][1] + " or later")
 		}
 	}
 	// Google calls a search of either by one name (capture google-cloud/generate-content-tool-combination),
@@ -297,8 +285,8 @@ func checkInclude(state *State, raw json.RawMessage, claude bool) error {
 func checkClaudeToolChoice(state *State, raw json.RawMessage) error {
 	choice, _ := rawObject(raw)
 	switch catalog.CanonicalResponsesToolType(rawString(choice["type"])) {
-	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch,
-		schemas.ResponsesToolTypeToolSearch:
+	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeWebSearch,
+		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeToolSearch:
 		return nil
 	}
 	return noPlace(state, "tool_choice.type")
@@ -306,7 +294,7 @@ func checkClaudeToolChoice(state *State, raw json.RawMessage) error {
 
 // checkClaudeCallCap refuses max_tool_calls where it has nothing to become. Claude caps the calls of each web
 // tool by itself (capture anthropic/web-search-and-fetch), so the same cap on two would let twice the calls
-// run, and its MCP connector takes no cap at all.
+// run, and neither its MCP connector nor its code execution takes a cap at all.
 func checkClaudeCallCap(state *State) error {
 	resolution := state.Resolution
 	if !rawJSONValueSet(resolution.RawBody()["max_tool_calls"]) {
@@ -315,6 +303,9 @@ func checkClaudeCallCap(state *State) error {
 	tools := resolution.HostedTools()
 	if slices.Contains(tools, catalog.HostedToolMCP) {
 		return invalidRequest("max_tool_calls is not supported beside remote MCP tools on Claude, which takes no cap on their calls")
+	}
+	if slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeCodeInterpreter)) {
+		return invalidRequest("max_tool_calls is not supported beside code_interpreter on Claude, which takes no cap on its runs")
 	}
 	reached := resolution.ReachedHostedTools()
 	if slices.Contains(reached, catalog.HostedToolWebSearch) && slices.Contains(reached, catalog.HostedToolWebFetch) {

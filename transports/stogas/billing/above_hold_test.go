@@ -76,7 +76,7 @@ func TestCostsBeyondTheBoundOfAHoldAreCountedApart(t *testing.T) {
 			t.Fatal(err)
 		}
 		table.record(&Authorization{AuthorizedBilledCostUSD: hold, RequestID: id},
-			&RequestEvent{Interface: "chat", ProviderAttempts: []ProviderAttempt{{Deployment: "a"}}, RequestSettings: RequestSettings{HostedTools: hosted}},
+			&RequestEvent{Interface: "chat", ProviderAttempts: []ProviderAttempt{{Deployment: "a"}}, RequestParams: RequestParams{HostedTools: hosted}},
 			cost, start.Add(time.Duration(minute)*time.Minute))
 	}
 	record("twice", "1", "2", 0)                    // twice the hold is within the bound

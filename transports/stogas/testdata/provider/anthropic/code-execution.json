@@ -1,0 +1,1272 @@
+{
+	"shows": "Claude's code execution as a tool of the request, in its first and its latest version, whole and streamed: the calls of its shell and its text editor with their results, a file that the code leaves for the client, the container and the usage. A later request goes on in the container that it names, and takes the calls back with the tool and without it. A tool_choice that names the tool gets a call that nobody runs, and in a container that Anthropic does not know every run fails. Token counting shows what the declaration adds to the input.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "a run",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7vwAA7Vow28K1Do4n9",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+							"name": "text_editor_code_execution",
+							"input": {
+								"command": "create",
+								"path": "/tmp/numbers.txt",
+								"file_text": "3 5 7\n"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "text_editor_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+							"content": {
+								"type": "text_editor_code_execution_create_result",
+								"is_file_update": false
+							}
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+							"name": "bash_code_execution",
+							"input": {
+								"command": "python3 -c \"print(sum(map(int, open('/tmp/numbers.txt').read().split())))\" && cp /tmp/numbers.txt $OUTPUT_DIR/"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "15\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [
+									{
+										"type": "bash_code_execution_output",
+										"file_id": "file_01FnKvPXvb2JSnZk33JGXPUK"
+									}
+								]
+							}
+						},
+						{
+							"type": "text",
+							"text": "15"
+						}
+					],
+					"container": {
+						"id": "container_01QRJduAdV671EPTypKU2H82",
+						"expires_at": "2026-12-29T02:06:23.824248Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 9204,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 226,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a run streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiV7wKkD3Wes1xD8XM2Br",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 2944,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 24,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01DN12NKhX16iLuz5UXdwPnL",
+							"name": "text_editor_code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"c"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "reate\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ", \"path"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"/tm"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "p/numbe"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rs.txt\""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ", \"file"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "_text\":"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " \"3 5 7"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\\n\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "text_editor_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01DN12NKhX16iLuz5UXdwPnL",
+							"content": {
+								"type": "text_editor_code_execution_create_result",
+								"is_file_update": false
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_01BwZjyGAY2zaT6wfcvsv1B8",
+							"name": "bash_code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"p"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ython3 "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "-c \\\"pr"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "int(sum"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "(int(x)"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " for x "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "in open"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "('/tmp/"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "numbers"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ".txt')."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "read()."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "split()"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "))\\\" &&"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": " cp /tm"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "p/numbe"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "rs.txt "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "$OUTPUT"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 2,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "_DIR/\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01BwZjyGAY2zaT6wfcvsv1B8",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "15\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": [
+									{
+										"type": "bash_code_execution_output",
+										"file_id": "file_01Eok1HN1FdcodBtab787TZT"
+									}
+								]
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "content_block_start",
+						"index": 4,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 4,
+						"delta": {
+							"type": "text_delta",
+							"text": "15"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 4
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": {
+								"id": "container_01Jb7CVccvZUWExnWsYs96q2",
+								"expires_at": "2026-12-29T02:06:34.232620Z"
+							}
+						},
+						"usage": {
+							"input_tokens": 9207,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 229,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "the container named again",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"name": "text_editor_code_execution",
+									"input": {
+										"command": "create",
+										"path": "/tmp/numbers.txt",
+										"file_text": "3 5 7\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"content": {
+										"type": "text_editor_code_execution_create_result",
+										"is_file_update": false
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"name": "bash_code_execution",
+									"input": {
+										"command": "python3 -c \"print(sum(map(int, open('/tmp/numbers.txt').read().split())))\" && cp /tmp/numbers.txt $OUTPUT_DIR/"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "15\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [
+											{
+												"type": "bash_code_execution_output",
+												"file_id": "file_01FnKvPXvb2JSnZk33JGXPUK"
+											}
+										]
+									}
+								},
+								{
+									"type": "text",
+									"text": "15"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Print /tmp/numbers.txt with one shell command, then answer with its text alone."
+						}
+					],
+					"container": "container_01QRJduAdV671EPTypKU2H82"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7x5qaRGJk2zu6BhwCY",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015rBgVgfr4z41YZ1rBToPJT",
+							"name": "bash_code_execution",
+							"input": {
+								"command": "cat /tmp/numbers.txt"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_015rBgVgfr4z41YZ1rBToPJT",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "3 5 7\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": []
+							}
+						},
+						{
+							"type": "text",
+							"text": "3 5 7"
+						}
+					],
+					"container": {
+						"id": "container_01QRJduAdV671EPTypKU2H82",
+						"expires_at": "2026-12-29T02:06:35.583309Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 6542,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 70,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "sent back with the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"name": "text_editor_code_execution",
+									"input": {
+										"command": "create",
+										"path": "/tmp/numbers.txt",
+										"file_text": "3 5 7\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"content": {
+										"type": "text_editor_code_execution_create_result",
+										"is_file_update": false
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"name": "bash_code_execution",
+									"input": {
+										"command": "python3 -c \"print(sum(map(int, open('/tmp/numbers.txt').read().split())))\" && cp /tmp/numbers.txt $OUTPUT_DIR/"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "15\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [
+											{
+												"type": "bash_code_execution_output",
+												"file_id": "file_01FnKvPXvb2JSnZk33JGXPUK"
+											}
+										]
+									}
+								},
+								{
+									"type": "text",
+									"text": "15"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7xBC3aoopPcBe795wq",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 3208,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "sent back without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"name": "text_editor_code_execution",
+									"input": {
+										"command": "create",
+										"path": "/tmp/numbers.txt",
+										"file_text": "3 5 7\n"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "text_editor_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_01XBiCHXhuUXP4U3T7Qc964s",
+									"content": {
+										"type": "text_editor_code_execution_create_result",
+										"is_file_update": false
+									}
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"name": "bash_code_execution",
+									"input": {
+										"command": "python3 -c \"print(sum(map(int, open('/tmp/numbers.txt').read().split())))\" && cp /tmp/numbers.txt $OUTPUT_DIR/"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_014EntP9UKDgAeXArnn27zpc",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "15\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": [
+											{
+												"type": "bash_code_execution_output",
+												"file_id": "file_01FnKvPXvb2JSnZk33JGXPUK"
+											}
+										]
+									}
+								},
+								{
+									"type": "text",
+									"text": "15"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Reply with OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7xDVwyRx3W3kYk4zGr",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "OK"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 351,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 4,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a choice that names the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run echo 42 once in your container. If that fails, answer with FAILED."
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "code_execution"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7xGPaeWoqE65Ge7KGW",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01ChPPTVdvyFnAFRSJiHUFKn",
+							"name": "code_execution",
+							"input": {
+								"command": "echo 42"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 3016,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 35,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "a choice of any tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run echo 42 once in your container. If that fails, answer with FAILED."
+						}
+					],
+					"tool_choice": {
+						"type": "any"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7xJxMvSCxokoijLAS7",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_01TNERF74NLR2i4k76MUSy36",
+							"name": "bash_code_execution",
+							"input": {
+								"command": "echo 42"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_01TNERF74NLR2i4k76MUSy36",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "42\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": []
+							}
+						},
+						{
+							"type": "text",
+							"text": "42"
+						}
+					],
+					"container": {
+						"id": "container_011AdmRDDnMA5h415gKNkrQk",
+						"expires_at": "2026-12-29T02:06:38.879325Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 6081,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 47,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "another provider's container",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run echo 42 once in your container. If that fails, answer with FAILED."
+						}
+					],
+					"container": "cntr_6b026fd45ed48191b6f00b6a128fbdd90bb0827da4db5ed9"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiV7xR4USHCvt79pV7hBd",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_015zURm9oWxo5P7cprPp2b6j",
+							"name": "bash_code_execution",
+							"input": {
+								"command": "echo 42"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_015zURm9oWxo5P7cprPp2b6j",
+							"content": {
+								"type": "bash_code_execution_tool_result_error",
+								"error_code": "invalid_tool_input"
+							}
+						},
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS/AgKEAgkGAI4AUIIdGhpbmtpbmcSDPXKyUG3xF7bsYyNPBoMunElrqScDOccv9CTIjAbCFjcd5eacwFVF1ydh9pSsYhtmndNxkyI1DcpFDhWdr04fZySYd34UkPRuRZjC2cqmQjdbcEPzbzaZ1IGT/OGvPJO2/8liTs7a60OgUQmkvKc8wa9jjZOFaHC+8iALDKJRp+YCtV9JjEatQqnCmrJym5S9Osh2NYHkdV6Vcu96zq8pMCk/xOjQjtgsZ3MYBYxb+AC8O8v6DX/qE2XkqeyB6w36M+ANreslHtsH+cVhixtCU8M/hkznELIw/RKouyp/XfcgMmWqHKGyjKbQHRvSENqgxVOmLwAfBiPUeDjGtkYb7rYvhFrFqLT0wGbJTCNPS5SLLkNBf/+jvVSHTHBT6HX2PG4GjPA3Wsr53IPCAf4n/B+/bewwKBxIn1owO5c7zyqDKXwHAptEfMfHqfEIVAEypFDuYt4mY3az6ySFAbATb1c+2SpRVobBnGVzT/j/UtseOgx9C4SGz2sNW4WMUScRMHTmV/PAMPbUSrwGoHef2VGT35A3kgdRsnizO9mIU2gYp1iUqsF04ODFfM8oOZcfuUbjqo7w0A1JWMrbKGErJB6x6JFvtdlQEsspbrqZPWnS7ZSIC0xMpvIYN+owpERwX7BtO08SDt3qgwKI+tKZlpuGLNYUA+O2hm8gOLpGgbOYKrSLIyf+Qrd3vr8F6KOsl4jbG0Q5uOH1o8jqQCASANmzBOVADwDzIQ3iMQzHVIea61gH+61spJdGlrLTEQZeTNWyJdEY6rrlH9F95XOz9lA8Xs4NfFypPzVhDWNmkwF56qThBvjWpsdiWD04f5YciTK+iM+OM9gJamKFsgRBvwxF2dsSAs6vQ3K3D0ZXSRtOCodt7Yt24Q/LXEzxLt8g88Jh5EYOTKQVss5Y7wprchKWjyMSH2+DAhFQxiq5VaMkj6vmKPpjfHM2qG6soF/zglntIJgxlMcLV9aspx69+YNeTn0OaDX9m/I1XqO3ZDOL+0eGs4bGyTdvoWHhI026NJJkI5VBSa3IKkfLUo7r2gFDajZsd0afSFFF1BvTWRb+9Yl6u8uJWSqUxDMsq+3VvOuZdbvm2yaTyskTUXwTB5GuUnMC2iYixbOZn0IsBQ28tc5Gw1f05UVyYgfiuvioW892ms/lF0brOxCQX6hpvcQfOWI6OWh/r9dp6JBzTLX6+iexXznks7qCkesr5ZbjkqRDyeo02khaITEoeWRuP9Of9dhLQoe4yelkfe0dodUfRh0YMoJ/2srUNcpJVkqGqnahS8XuCusDbM+OO4wWsMfBLLwbBA3H0huIeLtixYwpXxa7x7ijN6E5bgatOTTUw3zKdNVDwwM3yYNSX9Jtkzm6V61MLlWSLIL6+/R702WH1NKihHdCPZ2bjLNf/hBFD66o7amtSfSQIHEvi+nkR098v9p2hmewHs43OmDXHNAqCh8mZUYEM5q4MlJGjjekPHTu2iAHKTTdxI7/0/YjRhfPtUS3FNqTBgB"
+						},
+						{
+							"type": "text",
+							"text": "FAILED\n\nThe bash tool returned \"Invalid tool input for bash_code_execution\" for `echo 42`, so the command did not run."
+						}
+					],
+					"container": {
+						"id": "cntr_6b026fd45ed48191b6f00b6a128fbdd90bb0827da4db5ed9",
+						"expires_at": "2026-12-29T02:06:39.597007Z"
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 5860,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 282,
+						"output_tokens_details": {
+							"thinking_tokens": 182
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "tokens without the tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 87
+				}
+			}
+		},
+		{
+			"name": "tokens with the first version",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"tools": [
+						{
+							"type": "code_execution_20250825",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 2944
+				}
+			}
+		},
+		{
+			"name": "tokens with the latest version",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "With your text editor, create /tmp/numbers.txt holding the line \"3 5 7\". Then, in one shell command, print the sum of its numbers with Python and copy the file to $OUTPUT_DIR. Then answer with the sum alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 2944
+				}
+			}
+		}
+	]
+}

@@ -803,8 +803,8 @@ func TestChutesUnknownHostingAcceptsTheOperatorsModelName(t *testing.T) {
 		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
 	}}}
 	observeModel(unknown, "glm-5.2-fast-preview")
-	if len(unknown.Mismatch()) > 0 || unknown.ServedModel() != "z-ai/glm-5.2-fast" {
-		t.Fatalf("the operator's own name of the model reads as %q, %v", unknown.ServedModel(), unknown.Mismatch())
+	if unknown.ServedModel() != "z-ai/glm-5.2-fast" {
+		t.Fatalf("the operator's own name of the model reads as %q", unknown.ServedModel())
 	}
 	observeModel(unknown, "qwen3.8-max")
 	if unknown.OtherModel != "qwen3.8-max" {

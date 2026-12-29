@@ -23,7 +23,6 @@ import (
 // request holds or checks, what it costs, or where it may run. Other gateways offer some of them, and without them
 // the model would answer another request, or one that the client wanted stopped.
 var refusedEverywhere = fields{
-	"container":       refusedShape{message: "container is not supported"},
 	"fallbacks":       refusedShape{message: "Fallbacks are not supported"},
 	"functions":       refusedShape{message: "functions is not supported; use tools"},
 	"guardrails":      refusedShape{message: "guardrails is not supported; use a policy"},
@@ -47,9 +46,9 @@ func fieldsOf(api string, names ...string) fields {
 
 var (
 	fastSpeed     = fields{"speed": refusedShape{message: `speed is not supported; use service_tier "fast"`}}
-	refusedOnChat = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "mcp_servers", "output_config", "system"),
+	refusedOnChat = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "container", "mcp_servers", "output_config", "system"),
 		fieldsOf("Responses", "conversation", "input", "max_tool_calls", "previous_response_id", "prompt"))
-	refusedOnResponses = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "mcp_servers", "output_config", "system"),
+	refusedOnResponses = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "container", "mcp_servers", "output_config", "system"),
 		fieldsOf("Chat Completions", "messages"))
 	refusedOnMessages = refusedEverywhere.and(
 		fieldsOf("Chat Completions", "max_completion_tokens", "response_format", "web_search_options"),
@@ -151,13 +150,13 @@ var (
 			"json_schema": fields{"name": stringValue, "description": stringValue, "schema": objectValue, "strict": boolValue}}}},
 		"prediction":         fields{"type": anyValue, "content": listShape{leaves("type", "text")}},
 		"stream_options":     leaves("include_usage", "include_obfuscation"),
-		"web_search_options": permission{leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}})},
+		"web_search_options": leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}}),
 		// Without prewarm, which only Responses has, the request would generate a reply and be charged for it.
 		"prompt_cache_options": leaves("mode", "ttl").and(fields{"prewarm": refusedShape{}}),
 		"reasoning":            leaves("effort", "max_tokens", "enabled", "mode").and(fields{"display": reasoningDisplay}),
 		"reasoning_display":    reasoningDisplay,
 		"task_budget":          leaves("type", "total", "remaining"),
-		"plugins":              permission{listShape{each(stringValue, "id").and(each(boolValue, "enabled"))}},
+		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
 	})
 )
 
@@ -214,7 +213,7 @@ var (
 		"function_call_output":    clientOutput.and(leaves("namespace")),
 		"custom_tool_call":        clientCall.and(leaves("input")),
 		"custom_tool_call_output": clientOutput,
-		"reasoning": itemFields.and(leaves("format"), each(stringValue, "signature"),
+		"reasoning": itemFields.and(leaves("role", "format"), each(stringValue, "signature"),
 			fields{"encrypted_content": returnedReasoning{}, "summary": textsOf("summary_text"), "content": textsOf("reasoning_text")}),
 		"agent_message": leaves("type", "id", "author", "recipient").and(fields{"content": listShape{taggedShape{tag: "type",
 			shapes: map[string]fields{"input_text": leaves("type", "text"), EncryptedPart: leaves("type", "encrypted_content")}}}}),
@@ -258,11 +257,13 @@ var (
 			fields{"tool_caller": hostedCaller, "action": exact{leaves("url").and(fields{"type": oneOf{"fetch"}})}, "web_fetch_document": leaves("type", "title").and(fields{
 				"source": leaves("type", "media_type", "data")})}),
 		"file_search_call": itemFields.and(leaves("queries"), fields{"results": listShape{leaves("file_id", "vector_store_id", "filename", "text", "score", "attributes")}}),
-		// OpenAI's code interpreter, and Claude's code execution that calls its web tools.
+		// OpenAI's code interpreter, and Claude's code execution, which also runs shell commands and works on files.
 		"code_interpreter_call": itemFields.and(leaves("call_id", "code", "container_id", "code_execution_tool_name", "code_execution_input",
 			"code_execution_result_type", "code_execution_stdout", "code_execution_stderr", "code_execution_return_code",
-			"code_execution_encrypted_stdout", "code_execution_abort_reason", "code_execution_error_code",
-			"code_execution_container_expires_at"), fields{
+			"code_execution_encrypted_stdout", "code_execution_abort_reason", "code_execution_error_code", "code_execution_error_message",
+			"code_execution_container_expires_at", "code_execution_file_type", "code_execution_file_content", "code_execution_start_line",
+			"code_execution_num_lines", "code_execution_total_lines", "code_execution_is_file_update", "code_execution_old_start",
+			"code_execution_old_lines", "code_execution_new_start", "code_execution_new_lines"), each(stringValues, "code_execution_lines"), fields{
 			"outputs": listShape{leaves("type", "logs", "url")}, "code_execution_caller": hostedCaller,
 			"code_execution_files": listShape{leaves("file_id")}}),
 		// Only the ID of a generated image goes on (keepImageCallIDs), so the image and its settings can come
@@ -276,8 +277,7 @@ var (
 	responsesFormat = taggedShape{tag: "type", open: leaves("type", "name", "description", "schema", "strict")}
 	namedTool       = leaves("type").and(each(stringValue, "name", "description"))
 	responsesNeeds  = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
-	// Who may call a tool of the client's: the model and its programs. Claude would run its own code for any other
-	// caller, in a container whose time no reply reports.
+	// Who may call a tool of the client's: the model and its programs, which only OpenAI's models write.
 	toolCallers        = fields{"allowed_callers": listShape{oneOf{callerModel, callerProgram}}}
 	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading"))
 	customToolFields   = namedTool.and(toolCallers, each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
@@ -296,6 +296,7 @@ var (
 	mcpFilter      = leaves("tool_names", "read_only")
 	// Claude's own tool searches, and those of its tools that the client runs, whose names Anthropic fixes.
 	claudeToolSearch = leaves("type").and(each(stringValue, "name"), cacheControlFields)
+	claudeCode       = claudeToolSearch.and(fields{"container": containerFields})
 	claudeClientTool = claudeToolSearch.and(each(boolValue, "defer_loading"))
 
 	responsesToolShapes = map[string]fields{
@@ -340,10 +341,8 @@ var (
 		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
 	}
-	responsesTools = permission{listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		ownTools: append([]string{"function", "custom", "namespace", "tool_search", "programmatic_tool_calling", "apply_patch", "computer", AnthropicBashToolType, AnthropicTextEditorToolType,
-			AnthropicMemoryToolType}, claudeToolSearches...),
-		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields}}}}
+	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
+		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields, "code_execution_": claudeCode}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.
 	responsesSelectors = func() map[string]fields {
@@ -358,7 +357,7 @@ var (
 		return joinShapes(selectors, map[string]fields{"function": named, "custom": named, "namespace": named,
 			"mcp": leaves("type", "server_label", "name")})
 	}()
-	datedSelectors = map[string]fields{"web_search_": leaves("type"), "web_fetch_": leaves("type")}
+	datedSelectors = map[string]fields{"web_search_": leaves("type"), "web_fetch_": leaves("type"), "code_execution_": leaves("type")}
 
 	responsesBody = leaves(
 		"model", "stream", "store", "metadata", "user", "safety_identifier", "service_tier", "instructions", "previous_response_id",
@@ -395,7 +394,7 @@ var (
 		"stream_options":       leaves("include_obfuscation"),
 		"include":              listShape{included},
 		"task_budget":          leaves("type", "total", "remaining"),
-		"plugins":              permission{listShape{each(stringValue, "id").and(each(boolValue, "enabled"))}},
+		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
 	})
 )
 
@@ -407,14 +406,17 @@ func textsOf(tag string) shape {
 // fileFilter is a filter of file search: a comparison, or and or or of more filters.
 type fileFilter struct{}
 
-func (fileFilter) misfit(raw json.RawMessage, pass pass) *misfit {
-	filter := leaves("type", "key", "value")
+func (f fileFilter) misfit(raw json.RawMessage, pass pass) *misfit {
+	return f.of(raw).misfit(raw, pass)
+}
+
+func (fileFilter) of(raw json.RawMessage) fields {
 	for name := range rawjson.Fields(raw) {
 		if name == "filters" {
-			filter = fields{"type": anyValue, "filters": listShape{fileFilter{}}}
+			return fields{"type": anyValue, "filters": listShape{fileFilter{}}}
 		}
 	}
-	return filter.misfit(raw, pass)
+	return leaves("type", "key", "value")
 }
 
 // joinShapes returns the shapes of each map in one map.
@@ -444,7 +446,8 @@ func namesOf(object fields) map[string]bool {
 
 // checkRequestFields refuses a request without a prompt, and the first place that its interface does not take, in
 // OpenAI's words. It leaves out the names that the interface does not know and returns their paths
-// (unknownFields). A Messages request has passed messagesBody in Anthropic's.
+// (unknownFields), and leaves out the refused fields whose values ask for nothing. A Messages request has passed
+// messagesBody in Anthropic's.
 func checkRequestFields(rawData map[string]json.RawMessage, route Route) ([]string, error) {
 	prompt := map[Route]string{RouteChat: "messages", RouteResponses: "input"}[route]
 	switch raw := rawData[prompt]; {
@@ -453,11 +456,16 @@ func checkRequestFields(rawData map[string]json.RawMessage, route Route) ([]stri
 	case rawJSONNullOrEmptyArray(raw):
 		return nil, invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
 	}
-	unknown, found := requestBodies[route].take(rawData, false)
-	if found == nil {
-		return unknown, nil
+	body := requestBodies[route]
+	unknown, found := body.take(rawData, false)
+	if found != nil {
+		return nil, requestFieldError(found)
 	}
-	return nil, requestFieldError(found)
+	maps.DeleteFunc(rawData, func(name string, _ json.RawMessage) bool {
+		_, refused := body[name].(refusedShape)
+		return refused
+	})
+	return unknown, nil
 }
 
 // requestFieldError writes a misfit in the words of OpenAI's API.

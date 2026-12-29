@@ -133,7 +133,7 @@ func TestAProgramToolGoesOnWithoutAnUnknownSetting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if named := state.Resolution.UnknownFields(); !slices.Equal(named, []string{"tools.runtime"}) {
+	if named := state.Resolution.DroppedParams(); !slices.Equal(named, []string{"tools.runtime"}) {
 		t.Errorf("the record names %v", named)
 	}
 	if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+programTool+`]`)) {
@@ -200,7 +200,7 @@ func TestAProgramGoesOnWithTheAccountThatRanIt(t *testing.T) {
 					t.Errorf("sent %s: %s", left, body.Raw)
 				}
 			}
-			if named := state.Resolution.DroppedHistory(); len(named) > 0 {
+			if named := droppedHistory(state); len(named) > 0 {
 				t.Errorf("the record names %v, and the model misses nothing", named)
 			}
 		})

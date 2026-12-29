@@ -105,15 +105,6 @@ func readPromptCacheBreakpoints(raw json.RawMessage) (promptCacheBreakpoints, er
 	return count, nil
 }
 
-func stringInSet(value string, allowed ...string) bool {
-	for _, candidate := range allowed {
-		if value == candidate {
-			return true
-		}
-	}
-	return false
-}
-
 func (a OpenAIAdapter) EstimateHold(state *State) error {
 	if err := a.DefaultAdapter.EstimateHold(state); err != nil {
 		return err
@@ -357,8 +348,8 @@ func openAIResponsesHostedToolHoldMeters(req openAIAdapterContext) []billing.Met
 // the result of one, which the model reads whole at any length (capture openai/program-results).
 // Each image call that the input sends back by its ID adds what OpenAI reads of it from the stored
 // response. Settlement charges what OpenAI counts.
-// OpenAI bills containers to the customer's account by the session, and images at the image
-// model's prices, which no hold or settlement covers.
+// OpenAI and Azure bill the time of containers, and images at the image model's prices, to the customer's account,
+// which no hold or settlement covers.
 func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
 	if req.Route != openAIAdapterRouteResponses {
 		return nil

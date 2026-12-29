@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/tidwall/gjson"
 )
 
@@ -152,6 +153,9 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"openai/tool-schema-root-choice", `chat request( adds)? \.tools\[\]\.function\.parameters\..*`, "Chat Completions refuses a choice at the root of a function's schema, so core merges its branches"},
 	{"google-cloud/responses-tools", `responses request( adds)? \.tools\[\]\..*`, "Muse has no namespaces, so each function carries its namespace in its name"},
 
+	{"openai/undeclared-calls", `chat request \.messages\[\]\.tool_calls\[\]\.function\.name: (container_exec, not container\.exec|google_search, not google:search)`, "only Google's interface for Gemini documents dots and colons in names, so another one gets the name without them"},
+	{"openai/undeclared-calls", `responses request \.input\[\]\.name: (container_exec, not container\.exec|google_search, not google:search)`, "as on Chat Completions"},
+
 	// Earlier turns.
 	{"", `(chat|messages) request \.messages: \d entries, not \d`, "a blank assistant message says nothing, and providers refuse it"},
 	{"", `chat request adds \.messages\[\]\.tool_calls\[\]\.(index: \d|function\.arguments:)`, "core's type of a call always has both, which providers take"},
@@ -177,10 +181,10 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"aws/chat-completions-request-fields", `chat refusal (logit_bias|web_search_options) is not supported .*`, "the provider takes the field and ignores it"},
 	{"openai/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/service-tiers", `responses request \.service_tier: default, not (ultra)?fast`, "Fast and Ultrafast are preferences, which a Standard deployment goes without"},
+	{"azure/", `responses refusal tools\[\]\.model must name your Azure deployment of an image model`, "a client names the deployment in the tool, and Azure in a header (TestAzureGetsTheImageDeploymentInAHeader)"},
 	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
-	{"anthropic/", `messages refusal (tools|messages\.1\.content)\.\d: Input tag '\w+' found using 'type' does not match .*`, "Claude's code execution of this version is not served"},
-	{"anthropic/web-dynamic-filtering", `messages refusal (container is not supported|tools\.\d+\.allowed_callers lets code call the tool.*)`, "Claude's containers are not served"},
+	{"anthropic/code-execution", `messages refusal tool_choice\.type is not supported .*`, "Claude answers a choice of its code execution with a call that nobody runs"},
 
 	// Replies.
 	{"google-cloud/", `chat failure (max_completion_tokens is too large|presence_penalty must be in|Requested token count exceeds).*`, "a 200 whose body is an error is one"},
@@ -207,7 +211,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses (reply|reply adds|event \S+) (\.response)?\.tools(\[\]\S+)?:.*`, "the tools as the client wrote them"},
 	{"", `responses (reply|reply adds|event \S+) (\.response)?\.(include|reasoning\.(effort|summary)|text\.format\.strict|tool_choice\.mode|prompt_cache_retention|safety_identifier): .*`, "the settings as the client wrote them"},
 	{"", `responses reply adds \.background: false`, "every reply says that it did not run in the background"},
-	{"google-cloud/responses-tools", `responses event response\.function_call_arguments\.done \.name: <nil>, not get_weather`, "OpenAI's stream names a call in its first event"},
+	{"", `responses event response\.function_call_arguments\.done \.name: <nil>, not (get_weather|dial)`, "OpenAI's stream names a call in its first event"},
 	{"openai/end-user-ids", `responses reply \.user: <nil>, not .*`, "OpenAI replaced user in replies with safety_identifier"},
 }
 
@@ -367,7 +371,13 @@ func loggedCallMisfit(call billing.ToolCallInput) string {
 // recordedState resolves and checks a client's request, with the account that the recorded ciphertexts are bound to.
 func recordedState(t *testing.T, api string, request map[string]json.RawMessage) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: api, Body: []byte(encodeJSON(t, request))})
+	return stateUnder(t, api, request, nil)
+}
+
+// stateUnder is recordedState under a saved policy.
+func stateUnder(t *testing.T, api string, request map[string]json.RawMessage, saved *policy.Config) (*State, error) {
+	t.Helper()
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: api, Body: []byte(encodeJSON(t, request)), Policy: saved})
 	if err != nil {
 		return nil, err
 	}

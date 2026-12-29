@@ -50,11 +50,11 @@ type hostedToolUse struct {
 	// network that the container allows, and filled whether a container tool puts files or skills
 	// in its container before any code runs.
 	codeRuns, filled bool
-	// versions holds the version that the request names for each Claude web tool, such as
-	// web_fetch_20260209, and Claude's kind of tool search, such as tool_search_tool_regex. A web tool
+	// versions holds the version that the request names for each of Claude's tools, such as
+	// web_fetch_20260209, and Claude's kind of tool search, such as tool_search_tool_regex. A tool
 	// without one runs the basic version on Claude's wire, and a tool search without one BM25.
 	versions map[HostedTool]string
-	// newVersions lists those versions that ClaudeWebToolVersions does not list, such as one that
+	// newVersions lists those versions that ClaudeToolVersions does not list, such as one that
 	// Anthropic released after this build. No offer describes what such a version does.
 	newVersions []string
 	// mcpToolListing reports a Messages request that names the version of Claude's MCP connector
@@ -69,9 +69,8 @@ func (u *hostedToolUse) nameVersion(tool HostedTool, version string) {
 	u.versions[tool] = version
 }
 
-// names lists the request's hosted tools as a refusal names them: a Claude web tool or tool search
-// by the version that the request names, and Claude's MCP connector by the version that the request
-// needs.
+// names lists the request's hosted tools as a refusal names them: one of Claude's tools by the version
+// that the request names, and Claude's MCP connector by the version that the request needs.
 func (u hostedToolUse) names() []string {
 	names := make([]string, len(u.listed))
 	for i, tool := range u.listed {
@@ -174,9 +173,9 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
-				if rawType := rawStringValue(entry.Tool["type"]); ClaudeWebToolDate(rawType) != "" {
+				if rawType := rawStringValue(entry.Tool["type"]); ClaudeToolDate(rawType) != "" {
 					result.hosted.nameVersion(hosted, rawType)
-					if !slices.Contains(ClaudeWebToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
+					if !slices.Contains(ClaudeToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
 						result.hosted.newVersions = append(result.hosted.newVersions, rawType)
 					}
 				}
@@ -192,8 +191,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				result.hosted.codeRuns = result.hosted.codeRuns || container && types[kind]
 				result.hosted.filled = result.hosted.filled || filled
 				// A Claude web tool that code may call runs Anthropic's code execution wherever the
-				// tool itself runs. Its container is Anthropic's own, which reaches no network and
-				// gets no files from the request, so only the tool's offer states what it keeps.
+				// tool itself runs, whose offer states what its container keeps.
 				if codeCalls {
 					result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolCodeInterpreter)
 					if types[kind] || first {

@@ -373,8 +373,8 @@ func TestFilesKeepTheirDetail(t *testing.T) {
 	for _, model := range []string{"deployment:google-cloud-gemini-3.8-flash", "deployment:google-cloud-muse-ember-1.1", "deployment:openai-gpt-6-luna route:openai-chat-completions", "deployment:anthropic-claude-haiku-5-5"} {
 		// The API has no detail for a file.
 		sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":[{"type":"file","file":{`+pdf+`}}]}]}`)
-		if encoded := encodeJSON(t, sent); strings.Contains(encoded, `"detail"`) || !slices.Equal(state.RequestSettings.UnknownFields, []string{"messages.content.file.detail"}) {
-			t.Errorf("%s: a detail of a Chat Completions file: %v, %.400s", model, state.RequestSettings.UnknownFields, encoded)
+		if encoded := encodeJSON(t, sent); strings.Contains(encoded, `"detail"`) || !slices.Equal(state.Resolution.DroppedParams(), []string{"messages.content.file.detail"}) {
+			t.Errorf("%s: a detail of a Chat Completions file: %v, %.400s", model, state.Resolution.DroppedParams(), encoded)
 		}
 	}
 	for _, detail := range []string{`7`, `["high"]`} {

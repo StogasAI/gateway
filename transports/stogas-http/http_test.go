@@ -275,7 +275,7 @@ func TestPrivateReadinessProbeFailsClosedForIncompleteConfidentialRuntime(t *tes
 	if testResponse(ctx).Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 readiness, got %d", testResponse(ctx).Code)
 	}
-	if got := string(testResponse(ctx).Body.Bytes()); got != `{"ok":false}` {
+	if got := testResponse(ctx).Body.String(); got != `{"ok":false}` {
 		t.Fatalf("readiness probe should not leak private reasons, got %q", got)
 	}
 }
@@ -422,7 +422,7 @@ func TestInferenceStopsBeforeParsingWhenConfidentialReadinessIsUnhealthy(t *test
 	if testResponse(ctx).Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected policy rejection before body validation, got %d", testResponse(ctx).Code)
 	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "gateway_unavailable") {
+	if !strings.Contains(testResponse(ctx).Body.String(), "gateway_unavailable") {
 		t.Fatalf("unexpected inference response %q", testResponse(ctx).Body.Bytes())
 	}
 }
@@ -840,10 +840,10 @@ func TestWriteInferenceJSONFailsClosedWhenProofCannotBeBuilt(t *testing.T) {
 	if testResponse(ctx).Code != http.StatusInternalServerError {
 		t.Fatalf("expected proof failure to return 500, got %d body=%s", testResponse(ctx).Code, testResponse(ctx).Body.Bytes())
 	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "The gateway could not sign the requested receipt.") {
+	if !strings.Contains(testResponse(ctx).Body.String(), "The gateway could not sign the requested receipt.") {
 		t.Fatalf("unexpected proof failure body: %s", testResponse(ctx).Body.Bytes())
 	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), responseProofErrorCode) {
+	if !strings.Contains(testResponse(ctx).Body.String(), responseProofErrorCode) {
 		t.Fatalf("proof failure did not include its stable code: %s", testResponse(ctx).Body.Bytes())
 	}
 	if state.FinalEvent != nil {
@@ -1229,8 +1229,8 @@ func TestInferenceHeadersRejectConflictingAuthAliases(t *testing.T) {
 	if testResponse(ctx).Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 conflicting API key response, got %d", testResponse(ctx).Code)
 	}
-	if !strings.Contains(string(testResponse(ctx).Body.Bytes()), "Conflicting API key headers") {
-		t.Fatalf("expected conflict message, got %s", string(testResponse(ctx).Body.Bytes()))
+	if !strings.Contains(testResponse(ctx).Body.String(), "Conflicting API key headers") {
+		t.Fatalf("expected conflict message, got %s", testResponse(ctx).Body.String())
 	}
 }
 
@@ -1361,7 +1361,7 @@ func TestInferenceHeadersIgnoreClientMetadata(t *testing.T) {
 
 	server := &Server{}
 	if _, ok := server.requireInferenceHeaders(ctx); !ok {
-		t.Fatalf("expected client metadata headers to be ignored, got status %d body %s", testResponse(ctx).Code, string(testResponse(ctx).Body.Bytes()))
+		t.Fatalf("expected client metadata headers to be ignored, got status %d body %s", testResponse(ctx).Code, testResponse(ctx).Body.String())
 	}
 }
 
@@ -1401,8 +1401,8 @@ func TestInferenceHeadersRejectInternalControlHeaders(t *testing.T) {
 			if testResponse(ctx).Code != http.StatusBadRequest {
 				t.Fatalf("expected 400 unsupported header response, got %d", testResponse(ctx).Code)
 			}
-			if !strings.Contains(string(testResponse(ctx).Body.Bytes()), strings.ToLower(header)) {
-				t.Fatalf("expected rejected header in response, got %s", string(testResponse(ctx).Body.Bytes()))
+			if !strings.Contains(testResponse(ctx).Body.String(), strings.ToLower(header)) {
+				t.Fatalf("expected rejected header in response, got %s", testResponse(ctx).Body.String())
 			}
 		})
 	}
@@ -1420,7 +1420,7 @@ func TestInferenceHeadersNameTheFirstRefusedHeaderInByteOrder(t *testing.T) {
 	if _, ok := (&Server{}).requireInferenceHeaders(ctx); ok {
 		t.Fatal("expected refused headers to be rejected")
 	}
-	if body := string(testResponse(ctx).Body.Bytes()); !strings.Contains(body, "Unsupported request header: x-bf-direct-key\"") {
+	if body := testResponse(ctx).Body.String(); !strings.Contains(body, "Unsupported request header: x-bf-direct-key\"") {
 		t.Fatalf("expected the first refused header in byte order, got %s", body)
 	}
 }

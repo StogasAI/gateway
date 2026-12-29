@@ -13,21 +13,11 @@ import (
 
 // TestAnUnknownFieldIsLeftOutAndNamed puts a field that no API has into every object of every request of
 // testdata/request_fields.json, one at a time, and those requests hold every object that the gateway knows. The
-// request goes on as if the client had not sent the field, and the field has a name. It is refused only where the
-// request allows others to do something for it, and stays only in JSON that belongs to the client or to the reply
-// that it sends back.
+// request goes on as if the client had not sent the field, and the field has a name. It stays only in JSON that belongs
+// to the client or to the reply that it sends back.
 func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 	// Each list holds the starts of places, which name the type or the role of each object on their way. One with a $
 	// is a whole place.
-	refused := map[string][]string{
-		"/v1/chat/completions": {"web_search_options"},
-		"/v1/responses": {
-			"tools<code_interpreter>", "tools<enterprise_web_search>", "tools<file_search>", "tools<google_maps>", "tools<image_generation>",
-			"tools<mcp>", "tools<shell>", "tools<vertex_ai_search>", "tools<web_fetch", "tools<web_search",
-		},
-		"/v1/messages": {"mcp_servers", "tools<mcp_toolset>", "tools<web_fetch_", "tools<web_search_",
-			"tools<browser_toolset_20260801>.configs", "tools<computer_toolset_20260801>.configs"},
-	}
 	kept := map[string][]string{
 		"/v1/chat/completions": {"logit_bias", "metadata", "response_format<json_schema>.json_schema.schema", "tools<function>.function.parameters"},
 		"/v1/responses": {
@@ -74,9 +64,10 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 					if err != nil || unknown != nil || !reflect.DeepEqual(raw, rawFieldsOf(t, changed)) {
 						t.Errorf("%s changes %s of %s: %v, %v", api, object.place, name, unknown, err)
 					}
-				case starts(refused[api], object.place):
-					if err == nil || !strings.Contains(err.Error(), "future_field") {
-						t.Errorf("%s takes a field in %s of %s: %v, %v", api, object.place, name, unknown, err)
+				case strings.HasSuffix(object.place, ".configs"):
+					// The client names the members, one for each of its tools, so a path leaves their names out.
+					if want := object.path + ".limit"; err != nil || !slices.Equal(unknown, []string{want}) {
+						t.Errorf("%s names %v for a tool in %s of %s, want %s: %v", api, unknown, object.place, name, want, err)
 					}
 				default:
 					if want := strings.TrimPrefix(object.path+".future_field", "."); err != nil || !slices.Equal(unknown, []string{want}) {
@@ -87,7 +78,7 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 				}
 			}
 		}
-		for _, start := range slices.Concat(refused[api], kept[api]) {
+		for _, start := range kept[api] {
 			if !used[start] {
 				t.Errorf("no request of %s holds %s", api, start)
 			}
@@ -99,9 +90,10 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 // once however often a list repeats it, and a request holds few of them. A field that is null says nothing.
 func TestWhatARecordHoldsOfUnknownFields(t *testing.T) {
 	long := strings.Repeat("a", 64)
-	many := make([]string, 16)
+	// 50 names of 13 bytes, each of which takes 16 bytes of the record's 800.
+	many := make([]string, 50)
 	for index := range many {
-		many[index] = fmt.Sprintf(`"future_%02d":true`, index)
+		many[index] = fmt.Sprintf(`"future_sent%02d":true`, index)
 	}
 	for name, test := range map[string]struct {
 		body, refused string
@@ -113,12 +105,11 @@ func TestWhatARecordHoldsOfUnknownFields(t *testing.T) {
 		"null":                           {body: `"future_field":null`},
 		"in a header and in the body":    {body: `"zeta":1,"alpha":true`, header: []string{"anthropic-beta.new-2026-12-27"}, names: []string{"alpha", "anthropic-beta.new-2026-12-27", "zeta"}},
 		"as many as a record holds":      {body: strings.Join(many, ","), names: strings.Fields(strings.NewReplacer(`"`, "", ":true", "", ",", " ").Replace(strings.Join(many, ",")))},
-		"one more":                       {body: strings.Join(append(slices.Clone(many), `"future_16":true`), ","), refused: "future_16"},
-		"one more beside a header":       {body: strings.Join(many, ","), header: []string{"anthropic-beta.new"}, refused: "future_15"},
+		"one more":                       {body: strings.Join(append(slices.Clone(many), `"z":true`), ","), refused: "z"},
+		"one more beside a header":       {body: strings.Join(many, ","), header: []string{"anthropic-beta.new"}, refused: "future_sent48"},
 		"the longest name":               {body: `"` + long + `":1`, names: []string{long}},
 		"a longer name":                  {body: `"` + long + `a":1`, refused: long + "a"},
-		"the longest path":               {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","` + long[1:] + `":1}]}]`, names: []string{"messages.content." + long[1:]}},
-		"a longer path":                  {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","` + long + `":1}]}]`, refused: "messages.content." + long},
+		"a long path":                    {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","` + long + `":1}]}]`, names: []string{"messages.content." + long}},
 		"a name with a space":            {body: `"what the user said":1`, refused: "what the user said"},
 		"a name with a dot":              {body: `"reasoning.level":1`, refused: "reasoning.level"},
 		"a name in another script":       {body: `"größe":1`, refused: "größe"},
@@ -139,8 +130,8 @@ func TestWhatARecordHoldsOfUnknownFields(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := resolved.UnknownFields(); !slices.Equal(names, test.names) || len(resolved.DroppedSettings()) > 0 {
-				t.Fatalf("names = %q, want %q; the deployment lacks %q", names, test.names, resolved.DroppedSettings())
+			if names := resolved.DroppedParams(); !slices.Equal(names, test.names) {
+				t.Fatalf("names = %q, want %q", names, test.names)
 			}
 		})
 	}
@@ -179,8 +170,11 @@ func objectsOf(request map[string]any) (found []requestObject) {
 			}
 			found = append(found, requestObject{path, place, with})
 			for name, inner := range value {
-				visit(strings.TrimPrefix(path+"."+name, "."), strings.TrimPrefix(place+"."+name, "."), inner,
-					func(changed any) map[string]any { return with(name, changed) })
+				at := strings.TrimPrefix(path+"."+name, ".")
+				if strings.HasSuffix(place, ".configs") {
+					at = path
+				}
+				visit(at, strings.TrimPrefix(place+"."+name, "."), inner, func(changed any) map[string]any { return with(name, changed) })
 			}
 		case []any:
 			for index, item := range value {
@@ -248,8 +242,8 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 			"web_search_options": `{"search_context_size":"low"}`,
 		},
 	}
-	// Responses take these two themselves.
-	taken := map[string][]string{"/v1/responses": {"conversation", "max_tool_calls", "previous_response_id"}}
+	// These interfaces take some of them themselves.
+	taken := map[string][]string{"/v1/responses": {"conversation", "max_tool_calls", "previous_response_id"}, "/v1/messages": {"container"}}
 	for api, names := range alone {
 		for _, name := range slices.Sorted(maps.Keys(everywhere)) {
 			if !slices.Contains(taken[api], name) {

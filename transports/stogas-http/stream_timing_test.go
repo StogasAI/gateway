@@ -13,6 +13,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
 // recordedChunks are the chunks that core makes of each event of a recorded stream, for a client
@@ -21,7 +22,6 @@ import (
 func recordedChunks(t *testing.T, recorded recordedExchange, path string) [][]*schemas.BifrostStreamChunk {
 	t.Helper()
 	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-	anthropic.SetOpenAIReasoning(ctx)
 	claude, sequence := anthropic.AcquireAnthropicResponsesStreamState(), 0
 	events := make([][]*schemas.BifrostStreamChunk, len(recorded.Response.Events))
 	for index, data := range recorded.Response.Events {
@@ -108,6 +108,42 @@ func replayStream(t *testing.T, state *stogas.State, events [][]*schemas.Bifrost
 	return body, took
 }
 
+// Each event of a Responses stream that Claude's reply makes has the fields of OpenAI's, whose SDKs append
+// each delta without looking, and the numbers run on without the events that only core reads. The reasoning
+// item holds the signature that core also sends in an event of its own.
+func TestAResponsesStreamOfClaudesThinkingHasOpenAIsEvents(t *testing.T) {
+	for capture, exchange := range map[string]string{
+		"anthropic/thinking-titles":        "with the beta",
+		"anthropic/prompt-cache-lifetimes": "read again streamed",
+	} {
+		recorded := readExchange(t, capture, exchange)
+		state := preparedState(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"Think.","stream":true}`)
+		events := recordedChunks(t, recorded, "/v1/responses")
+		synctest.Test(t, func(t *testing.T) {
+			reply, _ := replayStream(t, state, events, time.Minute)
+			var sent []gjson.Result
+			for line := range strings.Lines(reply) {
+				if data, ok := strings.CutPrefix(line, "data: "); ok {
+					sent = append(sent, gjson.Parse(data))
+				}
+			}
+			signed := false
+			for number, event := range sent {
+				if event.Get("sequence_number").Int() != int64(number) {
+					t.Errorf("%s: event %d is %s", capture, number, event.Raw)
+				}
+				if strings.HasSuffix(event.Get("type").String(), ".delta") && event.Get("delta").Type != gjson.String {
+					t.Errorf("%s: an event without a delta: %s", capture, event.Raw)
+				}
+				signed = signed || event.Get("type").String() == "response.output_item.done" && event.Get("item.encrypted_content").String() != ""
+			}
+			if len(sent) < 5 || !signed {
+				t.Errorf("%s: %d events, signed %t:\n%s", capture, len(sent), signed, reply)
+			}
+		})
+	}
+}
+
 // recordedRequest is the body that the provider received, for the deployment.
 func recordedRequest(t *testing.T, recorded recordedExchange, deployment string) string {
 	t.Helper()
@@ -151,7 +187,7 @@ func TestAStreamTimesItsFirstOutputAndItsFirstToken(t *testing.T) {
 		},
 		"thinking that Claude leaves out": {
 			capture: "anthropic/prompt-cache-lifetimes", exchange: "read again streamed",
-			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 5 * time.Second,
+			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 6 * time.Second,
 		},
 		"a web search, to a Messages client": {
 			capture: "anthropic/web-search-call-replay", exchange: "search streamed",

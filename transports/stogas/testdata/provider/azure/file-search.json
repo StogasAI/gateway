@@ -1,0 +1,1752 @@
+{
+	"shows": "Azure runs OpenAI's file search over a vector store of the resource: the reply's file_search_call has its queries and, with include file_search_call.results, each result's file, text and score, with empty attributes where OpenAI gives the file's own, the message cites the files, and a stream has the events in_progress, searching and completed. The requests without the tool and under tool_choice none show what a search and the declaration alone add to the input. Azure takes the call back only with its results, and refuses a vector store that the resource does not hold, both with 400 where OpenAI answers 404.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "a search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_MbwA7XICanXcnwDtAvLHXBcW"
+							],
+							"max_num_results": 2
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						}
+					],
+					"tool_choice": "required",
+					"include": [
+						"file_search_call.results"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d0ff899b671bae6016b330ce17fe487d19057f93e94080dda",
+					"object": "response",
+					"created_at": 1798507745,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798507747,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 220,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 2501,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 300,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "fs_0d0ff899b671bae6016b330ce23f1887d193dd56035598bdf1",
+							"type": "file_search_call",
+							"status": "completed",
+							"queries": [
+								"What is the capital of Zorbia?",
+								"Zorbia capital city"
+							],
+							"results": [
+								{
+									"attributes": {},
+									"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+									"filename": "zorbia.txt",
+									"score": 0.0333,
+									"text": "Zorbia is a country that exists only in this file. The capital of Zorbia is Quillmont. Zorbia's national animal is the striped tapir, and its currency is the zorbian crown.",
+									"vector_store_id": ""
+								}
+							]
+						},
+						{
+							"id": "msg_0d0ff899b671bae6016b330ce331fc87d19e5abccb27916748",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+											"filename": "zorbia.txt",
+											"index": 40
+										}
+									],
+									"logprobs": [],
+									"text": "The capital of Zorbia is **Quillmont**. "
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "file_search",
+							"filters": null,
+							"max_num_results": 2,
+							"ranking_options": {
+								"ranker": "auto",
+								"score_threshold": 0
+							},
+							"vector_store_ids": [
+								"vs_MbwA7XICanXcnwDtAvLHXBcW"
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 2068,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1473
+						},
+						"output_tokens": 62,
+						"output_tokens_details": {
+							"reasoning_tokens": 30
+						},
+						"total_tokens": 2130
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a streamed search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_MbwA7XICanXcnwDtAvLHXBcW"
+							],
+							"max_num_results": 2
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						}
+					],
+					"tool_choice": {
+						"type": "file_search"
+					},
+					"include": [
+						"file_search_call.results"
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_0fa681fdb2f141e5016b330ce3900887d19cfbc11dde249e3e",
+							"object": "response",
+							"created_at": 1798507747,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "file_search"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "file_search",
+									"filters": null,
+									"max_num_results": 2,
+									"ranking_options": {
+										"ranker": "auto",
+										"score_threshold": 0
+									},
+									"vector_store_ids": [
+										"vs_MbwA7XICanXcnwDtAvLHXBcW"
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_0fa681fdb2f141e5016b330ce3900887d19cfbc11dde249e3e",
+							"object": "response",
+							"created_at": 1798507747,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "file_search"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "file_search",
+									"filters": null,
+									"max_num_results": 2,
+									"ranking_options": {
+										"ranker": "auto",
+										"score_threshold": 0
+									},
+									"vector_store_ids": [
+										"vs_MbwA7XICanXcnwDtAvLHXBcW"
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+							"type": "file_search_call",
+							"status": "in_progress",
+							"queries": [],
+							"results": null
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.file_search_call.in_progress",
+						"item_id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.file_search_call.searching",
+						"item_id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.file_search_call.completed",
+						"item_id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+							"type": "file_search_call",
+							"status": "completed",
+							"queries": [
+								"What is the capital of Zorbia?"
+							],
+							"results": [
+								{
+									"attributes": {},
+									"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+									"filename": "zorbia.txt",
+									"score": 0.0333,
+									"text": "Zorbia is a country that exists only in this file. The capital of Zorbia is Quillmont. Zorbia's national animal is the striped tapir, and its currency is the zorbian crown.",
+									"vector_store_id": ""
+								}
+							]
+						},
+						"output_index": 0,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "The",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "NPEnsJ765hszy",
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " capital",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "YQywRCNB",
+						"output_index": 1,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " of",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "HBY3Qg7s3GS8W",
+						"output_index": 1,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " Z",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "dA3fc8FOFfyFTL",
+						"output_index": 1,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "orb",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "2IX78NrSgzs9q",
+						"output_index": 1,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ia",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "8otENedLXUe0pB",
+						"output_index": 1,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " is",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "jgQgfp7Apa0qJ",
+						"output_index": 1,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " **",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "H3D6xiFZVzvPG",
+						"output_index": 1,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "Qu",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "wD6L6EiNLerxgt",
+						"output_index": 1,
+						"sequence_number": 17
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "ill",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "CqVTaQnHhMrOo",
+						"output_index": 1,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "mont",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "8oNqD0YExPm4",
+						"output_index": 1,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "**",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "TVFRHOZSLhzBqR",
+						"output_index": 1,
+						"sequence_number": 20
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "tLW7qXxbh7Hmcfi",
+						"output_index": 1,
+						"sequence_number": 21
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " ",
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"obfuscation": "0Gu7dFmVnLPHZxM",
+						"output_index": 1,
+						"sequence_number": 22
+					},
+					{
+						"type": "response.output_text.annotation.added",
+						"annotation": {
+							"type": "file_citation",
+							"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+							"filename": "zorbia.txt",
+							"index": 40
+						},
+						"annotation_index": 0,
+						"content_index": 0,
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"output_index": 1,
+						"sequence_number": 23
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 24,
+						"text": "The capital of Zorbia is **Quillmont**. "
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+						"output_index": 1,
+						"part": {
+							"type": "output_text",
+							"annotations": [
+								{
+									"type": "file_citation",
+									"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+									"filename": "zorbia.txt",
+									"index": 40
+								}
+							],
+							"logprobs": [],
+							"text": "The capital of Zorbia is **Quillmont**. "
+						},
+						"sequence_number": 25
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+											"filename": "zorbia.txt",
+											"index": 40
+										}
+									],
+									"logprobs": [],
+									"text": "The capital of Zorbia is **Quillmont**. "
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 1,
+						"sequence_number": 26
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_0fa681fdb2f141e5016b330ce3900887d19cfbc11dde249e3e",
+							"object": "response",
+							"created_at": 1798507747,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798507749,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 220,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 2479,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 300,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "fs_0fa681fdb2f141e5016b330ce4667487d1921465fc3ca11f6d",
+									"type": "file_search_call",
+									"status": "completed",
+									"queries": [
+										"What is the capital of Zorbia?"
+									],
+									"results": [
+										{
+											"attributes": {},
+											"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+											"filename": "zorbia.txt",
+											"score": 0.0333,
+											"text": "Zorbia is a country that exists only in this file. The capital of Zorbia is Quillmont. Zorbia's national animal is the striped tapir, and its currency is the zorbian crown.",
+											"vector_store_id": ""
+										}
+									]
+								},
+								{
+									"id": "msg_0fa681fdb2f141e5016b330ce5782887d1a92017f7c1af8b86",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [
+												{
+													"type": "file_citation",
+													"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+													"filename": "zorbia.txt",
+													"index": 40
+												}
+											],
+											"logprobs": [],
+											"text": "The capital of Zorbia is **Quillmont**. "
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "file_search"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "file_search",
+									"filters": null,
+									"max_num_results": 2,
+									"ranking_options": {
+										"ranker": "auto",
+										"score_threshold": 0
+									},
+									"vector_store_ids": [
+										"vs_MbwA7XICanXcnwDtAvLHXBcW"
+									]
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 2062,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 1473
+								},
+								"output_tokens": 56,
+								"output_tokens_details": {
+									"reasoning_tokens": 24
+								},
+								"total_tokens": 2118
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 27
+					}
+				]
+			}
+		},
+		{
+			"name": "without the tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_066b303bcecd7cac016b330ce5ed4c87d194b768d954f6e8bc",
+					"object": "response",
+					"created_at": 1798507749,
+					"status": "incomplete",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 81,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 65,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_066b303bcecd7cac016b330ce637d087d1bccc21147f01d429",
+							"type": "message",
+							"status": "incomplete",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "I couldn’t find any files attached or available to search. Please"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 19,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 35
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "the tool under tool_choice none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_MbwA7XICanXcnwDtAvLHXBcW"
+							],
+							"max_num_results": 2
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						}
+					],
+					"tool_choice": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_02efb590ce62f69f016b330ce699b887d18d3182210930ce8a",
+					"object": "response",
+					"created_at": 1798507750,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798507751,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 220,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 50,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_02efb590ce62f69f016b330ce7400c87d1aa396d1508c80eed",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "I’m unable to search the uploaded files right now."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "none",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "file_search",
+							"filters": null,
+							"max_num_results": 2,
+							"ranking_options": {
+								"ranker": "auto",
+								"score_threshold": 0
+							},
+							"vector_store_ids": [
+								"vs_MbwA7XICanXcnwDtAvLHXBcW"
+							]
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 1502,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 1473
+						},
+						"output_tokens": 15,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 1517
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a search sent back without the tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						},
+						{
+							"id": "fs_0d0ff899b671bae6016b330ce23f1887d193dd56035598bdf1",
+							"type": "file_search_call",
+							"status": "completed",
+							"queries": [
+								"What is the capital of Zorbia?",
+								"Zorbia capital city"
+							],
+							"results": [
+								{
+									"attributes": {},
+									"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+									"filename": "zorbia.txt",
+									"score": 0.0333,
+									"text": "Zorbia is a country that exists only in this file. The capital of Zorbia is Quillmont. Zorbia's national animal is the striped tapir, and its currency is the zorbian crown.",
+									"vector_store_id": ""
+								}
+							]
+						},
+						{
+							"id": "msg_0d0ff899b671bae6016b330ce331fc87d19e5abccb27916748",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+											"filename": "zorbia.txt",
+											"index": 40
+										}
+									],
+									"logprobs": [],
+									"text": "The capital of Zorbia is **Quillmont**. "
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d0ff899b671bae6016b330ce7937087d1b864bc7276862733",
+					"object": "response",
+					"created_at": 1798507751,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798507752,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 530,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 2,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0d0ff899b671bae6016b330ce849c887d193e680a46412c228",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 190,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 195
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a search sent back without its results",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						},
+						{
+							"id": "fs_0d0ff899b671bae6016b330ce23f1887d193dd56035598bdf1",
+							"type": "file_search_call",
+							"status": "completed",
+							"queries": [
+								"What is the capital of Zorbia?",
+								"Zorbia capital city"
+							],
+							"results": null
+						},
+						{
+							"id": "msg_0d0ff899b671bae6016b330ce331fc87d19e5abccb27916748",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [
+										{
+											"type": "file_citation",
+											"file_id": "assistant-RYrFsPD4fNPDNBiGJx9avr",
+											"filename": "zorbia.txt",
+											"index": 40
+										}
+									],
+									"logprobs": [],
+									"text": "The capital of Zorbia is **Quillmont**. "
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Item with id 'fs_0d0ff899b671bae6016b330ce23f1887d193dd56035598bdf1' not found. Items are not persisted when `store` is set to false. Try again with `store` set to true, or remove this item from your input.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "a vector store that the resource does not hold",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 300,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Search the files: what is the capital of Zorbia?"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}

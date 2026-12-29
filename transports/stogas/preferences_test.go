@@ -118,11 +118,11 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 					t.Errorf("provider body holds %s: %s", unwanted, encoded)
 				}
 				// The request log shows what was sent.
-				if settings := encodeJSON(t, state.RequestSettings); strings.Contains(settings, `"`+unwanted+`"`) {
+				if settings := encodeJSON(t, state.RequestParams); strings.Contains(settings, `"`+unwanted+`"`) {
 					t.Errorf("the request log holds %s: %s", unwanted, settings)
 				}
 			}
-			if dropped := strings.Join(state.Resolution.DroppedSettings(), " "); dropped != test.dropped {
+			if dropped := strings.Join(state.Resolution.DroppedParams(), " "); dropped != test.dropped {
 				t.Errorf("the deployment goes without %q, want %q", dropped, test.dropped)
 			}
 		})
@@ -303,7 +303,7 @@ func TestClaudeGetsTheClientsSampling(t *testing.T) {
 					if want := samplingOf(decodedJSON(t, json.RawMessage(want)), thinks); got != want {
 						t.Errorf("%s on %s, %s: sent %s, want %s", path, model, sampling, got, want)
 					}
-					if logged := samplingOf(decodedJSON(t, state.RequestSettings), thinks); logged != got {
+					if logged := samplingOf(decodedJSON(t, state.RequestParams), thinks); logged != got {
 						t.Errorf("%s on %s, %s: the log shows %s, sent %s", path, model, sampling, logged, got)
 					}
 				}

@@ -185,7 +185,7 @@ func (o *OfferedTools) addResponsesTools(tools []schemas.ResponsesTool, namespac
 
 // Record writes the tools into a request's settings. The count is left out when the log names
 // every tool.
-func (o *OfferedTools) Record(settings *RequestSettings) {
+func (o *OfferedTools) Record(settings *RequestParams) {
 	settings.Tools = o.tools
 	settings.ToolCount = nil
 	if len(o.seen) > len(o.tools) {

@@ -257,10 +257,9 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 // max_uses, which return errors, and longer loops settle above the hold. Claude reads the
 // conversation once more after it searched for tools that the request defers (capture
 // anthropic/own-tool-search), and one search loads up to five of them, so the hold covers one
-// search. Anthropic's
-// MCP connector takes no cap on its calls, and neither does the code execution that
-// calls a web tool, whose max_uses caps only the tool's own calls, so the hold covers
-// every pass for both.
+// search. Anthropic's MCP connector takes no cap on its calls, and neither does its code
+// execution, for which the max_uses of a web tool caps only the tool's own calls, so the hold
+// covers every pass for both.
 func anthropicSamplingIterationLimit(req anthropicAdapterContext) int {
 	if req.Route != anthropicAdapterRouteResponses || !req.ToolChoiceAllowsCalls {
 		return 1
@@ -323,9 +322,10 @@ func anthropicTokenHoldQuantities(req anthropicAdapterContext) (int, int, error)
 // the result of each call that the input leaves for Claude to run before the first
 // pass. A server whose list the input holds, sent back or pinned, adds none where
 // the connector takes the list and asks the server no more (capture
-// anthropic/mcp-tool-listing), because the input's own count covers it. A web tool that lets code call it makes Anthropic add its code execution
-// tool to every pass: Claude Haiku 5.5 read 3,792 more tokens for a fetch and 5,186
-// more for a search than with the tool called directly (captures
+// anthropic/mcp-tool-listing), because the input's own count covers it. Every pass also reads
+// what Anthropic writes for its code execution: Claude Haiku 5.5 read 2,857 more tokens with the
+// tool itself (capture anthropic/code-execution), and 3,792 more for a fetch and 5,186 more for a
+// search that lets code call it than with the tool called directly (captures
 // anthropic/web-dynamic-filtering and anthropic/web-search-dynamic-filtering). None
 // of these has a known size, so each takes what a hosted call typically reads.
 func anthropicPassInputs(req anthropicAdapterContext) []int {
@@ -399,11 +399,6 @@ func anthropicHoldMeters(req anthropicAdapterContext, inputTokens int) []billing
 	return meters
 }
 
-func anthropicContextManagementUsesCompaction(raw json.RawMessage) bool {
-	_, ok := anthropicCompactionTrigger(raw)
-	return ok
-}
-
 // anthropicCompactionTrigger returns the input at which the request's compaction
 // starts: its trigger, or Anthropic's default of 150,000 tokens.
 func anthropicCompactionTrigger(raw json.RawMessage) (int, bool) {
@@ -429,15 +424,16 @@ func anthropicCompactionTrigger(raw json.RawMessage) (int, bool) {
 	return 0, false
 }
 
-// anthropicCodeExecutionRuns reports whether the model may call a web tool that lets code call it,
-// or the input leaves a run of that code to Claude.
+// anthropicCodeExecutionRuns reports whether the model may run code, by itself or for a web tool that lets code
+// call it, or the input leaves a run to Claude.
 func anthropicCodeExecutionRuns(req anthropicAdapterContext) bool {
 	if req.Route != anthropicAdapterRouteResponses ||
 		!req.ToolChoiceAllowsCalls && !slices.Contains(req.WaitingCalls, catalog.HostedToolCodeInterpreter) {
 		return false
 	}
 	for _, tool := range req.RawTools {
-		if catalog.WebToolLetsCodeCall(tool) && usesToolType(req.ToolTypes, string(catalog.CanonicalResponsesToolType(rawString(tool["type"])))) {
+		kind := catalog.CanonicalResponsesToolType(rawString(tool["type"]))
+		if (kind == schemas.ResponsesToolTypeCodeInterpreter || catalog.WebToolLetsCodeCall(tool)) && usesToolType(req.ToolTypes, string(kind)) {
 			return true
 		}
 	}
@@ -452,7 +448,7 @@ func anthropicHostedContentHoldTokens(req anthropicAdapterContext) int {
 		return 0
 	}
 	content := 0
-	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "mcp") {
+	if usesToolType(req.ToolTypes, "web_search") || usesToolType(req.ToolTypes, "mcp") || usesToolType(req.ToolTypes, "code_interpreter") {
 		content = hostedCallContentTokens
 	}
 	if usesToolType(req.ToolTypes, "web_fetch") {
@@ -505,17 +501,12 @@ func anthropicFinalMeters(req anthropicAdapterContext) []billing.MeterEstimate {
 	return billing.AppendCallMeterCost(nil, req.Deployment.Pricing, meterAnthropicWebSearchCalls, req.ActualWebSearchCalls, false)
 }
 
-// Claude runs web search and web fetch at the version that the type names, and the unversioned
-// names get the basic version. Planning sends a version that catalog.ClaudeWebToolVersions does
-// not list only with a customer's own credential.
-func anthropicResponsesWebSearchToolType(rawType string) bool {
-	rawType = strings.TrimSpace(rawType)
-	return rawType == "web_search" || strings.HasPrefix(rawType, "web_search_") && catalog.ClaudeWebToolDate(rawType) != ""
-}
-
+// Claude runs web fetch at the version that the type names, and the unversioned name gets the basic
+// version. Planning sends a version that catalog.ClaudeToolVersions does not list only with a
+// customer's own credential.
 func anthropicResponsesWebFetchToolType(rawType string) bool {
 	rawType = strings.TrimSpace(rawType)
-	return rawType == "web_fetch" || strings.HasPrefix(rawType, "web_fetch_") && catalog.ClaudeWebToolDate(rawType) != ""
+	return rawType == "web_fetch" || strings.HasPrefix(rawType, "web_fetch_") && catalog.ClaudeToolDate(rawType) != ""
 }
 
 // anthropicSearchesHeld is the number of web searches that the hold covers: every call that the

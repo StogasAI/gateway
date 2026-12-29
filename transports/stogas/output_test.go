@@ -70,7 +70,6 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 	switch {
 	case strings.HasSuffix(path, "/messages"):
 		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-		anthropic.SetOpenAIReasoning(ctx)
 		chat, responses, sequence := anthropic.NewAnthropicStreamState(), anthropic.AcquireAnthropicResponsesStreamState(), 0
 		for index, data := range recorded.Response.Events {
 			event := &anthropic.AnthropicStreamEvent{}
@@ -202,21 +201,15 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/server-tool-results: two web fetches run, streamed":      {2, 10, 10},
 		"anthropic/server-tool-results: cut web search sent back, streamed": {2, never, never},
 		"anthropic/own-tool-search: the search run, streamed":               {2, 8, 8},
-		// Thinking that the reply leaves out is its signature alone, which a Responses item holds
-		// once its block ends. A Messages client gets it as Claude sends it.
-		"anthropic/prompt-cache-lifetimes: read again streamed":                {5, never, never},
-		"anthropic/own-tool-search: a regex search, streamed":                  {5, 6, 6},
-		"anthropic/own-tool-search: a regex search, streamed (Messages)":       {4, 6, 6},
-		"anthropic/own-tool-search: two searches at once, streamed":            {5, 6, 6},
-		"anthropic/own-tool-search: two searches at once, streamed (Messages)": {4, 6, 6},
+		// Thinking that the reply leaves out is its signature alone, which counts once its block ends.
+		"anthropic/prompt-cache-lifetimes: read again streamed":     {5, never, never},
+		"anthropic/own-tool-search: a regex search, streamed":       {5, 6, 6},
+		"anthropic/own-tool-search: two searches at once, streamed": {5, 6, 6},
 		// The titles of Claude's thinking stream as the thinking's text, after an empty one.
-		"anthropic/thinking-titles: with the beta":                                      {4, 4, 8},
-		"anthropic/prompt-cache-lifetimes: read again streamed (Messages)":              {4, never, never},
-		"anthropic/prompt-cache-lifetimes: read again streamed (Chat Completions)":      {4, never, never},
-		"anthropic/server-tool-results: code beside a client tool, streamed":            {5, 6, 6},
-		"anthropic/server-tool-results: code beside a client tool, streamed (Messages)": {4, 6, 6},
-		"anthropic/web-dynamic-filtering: filtered streamed":                            {5, 6, 6},
-		"anthropic/web-dynamic-filtering: filtered streamed (Messages)":                 {4, 6, 6},
+		"anthropic/thinking-titles: with the beta":                                 {4, 4, 8},
+		"anthropic/prompt-cache-lifetimes: read again streamed (Chat Completions)": {4, never, never},
+		"anthropic/server-tool-results: code beside a client tool, streamed":       {5, 6, 6},
+		"anthropic/web-dynamic-filtering: filtered streamed":                       {5, 6, 6},
 
 		// A Chat stream starts with its role. Some models on Amazon Bedrock send empty chunks while
 		// they reason or write a call, and Nemotron a line break.
@@ -334,37 +327,50 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-ai-studio/generate-content-server-timeout: google-ai-studio, standard: 20 seconds, streamed": {0, 0, never},
 		"google-ai-studio/generate-content-server-timeout: google-cloud, standard: 1 seconds, streamed":      {0, 0, 0},
 		// Gemini could not write its call, and gave nothing.
-		"google-ai-studio/generate-content-malformed-calls: a stream": {never, never, never},
-		"google-cloud/generate-content-malformed-calls: a stream":     {never, never, never},
+		"google-ai-studio/generate-content-malformed-calls: a stream":                                             {never, never, never},
+		"anthropic/code-execution: a run streamed":                                                                {1, 1, 1},
+		"openai/custom-tools-as-functions: claude, streamed":                                                      {1, 1, 1},
+		"openai/custom-tools-as-functions: gemini on Agent Platform, streamed":                                    {0, 0, 0},
+		"openai/custom-tools-as-functions: muse on Agent Platform, streamed":                                      {3, 6, 6},
+		"openai/custom-tools-as-functions: openai/gpt-oss-120b-maas on Agent Platform, streamed":                  {1, 1, 8},
+		"openai/custom-tools-as-functions: google/gemma-4-26b-a4b-it-maas on Agent Platform, streamed":            {1, 1, 1},
+		"openai/custom-tools-as-functions: deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform, streamed": {1, 1, 1},
+		"openai/custom-tools-as-functions: zai-org/glm-5.2-maas on Agent Platform, streamed":                      {1, 1, 1},
+		"openai/custom-tools-as-functions: xai/grok-4.7 on Agent Platform, streamed":                              {0, 0, 2},
+		"openai/custom-tools-as-functions: zai-org/GLM-5.2-Fast on Chutes, streamed":                              {1, 1, 19},
+		"google-cloud/generate-content-malformed-calls: a stream":                                                 {never, never, never},
 
 		// A Responses stream starts with response.created and response.in_progress. The event that
 		// starts a hosted tool's call is the first output, although its query, its results or its
 		// image come only after the tool has run.
-		"openai/agent-messages: openai: a marked argument in a stream":  {2, 2, 2},
-		"openai/agent-messages: azure: a marked argument in a stream":   {2, 2, 2},
-		"openai/code-interpreter: a streamed run":                       {2, 2, 2},
-		"openai/computer-use: a streamed call":                          {2, 2, 2},
-		"openai/file-search: a streamed search":                         {2, 2, 2},
-		"openai/hosted-shell: a streamed hosted run":                    {2, 2, 2},
-		"openai/image-generation: a streamed image":                     {2, 2, 2},
-		"openai/shell-and-apply-patch: shell stream":                    {2, 2, 2},
-		"openai/shell-and-apply-patch: patch stream":                    {2, 2, 2},
-		"openai/shell-and-apply-patch: patch delete stream":             {2, 2, 2},
-		"openai/tool-call-cut-at-output-limit: responses stream":        {2, 2, 2},
-		"openai/tool-search: client search stream":                      {2, 2, 2},
-		"openai/tool-search: hosted search stream":                      {2, 2, 2},
-		"azure/tool-search: client search stream":                       {2, 2, 2},
-		"azure/tool-search: hosted search stream":                       {2, 2, 2},
-		"openai/programmatic-tool-calling: a streamed program, reply 1": {2, 2, 2},
-		"openai/programmatic-tool-calling: a streamed program, reply 2": {2, 2, 2},
-		"openai/programmatic-tool-calling: a streamed program, reply 3": {3, 6, 6},
-		"azure/programmatic-tool-calling: a streamed program, reply 1":  {3, 4, 4},
-		"azure/programmatic-tool-calling: a streamed program, reply 2":  {2, 2, 2},
-		"azure/programmatic-tool-calling: a streamed program, reply 3":  {3, 6, 6},
-		"azure/web-search: a streamed preview search":                   {2, 2, 2},
-		"azure/provisioned: responses stream":                           {4, 4, 4},
-		"openai/image-context-compression: gpt-6-luna enabled streamed": {4, 4, 4},
-		"openai/prompt-cache-diagnostics: another tool, streamed":       {4, 4, 4},
+		"openai/agent-messages: openai: a marked argument in a stream":      {2, 2, 2},
+		"openai/agent-messages: azure: a marked argument in a stream":       {2, 2, 2},
+		"openai/code-interpreter: a streamed run":                           {2, 2, 2},
+		"azure/code-interpreter: a streamed run in the container by its ID": {2, 2, 2},
+		"azure/file-search: a streamed search":                              {2, 2, 2},
+		"azure/image-generation: a streamed image":                          {2, 2, 2},
+		"openai/computer-use: a streamed call":                              {2, 2, 2},
+		"openai/file-search: a streamed search":                             {2, 2, 2},
+		"openai/hosted-shell: a streamed hosted run":                        {2, 2, 2},
+		"openai/image-generation: a streamed image":                         {2, 2, 2},
+		"openai/shell-and-apply-patch: shell stream":                        {2, 2, 2},
+		"openai/shell-and-apply-patch: patch stream":                        {2, 2, 2},
+		"openai/shell-and-apply-patch: patch delete stream":                 {2, 2, 2},
+		"openai/tool-call-cut-at-output-limit: responses stream":            {2, 2, 2},
+		"openai/tool-search: client search stream":                          {2, 2, 2},
+		"openai/tool-search: hosted search stream":                          {2, 2, 2},
+		"azure/tool-search: client search stream":                           {2, 2, 2},
+		"azure/tool-search: hosted search stream":                           {2, 2, 2},
+		"openai/programmatic-tool-calling: a streamed program, reply 1":     {2, 2, 2},
+		"openai/programmatic-tool-calling: a streamed program, reply 2":     {2, 2, 2},
+		"openai/programmatic-tool-calling: a streamed program, reply 3":     {3, 6, 6},
+		"azure/programmatic-tool-calling: a streamed program, reply 1":      {3, 4, 4},
+		"azure/programmatic-tool-calling: a streamed program, reply 2":      {2, 2, 2},
+		"azure/programmatic-tool-calling: a streamed program, reply 3":      {3, 6, 6},
+		"azure/web-search: a streamed preview search":                       {2, 2, 2},
+		"azure/provisioned: responses stream":                               {4, 4, 4},
+		"openai/image-context-compression: gpt-6-luna enabled streamed":     {4, 4, 4},
+		"openai/prompt-cache-diagnostics: another tool, streamed":           {4, 4, 4},
 		// A prewarm generates nothing.
 		"openai/prompt-cache-prewarm: prewarm streamed for 12 hours": {never, never, never},
 		// A compaction is encrypted content, which counts from the event that ends its item, as a
@@ -631,7 +637,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 			return responsesItemOutput(item)
 		}, kinds[0], kinds[1], "",
 			`ID Type Status Phase Role OutputConfig Author Recipient ToolSearchOutputTools WebSearchResults
-			AdditionalTools ProviderNativeParts ResponsesToolMessage CacheControl ClearAt`)
+			AdditionalTools ProviderNativeParts ResponsesToolMessage CacheControl ClearAt RecoveredID`)
 	}
 	checkFields(t, func(reasoning *schemas.ResponsesReasoning) outputKind {
 		return responsesItemOutput(&schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeReasoning), ResponsesReasoning: reasoning})

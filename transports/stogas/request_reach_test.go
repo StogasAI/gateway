@@ -87,7 +87,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				for _, field := range requestFields(request) {
 					without, _, err := fieldsSent(t, api, deployment, field.with(nil))
 					leftOut := err == nil && reflect.DeepEqual(without, whole)
-					if setting := settingAt(api, field.path); field.leaf && policy.RequestSettings[setting] {
+					if setting := settingAt(api, field.path); field.leaf && policy.RequestParams[setting] {
 						arrives[setting] = arrives[setting] || !leftOut
 					}
 					switch {
@@ -112,7 +112,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 							continue
 						}
 						// An object that holds a name that nobody knows goes on without the name, which the record says.
-						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.ContainsFunc(state.Resolution.UnknownFields(),
+						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.ContainsFunc(state.Resolution.DroppedParams(),
 							func(name string) bool { return strings.HasSuffix(name, ".other") }) {
 							add("lost as another type", field.path)
 						}
@@ -122,7 +122,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				dropped := state.Resolution.DroppedSettings()
+				dropped := slices.DeleteFunc(state.Resolution.DroppedParams(), func(name string) bool { _, param := policy.RequestParams[name]; return !param })
 				for setting, arrives := range arrives {
 					if named := slices.Contains(dropped, setting); named == arrives {
 						add(map[bool]string{false: "left out without a word", true: "sent although it is named as dropped"}[named], "settings."+setting)
@@ -209,7 +209,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 // changedFields are the fields that some deployments get in another form or not at all, by what becomes of them.
 var changedFields = map[string][]changedField{
 	"in another form": {
-		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.function.id messages.tool.tool_call_id",
+		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.*.id messages.tool.tool_call_id",
 			"Mistral takes only IDs of nine letters and digits"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-gpt-6-luna|google-cloud-grok-4.7|chutes-glm-5.2", "*.prompt_cache_breakpoint.mode",
 			"Claude gets a cache mark in its own form, and a model that caches by itself gets none"},
@@ -225,13 +225,15 @@ var changedFields = map[string][]changedField{
 			"Claude and Gemini have a field of their own for a tool that failed"},
 		{geminiFields, "*.detail",
 			"Gemini has a resolution for each part"},
+		{"azure-gpt-5.6-sol", "tools.image_generation.model",
+			"Azure reads the deployment of the image model in a header"},
 		{geminiFields, "input.code_interpreter_call.container_id",
 			"Gemini's own run has none, and stays in its turn"},
 		{geminiFields + "|" + newClaude, "tools.web_search tools.google_maps tools.enterprise_web_search",
 			"each provider has its own name for a hosted tool"},
 		{claudeWithMCP, "tools.mcp.require_approval",
 			"Claude calls the tools of a server without asking, which a request has to allow"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name tools.function.function.name",
 			"a model that does not know allowed_tools gets only the tools that they allow"},
 		{noClaude + "|" + newClaude, "reasoning.max_tokens reasoning_max_tokens",
 			"a model without token budgets reasons at the nearest effort"},
@@ -243,7 +245,7 @@ var changedFields = map[string][]changedField{
 			"Responses calls it a summary"},
 		{geminiFields + "|aws-claude-sonnet-4-6", "reasoning.display reasoning_display",
 			"Gemini and earlier versions of Claude either show their reasoning or not"},
-		{geminiFields + "|aws-claude-sonnet-4-6", "tool_choice tool_choice.allowed_tools.mode",
+		{geminiFields + "|aws-claude-sonnet-4-6", "tool_choice tool_choice.allowed_tools.mode tool_choice.allowed_tools.allowed_tools.mode",
 			"each provider has its own words for a tool choice"},
 		{claudeFields + "|aws-gpt-6-luna", "reasoning.summary reasoning.generate_summary",
 			"Bedrock and Claude have one kind of summary"},
@@ -285,6 +287,8 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{responsesFields + "|" + claudeFields + "|" + cloudOpenAI + "|aws-kimi-k3|google-cloud-grok-4.7", "seed",
 			noControl},
+		{"anthropic-claude-sonnet-5-5", "input.code_interpreter_call.id input.code_interpreter_call.container_id tools.code_interpreter.container.auto",
+			"Claude reads another model's run as a note, and makes a container for code by itself"},
 		{geminiFields + "|" + newClaude, "temperature",
 			noControl},
 		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|" + newClaude, "top_k",
@@ -315,7 +319,7 @@ var changedFields = map[string][]changedField{
 			"the data says it"},
 		{claudeFields + "|" + geminiFields, "*.json_schema.name *.json_schema.description *.json_schema.strict",
 			"Gemini and Claude take only the schema, and always hold a reply to it"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tool_choice.allowed_tools.mode",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tool_choice.allowed_tools.mode tool_choice.allowed_tools.allowed_tools.mode",
 			"auto is the default"},
 		{responsesFields + "|" + chatFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
 			"a model whose provider searches no tools gets every tool at once"},
@@ -329,8 +333,10 @@ var changedFields = map[string][]changedField{
 			"one ID names the call and its result, and Claude has no status"},
 		{"every provider", "messages.user.content.tool_result.toolset_name",
 			"a result has the toolset of its call"},
-		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.memory_20250818.name tools.tool_search_tool_*.name tools.web_fetch*.name tools.web_search*.name",
+		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.memory_20250818.name tools.tool_search_tool_*.name tools.web_fetch*.name tools.web_search*.name tools.code_execution_*.name",
 			"Anthropic fixes the names of its own tools"},
+		{"every provider", "tools.code_execution_*.container.auto",
+			"Claude makes a container for code by itself"},
 		{chatFields, "input.function_call_output.status messages.tool.is_error",
 			"Chat Completions has no field for a tool that failed"},
 		{everyone, "input.message.status",
@@ -343,6 +349,8 @@ var changedFields = map[string][]changedField{
 			"a model without OpenAI's own tools reads their calls as those of functions, which have no place for these"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "input.computer_call.id input.computer_call.pending_safety_checks.* input.computer_call_output.id input.computer_call_output.acknowledged_safety_checks.*",
 			"only OpenAI's models raise safety checks"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.custom_tool_call.id input.custom_tool_call_output.id input.custom_tool_call_output.name",
+			"a model without custom tools gets the call as that of a function, and one ID names the call and its result"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "input.message.id input.function_call.id input.message.phase *.logprobs.*",
 			"only Responses takes back what it says about an earlier item"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.message.content.output_text.annotations messages.assistant.annotations",
@@ -375,8 +383,8 @@ var changedFields = map[string][]changedField{
 			"a list that failed holds no tools"},
 		{"every provider", "input.web_fetch_call.call_id input.web_search_call.call_id input.code_interpreter_call.call_id",
 			"the same as the ID"},
-		{"anthropic-claude-sonnet-5-5", "input.code_interpreter_call.code",
-			"code_execution_input holds it"},
+		{"anthropic-claude-sonnet-5-5", "input.code_interpreter_call.code input.code_interpreter_call.outputs.logs.logs",
+			"code_execution_input holds the code, and code_execution_stdout what it printed"},
 		{"every provider", "input.code_interpreter_call.code_execution_container_expires_at",
 			"the provider knows it"},
 		{"every provider", "input.assistant.content.compaction.prompt_cache_breakpoint.mode",
@@ -428,7 +436,7 @@ func decodeExactly(t *testing.T, data []byte, value any) {
 	}
 }
 
-// settingAt names the setting that the value at a path of a request writes (policy.RequestSettings), or "".
+// settingAt names the setting that the value at a path of a request writes (policy.RequestParams), or "".
 func settingAt(api, at string) string {
 	for _, field := range []struct{ path, setting string }{
 		{"metadata.user_id", "user"}, {"output_config.effort", "reasoning_effort"}, {"output_config.task_budget.*", "task_budget"},
@@ -441,10 +449,10 @@ func settingAt(api, at string) string {
 	}
 	name, rest, _ := strings.Cut(at, ".")
 	member, _, _ := strings.Cut(rest, ".")
-	if setting := policy.SettingOf(name + "." + member); setting != name+"."+member {
+	if setting := policy.ParamOf(name + "." + member); setting != name+"."+member {
 		return setting
 	}
-	return policy.SettingOf(name)
+	return policy.ParamOf(name)
 }
 
 // TestAnUnknownFieldReachesNoProvider puts a field that no API has into each object of the requests of
@@ -473,10 +481,13 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 					}
 					with := func(where string, changed map[string]any) {
 						state, err := stateOf(t, api, deployment, changed)
-						if err != nil || len(state.Resolution.UnknownFields()) == 0 {
+						if err != nil {
 							return
 						}
-						unknown := state.Resolution.UnknownFields()
+						unknown := slices.DeleteFunc(state.Resolution.DroppedParams(), func(name string) bool { return !strings.HasSuffix(name, "future_field") })
+						if len(unknown) == 0 {
+							return
+						}
 						if _, sent, err := fieldsSent(t, api, deployment, changed); err != nil || sent != body {
 							t.Errorf("%s of %s names %v at %s, and sends %s\ninstead of %s (%v)", name, api, unknown, where, sent, body, err)
 						}
@@ -498,8 +509,8 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 				t.Errorf("%d requests with an unknown field reached a provider's body, want at least 100", compared)
 			}
 			sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"deployment:`+deployment+`","future_field":"text","messages":[{"role":"user","content":"hi","rank":1}]}`)
-			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.RequestSettings.UnknownFields, want) {
-				t.Errorf("the record names %v, want %v", state.RequestSettings.UnknownFields, want)
+			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.Resolution.DroppedParams(), want) {
+				t.Errorf("the record names %v, want %v", state.Resolution.DroppedParams(), want)
 			}
 		})
 	}

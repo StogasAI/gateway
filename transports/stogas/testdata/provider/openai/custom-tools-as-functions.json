@@ -1,0 +1,3686 @@
+{
+	"shows": "Models without custom tools of their own call one that reaches them as a function whose one argument, input, is the tool's text and whose description holds the tool's grammar. They take back an earlier call in that form, and call it again, whole and streamed, with an input that matches the grammar: Claude Haiku 5.5, Gemini 3.1 Flash-Lite, Muse Ember 1.1 and the open models on Agent Platform, and GLM-5.2 Fast on Chutes.",
+	"recorded": "2026-12-28",
+	"exchanges": [
+		{
+			"name": "claude",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"tools": [
+						{
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"input": {
+										"type": "string",
+										"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+									}
+								},
+								"required": [
+									"input"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call00001",
+									"name": "dial",
+									"input": {
+										"input": "555-1234"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call00001",
+									"content": "Busy."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiUzTi91XTgGBDBge1F7U",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_01RQCabnFpRGRPChdXHsV4XG",
+							"name": "dial",
+							"input": {
+								"input": "555-9876"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 516,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 49,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "claude, streamed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 300,
+					"tools": [
+						{
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"input": {
+										"type": "string",
+										"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+									}
+								},
+								"required": [
+									"input"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "call00001",
+									"name": "dial",
+									"input": {
+										"input": "555-1234"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "call00001",
+									"content": "Busy."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiUzTmFHjfMz98MiS2wu8",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 516,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 16,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "tool_use",
+							"id": "toolu_011NNRZJnYBnSe53jFfP5aJ9",
+							"name": "dial",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"input"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "\": \"555"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "-9876\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "tool_use",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": null
+						},
+						"usage": {
+							"input_tokens": 516,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 49,
+							"output_tokens_details": {
+								"thinking_tokens": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		},
+		{
+			"name": "gemini on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:generateContent",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "dial",
+									"description": "Dials a phone number.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"input": {
+												"type": "string",
+												"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+											}
+										},
+										"required": [
+											"input"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call the phone number five five five, one two three four."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"name": "dial",
+										"args": {
+											"input": "555-1234"
+										}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"name": "dial",
+										"response": {
+											"output": "Busy."
+										}
+									}
+								}
+							]
+						},
+						{
+							"parts": [
+								{
+									"text": "Now call five five five, nine eight seven six."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"functionCall": {
+											"name": "dial",
+											"args": {
+												"input": "555-9876"
+											},
+											"id": "call_2326644237313268401"
+										},
+										"thoughtSignature": "AY89a1+YWo1Xx4PeLJ5vSU6EXVoxLA8rmNlERdqYGWspa2IBj0nZUoXpb1fE/K8iH2JEoLvYr2oxFBbcx8M49rojmjz/g1gGBpovd2bddDIcWQuIFkpeLQbM8g+fJrWjynU6DAQIIq383dLGvzQRNqu+t+WuRd0KptBxFECR3V+069KU7PZSRxBJvQ4ztaFNmnh/gV61soh+N6hMykyh"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 101,
+						"candidatesTokenCount": 21,
+						"totalTokenCount": 122,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 101
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 21
+							}
+						]
+					},
+					"modelVersion": "gemini-3.1-flash-lite",
+					"createTime": "2026-12-28T23:28:23.853043Z",
+					"responseId": "l_Aya7OINO6VsbwPmIvC8As"
+				}
+			}
+		},
+		{
+			"name": "gemini on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-flash-lite:streamGenerateContent?alt=sse",
+				"body": {
+					"model": "gemini-3.1-flash-lite",
+					"tools": [
+						{
+							"functionDeclarations": [
+								{
+									"name": "dial",
+									"description": "Dials a phone number.",
+									"parametersJsonSchema": {
+										"type": "object",
+										"properties": {
+											"input": {
+												"type": "string",
+												"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+											}
+										},
+										"required": [
+											"input"
+										],
+										"additionalProperties": false
+									}
+								}
+							]
+						}
+					],
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Call the phone number five five five, one two three four."
+								}
+							],
+							"role": "user"
+						},
+						{
+							"role": "model",
+							"parts": [
+								{
+									"functionCall": {
+										"name": "dial",
+										"args": {
+											"input": "555-1234"
+										}
+									},
+									"thoughtSignature": "skip_thought_signature_validator"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"parts": [
+								{
+									"functionResponse": {
+										"name": "dial",
+										"response": {
+											"output": "Busy."
+										}
+									}
+								}
+							]
+						},
+						{
+							"parts": [
+								{
+									"text": "Now call five five five, nine eight seven six."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"generationConfig": {
+						"maxOutputTokens": 300,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"functionCall": {
+												"name": "dial",
+												"args": {
+													"input": "555-9876"
+												},
+												"id": "call_6675317514670913096"
+											},
+											"thoughtSignature": "AY89a191ma2CSYwfcwbmc3oiHLuVW7I92osP994GSWNYIQ7LxVu7Tf2IJvaty3K6GgDvaCAgZaLcjv3uvKguzfyfWwpqhMPh0M0c7nUpmV05h5581HUPb3f2aoJBbkrmEO49R0ZcBoGbBH8vdV5w9AcWD7V1urRB+GfgetYg003gXcmszqkkJh4ZUQFO63CkhhiFOCUDLy3kYoCfZb6w"
+										}
+									]
+								}
+							}
+						],
+						"usageMetadata": {
+							"trafficType": "ON_DEMAND"
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-28T23:28:24.452918Z",
+						"responseId": "mPAya7bSG9mSotQPg5S6-Ac"
+					},
+					{
+						"candidates": [
+							{
+								"content": {
+									"role": "model",
+									"parts": [
+										{
+											"text": ""
+										}
+									]
+								},
+								"finishReason": "STOP"
+							}
+						],
+						"usageMetadata": {
+							"promptTokenCount": 101,
+							"candidatesTokenCount": 21,
+							"totalTokenCount": 122,
+							"trafficType": "ON_DEMAND",
+							"promptTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 101
+								}
+							],
+							"candidatesTokensDetails": [
+								{
+									"modality": "TEXT",
+									"tokenCount": 21
+								}
+							]
+						},
+						"modelVersion": "gemini-3.1-flash-lite",
+						"createTime": "2026-12-28T23:28:24.452918Z",
+						"responseId": "mPAya7bSG9mSotQPg5S6-Ac"
+					}
+				]
+			}
+		},
+		{
+			"name": "muse on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call00001",
+							"name": "dial",
+							"arguments": "{\"input\":\"555-1234\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call00001",
+							"output": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"input": {
+										"type": "string",
+										"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+									}
+								},
+								"required": [
+									"input"
+								],
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"created_at": 1798500505,
+					"error": null,
+					"id": "resp_6b5116a2554aa105",
+					"incomplete_details": null,
+					"instructions": null,
+					"max_output_tokens": 2000,
+					"model": "meta/muse-ember-1.1",
+					"object": "response",
+					"output": [
+						{
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2XgGjiFvzCj7DwCKD8vjvfnUGWDkXri4LxRVm8ujc1EmQqYgoUCgz0xO_gswyQDWgB9y8Qp62UggcSMAooDS2owtWtnCxGlV2wT9wPtHgLMMXlotBgw7TX3oxom7Mc5ombx8KFZBDZibTPAhoYChA8M7uYc2lhlAJ7uokjjS2REOKoyLgLr77K2w-KR93AJ7_UxzwWWRw0xaJo5f9lDW8sbARqKq9avuRc0f1NvfrPRNRXkS9wZzA1UlMlihonTJ6TX7ty2YyizT8OmA7P1_CmyXz6uD7Fw2IjvUJ9eQK003m0Zbv585s_QckA585PI8kdmi4T34ZWx4VTTqLyxa3S_rsf-S3689pFGkfeAY5-XHzWF9T420C-Xnviqht2s5xF4izonSXzipUWo_wbCnaPrx1mY4y_Kt2OqLKrWtLSTm4Cs7rIGjWO6tgW1kHswHJZOuypzbs-dTUPhIN1SuWEUnmXN0fe5XDnhhUsanSIsn3FA8k9Wm2qJqnJnZdEBwP1gsHb89i3rTkMHpJKP6IscAINOMhkNXlAt00e7VS5Eu8",
+							"id": "rs_6b5116a2554aa105:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						{
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Dialing 555-9876 now.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_6b5116a2554aa105_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						{
+							"arguments": "{\"input\":\"555-9876\"}",
+							"call_id": "call_6b5116a2554aa105_2",
+							"id": "fc_6b5116a2554aa105_2",
+							"name": "dial",
+							"status": "completed",
+							"type": "function_call"
+						}
+					],
+					"parallel_tool_calls": true,
+					"status": "completed",
+					"store": false,
+					"tools": [
+						{
+							"description": "Dials a phone number.",
+							"name": "dial",
+							"parameters": {
+								"additionalProperties": false,
+								"properties": {
+									"input": {
+										"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$",
+										"type": "string"
+									}
+								},
+								"required": [
+									"input"
+								],
+								"type": "object"
+							},
+							"type": "function"
+						}
+					],
+					"usage": {
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"input_tokens": 600,
+						"input_tokens_details": {
+							"cached_tokens": 0
+						},
+						"output_tokens": 97,
+						"output_tokens_details": {
+							"reasoning_tokens": 30
+						},
+						"total_tokens": 697
+					}
+				}
+			}
+		},
+		{
+			"name": "muse on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call00001",
+							"name": "dial",
+							"arguments": "{\"input\":\"555-1234\"}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call00001",
+							"output": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"tools": [
+						{
+							"type": "function",
+							"name": "dial",
+							"description": "Dials a phone number.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"input": {
+										"type": "string",
+										"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+									}
+								},
+								"required": [
+									"input"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"response": {
+							"created_at": 1798500505,
+							"error": null,
+							"id": "resp_6a8b3230f29fc8d7",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Dials a phone number.",
+									"name": "dial",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"input": {
+												"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$",
+												"type": "string"
+											}
+										},
+										"required": [
+											"input"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 0,
+						"type": "response.created"
+					},
+					{
+						"response": {
+							"created_at": 1798500505,
+							"error": null,
+							"id": "resp_6a8b3230f29fc8d7",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Dials a phone number.",
+									"name": "dial",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"input": {
+												"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$",
+												"type": "string"
+											}
+										},
+										"required": [
+											"input"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 1,
+						"type": "response.in_progress"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "rs_6a8b3230f29fc8d7:rs_0",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 2,
+						"type": "response.output_item.added"
+					},
+					{
+						"item": {
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL1yJo_lvteEjfEDHfVGYl24dmUA5AGJX0XpB0BEBbrkEmMqYQoUCgykY22GHr_pGdvbCmIQp__fiQMSMAooW91bwdPs8-uEp5R_jcnWNd4onyk5htD-XBW4FxgKjD_uSqOHmcO-9xC5koLiARoXChC3b81T-nqUEyy1BptW44z8EJLc1SpcIhfnTnpGr1u67dzKcjSX9iicxVi7epjzSUON4UG7-jd4vV-yGrByHrDncamj5RMPRLaJkDlNgLTgfq_IZyYmcwVczUEV-3xXyP_BKCJsf8at1Uq8S1aeda1xbEDqx8qIPXacDdd_G23llNrdroxf884qNxXZC2TYxQdZNiHedeIJ4sTNusvrMBSwOAb5QnOnNNNxoyL7tw8Cs5gvrxfzMwuFTM0GHvv76W6aSrlsacMMqI0AG_rymDCSz3WB6e-14r9oBU1KIrEr9Ha7Q1aqXxLrTyhP54UnDwffi-jbCLMe5uEws4h-AuIOpOjwHVlhXiaQ7IqkARDcoYTrb6Zo4tiPrg3EM_7jHrvEqPqvphg6kthBtua0dhQKQ_6s12Bra4HzafSAPVPytDXqRIhx6j1HwuhrznxdHHNf5OAJ5J1nQWqfJGv7vsdaV9ZcQo8Xuy_PBTVaIMBoTQdvzeF8u3s3ZV9sToOoAU8tR9_xXi6efc_-l-mt7Ye4hgtizquyHyH3c1MtbRiMxA4jnZvSe_wG5oYYFEajGmilM_sa-qIXfZUF82xECCZ7buiEXJ8GiOOKWoeP7FYBC_238h6BLaxF8fDRpTSl65kbVoWi-oh-CE3M1zRvidCBiii8DYXISlJdA9wRKnuhsbY_rpxOnE2LkII2791C62BeTTWCvY0ySjZ6pJuMJMvG75eZfavSmpyZLGG77-LqzgM",
+							"id": "rs_6a8b3230f29fc8d7:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 3,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "msg_6a8b3230f29fc8d7_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "in_progress",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 4,
+						"type": "response.output_item.added"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_6a8b3230f29fc8d7_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "",
+							"type": "output_text"
+						},
+						"sequence_number": 5,
+						"type": "response.content_part.added"
+					},
+					{
+						"content_index": 0,
+						"delta": "Calling 555-9876 now.",
+						"item_id": "msg_6a8b3230f29fc8d7_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 6,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_6a8b3230f29fc8d7_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 7,
+						"text": "Calling 555-9876 now.",
+						"type": "response.output_text.done"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_6a8b3230f29fc8d7_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "Calling 555-9876 now.",
+							"type": "output_text"
+						},
+						"sequence_number": 8,
+						"type": "response.content_part.done"
+					},
+					{
+						"item": {
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Calling 555-9876 now.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_6a8b3230f29fc8d7_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 9,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_6a8b3230f29fc8d7_2",
+							"id": "fc_6a8b3230f29fc8d7_2",
+							"name": "dial",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 10,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"input\":\"555-9876\"",
+						"item_id": "fc_6a8b3230f29fc8d7_2",
+						"output_index": 2,
+						"sequence_number": 11,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_6a8b3230f29fc8d7_2",
+						"output_index": 2,
+						"sequence_number": 12,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"input\":\"555-9876\"}",
+						"item_id": "fc_6a8b3230f29fc8d7_2",
+						"name": "dial",
+						"output_index": 2,
+						"sequence_number": 13,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"input\":\"555-9876\"}",
+							"call_id": "call_6a8b3230f29fc8d7_2",
+							"id": "fc_6a8b3230f29fc8d7_2",
+							"name": "dial",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 14,
+						"type": "response.output_item.done"
+					},
+					{
+						"response": {
+							"created_at": 1798500505,
+							"error": null,
+							"id": "resp_6a8b3230f29fc8d7",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [
+								{
+									"content": [],
+									"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL1yJo_lvteEjfEDHfVGYl24dmUA5AGJX0XpB0BEBbrkEmMqYQoUCgykY22GHr_pGdvbCmIQp__fiQMSMAooW91bwdPs8-uEp5R_jcnWNd4onyk5htD-XBW4FxgKjD_uSqOHmcO-9xC5koLiARoXChC3b81T-nqUEyy1BptW44z8EJLc1SpcIhfnTnpGr1u67dzKcjSX9iicxVi7epjzSUON4UG7-jd4vV-yGrByHrDncamj5RMPRLaJkDlNgLTgfq_IZyYmcwVczUEV-3xXyP_BKCJsf8at1Uq8S1aeda1xbEDqx8qIPXacDdd_G23llNrdroxf884qNxXZC2TYxQdZNiHedeIJ4sTNusvrMBSwOAb5QnOnNNNxoyL7tw8Cs5gvrxfzMwuFTM0GHvv76W6aSrlsacMMqI0AG_rymDCSz3WB6e-14r9oBU1KIrEr9Ha7Q1aqXxLrTyhP54UnDwffi-jbCLMe5uEws4h-AuIOpOjwHVlhXiaQ7IqkARDcoYTrb6Zo4tiPrg3EM_7jHrvEqPqvphg6kthBtua0dhQKQ_6s12Bra4HzafSAPVPytDXqRIhx6j1HwuhrznxdHHNf5OAJ5J1nQWqfJGv7vsdaV9ZcQo8Xuy_PBTVaIMBoTQdvzeF8u3s3ZV9sToOoAU8tR9_xXi6efc_-l-mt7Ye4hgtizquyHyH3c1MtbRiMxA4jnZvSe_wG5oYYFEajGmilM_sa-qIXfZUF82xECCZ7buiEXJ8GiOOKWoeP7FYBC_238h6BLaxF8fDRpTSl65kbVoWi-oh-CE3M1zRvidCBiii8DYXISlJdA9wRKnuhsbY_rpxOnE2LkII2791C62BeTTWCvY0ySjZ6pJuMJMvG75eZfavSmpyZLGG77-LqzgM",
+									"id": "rs_6a8b3230f29fc8d7:rs_0",
+									"status": "completed",
+									"summary": [],
+									"type": "reasoning"
+								},
+								{
+									"content": [
+										{
+											"annotations": [],
+											"logprobs": [],
+											"text": "Calling 555-9876 now.",
+											"type": "output_text"
+										}
+									],
+									"id": "msg_6a8b3230f29fc8d7_1",
+									"phase": "commentary",
+									"role": "assistant",
+									"status": "completed",
+									"type": "message"
+								},
+								{
+									"arguments": "{\"input\":\"555-9876\"}",
+									"call_id": "call_6a8b3230f29fc8d7_2",
+									"id": "fc_6a8b3230f29fc8d7_2",
+									"name": "dial",
+									"status": "completed",
+									"type": "function_call"
+								}
+							],
+							"parallel_tool_calls": true,
+							"status": "completed",
+							"store": false,
+							"tools": [
+								{
+									"description": "Dials a phone number.",
+									"name": "dial",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"input": {
+												"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$",
+												"type": "string"
+											}
+										},
+										"required": [
+											"input"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							],
+							"usage": {
+								"extra_properties": {
+									"google": {
+										"traffic_type": "ON_DEMAND"
+									}
+								},
+								"input_tokens": 600,
+								"input_tokens_details": {
+									"cached_tokens": 0
+								},
+								"output_tokens": 143,
+								"output_tokens_details": {
+									"reasoning_tokens": 77
+								},
+								"total_tokens": 743
+							}
+						},
+						"sequence_number": 15,
+						"type": "response.completed"
+					}
+				]
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": "We need to dial 555-9876.",
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"input\": \"555-9876\"}",
+											"name": "dial"
+										},
+										"id": "call_d56ab99d01a14fb8874ef7e1",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798500506,
+					"id": "77a69cfd-1cd5-4b35-a6db-99280c6683b6",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "openai/gpt-oss-120b-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 37,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 217,
+						"prompt_tokens_details": null,
+						"total_tokens": 254
+					}
+				}
+			}
+		},
+		{
+			"name": "openai/gpt-oss-120b-maas on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "openai/gpt-oss-120b-maas",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": "We",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " need",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " to",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " dial",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " that",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": " number",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": ".",
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"input\": \"555-9876\"}",
+												"name": "dial"
+											},
+											"id": "call_7dd280a5d5a64302834aa577",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 200012
+							}
+						],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798500506,
+						"id": "ebdd6205-0771-4ba1-aa28-49c33a289af3",
+						"model": "openai/gpt-oss-120b-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 34,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 217,
+							"prompt_tokens_details": null,
+							"total_tokens": 251
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": null,
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"input\": \"555-9876\"}",
+											"name": "dial"
+										},
+										"id": "call_d1a57188a93140e6b0559031",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798500507,
+					"id": "176d0056-b0b8-45f2-9240-4f2424131976",
+					"metadata": {
+						"weight_version": "default"
+					},
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 20,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 157,
+						"prompt_tokens_details": {
+							"cached_tokens": 4
+						},
+						"total_tokens": 177
+					}
+				}
+			}
+		},
+		{
+			"name": "google/gemma-4-26b-a4b-it-maas on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "google/gemma-4-26b-a4b-it-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant",
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500507,
+						"id": "cdb5bc5f-c126-451f-8d5a-72f942a15998",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "dial"
+											},
+											"id": "call_61581b6d7a6740028bc94f99",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500507,
+						"id": "cdb5bc5f-c126-451f-8d5a-72f942a15998",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"input\": \"555-9876\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500507,
+						"id": "cdb5bc5f-c126-451f-8d5a-72f942a15998",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 50
+							}
+						],
+						"created": 1798500507,
+						"id": "cdb5bc5f-c126-451f-8d5a-72f942a15998",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798500507,
+						"id": "cdb5bc5f-c126-451f-8d5a-72f942a15998",
+						"model": "google/gemma-4-26b-a4b-it-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 20,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 157,
+							"prompt_tokens_details": {
+								"cached_tokens": 4
+							},
+							"total_tokens": 177
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"input\": \"555-9876\"}",
+											"name": "dial"
+										},
+										"id": "call_e36f28d8ee81485f81fdf618",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798500508,
+					"id": "cb9740e5-c497-40be-a94a-b98c968e3cad",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 40,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 40,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 385,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"total_tokens": 425
+					}
+				}
+			}
+		},
+		{
+			"name": "deepseek-ai/deepseek-v4.1-flash-1017-maas on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "\n\n",
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": null
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "dial"
+											},
+											"id": "call_894ab7d175484609b29a7267",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"input\": \"555-",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "9876\"}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 1
+							}
+						],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798500508,
+						"id": "be911499-18d8-4520-9f43-5fc2efd3f571",
+						"model": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 40,
+							"completion_tokens_details": {
+								"reasoning_tokens": 0
+							},
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 385,
+							"prompt_tokens_details": {
+								"cached_tokens": 256
+							},
+							"total_tokens": 425
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"logprobs": null,
+							"matched_stop": null,
+							"message": {
+								"content": "",
+								"reasoning_content": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"input\": \"555-9876\"}",
+											"name": "dial"
+										},
+										"id": "call_2243fc2485b44c28b8b0f8c1",
+										"index": 0,
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798500509,
+					"id": "f2960482-7c54-4a16-9357-092a566aca69",
+					"metadata": {
+						"weight_version": "default",
+						"weight_versions": [
+							{
+								"end": 15,
+								"start": 0,
+								"version": "default"
+							}
+						]
+					},
+					"model": "zai-org/glm-5.2-maas",
+					"object": "chat.completion",
+					"usage": {
+						"completion_tokens": 15,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"prompt_tokens": 237,
+						"prompt_tokens_details": null,
+						"total_tokens": 252
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/glm-5.2-maas on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "zai-org/glm-5.2-maas",
+					"max_completion_tokens": 300,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					},
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": "",
+									"reasoning_content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "dial"
+											},
+											"id": "call_3d5dd3d8bcac4d3f875a5f8b",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"input\": ",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"555-",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "9876\"",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"content": null,
+									"reasoning_content": null,
+									"role": null,
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}",
+												"name": null
+											},
+											"id": null,
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": null
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": null
+								},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null,
+								"matched_stop": 154829
+							}
+						],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk"
+					},
+					{
+						"choices": [],
+						"created": 1798500510,
+						"id": "ee28ca66-8a14-4ed8-9af1-e84e2444f1fa",
+						"model": "zai-org/glm-5.2-maas",
+						"object": "chat.completion.chunk",
+						"usage": {
+							"completion_tokens": 15,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"prompt_tokens": 237,
+							"prompt_tokens_details": {
+								"cached_tokens": 192
+							},
+							"total_tokens": 252
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "xai/grok-4.7 on Agent Platform",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"finish_reason": "tool_calls",
+							"index": 0,
+							"message": {
+								"content": "",
+								"reasoning_content": "The user wants me to call 555-9876.",
+								"refusal": null,
+								"role": "assistant",
+								"tool_calls": [
+									{
+										"function": {
+											"arguments": "{\"input\":\"555-9876\"}",
+											"name": "dial"
+										},
+										"id": "call-c2276e42-864f-44ab-93e2-665ac5f8c5a9-1",
+										"type": "function"
+									}
+								]
+							}
+						}
+					],
+					"created": 1798500510,
+					"id": "29032ee3-81fd-4a79-9050-0a418e27fca1",
+					"model": "xai/grok-4.7",
+					"object": "chat.completion",
+					"service_tier": "default",
+					"system_fingerprint": "fp_grok47_0",
+					"usage": {
+						"completion_tokens": 13,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 25,
+							"rejected_prediction_tokens": 0
+						},
+						"cost_in_usd_ticks": 0,
+						"extra_properties": {
+							"google": {
+								"traffic_type": "ON_DEMAND"
+							}
+						},
+						"num_sources_used": 0,
+						"prompt_tokens": 1382,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cached_tokens": 0,
+							"image_tokens": 0,
+							"text_tokens": 1382
+						},
+						"total_tokens": 1420
+					}
+				}
+			}
+		},
+		{
+			"name": "xai/grok-4.7 on Agent Platform, streamed",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/endpoints/openapi/chat/completions",
+				"body": {
+					"model": "xai/grok-4.7",
+					"max_completion_tokens": 300,
+					"reasoning_effort": "low",
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": "The user wants me to",
+									"role": "assistant"
+								},
+								"index": 0
+							}
+						],
+						"created": 1798500511,
+						"id": "3581c4f0-f04a-4a5e-8aa2-ffd0b2060b27",
+						"model": "xai/grok-4.7",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": "fp_grok47_0"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"reasoning_content": " call 555-9876."
+								},
+								"index": 0
+							}
+						],
+						"created": 1798500511,
+						"id": "3581c4f0-f04a-4a5e-8aa2-ffd0b2060b27",
+						"model": "xai/grok-4.7",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": "fp_grok47_0"
+					},
+					{
+						"choices": [
+							{
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"input\":\"555-9876\"}",
+												"name": "dial"
+											},
+											"id": "call-0d08e564-c7f8-43d4-9e02-10edcf797dfd-1",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"index": 0
+							}
+						],
+						"created": 1798500511,
+						"id": "3581c4f0-f04a-4a5e-8aa2-ffd0b2060b27",
+						"model": "xai/grok-4.7",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": "fp_grok47_0"
+					},
+					{
+						"choices": [
+							{
+								"delta": {},
+								"finish_reason": "tool_calls",
+								"index": 0
+							}
+						],
+						"created": 1798500511,
+						"id": "3581c4f0-f04a-4a5e-8aa2-ffd0b2060b27",
+						"model": "xai/grok-4.7",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": "fp_grok47_0"
+					},
+					{
+						"choices": [],
+						"created": 1798500511,
+						"id": "3581c4f0-f04a-4a5e-8aa2-ffd0b2060b27",
+						"model": "xai/grok-4.7",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": "fp_grok47_0",
+						"usage": {
+							"completion_tokens": 13,
+							"completion_tokens_details": {
+								"accepted_prediction_tokens": 0,
+								"audio_tokens": 0,
+								"reasoning_tokens": 19,
+								"rejected_prediction_tokens": 0
+							},
+							"cost_in_usd_ticks": 0,
+							"extra_properties": {
+								"google": {
+									"traffic_type": "ON_DEMAND"
+								}
+							},
+							"num_sources_used": 0,
+							"prompt_tokens": 1382,
+							"prompt_tokens_details": {
+								"audio_tokens": 0,
+								"cached_tokens": 1280,
+								"image_tokens": 0,
+								"text_tokens": 1382
+							},
+							"total_tokens": 1414
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"max_completion_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-3ca50aa5-c46d-965b-b0d0-568567baaef6",
+					"object": "chat.completion",
+					"created": 1798500513,
+					"model": "glm-5.2-fast-preview",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"reasoning_content": "The user wants me to dial 555-9876. Let me check the regex pattern: ^[0-9]{3}-[0-9]{4}$ — so \"555-9876\" matches.",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_56e668e84642405b9937e375",
+										"type": "function",
+										"function": {
+											"name": "dial",
+											"arguments": "{\"input\": \"555-9876\"}"
+										},
+										"index": 0
+									}
+								]
+							},
+							"finish_reason": "tool_calls",
+							"logprobs": null
+						}
+					],
+					"usage": {
+						"prompt_tokens": 243,
+						"total_tokens": 307,
+						"completion_tokens": 64,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 48
+						}
+					}
+				}
+			}
+		},
+		{
+			"name": "zai-org/GLM-5.2-Fast on Chutes, streamed",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.2-Fast",
+					"max_completion_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "dial",
+								"description": "Dials a phone number.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"input": {
+											"type": "string",
+											"description": "Raw input for the tool, passed as a plain string. It must match this regex definition:\n^[0-9]{3}-[0-9]{4}$"
+										}
+									},
+									"required": [
+										"input"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call the phone number five five five, one two three four."
+						},
+						{
+							"role": "assistant",
+							"content": null,
+							"tool_calls": [
+								{
+									"id": "call00001",
+									"type": "function",
+									"function": {
+										"name": "dial",
+										"arguments": "{\"input\":\"555-1234\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "call00001",
+							"content": "Busy."
+						},
+						{
+							"role": "user",
+							"content": "Now call five five five, nine eight seven six."
+						}
+					],
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"model": "glm-5.2-fast-preview",
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"created": 1798500517,
+						"object": "chat.completion.chunk",
+						"usage": null,
+						"choices": [
+							{
+								"logprobs": null,
+								"index": 0,
+								"delta": {
+									"reasoning_content": "",
+									"content": "",
+									"role": "assistant"
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500517,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "The"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " user wants"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " me"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " to dial"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " 55"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "5-"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "987"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "6."
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " This is"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " a separate"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " call,"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " not dependent"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " on the"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " previous"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " one."
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " Let me"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " dial"
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": " it."
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "call_ca967d8c5baa49e397fe755f",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "dial",
+												"arguments": "{"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "\"input\": "
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "\"55"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "5-"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "987"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "6\""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": "",
+									"reasoning_content": "",
+									"tool_calls": [
+										{
+											"id": "",
+											"type": "function",
+											"index": 0,
+											"function": {
+												"name": "",
+												"arguments": "}"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {},
+								"finish_reason": "tool_calls",
+								"logprobs": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-2bebea39-5573-95fb-b186-2c15edcd5be1",
+						"object": "chat.completion.chunk",
+						"created": 1798500518,
+						"model": "glm-5.2-fast-preview",
+						"choices": [],
+						"usage": {
+							"prompt_tokens": 243,
+							"total_tokens": 291,
+							"completion_tokens": 48,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 32
+							}
+						}
+					}
+				]
+			}
+		}
+	]
+}

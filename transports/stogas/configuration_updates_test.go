@@ -143,7 +143,7 @@ func TestRecordedConfigurationUpdatesStayInTheInput(t *testing.T) {
 			if !strings.HasPrefix(settingsOutline(t, sent), "["+took.Reasoning.Effort+"] ") || string(sent["temperature"]) != string(took.Temperature) {
 				t.Fatalf("the gateway sends other settings than the provider took: %s", settingsOutline(t, sent))
 			}
-			if settings := called.RequestSettings; settings.ReasoningEffort != test.effort || settings.ResponseFormat != test.format {
+			if settings := called.RequestParams; settings.ReasoningEffort != test.effort || settings.ResponseFormat != test.format {
 				t.Fatalf("the record names the effort %q and the format %q, want %q and %q", settings.ReasoningEffort, settings.ResponseFormat, test.effort, test.format)
 			}
 
@@ -305,7 +305,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 			if got := settingsOutline(t, sent); got != test.want {
 				t.Errorf("the gateway sends %s, want %s", got, test.want)
 			}
-			if got := state.RequestSettings.ReasoningEffort; got != test.effort {
+			if got := state.RequestParams.ReasoningEffort; got != test.effort {
 				t.Errorf("the record names the effort %q, want %q", got, test.effort)
 			}
 			// The reply names what the client's request says at its top, also once the input is gone.

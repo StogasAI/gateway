@@ -13,24 +13,12 @@ import (
 // client's interface, which read the request as the client sent it. They run on a state of their own: the
 // request's state keeps the provider's reply, from which the gateway bills and logs.
 //
-// The translation to Chat Completions flattens namespace tools into function tools, so a converted
-// call to one gets its namespace and name back first.
+// The translation to Chat Completions writes the tools of a namespace and custom tools as functions, so a converted
+// call to one becomes a call of the client's own tool first.
 
 // convertedState is the state on which a bridged request's converted reply is read.
 func convertedState(state *State) *State {
 	return &State{Pair: Pair{Resolution: state.Resolution.ClientView(), Adapter: state.Adapter}}
-}
-
-// restoreNamespaceToolCalls gives each converted call to a flattened namespace tool its namespace and
-// name back. Core exports this only as a wrapper around a stream's post hooks.
-func restoreNamespaceToolCalls(aliases map[string]schemas.NamespaceToolAlias, response *schemas.BifrostResponse) {
-	restore := providerutils.WrapResponsesToolRestorePostHookRunner(
-		func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
-			return result, err
-		},
-		&schemas.BifrostResponsesRequest{NamespaceToolAliases: aliases},
-	)
-	restore(nil, response, nil)
 }
 
 // BridgedResponse returns the reply that the client of a unary request gets: for a bridged
@@ -55,7 +43,7 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		return nil, ErrProviderResponseMalformed
 	}
 	converted := bridge.ResponsesReply(chat, state.geminiReplies.StartedItems()...)
-	restoreNamespaceToolCalls(state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesResponse: converted})
+	providerutils.RestoreResponsesToolCalls(state.Resolution.ClientTools(), converted)
 	read := convertedState(state)
 	if err := observeResponsesReply(read, converted); err != nil {
 		return nil, err
@@ -74,8 +62,11 @@ type BridgedStream struct {
 	// ends the response at the finish reason, and the stream holds that event until the provider has
 	// given the usage, which it then carries.
 	toResponses bridge.ResponsesStream
-	usage       *schemas.BifrostLLMUsage
-	terminal    *schemas.BifrostResponsesStreamResponse
+	// restore makes the calls of an event calls of the client's own tools, and leaves out an event that would say
+	// nothing of such a call, as core does in a stream on the client's interface.
+	restore  schemas.PostHookRunner
+	usage    *schemas.BifrostLLMUsage
+	terminal *schemas.BifrostResponsesStreamResponse
 	// toChat converts a Responses stream for a Chat Completions client.
 	toChat bridge.ChatStream
 	ended  bool
@@ -87,7 +78,10 @@ func NewBridgedStream(state *State) *BridgedStream {
 	if state == nil || !state.Resolution.Bridged() {
 		return nil
 	}
-	return &BridgedStream{state: state, converted: convertedState(state)}
+	return &BridgedStream{state: state, converted: convertedState(state), restore: providerutils.WrapResponsesToolRestorePostHookRunner(
+		func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+			return result, err
+		}, state.Resolution.ClientTools())}
 }
 
 // Convert returns the chunks of the client's stream that a chunk of the provider's stream, which
@@ -163,9 +157,11 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 		}
 		events = append(events, s.terminal)
 	}
-	converted := make([]*schemas.BifrostStreamChunk, len(events))
-	for i, event := range events {
-		restoreNamespaceToolCalls(s.state.Resolution.NamespaceToolAliases(), &schemas.BifrostResponse{ResponsesStreamResponse: event})
+	converted := make([]*schemas.BifrostStreamChunk, 0, len(events))
+	for _, event := range events {
+		if _, left := s.restore(nil, &schemas.BifrostResponse{ResponsesStreamResponse: event}, nil); left != nil {
+			continue
+		}
 		if err := observeResponsesEvent(s.converted, event); err != nil {
 			return nil, err
 		}
@@ -175,7 +171,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 			bindOutput(s.converted, event.Response.Output)
 		}
 		event.Item = bindEncryptedArguments(s.converted, event.Item)
-		converted[i] = &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event}
+		converted = append(converted, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event})
 	}
 	return converted, nil
 }

@@ -1327,9 +1327,8 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 			return fmt.Errorf("%s isolates the prompt cache of Stogas's own account, which every customer shares", owner)
 		}
 		// Stogas's own account runs no hosted tool. Without the client's cap a hold covers ten calls
-		// and the provider gets no cap, so more calls would cost Stogas; a remote MCP server decides
-		// how large each result is; and no reply prices OpenAI's images or Google's Maps queries.
-		// Each tool there would need a cap that the gateway sends and a price for what it adds.
+		// and the provider gets no cap, so further calls could cost more than the customer's balance.
+		// A tool there needs a cap that the gateway sends and a price for all that it adds.
 		if len(route.HostedTools) > 0 && deployment.StogasManaged {
 			return fmt.Errorf("%s offers hosted tools on Stogas's own account", owner)
 		}

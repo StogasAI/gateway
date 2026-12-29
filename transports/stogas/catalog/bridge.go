@@ -158,7 +158,7 @@ func (r *ResolvedRequest) translateToChat() error {
 	if r.responses == nil {
 		return ErrUnsupportedRequest
 	}
-	responses := r.responses.ToBifrostResponsesRequest(nil)
+	responses := r.readableResponses(nil, r.responses.ToBifrostResponsesRequest(nil))
 	if gap, err := chatCompletionsGap(responses, r.Deployment.runsGemini()); err != nil {
 		return err
 	} else if gap != "" {
@@ -168,7 +168,9 @@ func (r *ResolvedRequest) translateToChat() error {
 	if err != nil {
 		return err
 	}
-	r.namespaceAliases = responses.NamespaceToolAliases
+	r.clientTools = &schemas.BifrostResponsesRequest{
+		NamespaceToolAliases: responses.NamespaceToolAliases, CustomToolNames: responses.CustomToolNames, PlaintextToolArgs: responses.PlaintextToolArgs,
+	}
 	converted := bridge.ChatRequest(responses)
 	fields, err := chatWireFields(converted, r.responses.Stream, chatReasoning(r.responses.Reasoning), r.pricing.RawBody)
 	if err != nil {
@@ -239,13 +241,13 @@ func namespaceToolsError(bifrostErr *schemas.BifrostError) error {
 	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools", Message: message}
 }
 
-// NamespaceToolAliases maps each name that a bridged request's flattened namespace tools take on
-// Chat Completions to the namespace and name that a call to it returns with.
-func (r *ResolvedRequest) NamespaceToolAliases() map[string]schemas.NamespaceToolAlias {
+// ClientTools holds the maps by which core gives the calls of a converted reply the client's tools back
+// (RestoreResponsesToolCalls), or is nil for a request that reaches its deployment on the client's interface.
+func (r *ResolvedRequest) ClientTools() *schemas.BifrostResponsesRequest {
 	if r == nil {
 		return nil
 	}
-	return r.namespaceAliases
+	return r.clientTools
 }
 
 // translateToResponses gives a Chat Completions request the Responses body of a deployment that
@@ -362,7 +364,7 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 		}
 	}
 	withoutResponsesPreferences(&request)
-	return chatCompletionsGap(request.ToBifrostResponsesRequest(nil), gemini)
+	return chatCompletionsGap(providerutils.RewriteResponsesCustomTools(nil, "", request.ToBifrostResponsesRequest(nil), nil), gemini)
 }
 
 // rawResponsesGap returns the path of the part of a Chat Completions body that Responses cannot carry. The reasoning

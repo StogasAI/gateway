@@ -75,6 +75,7 @@ type groupSummary struct {
 	RetirementDate shown `json:"retirementDate"`
 	StogasByok     shown `json:"stogasByok"`
 	StogasManaged  shown `json:"stogasManaged"`
+	Type           shown `json:"type"`
 
 	ParentIDs []string `json:"parentIds"`
 }

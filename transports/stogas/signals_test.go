@@ -2,9 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
-	"slices"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -981,34 +979,6 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 	})
 }
 
-// TestAReplyFromAnotherPlaceIsNamed reads the place that a reply names against the one that its deployment promises.
-func TestAReplyFromAnotherPlaceIsNamed(t *testing.T) {
-	for name, test := range map[string]struct {
-		processing, reported string
-		elsewhere            bool
-	}{
-		"the world may answer from the US":    {processing: "world", reported: "us"},
-		"the world may answer from a new one": {processing: "world", reported: "eu"},
-		"the world":                           {processing: "world", reported: "global"},
-		"the US":                              {processing: "US", reported: "us"},
-		"the US from everywhere":              {processing: "US", reported: "global", elsewhere: true},
-		"the US without a place":              {processing: "US", reported: "not_available", elsewhere: true},
-		"a country":                           {processing: "JP", reported: "jp"},
-		"a country outside the EU":            {processing: "eu", reported: "jp", elsewhere: true},
-		"a country that has no name yet":      {processing: "JP", reported: "kr", elsewhere: true},
-		"no report":                           {processing: "JP", reported: " "},
-	} {
-		state := &State{Pair: Pair{Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{
-			DataHandling: catalog.DataHandling{ProcessingLocation: test.processing}, Locations: testPlaces,
-		}}}}
-		observeLocation(state, &test.reported)
-		if state.OtherLocation != test.elsewhere || slices.Contains(state.Mismatch(), "location") != test.elsewhere ||
-			state.ActualLocation != strings.TrimSpace(test.reported) {
-			t.Errorf("%s: ran in %q, elsewhere %v, %v", name, state.ActualLocation, state.OtherLocation, state.Mismatch())
-		}
-	}
-}
-
 // Only a tier that may fall back to Standard moves the price, and only down. Claude reports the capacity that an
 // account reserved under a name that OpenAI gives to Fast, and providers without tiers can report anything.
 func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
@@ -1165,8 +1135,8 @@ func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the reply is refused: %v", err)
 		}
-		if !HasMeasuredUsage(state) || state.ServedModel() != other || !slices.Equal(state.Mismatch(), []string{"model"}) {
-			t.Fatalf("the reply names %q with %v, usage %#v", state.ServedModel(), state.Mismatch(), state.Signals)
+		if !HasMeasuredUsage(state) || state.ServedModel() != other {
+			t.Fatalf("the reply names %q, usage %#v", state.ServedModel(), state.Signals)
 		}
 	}
 	steppedIn := schemas.BifrostResponseExtraFields{RoutingInfo: schemas.RoutingInfo{ServerSideFallbackModel: new(other)}}
@@ -1189,8 +1159,8 @@ func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
 			first, last := validChatProviderChunk("chatcmpl_model", false), validChatProviderChunk("chatcmpl_model", true)
 			first.Model, last.Model, last.Usage = chosen, other, usage
 			if err := (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: first}); err != nil ||
-				state.ServedModel() != "openai/gpt-5.5" || len(state.Mismatch()) > 0 {
-				t.Fatalf("the first event names %q with %v: %v", state.ServedModel(), state.Mismatch(), err)
+				state.ServedModel() != "openai/gpt-5.5" {
+				t.Fatalf("the first event names %q: %v", state.ServedModel(), err)
 			}
 			check(t, state, (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: last}))
 		})

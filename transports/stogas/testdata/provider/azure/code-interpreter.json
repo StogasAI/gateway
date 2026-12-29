@@ -1,0 +1,2136 @@
+{
+	"shows": "Azure runs OpenAI's code interpreter in a container that the request makes or names: a code_interpreter_call has the code, the container's ID and, with include code_interpreter_call.outputs, its logs, whole and streamed, with a file mounted in the container. The usage counts no run. The requests without the tool and under tool_choice none show what the declaration adds to the input. Azure takes the call back without the tool. The exchanges also show what it answers to a network allowlist, to a memory limit, and to a container that the resource does not hold.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "a run",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 400,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": {
+								"type": "auto",
+								"file_ids": [
+									"assistant-WfVAsLT6CbCa4StR83DYFZ"
+								]
+							}
+						}
+					],
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0101f9d7e83ac93e016b330cdec7c487d19a35ae5db0fd080d",
+					"object": "response",
+					"created_at": 1798507742,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798507746,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 114,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 415,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 400,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "ci_0101f9d7e83ac93e016b330cdfc5bc87d1965c0435ae4d11a5",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "import os, glob, pandas as pd\nfiles = glob.glob('/mnt/data/*')\nfiles\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "['/mnt/data/assistant-WfVAsLT6CbCa4StR83DYFZ-cities.csv']"
+								}
+							]
+						},
+						{
+							"id": "ci_0101f9d7e83ac93e016b330ce0ffc087d1a548f495a1df1d4b",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "f=files[0]\ndf=pd.read_csv(f)\ndf.head(), df.columns, df.shape\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "(         city  population\n 0   Quillmont       48213\n 1   Tapirford        9120\n 2  Crownhaven       15004,\n Index(['city', 'population'], dtype='object'),\n (3, 2))"
+								}
+							]
+						},
+						{
+							"id": "ci_0101f9d7e83ac93e016b330ce1b43487d1a914836135bc5af9",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "df['population'].sum()\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "72337"
+								}
+							]
+						},
+						{
+							"id": "msg_0101f9d7e83ac93e016b330ce24ec487d1973ead093f278b7e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The total population is **72,337**."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "required",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": {
+								"type": "auto",
+								"file_ids": [
+									"assistant-WfVAsLT6CbCa4StR83DYFZ"
+								]
+							}
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 877,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 88,
+						"output_tokens_details": {
+							"reasoning_tokens": 74
+						},
+						"total_tokens": 965
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a streamed run in the container by its ID",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 400,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+						}
+					],
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						}
+					],
+					"tool_choice": {
+						"type": "code_interpreter"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_03238f393d61cba4016b330ce2f46c87d19342f35bc4b9b21b",
+							"object": "response",
+							"created_at": 1798507746,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 400,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "code_interpreter"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "code_interpreter",
+									"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_03238f393d61cba4016b330ce2f46c87d19342f35bc4b9b21b",
+							"object": "response",
+							"created_at": 1798507746,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 400,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "code_interpreter"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "code_interpreter",
+									"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+							"type": "code_interpreter_call",
+							"status": "in_progress",
+							"code": "",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": []
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.code_interpreter_call.in_progress",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "import",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "fsyQcFARka",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " os",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "mRM3Nu5Kf2Skv",
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ",",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "sBsnzAVmizUL8Zn",
+						"output_index": 0,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " glob",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "MipWuIOizPq",
+						"output_index": 0,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ",",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "P0iEZc8yeACL2dn",
+						"output_index": 0,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " pandas",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "1TvPmOKXe",
+						"output_index": 0,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " as",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "FKHmj0QzZLmjf",
+						"output_index": 0,
+						"sequence_number": 10
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " pd",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "HMT07F6SWRg2m",
+						"output_index": 0,
+						"sequence_number": 11
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "\n",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "YLhvcla1mpf7EC3",
+						"output_index": 0,
+						"sequence_number": 12
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "files",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "AljeM3OmjyH",
+						"output_index": 0,
+						"sequence_number": 13
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " =",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "b6sZao7UXR1v0c",
+						"output_index": 0,
+						"sequence_number": 14
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " glob",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "Rirpsrgk822",
+						"output_index": 0,
+						"sequence_number": 15
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ".glob",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "tNJc0mWzRZQ",
+						"output_index": 0,
+						"sequence_number": 16
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "('/",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "t600N34gCRlQC",
+						"output_index": 0,
+						"sequence_number": 17
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "mnt",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "R01AQsAzeBBU9",
+						"output_index": 0,
+						"sequence_number": 18
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "/data",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "wkkf8Vrt3z3",
+						"output_index": 0,
+						"sequence_number": 19
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "/*')\n",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "p6QdiWNJZPK",
+						"output_index": 0,
+						"sequence_number": 20
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "files\n",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"obfuscation": "d8ciJAR5Ue",
+						"output_index": 0,
+						"sequence_number": 21
+					},
+					{
+						"type": "response.code_interpreter_call_code.done",
+						"code": "import os, glob, pandas as pd\nfiles = glob.glob('/mnt/data/*')\nfiles\n",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"output_index": 0,
+						"sequence_number": 22
+					},
+					{
+						"type": "response.code_interpreter_call.interpreting",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"output_index": 0,
+						"sequence_number": 23
+					},
+					{
+						"type": "response.code_interpreter_call.completed",
+						"item_id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+						"output_index": 0,
+						"sequence_number": 24
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "import os, glob, pandas as pd\nfiles = glob.glob('/mnt/data/*')\nfiles\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "['/mnt/data/assistant-WfVAsLT6CbCa4StR83DYFZ-cities.csv']"
+								}
+							]
+						},
+						"output_index": 0,
+						"sequence_number": 25
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+							"type": "code_interpreter_call",
+							"status": "in_progress",
+							"code": "",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": []
+						},
+						"output_index": 1,
+						"sequence_number": 26
+					},
+					{
+						"type": "response.code_interpreter_call.in_progress",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"output_index": 1,
+						"sequence_number": 27
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "path",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "wqFmf5T6DCif",
+						"output_index": 1,
+						"sequence_number": 28
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "=",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "iNx1HhMf5cxpKJV",
+						"output_index": 1,
+						"sequence_number": 29
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "files",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "6zwXNrqcwqJ",
+						"output_index": 1,
+						"sequence_number": 30
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "[",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "liRlJn24H6v8I4H",
+						"output_index": 1,
+						"sequence_number": 31
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "0",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "ymPjAoTqzlfGkqO",
+						"output_index": 1,
+						"sequence_number": 32
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "]\n",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "pWBbsX6hDZLC3J",
+						"output_index": 1,
+						"sequence_number": 33
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "df",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "WQuOC2BCy77kBd",
+						"output_index": 1,
+						"sequence_number": 34
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "=pd",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "ixfZR2JxK9jXO",
+						"output_index": 1,
+						"sequence_number": 35
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ".read",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "L3Vfo9GxjO7",
+						"output_index": 1,
+						"sequence_number": 36
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "_csv",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "sTwiQIXZ8Woj",
+						"output_index": 1,
+						"sequence_number": 37
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "(path",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "SHF2URVJ0lf",
+						"output_index": 1,
+						"sequence_number": 38
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ")\n",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "QEn2HyOhXKu2RC",
+						"output_index": 1,
+						"sequence_number": 39
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "df",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "CunawYKeWpFJVp",
+						"output_index": 1,
+						"sequence_number": 40
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ".head",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "fA9zVpTY57V",
+						"output_index": 1,
+						"sequence_number": 41
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "(),",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "B9SIsGlu92fGN",
+						"output_index": 1,
+						"sequence_number": 42
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " df",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "McyX0MESXqTBo",
+						"output_index": 1,
+						"sequence_number": 43
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": ".columns,",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "9v2OJyo",
+						"output_index": 1,
+						"sequence_number": 44
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": " df.shape",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "mxFr3D3",
+						"output_index": 1,
+						"sequence_number": 45
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "\n",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"obfuscation": "sU75aTq3DQFX8ZT",
+						"output_index": 1,
+						"sequence_number": 46
+					},
+					{
+						"type": "response.code_interpreter_call_code.done",
+						"code": "path=files[0]\ndf=pd.read_csv(path)\ndf.head(), df.columns, df.shape\n",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"output_index": 1,
+						"sequence_number": 47
+					},
+					{
+						"type": "response.code_interpreter_call.interpreting",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"output_index": 1,
+						"sequence_number": 48
+					},
+					{
+						"type": "response.code_interpreter_call.completed",
+						"item_id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+						"output_index": 1,
+						"sequence_number": 49
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "path=files[0]\ndf=pd.read_csv(path)\ndf.head(), df.columns, df.shape\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "(         city  population\n 0   Quillmont       48213\n 1   Tapirford        9120\n 2  Crownhaven       15004,\n Index(['city', 'population'], dtype='object'),\n (3, 2))"
+								}
+							]
+						},
+						"output_index": 1,
+						"sequence_number": 50
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+							"type": "code_interpreter_call",
+							"status": "in_progress",
+							"code": "",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": []
+						},
+						"output_index": 2,
+						"sequence_number": 51
+					},
+					{
+						"type": "response.code_interpreter_call.in_progress",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"output_index": 2,
+						"sequence_number": 52
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "df",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "CAt4a90xmR9N9T",
+						"output_index": 2,
+						"sequence_number": 53
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "['",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "JJEfDJ2gSBMshW",
+						"output_index": 2,
+						"sequence_number": 54
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "population",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "8uRUSw",
+						"output_index": 2,
+						"sequence_number": 55
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "'].",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "g1kHefn5sgzXt",
+						"output_index": 2,
+						"sequence_number": 56
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "sum",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "AKClPlH5e4GTU",
+						"output_index": 2,
+						"sequence_number": 57
+					},
+					{
+						"type": "response.code_interpreter_call_code.delta",
+						"delta": "()\n",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"obfuscation": "9Lwhnje9NApQW",
+						"output_index": 2,
+						"sequence_number": 58
+					},
+					{
+						"type": "response.code_interpreter_call_code.done",
+						"code": "df['population'].sum()\n",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"output_index": 2,
+						"sequence_number": 59
+					},
+					{
+						"type": "response.code_interpreter_call.interpreting",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"output_index": 2,
+						"sequence_number": 60
+					},
+					{
+						"type": "response.code_interpreter_call.completed",
+						"item_id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+						"output_index": 2,
+						"sequence_number": 61
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "df['population'].sum()\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "72337"
+								}
+							]
+						},
+						"output_index": 2,
+						"sequence_number": 62
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+							"type": "message",
+							"status": "in_progress",
+							"content": [],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 3,
+						"sequence_number": 63
+					},
+					{
+						"type": "response.content_part.added",
+						"content_index": 0,
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"output_index": 3,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": ""
+						},
+						"sequence_number": 64
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "The",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "U034T7byxVCsF",
+						"output_index": 3,
+						"sequence_number": 65
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " total",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "sjfZVNJ0Am",
+						"output_index": 3,
+						"sequence_number": 66
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " population",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "tzerH",
+						"output_index": 3,
+						"sequence_number": 67
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " is",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "SGW04HdtYLAk3",
+						"output_index": 3,
+						"sequence_number": 68
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": " **",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "eyYq0rOCvbrad",
+						"output_index": 3,
+						"sequence_number": 69
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "72",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "Aew9uimMMztDpd",
+						"output_index": 3,
+						"sequence_number": 70
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ",",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "r6FRmrvg9j0Xq4k",
+						"output_index": 3,
+						"sequence_number": 71
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "337",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "3Ek3Wj0ECgeml",
+						"output_index": 3,
+						"sequence_number": 72
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": "**",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "Pxeu5euJyFhk7C",
+						"output_index": 3,
+						"sequence_number": 73
+					},
+					{
+						"type": "response.output_text.delta",
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"obfuscation": "FyNiHMekMuHV0vB",
+						"output_index": 3,
+						"sequence_number": 74
+					},
+					{
+						"type": "response.output_text.done",
+						"content_index": 0,
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"logprobs": [],
+						"output_index": 3,
+						"sequence_number": 75,
+						"text": "The total population is **72,337**."
+					},
+					{
+						"type": "response.content_part.done",
+						"content_index": 0,
+						"item_id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+						"output_index": 3,
+						"part": {
+							"type": "output_text",
+							"annotations": [],
+							"logprobs": [],
+							"text": "The total population is **72,337**."
+						},
+						"sequence_number": 76
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The total population is **72,337**."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						"output_index": 3,
+						"sequence_number": 77
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_03238f393d61cba4016b330ce2f46c87d19342f35bc4b9b21b",
+							"object": "response",
+							"created_at": 1798507746,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798507750,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 114,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 421,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 400,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "ci_03238f393d61cba4016b330ce3bff887d1b1770ba02f1e40aa",
+									"type": "code_interpreter_call",
+									"status": "completed",
+									"code": "import os, glob, pandas as pd\nfiles = glob.glob('/mnt/data/*')\nfiles\n",
+									"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+									"outputs": [
+										{
+											"type": "logs",
+											"logs": "['/mnt/data/assistant-WfVAsLT6CbCa4StR83DYFZ-cities.csv']"
+										}
+									]
+								},
+								{
+									"id": "ci_03238f393d61cba4016b330ce4a0a487d1bb786b16ff350121",
+									"type": "code_interpreter_call",
+									"status": "completed",
+									"code": "path=files[0]\ndf=pd.read_csv(path)\ndf.head(), df.columns, df.shape\n",
+									"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+									"outputs": [
+										{
+											"type": "logs",
+											"logs": "(         city  population\n 0   Quillmont       48213\n 1   Tapirford        9120\n 2  Crownhaven       15004,\n Index(['city', 'population'], dtype='object'),\n (3, 2))"
+										}
+									]
+								},
+								{
+									"id": "ci_03238f393d61cba4016b330ce57c0887d1930e62a8511814c5",
+									"type": "code_interpreter_call",
+									"status": "completed",
+									"code": "df['population'].sum()\n",
+									"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+									"outputs": [
+										{
+											"type": "logs",
+											"logs": "72337"
+										}
+									]
+								},
+								{
+									"id": "msg_03238f393d61cba4016b330ce67a0c87d186c1a2170fe8def6",
+									"type": "message",
+									"status": "completed",
+									"content": [
+										{
+											"type": "output_text",
+											"annotations": [],
+											"logprobs": [],
+											"text": "The total population is **72,337**."
+										}
+									],
+									"phase": "final_answer",
+									"role": "assistant"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": {
+								"type": "code_interpreter"
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "code_interpreter",
+									"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 877,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 88,
+								"output_tokens_details": {
+									"reasoning_tokens": 74
+								},
+								"total_tokens": 965
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 78
+					}
+				]
+			}
+		},
+		{
+			"name": "without the tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0183b46b082750c2016b330ce6cfb487d19a834912bdafa6bd",
+					"object": "response",
+					"created_at": 1798507750,
+					"status": "incomplete",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 114,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 66,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0183b46b082750c2016b330ce7275887d18495cecb6cc5a64a",
+							"type": "message",
+							"status": "incomplete",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Please upload or provide the CSV file so I can calculate the total"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 24,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 40
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "the tool under tool_choice none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+						}
+					],
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						}
+					],
+					"tool_choice": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0a779ef102783ed7016b330ce7991c87d1bfbdd4e7966d92cd",
+					"object": "response",
+					"created_at": 1798507751,
+					"status": "incomplete",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 114,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 56,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0a779ef102783ed7016b330ce8653487d1854bbe84b0b7913b",
+							"type": "message",
+							"status": "incomplete",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "I’m unable to access the uploaded CSV file right now, so"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "none",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 690,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 706
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a run sent back without the tool",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 16,
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						},
+						{
+							"id": "ci_0101f9d7e83ac93e016b330cdfc5bc87d1965c0435ae4d11a5",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "import os, glob, pandas as pd\nfiles = glob.glob('/mnt/data/*')\nfiles\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "['/mnt/data/assistant-WfVAsLT6CbCa4StR83DYFZ-cities.csv']"
+								}
+							]
+						},
+						{
+							"id": "ci_0101f9d7e83ac93e016b330ce0ffc087d1a548f495a1df1d4b",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "f=files[0]\ndf=pd.read_csv(f)\ndf.head(), df.columns, df.shape\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "(         city  population\n 0   Quillmont       48213\n 1   Tapirford        9120\n 2  Crownhaven       15004,\n Index(['city', 'population'], dtype='object'),\n (3, 2))"
+								}
+							]
+						},
+						{
+							"id": "ci_0101f9d7e83ac93e016b330ce1b43487d1a914836135bc5af9",
+							"type": "code_interpreter_call",
+							"status": "completed",
+							"code": "df['population'].sum()\n",
+							"container_id": "cntr_6b330cdee5848190a3c436cfa424ba3e098824e362521d45",
+							"outputs": [
+								{
+									"type": "logs",
+									"logs": "72337"
+								}
+							]
+						},
+						{
+							"id": "msg_0101f9d7e83ac93e016b330ce24ec487d1973ead093f278b7e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "The total population is **72,337**."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						},
+						{
+							"role": "user",
+							"content": "Thanks. Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0101f9d7e83ac93e016b330ce8efd487d1942cd4fcdd9bea49",
+					"object": "response",
+					"created_at": 1798507752,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798507753,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 566,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0101f9d7e83ac93e016b330ce9617887d19a8b00c9c1461ce0",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 227,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 233
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "a network allowlist",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 400,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": {
+								"type": "auto",
+								"network_policy": {
+									"type": "allowlist",
+									"allowed_domains": [
+										"example.com"
+									]
+								},
+								"memory_limit": "4g"
+							}
+						}
+					],
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python once to fetch https://example.com with a timeout of five seconds and print the status code or the name of the error."
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Network policy 'allowlist' is not permitted because the organization policy disables container network access.",
+						"type": "invalid_request_error",
+						"param": "network_policy.type",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "a container that the resource does not hold",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"reasoning": {
+						"effort": "none"
+					},
+					"max_output_tokens": 400,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"include": [
+						"code_interpreter_call.outputs"
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Use Python to add up the populations in the CSV file, then answer with the total."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}

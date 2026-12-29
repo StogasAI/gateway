@@ -200,9 +200,8 @@ func TestCollateralServesItsCachedCopyWhileIntelCannotBeRead(t *testing.T) {
 	if body, err := read(); err != nil || body != "collateral" {
 		t.Fatalf("first read: %q, %v", body, err)
 	}
-	if entry := getter.cache[address]; entry.refreshAt.Sub(time.Now()) > collateralRefreshAfter ||
-		entry.refreshAt.Sub(time.Now()) < collateralRefreshAfter/2-time.Second {
-		t.Fatalf("refresh in %s, want 1 to 2 hours", entry.refreshAt.Sub(time.Now()))
+	if wait := time.Until(getter.cache[address].refreshAt); wait > collateralRefreshAfter || wait < collateralRefreshAfter/2-time.Second {
+		t.Fatalf("refresh in %s, want 1 to 2 hours", wait)
 	}
 	// Due for a refresh that returns a document that Intel issued earlier: the newer copy stays,
 	// and the read counts as good.

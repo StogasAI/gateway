@@ -3,11 +3,15 @@ package stogas
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/bytedance/sonic"
+	"github.com/tidwall/gjson"
+
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // OpenAI's GPT models take custom tools on Chat Completions and on Responses, on OpenAI's API and
@@ -234,4 +238,268 @@ func TestChatCustomToolStreamGoesThroughResponses(t *testing.T) {
 		t.Fatalf("chunks =\n%s\nwant\n%s", got, want)
 	}
 	requireDialCall(t, s.stream.converted)
+}
+
+// dialRequests are a client's requests with the capture's custom tool after an earlier call to it, by interface.
+var dialRequests = map[string]string{
+	"/v1/chat/completions": `"messages":[{"role":"user","content":"Call the phone number five five five, one two three four."},` +
+		`{"role":"assistant","content":null,"tool_calls":[{"id":"call00001","type":"custom","custom":{"name":"dial","input":"555-1234"}}]},` +
+		`{"role":"tool","tool_call_id":"call00001","content":"Busy."},{"role":"user","content":"Now call five five five, nine eight seven six."}],` + dialTool,
+	"/v1/responses": `"input":[{"role":"user","content":"Call the phone number five five five, one two three four."},` +
+		`{"type":"custom_tool_call","id":"ctc_1","call_id":"call00001","name":"dial","input":"555-1234","status":"completed"},` +
+		`{"type":"custom_tool_call_output","call_id":"call00001","output":"Busy."},{"role":"user","content":"Now call five five five, nine eight seven six."}],` +
+		`"tools":[{"type":"custom","name":"dial","description":"Dials a phone number.","format":{"type":"grammar","syntax":"regex","definition":"^[0-9]{3}-[0-9]{4}$"}}]`,
+}
+
+// eachCustomToolReply runs a client's request on both interfaces for every model that answered a custom tool as a
+// function (capture openai/custom-tools-as-functions), with the client's fields for it and what the model answered.
+func eachCustomToolReply(t *testing.T, run func(t *testing.T, path, model string, answer providerExchange)) {
+	t.Helper()
+	recorded := providerCapture(t, "openai/custom-tools-as-functions")
+	each := func(t *testing.T, onChutes bool) {
+		for name, answer := range recorded {
+			api, _ := strings.CutSuffix(name, ", streamed")
+			model := conversationModels[api]
+			switch {
+			case strings.HasSuffix(api, "on Chutes") != onChutes:
+				continue
+			case onChutes:
+				model = "deployment:chutes-glm-5.2"
+			case strings.HasPrefix(api, "gemini"):
+				model = "deployment:google-cloud-gemini-3.1-flash-lite"
+			}
+			for path := range clientInterfaces {
+				t.Run(name+" "+path, func(t *testing.T) { run(t, path, model, answer) })
+			}
+		}
+	}
+	each(t, true)
+	catalogtest.UseFallback(t)
+	each(t, false)
+}
+
+// clientRequest is a client's request to a model, streamed when the recorded answer is.
+func clientRequest(model, fields string, answer providerExchange) string {
+	request := `{"model":"` + model + `",` + fields + `}`
+	if answer.Response.Events != nil {
+		request = `{"stream":true,` + request[1:]
+	}
+	return request
+}
+
+// answeredCall runs a client's request, which its provider answers with a recorded reply.
+func answeredCall(t *testing.T, path, request string, answer providerExchange) geminiCall {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(request), &fields); err != nil {
+		t.Fatal(err)
+	}
+	state, err := recordedState(t, path, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, err := runCall(t, state, answerWithEventNames(answer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return call
+}
+
+// declaredFunctions are the functions that a provider's body declares, each as its name, description and parameters.
+func declaredFunctions(body []byte) []string {
+	var functions []string
+	for _, tool := range gjson.GetBytes(body, "tools").Array() {
+		list := []gjson.Result{tool}
+		if declared := tool.Get("functionDeclarations"); declared.Exists() {
+			list = declared.Array()
+		} else if function := tool.Get("function"); function.Exists() {
+			list = []gjson.Result{function}
+		}
+		for _, function := range list {
+			parameters := function.Get("parameters").Raw + function.Get("input_schema").Raw + function.Get("parametersJsonSchema").Raw
+			functions = append(functions, function.Get("name").Str+": "+function.Get("description").Str+" "+compactJSON(parameters))
+		}
+	}
+	return functions
+}
+
+func compactJSON(text string) string {
+	var value any
+	if json.Unmarshal([]byte(text), &value) != nil {
+		return text
+	}
+	compact, _ := json.Marshal(value)
+	return string(compact)
+}
+
+// TestEveryModelCallsACustomTool gives a custom tool to models that know only functions. Each gets the request that it
+// took in the capture, and its reply, whole or streamed, reaches the client as a call of the custom tool on both
+// interfaces. A Responses stream has the events of OpenAI's custom tools, numbered without a gap.
+func TestEveryModelCallsACustomTool(t *testing.T) {
+	calls := 0
+	eachCustomToolReply(t, func(t *testing.T, path, model string, answer providerExchange) {
+		call := answeredCall(t, path, clientRequest(model, dialRequests[path], answer), answer)
+		if got, want := toolLoop(t, call.sent), toolLoop(t, answer.Request.Body); got != want {
+			t.Errorf("the model gets\n%s\nwant\n%s", got, want)
+		}
+		if got, want := declaredFunctions(call.sent), declaredFunctions(answer.Request.Body); !slices.Equal(got, want) {
+			t.Errorf("the model gets the tools %q, want %q", got, want)
+		}
+		if got := call.customCalls(t); !slices.Equal(got, []string{"dial(555-9876)"}) {
+			t.Fatalf("the client gets %q", got)
+		}
+		logged := call.state.loggedToolCalls()
+		if len(logged) != 1 || logged[0].Type != string(schemas.ResponsesMessageTypeCustomToolCall) || logged[0].Name != "dial" {
+			t.Errorf("logged %+v", logged)
+		}
+		// Nothing holds the model to the grammar, so the record names it.
+		grammar := map[string]string{"/v1/chat/completions": "tools.custom.format", "/v1/responses": "tools.format"}[path]
+		if got := call.state.Resolution.DroppedParams(); !slices.Equal(got, []string{grammar}) {
+			t.Errorf("the record names %q, want %q", got, grammar)
+		}
+		calls++
+	})
+	if calls != 36 {
+		t.Errorf("ran %d calls", calls)
+	}
+}
+
+// customCalls lists the custom calls of a client's reply, whole or streamed, each as its tool and input. It fails for a
+// call of any other kind, and for a Responses stream whose events or numbers a client cannot follow.
+func (c geminiCall) customCalls(t *testing.T) []string {
+	t.Helper()
+	var calls []string
+	item := func(message schemas.ResponsesMessage) {
+		if message.ResponsesToolMessage == nil {
+			return
+		}
+		if *message.Type != schemas.ResponsesMessageTypeCustomToolCall || message.ResponsesCustomToolCall == nil || message.CallID == nil || message.Arguments != nil {
+			t.Fatalf("the client gets the call %s", encodeJSON(t, message))
+		}
+		calls = append(calls, *message.Name+"("+message.ResponsesCustomToolCall.Input+")")
+	}
+	switch {
+	case c.reply != nil && c.reply.ChatResponse != nil:
+		choice := c.reply.ChatResponse.Choices[0]
+		if *choice.FinishReason != "tool_calls" {
+			t.Fatalf("the reply ends with %s", *choice.FinishReason)
+		}
+		for _, call := range choice.Message.ToolCalls {
+			if *call.Type != "custom" || call.ID == nil || call.Custom == nil || call.Function.Name != nil {
+				t.Fatalf("the client gets the call %s", encodeJSON(t, call))
+			}
+			calls = append(calls, *call.Custom.Name+"("+call.Custom.Input+")")
+		}
+	case c.reply != nil:
+		for _, message := range c.reply.ResponsesResponse.Output {
+			item(message)
+		}
+	case c.chunks[0].BifrostChatResponse != nil:
+		name, input, finish := "", "", ""
+		for _, chunk := range c.chunks {
+			for _, choice := range chunk.BifrostChatResponse.Choices {
+				if choice.FinishReason != nil {
+					finish = *choice.FinishReason
+				}
+				if choice.ChatStreamResponseChoice == nil || choice.Delta == nil {
+					continue
+				}
+				for _, call := range choice.Delta.ToolCalls {
+					if call.Custom == nil || call.Function.Name != nil || call.Function.Arguments != "" {
+						t.Fatalf("the client gets the piece %s", encodeJSON(t, call))
+					}
+					if call.Custom.Name != nil {
+						name += *call.Custom.Name
+					}
+					input += call.Custom.Input
+				}
+			}
+		}
+		if finish != "tool_calls" {
+			t.Fatalf("the stream ends with %q", finish)
+		}
+		calls = append(calls, name+"("+input+")")
+	default:
+		streamed, done, number := "", "", 0
+		for _, chunk := range c.chunks {
+			event := chunk.BifrostResponsesStreamResponse
+			if eventWithoutResponsesForm(c.state, event) {
+				continue
+			}
+			if event.SequenceNumber != number {
+				t.Fatalf("event %d, %s, has the number %d", number, event.Type, event.SequenceNumber)
+			}
+			number++
+			switch event.Type {
+			case schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta:
+				streamed += *event.Delta
+			case schemas.ResponsesStreamResponseTypeCustomToolCallInputDone:
+				done = *event.Input
+			case schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta, schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone:
+				t.Fatalf("the client gets the event %s", event.Type)
+			case schemas.ResponsesStreamResponseTypeOutputItemDone:
+				item(*event.Item)
+			}
+		}
+		for _, message := range c.responses(t).Output {
+			item(message)
+		}
+		if len(calls) != 2 || calls[0] != calls[1] || streamed != done || !strings.Contains(calls[0], "("+done+")") {
+			t.Fatalf("the client gets the calls %q, the pieces %q and the input %q", calls, streamed, done)
+		}
+		calls = calls[:1]
+	}
+	return calls
+}
+
+// The call that a model without custom tools made goes on to a model that has them, as OpenAI takes it: the item has no
+// ID, because the model's own begins with fc_ and OpenAI takes only one that begins with ctc_.
+func TestACustomCallOfAnotherModelGoesOnWithOpenAI(t *testing.T) {
+	eachCustomToolReply(t, func(t *testing.T, path, model string, answer providerExchange) {
+		if path != "/v1/responses" || answer.Response.Events != nil || !strings.HasSuffix(model, "muse-ember-1.1") {
+			return
+		}
+		call := answeredCall(t, path, clientRequest(model, dialRequests[path], answer), answer)
+		output := gjson.Get(encodeJSON(t, call.responses(t)), "output").Raw
+		body, _, _ := providerBody(t, path, `{"model":"provider:openai gpt-5.5",`+strings.Replace(dialRequests[path], `],"tools"`, ","+output[1:len(output)-1]+
+			`,{"type":"custom_tool_call_output","call_id":"`+gjson.Get(output, "#(type==custom_tool_call).call_id").Str+`","output":"Rings."}],"tools"`, 1)+`}`)
+		made := gjson.GetBytes(body["input"], `#(input=="555-9876")`)
+		if made.Get("type").Str != "custom_tool_call" || made.Get("id").Exists() || made.Get("name").Str != "dial" {
+			t.Errorf("OpenAI gets the call %s of %s", made.Raw, body["input"])
+		}
+	})
+}
+
+// What a custom tool can hold and where a request can name one: a namespace, a choice that forces it, a list of allowed
+// tools and no grammar. Models without custom tools get functions everywhere, and OpenAI's what the client wrote.
+func TestCustomToolsBecomeFunctionsWhereverTheyStand(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const ask, chatAsk = `"input":"hi",`, `"messages":[{"role":"user","content":"hi"}],`
+	const plain = `Raw input for the tool, passed as a plain string.`
+	for name, test := range map[string]struct{ path, fields, tools, choice string }{
+		"in a namespace": {"/v1/responses", ask + `"tools":[{"type":"namespace","name":"phone","description":"Phone.","tools":[{"type":"custom","name":"dial"}]}]`,
+			`phone__dial: Phone. {"additionalProperties":false,"properties":{"input":{"description":"` + plain + `","type":"string"}},"required":["input"],"type":"object"}`, ""},
+		"that must be called": {"/v1/responses", ask + `"tools":[{"type":"custom","name":"dial"},{"type":"function","name":"look"}],"tool_choice":{"type":"custom","name":"dial"}`,
+			"", `{"type":"tool","name":"dial"}`},
+		"that must be called on Chat Completions": {"/v1/chat/completions", chatAsk + `"tools":[{"type":"custom","custom":{"name":"dial"}}],"tool_choice":{"type":"custom","custom":{"name":"dial"}}`,
+			"", `{"type":"tool","name":"dial"}`},
+		"that a list allows": {"/v1/responses", ask + `"tools":[{"type":"custom","name":"dial"},{"type":"custom","name":"look"}],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"custom","name":"dial"}]}`,
+			`dial:  {"additionalProperties":false,"properties":{"input":{"description":"` + plain + `","type":"string"}},"required":["input"],"type":"object"}`, `{"type":"any"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body, _, _ := providerBody(t, test.path, `{"model":"deployment:anthropic-claude-haiku-5-5",`+test.fields+`}`)
+			if tools := declaredFunctions([]byte(encodeJSON(t, body))); test.tools != "" && !slices.Equal(tools, []string{test.tools}) {
+				t.Errorf("Claude gets the tools %q, want %q", tools, test.tools)
+			}
+			if test.choice != "" && !sameJSON(t, body["tool_choice"], []byte(test.choice)) {
+				t.Errorf("Claude gets the choice %s, want %s", body["tool_choice"], test.choice)
+			}
+		})
+	}
+	// OpenAI's interfaces differ in the tools that they take, and a route for the other one that a client names
+	// translates custom tools as functions too.
+	state := bridgedState(t, `{"model":"route:azure-chat-completions deployment:azure-gpt-5.6-sol",`+dialRequests["/v1/responses"]+`}`)
+	if tools, dropped := gjson.GetBytes(state.Resolution.WireView().RawBody()["tools"], "#.type").Raw, state.Resolution.DroppedParams(); tools != `["function"]` || !slices.Equal(dropped, []string{"tools.format"}) {
+		t.Errorf("Azure's Chat Completions gets the tools %s without %q", tools, dropped)
+	}
 }

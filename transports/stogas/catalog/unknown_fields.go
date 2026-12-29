@@ -11,25 +11,23 @@ import (
 // The fields of a request are known at every depth (shape), and a request may hold others: one that a provider
 // adds and the next version of a client sends, one of another gateway, or a misspelled one. No provider gets
 // such a field. The request goes on without it, so that a client's new version keeps working, and its record
-// names it (ResolvedRequest.UnknownFields), so that a policy can refuse the request instead. TensorZero offers
+// names it (ResolvedRequest.DroppedParams), so that a policy can refuse the request instead. TensorZero offers
 // the same choice as deny_unknown_fields.
 //
-// Three things are refused still. A name inside a permission could be a limit (permission). A value that no
-// shape lists, such as another type of message part or tool, is content that the model would miss without a
-// word. And a name that reads like no field of an API could be content, which no record holds (plainName).
+// Two things are refused still. A value that no shape lists, such as another type of message part or tool, is content
+// that the model would miss. And a name that reads like no field of an API could be content, which no record holds
+// (plainName).
 
-// maxUnknownFields is how many of these fields a request may hold, and maxUnknownPathBytes how long the path of
-// one may be, which bounds what a record says of them.
-const (
-	maxUnknownFields    = 16
-	maxUnknownPathBytes = 80
-)
+// maxUnknownBytes is how much the paths of these fields may take of a record, which repeats them for every provider
+// call. About 30 usual names fit.
+const maxUnknownBytes = 800
 
 // goWithout adds fields that the request goes on without, and returns the first that its record would not hold.
 func (input *RequestInput) goWithout(names []string) (refused string) {
 	input.UnknownFields = slices.Sorted(slices.Values(slices.Concat(input.UnknownFields, names)))
-	for index, name := range input.UnknownFields {
-		if index == maxUnknownFields || len(name) > maxUnknownPathBytes {
+	size := 0
+	for _, name := range input.UnknownFields {
+		if size += len(name) + len(`"",`); size > maxUnknownBytes {
 			return name
 		}
 	}
@@ -49,7 +47,7 @@ func plainName(name string) bool {
 }
 
 // unknownFields are the paths of the fields that a request goes on without, such as messages.content.priority. A
-// path holds no index, because a list repeats a field in each of its elements.
+// path holds no index, because a list repeats a field in each of its elements, and no name that the client chose.
 type unknownFields map[string]struct{}
 
 // take holds a request to its shape. It removes the names that no shape lists from the request and returns their
@@ -84,12 +82,16 @@ func (n unknownFields) without(value shape, raw json.RawMessage, path string) (j
 	switch value := value.(type) {
 	case exact:
 		return n.without(value.shape, raw, path)
-	case permission:
-		return n.without(value.shape, raw, path)
 	case fields:
 		return n.withoutMembers(value, raw, path)
 	case listShape:
 		return n.withoutItems(value.item, raw, path)
+	case mapShape:
+		return eachMember(raw, func(_ string, member json.RawMessage) (json.RawMessage, bool) {
+			return n.without(value.value, member, path)
+		})
+	case fileFilter:
+		return n.withoutMembers(value.of(raw), raw, path)
 	case eitherShape:
 		if rawjson.Kind(raw) == '[' {
 			return n.withoutItems(value.list.item, raw, path)
@@ -113,34 +115,33 @@ func (n unknownFields) withoutMembers(object fields, raw json.RawMessage, path s
 	if object == nil {
 		return raw, false
 	}
-	type member struct {
-		name  string
-		value json.RawMessage
-	}
-	var members []member
-	changed := false
-	for name, value := range rawjson.Fields(raw) {
+	return eachMember(raw, func(name string, value json.RawMessage) (json.RawMessage, bool) {
 		at := path + "." + name
-		shape, known := object[name]
-		if !known {
-			n.add(at, value)
-			changed = true
+		if member, known := object[name]; known {
+			return n.without(member, value, at)
+		}
+		n.add(at, value)
+		return nil, true
+	})
+}
+
+// eachMember returns an object with what take makes of each member, where nil leaves one out, and whether any changed.
+func eachMember(raw json.RawMessage, take func(name string, value json.RawMessage) (json.RawMessage, bool)) (json.RawMessage, bool) {
+	kept, changed := []byte{'{'}, false
+	for name, value := range rawjson.Fields(raw) {
+		value, other := take(name, value)
+		changed = changed || other
+		if value == nil {
 			continue
 		}
-		value, shorter := n.without(shape, value, at)
-		members, changed = append(members, member{name, value}), changed || shorter
+		if len(kept) > 1 {
+			kept = append(kept, ',')
+		}
+		quoted, _ := json.Marshal(name)
+		kept = append(append(append(kept, quoted...), ':'), value...)
 	}
 	if !changed {
 		return raw, false
-	}
-	kept := []byte{'{'}
-	for index, member := range members {
-		if index > 0 {
-			kept = append(kept, ',')
-		}
-		// A listed name needs no escape.
-		kept = append(append(append(kept, '"'), member.name...), '"', ':')
-		kept = append(kept, member.value...)
 	}
 	return append(kept, '}'), true
 }

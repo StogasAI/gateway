@@ -111,7 +111,6 @@ func requestCheckError(t *testing.T, path, body string) error {
 func claudeThinkingContent(t *testing.T, thinking string) string {
 	t.Helper()
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	anthropic.SetOpenAIReasoning(ctx)
 	var message anthropic.AnthropicMessageResponse
 	if err := json.Unmarshal([]byte(fmt.Sprintf(`{"id":"msg_01","type":"message","role":"assistant","model":"claude-sonnet-4-6",`+
 		`"content":[{"type":"thinking","thinking":%q,"signature":"sig-%s"},{"type":"text","text":"Hi."}],`+
@@ -364,7 +363,7 @@ func TestChatDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 // never depends on the deployment that routing picks. What a provider signed is for the provider to check.
 func TestReasoningHistoryChecksAreTheSameOnEveryDeployment(t *testing.T) {
 	for _, test := range []struct{ name, path, fields, want string }{
-		{"altered Claude block", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"claude:e30"},` +
+		{"altered Claude block", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"bifrost:rt1:signature:anthropic-claude-v1:"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
 		{"unknown detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
 			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "Invalid value: 'reasoning.plan'. Supported values are: 'reasoning.encrypted', 'reasoning.summary', 'reasoning.text'."},

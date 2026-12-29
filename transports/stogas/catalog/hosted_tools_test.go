@@ -710,7 +710,7 @@ func neverBetter(places *location.Places, worse, other DataHandling) bool {
 // Microsoft's own hosting on Azure runs the basic version alone, so a later version goes to a
 // hosting that Anthropic runs, and a version newer than this build to one that runs the newest
 // version that the build knows.
-func TestClaudeWebToolVersionsChooseTheHosting(t *testing.T) {
+func TestClaudeToolVersionsChooseTheHosting(t *testing.T) {
 	loadTestCatalog(t)
 	resolve := func(model, version string) (*ResolvedRequest, error) {
 		body := `{"model":"` + model + `","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
@@ -738,7 +738,7 @@ func TestClaudeWebToolVersionsChooseTheHosting(t *testing.T) {
 // A Claude web tool version that this build does not know goes on with a customer's own
 // credential, whose provider decides, and its data handling reads as unknown. Stogas's own
 // credentials run only the versions that the build knows, since Stogas pays for their calls.
-func TestNewClaudeWebToolVersionsNeedTheCustomersCredential(t *testing.T) {
+func TestNewClaudeToolVersionsNeedTheCustomersCredential(t *testing.T) {
 	snap := loadTestCatalog(t)
 	anthropic := map[string][]int{"anthropic": {0}}
 	for path, body := range map[string]string{

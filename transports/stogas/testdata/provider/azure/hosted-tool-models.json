@@ -1,0 +1,5761 @@
+{
+	"shows": "Azure's Responses API runs code interpreter, file search and image generation for every GPT model but GPT-5.1 Codex, GPT-5.1 Codex Max, GPT-5.1 Codex mini and GPT-5.2 Codex, whatever Microsoft's table of tools says. For GPT-5.4 pro, code interpreter takes no container by its ID. The requests name a container and a vector store that the resource does not hold, so Azure refuses them at no cost, for the content where the model takes the tool and for the tool where it does not.",
+	"recorded": "2026-12-29",
+	"exchanges": [
+		{
+			"name": "gpt-5-nano, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5-nano, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5-nano, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0861e6e72eff1e3d016b330f2ce93487d1b6eeb29a8fca73fa",
+					"object": "response",
+					"created_at": 1798508333,
+					"status": "incomplete",
+					"access_programs": null,
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 49,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5-nano",
+					"moderation": null,
+					"output": [
+						{
+							"id": "rs_0861e6e72eff1e3d016b330f2d7ef487d191cfe649fcdf9aa6",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMw8tZvwlxOxfI2ueE1DT4QiF_QLckWOBvAt9dRaIdzg10uejHhXZ8uBdfpFg3SxnqylWlH-ufwBiZrGPLaYjlW-snfzpJDiOKRZQfLkpYjEk_F6OjxJE3fX9QXfLqrd8sL-b3rY8VHZ96lsUp3dETdc5I5tMHZjKi2luyw3u_niswdOdDyAyAekkOEJqsf4uAn8rg8B8YpvFzW54WPm-QYE3rP42h5w8ZxrLqpF--MHr544I5YOm4qEeM9I9nD78CrGfcVWoaNaiZ1SndPr6eHqET55pjSqTQeZdu194Kq2UQ-75pCqoITn9OXeso1WBVK3TGup5JiKVefQxphEFxtzFrpVV7fWeQhqSzXxULT7KrIAaASbTNMlKLWXahBRCYvkmWB0Ue77b05yRruDq6S9WSqrMI3q73fo0rElLR8jzmR1Y4KpcDbtJGmO1lRCuMRN95X_qNNDo8Th5gT9mv9VTJeE0Kav6X4HZ4gAVFlxeW5FXQwNdcuibhK-iMKzVs9FK-bhk4CgiibsUE9D54zPXlmeJZ4bONPm9FN9LG-TdOC5cPe4qEo0AfwgveHO9FwBrWuSuQ675ChZlSKtQoe2IKE-LtnAWoQGu6--Eo-qO4TvIOe6w3oiRAluTBMR5_DMn7CjVq8sVcsC8mk7DpIMTb-kv0OFcESNmxFh8cObXi0N_gMEzjiowdDe2iYGugIPDP2hcVlsUNt_-SxPK0PkONaINEIb6RtFK4kIZT3XxVPtrs7NgzCyCKMDTcAi4JfPRG0lqAjHLTgLGvGGOiy8LKUz1GZLrcb3pcPnNo6TWkzEWlXCkPPU2UUnAdGFNMN369Sd_m5L9hqHqxnzKwosGPs_Mc6dJwGGUigrnjTc6OsZytdGy6BRNz1O0gdRrwI5K7IN6Fejs8cYGuTVHFh75ENiGWYy71hFXw6Kn-6KVrtLqD0PRma-yJHesegZehSLsLajpE6quQf2eaIcFY4uc7qXC4FiFoNpirjKKuu4ODBrgDV5MqfopAaaWK9kA-IvXJAUUtAsR_tigZKjCmiTA_y5D6oJatwYQabnl8akVsonSLa_hwUy7dwrEgYP2nvjVW4pKyWGRBXtxzZ_yh09fEsbdpuAdaOuo29oMbEeDA6tRPMOLF3Z_DnuITFCTjLFW5VJKONFr6xNiFrYynDoDDI_xqFV51gDf0tzDpRwgSgCMsGbRD-mkRA4dYoJwMOnPMapeL_80Z-PHv12duaoFrMuFT1YloWWBvx8QcsIMYRbeehkJC0L3tOuF2Z1xJxLSjAophEiLr283Y2Xv3zNdAMS_5sgcML10LYRj1lsraMjNkL-NIZWE8iA3lz_eWYyDJhBJoP66etJ1moxA6jlg6nz1NWrdEcqut_Tq3MVvbB3dFUOJVe-i6JBhNAtFTz1Gkw9of_5FmpXgwSsErLL2BqWYe8Jz9k9nVnbWtOE50DQ=",
+							"summary": []
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 0,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 349
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_05971f26fa9b5e42016b330f2e60c487d18344cd7b60a10e02",
+					"object": "response",
+					"created_at": 1798508334,
+					"status": "incomplete",
+					"access_programs": null,
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 23,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.1",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_05971f26fa9b5e42016b330f2f227887d1992550ce247479f6",
+							"type": "message",
+							"status": "incomplete",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! What can I help you"
+								}
+							],
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 365
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_049f427d957a4a36016b330f303d9487d1b7e6b938661afb26",
+					"object": "response",
+					"created_at": 1798508336,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1798508337,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 34,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.2",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_049f427d957a4a36016b330f31243087d19154e7407f9a7a2e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi—what can I help you with today?"
+								}
+							],
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 14,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 363
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_042a2e0a372bd6c8016b330f32389c87d1862e9da4129fe05b",
+					"object": "response",
+					"created_at": 1798508338,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508339,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.3-codex",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_042a2e0a372bd6c8016b330f32eb5487d18d214a573dc3650f",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0cf5c2e97cae86c9016b330f33e1a087d197288525bd007fe0",
+					"object": "response",
+					"created_at": 1798508340,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508340,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0cf5c2e97cae86c9016b330f34d04087d1832d442957feb7b7",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0c0fd5f5339c9fed016b330f35b8d087d1be001ee14708028c",
+					"object": "response",
+					"created_at": 1798508341,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508342,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-mini",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0c0fd5f5339c9fed016b330f365e8c87d1a1703ac32398a0c8",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0766965e2a8886af016b330f376ffc87d1a58d9789d31a31a8",
+					"object": "response",
+					"created_at": 1798508343,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508344,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-nano",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0766965e2a8886af016b330f38352c87d1907300ba4747e86f",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0d43bb9afe31d4e4016b330f39347087d196652d4a3349ecf4",
+					"object": "response",
+					"created_at": 1798508345,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508346,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.5",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0d43bb9afe31d4e4016b330f3a049c87d18a0865c00e115697",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_028a9003cf128efc016b330f3b02a087d1849ed286d82c2fab",
+					"object": "response",
+					"created_at": 1798508347,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508348,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_028a9003cf128efc016b330f3bcf2087d1bcee3f4fce0d433d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0bfc97d2eb2e12dc016b330f3cd96087d1b1fc3083f356ae6a",
+					"object": "response",
+					"created_at": 1798508349,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508349,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0bfc97d2eb2e12dc016b330f3da40887d192a1b834fc2cfb11",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0ecbc0df40a5f48e016b330f3e77bc87d1831151c27dbefde9",
+					"object": "response",
+					"created_at": 1798508350,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508351,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-terra",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0ecbc0df40a5f48e016b330f3f324087d1a43615438ad48fb0",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0757f814e378986e016b330f4045a087d18fc6b10ba5772e30",
+					"object": "response",
+					"created_at": 1798508352,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508354,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-astra",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0757f814e378986e016b330f41980487d1a2b75b9b43e6400d",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_041d2e95200b2849016b330f42d51c87d1a593709fabb435fd",
+					"object": "response",
+					"created_at": 1798508355,
+					"status": "incomplete",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": null,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 28,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": {
+						"reason": "max_output_tokens"
+					},
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna",
+					"moderation": null,
+					"output": [
+						{
+							"id": "rs_041d2e95200b2849016b330f43923087d19aee9b61559f55cc",
+							"type": "reasoning",
+							"content": [],
+							"encrypted_content": "gAAAAABrMw9De1bjfDq_uTARNlc4egbzW8EdxsQFyrw8RAIJpBpimr7hgDHmdazYwsJVaIDsFKpAPXG3imbHazXyizgSkL56_0NHPn_nG9Yfiw88W8-_tIw29cnmpmW47DTDlfv_Bb7Y4UptFRgw8yo00p1YH7FDFqhJhDBO4LpwGL3Rv8SLkqY-mA9U3O_pFfOspo5QH16hyu8UWtkpdFxi8ONs10-lpzA_OC4VfGYpLzhO8optK1Aty7QLk4WBHEAo55fC-9FqGTek10Wf96mYLHp-HUL1IFXeC1Za5132NzS6OoM64uhkNFOk8dTngKYktEKThUoCKX13jRmkLGGNjMPCAzEztze6S_ErFQgtSwJ_Z2g3KNzNKvgoZHtNfvTPwZterO8aSUwjRmvX3JHFnhzBg9q-fkKIhFwWEA5EfAVoqENuQ-FwG-UF5IIwTrlxVtRAji2L-ZmxHpEA3_WEkqOk8T1UT50yFeyFG9jIhSfq7CKnG4hdrJwZ_RufA5SEYCTkQv5xdIuOgj_Zx06ahs3ap4HziSwsGYP_q-LFHE-KMLhcnZt6uUvhSgFCy4e7Hr1TWgqJapYEL5QrlPU8UJb3dVpGCflHpRgm1CSDIJp5YozGzp66rZB2g1dPR-kqmLYMgVLL7-GkdkoQYY7I_JXHYx5fQbcJKrpBwm2xJaFV-NfTK1GfJ79beXpp7LuBL2Ygo0EOMMelbvWLcue5JSC1fCVOB6OGj3atJ7OJKqvg9_LBVNliQRONQoRCDzbNQGiOyxxxCTg_33YnOdPUo3Gm4rTekujk9bJkMmHdm9FGNScMkQ_9KqxlTss4rW4S3f2TL5RwJvA96nD1agHd6vrwk6MMrwq5b2TRbZue9F_ZAbp1Abd8aoIi0vvKKxiozhuQwsjBR0bSHqfSPM1zrBnOqUGVCN7FJY2LyXA3C9ELwKUSxBNcHw6ta5SROPvUlP7PKxemDfhB6GdGvzgYTZu84K2YZxzXW6MBfhX1QIbpYwzGnYeeoDs3YyQNfNvfvfe2tpX0ZBpOOltE0EO4dxmwFB4X9cIAcqMinrM8uke1pF7NkLtDrGqNGXVKjhwJXxR8WrcNkkjHVuZpwhApjuXHh-FuVtPCdYWoQVBrP3wdPRozHXzRWwU5Ui47bhjNE2THn0Adqrz46detxq0soxOgJ3hl0bKOfz7eyJYD7ptHSbgjeWKt4jBWJa4djywU9AHpLKRjebCMctpSUe9Fek_F9FacA4xBmybfnurMnudeUobeSPOwFKHxcHHiR4GzyV_dZzDwNQ3-0d5Sze08cHf48rvhKHme6jp0F2xNclSBxS6fiGj6dCm4Mj4I8t6lC2xQfh-TqUuQwEJhKSBQJO7A-5j2PLTBnTr9ujExAGwi48NvRF6zoAkcgOl3lwsuiBPIUJ_WbDJTuTXr2pxid-Ojypr4PBXerPc8N5PYcKyTlZQaL1gkM8mjG2s-NdFQ4OWRrBVeHhAVQCvEA6KnxtGc0yR562VZr59BVNsqWs0bF4Lh5euEfavykTqqCQsk5m98rDcsDoVUX8vYXl4EBSe2vOJtNUVM2Zj1bJlyyov6lvzu7GCOH311WIDYEaCMQvtT3zMiruJrZyPsGxgovSX5xd_HwHhGczuYx1l9NCSE629cUA3Dz_vik5ZKo1ozOddhO3d4",
+							"summary": []
+						},
+						{
+							"id": "msg_041d2e95200b2849016b330f43a4d887d1a6ac6a732cb46c06",
+							"type": "message",
+							"status": "incomplete",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi!"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 16,
+						"output_tokens_details": {
+							"reasoning_tokens": 9
+						},
+						"total_tokens": 365
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_005611eb2ac241c0016b330f44b02887d19f1e69a845fc48c2",
+					"object": "response",
+					"created_at": 1798508356,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508357,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_005611eb2ac241c0016b330f45765487d18038ecb4d3fad9fb",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0037820f3c9f7c14016b330f468d2c87d1b7d7404a1213da7e",
+					"object": "response",
+					"created_at": 1798508358,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508359,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6.1-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0037820f3c9f7c14016b330f47788c87d18ca6f3e98082b38c",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_071550c8631a8050016b330f48a40c87d19050f0db2c7fd5e9",
+					"object": "response",
+					"created_at": 1798508360,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508362,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6.1-terra",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_071550c8631a8050016b330f49bea487d1a4c79030087a2058",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0dd40edf07378ed2016b330f4c03b881968ece9bfabf61b58c",
+					"object": "response",
+					"created_at": 1798508364,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1798508365,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 5013,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6.2-astra",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0dd40edf07378ed2016b330f4d61fc8196ba33399553811f2e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_042a2ecf05e9419c016b330f4f09488194a370f2dc8a534b02",
+					"object": "response",
+					"created_at": 1798508367,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"completed_at": 1798508368,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3389,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6.2-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_042a2ecf05e9419c016b330f50360881948f6a7c3dcc95cd50",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Container with id 'cntr_000000000000' not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e87bbde8afcf21e016b330f513be887d198df2e3ba6920cb0",
+					"object": "response",
+					"created_at": 1798508369,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508370,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 6755,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 29,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-6.3-astra",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0e87bbde8afcf21e016b330f5289f487d1bb05781aa2c8e712",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help you today?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "medium",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 13,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 362
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Explicit code interpreter container IDs are not supported for this model. Use `container: {\"type\":\"auto\"}` or omit the container field.",
+						"type": "invalid_request_error",
+						"param": "tools.code_interpreter.container",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Vector store with id ['vs_000000000000000000000000'] not found.",
+						"type": "invalid_request_error",
+						"param": null,
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_082333303de8e4d9016b330f53921887d1b4b85bd219da2b61",
+					"object": "response",
+					"created_at": 1798508371,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798508376,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 35,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 19,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 16,
+					"max_tool_calls": null,
+					"model": "gpt-5.4-pro",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_082333303de8e4d9016b330f5814c887d1b82a3dc498e6bff2",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "Hi! How can I help?"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "in_memory",
+					"reasoning": {
+						"context": "current_turn",
+						"effort": "medium",
+						"mode": "pro",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [
+						{
+							"type": "image_generation",
+							"background": "auto",
+							"model": "gpt-image-2.6-sunburst",
+							"moderation": "auto",
+							"n": 1,
+							"output_compression": 100,
+							"output_format": "png",
+							"quality": "auto",
+							"size": "auto"
+						}
+					],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 349,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 360
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'code_interpreter' is not supported with gpt-5.1-codex-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'file_search' is not supported with gpt-5.1-codex-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'image_generation' is not supported with gpt-5.1-codex-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-max, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-max",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'code_interpreter' is not supported with gpt-5.1-codex-max-2025-12-04.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-max, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-max",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'file_search' is not supported with gpt-5.1-codex-max-2025-12-04.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-max, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-max",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'image_generation' is not supported with gpt-5.1-codex-max-2025-12-04.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-mini, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'code_interpreter' is not supported with gpt-5.1-codex-mini-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-mini, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'file_search' is not supported with gpt-5.1-codex-mini-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-mini, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'image_generation' is not supported with gpt-5.1-codex-mini-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-codex, code_interpreter",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "code_interpreter",
+							"container": "cntr_000000000000"
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'code_interpreter' is not supported with gpt-5.2-codex-2026-01-14.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-codex, file_search",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "file_search",
+							"vector_store_ids": [
+								"vs_000000000000000000000000"
+							]
+						}
+					],
+					"input": "Hi"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'file_search' is not supported with gpt-5.2-codex-2026-01-14.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-codex, image_generation",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "image_generation"
+						}
+					],
+					"input": "Hi"
+				},
+				"headers": {
+					"x-ms-oai-image-generation-deployment": "missing"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Tool 'image_generation' is not supported with gpt-5.2-codex-2026-01-14.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}
