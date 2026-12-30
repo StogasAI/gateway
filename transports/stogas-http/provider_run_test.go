@@ -510,27 +510,27 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, test := range []struct {
-			name   string
-			ownKey bool // the customer's credential
-			failed func(attempt *schemas.BifrostContext) *schemas.BifrostError
-			want   *outcome.Error // nil for the call's own result
-			took   time.Duration
-			left   time.Duration // how long the caller then waits for output
+			name       string
+			credential string // the customer's, or empty for ours
+			failed     func(attempt *schemas.BifrostContext) *schemas.BifrostError
+			want       *outcome.Error // nil for the call's own result
+			took       time.Duration
+			left       time.Duration // how long the caller then waits for output
 		}{
-			{"a silent call", true, func(attempt *schemas.BifrostContext) *schemas.BifrostError {
+			{"a silent call", "credential", func(attempt *schemas.BifrostContext) *schemas.BifrostError {
 				<-attempt.Done()
 				return outcome.Raise(outcome.New(outcome.Cancelled))
 			}, stogas.ErrOutputTimeout, 10 * time.Second, 50 * time.Second},
-			{"a call that reported usage", true, func(attempt *schemas.BifrostContext) *schemas.BifrostError {
+			{"a call that reported usage", "credential", func(attempt *schemas.BifrostContext) *schemas.BifrostError {
 				<-attempt.Done()
 				return billed(outcome.Raise(outcome.New(outcome.Cancelled)))
 			}, nil, 10 * time.Second, 50 * time.Second},
-			{"a call that answers in time", true, func(*schemas.BifrostContext) *schemas.BifrostError {
+			{"a call that answers in time", "credential", func(*schemas.BifrostContext) *schemas.BifrostError {
 				time.Sleep(9 * time.Second)
 				return nil
 			}, nil, 9 * time.Second, 10 * time.Second},
 			// The provider bills this one to us, so it runs on.
-			{"a silent call with our credential", false, func(*schemas.BifrostContext) *schemas.BifrostError {
+			{"a silent call with our credential", "", func(*schemas.BifrostContext) *schemas.BifrostError {
 				time.Sleep(30 * time.Second)
 				return nil
 			}, nil, 30 * time.Second, 0},
@@ -540,7 +540,7 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			server := &Server{}
 			run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
-			run.pair.ownKey = test.ownKey
+			run.pair.credential = test.credential
 			started, own := time.Now(), (*schemas.BifrostError)(nil)
 			result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (string, *schemas.BifrostError) {
 				own = test.failed(attempt)
@@ -583,16 +583,16 @@ func TestASlowStartMakesWayForTheNextPair(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const answers = 8 * time.Second
 		for _, test := range []struct {
-			name            string
-			ownKey, follows bool
-			waits           time.Duration // how long the caller waits
-			ends            bool
-			late            int
+			name, credential string
+			follows          bool
+			waits            time.Duration // how long the caller waits
+			ends             bool
+			late             int
 		}{
-			{"the customer's credential", true, true, time.Minute, true, 1},
-			{"the customer's credential on the last pair", true, false, time.Minute, false, 1},
-			{"our credential", false, true, time.Minute, false, 1},
-			{"a caller who waits no longer", true, true, 5 * time.Second, false, 0},
+			{"the customer's credential", "credential", true, time.Minute, true, 1},
+			{"the customer's credential on the last pair", "credential", false, time.Minute, false, 1},
+			{"our credential", "", true, time.Minute, false, 1},
+			{"a caller who waits no longer", "credential", true, 5 * time.Second, false, 0},
 		} {
 			resolution := startLimitedRequest(t)
 			ctx := newTestRequest(t)
@@ -600,7 +600,7 @@ func TestASlowStartMakesWayForTheNextPair(t *testing.T) {
 			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 			server := &Server{}
 			run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
-			run.pair.ownKey, run.pair.waits = test.ownKey, pairKey{"owner", resolution.Deployment.ID, resolution.CallWaits()}
+			run.pair.credential, run.pair.waits = test.credential, pairKey{"owner", resolution.Deployment.ID, resolution.CallWaits()}
 			if test.follows {
 				run.plan = resolution
 			}
@@ -642,6 +642,49 @@ func TestASlowStartGetsNoRetry(t *testing.T) {
 		// The limit of a start counts by itself, for a call that runs on too.
 		if remembered := len(server.pairWaits.waiting) == 1; remembered != retried {
 			t.Errorf("%s: remembered %t", failure.Answer.Message, remembered)
+		}
+	}
+}
+
+// The request's record names each pair that got no provider call, with its credential and the reason. It
+// lists no pair that an attempt shows, and none for a failure of the request.
+func TestTheRecordNamesEachPairWithoutACall(t *testing.T) {
+	const deployment = "openai-gpt-5.6-sol"
+	limit := billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.CredentialScope, ID: "byok-of-org"}, Limit: "daily"}
+	unsent := func(run *providerRun) { run.failed(unsentFailure(outcome.ConnectionError), answeredContext(nil)) }
+	for _, test := range []struct {
+		name, mode string
+		leaves     func(run *providerRun)
+		want       *billing.EventError // nil where the record lists nothing
+	}{
+		{"a call that never reached its provider", "stored", unsent, &billing.EventError{Code: "upstream_unreachable", Status: 503}},
+		{"the same with our credential", "managed", unsent, &billing.EventError{Code: "upstream_unreachable", Status: 503}},
+		{"a retry that never reached its provider", "stored", func(run *providerRun) {
+			run.called = run.pair
+			unsent(run)
+		}, nil},
+		{"a refusal of its credential", "stored", func(run *providerRun) {
+			run.leave(billingFailure{&billing.PolicyRefusal{RequestError: billing.ErrByok, By: limit}})
+		}, &billing.EventError{Code: "byok_unavailable", Status: 503, RefusedBy: limit}},
+		{"earlier calls that failed", "stored", func(run *providerRun) {
+			run.server.pairWaits.fail(run.pair.waits.general(), time.Now().Add(time.Minute), catalog.AccountFailure, outcome.RateLimited.Answer())
+			run.skip(refused(&run.server.pairWaits, run.pair.waits), deployment, run.pair.credential)
+		}, &billing.EventError{Code: "upstream_rate_limit_error", Status: 429}},
+		{"the capacity of the gateway", "stored", func(run *providerRun) { run.leave(errRequestMemoryCapacity) }, nil},
+		{"a caller that left", "stored", func(run *providerRun) { run.leave(context.Canceled) }, nil},
+	} {
+		run := waitingRun(t, &Server{}, test.mode, "org", deployment)
+		test.leaves(run)
+		run.end()
+		var want []billing.SkippedCandidate
+		if test.want != nil {
+			want = []billing.SkippedCandidate{{Deployment: deployment, EventError: *test.want}}
+			if test.mode == "stored" {
+				want[0].Byok = new("byok-of-org")
+			}
+		}
+		if got := run.state.SkippedCandidates; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, want %+v", test.name, got, want)
 		}
 	}
 }

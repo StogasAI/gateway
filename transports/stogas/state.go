@@ -42,6 +42,7 @@ type State struct {
 	// answeredCallIDs are the IDs that the input's results name after the latest model turn.
 	answeredCallIDs    []string
 	ReportOnlyRefusals []billing.ReportOnlyRefusal
+	SkippedCandidates  []billing.SkippedCandidate
 	RateLimitWait      time.Duration
 	// screening keeps what the screening services of every pair answered.
 	screening *screening.Run

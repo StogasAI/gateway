@@ -411,7 +411,7 @@ func TestPlanHandsOverEachRefusedPairAndKeepsThePreferredError(t *testing.T) {
 			CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 				return refusals[provider]
 			},
-			PairSkipped: func(_ Deployment, err error) { skipped = append(skipped, err) },
+			PairSkipped: func(_ schemas.ModelProvider, _ int, _ Deployment, err error) { skipped = append(skipped, err) },
 			Prefers:     func(error, error) bool { return prefersLater },
 		})
 		want := refusals[schemas.OpenAI]
@@ -457,7 +457,7 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 				checked = append(checked, provider)
 				return nil
 			},
-			PairSkipped: func(_ Deployment, err error) { skipped = append(skipped, err) },
+			PairSkipped: func(_ schemas.ModelProvider, _ int, _ Deployment, err error) { skipped = append(skipped, err) },
 		})
 		for next := resolved; err == nil && next != nil; {
 			next, err = next.NextPair(nil, AccountFailure)

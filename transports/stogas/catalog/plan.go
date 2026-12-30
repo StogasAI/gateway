@@ -51,7 +51,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 			waits := callWaits(candidate.policy.Config, rawJSONTrue(p.variants.fields["stream"]))
 			var err error
 			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment, waits); err != nil {
-				p.skip(candidate.Deployment, err)
+				p.skip(choice, err)
 				continue
 			}
 		}
@@ -62,7 +62,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 				if StopsPlan(err) {
 					return nil, p.variants.clientError(err)
 				}
-				p.skip(candidate.Deployment, err)
+				p.skip(choice, err)
 				continue
 			}
 		}
@@ -85,7 +85,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 			return nil, p.variants.clientError(err)
 		}
 		// The deployment cannot take the request as its policies leave it.
-		p.skip(candidate.Deployment, err)
+		p.skip(choice, err)
 		cause = DeploymentFailure
 	}
 	switch {
@@ -97,9 +97,9 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 }
 
 // skip records the failure of a pair that the plan refused before its call.
-func (p *requestPlan) skip(deployment Deployment, err error) {
+func (p *requestPlan) skip(pair pairChoice, err error) {
 	if p.input.PairSkipped != nil {
-		p.input.PairSkipped(deployment, err)
+		p.input.PairSkipped(pair.candidate.Provider, pair.index, pair.candidate.Deployment, err)
 	}
 	p.fail(err)
 }

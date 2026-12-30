@@ -37,7 +37,9 @@ type requestContext struct {
 	// missingEncryptionKeyIDs those that it did not send and whose pairs left
 	// its plan for that.
 	encryptionKeyIDs, missingEncryptionKeyIDs []string
-	admissionCounted                          bool
+	// skippedCandidates are the pairs of the request's run that got no provider call.
+	skippedCandidates []billing.SkippedCandidate
+	admissionCounted  bool
 	// dryRun answers with the provider bodies instead of calling a provider, and records no request.
 	dryRun           bool
 	startedAt        time.Time

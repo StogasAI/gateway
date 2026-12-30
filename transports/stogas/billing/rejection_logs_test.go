@@ -36,16 +36,18 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 	input := rejectionFixture()
 	// A future minute stays open until the drain, whenever the sender ticks.
 	input.CreatedAt = input.CreatedAt.Add(time.Hour).Truncate(rejectionLogWindow)
-	// Each request has its own trace, which only its own row keeps, so traces
-	// never split a group.
+	// Each request has its own trace and skipped candidate, which only its own
+	// row keeps, so they never split a group.
 	requests := make([]RejectionInput, 100)
-	traces := make(map[string]string, len(requests))
+	traces, skipped := make(map[string]string, len(requests)), make(map[string]string, len(requests))
 	for i := range requests {
 		request := input
 		request.RequestID = uuid.Must(uuid.NewV7()).String()
 		request.CreatedAt = input.CreatedAt.Add(time.Duration(i) * time.Millisecond)
 		request.TraceID = fmt.Sprintf("%032x", i+1)
+		request.SkippedCandidates = []SkippedCandidate{{Deployment: request.TraceID, EventError: EventError{Code: "upstream_timeout", Status: 504}}}
 		requests[i], traces[request.RequestID] = request, request.TraceID
+		skipped[request.RequestID] = `{"deployment":"` + request.TraceID + `","byok":null,"code":"upstream_timeout","status":504}`
 	}
 	var callers sync.WaitGroup
 	for _, request := range requests {
@@ -82,17 +84,19 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		if err := json.Unmarshal(raw, &row); err != nil {
 			t.Fatal(err)
 		}
-		// A count names no trace, and a stored row always holds a key list.
-		wantTrace := `"trace_id":""`
+		// A count names no trace and no candidate, and a stored row always holds each list.
+		wantTrace, wantSkipped := `"trace_id":""`, `"skipped_candidates":[]`
 		if row.RequestCount == 1 && traces[row.RequestID] != "" {
-			wantTrace = `"trace_id":"` + traces[row.RequestID] + `"`
+			wantTrace, wantSkipped = `"trace_id":"`+traces[row.RequestID]+`"`, `"skipped_candidates":[`+skipped[row.RequestID]+`]`
 		}
 		wantKeys := `"encryption_key_ids":[],"missing_encryption_key_ids":[]`
 		if row.RequestID == missing.RequestID {
 			wantKeys = `"encryption_key_ids":[],"missing_encryption_key_ids":["` + strings.Repeat("a", 128) + `"]`
 		}
-		if !strings.Contains(string(raw), wantTrace) || !strings.Contains(string(raw), wantKeys) || !strings.Contains(string(raw), `"report_only_refusals":[]`) {
-			t.Fatalf("rejection row %s lacks %s, %s or report refusals", raw, wantTrace, wantKeys)
+		for _, want := range []string{wantTrace, wantSkipped, wantKeys, `"report_only_refusals":[]`} {
+			if !strings.Contains(string(raw), want) {
+				t.Fatalf("rejection row %s lacks %s", raw, want)
+			}
 		}
 		if want := map[bool]string{true: "DE", false: "US"}[row.RequestID == abroad.RequestID]; row.ClientCountry != want {
 			t.Fatalf("rejection row %s names the country %q, want %q", raw, row.ClientCountry, want)

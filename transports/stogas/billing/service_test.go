@@ -608,6 +608,12 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", outcome.MaxCodeBytes),
 		})
 	}
+	// A request tries at most three candidates.
+	for range 3 {
+		event.SkippedCandidates = append(event.SkippedCandidates, SkippedCandidate{
+			Deployment: strings.Repeat("d", 128), Byok: new(uuid.NewString()), EventError: *event.GatewayError,
+		})
+	}
 	// A log lists at most customerkey.MaxRequestKeys roots, needed and missing together.
 	for i := range customerkey.MaxRequestKeys {
 		if i%2 == 0 {

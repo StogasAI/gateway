@@ -107,6 +107,7 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), ClientCountry: s.client(ctx).RecordedCountry(),
 		Token:            ctx.tokenCredential,
 		EncryptionKeyIDs: ctx.encryptionKeyIDs, MissingEncryptionKeyIDs: ctx.missingEncryptionKeyIDs, TraceID: traceID,
+		SkippedCandidates: ctx.skippedCandidates,
 	}, export)
 	export = nil
 }

@@ -30,7 +30,7 @@ func waitingRun(t *testing.T, server *Server, mode, organization, deployment str
 	t.Cleanup(cancel)
 	run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
 	run.keyConfig = keyConfig
-	run.pair.ownKey = mode != "managed"
+	run.pair.credential = keyConfig.CustomerCredentialID("openai", 0)
 	run.pair.waits = pairWaitKey(keyConfig, resolution.Provider, 0, deployment, catalog.CallWaits{Output: 10 * time.Second})
 	return run
 }
@@ -104,6 +104,25 @@ func TestAProvidersWaitHoldsItsPair(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// A pair that is passed over is refused with the code of the calls that failed, for the caller and for
+// the request's record.
+func TestARefusalKeepsTheCodeOfTheEarlierCalls(t *testing.T) {
+	for _, ended := range []outcome.Outcome{
+		outcome.AuthenticationError, outcome.PermissionError, outcome.OverBudget, outcome.RateLimited, outcome.ModelUnavailable, outcome.ModelRetired,
+		outcome.ProviderUnavailable, outcome.ProviderOverloaded, outcome.ProviderError, outcome.Timeout, outcome.ConnectionError, outcome.InvalidResponse,
+	} {
+		run := waitingRun(t, &Server{}, "stored", "org", "openai-gpt-5.6-sol")
+		for range pairFailures {
+			run.remember(outcome.Raise(outcome.New(ended)))
+		}
+		run.skip(refused(&run.server.pairWaits, run.pair.waits), "openai-gpt-5.6-sol", run.pair.credential)
+		skipped := run.client.skippedCandidates
+		if want := ended.Answer(); len(skipped) != 1 || skipped[0].Code != want.Code || skipped[0].Status != want.Status {
+			t.Errorf("%s: %+v, want %d %s", ended, skipped, want.Status, want.Code)
+		}
 	}
 }
 
@@ -272,7 +291,7 @@ func TestASilentCallCountsWhenItsCallersWaitEnds(t *testing.T) {
 			server := &Server{}
 			run := waitingRun(t, server, test.mode, "org", "openai-gpt-5.6-sol")
 			run.attempts = test.earlier
-			if started, _ := run.pause(0, test.idle, run.pair.ownKey); !started {
+			if started, _ := run.pause(0, test.idle, run.pair.credential != ""); !started {
 				t.Fatalf("%s: the call did not start", test.name)
 			}
 			time.Sleep(5 * time.Second)

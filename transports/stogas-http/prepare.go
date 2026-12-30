@@ -149,7 +149,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, header c
 	// The place ends with the first preparation, when this function returns.
 	defer func() { ctx.share.leave() }()
 	// A refusal before the plan resolves logs the type that the body asks for.
-	ctx.requestType = requestTypeOf(ctx.request.URL.Path, fields)
+	ctx.requestType, ctx.skippedCandidates = requestTypeOf(ctx.request.URL.Path, fields), nil
 	var err error
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
 	if err != nil {
@@ -294,7 +294,10 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, header c
 		},
 		// The run ranks a pair that the plan refused like a failed call, and
 		// the plan, when it refuses every pair, keeps the one the run would.
-		PairSkipped: func(deployment catalog.Deployment, err error) { run.noteLocal(err, -1, deployment.ID) },
+		PairSkipped: func(provider schemas.ModelProvider, index int, deployment catalog.Deployment, err error) {
+			run.noteLocal(err, -1, deployment.ID)
+			run.skip(err, deployment.ID, keyConfig.CustomerCredentialID(string(provider), index))
+		},
 		Prefers: func(err, kept error) bool {
 			return localFailure(err, -1, "").replaces(localFailure(kept, -1, ""))
 		},

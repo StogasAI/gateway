@@ -87,8 +87,9 @@ type providerPair struct {
 	stogas.Pair
 	ctx     *schemas.BifrostContext
 	request *schemas.BifrostRequest
-	number  int  // its place among the run's pairs
-	ownKey  bool // it calls with the customer's own credential
+	number  int // its place among the run's pairs
+	// credential is the ID of the customer's own credential that it calls with, or empty for ours.
+	credential string
 	// waits is where the memory of failed calls keeps the pair.
 	waits pairKey
 	// kept is the cost of what its reply needs of the request, and screened the copy of the request for the
@@ -123,8 +124,8 @@ func (c *unsentCall) Error() string { return c.failure.Error.Message }
 func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 	next := &providerPair{
 		ctx: schemas.NewBifrostContext(r.request, schemas.NoDeadline), number: r.pairs,
-		ownKey: r.keyConfig.UsesBYOK(string(resolution.Provider), resolution.CredentialIndex),
-		waits:  pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID, resolution.CallWaits()),
+		credential: r.keyConfig.CustomerCredentialID(string(resolution.Provider), resolution.CredentialIndex),
+		waits:      pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID, resolution.CallWaits()),
 	}
 	// A bridged request calls its provider with Chat Completions.
 	next.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
@@ -317,7 +318,7 @@ func (r *providerRun) bindFrom(first *catalog.ResolvedRequest) bool {
 		return true
 	}
 	r.local = err
-	r.noteLocal(err, r.attempted.number, r.attempted.Resolution.Deployment.ID)
+	r.leave(err)
 	return !stopsRequest(err) && r.advance(err, localCause(err))
 }
 
@@ -356,7 +357,7 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 		r.local = err
 		switch {
 		case resolution != nil:
-			r.noteLocal(err, r.attempted.number, r.attempted.Resolution.Deployment.ID)
+			r.leave(err)
 		case stopsRequest(err):
 			r.noteLocal(err, -1, "")
 		}
@@ -435,7 +436,7 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	if count <= r.attempts {
 		r.remember(failure)
 		r.local = &unsentCall{failure: failure, deployment: r.pair.Resolution.Deployment.ID, provider: callProvider(r.state)}
-		r.noteLocal(r.local, r.pair.number, r.pair.Resolution.Deployment.ID)
+		r.leave(r.local)
 		return false
 	}
 	// Chutes calls again inside its transport when the provider proves that it
@@ -661,7 +662,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		r.releasePlan()
 		r.hold()
 	}
-	stops, follows := r.pair.ownKey, r.plan.HasNextPair()
+	stops, follows := r.pair.credential != "", r.plan.HasNextPair()
 	var limited time.Duration
 	if authorization := r.pair.Authorization; authorization != nil {
 		limited = time.Until(authorization.StartAt)
@@ -859,6 +860,7 @@ func (r *providerRun) retire(p *providerPair) {
 
 // commit keeps the bound pair after its call succeeded.
 func (r *providerRun) commit() {
+	r.state.SkippedCandidates = r.client.skippedCandidates
 	r.server.pairWaits.clear(r.pair.waits.general())
 	// An answer that came after the caller's wait leaves what the memory holds of that wait.
 	if !r.client.responseWait.timedOut() && r.state.ClientStopped().IsZero() {
@@ -879,6 +881,7 @@ func (r *providerRun) commit() {
 // nil when no call reached a provider. Either way, response is what the caller
 // gets unless the request's own processing of that call fails.
 func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
+	r.state.SkippedCandidates = r.client.skippedCandidates
 	r.releasePlan()
 	final := r.called
 	if final == nil {
@@ -1048,6 +1051,31 @@ func (r *providerRun) noteLocal(err error, pair int, deployment string) {
 	if !endsWait(err) {
 		r.note(localFailure(err, pair, deployment))
 	}
+}
+
+// leave notes that the run leaves the pair whose preparation started last, because of a failure
+// before a provider call. An earlier call of the pair is in the record as an attempt.
+func (r *providerRun) leave(err error) {
+	pair := r.attempted
+	r.noteLocal(err, pair.number, pair.Resolution.Deployment.ID)
+	if pair != r.called {
+		r.skip(err, pair.Resolution.Deployment.ID, pair.credential)
+	}
+}
+
+// skip lists a pair that got no provider call for the request's record, unless the failure is the
+// request's: it says that the caller left or ran out of time, or no other pair avoids it.
+func (r *providerRun) skip(err error, deployment, credential string) {
+	if endsWait(err) || stopsRequest(err) {
+		return
+	}
+	response := localErrorResponse(err)
+	candidate := billing.SkippedCandidate{Deployment: deployment,
+		EventError: billing.EventError{Code: response.code(), Status: response.status, RefusedBy: response.refusedBy}}
+	if credential != "" {
+		candidate.Byok = &credential
+	}
+	r.client.skippedCandidates = append(r.client.skippedCandidates, candidate)
 }
 
 func (r *providerRun) reported() *runFailure {

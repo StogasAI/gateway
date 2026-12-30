@@ -287,6 +287,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		CatalogVersion:        state.Resolution.CatalogIdentity().Sequence,
 		PolicyVersions:        state.PolicyVersions,
 		ReportOnlyRefusals:    state.ReportOnlyRefusals,
+		SkippedCandidates:     state.SkippedCandidates,
 		Meters:                metersForState(state),
 		Processing:            state.processingMetrics(),
 		ProviderAttempts:      state.providerAttemptInputs(),

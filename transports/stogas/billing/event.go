@@ -37,6 +37,7 @@ type EventInput struct {
 	Arrival
 	PolicyVersions     *LoggedPolicyVersions
 	ReportOnlyRefusals []ReportOnlyRefusal
+	SkippedCandidates  []SkippedCandidate
 	UpstreamCostUSD    string
 	Authorization      *Authorization
 	ClientStoppedAt    time.Time
@@ -164,7 +165,8 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	return RequestEvent{
 		SchemaVersion:           RequestLogSchemaVersion,
 		PolicyVersions:          input.PolicyVersions,
-		ReportOnlyRefusals:      reportOnlyRefusals(input.ReportOnlyRefusals),
+		ReportOnlyRefusals:      orEmpty(input.ReportOnlyRefusals),
+		SkippedCandidates:       orEmpty(input.SkippedCandidates),
 		RequestID:               authorization.RequestID,
 		CreatedAt:               stamp,
 		LastRequestAt:           stamp,
@@ -180,8 +182,8 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		RequestParams:           input.RequestParams,
 		SessionID:               input.SessionID,
 		TraceID:                 input.Trace.TraceID,
-		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
-		MissingEncryptionKeyIDs: encryptionKeyIDs(input.MissingEncryptionKeyIDs),
+		EncryptionKeyIDs:        orEmpty(input.EncryptionKeyIDs),
+		MissingEncryptionKeyIDs: orEmpty(input.MissingEncryptionKeyIDs),
 		Metadata:                requestMetadata(input.Metadata),
 		AppTitle:                input.App.Title,
 		AppURL:                  input.App.URL,
@@ -228,20 +230,12 @@ func requestMetadata(metadata map[string]string) map[string]string {
 	return metadata
 }
 
-func reportOnlyRefusals(refusals []ReportOnlyRefusal) []ReportOnlyRefusal {
-	if refusals == nil {
-		return []ReportOnlyRefusal{}
+// orEmpty keeps a record's list a list, which JSON writes as [] when it has no entry.
+func orEmpty[T any](list []T) []T {
+	if list == nil {
+		return []T{}
 	}
-	return refusals
-}
-
-// encryptionKeyIDs keeps a log's roots a list, which JSON writes as [] when
-// the request has none.
-func encryptionKeyIDs(ids []string) []string {
-	if ids == nil {
-		return []string{}
-	}
-	return ids
+	return list
 }
 
 // requestTTFC places the provider's first output on the request clock, within the provider calls:

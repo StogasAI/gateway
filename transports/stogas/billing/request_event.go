@@ -55,6 +55,16 @@ type ProviderAttempt struct {
 	DataHandling json.RawMessage `json:"data_handling"`
 }
 
+// SkippedCandidate is a deployment and credential that the gateway tried for the request without a
+// call to its provider: its limits, its credential's state or its preparation refused it, its earlier
+// calls failed, or the call never reached the provider. The code and status are those that a request
+// with this candidate alone would have got. Byok is as in ProviderAttempt.
+type SkippedCandidate struct {
+	Deployment string  `json:"deployment"`
+	Byok       *string `json:"byok"`
+	EventError
+}
+
 // NullableString is a value of a provider call that the gateway may not know. The record writes
 // null for it, so every call has the same keys and no reader must tell an absent key, an empty
 // string and null apart.
@@ -151,6 +161,7 @@ type RequestEvent struct {
 	CatalogVersion     *uint64               `json:"catalog_version"`
 	PolicyVersions     *LoggedPolicyVersions `json:"policy_versions"`
 	ReportOnlyRefusals []ReportOnlyRefusal   `json:"report_only_refusals"`
+	SkippedCandidates  []SkippedCandidate    `json:"skipped_candidates"`
 	ProviderAttempts   []ProviderAttempt     `json:"provider_attempts"`
 	NodeID             string                `json:"node_id"`
 	Performance        RequestPerformance    `json:"performance"`
