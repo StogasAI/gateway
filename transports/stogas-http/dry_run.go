@@ -135,7 +135,7 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	pair := &providerPair{ctx: schemas.NewBifrostContext(run.request, schemas.NoDeadline)}
 	defer pair.ctx.Cancel()
 	pair.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
-	run.state.Pair = stogas.NewPair(resolution, stogas.AdapterFor(resolution.Provider))
+	run.state.Pair = stogas.NewPair(resolution)
 	run.state.PreparedCredential, run.prepared = run.prepared, nil
 	defer func() {
 		run.state.PreparedCredential.Clear()

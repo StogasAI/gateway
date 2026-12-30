@@ -90,8 +90,8 @@ func TestClaudesWaitingCallsPassForMessagesClients(t *testing.T) {
 				if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
-				if hosted := state.responsesToolCalls - state.responsesClientCalls; hosted != want.hostedCalls || state.responsesClientCalls != want.clientCalls {
-					t.Errorf("hosted calls %d, client calls %d, want %d and %d", hosted, state.responsesClientCalls, want.hostedCalls, want.clientCalls)
+				if hosted := state.reply.hostedCalls; hosted != want.hostedCalls || state.reply.responses.clientCalls != want.clientCalls {
+					t.Errorf("hosted calls %d, client calls %d, want %d and %d", hosted, state.reply.responses.clientCalls, want.hostedCalls, want.clientCalls)
 				}
 				// Anthropic bills a search once it has run, and none ran here.
 				if searches := actualWebSearchCalls(state); searches != 0 {

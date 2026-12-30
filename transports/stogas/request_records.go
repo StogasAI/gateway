@@ -142,12 +142,6 @@ func validSessionID(id string) bool {
 	return len(id) <= billing.MaxSessionIDBytes && metadataText(id)
 }
 
-// App names the application that sent a request, as its attribution headers give it.
-type App struct {
-	Title string
-	URL   string
-}
-
 // RequestApp reads the headers that name the application that sent a request: Stogas-App-Title
 // and Stogas-App-URL, else the attribution headers that OpenRouter and Vercel's AI Gateway
 // define, X-OpenRouter-Title, or the older X-Title, for its name and HTTP-Referer for its URL.
@@ -156,8 +150,8 @@ type App struct {
 // names nothing and never fails the request. The URL loses its credentials, query and fragment,
 // which can hold secrets, and its final slash, so that one app has one URL. Providers never
 // receive either value.
-func RequestApp(header http.Header) App {
-	var app App
+func RequestApp(header http.Header) billing.App {
+	var app billing.App
 	for _, name := range []string{"Stogas-App-Title", "X-Openrouter-Title", "X-Title"} {
 		if title := strings.TrimSpace(singleHeader(header, name)); title != "" {
 			if len(title) <= billing.MaxMetadataValueBytes && metadataText(title) {
@@ -198,26 +192,18 @@ func appURL(value string) string {
 	return text
 }
 
-// Agent names the agent that sent a request. An empty ID names the session's main conversation,
-// and an empty parent ID says that the main conversation started the agent.
-type Agent struct {
-	ID       string
-	ParentID string
-	Name     string
-}
-
 // RequestAgent reads which agent sent a request, from Stogas-Agent-Id, Stogas-Parent-Agent-Id and
 // Stogas-Agent-Name, else from the headers that Claude Code, Codex and OpenCode send on a
 // subagent's requests. The Stogas headers fail a request whose value is invalid, as X-Session-Id
 // does. The clients' own headers name nothing when invalid, so a change in a client never fails
 // its requests. An ID that equals the session's names the main conversation. Providers never
 // receive the headers.
-func RequestAgent(header http.Header, sessionID string) (Agent, error) {
+func RequestAgent(header http.Header, sessionID string) (billing.Agent, error) {
 	agent, err := stogasAgent(header)
 	if err != nil {
-		return Agent{}, err
+		return billing.Agent{}, err
 	}
-	if agent == (Agent{}) {
+	if agent == (billing.Agent{}) {
 		agent = clientAgent(header)
 	}
 	if sessionID != "" && agent.ID == sessionID {
@@ -229,8 +215,8 @@ func RequestAgent(header http.Header, sessionID string) (Agent, error) {
 	return agent, nil
 }
 
-func stogasAgent(header http.Header) (Agent, error) {
-	var agent Agent
+func stogasAgent(header http.Header) (billing.Agent, error) {
+	var agent billing.Agent
 	for _, field := range []struct {
 		name  string
 		value *string
@@ -241,20 +227,20 @@ func stogasAgent(header http.Header) (Agent, error) {
 	} {
 		values := header.Values(field.name)
 		if len(values) > 1 {
-			return Agent{}, invalidRequest(field.name + " must appear at most once")
+			return billing.Agent{}, invalidRequest(field.name + " must appear at most once")
 		}
 		if len(values) == 1 {
 			if !validSessionID(values[0]) {
-				return Agent{}, invalidRequest(field.name + " must be up to 256 bytes without control characters")
+				return billing.Agent{}, invalidRequest(field.name + " must be up to 256 bytes without control characters")
 			}
 			*field.value = values[0]
 		}
 	}
 	if agent.ParentID != "" && agent.ID == "" {
-		return Agent{}, invalidRequest("Stogas-Parent-Agent-Id needs Stogas-Agent-Id")
+		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id needs Stogas-Agent-Id")
 	}
 	if agent.ParentID != "" && agent.ParentID == agent.ID {
-		return Agent{}, invalidRequest("Stogas-Parent-Agent-Id must differ from Stogas-Agent-Id")
+		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id must differ from Stogas-Agent-Id")
 	}
 	return agent, nil
 }
@@ -264,7 +250,7 @@ func stogasAgent(header http.Header) (Agent, error) {
 // OpenCode runs a subagent as a child session, which names its parent. Codex and OpenCode send
 // their session headers on the main conversation's requests too, so those count only beside the
 // subagent's mark. A parent that is the client's root session is the main conversation.
-func clientAgent(header http.Header) Agent {
+func clientAgent(header http.Header) billing.Agent {
 	value := func(name string) string {
 		if text := singleHeader(header, name); validSessionID(text) {
 			return text
@@ -272,10 +258,10 @@ func clientAgent(header http.Header) Agent {
 		return ""
 	}
 	if id := value("X-Claude-Code-Agent-Id"); id != "" {
-		return Agent{ID: id, ParentID: value("X-Claude-Code-Parent-Agent-Id"), Name: value("X-Claude-Code-Agent-Type")}
+		return billing.Agent{ID: id, ParentID: value("X-Claude-Code-Parent-Agent-Id"), Name: value("X-Claude-Code-Agent-Type")}
 	}
 	if name := value("X-Openai-Subagent"); name != "" {
-		agent := Agent{ID: value("Thread-Id"), ParentID: value("X-Codex-Parent-Thread-Id"), Name: name}
+		agent := billing.Agent{ID: value("Thread-Id"), ParentID: value("X-Codex-Parent-Thread-Id"), Name: name}
 		if agent.ParentID == value("Session-Id") {
 			agent.ParentID = ""
 		}
@@ -286,51 +272,39 @@ func clientAgent(header http.Header) Agent {
 		parent = value("X-Parent-Session-Id")
 	}
 	if id := value("X-Opencode-Session-Id"); parent != "" && id != "" {
-		return Agent{ID: id, ParentID: parent}
+		return billing.Agent{ID: id, ParentID: parent}
 	}
-	return Agent{}
-}
-
-// TraceContext is the caller's W3C trace context, from the traceparent and tracestate headers
-// that OpenTelemetry clients send, so a log can be found from the client's trace and a trace
-// export joins it. Providers never receive either header.
-type TraceContext struct {
-	TraceID, ParentSpanID string
-	// Flags are the trace flags that the traceparent's version defines: sampled and random for
-	// version 00, and sampled alone for a later version, whose other flags can mean other things.
-	Flags byte
-	// State is the caller's tracestate: its list members joined by commas, or empty.
-	State string
+	return billing.Agent{}
 }
 
 // RequestTrace reads the caller's trace context. A missing or invalid traceparent names no trace
 // and, as the W3C Trace Context specification asks, never fails the request. A repeated
 // traceparent names none either: HTTP would combine its values into one, which is not a valid
 // traceparent.
-func RequestTrace(header http.Header) TraceContext {
+func RequestTrace(header http.Header) billing.TraceContext {
 	values := header.Values("Traceparent")
 	if len(values) != 1 {
-		return TraceContext{}
+		return billing.TraceContext{}
 	}
 	value := values[0]
 	// Version 00 has exactly four fields. A later version starts with the
 	// same four and may add more after a dash; version ff is invalid.
 	if len(value) < 55 || !lowerHex(value[:2]) || value[:2] == "ff" ||
 		(len(value) > 55 && (value[:2] == "00" || value[55] != '-')) {
-		return TraceContext{}
+		return billing.TraceContext{}
 	}
 	trace, parent, flags := value[3:35], value[36:52], value[53:55]
 	if value[2] != '-' || value[35] != '-' || value[52] != '-' ||
 		!lowerHex(trace) || !lowerHex(parent) || !lowerHex(flags) ||
 		strings.Trim(trace, "0") == "" || strings.Trim(parent, "0") == "" {
-		return TraceContext{}
+		return billing.TraceContext{}
 	}
 	known := byte(0x01)
 	if value[:2] == "00" {
 		known |= 0x02
 	}
 	bits, _ := strconv.ParseUint(flags, 16, 8)
-	return TraceContext{TraceID: trace, ParentSpanID: parent, Flags: byte(bits) & known, State: traceState(header.Values("Tracestate"))}
+	return billing.TraceContext{TraceID: trace, ParentSpanID: parent, Flags: byte(bits) & known, State: traceState(header.Values("Tracestate"))}
 }
 
 // traceState joins the list members of the caller's tracestate headers, which HTTP combines into

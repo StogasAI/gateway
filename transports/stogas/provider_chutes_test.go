@@ -164,7 +164,7 @@ func TestChutesOutputLimitAboveTheDeploymentMaximumSendsNone(t *testing.T) {
 			if err != nil || resolution.Deployment.ID != "chutes-glm-5.2" || resolution.Deployment.MaxOutputTokens >= 70000 {
 				t.Fatalf("resolution=%v err=%v, want Chutes' GLM-5.2, which writes less than 70,000 tokens", resolution, err)
 			}
-			assertChutesSendsNoOutputLimit(t, NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider)))
+			assertChutesSendsNoOutputLimit(t, NewState(resolution, "sk-test"))
 		})
 	}
 }
@@ -301,7 +301,7 @@ func TestChutesSamplingRangesAreProviderOwned(t *testing.T) {
 			if err != nil {
 				return
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err == nil {
 				t.Fatal("invalid Chutes bound was accepted")
 			}
@@ -561,7 +561,7 @@ func TestChutesRequestMetadataIsConsumedBeforeProviderValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	for _, field := range []string{"policy", "encryption_keys"} {
 		if _, exists := state.Resolution.RawBody()[field]; exists {
 			t.Fatalf("request %s reached the provider body", field)
@@ -772,7 +772,7 @@ func resolveChutesState(t *testing.T, body string) *State {
 	if resolution.Provider != catalog.ProviderChutes {
 		t.Fatalf("resolved provider = %q, want Chutes", resolution.Provider)
 	}
-	return NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	return NewState(resolution, "sk-test")
 }
 
 func chutesBody(field string) string {
@@ -796,11 +796,11 @@ func assertRawNumber(t *testing.T, body map[string]json.RawMessage, name string,
 }
 
 func TestChutesUnknownHostingAcceptsTheOperatorsModelName(t *testing.T) {
-	unknown := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
+	unknown := testState(&State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
 		ModelID:  "z-ai/glm-5.2-fast",
 		Hosting:  catalog.HostingUnknown,
 		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
-	}}}
+	}}})
 	observeModel(unknown, "glm-5.2-fast-preview")
 	if unknown.ServedModel() != "z-ai/glm-5.2-fast" {
 		t.Fatalf("the operator's own name of the model reads as %q", unknown.ServedModel())
@@ -810,9 +810,9 @@ func TestChutesUnknownHostingAcceptsTheOperatorsModelName(t *testing.T) {
 		t.Fatalf("a reply that changes its model names %q", unknown.OtherModel)
 	}
 
-	known := &State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
+	known := testState(&State{Resolution: &catalog.ResolvedRequest{Model: "glm-5.2-fast", Deployment: catalog.Deployment{
 		Upstream: catalog.Upstream{Model: "zai-org/GLM-5.2-Fast"},
-	}}}
+	}}})
 	if known.runsModel("glm-5.2-fast-preview") {
 		t.Fatal("a known hosting names its model in another way")
 	}

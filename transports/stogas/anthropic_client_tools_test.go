@@ -64,7 +64,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -139,7 +139,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
 			if err == nil {
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				err = ValidateRequest(state)
 			}
 			if test.want == "" {
@@ -180,10 +180,10 @@ func TestAnthropicClientToolCallsAreFunctionCalls(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, test.request)
-			if err := observeResponsesReply(state, test.response); err != nil {
+			if err := state.reply.readResponses(test.response); err != nil {
 				t.Fatalf("reply refused: %v", err)
 			}
-			if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "toolu_1" {
+			if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "toolu_1" {
 				t.Fatalf("logged calls = %+v, want the function call", calls)
 			}
 		})
@@ -231,7 +231,7 @@ func TestAFunctionNamedComputerKeepsItsArguments(t *testing.T) {
 				if sent := gjson.GetBytes(call.sent, "messages.1.content.0.input").Raw; sent != arguments {
 					t.Errorf("Claude got %s", sent)
 				}
-				if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].Name != "computer" {
+				if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "function_call" || calls[0].Name != "computer" {
 					t.Errorf("logged calls = %+v", calls)
 				}
 				if path != "/v1/responses" {

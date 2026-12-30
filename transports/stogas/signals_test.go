@@ -81,7 +81,7 @@ func TestDefaultAdapterSalvagesMalformedProviderUsage(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			state := &State{}
+			state := testState(&State{})
 			if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
 				ChatResponse: &schemas.BifrostChatResponse{Usage: tc.usage},
 			}, nil); err != nil {
@@ -174,7 +174,7 @@ func TestDefaultAdapterSalvagesInconsistentProviderUsage(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			state := &State{}
+			state := testState(&State{})
 			if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
 				ChatResponse: &schemas.BifrostChatResponse{Usage: tc.usage},
 			}, nil); err != nil {
@@ -220,7 +220,7 @@ func TestReasoningCountedApartFromCompletionIsIncluded(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, stream := range []bool{false, true} {
 				usage := *tc.usage
-				state := &State{}
+				state := testState(&State{})
 				response := &schemas.BifrostChatResponse{Usage: &usage}
 				var err error
 				if stream {
@@ -244,7 +244,7 @@ func TestReasoningCountedApartFromCompletionIsIncluded(t *testing.T) {
 }
 
 func TestDefaultAdapterDerivesOneMissingUsagePartitionFromTotal(t *testing.T) {
-	state := &State{}
+	state := testState(&State{})
 	usage := &schemas.BifrostLLMUsage{
 		PromptTokens:    100,
 		TotalTokens:     175,
@@ -262,7 +262,7 @@ func TestDefaultAdapterDerivesOneMissingUsagePartitionFromTotal(t *testing.T) {
 }
 
 func TestDefaultAdapterPrefersAggregateDerivedPartitionOverContradictoryDetails(t *testing.T) {
-	state := &State{}
+	state := testState(&State{})
 	usage := &schemas.BifrostLLMUsage{
 		PromptTokens: 100,
 		TotalTokens:  175,
@@ -283,7 +283,7 @@ func TestDefaultAdapterPrefersAggregateDerivedPartitionOverContradictoryDetails(
 }
 
 func TestDefaultAdapterDerivesAggregatePartitionAfterDetailFallback(t *testing.T) {
-	state := &State{}
+	state := testState(&State{})
 	usage := &schemas.BifrostLLMUsage{
 		TotalTokens:         80,
 		PromptTokensDetails: &schemas.ChatPromptTokensDetails{TextTokens: 30},
@@ -319,7 +319,7 @@ func TestDefaultAdapterKeepsLargestUsableCumulativeStreamUsage(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			state := &State{}
+			state := testState(&State{})
 			first := &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
 				Usage: &schemas.BifrostLLMUsage{
 					PromptTokens:     10,
@@ -347,12 +347,12 @@ func TestDefaultAdapterKeepsLargestUsableCumulativeStreamUsage(t *testing.T) {
 }
 
 func TestUsageAboveHoldRetainsActualCumulativeUsage(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
 			{MeterKey: billing.MeterInputTokens, Quantity: "10", HoldRequired: true},
 			{MeterKey: billing.MeterOutputTokens, Quantity: "5", HoldRequired: true},
 		}},
-	}
+	})
 	first := &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{Usage: &schemas.BifrostLLMUsage{
 		PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15,
 	}}}
@@ -415,7 +415,7 @@ func TestProviderUsageIsIndependentOfHeldTokenEstimates(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			state := &State{Hold: HoldEstimate{Meters: tc.meters}}
+			state := testState(&State{Hold: HoldEstimate{Meters: tc.meters}})
 			err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
 				ChatResponse: &schemas.BifrostChatResponse{Usage: tc.usage},
 			}, nil)
@@ -439,7 +439,7 @@ func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve request: %v", err)
 	}
-	state := &State{Resolution: resolution}
+	state := testState(&State{Resolution: resolution})
 	usage := &schemas.BifrostLLMUsage{
 		PromptTokens:        100,
 		CompletionTokens:    1,
@@ -458,7 +458,7 @@ func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 	}
 
 	usage.PromptTokensDetails.CachedWriteTokens = 101
-	rejectedState := &State{Resolution: resolution}
+	rejectedState := testState(&State{Resolution: resolution})
 	rejectedResponse := validUnaryChatProviderResponse()
 	rejectedResponse.Usage = usage
 	if err := (DefaultAdapter{}).IngestResponse(rejectedState, &schemas.BifrostResponse{
@@ -507,7 +507,7 @@ func TestRecordedCacheLifetimesSettleAtTheirPrices(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				setSignalsFromUsage(state, recorded.responsesReply(t).Usage.ToBifrostLLMUsage())
 				signals, _ := state.Signals.(*StandardSignals)
 				if signals == nil || signals.Prompt != usage.InputTokens || signals.Cached != usage.Details.Read ||
@@ -572,7 +572,7 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 	for _, provider := range providers {
 		for _, tc := range cases {
 			t.Run(provider.name+"/"+tc.name, func(t *testing.T) {
-				state := &State{
+				state := testState(&State{
 					Resolution: &catalog.ResolvedRequest{
 						Provider: provider.provider,
 						Deployment: catalog.Deployment{
@@ -580,7 +580,7 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 							Upstream: catalog.Upstream{ModelFormat: provider.format},
 						},
 					},
-				}
+				})
 				usage := &schemas.BifrostLLMUsage{
 					PromptTokens: 100,
 					PromptTokensDetails: &schemas.ChatPromptTokensDetails{
@@ -729,12 +729,12 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{
 					Provider:   test.provider,
 					Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: test.format}},
 				},
-			}
+			})
 			setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 				PromptTokens:        100,
 				PromptTokensDetails: test.first,
@@ -790,12 +790,12 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 												CachedWriteTokens12h: write12h,
 											}
 										}
-										state := &State{
+										state := testState(&State{
 											Resolution: &catalog.ResolvedRequest{
 												Provider:   provider.provider,
 												Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 											},
-										}
+										})
 										setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 											PromptTokens:        prompt,
 											PromptTokensDetails: details,
@@ -901,12 +901,12 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 			{provider: catalog.ProviderChutes},
 		}
 		provider := providers[int(providerIndex)%len(providers)]
-		state := &State{
+		state := testState(&State{
 			Resolution: &catalog.ResolvedRequest{
 				Provider:   provider.provider,
 				Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
 			},
-		}
+		})
 		if withHold {
 			state.Hold.Meters = []catalog.MeterEstimate{{
 				HoldRequired: true,
@@ -995,9 +995,9 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 		if test.chose == "" {
 			test.chose = catalog.TierStandard
 		}
-		state := &State{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
+		state := testState(&State{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
 			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose, ModelFormat: test.format},
-		}}}
+		}}})
 		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed, nil)
 		if state.ActualTier != test.ran {
 			t.Errorf("%s: ran at %q, want %q", name, state.ActualTier, test.ran)
@@ -1006,12 +1006,12 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 }
 
 func TestStreamingExecutionObservationCannotBeErased(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Provider:   schemas.OpenAI,
 			Deployment: catalog.Deployment{Upstream: catalog.Upstream{ServiceTier: catalog.TierFast}},
 		},
-	}
+	})
 	priority := schemas.BifrostServiceTierPriority
 	if err := (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{
 		BifrostChatResponse: &schemas.BifrostChatResponse{ServiceTier: &priority},
@@ -1031,7 +1031,7 @@ func TestStreamingExecutionObservationCannotBeErased(t *testing.T) {
 }
 
 func TestOptionalExecutionMetadataCanBeOmitted(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Model:    "claude-opus-4-8",
 			Provider: schemas.Anthropic,
@@ -1040,14 +1040,14 @@ func TestOptionalExecutionMetadataCanBeOmitted(t *testing.T) {
 				InferenceGeo: "us",
 			}},
 		},
-	}
+	})
 	if err := ValidateCompletedExecution(state); err != nil {
 		t.Fatalf("missing optional terminal metadata was rejected: %v", err)
 	}
 }
 
 func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
-	state := &State{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}}
+	state := testState(&State{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}})
 	unknownTier := schemas.BifrostServiceTier("future-tier")
 	unknownSpeed := "future-speed"
 	observeActualExecution(state, &unknownTier, &unknownSpeed, nil)
@@ -1058,7 +1058,7 @@ func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
 
 func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 	statusCode := 500
-	state := &State{
+	state := testState(&State{
 		Adapter: OpenAIAdapter{},
 		Resolution: &catalog.ResolvedRequest{
 			Provider: schemas.OpenAI,
@@ -1070,7 +1070,7 @@ func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 				billing.MeterReasoningTokens:   {billing.RatePerMillionTokens: "3000000"},
 			}},
 		},
-	}
+	})
 	providerErr := &schemas.BifrostError{
 		StatusCode: &statusCode,
 		Error:      &schemas.ErrorField{Message: "provider failed after processing"},
@@ -1111,8 +1111,8 @@ func TestProviderErrorBilledUsageIsValidatedAndSettledExactly(t *testing.T) {
 func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
 	const chosen, other = "gpt-5.5-2026-04-23", "gpt-5-nano-2025-08-07"
 	newState := func() *State {
-		return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, Model: chosen, Provider: schemas.OpenAI,
-			Deployment: catalog.Deployment{ModelID: "openai/gpt-5.5", Upstream: catalog.Upstream{Model: chosen}}}}
+		return testState(&State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, Model: chosen, Provider: schemas.OpenAI,
+			Deployment: catalog.Deployment{ModelID: "openai/gpt-5.5", Upstream: catalog.Upstream{Model: chosen}}}})
 	}
 	check := func(t *testing.T, state *State, err error) {
 		t.Helper()
@@ -1161,7 +1161,7 @@ func TestProviderProtocolErrorIsStable(t *testing.T) {
 }
 
 func TestAllZeroUsageProducesNoChargeableSignals(t *testing.T) {
-	state := &State{}
+	state := testState(&State{})
 	if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{
 		ChatResponse: &schemas.BifrostChatResponse{Usage: &schemas.BifrostLLMUsage{}},
 	}, nil); err != nil {

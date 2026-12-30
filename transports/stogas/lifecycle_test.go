@@ -93,8 +93,8 @@ func TestAuthorizeStateHoldsInputCostAndReasoningApart(t *testing.T) {
 		state := NewState(&catalog.ResolvedRequest{
 			Route: catalog.RouteChat, RequestType: schemas.ChatCompletionRequest, Provider: schemas.OpenAI, Model: "gpt-5",
 			Deployment: deployment,
-		}, "", nil, DefaultAdapter{})
-		state.SetTokenCredential(&billing.TokenCredential{ActorUserID: "actor", KeyID: "key", SessionID: "session"})
+		}, "")
+		state.Token = &billing.TokenCredential{ActorUserID: "actor", KeyID: "key", SessionID: "session"}
 		state.Hold = HoldEstimate{
 			ProviderKey: "openai", ProductKey: "gpt-5", EstimatedUpstreamCostUSD: "0.0425",
 			ReservedTokens: HeldTokens{Input: 1200, Output: 800},
@@ -212,9 +212,9 @@ func TestAuthorizeStateForwardsThePairAndReleasesItsCredential(t *testing.T) {
 		RequestType: schemas.ChatCompletionRequest,
 		Provider:    schemas.OpenAI,
 		Model:       "gpt-5",
-	}, "", nil, DefaultAdapter{})
+	}, "")
 	dashboard := &billing.TokenCredential{ActorUserID: "actor", KeyID: "key", SessionID: "session"}
-	state.SetTokenCredential(dashboard)
+	state.Token = dashboard
 	state.PreparedCredential = &billing.PreparedCredential{}
 	state.Hold = HoldEstimate{ProviderKey: "openai", ProductKey: "gpt-5", EstimatedUpstreamCostUSD: "1000"}
 	kept := 0
@@ -251,21 +251,21 @@ func TestAuthorizeStateForwardsThePairAndReleasesItsCredential(t *testing.T) {
 
 func TestApplyUpstreamCredentialsAllowsManagedAndByokChutes(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	state := &State{
+	state := testState(&State{
 		Authorization: &billing.Authorization{UpstreamByok: "stogas", UserID: "user-123"},
 		Resolution:    &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
-	}
+	})
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
 
-	byokState := &State{
+	byokState := testState(&State{
 		Authorization: &billing.Authorization{
 			UpstreamByok:       "0198f4cc-6c25-7000-8000-000000000001",
 			UpstreamByokSecret: "cpk_user",
 		},
 		Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
-	}
+	})
 	if err := applyUpstreamCredentials(ctx, byokState, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("Chutes BYOK returned error: %v", err)
 	}
@@ -281,13 +281,13 @@ func TestApplyUpstreamCredentialsSendsHostSecretReferencesLiterally(t *testing.T
 	t.Setenv("CHUTES_API_KEY", "cpk_stogas_managed")
 	for _, secret := range []string{"env.CHUTES_API_KEY", "vault.chutes/api-key"} {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		state := &State{
+		state := testState(&State{
 			Authorization: &billing.Authorization{
 				UpstreamByok:       "0198f4cc-6c25-7000-8000-000000000001",
 				UpstreamByokSecret: secret,
 			},
 			Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes},
-		}
+		})
 		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 			t.Fatalf("%s: ApplyUpstreamCredentials returned error: %v", secret, err)
 		}
@@ -304,14 +304,14 @@ func TestApplyUpstreamCredentialsInstallsBYOKKey(t *testing.T) {
 	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic} {
 		t.Run(string(provider), func(t *testing.T) {
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-			state := &State{
+			state := testState(&State{
 				Authorization: &billing.Authorization{
 					UpstreamByok:       byokID,
 					UpstreamByokSecret: upstreamSecret,
 					UserID:             "stogas-user",
 				},
 				Resolution: &catalog.ResolvedRequest{Provider: provider},
-			}
+			})
 
 			if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 				t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
@@ -327,13 +327,13 @@ func TestApplyUpstreamCredentialsUsesPassThroughCredentialHashAttribution(t *tes
 	const upstreamSecret = "sk-upstream-secret"
 	const credentialHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	state := &State{
+	state := testState(&State{
 		Authorization: &billing.Authorization{
 			UpstreamByok:       credentialHash,
 			UpstreamByokSecret: upstreamSecret,
 		},
 		Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI},
-	}
+	})
 
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
@@ -345,12 +345,12 @@ func TestApplyUpstreamCredentialsUsesPassThroughCredentialHashAttribution(t *tes
 
 func TestApplyUpstreamCredentialsRejectsIncompleteBYOKAuthorization(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	state := &State{
+	state := testState(&State{
 		Authorization: &billing.Authorization{
 			UpstreamByok: "0198f4cc-6c25-7000-8000-000000000001",
 		},
 		Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI},
-	}
+	})
 
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 		t.Fatalf("ApplyUpstreamCredentials error = %v, want BYOK failure", err)
@@ -363,13 +363,13 @@ func TestApplyUpstreamCredentialsRejectsIncompleteBYOKAuthorization(t *testing.T
 func TestApplyUpstreamCredentialsRejectsUnsafeProviderCredential(t *testing.T) {
 	for _, secret := range []string{" leading", "trailing ", "line\nbreak", "nul\x00byte", "unicode-é", string([]byte{0x7f})} {
 		ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-		state := &State{
+		state := testState(&State{
 			Authorization: &billing.Authorization{
 				UpstreamByok:       "0198f4cc-6c25-7000-8000-000000000001",
 				UpstreamByokSecret: secret,
 			},
 			Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI},
-		}
+		})
 
 		if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
 			t.Fatalf("credential %q: ApplyUpstreamCredentials error = %v, want BYOK failure", secret, err)
@@ -381,7 +381,7 @@ func TestApplyUpstreamCredentialsRejectsUnsafeProviderCredential(t *testing.T) {
 }
 
 func TestDefaultAdapterCalculateUpstreamCostUsesSignals(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				"input_tokens":  {"per_1m_tokens": "1000000"},
@@ -389,7 +389,7 @@ func TestDefaultAdapterCalculateUpstreamCostUsesSignals(t *testing.T) {
 			}},
 		},
 		Signals: &StandardSignals{Prompt: 1000, Completion: 2000},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -417,7 +417,7 @@ func TestCalculateUpstreamCostPartitionsEveryInputAndOutputCategoryExactlyOnce(t
 		billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
 		billing.MeterReasoningTokens:         {billing.RatePerMillionTokens: "4000000"},
 	}
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 		Signals: &StandardSignals{
 			Prompt:       1000,
@@ -428,7 +428,7 @@ func TestCalculateUpstreamCostPartitionsEveryInputAndOutputCategoryExactlyOnce(t
 			Completion:   100,
 			Reasoning:    40,
 		},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -453,14 +453,14 @@ func TestCalculateUpstreamCostPartitionsEveryInputAndOutputCategoryExactlyOnce(t
 }
 
 func TestCalculateUpstreamCostKeepsUsablePromptWhenCacheBreakdownIsImpossible(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens:           {billing.RatePerMillionTokens: "1000000"},
 			billing.MeterCachedInputTokens:     {billing.RatePerMillionTokens: "100000"},
 			billing.MeterCacheWriteInputTokens: {billing.RatePerMillionTokens: "1250000"},
 		}}},
 		Signals: &StandardSignals{Prompt: 100, Cached: 80, CacheWrite: 30},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -481,13 +481,13 @@ func TestCalculateUpstreamCostKeepsUsablePromptWhenCacheBreakdownIsImpossible(t 
 }
 
 func TestCalculateUpstreamCostBillsContradictoryReasoningAsOutput(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterOutputTokens:    {billing.RatePerMillionTokens: "1000000"},
 			billing.MeterReasoningTokens: {billing.RatePerMillionTokens: "4000000"},
 		}}},
 		Signals: &StandardSignals{Completion: 100, Reasoning: 150},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -515,12 +515,12 @@ func TestCalculateUpstreamCostKeepsUnpricedCacheDetailsAsOrdinaryInput(t *testin
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 					billing.MeterInputTokens: {billing.RatePerMillionTokens: "1000000"},
 				}}},
 				Signals: tt.signals,
-			}
+			})
 			cost, err := calculateBaseUpstreamCost(state, nil)
 			if err != nil {
 				t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
@@ -562,7 +562,7 @@ func TestCalculateUpstreamCostSelectsContextTierFromActualUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -618,11 +618,11 @@ func TestCalculateUpstreamCostRetainsExplicitlyFreeCacheUsage(t *testing.T) {
 		billing.MeterInputTokens:       {billing.RatePerMillionTokens: "2"},
 		billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "0"},
 	}
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 		Hold: HoldEstimate{Meters: billing.AppendTokenMeterCost(nil, pricing,
 			billing.MeterInputTokens, 1000, true, billing.TokenRateHighest), EstimatedUpstreamCostUSD: "0.002"},
-	}
+	})
 	setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 		PromptTokens:        1000,
 		PromptTokensDetails: &schemas.ChatPromptTokensDetails{CachedReadTokens: 300},
@@ -661,14 +661,14 @@ func TestCalculateUpstreamCostRetainsExplicitlyFreeCacheUsage(t *testing.T) {
 }
 
 func TestCalculateUpstreamCostPartitionsReasoningFromAggregateOutputWithoutDoubleCounting(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				"input_tokens":  {"per_1m_tokens": "1000000"},
 				"output_tokens": {"per_1m_tokens": "2000000"},
 			}},
 		},
-	}
+	})
 	setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 		PromptTokens:     1000,
 		CompletionTokens: 250,
@@ -704,9 +704,9 @@ func TestCalculateUpstreamCostUsesExplicitReasoningRateAndHoldReservesTheHigherO
 		billing.MeterOutputTokens:    {billing.RatePerMillionTokens: "2000000"},
 		billing.MeterReasoningTokens: {billing.RatePerMillionTokens: "5000000"},
 	}
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
-	}
+	})
 	setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 		CompletionTokens: 250,
 		CompletionTokensDetails: &schemas.ChatCompletionTokensDetails{
@@ -773,11 +773,11 @@ func TestSignalsFromUsageFallsBackWhenProviderAggregateUsageIsPartial(t *testing
 }
 
 func TestCalculateUpstreamCostIgnoresImpossibleReasoningDetailAndKeepsCompletion(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterOutputTokens: {billing.RatePerMillionTokens: "2000000"},
 		}}},
-	}
+	})
 	setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 		CompletionTokens: 10,
 		CompletionTokensDetails: &schemas.ChatCompletionTokensDetails{
@@ -824,7 +824,7 @@ func TestDefaultAdapterCalculateUpstreamCostDoesNotChargeWithoutUsage(t *testing
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("123")},
 				BifrostError: &schemas.BifrostError{
 					StatusCode: tt.statusCode,
@@ -832,7 +832,7 @@ func TestDefaultAdapterCalculateUpstreamCostDoesNotChargeWithoutUsage(t *testing
 						Message: tt.message,
 					},
 				},
-			}
+			})
 			if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 				t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 			}
@@ -847,7 +847,7 @@ func TestDefaultAdapterCalculateUpstreamCostDoesNotChargeWithoutUsage(t *testing
 }
 
 func TestDefaultAdapterCalculateUpstreamCostReturnsHoldWithoutUsage(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"},
 		}}},
@@ -861,7 +861,7 @@ func TestDefaultAdapterCalculateUpstreamCostReturnsHoldWithoutUsage(t *testing.T
 			HoldRequired: true,
 		}}},
 		Signals: &StandardSignals{},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -878,7 +878,7 @@ func TestCalculateBaseUpstreamCostChargesProviderMetersWithoutTokenUsage(t *test
 	pricing := catalog.Pricing{
 		meterKey: {billing.RatePerThousandCalls: "1000"},
 	}
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{{
 			MeterKey:     meterKey,
@@ -886,7 +886,7 @@ func TestCalculateBaseUpstreamCostChargesProviderMetersWithoutTokenUsage(t *test
 			HoldRequired: true,
 		}},
 		},
-	}
+	})
 	extraMeters := billing.AppendCallMeterCost(nil, pricing, meterKey, 1, false)
 	cost, err := calculateBaseUpstreamCost(state, extraMeters)
 	if err != nil {
@@ -898,7 +898,7 @@ func TestCalculateBaseUpstreamCostChargesProviderMetersWithoutTokenUsage(t *test
 }
 
 func TestDefaultAdapterCalculateUpstreamCostChargesReportedUsageWithProviderError(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens:  {billing.RatePerMillionTokens: "1000000"},
@@ -910,7 +910,7 @@ func TestDefaultAdapterCalculateUpstreamCostChargesReportedUsageWithProviderErro
 			Error:      &schemas.ErrorField{Message: "provider failed after returning usage"},
 		},
 		Signals: &StandardSignals{Prompt: 1000, Completion: 250},
-	}
+	})
 
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -959,14 +959,14 @@ func TestAFailedCallPaysTheUsageThatItReported(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			providerErr.ExtraFields.BilledUsage = usage
-			withUsage := &State{
+			withUsage := testState(&State{
 				Adapter: OpenAIAdapter{},
 				Resolution: &catalog.ResolvedRequest{
 					Provider:   schemas.OpenAI,
 					Route:      catalog.RouteChat,
 					Deployment: catalog.Deployment{Pricing: pricing},
 				},
-			}
+			})
 			if err := withUsage.Adapter.IngestResponse(withUsage, nil, providerErr); err != nil {
 				t.Fatalf("IngestResponse returned error: %v", err)
 			}
@@ -982,10 +982,10 @@ func TestAFailedCallPaysTheUsageThatItReported(t *testing.T) {
 				t.Fatalf("usage-backed cache economics = %#v/%#v (%v/%v), want 9/5", savings, overhead, savingsErr, overheadErr)
 			}
 
-			withoutUsage := &State{
+			withoutUsage := testState(&State{
 				Resolution:   &catalog.ResolvedRequest{Provider: schemas.OpenAI, Deployment: catalog.Deployment{Pricing: pricing}},
 				BifrostError: providerErr,
-			}
+			})
 			providerErr.ExtraFields.BilledUsage = nil
 			if err := (DefaultAdapter{}).CalculateUpstreamCost(withoutUsage); err != nil {
 				t.Fatalf("zero-usage CalculateUpstreamCost returned error: %v", err)
@@ -998,7 +998,7 @@ func TestAFailedCallPaysTheUsageThatItReported(t *testing.T) {
 }
 
 func TestNoUsageClientErrorHasNoFinalMeters(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterOutputTokens: {billing.RatePerMillionTokens: "2000000"},
 		}}},
@@ -1018,7 +1018,7 @@ func TestNoUsageClientErrorHasNoFinalMeters(t *testing.T) {
 			StatusCode: new(400),
 			Error:      &schemas.ErrorField{Message: "messages.0.content is required"},
 		},
-	}
+	})
 
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -1045,7 +1045,7 @@ func TestCalculateUpstreamCostUsesActualOpenAIServiceTierWhenExplicitTierReturne
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	state.ActualTier = catalog.TierFast
 	state.Signals = &StandardSignals{Prompt: 1000}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -1087,7 +1087,7 @@ func TestARequestFollowsTheDeploymentThatRan(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				if err := state.Adapter.EstimateHold(state); err != nil {
 					t.Fatal(err)
 				}
@@ -1103,12 +1103,12 @@ func TestARequestFollowsTheDeploymentThatRan(t *testing.T) {
 					AuthorizedBilledCostUSD: authorized, CreatedAt: time.Now().UTC(), ProviderKey: string(resolution.Provider),
 					ProductKey: resolution.Deployment.ID, RequestID: "what-ran",
 				}
-				state.RequestType, state.StartedAt = string(schemas.ChatCompletionRequest), time.Now().UTC()
+				state.StartedAt = time.Now().UTC()
 				if attemptCount == 2 {
-					first := state.beginProviderAttempt(state.StartedAt)
-					state.finishProviderAttempt(first, state.StartedAt.Add(time.Millisecond), nil, &schemas.BifrostError{Error: &schemas.ErrorField{Message: "retry"}})
+					first := state.beginAttempt(state.StartedAt)
+					state.Attempts.finish(first, state.StartedAt.Add(time.Millisecond), nil, &schemas.BifrostError{Error: &schemas.ErrorField{Message: "retry"}})
 				}
-				state.beginProviderAttempt(state.StartedAt.Add(2 * time.Millisecond))
+				state.beginAttempt(state.StartedAt.Add(2 * time.Millisecond))
 
 				reply := validUnaryChatProviderResponse()
 				reply.Model = cmp.Or(test.says.Model, resolution.Model)
@@ -1162,7 +1162,7 @@ func TestOpenAIFastHoldCoversActualPriorityServiceTier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -1248,7 +1248,7 @@ func TestOpenAIDefaultAndAutoUseExplicitStandardTier(t *testing.T) {
 			default:
 				t.Fatalf("unhandled test path %q", item.path)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatalf("EstimateHold returned error: %v", err)
 			}
@@ -1287,7 +1287,7 @@ func TestOpenAIHoldPricesTokensAtTheTierOfItsInput(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -1332,7 +1332,7 @@ func TestOpenAICacheReadCalculateUpstreamCostStaysCoveredByNoCacheHold(t *testin
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -1385,7 +1385,7 @@ func TestMissingCacheWriteUsageDoesNotInventAWritePremium(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{
 					Provider: tt.provider,
 					Deployment: catalog.Deployment{
@@ -1394,7 +1394,7 @@ func TestMissingCacheWriteUsageDoesNotInventAWritePremium(t *testing.T) {
 					},
 				},
 				Signals: &StandardSignals{Prompt: tt.prompt, Cached: tt.cached, CacheWrite: tt.reportedWrite},
-			}
+			})
 			if _, err := calculateBaseUpstreamCost(state, nil); err != nil {
 				t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
 			}
@@ -1537,7 +1537,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 				if err != nil {
 					t.Fatalf("%s/%s: resolve request: %v", deploymentID, interfaceName, err)
 				}
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("%s/%s: validate request: %v", deploymentID, interfaceName, err)
 				}
@@ -1777,10 +1777,10 @@ func TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly(t *testing.T) 
 						t.Fatalf("unhandled token meter %s", meterKey)
 					}
 
-					state := &State{
+					state := testState(&State{
 						Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: deploymentPricing}},
 						Signals:    signals,
-					}
+					})
 					if _, err := calculateBaseUpstreamCost(state, nil); err != nil {
 						t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
 					}
@@ -1830,7 +1830,7 @@ func TestCalculateUpstreamCostUsesSelectedDeploymentForUnknownActualTier(t *test
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
 	actualTier := schemas.BifrostServiceTier("unexpected_vendor_tier")
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	observeActualExecution(state, &actualTier, nil, nil)
 	state.Signals = &StandardSignals{Prompt: 1000}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -1903,7 +1903,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure} {
 		for _, tt := range tests {
 			t.Run(string(provider)+"/"+tt.name, func(t *testing.T) {
-				state := &State{
+				state := testState(&State{
 					Resolution: &catalog.ResolvedRequest{
 						Provider:   provider,
 						Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", Upstream: catalog.Upstream{ModelFormat: "Anthropic"}, Pricing: pricing},
@@ -1911,7 +1911,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 					Signals:       &StandardSignals{Prompt: 10, Completion: 3, Reasoning: tt.reasoning},
 					Response:      tt.response,
 					FirstOutputAt: tt.output,
-				}
+				})
 				if err := AdapterFor(provider).CalculateUpstreamCost(state); err != nil {
 					t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 				}
@@ -1950,7 +1950,7 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatalf("EstimateHold returned error: %v", err)
 			}
@@ -1974,7 +1974,7 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 
 func TestFinalizeStateLogsPricingMeters(t *testing.T) {
 	authorizer := &fakeBillingAuthorizer{}
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Route:    catalog.RouteChat,
 			Provider: schemas.OpenAI,
@@ -2020,7 +2020,6 @@ func TestFinalizeStateLogsPricingMeters(t *testing.T) {
 				},
 			},
 		},
-		RequestType:     string(schemas.ChatCompletionRequest),
 		GatewayVersion:  "v1.5.13",
 		StartedAt:       time.Now().UTC(),
 		UpstreamCostUSD: "1000",
@@ -2033,8 +2032,8 @@ func TestFinalizeStateLogsPricingMeters(t *testing.T) {
 			HoldRequired: false,
 		}},
 		Signals: &StandardSignals{Prompt: 1000, Cached: 100},
-	}
-	state.beginProviderAttempt(time.Now().UTC())
+	})
+	state.beginAttempt(time.Now().UTC())
 
 	FinalizeState(context.Background(), authorizer, state)
 
@@ -2070,15 +2069,15 @@ func TestTokenSettlementCountsCacheAndReasoningOnceAndKeepsUnknownUsageDistinct(
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			now := time.Now().UTC()
-			state := &State{
+			state := testState(&State{
 				Authorization:   &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("1"), RequestID: "request"},
 				UpstreamCostUSD: "0",
 				StartedAt:       now,
 				Signals:         item.signals,
-				RequestType:     string(schemas.ChatCompletionRequest),
-			}
+				Resolution:      &catalog.ResolvedRequest{RequestType: schemas.ChatCompletionRequest},
+			})
 			if item.dispatched {
-				state.beginProviderAttempt(now)
+				state.beginAttempt(now)
 			}
 			event := PrepareFinalState(state)
 			if event == nil {
@@ -2103,17 +2102,17 @@ func TestFinalizationDistinguishesPostHoldSetupFailureFromProviderFailure(t *tes
 		t.Run(fmt.Sprintf("dispatched=%t", dispatched), func(t *testing.T) {
 			now := time.Now().UTC()
 			status := 503
-			state := &State{
+			state := testState(&State{
 				Authorization: &billing.Authorization{
 					AuthorizedBilledCostUSD: mustMoney("0"), RequestID: "request",
 				},
 				UpstreamCostUSD: billing.ZeroChargeUSD,
-				RequestType:     string(schemas.ChatCompletionRequest),
+				Resolution:      &catalog.ResolvedRequest{RequestType: schemas.ChatCompletionRequest},
 				BifrostError:    &schemas.BifrostError{StatusCode: &status, Error: &schemas.ErrorField{Message: "unavailable"}},
 				StartedAt:       now.Add(-time.Second),
-			}
+			})
 			if dispatched {
-				state.setProviderAttemptUpstream(state.beginProviderAttempt(now.Add(-time.Millisecond)), billing.UpstreamRecord{Status: status})
+				state.Attempts.describe(state.beginAttempt(now.Add(-time.Millisecond)), billing.UpstreamRecord{Status: status})
 			} else {
 				state.ProcessingError, state.BifrostError = state.BifrostError, nil
 			}
@@ -2160,22 +2159,22 @@ func TestProcessingFailurePreservesCompletedAndUnknownProviderOutcomes(t *testin
 		{name: "provider also failed", requestType: schemas.ChatCompletionRequest, providerError: true, want: "rate_limited"},
 	} {
 		t.Run(item.name, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Authorization:   &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")},
 				UpstreamCostUSD: "0",
-				RequestType:     string(item.requestType),
+				Resolution:      &catalog.ResolvedRequest{RequestType: item.requestType},
 				StartedAt:       time.Now().Add(-time.Second),
 				ProcessingError: &schemas.BifrostError{StatusCode: new(500), Error: &schemas.ErrorField{Code: new("response_encoding_failed")}},
 				Response:        &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "response"}},
-			}
-			state.chatStreamFinished = item.completed && item.requestType == schemas.ChatCompletionStreamRequest
-			state.responsesStreamEnded = item.completed && item.requestType == schemas.ResponsesStreamRequest
+			})
+			state.reply.chat.finished = item.completed && item.requestType == schemas.ChatCompletionStreamRequest
+			state.reply.responses.ended = item.completed && item.requestType == schemas.ResponsesStreamRequest
 			answered := 200
 			if item.providerError {
 				answered = 429
 				state.BifrostError = &schemas.BifrostError{StatusCode: &answered}
 			}
-			state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().Add(-time.Millisecond)), billing.UpstreamRecord{Status: answered})
+			state.Attempts.describe(state.beginAttempt(time.Now().Add(-time.Millisecond)), billing.UpstreamRecord{Status: answered})
 			event := PrepareFinalState(state)
 			if event == nil || event.GatewayError == nil || len(event.ProviderAttempts) != 1 || event.ProviderAttempts[0].Status != item.want {
 				t.Fatalf("wrong independent outcomes: %#v", event)
@@ -2194,12 +2193,12 @@ func TestProcessingFailurePreservesCompletedAndUnknownProviderOutcomes(t *testin
 // What the gateway cannot settle, nobody has paid for yet.
 func TestOnlyASettledAnswerIsPaidFor(t *testing.T) {
 	for _, settlement := range []error{nil, errors.New("no database")} {
-		state := &State{
+		state := testState(&State{
 			Authorization:   &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0"), RequestID: "request"},
-			UpstreamCostUSD: billing.ZeroChargeUSD, RequestType: string(schemas.ChatCompletionRequest),
+			UpstreamCostUSD: billing.ZeroChargeUSD, Resolution: &catalog.ResolvedRequest{RequestType: schemas.ChatCompletionRequest},
 			Response: &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{}}, StartedAt: time.Now().UTC(),
-		}
-		state.beginProviderAttempt(state.StartedAt)
+		})
+		state.beginAttempt(state.StartedAt)
 		authorizer := &fakeBillingAuthorizer{finalErr: settlement}
 		if paid := FinalizeState(t.Context(), authorizer, state); paid != (settlement == nil) {
 			t.Fatalf("with a settlement that ended with %v, an answer counts as paid: %t", settlement, paid)
@@ -2209,20 +2208,18 @@ func TestOnlyASettledAnswerIsPaidFor(t *testing.T) {
 
 func TestUnaryProviderLatencyDoesNotFabricateTTFT(t *testing.T) {
 	now := time.Now().UTC()
-	state := &State{
+	state := testState(&State{
 		Authorization: &billing.Authorization{
 			AuthorizedBilledCostUSD: mustMoney("0"),
 			RequestID:               "request",
 		},
 		UpstreamCostUSD: billing.ZeroChargeUSD,
-		RequestType:     string(schemas.ChatCompletionRequest),
-		Response: &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
-			ExtraFields: schemas.BifrostResponseExtraFields{Latency: 81},
-		}},
-		ProviderCompletedAt: now.Add(-9 * time.Millisecond),
-		StartedAt:           now.Add(-100 * time.Millisecond),
-	}
-	state.beginProviderAttempt(now.Add(-90 * time.Millisecond))
+		Resolution:      &catalog.ResolvedRequest{RequestType: schemas.ChatCompletionRequest},
+		StartedAt:       now.Add(-100 * time.Millisecond),
+	})
+	reply := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ExtraFields: schemas.BifrostResponseExtraFields{Latency: 81}}}
+	state.Attempts.finish(state.beginAttempt(now.Add(-90*time.Millisecond)), now.Add(-9*time.Millisecond), reply, nil)
+	state.Response = reply
 	authorizer := &fakeBillingAuthorizer{}
 	FinalizeState(context.Background(), authorizer, state)
 
@@ -2239,39 +2236,8 @@ func TestUnaryProviderLatencyDoesNotFabricateTTFT(t *testing.T) {
 	}
 }
 
-func TestTTFTUsesRequestClockAndRemainsFirstObservation(t *testing.T) {
-	state := &State{
-		StartedAt: time.Now().UTC().Add(-30 * time.Millisecond),
-	}
-	state.observeTTFT(time.Now())
-	if state.TTFTMS == nil || *state.TTFTMS < 25 || *state.TTFTMS > 100 {
-		t.Fatalf("expected the gateway request clock, got %#v", state.TTFTMS)
-	}
-	first := *state.TTFTMS
-	state.StartedAt = time.Now().UTC().Add(-time.Second)
-	state.observeTTFT(time.Now())
-	if *state.TTFTMS != first {
-		t.Fatalf("the first generated token must remain authoritative, got %#v", state.TTFTMS)
-	}
-}
-
-func TestTTFTRejectsFutureClockAndSaturates(t *testing.T) {
-	future := &State{StartedAt: time.Now().UTC().Add(time.Second)}
-	future.observeTTFT(time.Now())
-	if future.TTFTMS != nil {
-		t.Fatalf("future request clock produced TTFT: %#v", future.TTFTMS)
-	}
-
-	maximum := uint64(^uint32(0))
-	saturated := &State{StartedAt: time.Now().UTC().Add(-time.Duration(maximum+1_000) * time.Millisecond)}
-	saturated.observeTTFT(time.Now())
-	if saturated.TTFTMS == nil || *saturated.TTFTMS != ^uint32(0) {
-		t.Fatalf("TTFT did not saturate: %#v", saturated.TTFTMS)
-	}
-}
-
 func TestCacheReadSavingsUsesSettledMeterAndComparableInputRate(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens:       {billing.RatePerMillionTokens: "1000000"},
 			billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "100000"},
@@ -2283,7 +2249,7 @@ func TestCacheReadSavingsUsesSettledMeterAndComparableInputRate(t *testing.T) {
 			Quantity:  "100",
 			AmountUSD: "10",
 		}},
-	}
+	})
 
 	savings, err := cacheReadSavingsUSD(state)
 	if err != nil {
@@ -2295,7 +2261,7 @@ func TestCacheReadSavingsUsesSettledMeterAndComparableInputRate(t *testing.T) {
 }
 
 func TestCacheReadSavingsUsesPromptContextTier(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens: {
 				billing.RatePerMillionTokens:    "1000000",
@@ -2311,7 +2277,7 @@ func TestCacheReadSavingsUsesPromptContextTier(t *testing.T) {
 			Quantity:  "100",
 			AmountUSD: "10",
 		}},
-	}
+	})
 
 	savings, err := cacheReadSavingsUSD(state)
 	if err != nil {
@@ -2323,7 +2289,7 @@ func TestCacheReadSavingsUsesPromptContextTier(t *testing.T) {
 }
 
 func TestCacheReadSavingsDoesNotTreatCacheWritesAsSavings(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens:           {billing.RatePerMillionTokens: "1000000"},
 			billing.MeterCacheWriteInputTokens: {billing.RatePerMillionTokens: "1250000"},
@@ -2336,7 +2302,7 @@ func TestCacheReadSavingsDoesNotTreatCacheWritesAsSavings(t *testing.T) {
 			Quantity:  "100",
 			AmountUSD: "125",
 		}},
-	}
+	})
 	savings, err := cacheReadSavingsUSD(state)
 	if err != nil || savings == nil || *savings != "0" {
 		t.Fatalf("cache-write savings = %#v, %v; want 0", savings, err)
@@ -2348,7 +2314,7 @@ func TestCacheReadSavingsDoesNotTreatCacheWritesAsSavings(t *testing.T) {
 }
 
 func TestCacheWriteOverheadKeepsAnthropicTTLMetersSeparate(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
 			billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
@@ -2371,7 +2337,7 @@ func TestCacheWriteOverheadKeepsAnthropicTTLMetersSeparate(t *testing.T) {
 				AmountUSD: "600",
 			},
 		},
-	}
+	})
 
 	overhead, err := cacheWriteOverheadUSD(state)
 	if err != nil || overhead == nil || *overhead != "350" {
@@ -2380,7 +2346,7 @@ func TestCacheWriteOverheadKeepsAnthropicTTLMetersSeparate(t *testing.T) {
 }
 
 func TestCacheWriteOverheadUsesPromptContextTier(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens: {
 				billing.RatePerMillionTokens:    "1000000",
@@ -2399,7 +2365,7 @@ func TestCacheWriteOverheadUsesPromptContextTier(t *testing.T) {
 			Quantity:  "100",
 			AmountUSD: "400",
 		}},
-	}
+	})
 
 	overhead, err := cacheWriteOverheadUSD(state)
 	if err != nil || overhead == nil || *overhead != "200" {
@@ -2409,7 +2375,7 @@ func TestCacheWriteOverheadUsesPromptContextTier(t *testing.T) {
 
 func TestCacheEconomicsUseTheRequestLevelOrdinaryInputCounterfactual(t *testing.T) {
 	t.Run("cache read savings include ordinary-meter rounding", func(t *testing.T) {
-		state := &State{
+		state := testState(&State{
 			Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens:       {billing.RatePerMillionTokens: "0.0000000000000000000000000000015"},
 				billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "0.0000000000000000000000000000001"},
@@ -2418,7 +2384,7 @@ func TestCacheEconomicsUseTheRequestLevelOrdinaryInputCounterfactual(t *testing.
 				{MeterKey: billing.MeterInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "0.0000000000000000000000000000015", Quantity: "1", AmountUSD: "0.000000000000000000000000000000000002"},
 				{MeterKey: billing.MeterCachedInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "0.0000000000000000000000000000001", Quantity: "1", AmountUSD: "0.000000000000000000000000000000000001"},
 			},
-		}
+		})
 		savings, err := cacheReadSavingsUSD(state)
 		if err != nil || savings == nil || *savings != "0" {
 			t.Fatalf("cache read savings = %#v, %v; want 0", savings, err)
@@ -2426,7 +2392,7 @@ func TestCacheEconomicsUseTheRequestLevelOrdinaryInputCounterfactual(t *testing.
 	})
 
 	t.Run("cache write overhead includes ordinary-meter rounding", func(t *testing.T) {
-		state := &State{
+		state := testState(&State{
 			Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens:           {billing.RatePerMillionTokens: "0.0000000000000000000000000000005"},
 				billing.MeterCacheWriteInputTokens: {billing.RatePerMillionTokens: "0.0000000000000000000000000000015"},
@@ -2435,7 +2401,7 @@ func TestCacheEconomicsUseTheRequestLevelOrdinaryInputCounterfactual(t *testing.
 				{MeterKey: billing.MeterInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "0.0000000000000000000000000000005", Quantity: "1", AmountUSD: "0.000000000000000000000000000000000001"},
 				{MeterKey: billing.MeterCacheWriteInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "0.0000000000000000000000000000015", Quantity: "1", AmountUSD: "0.000000000000000000000000000000000002"},
 			},
-		}
+		})
 		overhead, err := cacheWriteOverheadUSD(state)
 		if err != nil || overhead == nil || *overhead != "0.000000000000000000000000000000000002" {
 			t.Fatalf("cache write overhead = %#v, %v; want 2", overhead, err)
@@ -2467,7 +2433,7 @@ func TestMixedCacheEconomicsMatchRequestLevelCounterfactual(t *testing.T) {
 					for _, write1h := range []int{0, 5} {
 						name := fmt.Sprintf("ordinary=%d/read=%d/generic=%d/5m=%d/1h=%d", ordinary, read, genericWrite, write5m, write1h)
 						t.Run(name, func(t *testing.T) {
-							state := &State{
+							state := testState(&State{
 								Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 								Signals: &StandardSignals{
 									Prompt:       ordinary + read + genericWrite + write5m + write1h,
@@ -2476,7 +2442,7 @@ func TestMixedCacheEconomicsMatchRequestLevelCounterfactual(t *testing.T) {
 									CacheWrite5m: write5m,
 									CacheWrite1h: write1h,
 								},
-							}
+							})
 							if _, err := calculateBaseUpstreamCost(state, nil); err != nil {
 								t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
 							}
@@ -2559,7 +2525,7 @@ func FuzzCacheEconomicsMatchIndependentRequestCounterfactual(f *testing.F) {
 			billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: strconv.FormatUint(rate5m, 10)},
 			billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: strconv.FormatUint(rate1h, 10)},
 		}
-		state := &State{
+		state := testState(&State{
 			Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 			Signals: &StandardSignals{
 				Prompt:       ordinary + read + genericWrite + write5m + write1h,
@@ -2568,7 +2534,7 @@ func FuzzCacheEconomicsMatchIndependentRequestCounterfactual(f *testing.F) {
 				CacheWrite5m: write5m,
 				CacheWrite1h: write1h,
 			},
-		}
+		})
 		actualTotal, err := calculateBaseUpstreamCost(state, nil)
 		if err != nil {
 			t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
@@ -2621,12 +2587,12 @@ func TestCacheEconomicsDoNotAffectSettlementWhenComparableInputRateIsMissing(t *
 		billing.MeterCacheWrite12hInputTokens,
 	} {
 		t.Run(meterKey, func(t *testing.T) {
-			state := &State{
+			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 					meterKey: {billing.RatePerMillionTokens: "2000000"},
 				}}},
 				Signals: &StandardSignals{Prompt: 100},
-			}
+			})
 			switch meterKey {
 			case billing.MeterCachedInputTokens:
 				state.Signals.(*StandardSignals).Cached = 100
@@ -2712,10 +2678,10 @@ func TestCacheEconomicsFloorNonBenefitsAtZero(t *testing.T) {
 					signals.CacheWrite = 100
 				}
 			}
-			state := &State{
+			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 				Signals:    signals,
-			}
+			})
 			if _, err := calculateBaseUpstreamCost(state, nil); err != nil {
 				t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
 			}
@@ -2810,10 +2776,10 @@ func TestEveryActiveCatalogDeploymentCacheEconomics(t *testing.T) {
 						case billing.MeterCacheWrite12hInputTokens:
 							signals.CacheWrite12h = mode.prompt
 						}
-						state := &State{
+						state := testState(&State{
 							Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: pricing}},
 							Signals:    signals,
-						}
+						})
 						if _, err := calculateBaseUpstreamCost(state, nil); err != nil {
 							t.Fatalf("calculateBaseUpstreamCost returned error: %v", err)
 						}
@@ -2920,7 +2886,7 @@ func TestPrepareFinalStatePersistsBothCacheEconomics(t *testing.T) {
 		billing.MeterCacheWrite5mInputTokens: {billing.RatePerMillionTokens: "1250000"},
 		billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "2000000"},
 	}
-	state := &State{
+	state := testState(&State{
 		Authorization: &billing.Authorization{
 			AuthorizedBilledCostUSD: mustMoney("1200"),
 			KeyID:                   "key",
@@ -2943,9 +2909,10 @@ func TestPrepareFinalStatePersistsBothCacheEconomics(t *testing.T) {
 			}},
 		},
 		Resolution: &catalog.ResolvedRequest{
-			Provider: schemas.Anthropic,
-			Route:    catalog.RouteChat,
-			Model:    "claude",
+			Provider:    schemas.Anthropic,
+			Route:       catalog.RouteChat,
+			RequestType: schemas.ChatCompletionRequest,
+			Model:       "claude",
 			Deployment: catalog.Deployment{
 				ID:      "anthropic-claude",
 				ModelID: "claude",
@@ -2959,11 +2926,10 @@ func TestPrepareFinalStatePersistsBothCacheEconomics(t *testing.T) {
 			{MeterKey: billing.MeterCacheWrite5mInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "1250000", Quantity: "200", AmountUSD: "250"},
 			{MeterKey: billing.MeterCacheWrite1hInputTokens, RateKey: billing.RatePerMillionTokens, RateUSD: "2000000", Quantity: "300", AmountUSD: "600"},
 		},
-		RequestType: string(schemas.ChatCompletionRequest),
-		Signals:     &StandardSignals{Prompt: 600, Cached: 100, CacheWrite5m: 200, CacheWrite1h: 300},
-		StartedAt:   time.Now().UTC(),
-	}
-	state.beginProviderAttempt(time.Now().UTC())
+		Signals:   &StandardSignals{Prompt: 600, Cached: 100, CacheWrite5m: 200, CacheWrite1h: 300},
+		StartedAt: time.Now().UTC(),
+	})
+	state.beginAttempt(time.Now().UTC())
 
 	event := PrepareFinalState(state)
 	if event == nil {
@@ -2990,7 +2956,7 @@ func TestPrepareFinalStatePersistsBothCacheEconomics(t *testing.T) {
 }
 
 func TestRequestLogPricingBagCompactsDuplicateMetersBeforeRounding(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens: {billing.RatePerMillionTokens: "0.000000000000000000000000000000000001"},
@@ -3010,7 +2976,7 @@ func TestRequestLogPricingBagCompactsDuplicateMetersBeforeRounding(t *testing.T)
 				RateKey:   billing.RatePerMillionTokens,
 			},
 		},
-	}
+	})
 
 	meters, total, err := canonicalizeMeters(state.FinalMeters, state.Resolution.Deployment.Pricing)
 	if err != nil {
@@ -3039,7 +3005,7 @@ func TestRequestLogPricingBagCompactsDuplicateMetersBeforeRounding(t *testing.T)
 	}}
 	state.UpstreamCostUSD = total
 	state.StartedAt = time.Now().UTC()
-	state.beginProviderAttempt(state.StartedAt)
+	state.beginAttempt(state.StartedAt)
 	FinalizeState(context.Background(), authorizer, state)
 	if len(authorizer.finalEvents) != 1 {
 		t.Fatalf("expected one final event, got %d", len(authorizer.finalEvents))
@@ -3178,7 +3144,7 @@ func TestPrepareFinalStateSettlesActualCostAndRejectsInvalidPricing(t *testing.T
 					RateUSD:   rateUSD,
 				}}
 			}
-			state := &State{
+			state := testState(&State{
 				Authorization: &billing.Authorization{
 					AuthorizedBilledCostUSD: mustMoney("100"),
 					RequestID:               "request",
@@ -3197,12 +3163,12 @@ func TestPrepareFinalStateSettlesActualCostAndRejectsInvalidPricing(t *testing.T
 				Signals:         &StandardSignals{Prompt: 1},
 				StartedAt:       time.Now().UTC().Add(-time.Second),
 				Response:        &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "response"}},
-			}
+			})
 			wantStatus, wantCode := "success", 200
 			if tc.providerError {
 				wantStatus, wantCode = "provider_error", 500
 			}
-			state.setProviderAttemptUpstream(state.beginProviderAttempt(time.Now().UTC().Add(-time.Millisecond)), billing.UpstreamRecord{Status: wantCode})
+			state.Attempts.describe(state.beginAttempt(time.Now().UTC().Add(-time.Millisecond)), billing.UpstreamRecord{Status: wantCode})
 			event := PrepareFinalState(state)
 			if event == nil {
 				t.Fatal("PrepareFinalState returned nil")
@@ -3251,7 +3217,7 @@ func TestPrepareFinalStateSettlesActualCostAndRejectsInvalidPricing(t *testing.T
 }
 
 func TestPricingMetricBagCarriesStackedCacheAndHostedToolMeters(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
 			{
 				AmountUSD:    "100",
@@ -3295,7 +3261,7 @@ func TestPricingMetricBagCarriesStackedCacheAndHostedToolMeters(t *testing.T) {
 				RateKey:   billing.RatePerThousandCalls,
 			},
 		},
-	}
+	})
 
 	pricing := metersForState(state)
 	assertPricingBagEntry(t, pricing, billing.MeterInputTokens, billing.RatePerMillionTokens, "500", "50")
@@ -3330,7 +3296,7 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -3394,7 +3360,7 @@ func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3455,13 +3421,13 @@ func TestInputTextBytesIsUnpricedAndDistinguishesZeroFromUnknown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		meters := metersForState(&State{Resolution: resolution})
+		meters := metersForState(testState(&State{Resolution: resolution}))
 		meter, ok := meters[billing.MeterInputTextBytes]
 		if !ok || meter.Quantity != strconv.Itoa(len(text)) || meter.RateKey != nil || meter.RateUSD != nil || meter.USD != nil {
 			t.Fatalf("decoded text meter = %#v (present %t)", meter, ok)
 		}
 	}
-	if _, present := metersForState(&State{})[billing.MeterInputTextBytes]; present {
+	if _, present := metersForState(testState(&State{}))[billing.MeterInputTextBytes]; present {
 		t.Fatal("unknown decoded text size became a known zero")
 	}
 }
@@ -3503,7 +3469,7 @@ func TestOpenAIPromptCacheHoldCoversAllPossibleWrites(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3542,7 +3508,7 @@ func TestAnthropicProviderHoldReservesCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -3576,7 +3542,7 @@ func TestAnthropicHoldCoversWorstCaseOneHourCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -3602,7 +3568,7 @@ func TestAnthropicHoldCoversDefaultFiveMinuteCacheWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
@@ -3648,7 +3614,7 @@ func TestOpenAIHoldPricesTheCacheWritesThatTheRequestCanMake(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -3692,7 +3658,7 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3736,7 +3702,7 @@ func TestAnthropicHoldCoversCombinedFastUSCacheAndHostedToolPricing(t *testing.T
 	if resolution.Deployment.Upstream.InferenceGeo != "us" || !strings.Contains(resolution.Deployment.ID, "fast") {
 		t.Fatalf("expected fast US deployment, got %#v", resolution.Deployment)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}

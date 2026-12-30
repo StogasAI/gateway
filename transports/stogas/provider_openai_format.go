@@ -31,16 +31,16 @@ func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 // IngestResponse and IngestChunk give a reply of Bedrock the form of every other provider's.
 func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
 	if state != nil && resp != nil {
-		state.bedrockReplies.ReadChat(resp.ChatResponse)
-		state.bedrockReplies.ReadResponses(resp.ResponsesResponse)
+		state.reply.bedrock.ReadChat(resp.ChatResponse)
+		state.reply.bedrock.ReadResponses(resp.ResponsesResponse)
 	}
 	return a.OpenAIAdapter.IngestResponse(state, resp, bifrostErr)
 }
 
 func (a OpenAIFormatAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
 	if state != nil && chunk != nil {
-		state.bedrockReplies.ReadChatChunk(chunk.BifrostChatResponse)
-		state.bedrockReplies.ReadResponsesEvent(chunk.BifrostResponsesStreamResponse)
+		state.reply.bedrock.ReadChatChunk(chunk.BifrostChatResponse)
+		state.reply.bedrock.ReadResponsesEvent(chunk.BifrostResponsesStreamResponse)
 	}
 	return a.OpenAIAdapter.IngestChunk(state, chunk)
 }

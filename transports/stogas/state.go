@@ -1,15 +1,10 @@
 package stogas
 
 import (
-	"bytes"
-	"encoding/json"
 	"math"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	bedrockprovider "github.com/maximhq/bifrost/core/providers/bedrock"
-	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -26,6 +21,62 @@ const stateContextKey contextKey = "stogas.state"
 // explicit rather than pretending to be a published release.
 var GatewayVersion = "dev"
 
+// State is one request, from its arrival to its settlement: how it came in, the pair that serves it, the
+// calls that it made and what became of their reply. One goroutine at a time owns it. Any goroutine may use
+// Attempts, and may note or read that the client stopped and that the call reports its usage.
+type State struct {
+	billing.Arrival
+	Pair
+	OutputTimes
+	Attempts ProviderAttempts
+
+	RequestID       string
+	RequestLifetime time.Duration
+	RawAPIKey       string
+	// MetadataHeader holds the values of the request's metadata header, which body validation
+	// reads with the body's metadata.
+	MetadataHeader []string
+	// Labels are Google Cloud's request labels, which only a customer's own Google Cloud account
+	// receives.
+	Labels map[string]string
+	// answeredCallIDs are the IDs that the input's results name after the latest model turn.
+	answeredCallIDs    []string
+	ReportOnlyRefusals []billing.ReportOnlyRefusal
+	RateLimitWait      time.Duration
+	// screening keeps what the screening services of every pair answered.
+	screening *screening.Run
+
+	// Response is the reply, or the latest chunk of its stream. BifrostError is the provider's failure and
+	// ProcessingError the gateway's own, which never becomes evidence about the provider's outcome.
+	Response        *schemas.BifrostResponse
+	BifrostError    *schemas.BifrostError
+	ProcessingError *schemas.BifrostError
+	clientStoppedAt atomic.Pointer[time.Time]
+	// ResponseReadyAt is when the gateway handed the whole response to the client's connection, or stopped
+	// delivery because the client left or its deadline passed, and zero until then. The gateway's own time
+	// ends there, before any wait for the client, and pluginsAtReady is what its plugins had taken by then.
+	ResponseReadyAt time.Time
+	pluginsAtReady  time.Duration
+	// text counts the reply's text, and classified is what the classifiers of the pair's policy read of it.
+	text       textMeter
+	classified replyClassification
+	// pacing is how long pacing held the stream's first token.
+	pacing *plugins.PacingMetrics
+
+	// Signals are the usage that the provider reported, and observedUsage the same once pricing it failed.
+	Signals       Signals
+	observedUsage *StandardSignals
+	// runningUsage is set by MarkRunningUsage.
+	runningUsage     atomic.Bool
+	UpstreamCostUSD  string
+	FinalMeters      []catalog.MeterEstimate
+	FinalEvent       *billing.RequestEvent
+	BillingFinalized bool
+	// KeepMemory keeps the request's memory charge after the request ends,
+	// until the returned function runs.
+	KeepMemory func() (release func())
+}
+
 // Pair holds what belongs to one deployment and credential pair. A fallback
 // binds the next pair as a whole; the request's own facts stay on State.
 type Pair struct {
@@ -41,160 +92,7 @@ type Pair struct {
 	Execution
 	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
 	promptCache string
-	// bedrockReplies reads the replies of a pair that one of Bedrock's OpenAI APIs serves.
-	bedrockReplies *bedrockprovider.OpenAIReplies
-	// geminiReplies reads the replies of a pair that runs Gemini.
-	geminiReplies *geminiprovider.ChatReplies
-}
-
-type State struct {
-	Pair
-	// pacing is how long pacing held the stream's first token, which ttftAt marks when the gateway
-	// passed it on.
-	pacing        *plugins.PacingMetrics
-	ttftAt        time.Time
-	observedUsage *StandardSignals
-	// screening keeps what the screening services of every pair answered.
-	screening        *screening.Run
-	Signals          Signals
-	RawAPIKey        string
-	APIKeyClaims     *billing.APIKeyClaims
-	TokenCredential  *billing.TokenCredential
-	BillingFinalized bool
-	RequestLifetime  time.Duration
-	// KeepMemory keeps the request's memory charge after the request ends,
-	// until the returned function runs.
-	KeepMemory  func() (release func())
-	RequestID   string
-	StartedAt   time.Time
-	RequestType string
-	SessionID   string
-	// Trace is the caller's trace context.
-	Trace TraceContext
-	// EncryptionKeyIDs are the roots the request needs, sorted: those of
-	// every pair it may try.
-	EncryptionKeyIDs []string
-	// MissingEncryptionKeyIDs are the roots that the request did not send,
-	// sorted, each of which left a pair out of its plan.
-	MissingEncryptionKeyIDs []string
-	// MetadataHeader holds the values of the request's metadata header, which body validation
-	// reads with the body's metadata.
-	MetadataHeader []string
-	Metadata       map[string]string
-	// Labels are Google Cloud's request labels, which only a customer's own Google Cloud account
-	// receives.
-	Labels                 map[string]string
-	App                    App
-	Agent                  Agent
-	Transport              string
-	KeyExchange            string
-	ClientCountry          string // as records name it (policy.Client.RecordedCountry)
-	ReportOnlyRefusals     []billing.ReportOnlyRefusal
-	Response               *schemas.BifrostResponse
-	BifrostError           *schemas.BifrostError
-	ProcessingError        *schemas.BifrostError
-	FinalEvent             *billing.RequestEvent
-	UpstreamCostUSD        string
-	FinalMeters            []catalog.MeterEstimate
-	ProviderCompletedAt    time.Time
-	RateLimitWait          time.Duration
-	TTFTMS                 *uint32
-	TTFATMS                *uint32
-	FirstOutputAt          time.Time
-	LastOutputAt           time.Time
-	ProviderOutputObserved bool
-	unsentOutput           outputKind // of chunks without an event (ObserveStreamOutput)
-	ClientStoppedAt        time.Time
-	clientStateMu          sync.RWMutex
-	runningUsage           atomic.Bool
-	GatewayVersion         string
-	NodeID                 string
-	chatStreamObserved     bool
-	chatStreamID           string
-	chatStreamCreated      int
-	chatStreamRoleSent     bool
-	chatStreamFinished     bool
-	chatStreamUsageEnded   bool
-	responsesStreamSeen    bool
-	responsesStreamEnded   bool
-	responsesEvents        int                    // events that the client got
-	chatToolCalls          []providerChatToolCall // in the order in which they start
-	// responsesItems names the output items of a Responses reply that the gateway has read (itemKey),
-	// responsesToolCalls counts the calls among them, and responsesClientCalls those that the client runs.
-	responsesItems       map[string]struct{}
-	responsesToolCalls   int
-	responsesClientCalls int
-	// responsesCalls names the function that the call at a place in the output calls, and encryptedTools
-	// the parameters that a function asks to have encrypted.
-	responsesCalls        map[int]toolName
-	encryptedTools        map[toolName][]string
-	textMaterial          textMaterial
-	textMaterialObserved  bool
-	reply                 replyClassification
-	responsesTextMaterial map[int]textMaterial
-	// clientStopText is the text material when the first text after a client stopped arrived,
-	// which is what the client had received; clientStopTextTaken is set once it is kept.
-	clientStopText         textMaterial
-	clientStopTextObserved bool
-	clientStopTextTaken    bool
-	// ResponseReadyAt is when the gateway handed the whole response to the client's connection,
-	// or stopped delivery because the client left or its deadline passed, and zero until then.
-	// The gateway's own time ends there, before any wait for the client.
-	ResponseReadyAt time.Time
-
-	// toolCalls are the response's first tool calls in output order, for the request log, and
-	// toolCallPositions find a call among them by its key. answeredCallIDs are the IDs
-	// that the input's results name after the latest model turn.
-	toolCalls         []observedToolCall
-	toolCallPositions map[string]int
-	answeredCallIDs   []string
-
-	// hostedCalls holds each hosted tool that the reply's items call.
-	hostedCalls map[catalog.HostedTool]bool
-
-	// chatFinishReason and chatRefusal describe the Chat choice, and
-	// chatOutput keeps streamed content for the structured output check up to
-	// its size bound; chatOutputLong records content past that bound.
-	chatFinishReason string
-	chatRefusal      bool
-	chatOutput       *bytes.Buffer
-	chatOutputLong   bool
-	outputFormat     *structuredOutput
-
-	providerAttemptsMu sync.Mutex
-	providerAttempts   []providerAttemptObservation
-}
-
-// ResponseError preserves an upstream failure when final Stogas processing also
-// fails. Processing errors never become evidence about the provider's outcome.
-func (s *State) ResponseError() *schemas.BifrostError {
-	if s == nil {
-		return nil
-	}
-	if s.BifrostError != nil {
-		return s.BifrostError
-	}
-	return s.ProcessingError
-}
-
-type providerAttemptObservation struct {
-	Deployment       string
-	CatalogChainHash string
-	Provider         string
-	Byok             string
-	AccountOptions   []string
-	DroppedParams    []string
-	CappedParams     []string
-	// DataHandling is the data handling of the request on the attempt's deployment and credential.
-	DataHandling *catalog.DataHandling
-	StartedAt    time.Time
-	CompletedAt  time.Time
-	Response     *schemas.BifrostResponse
-	Error        *schemas.BifrostError
-	Upstream     billing.UpstreamRecord
-	// pluginsAtStart and pluginsAtEnd are the time that the request's plugins had taken when the
-	// call started and when it ended, which tell their time outside calls from the gateway's.
-	pluginsAtStart, pluginsAtEnd time.Duration
+	reply       *replyReader
 }
 
 // HeldTokens is what a hold reserves under token limits. Input includes cache reads and writes,
@@ -216,17 +114,19 @@ type HoldEstimate struct {
 	Meters                   []catalog.MeterEstimate
 }
 
-func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string, claims *billing.APIKeyClaims, adapter Adapter) *State {
+// NewState is the state of a request that resolution, its first pair, is about to serve.
+func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string) *State {
 	return &State{
-		Pair:           NewPair(resolution, adapter),
-		RawAPIKey:      rawAPIKey,
-		APIKeyClaims:   claims,
-		GatewayVersion: GatewayVersion,
+		Arrival:   billing.Arrival{GatewayVersion: GatewayVersion},
+		Pair:      NewPair(resolution),
+		Attempts:  ProviderAttempts{clock: resolution.PluginClock()},
+		RawAPIKey: rawAPIKey,
 	}
 }
 
-func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
-	pair := Pair{Resolution: resolution, Adapter: adapter, bedrockReplies: newBedrockReplies(resolution), geminiReplies: newGeminiReplies(resolution)}
+// NewPair is the pair that resolution chose, of which nothing is prepared yet.
+func NewPair(resolution *catalog.ResolvedRequest) Pair {
+	pair := Pair{Resolution: resolution, Adapter: AdapterFor(resolution.Provider), reply: newReplyReader(resolution)}
 	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
@@ -238,284 +138,6 @@ func NewPair(resolution *catalog.ResolvedRequest, adapter Adapter) Pair {
 		pair.PluginMetrics.Instructions = &plugins.InstructionsMetrics{Bytes: uint32(min(len(added), math.MaxUint32))}
 	}
 	return pair
-}
-
-func (s *State) SetTokenCredential(credential *billing.TokenCredential) {
-	s.TokenCredential = credential
-}
-
-func (s *State) MarkProviderCompleted() {
-	if s == nil {
-		return
-	}
-	completedAt := time.Now()
-	if s.ProviderCompletedAt.IsZero() {
-		s.ProviderCompletedAt = completedAt
-	} else {
-		completedAt = s.ProviderCompletedAt
-	}
-	s.completeLatestProviderAttempt(completedAt)
-}
-
-// MarkProviderNotSent removes the last provider call after its transport
-// proved that nothing reached the provider. A request without another call
-// settles like any other failure before dispatch: no provider time and no tokens.
-func (s *State) MarkProviderNotSent() {
-	if s == nil {
-		return
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if count := len(s.providerAttempts); count > 0 {
-		s.providerAttempts = s.providerAttempts[:count-1]
-	}
-	if len(s.providerAttempts) == 0 {
-		s.ProviderCompletedAt = time.Time{}
-	}
-}
-
-// ProviderAttemptCount reports how many provider calls the log will show.
-func (s *State) ProviderAttemptCount() int {
-	if s == nil {
-		return 0
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	return len(s.providerAttempts)
-}
-
-func (s *State) MarkClientStopped() {
-	if s == nil {
-		return
-	}
-	s.clientStateMu.Lock()
-	defer s.clientStateMu.Unlock()
-	if s.ClientStoppedAt.IsZero() {
-		s.ClientStoppedAt = time.Now()
-	}
-}
-
-// ClientStopped returns when the client stopped the request, or the zero time when it did not.
-func (s *State) ClientStopped() time.Time {
-	if s == nil {
-		return time.Time{}
-	}
-	s.clientStateMu.RLock()
-	defer s.clientStateMu.RUnlock()
-	return s.ClientStoppedAt
-}
-
-// observeTTFT records the time from the request's start until the client's stream accepted the
-// first step or answer of the model. This includes all gateway work, retries, provider time,
-// and any backpressure before it.
-func (s *State) observeTTFT(at time.Time) {
-	if s == nil || s.TTFTMS != nil || s.StartedAt.IsZero() {
-		return
-	}
-	s.ttftAt = at
-	s.TTFTMS = s.sinceStart(at)
-}
-
-// observeTTFAT records the time until the client's stream accepted the first answer of the model,
-// which follows any reasoning, whether or not the client can read it, and any hosted tools.
-func (s *State) observeTTFAT(at time.Time) {
-	if s == nil || s.TTFATMS != nil || s.StartedAt.IsZero() {
-		return
-	}
-	s.TTFATMS = s.sinceStart(at)
-}
-
-// sinceStart is the time from the request's start until at, in whole milliseconds, or nil when a
-// wall clock that moved back puts at before the start.
-func (s *State) sinceStart(at time.Time) *uint32 {
-	elapsed := at.Sub(s.StartedAt)
-	if elapsed < 0 {
-		return nil
-	}
-	value := uint32(min(elapsed.Milliseconds(), math.MaxUint32))
-	return &value
-}
-
-func (s *State) beginProviderAttempt(startedAt time.Time) int {
-	if s == nil {
-		return -1
-	}
-	if startedAt.IsZero() {
-		startedAt = time.Now()
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if count := len(s.providerAttempts); count > 0 {
-		s.endProviderAttempt(&s.providerAttempts[count-1], startedAt)
-	}
-	// The request's owner binds another pair only between provider calls.
-	attempt := providerAttemptObservation{StartedAt: startedAt, pluginsAtStart: s.Resolution.PluginClock().Total()}
-	if s.Resolution != nil {
-		attempt.Provider = string(s.Resolution.Provider)
-		attempt.Deployment, attempt.CatalogChainHash = s.Resolution.Deployment.ID, s.Resolution.Deployment.ChainHash
-		attempt.AccountOptions = s.Resolution.AccountOptions()
-		attempt.DroppedParams, attempt.CappedParams = s.Resolution.DroppedParams(), s.Resolution.CappedParams()
-		handling := s.Resolution.EffectiveDataHandling()
-		attempt.DataHandling = &handling
-	}
-	if s.Authorization != nil {
-		attempt.Byok = s.Authorization.UpstreamByok
-	}
-	s.providerAttempts = append(s.providerAttempts, attempt)
-	return len(s.providerAttempts) - 1
-}
-
-func (s *State) finishProviderAttempt(index int, completedAt time.Time, response *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) {
-	if s == nil || index < 0 {
-		return
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if index >= len(s.providerAttempts) {
-		return
-	}
-	attempt := &s.providerAttempts[index]
-	s.endProviderAttempt(attempt, completedAt)
-	attempt.Response, attempt.Error = response, bifrostErr
-}
-
-func (s *State) setProviderAttemptUpstream(index int, record billing.UpstreamRecord) {
-	if s == nil || index < 0 {
-		return
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if index < len(s.providerAttempts) {
-		s.providerAttempts[index].Upstream = record
-	}
-}
-
-// FailLatestProviderAttempt records failure as the outcome of the latest provider call, which the
-// gateway stopped. The call's own record holds a cancellation, or a response that came in at that
-// moment and that the request does not use.
-func (s *State) FailLatestProviderAttempt(failure *schemas.BifrostError) {
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if count := len(s.providerAttempts); count > 0 {
-		attempt := &s.providerAttempts[count-1]
-		attempt.Response, attempt.Error = nil, failure
-	}
-}
-
-func (s *State) completeLatestProviderAttempt(completedAt time.Time) {
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if len(s.providerAttempts) == 0 {
-		return
-	}
-	s.endProviderAttempt(&s.providerAttempts[len(s.providerAttempts)-1], completedAt)
-}
-
-// endProviderAttempt marks when a call ended, once, with the time that plugins had taken by then.
-// The caller holds providerAttemptsMu.
-func (s *State) endProviderAttempt(attempt *providerAttemptObservation, completedAt time.Time) {
-	if attempt.CompletedAt.IsZero() {
-		attempt.CompletedAt = maxProviderAttemptTime(completedAt, attempt.StartedAt)
-		attempt.pluginsAtEnd = s.Resolution.PluginClock().Total()
-	}
-}
-
-// pluginTimeOutsideCalls is the time that plugins took before the first provider call and after
-// the last one ended, or in the whole request when no call reached a provider.
-func (s *State) pluginTimeOutsideCalls() time.Duration {
-	total := s.Resolution.PluginClock().Total()
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if len(s.providerAttempts) == 0 {
-		return total
-	}
-	outside := s.providerAttempts[0].pluginsAtStart
-	if last := s.providerAttempts[len(s.providerAttempts)-1]; !last.CompletedAt.IsZero() {
-		outside += total - last.pluginsAtEnd
-	}
-	return outside
-}
-
-// MarkResponseReady notes when the gateway handed the whole response to the client's connection
-// or stopped delivery. The first call counts.
-func (s *State) MarkResponseReady() {
-	if s != nil && s.ResponseReadyAt.IsZero() {
-		s.ResponseReadyAt = time.Now()
-	}
-}
-
-func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
-	if s == nil {
-		return nil
-	}
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if len(s.providerAttempts) == 0 {
-		return nil
-	}
-	attempts := make([]billing.ProviderAttemptInput, len(s.providerAttempts))
-	for index, attempt := range s.providerAttempts {
-		attempts[index] = billing.ProviderAttemptInput{
-			Provider:                 attempt.Provider,
-			Byok:                     attempt.Byok,
-			AccountOptions:           attempt.AccountOptions,
-			DroppedParams:            attempt.DroppedParams,
-			CappedParams:             attempt.CappedParams,
-			DataHandling:             loggedDataHandling(attempt.DataHandling),
-			Deployment:               attempt.Deployment,
-			CatalogChainHash:         attempt.CatalogChainHash,
-			ResolvedCatalogChainHash: attempt.CatalogChainHash,
-			StartedAt:                attempt.StartedAt,
-			CompletedAt:              attempt.CompletedAt,
-			Response:                 attempt.Response,
-			Error:                    attempt.Error,
-			Upstream:                 attempt.Upstream,
-		}
-	}
-	// The final outcome belongs to the last call, which ran on the bound pair.
-	finalAttempt := &attempts[len(attempts)-1]
-	if finalAttempt.CompletedAt.IsZero() {
-		finalAttempt.CompletedAt = maxProviderAttemptTime(s.ProviderCompletedAt, finalAttempt.StartedAt)
-	}
-	finalAttempt.OutputObserved = s.ProviderOutputObserved
-	if s.Response != nil {
-		finalAttempt.Response = s.Response
-	}
-	finalAttempt.Refusal = s.responseRefusal()
-	finalAttempt.ReservedCapacity = s.ReservedCapacity
-	// A streamed call ends without the hook that reads its reply, so its model comes from the
-	// final response. Azure names other models only in the header read as the stream started.
-	if finalAttempt.Upstream.Model == "" && s.Resolution != nil && replyNamesModel(s.Resolution) {
-		finalAttempt.Upstream.Model = replyModel(finalAttempt.Response)
-	}
-	if s.OtherModel == "" && finalAttempt.Upstream.Model != "" && s.Resolution != nil && !s.runsModel(finalAttempt.Upstream.Model) {
-		// Nobody read the reply, such as one whose client left.
-		s.OtherModel = finalAttempt.Upstream.Model
-	}
-	if s.OtherModel != "" {
-		finalAttempt.Upstream.Model = s.OtherModel
-	}
-	if s.Resolution != nil && finalAttempt.CatalogChainHash == s.Resolution.Deployment.ChainHash {
-		ran := *s.Resolution
-		ran.Deployment = ExecutionDeployment(s)
-		handling := ran.EffectiveDataHandling()
-		if s.repliedWithEveryCall() {
-			handling = ran.CalledDataHandling(func(tool catalog.HostedTool) bool { return s.hostedCalls[tool] })
-		}
-		finalAttempt.DataHandling = loggedDataHandling(&handling)
-		finalAttempt.Deployment, finalAttempt.CatalogChainHash = ran.Deployment.ID, ran.Deployment.ChainHash
-	}
-	if s.BifrostError != nil {
-		finalAttempt.Error = s.BifrostError
-	}
-	return attempts
-}
-
-func maxProviderAttemptTime(value time.Time, minimum time.Time) time.Time {
-	if value.IsZero() || value.Before(minimum) {
-		return minimum
-	}
-	return value
 }
 
 func SetState(ctx *schemas.BifrostContext, state *State) {
@@ -533,39 +155,53 @@ func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
 	return state, ok && state != nil
 }
 
-// repliedWithEveryCall reports a whole reply that shows each hosted tool call: a reply to a Responses
-// request in its items, or to a Messages request, whose events core converts to the same items. Gemini's
-// reply shows them in parts of its own (observeGeminiCalls), but for one that Google stopped.
-func (s *State) repliedWithEveryCall() bool {
-	if s.Resolution == nil || s.Response == nil || s.BifrostError != nil {
-		return false
-	}
-	ended := s.responsesStreamEnded
-	if s.Resolution.RunsGeminiModel() {
-		if !s.geminiReplies.Finished() {
-			return false
-		}
-		ended = s.chatStreamFinished
-	}
-	return ended || s.RequestType == string(schemas.ResponsesRequest)
-}
-
-// recordHostedCall notes a hosted tool that the reply calls.
-func (s *State) recordHostedCall(tool catalog.HostedTool) {
-	if s.hostedCalls == nil {
-		s.hostedCalls = make(map[catalog.HostedTool]bool)
-	}
-	s.hostedCalls[tool] = true
-}
-
-// loggedDataHandling is the JSON of an attempt's data handling for its log, or null without one.
-func loggedDataHandling(handling *catalog.DataHandling) json.RawMessage {
-	if handling == nil {
+// ResponseError preserves an upstream failure when final Stogas processing also
+// fails. Processing errors never become evidence about the provider's outcome.
+func (s *State) ResponseError() *schemas.BifrostError {
+	if s == nil {
 		return nil
 	}
-	encoded, err := json.Marshal(handling)
-	if err != nil {
-		return nil
+	if s.BifrostError != nil {
+		return s.BifrostError
 	}
-	return encoded
+	return s.ProcessingError
+}
+
+// MarkClientStopped notes when the client stopped the request. The first call counts.
+func (s *State) MarkClientStopped() {
+	s.clientStoppedAt.CompareAndSwap(nil, new(time.Now()))
+}
+
+// ClientStopped returns when the client stopped the request, or the zero time when it did not.
+func (s *State) ClientStopped() time.Time {
+	if at := s.clientStoppedAt.Load(); at != nil {
+		return *at
+	}
+	return time.Time{}
+}
+
+// MarkResponseReady notes when the gateway handed the whole response to the client's connection
+// or stopped delivery. The first call counts.
+func (s *State) MarkResponseReady() {
+	if s.ResponseReadyAt.IsZero() {
+		s.ResponseReadyAt, s.pluginsAtReady = time.Now(), s.Resolution.PluginClock().Total()
+	}
+}
+
+// pluginTimeOutsideCalls is the part of the gateway's own time that plugins took: before the first provider
+// call, and after the last one until the response was ready. Work that only the record needs, such as naming
+// the language of a reply that broke off, comes after that and keeps no client waiting.
+func (s *State) pluginTimeOutsideCalls() time.Duration {
+	took := s.pluginsAtReady
+	if s.ResponseReadyAt.IsZero() {
+		took = s.Resolution.PluginClock().Total()
+	}
+	return s.Attempts.pluginTimeOutside(took)
+}
+
+// repliedWhole reports a reply that came to its end: one that is not streamed, or a stream that ended as its
+// interface ends one.
+func (s *State) repliedWhole() bool {
+	_, streamed := billing.RequestShape(string(s.Resolution.RequestType))
+	return s.Response != nil && (!streamed || s.reply.ended())
 }

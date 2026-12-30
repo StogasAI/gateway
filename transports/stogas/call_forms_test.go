@@ -406,7 +406,7 @@ func TestAFinishedReplyKeepsWhatTheModelWrote(t *testing.T) {
 			texts = append(texts, call.Get("function.arguments").Str)
 			messages += `,{"role":"tool","tool_call_id":` + call.Get("id").Raw + `,"content":"Error: the arguments are no JSON object."}`
 		}
-		if !slices.Equal(texts, wrote) || len(state.loggedToolCalls()) != len(made) {
+		if !slices.Equal(texts, wrote) || len(state.reply.loggedToolCalls()) != len(made) {
 			t.Errorf("the client got the arguments %q, the model wrote %q", texts, wrote)
 		}
 		nextRequest(t, "/v1/chat/completions", `{"model":`+chat.Get("model").Raw+`,"messages":[`+messages+`],"tools":`+chat.Get("tools").Raw+`}`)
@@ -443,7 +443,7 @@ func TestAFinishedReplyKeepsWhatTheModelWrote(t *testing.T) {
 		for _, call := range streamedToolCalls(t, state, model, events) {
 			texts = append(texts, call.arguments)
 		}
-		if !slices.Equal(texts, wrote) || state.chatFinishReason != "tool_calls" {
+		if !slices.Equal(texts, wrote) || state.reply.chat.finishReason != "tool_calls" {
 			t.Errorf("the client got the arguments %q, the model wrote %q", texts, wrote)
 		}
 	})

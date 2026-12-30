@@ -74,7 +74,7 @@ func TestOpenAIComputerRepliesPass(t *testing.T) {
 			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			calls := state.loggedToolCalls()
+			calls := state.reply.loggedToolCalls()
 			if len(calls) != 1 || calls[0].Type != "computer_call" || calls[0].CallID != item.CallID {
 				t.Fatalf("logged calls = %+v, want the computer call %s", calls, item.CallID)
 			}
@@ -96,7 +96,7 @@ func TestOpenAIComputerStreamsAsRecorded(t *testing.T) {
 	if err := replayLocalToolStream(state, events); err != nil {
 		t.Fatalf("recorded stream refused: %v", err)
 	}
-	calls := state.loggedToolCalls()
+	calls := state.reply.loggedToolCalls()
 	if len(calls) != 1 || calls[0].Type != "computer_call" || calls[0].CallID == "" || calls[0].DoneAt.Before(calls[0].StartedAt) {
 		t.Fatalf("logged calls = %+v, want one timed computer call", calls)
 	}
@@ -250,7 +250,7 @@ func TestComputerRequestChecks(t *testing.T) {
 // A screenshot that the client uploaded with its own key goes to OpenAI by its file ID, and holds
 // what one image of the model holds.
 func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
-	snapshot, prepared := customerOpenAICredential(t)
+	_, prepared := customerOpenAICredential(t)
 	body := `{"model":"provider:openai gpt-5.5","max_output_tokens":100,"tools":[{"type":"computer"}],"input":[{"role":"user","content":"Click the button."},` +
 		`{"type":"computer_call","call_id":"call_1","actions":[{"type":"screenshot"}]},{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","file_id":"file-customer-owned"}}]}`
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
@@ -259,7 +259,7 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	}
 	// One dollar per token makes the expected hold independent of catalog prices.
 	resolved.Deployment.Pricing = billing.Pricing{billing.MeterInputTokens: {billing.RatePerMillionTokens: "1000000"}, billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"}}
-	state := NewState(resolved, "sk-test", snapshot.Claims, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	state.PreparedCredential = prepared
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)

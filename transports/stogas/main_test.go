@@ -1,9 +1,11 @@
 package stogas
 
 import (
+	"cmp"
 	"os"
 	"testing"
 
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -16,6 +18,17 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Exit(m.Run())
+}
+
+// testState gives a state that a test wrote by hand what NewState makes for each request.
+func testState(state *State) *State {
+	if state.Resolution == nil {
+		state.Resolution = &catalog.ResolvedRequest{}
+	}
+	made := NewState(state.Resolution, state.RawAPIKey)
+	state.Adapter = cmp.Or(state.Adapter, made.Adapter)
+	state.reply, state.Attempts.clock = made.reply, made.Attempts.clock
+	return state
 }
 
 // organizationPolicy is the policy of an organization that has only this one.

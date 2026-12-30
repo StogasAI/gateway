@@ -261,22 +261,20 @@ func (d *streamDelivery) take(chunk *schemas.BifrostStreamChunk) (ended bool) {
 	if chunk == nil {
 		return false
 	}
-	if d.state.Adapter != nil {
-		if err := d.state.Adapter.IngestChunk(d.state, chunk); err != nil {
-			d.failProvider(err)
-			return true
-		}
-		d.wait.observe(d.state.LastOutputAt)
-		if d.wait.timedOut() && d.connected {
-			d.endWait()
-		}
+	if err := d.state.Adapter.IngestChunk(d.state, chunk); err != nil {
+		d.failProvider(err)
+		return true
+	}
+	d.wait.observe(d.state.LastOutputAt)
+	if d.wait.timedOut() && d.connected {
+		d.endWait()
 	}
 	terminal := stogas.ProviderStreamTerminal(d.state)
 	switch {
 	case d.usageOnly:
 		return terminal || chunk.BifrostError != nil
 	case chunk.BifrostError != nil:
-		d.state.MarkProviderCompleted()
+		d.state.Attempts.EndLast()
 		d.sendFailure(chunk.BifrostError)
 		return true
 	}
@@ -503,8 +501,8 @@ func (d *streamDelivery) finish(terminal []byte) {
 	if d.request.Err() == context.DeadlineExceeded {
 		d.endLifetime()
 	}
-	d.state.MarkProviderCompleted()
-	if d.state.Adapter != nil && d.state.BifrostError == nil {
+	d.state.Attempts.EndLast()
+	if d.state.BifrostError == nil {
 		if err := stogas.ValidateCompletedExecution(d.state); err != nil {
 			d.failProvider(err)
 			return
@@ -574,7 +572,7 @@ func (d *streamDelivery) sign(terminal []byte) (signed []byte, ok bool) {
 
 // failProvider ends the stream with a reply that the gateway cannot read.
 func (d *streamDelivery) failProvider(err error) {
-	d.state.MarkProviderCompleted()
+	d.state.Attempts.EndLast()
 	d.state.BifrostError = stogas.UpstreamProtocolError(err)
 	d.sendFailure(d.state.BifrostError)
 }
@@ -583,7 +581,7 @@ func (d *streamDelivery) failProvider(err error) {
 // provider's for its usage. A request whose client an earlier failure answered, such as its timeout, keeps that
 // failure.
 func (d *streamDelivery) fail(failure *schemas.BifrostError) {
-	d.state.MarkProviderCompleted()
+	d.state.Attempts.EndLast()
 	if d.state.ProcessingError == nil {
 		retainResponseFailure(d.state, failure)
 	}

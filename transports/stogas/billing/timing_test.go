@@ -27,12 +27,8 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 	for range 20000 {
 		input := EventInput{
 			StartedAt: startedAt, RateLimitWait: readings[rng.IntN(len(readings))], FirstOutputAt: reading(),
+			FirstTokenAt: reading(), FirstAnswerAt: reading(),
 			PluginTimeOutsideCalls: readings[rng.IntN(len(readings))], ResponseReadyAt: reading(),
-		}
-		for _, measured := range []**uint32{&input.TTFTMS, &input.TTFATMS} {
-			if rng.IntN(2) == 0 {
-				*measured = new(uint32(rng.Uint32()))
-			}
 		}
 		stream := rng.IntN(2) == 0
 		if stream {
@@ -85,8 +81,8 @@ func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 		StartedAt:     startedAt,
 		RateLimitWait: 15 * time.Millisecond,
 		FirstOutputAt: startedAt.Add(160 * time.Millisecond),
-		TTFTMS:        new(uint32(170)),
-		TTFATMS:       new(uint32(250)),
+		FirstTokenAt:  startedAt.Add(170 * time.Millisecond),
+		FirstAnswerAt: startedAt.Add(250 * time.Millisecond),
 		// 2 ms before the first call and 1 ms after the last.
 		PluginTimeOutsideCalls: 3 * time.Millisecond,
 		ResponseReadyAt:        startedAt.Add(380 * time.Millisecond),
@@ -105,6 +101,12 @@ func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 	// (20 - 15) + (380 - 335) - 3 ms
 	if timing.GatewayUS != 47000 {
 		t.Fatalf("gateway time = %d us, want 47000", timing.GatewayUS)
+	}
+	// The wall clock can move back during a request, which then says nothing of a moment before its start, and a
+	// moment after the request's end is its end.
+	input.FirstTokenAt, input.FirstAnswerAt = startedAt.Add(-time.Millisecond), time.Now().Add(time.Hour)
+	if timing := mustNewRequestEvent(t, input).Performance; timing.TTFTMS != nil || timing.TTFATMS == nil || *timing.TTFATMS != timing.TotalMS {
+		t.Fatalf("a first token before the request and an answer after it have times %+v, want none and the whole %d ms", timing, timing.TotalMS)
 	}
 	input.RequestType = string(schemas.ChatCompletionRequest)
 	if timing := mustNewRequestEvent(t, input).Performance; timing.TTFCMS != nil || timing.TTFTMS != nil || timing.TTFATMS != nil {

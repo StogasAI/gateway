@@ -160,7 +160,7 @@ func TestRecordedConfigurationUpdatesStayInTheInput(t *testing.T) {
 				reply = events[len(events)-1].Response
 			} else {
 				reply, own = recorded.responsesReply(t), recorded.responsesReply(t)
-				if err := observeResponsesReply(state, reply); err != nil {
+				if err := state.reply.readResponses(reply); err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
 			}
@@ -209,7 +209,7 @@ func TestRefusedConfigurationUpdatesApplyToTheRequest(t *testing.T) {
 			t.Errorf("%s: the gateway sends %s with the temperature %s, want %s", name, got, sent["temperature"], want)
 		}
 		reply := recorded.responsesReply(t)
-		if err := echoRequest(state, reply); err != nil || *reply.Reasoning.Effort != map[bool]string{true: "none", false: "low"}[name == "raised with a temperature"] || reply.Text != nil {
+		if err := echoRequest(state.Resolution, reply); err != nil || *reply.Reasoning.Effort != map[bool]string{true: "none", false: "low"}[name == "raised with a temperature"] || reply.Text != nil {
 			t.Errorf("%s: the reply names %+v and %+v instead of the request's own settings: %v", name, reply.Reasoning, reply.Text, err)
 		}
 	}
@@ -325,7 +325,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 			}
 			state.Resolution.ReleaseInput()
 			reply := &schemas.BifrostResponsesResponse{}
-			if err := echoRequest(state, reply); err != nil {
+			if err := echoRequest(state.Resolution, reply); err != nil {
 				t.Fatal(err)
 			}
 			reasoning, text := schemas.ResponsesParametersReasoning{}, schemas.ResponsesTextConfig{}

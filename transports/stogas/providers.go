@@ -242,13 +242,13 @@ func startStream(ctx *schemas.BifrostContext, chunks chan *schemas.BifrostStream
 // ErrOutputTimeout ends a call that sent no output within its policy's output idle limit.
 var ErrOutputTimeout = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider sent no output within the output idle limit.")
 
-// providerCall is one call of a provider, which the request's record shows as an attempt.
+// providerCall is one call of a provider, which the record of its request shows as an attempt.
 type providerCall struct {
 	coreProvider
 	ctx     *schemas.BifrostContext
 	key     schemas.Key
 	state   *State
-	attempt int
+	attempt *providerAttempt
 }
 
 // begin signs a call in and starts its attempt. A call without a provider or a credential fails
@@ -269,7 +269,7 @@ func (p providers) begin(ctx *schemas.BifrostContext, request *schemas.BifrostRe
 	ctx.SetValue(schemas.BifrostContextKeyCaptureRawErrorsOnly, true)
 	providerio.RecordStatus(ctx)
 	state, _ := StateFrom(ctx)
-	call := &providerCall{provider.coreProvider, ctx, account.key, state, state.beginProviderAttempt(time.Now())}
+	call := &providerCall{provider.coreProvider, ctx, account.key, state, state.beginAttempt(time.Now())}
 	if name == catalog.ProviderChutes {
 		chutese2ee.SetRetryObserver(ctx, call.nextChutesInvocation)
 	}
@@ -288,24 +288,23 @@ func (p providers) begin(ctx *schemas.BifrostContext, request *schemas.BifrostRe
 // nextChutesInvocation gives an invocation that a Chutes instance refused before it ran an attempt
 // of its own. chutese2ee then invokes another instance within the same call.
 func (c *providerCall) nextChutesInvocation(instanceID string, completedAt, startedAt time.Time) {
-	c.state.setProviderAttemptUpstream(c.attempt, billing.UpstreamRecord{
+	attempts := &c.state.Attempts
+	attempts.describe(c.attempt, billing.UpstreamRecord{
 		Status: providerio.Status(c.ctx), Attestation: chutese2ee.Instance{ID: instanceID}.Facts(),
 	})
-	c.state.finishProviderAttempt(c.attempt, completedAt, nil, outcome.Raise(outcome.New(outcome.ProviderUnavailable)))
-	c.attempt = c.state.beginProviderAttempt(startedAt)
+	attempts.finish(c.attempt, completedAt, nil, outcome.Raise(outcome.New(outcome.ProviderUnavailable)))
+	c.attempt = c.state.beginAttempt(startedAt)
 }
 
 // finish records how a call ended.
 func (c *providerCall) finish(response *schemas.BifrostResponse, failure *schemas.BifrostError) {
-	c.state.finishProviderAttempt(c.attempt, time.Now(), response, failure)
+	c.state.Attempts.finish(c.attempt, time.Now(), response, failure)
 	c.recordUpstream(response)
 }
 
 // recordUpstream records what the provider said about the call in its headers and reply.
 func (c *providerCall) recordUpstream(response *schemas.BifrostResponse) {
-	if c.state != nil {
-		c.state.setProviderAttemptUpstream(c.attempt, readUpstreamRecord(c.ctx, c.state.Resolution, response))
-	}
+	c.state.Attempts.describe(c.attempt, readUpstreamRecord(c.ctx, c.state.Resolution, response))
 }
 
 // providerHead is the head of the provider's answer to the call of ctx.

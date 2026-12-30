@@ -165,40 +165,40 @@ func recordedRequest(t *testing.T, recorded recordedExchange, deployment string)
 // to first answer token with the first text or client's call after its reasoning and hosted tools.
 func TestAStreamTimesItsFirstOutputTokenAndAnswer(t *testing.T) {
 	catalogtest.UseFallback(t)
-	second := func(count uint32) *uint32 { return new(1000 * count) }
+	const second = time.Second
 	for name, test := range map[string]struct {
 		capture, exchange string
 		path, deployment  string
 		body              string // the client's request, when it is not on the provider's interface
 		output            time.Duration
-		token, answer     *uint32
+		token, answer     time.Duration // zero for none
 	}{
 		"encrypted reasoning before a call": {
 			capture: "openai/encrypted-reasoning-stream", exchange: "stream",
-			path: "/v1/responses", deployment: "openai-gpt-6-luna", output: 4 * time.Second, token: second(5), answer: second(5),
+			path: "/v1/responses", deployment: "openai-gpt-6-luna", output: 4 * second, token: 5 * second, answer: 5 * second,
 		},
 		"a call after empty chunks": {
 			capture: "aws/chat-completions-in-region-fields", exchange: "openai.gpt-oss-120b-1:0 streamed tool call",
-			path: "/v1/chat/completions", deployment: "aws-gpt-oss-120b-us", output: 5 * time.Second, token: second(5), answer: second(23),
+			path: "/v1/chat/completions", deployment: "aws-gpt-oss-120b-us", output: 5 * second, token: 5 * second, answer: 23 * second,
 		},
 		"a Chat Completions reply to a Responses client": {
 			capture: "aws/chat-completions-in-region-reasoning", exchange: "qwen.qwen3-32b-v1:0 stream at high",
 			path: "/v1/responses", body: `{"model":"deployment:aws-qwen3-32b-us","input":"Is 391 a prime number?","stream":true}`,
-			output: 3 * time.Second, token: second(3), answer: second(21),
+			output: 3 * second, token: 3 * second, answer: 21 * second,
 		},
 		"thinking that Claude leaves out": {
 			capture: "anthropic/prompt-cache-lifetimes", exchange: "read again streamed",
-			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 6 * time.Second,
+			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 6 * second,
 		},
 		"a web search, to a Messages client": {
 			capture: "anthropic/web-search-call-replay", exchange: "search streamed",
-			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 2 * time.Second, token: second(2), answer: second(19),
+			path: "/v1/messages", deployment: "anthropic-claude-haiku-5-5", output: 2 * second, token: 2 * second, answer: 19 * second,
 		},
 		"a web search, to a Responses client": {
 			capture: "anthropic/web-search-call-replay", exchange: "search streamed",
 			path:   "/v1/responses",
 			body:   `{"model":"deployment:anthropic-claude-haiku-5-5","input":"Search the web once.","tools":[{"type":"web_search"}],"stream":true}`,
-			output: 2 * time.Second, token: second(2), answer: second(19),
+			output: 2 * second, token: 2 * second, answer: 19 * second,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -216,19 +216,13 @@ func TestAStreamTimesItsFirstOutputTokenAndAnswer(t *testing.T) {
 				if got := state.FirstOutputAt.Sub(state.StartedAt); got != test.output {
 					t.Errorf("the first output took %v, want %v", got, test.output)
 				}
-				for _, time := range []struct {
-					name      string
-					got, want *uint32
-				}{{"first token", state.TTFTMS, test.token}, {"first answer token", state.TTFATMS, test.answer}} {
-					switch {
-					case time.want == nil:
-						if time.got != nil {
-							t.Errorf("time to %s = %d ms without one", time.name, *time.got)
-						}
-					case time.got == nil:
-						t.Errorf("no time to %s, want %d ms", time.name, *time.want)
-					case *time.got != *time.want:
-						t.Errorf("time to %s = %d ms, want %d", time.name, *time.got, *time.want)
+				for _, moment := range []struct {
+					name string
+					got  time.Time
+					want time.Duration
+				}{{"first token", state.FirstTokenAt, test.token}, {"first answer token", state.FirstAnswerAt, test.answer}} {
+					if got := moment.got.Sub(state.StartedAt); moment.got.IsZero() != (moment.want == 0) || !moment.got.IsZero() && got != moment.want {
+						t.Errorf("time to %s = %v at %v, want %v", moment.name, got, moment.got, moment.want)
 					}
 				}
 				if !state.ProviderOutputObserved {

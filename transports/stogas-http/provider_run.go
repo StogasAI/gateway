@@ -129,7 +129,7 @@ func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 	previous := r.attempted
 	r.attempted = next
 	r.retire(previous)
-	r.state.Pair = stogas.NewPair(resolution, stogas.AdapterFor(resolution.Provider))
+	r.state.Pair = stogas.NewPair(resolution)
 	r.state.PreparedCredential, r.prepared = r.prepared, nil
 	err := r.prepare(next, resolution)
 	r.state.PreparedCredential.Clear()
@@ -472,11 +472,11 @@ func stopsRequest(err error) bool {
 func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.BifrostContext) bool {
 	defer attempt.Cancel()
 	r.client.responseWait.endOutput()
-	count := r.state.ProviderAttemptCount()
+	count := r.state.Attempts.Count()
 	// On its way to an instance of Chutes, a call can fail without any instance of the model. The
 	// attempts that Chutes' transport makes within a call are logged, and this one is not.
 	if count > r.attempts && r.pair.Resolution.Provider == catalog.ProviderChutes && requestNotSent(failure) {
-		r.state.MarkProviderNotSent()
+		r.state.Attempts.RemoveLast()
 		count--
 	}
 	if count <= r.attempts {
@@ -708,7 +708,7 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		limited = time.Until(authorization.StartAt)
 		wait = max(wait, limited)
 	}
-	r.attempts = r.state.ProviderAttemptCount()
+	r.attempts = r.state.Attempts.Count()
 	attempt := schemas.NewBifrostContext(r.pair.ctx, schemas.NoDeadline)
 	// The call goes to the deployment that the request was routed to, over a connection with the
 	// key exchange that its route stated then, even once another catalog state is in effect.
@@ -755,8 +755,8 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 			// It ends as a provider's timeout, so a retry or a fallback follows it when one is left.
 			var none T
 			result.response, result.failure = none, outcome.Raise(stogas.ErrOutputTimeout)
-			if state.ProviderAttemptCount() > attempts {
-				state.FailLatestProviderAttempt(result.failure)
+			if state.Attempts.Count() > attempts {
+				state.Attempts.FailLast(result.failure)
 			}
 		case stopped != nil && result.failure == nil:
 			// The call's first output starts its idle window.

@@ -49,11 +49,11 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 		if err := sonic.Unmarshal(recorded.Response.Body, reply); err != nil {
 			t.Fatal(err)
 		}
-		if err := observeChatReply(state, reply, false); err != nil {
+		if err := state.reply.readChat(reply, false); err != nil {
 			t.Fatalf("recorded reply refused: %v", err)
 		}
-		if state.chatFinishReason != "length" || len(state.chatToolCalls) != 1 {
-			t.Fatalf("finish %q with %d calls", state.chatFinishReason, len(state.chatToolCalls))
+		if state.reply.chat.finishReason != "length" || len(state.reply.chat.calls) != 1 {
+			t.Fatalf("finish %q with %d calls", state.reply.chat.finishReason, len(state.reply.chat.calls))
 		}
 	})
 
@@ -65,19 +65,19 @@ func TestReplyCutInsideAFunctionCallPasses(t *testing.T) {
 			if err := sonic.Unmarshal(data, chunk); err != nil {
 				t.Fatal(err)
 			}
-			if err := observeChatReply(state, chunk, true); err != nil {
+			if err := state.reply.readChat(chunk, true); err != nil {
 				t.Fatalf("recorded chunk %s refused: %v", data, err)
 			}
 		}
-		if state.chatFinishReason != "length" || len(state.chatToolCalls) != 1 {
-			t.Fatalf("finish %q with %d calls", state.chatFinishReason, len(state.chatToolCalls))
+		if state.reply.chat.finishReason != "length" || len(state.reply.chat.calls) != 1 {
+			t.Fatalf("finish %q with %d calls", state.reply.chat.finishReason, len(state.reply.chat.calls))
 		}
 	})
 
 	t.Run("responses whole", func(t *testing.T) {
 		recorded := exchange(t, capture, "responses whole")
 		state := resolvedResponseValidationState(t, cutToolCallRequest(t, recorded))
-		if err := observeResponsesReply(state, recorded.responsesReply(t)); err != nil {
+		if err := state.reply.readResponses(recorded.responsesReply(t)); err != nil {
 			t.Fatalf("recorded reply refused: %v", err)
 		}
 	})
@@ -100,7 +100,7 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 		state := resolvedChatValidationState(t, cutToolCallRequest(t, recorded))
 		reply := recordedChatReply(t, recorded)
 		reply.Choices[0].FinishReason = new(reason)
-		if err := observeChatReply(state, reply, false); err != nil {
+		if err := state.reply.readChat(reply, false); err != nil {
 			t.Fatalf("finish reason %s: %v", reason, err)
 		}
 	}
@@ -115,7 +115,7 @@ func TestAFinishedCallKeepsUnfinishedArguments(t *testing.T) {
 				reply.Output[index].Status = &itemStatus
 			}
 		}
-		if err := observeResponsesReply(state, reply); err != nil {
+		if err := state.reply.readResponses(reply); err != nil {
 			t.Fatalf("a call with the status %s in a completed reply: %v", itemStatus, err)
 		}
 	}
@@ -226,8 +226,8 @@ func claudeReplyCutInsideAToolCall(t *testing.T, recorded providerExchange) {
 			if refused != nil {
 				t.Fatalf("reply refused: %v", refused)
 			}
-			if state.chatFinishReason != test.finishReason || len(state.chatToolCalls) != 1 {
-				t.Fatalf("finish %q with %d calls", state.chatFinishReason, len(state.chatToolCalls))
+			if state.reply.chat.finishReason != test.finishReason || len(state.reply.chat.calls) != 1 {
+				t.Fatalf("finish %q with %d calls", state.reply.chat.finishReason, len(state.reply.chat.calls))
 			}
 		})
 	}

@@ -147,7 +147,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 	}
 	pricing := effectivePricingForState(state)
 	meters := billing.AppendCallMeterCost(nil, pricing, geminiSearchMeter(state), actualWebSearchCalls(state), false)
-	meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleMapsCalls, state.geminiReplies.BilledPlaceQueries(), false)
+	meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleMapsCalls, state.reply.gemini.BilledPlaceQueries(), false)
 	if slices.Contains(geminiOwnTools(state.Resolution), geminiprovider.OwnToolRetrieval) && hasMeasuredUsage(state.Signals) {
 		meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleVertexAISearchCalls, 1, false)
 	}
@@ -163,7 +163,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 // record what the reply says of the calls that the client does not run.
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
 	if state != nil && resp != nil && resp.ChatResponse != nil {
-		if state.geminiReplies.ReadReply(resp.ChatResponse) != nil {
+		if state.reply.gemini.ReadReply(resp.ChatResponse) != nil {
 			return ErrProviderResponseMalformed
 		}
 		state.observeGeminiCalls(time.Time{})
@@ -173,11 +173,11 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 
 func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
 	if state != nil && chunk != nil && chunk.BifrostChatResponse != nil {
-		if state.geminiReplies.ReadChunk(chunk.BifrostChatResponse) != nil {
+		if state.reply.gemini.ReadChunk(chunk.BifrostChatResponse) != nil {
 			return ErrProviderResponseMalformed
 		}
 		state.observeGeminiCalls(time.Now())
-		if state.geminiReplies.ReportsUsage() && state.Resolution.Deployment.SupportsCancellation {
+		if state.reply.gemini.ReportsUsage() && state.Resolution.Deployment.SupportsCancellation {
 			state.MarkRunningUsage()
 		}
 	}

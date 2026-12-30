@@ -196,7 +196,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 	if resolution.Deployment.ID != deploymentID {
 		t.Fatalf("%s resolved %s, want %s", record.Name, resolution.Deployment.ID, deploymentID)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	// Every Claude hosting takes only the customer's own credential, which also receives the
 	// client's metadata.user_id. Preparation reads only that the credential is the customer's.
 	_, state.PreparedCredential = customerOpenAICredential(t)
@@ -207,6 +207,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 		t.Fatalf("%s on %s: %v", record.Name, deploymentID, err)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	SetState(ctx, state)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.RequestType)
 	request, err := resolution.ToBifrost(ctx)
 	if err != nil {

@@ -12,7 +12,7 @@ func (s *State) ExportRedaction() exporter.Redaction {
 	resolution := s.Resolution
 	return exporter.Redaction{
 		Policy: resolution.Redaction.ForExports(), Kept: resolution.RedactionKept,
-		Format: replyFormat(resolution), JSONOutput: s.structuredOutput().json,
+		Format: replyFormat(resolution), JSONOutput: s.reply.structuredOutput().json,
 	}
 }
 

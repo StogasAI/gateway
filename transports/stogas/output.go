@@ -65,33 +65,46 @@ func hasText(texts ...*string) bool {
 	return false
 }
 
+// OutputTimes are the moments at which the output of a reply arrived and reached the client.
+type OutputTimes struct {
+	// FirstOutputAt and LastOutputAt are when the first and the latest output arrived from the provider,
+	// whether or not the client gets it.
+	FirstOutputAt, LastOutputAt time.Time
+	// FirstTokenAt is when the client's stream accepted the first step or answer of the model, and
+	// FirstAnswerAt its first answer, which follows any reasoning, whether or not the client can read it, and
+	// any hosted tools. Both come after all of the gateway's work, retries, the provider's time and any
+	// backpressure before them.
+	FirstTokenAt, FirstAnswerAt time.Time
+	// ProviderOutputObserved says that the client had output of the last provider call.
+	ProviderOutputObserved bool
+	// unsent is the output of the chunks that gave the client no event yet (ObserveStreamOutput).
+	unsent outputKind
+}
+
 // FirstTokenIn reports whether the events of a chunk give the client the first step or answer of
 // the model, which ObserveStreamOutput times.
-func (s *State) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
-	return s != nil && s.TTFTMS == nil && max(s.unsentOutput, streamOutput(chunk)) >= stepOutput
+func (t *OutputTimes) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
+	return t.FirstTokenAt.IsZero() && max(t.unsent, streamOutput(chunk)) >= stepOutput
 }
 
 // ObserveStreamOutput notes the output of a chunk once the client has its events. Output of a
 // chunk without an event reaches the client with the next one: core can make several chunks of one
 // of Claude's events, and attaches the event, which is all that a Messages client gets, to the last.
-func (s *State) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, delivered bool) {
-	if s == nil {
-		return
-	}
-	s.unsentOutput = max(s.unsentOutput, streamOutput(chunk))
-	if !delivered || s.unsentOutput == noOutput {
+func (t *OutputTimes) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, delivered bool) {
+	t.unsent = max(t.unsent, streamOutput(chunk))
+	if !delivered || t.unsent == noOutput {
 		return
 	}
 	// One reading keeps the first token at or before the first answer.
 	now := time.Now()
-	if s.unsentOutput >= stepOutput {
-		s.observeTTFT(now)
+	if t.unsent >= stepOutput && t.FirstTokenAt.IsZero() {
+		t.FirstTokenAt = now
 	}
-	if s.unsentOutput == answerOutput {
-		s.observeTTFAT(now)
+	if t.unsent == answerOutput && t.FirstAnswerAt.IsZero() {
+		t.FirstAnswerAt = now
 	}
-	s.ProviderOutputObserved = true
-	s.unsentOutput = noOutput
+	t.ProviderOutputObserved = true
+	t.unsent = noOutput
 }
 
 // StreamStarting reports whether a chunk comes before the first output of a provider's stream and
@@ -110,15 +123,14 @@ func endsStream(chunk *schemas.BifrostStreamChunk) bool {
 		event.Type == schemas.ResponsesStreamResponseTypeIncomplete || event.Type == schemas.ResponsesStreamResponseTypeFailed)
 }
 
-// observeProviderOutput notes output that arrived from the provider, whether or not the client gets
-// it.
-func (s *State) observeProviderOutput(kind outputKind) {
-	if s == nil || kind == noOutput {
+// outputArrived notes output that arrived from the provider.
+func (t *OutputTimes) outputArrived(kind outputKind) {
+	if kind == noOutput {
 		return
 	}
-	s.LastOutputAt = time.Now()
-	if s.FirstOutputAt.IsZero() {
-		s.FirstOutputAt = s.LastOutputAt
+	t.LastOutputAt = time.Now()
+	if t.FirstOutputAt.IsZero() {
+		t.FirstOutputAt = t.LastOutputAt
 	}
 }
 

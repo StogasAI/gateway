@@ -21,6 +21,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	proxyproto "github.com/pires/go-proxyproto"
@@ -770,7 +771,7 @@ func TestAConnectionThatPaysComesFirst(t *testing.T) {
 					ctx.writer.WriteHeader(http.StatusUnauthorized)
 				case "/failed":
 					gateway.markHeld(ctx, "customer")
-					gateway.finalizeState(&providerRun{client: ctx, state: &stogas.State{}}, schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), nil)
+					gateway.finalizeState(&providerRun{client: ctx, state: stogas.NewState(&catalog.ResolvedRequest{}, "")}, schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), nil)
 				default:
 					if err := gateway.unpaidTurn(ctx)(func() { checked <- path }); err != nil {
 						t.Error(err)

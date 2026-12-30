@@ -39,10 +39,8 @@ func azureServedOther(name, version, served string) bool {
 // azureModel is the model that a reply of Azure's names: that of its header, which states the version, or of a
 // Claude reply, whose model field is Anthropic's own (replyNamesModel).
 func (s *State) azureModel(reply string) string {
-	s.providerAttemptsMu.Lock()
-	defer s.providerAttemptsMu.Unlock()
-	if count := len(s.providerAttempts); count > 0 && s.providerAttempts[count-1].Upstream.Model != "" {
-		return s.providerAttempts[count-1].Upstream.Model
+	if served := s.Attempts.lastModel(); served != "" {
+		return served
 	}
 	if !replyNamesModel(s.Resolution) {
 		return ""

@@ -18,11 +18,8 @@ const bridgedStreamBody = `{"model":"deployment:chutes-glm-5.2","input":"hi","st
 // preparedState prepares a request as a pair does before it calls the provider.
 func preparedState(t *testing.T, path, body string) *stogas.State {
 	t.Helper()
-	resolution := mustResolvedRequest(t, path, body)
-	state := &stogas.State{
-		Pair:      stogas.NewPair(resolution, stogas.AdapterFor(resolution.Provider)),
-		StartedAt: time.Now().Add(-5 * time.Millisecond),
-	}
+	state := stogas.NewState(mustResolvedRequest(t, path, body), "")
+	state.StartedAt = time.Now().Add(-5 * time.Millisecond)
 	if err := stogas.ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +149,7 @@ func TestWriteSSEStreamSendsBridgedChatAsResponsesEvents(t *testing.T) {
 		completed.Usage.InputTokens != 3 || completed.Usage.OutputTokens != 4 {
 		t.Fatalf("completed response = %+v", completed)
 	}
-	if !state.ProviderOutputObserved || state.TTFTMS == nil {
+	if !state.ProviderOutputObserved || state.FirstTokenAt.IsZero() {
 		t.Fatal("delivered output was not observed")
 	}
 	if state.Response == nil || state.Response.ChatResponse == nil {
@@ -241,8 +238,8 @@ func TestWriteSSEStreamRecordsTheOutputOfTheChunkThatEndsASignedStream(t *testin
 		if !strings.Contains(body, "event: response.completed\n") || strings.Contains(body, `"stogas"`) != signed {
 			t.Fatalf("signed %v: the stream ended as %q", signed, body)
 		}
-		if state.TTFTMS == nil || !state.ProviderOutputObserved {
-			t.Errorf("signed %v: the record lacks the output of the chunk that ended the stream: ttft %v, observed %v", signed, state.TTFTMS, state.ProviderOutputObserved)
+		if state.FirstTokenAt.IsZero() || !state.ProviderOutputObserved {
+			t.Errorf("signed %v: the record lacks the output of the chunk that ended the stream: first token %v, observed %v", signed, state.FirstTokenAt, state.ProviderOutputObserved)
 		}
 	}
 }

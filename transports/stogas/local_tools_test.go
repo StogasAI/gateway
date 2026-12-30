@@ -25,10 +25,10 @@ func localToolStream(t *testing.T, name string) []*schemas.BifrostResponsesStrea
 func replayLocalToolStream(state *State, events []*schemas.BifrostResponsesStreamResponse) error {
 	for sequence, event := range events {
 		event.SequenceNumber = sequence
-		if err := observeResponsesEvent(state, event); err != nil {
+		if err := state.reply.readEvent(event); err != nil {
 			return err
 		}
-		state.observeResponsesStreamTextMaterial(event)
+		state.text.readEvent(event)
 	}
 	return nil
 }
@@ -50,12 +50,12 @@ func TestProviderResponsesStreamAcceptsLiveShellAndPatchCalls(t *testing.T) {
 			if err := replayLocalToolStream(state, localToolStream(t, test.name)); err != nil {
 				t.Fatalf("live stream refused: %v", err)
 			}
-			calls := state.loggedToolCalls()
+			calls := state.reply.loggedToolCalls()
 			if len(calls) != 1 || calls[0].Type != test.itemType || calls[0].CallID == "" || calls[0].StartedAt.IsZero() || calls[0].DoneAt.Before(calls[0].StartedAt) {
 				t.Fatalf("logged calls = %+v, want one timed %s", calls, test.itemType)
 			}
-			if state.responsesClientCalls != 1 || hostedCallsOf(state) != 0 {
-				t.Fatalf("client calls %d, hosted calls %d", state.responsesClientCalls, hostedCallsOf(state))
+			if state.reply.responses.clientCalls != 1 || hostedCallsOf(state) != 0 {
+				t.Fatalf("client calls %d, hosted calls %d", state.reply.responses.clientCalls, hostedCallsOf(state))
 			}
 			if got := metersForState(state)[billing.MeterOutputTextBytes].Quantity; got != test.outputBytes {
 				t.Fatalf("output text bytes = %s, want %s", got, test.outputBytes)
@@ -68,10 +68,10 @@ func TestProviderResponsesAcceptsLiveShellReply(t *testing.T) {
 	reply := exchange(t, providerCapture(t, "openai/shell-and-apply-patch"), "shell reply")
 	decode := func() *schemas.BifrostResponsesResponse { return reply.responsesReply(t) }
 	state := resolvedResponseValidationState(t, localBothRequest)
-	if err := observeResponsesReply(state, decode()); err != nil {
+	if err := state.reply.readResponses(decode()); err != nil {
 		t.Fatalf("live reply refused: %v", err)
 	}
-	if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "shell_call" || calls[0].CallID == "" {
+	if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "shell_call" || calls[0].CallID == "" {
 		t.Fatalf("logged calls = %+v, want the shell call", calls)
 	}
 }

@@ -160,7 +160,7 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	if resolution.Deployment.ID != deploymentID {
 		t.Fatalf("resolved %s, want %s", resolution.Deployment.ID, deploymentID)
 	}
-	return NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider)), nil
+	return NewState(resolution, "sk-test"), nil
 }
 
 // awsRegionPart is the Region that the ID of a deployment in one AWS Region names after the model.

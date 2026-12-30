@@ -82,15 +82,15 @@ func TestEveryProviderBodyIsPaddedAndKeepsItsDocument(t *testing.T) {
 // The record of a paced stream states how long pacing held the first token after the gateway
 // passed it on.
 func TestTheRecordStatesHowLongPacingHeldTheFirstToken(t *testing.T) {
-	state := &State{Resolution: resolvedWithPolicy(t, `{"plugins":{"pacing":{"intervalMilliseconds":200}}}`)}
+	state := testState(&State{Resolution: resolvedWithPolicy(t, `{"plugins":{"pacing":{"intervalMilliseconds":200}}}`)})
 	state.FinalEvent = &billing.RequestEvent{Plugins: state.pluginMetrics()}
 	// A reply that is no stream, and one without a token, pass the zero time.
 	state.SetFirstTokenWrite(time.Time{})
 	if got := state.FinalEvent.Plugins.Pacing; got != nil {
 		t.Fatalf("without a token the record states %+v", got)
 	}
-	state.ttftAt = time.Now()
-	state.SetFirstTokenWrite(state.ttftAt.Add(120 * time.Millisecond))
+	state.FirstTokenAt = time.Now()
+	state.SetFirstTokenWrite(state.FirstTokenAt.Add(120 * time.Millisecond))
 	for name, metrics := range map[string]plugins.Metrics{"the record": state.FinalEvent.Plugins, "a record built later": state.pluginMetrics()} {
 		if got := metrics.Pacing; got == nil || got.FirstTokenDelayUS != 120_000 {
 			t.Fatalf("%s states %+v, want a delay of 120000 µs", name, got)

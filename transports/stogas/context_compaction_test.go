@@ -109,7 +109,7 @@ func TestRecordedCompactionsPassThrough(t *testing.T) {
 				reply = events[len(events)-1].Response
 			} else {
 				reply = recorded.responsesReply(t)
-				if err := observeResponsesReply(state, reply); err != nil {
+				if err := state.reply.readResponses(reply); err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
 				}
 			}
@@ -208,7 +208,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 	}
 	item := recorded.responsesReply(t).Output[0]
 	provider := *item.ResponsesReasoning.EncryptedContent
-	item = *bindCiphertext(state, &item)
+	item = *state.reply.bindItem(&item)
 	bound := *item.ResponsesReasoning.EncryptedContent
 	if bound != boundCompaction(provider) {
 		t.Fatalf("the reply's compaction is %.40q, want it bound to the account", bound)
@@ -231,7 +231,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolved.SetAccountTag("acct-other")
-	pair := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	pair := NewState(resolved, "sk-test")
 	var refusal catalog.OtherAccountError
 	if err := ValidateRequest(pair); !errors.As(err, &refusal) || catalog.PublicError(err).StatusCode != 400 {
 		t.Fatalf("error = %v, want the refusal that rules out the pair's account", err)

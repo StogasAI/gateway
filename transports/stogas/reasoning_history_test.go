@@ -43,7 +43,7 @@ func providerHistory(body map[string]json.RawMessage) string {
 // testPair is the state of a pair whose credential reaches the test account.
 func testPair(resolution *catalog.ResolvedRequest) *State {
 	resolution.SetAccountTag(testAccount)
-	return NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	return NewState(resolution, "sk-test")
 }
 
 // providerBody passes a request on path through its checks and returns the body that its provider
@@ -80,6 +80,7 @@ func stateBody(t *testing.T, state *State) (map[string]json.RawMessage, *schemas
 		t.Fatal(err)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	SetState(ctx, state)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
 	request, err := resolution.ToBifrost(ctx)
 	if err != nil {

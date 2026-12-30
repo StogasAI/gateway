@@ -44,7 +44,7 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 				if files.Count != 1 || source[0] == 'h' && files.URLs != 1 || source[0] == 'd' && files.InlineBytes != 5 {
 					t.Fatalf("wrong attachment quantities: %+v", files)
 				}
-				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state := NewState(resolved, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
@@ -226,7 +226,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if resolved.InputFiles().InlineBytes != 5 || resolved.InputFiles().Opaque != "" {
 					t.Fatal("extracted file statistics incorrect")
 				}
-				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state := NewState(resolved, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
@@ -256,7 +256,7 @@ func TestProviderFileIDReservesFullInputAndRejectsWithoutBYOK(t *testing.T) {
 	if estimate, _ := resolved.EstimatedInputTokens(); estimate != resolved.Deployment.MaxInputTokens {
 		t.Fatalf("file ID hold = %d, want %d", estimate, resolved.Deployment.MaxInputTokens)
 	}
-	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "BYOK") {
 		t.Fatalf("file ID accepted without customer credential: %v", err)
 	}
@@ -290,7 +290,7 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 // A file ID that the client uploaded with its own key reaches OpenAI. The gateway cannot count a
 // file, so it holds the whole input, and an image holds what one image of the model holds.
 func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
-	snapshot, prepared := customerOpenAICredential(t)
+	_, prepared := customerOpenAICredential(t)
 	for _, kind := range []string{"input_file", "input_image"} {
 		t.Run(kind, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"` + kind + `","file_id":"file-customer-owned"}]}]}`)})
@@ -299,7 +299,7 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 			}
 			// One dollar per token makes the expected hold independent of catalog prices.
 			resolved.Deployment.Pricing = billing.Pricing{billing.MeterInputTokens: {billing.RatePerMillionTokens: "1000000"}, billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"}}
-			state := NewState(resolved, "sk-test", snapshot.Claims, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			state.PreparedCredential = prepared
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
@@ -355,7 +355,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 						billing.MeterCachedInputTokens:       {billing.RatePerMillionTokens: "0.1"},
 						meterAnthropicWebSearchCalls:         {billing.RatePerThousandCalls: "10"},
 					}
-					state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+					state := NewState(resolved, "sk-test")
 					if err := ValidateRequest(state); err != nil {
 						t.Fatal(err)
 					}
@@ -444,7 +444,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+					state := NewState(resolved, "sk-test")
 					if err := ValidateRequest(state); err != nil {
 						t.Fatal(err)
 					}
@@ -535,7 +535,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -623,7 +623,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 			if opaque := resolved.InputFiles().Opaque != ""; opaque != tc.opaque || opaque != (estimate == resolved.Deployment.MaxInputTokens) {
 				t.Fatalf("opaque %v, hold %d of %d", opaque, estimate, resolved.Deployment.MaxInputTokens)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -680,7 +680,7 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 			if text, _ := resolved.InputTextBytes(); (text != len("note")) != tc.extracted || resolved.InputFiles().Count != 1 {
 				t.Fatalf("%d text bytes, files %+v", text, resolved.InputFiles())
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}

@@ -30,7 +30,7 @@ func admitToolScaleRequest(b *testing.B, path, body string) *State {
 	if err != nil {
 		b.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		b.Fatal(err)
 	}

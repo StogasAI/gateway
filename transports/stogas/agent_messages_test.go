@@ -52,7 +52,7 @@ func agentCheck(t *testing.T, account, body string) (*State, error) {
 		return nil, err
 	}
 	resolution.SetAccountTag(account)
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if resolution.Provider == catalog.ProviderAWS || resolution.Provider == catalog.ProviderGoogleCloud {
 		_, state.PreparedCredential = customerOpenAICredential(t)
 	}
@@ -417,7 +417,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 				t.Errorf("%s of %s goes to %s", kind, id, resolution.Deployment.ID)
 			}
 			BindAccount(snapshot, resolution)
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Errorf("%s of %s: %v", kind, id, err)
 			}
@@ -446,7 +446,7 @@ func TestARedactionLeavesTheMessagesToAgents(t *testing.T) {
 			t.Fatal(err)
 		}
 		resolution.SetAccountTag(agentAccount)
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+		state := NewState(resolution, "sk-test")
 		if err := errors.Join(ValidateRequest(state), state.Adapter.SanitizeRequest(state)); err != nil {
 			t.Fatal(err)
 		}
@@ -617,7 +617,7 @@ func TestArgumentsThatAreNoCiphertextStayText(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			state := agentState(t, codexRequest("provider:openai gpt-6.1-sol", "Find the number.", codexReport))
 			call := agentCall(test.arguments)
-			got := marshalled(t, bindCiphertext(state, call))
+			got := marshalled(t, state.reply.bindItem(call))
 			want := test.want
 			if want == "" {
 				want = test.arguments
@@ -637,7 +637,7 @@ func TestArgumentsThatAreNoCiphertextStayText(t *testing.T) {
 		state := agentState(t, codexRequest("provider:openai gpt-6.1-sol", "Find the number.", codexReport))
 		call := agentCall(`{"message":"` + agentCiphertext + `"}`)
 		call.Name = new("wait_agent")
-		if got := bindCiphertext(state, call); got != call {
+		if got := state.reply.bindItem(call); got != call {
 			t.Fatalf("the call became %s", marshalled(t, got))
 		}
 	})

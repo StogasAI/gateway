@@ -29,7 +29,9 @@ const (
 func messagesState(requestType schemas.RequestType) *stogas.State {
 	resolution := &catalog.ResolvedRequest{Route: catalog.RouteResponses, RequestType: requestType, Provider: schemas.Anthropic, Messages: true}
 	resolution.Deployment.ModelID = messagesModel
-	return &stogas.State{Resolution: resolution, RequestID: messagesRequestID}
+	state := stogas.NewState(resolution, "")
+	state.RequestID = messagesRequestID
+	return state
 }
 
 // recordedExchange is a request that a provider received and its reply, whole or as the data of each
@@ -125,6 +127,8 @@ func TestMessagesStreamSendsClaudesOwnEvents(t *testing.T) {
 	for _, event := range events[1:] {
 		chunks = append(chunks, claudeEventChunk(schemas.ResponsesStreamResponseTypeProviderRawEvent, event))
 	}
+	// Core gives message_stop with the event that completes the response.
+	chunks[len(chunks)-1].BifrostResponsesStreamResponse.Type = schemas.ResponsesStreamResponseTypeCompleted
 	// The capture holds each event over several lines, which the client gets on one. An event on
 	// one line passes byte for byte.
 	want := "event: message_start\ndata: " +
@@ -153,10 +157,9 @@ func TestMessagesStreamReceiptSignsTheAssembledMessage(t *testing.T) {
 	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	// A receipt names the catalog that the request resolved in.
-	state := &stogas.State{
-		Resolution: mustResolvedRequest(t, "/v1/messages", string(ctx.body)), Adapter: stogas.DefaultAdapter{},
-		RequestID: messagesRequestID, NodeID: strings.Repeat("6", 64),
-	}
+	state := stogas.NewState(mustResolvedRequest(t, "/v1/messages", string(ctx.body)), "")
+	state.RequestID = messagesRequestID
+	state.NodeID = strings.Repeat("6", 64)
 	// The record of the call that Claude served, which the receipt signs.
 	state.FinalEvent = &billing.RequestEvent{
 		RequestID: messagesRequestID, CreatedAt: "2026-08-24T12:34:56.789Z", CatalogVersion: new(uint64(7)),

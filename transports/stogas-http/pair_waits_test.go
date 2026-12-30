@@ -29,7 +29,7 @@ func waitingRun(t *testing.T, server *Server, mode, organization, deployment str
 	t.Cleanup(ctx.responseWait.stop)
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	t.Cleanup(cancel)
-	run := testRun(server, ctx, request, &stogas.State{Pair: stogas.Pair{Resolution: resolution}}, cancel)
+	run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
 	run.keyConfig = keyConfig
 	run.pair.ownKey = mode != "managed"
 	run.pair.waits = pairWaitKey(keyConfig, resolution.Provider, 0, deployment, &policy.Timeouts{OutputIdleSeconds: new(10)})

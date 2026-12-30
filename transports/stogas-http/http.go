@@ -444,7 +444,7 @@ func (s *Server) finalizeState(run *providerRun, call *schemas.BifrostContext, m
 // includes local processing errors. A bridged request's caller gets the
 // provider's reply on the interface that the caller called.
 func ingestProviderResult(memory *requestMemoryLease, request *schemas.BifrostContext, state *stogas.State, response *schemas.BifrostResponse, failure *schemas.BifrostError) (reply *schemas.BifrostResponse, providerFailure, callerFailure *schemas.BifrostError) {
-	state.MarkProviderCompleted()
+	state.Attempts.EndLast()
 	reply = response
 	if err := state.Adapter.IngestResponse(state, response, failure); err != nil {
 		failure = stogas.UpstreamProtocolError(err)

@@ -259,7 +259,7 @@ func TestAProgramsStateNamesItsAccount(t *testing.T) {
 				t.Fatal("the reply holds no program")
 			}
 			kinds := map[string]int{}
-			for _, logged := range state.loggedToolCalls() {
+			for _, logged := range state.reply.loggedToolCalls() {
 				kinds[logged.Type]++
 			}
 			if kinds["program"] != 1 || kinds["function_call"] != 1 {

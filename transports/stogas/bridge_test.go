@@ -25,7 +25,7 @@ func bridgedState(t *testing.T, body string) *State {
 	if !resolution.Bridged() {
 		t.Fatalf("deployment %s takes Responses itself", resolution.Deployment.ID)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func bridgedValidationError(t *testing.T, body string) error {
 	if err != nil {
 		return err
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	return ValidateRequest(state)
 }
 
@@ -157,7 +157,7 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 	if !resolution.Bridged() || resolution.Deployment.RouteID != "openai-chat-completions" || resolution.WireRequestType() != schemas.ChatCompletionRequest {
 		t.Fatalf("the search model resolved to %s on %s", resolution.Deployment.ID, resolution.Deployment.RouteID)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestBridgedNamespaceToolsComeBackNamed(t *testing.T) {
 		t.Fatalf("output = %+v", reply.Output)
 	}
 	// The request log names the call's namespace and the tool's own name.
-	if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Name != "find" || calls[0].Namespace != "crm" {
+	if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Name != "find" || calls[0].Namespace != "crm" {
 		t.Fatalf("logged calls %+v", calls)
 	}
 

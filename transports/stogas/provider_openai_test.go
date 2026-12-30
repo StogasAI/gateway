@@ -31,7 +31,7 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -449,7 +449,7 @@ func TestServiceTiersBillAtPublishedPrices(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				if err := state.Adapter.EstimateHold(state); err != nil {
 					t.Fatal(err)
 				}

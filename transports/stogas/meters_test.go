@@ -21,7 +21,7 @@ func TestEstimatedInputMeterIsIndependentOfReportedAndChargedUsage(t *testing.T)
 	if !known || estimate <= 0 {
 		t.Fatal("request has no local estimate")
 	}
-	state := &State{Resolution: resolution}
+	state := testState(&State{Resolution: resolution})
 	before := metersForState(state)
 	if _, invented := before[billing.MeterTotalInputTokens]; invented {
 		t.Fatal("estimate became observed usage")
@@ -50,11 +50,11 @@ func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hold, err := baseHoldEstimate(&State{Resolution: resolution})
+		hold, err := baseHoldEstimate(testState(&State{Resolution: resolution}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := &State{Resolution: resolution, Hold: hold}
+		state := testState(&State{Resolution: resolution, Hold: hold})
 		want := test.want
 		if want == "" {
 			want = strconv.Itoa(resolution.Deployment.MaxOutputTokens)
@@ -65,13 +65,13 @@ func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
 		}
 	}
 	// A request that never held records nothing.
-	if _, recorded := metersForState(&State{})[billing.MeterHeldOutputTokens]; recorded {
+	if _, recorded := metersForState(testState(&State{}))[billing.MeterHeldOutputTokens]; recorded {
 		t.Fatal("a request without a hold recorded held output")
 	}
 }
 
 func TestMetersKeepActualUsageAboveHold(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Hold: HoldEstimate{Meters: []catalog.MeterEstimate{
 			{MeterKey: billing.MeterInputTokens, Quantity: "50", HoldRequired: true},
 			{MeterKey: billing.MeterOutputTokens, Quantity: "20", HoldRequired: true},
@@ -79,7 +79,7 @@ func TestMetersKeepActualUsageAboveHold(t *testing.T) {
 		FinalMeters: []catalog.MeterEstimate{
 			{MeterKey: billing.MeterInputTokens, Quantity: "100", RateKey: billing.RatePerMillionTokens, RateUSD: "2", AmountUSD: "0.0002"},
 		},
-	}
+	})
 	usage := &schemas.BifrostLLMUsage{PromptTokens: 100, CompletionTokens: 30, TotalTokens: 130}
 	setSignalsFromUsage(state, usage)
 	setSignalsFromUsage(state, usage) // A terminal usage snapshot is cumulative.
@@ -100,7 +100,7 @@ func TestMetersKeepActualUsageAboveHold(t *testing.T) {
 }
 
 func TestMeterTotalsDoNotDoubleCountCacheDurationsOrUnknownUsage(t *testing.T) {
-	state := &State{}
+	state := testState(&State{})
 	setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
 		PromptTokens: 1300, CompletionTokens: 10, TotalTokens: 1310,
 		PromptTokensDetails: &schemas.ChatPromptTokensDetails{CachedReadTokens: 300, CachedWriteTokens: 300,
@@ -110,12 +110,12 @@ func TestMeterTotalsDoNotDoubleCountCacheDurationsOrUnknownUsage(t *testing.T) {
 	if meters[billing.MeterTotalCacheWriteTokens].Quantity != "300" || meters[billing.MeterTotalInputTokens].Quantity != "1300" || meters[billing.MeterTotalTokens].Quantity != "1310" {
 		t.Fatalf("cache parts counted twice: %#v", meters)
 	}
-	partial := &State{}
+	partial := testState(&State{})
 	setSignalsFromUsage(partial, &schemas.BifrostLLMUsage{CompletionTokens: 10})
 	if _, invented := metersForState(partial)[billing.MeterTotalTokens]; invented {
 		t.Fatal("partial usage became a known total")
 	}
-	if len(metersForState(&State{})) != 0 {
+	if len(metersForState(testState(&State{}))) != 0 {
 		t.Fatal("unknown usage became zero")
 	}
 }
@@ -124,7 +124,7 @@ func TestMeterTotalsDoNotDoubleCountCacheDurationsOrUnknownUsage(t *testing.T) {
 func TestAStreamOfClaudeWithoutThinkingReportsZeroReasoningTokens(t *testing.T) {
 	events := exchange(t, providerCapture(t, "anthropic/service-tiers"), "auto streamed").Response.Events
 	for _, responses := range []bool{false, true} {
-		state := &State{}
+		state := testState(&State{})
 		for _, chunk := range claudeStreamChunks(t, testCallContext(t, nil), events, responses) {
 			switch event := chunk.BifrostResponsesStreamResponse; {
 			case event == nil:
@@ -197,7 +197,7 @@ func TestReasoningMeterIsZeroOnlyWhenTheProviderReportsIt(t *testing.T) {
 		}, "2"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			state := &State{}
+			state := testState(&State{})
 			for _, usage := range test.snapshots {
 				setSignalsFromUsage(state, usage)
 			}

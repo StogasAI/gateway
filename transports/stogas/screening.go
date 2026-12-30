@@ -59,7 +59,7 @@ func (s *State) screeningFacts() screening.Facts {
 		APIKeyID:       authorization.KeyID,
 		MemberFolderID: authorization.MemberFolderID,
 		MemberID:       authorization.UserID,
-		Authentication: s.TokenCredential.Authentication(),
+		Authentication: s.Token.Authentication(),
 		Interface:      s.Resolution.Interface(),
 		Model:          s.Resolution.Deployment.ModelID,
 		Stream:         stream,
@@ -75,8 +75,8 @@ func (s *State) screeningFacts() screening.Facts {
 		KeyExchange:    s.KeyExchange,
 		ClientCountry:  s.ClientCountry,
 	}
-	if s.TokenCredential != nil {
-		facts.WorkloadIdentityID = s.TokenCredential.WorkloadIdentityID
+	if s.Token != nil {
+		facts.WorkloadIdentityID = s.Token.WorkloadIdentityID
 	}
 	return facts
 }

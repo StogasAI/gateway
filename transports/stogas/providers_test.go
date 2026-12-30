@@ -66,14 +66,15 @@ func testCall(provider schemas.ModelProvider, model string, responses, streaming
 	}
 }
 
-// testCallContext is the context of one call of a request, whose record is state.
+// testCallContext is the context of one call of a request, which is state or, without one, says nothing.
 func testCallContext(t testing.TB, state *State) *schemas.BifrostContext {
 	t.Helper()
 	ctx, cancel := schemas.NewBifrostContextWithTimeout(t.Context(), 20*time.Second)
 	t.Cleanup(cancel)
-	if state != nil {
-		SetState(ctx, state)
+	if state == nil {
+		state = testState(&State{})
 	}
+	SetState(ctx, state)
 	return ctx
 }
 
@@ -104,13 +105,13 @@ func signCall(in signIn, body []byte) (map[string]string, *schemas.BifrostError)
 }
 
 func testCallState(provider schemas.ModelProvider, requestType schemas.RequestType) *State {
-	return &State{
+	return testState(&State{
 		Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat, RequestType: requestType, Provider: provider, Model: "gpt-5"},
 		Authorization: &billing.Authorization{
 			AuthorizedBilledCostUSD: new(money.USD), ProviderKey: string(provider), RequestID: "request-attempts",
 		},
-		StartedAt: time.Now().UTC(), RequestType: string(requestType), UpstreamCostUSD: "0",
-	}
+		StartedAt: time.Now().UTC(), UpstreamCostUSD: "0",
+	})
 }
 
 // Each call of a request is an attempt of its record, with its own time, the status and code of the
@@ -144,7 +145,7 @@ func TestEachCallIsAnAttemptWithItsOwnTimeAndProviderIDs(t *testing.T) {
 		}
 		state.Response = response
 	}
-	state.MarkProviderCompleted()
+	state.Attempts.EndLast()
 
 	event := PrepareFinalState(state)
 	if event == nil || hits.Load() != 3 || len(event.ProviderAttempts) != 3 {
@@ -184,8 +185,8 @@ func TestAStoppedCallRecordsWhyTheGatewayStoppedIt(t *testing.T) {
 		t.Fatalf("the stopped call ended as %+v", failure)
 	}
 	state.BifrostError = outcome.Raise(ErrOutputTimeout)
-	state.FailLatestProviderAttempt(state.BifrostError)
-	state.MarkProviderCompleted()
+	state.Attempts.FailLast(state.BifrostError)
+	state.Attempts.EndLast()
 	event := PrepareFinalState(state)
 	if event == nil || len(event.ProviderAttempts) != 1 {
 		t.Fatalf("event = %#v", event)
@@ -221,7 +222,7 @@ func TestAStreamedCallRecordsItsProviderIDs(t *testing.T) {
 			state.Response = &schemas.BifrostResponse{ChatResponse: chunk.BifrostChatResponse}
 		}
 	}
-	state.MarkProviderCompleted()
+	state.Attempts.EndLast()
 
 	event := PrepareFinalState(state)
 	if event == nil || len(event.ProviderAttempts) != 1 {
@@ -500,8 +501,8 @@ func TestACallThatCannotSignInIsNotSent(t *testing.T) {
 				if got := outcome.Of(failure); got != test.ended {
 					t.Fatalf("ended as %s, want %s", got, test.ended)
 				}
-				if state.ProviderAttemptCount() != test.attempts || calls.Load() != 0 {
-					t.Fatalf("%d attempts and %d calls", state.ProviderAttemptCount(), calls.Load())
+				if state.Attempts.Count() != test.attempts || calls.Load() != 0 {
+					t.Fatalf("%d attempts and %d calls", state.Attempts.Count(), calls.Load())
 				}
 			})
 		}
@@ -601,8 +602,8 @@ func TestACallPassesOverADeadConnectionAndNeverRepeatsAReceivedRequest(t *testin
 // request, and each invocation is an attempt.
 func TestChutesRetriesWithinACallAreAttempts(t *testing.T) {
 	base := time.Now().Add(-time.Second)
-	state := &State{Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes}}
-	call := &providerCall{ctx: testCallContext(t, state), state: state, attempt: state.beginProviderAttempt(base)}
+	state := testState(&State{Resolution: &catalog.ResolvedRequest{Provider: catalog.ProviderChutes}})
+	call := &providerCall{ctx: testCallContext(t, state), state: state, attempt: state.beginAttempt(base)}
 	// The transport keeps the status of each invocation's answer on the call's context.
 	providerio.RecordStatus(call.ctx)
 	answered := func(status int) {

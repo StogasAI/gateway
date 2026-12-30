@@ -32,10 +32,10 @@ func TestTheLastEventOfAStreamCanFindNoMemory(t *testing.T) {
 			if signed {
 				request.SetValue(stogasMetadataKey, true)
 			}
-			state := &stogas.State{
-				Resolution: mustResolvedRequest(t, "/v1/responses", body), Adapter: stogas.DefaultAdapter{},
-				RequestID: "018f4f70-7c88-7b9a-baf8-31a93d2cf616", NodeID: strings.Repeat("6", 64), FinalEvent: servedEvent(""),
-			}
+			state := stogas.NewState(mustResolvedRequest(t, "/v1/responses", body), "")
+			state.RequestID = "018f4f70-7c88-7b9a-baf8-31a93d2cf616"
+			state.NodeID = strings.Repeat("6", 64)
+			state.FinalEvent = servedEvent("")
 			stream, finished := make(chan *schemas.BifrostStreamChunk), make(chan struct{})
 			reader := startTestStream(&Server{proofs: service, memory: memory}, ctx, request, state, stream, cancel, func() {
 				lease.release()

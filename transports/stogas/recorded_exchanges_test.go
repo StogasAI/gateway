@@ -299,7 +299,7 @@ func replayExchange(t *testing.T, api, deployment string, recorded providerExcha
 		differ("reply refused " + err.Error())
 		return differences
 	}
-	for _, logged := range state.loggedToolCalls() {
+	for _, logged := range state.reply.loggedToolCalls() {
 		if misfit := loggedCallMisfit(logged); misfit != "" {
 			differ("log " + misfit)
 		}

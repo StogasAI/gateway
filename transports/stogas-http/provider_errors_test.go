@@ -43,9 +43,9 @@ func failedState(customer bool) *stogas.State {
 	if customer {
 		byok = "byok_1"
 	}
-	return &stogas.State{
-		Resolution:    &catalog.ResolvedRequest{Provider: "anthropic"},
-		Authorization: &billing.Authorization{UpstreamByok: byok, UpstreamByokSecret: testProviderSecret}}
+	state := stogas.NewState(&catalog.ResolvedRequest{Provider: "anthropic"}, "")
+	state.Authorization = &billing.Authorization{UpstreamByok: byok, UpstreamByokSecret: testProviderSecret}
+	return state
 }
 
 // TestWhatAClientGetsForAFailure has each kind of failure as the provider or the gateway states it,
@@ -377,12 +377,13 @@ func TestMessageNamesCredential(t *testing.T) {
 
 func TestUsesCustomerCredential(t *testing.T) {
 	for byok, want := range map[string]bool{"": false, billing.ManagedUpstreamByok: false, "byok_1": true} {
-		state := &stogas.State{Authorization: &billing.Authorization{UpstreamByok: byok}}
+		state := stogas.NewState(&catalog.ResolvedRequest{}, "")
+		state.Authorization = &billing.Authorization{UpstreamByok: byok}
 		if got := usesCustomerCredential(state); got != want {
 			t.Fatalf("usesCustomerCredential(%q) = %t, want %t", byok, got, want)
 		}
 	}
-	if usesCustomerCredential(nil) || usesCustomerCredential(&stogas.State{}) {
+	if usesCustomerCredential(nil) || usesCustomerCredential(stogas.NewState(&catalog.ResolvedRequest{}, "")) {
 		t.Fatal("a request without a bound pair uses no customer credential")
 	}
 }

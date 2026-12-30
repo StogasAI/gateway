@@ -70,8 +70,8 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	// Core's idle timer ends provider reads. The caller's idle limit ends only
 	// delivery, so a silent provider stream may last the request lifetime.
 	bifrostCtx.SetValue(schemas.BifrostContextKeyStreamIdleTimeout, billing.GatewayRequestLifetime)
-	state := stogas.NewState(resolution, credential.Raw, credential.Claims, stogas.AdapterFor(resolution.Provider))
-	state.SetTokenCredential(credential.Token)
+	state := stogas.NewState(resolution, credential.Raw)
+	state.Token = credential.Token
 	state.NodeID = strings.ToLower(strings.TrimSpace(nodeID))
 	state.RequestID = requestID
 	state.SessionID, err = stogas.RequestSessionID(resolution.RawBody(), ctx.request.Header)

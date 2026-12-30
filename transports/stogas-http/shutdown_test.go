@@ -24,7 +24,7 @@ func TestBlockedSSESendEndsWhenRequestContextCloses(t *testing.T) {
 	if !drain.begin() {
 		t.Fatal("request drain rejected work before draining")
 	}
-	state := &stogas.State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
+	state := stogas.NewState(&catalog.ResolvedRequest{Route: catalog.RouteChat}, "")
 	responseCtx := newTestRequest(t)
 
 	streamBodyReader := startTestStream(server, responseCtx, requestCtx, state, stream, cancel, drain.end)

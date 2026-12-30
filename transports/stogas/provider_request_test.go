@@ -43,7 +43,7 @@ func TestPreparedProviderRequestPreservesDecodedPrompt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state := NewState(resolved, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
@@ -106,7 +106,7 @@ func TestPreparedAnthropicThinkingDisplayPreservesCallerChoice(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state := NewState(resolved, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
@@ -163,7 +163,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -417,7 +417,7 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			state.PreparedCredential = customer
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
@@ -533,7 +533,7 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -825,7 +825,7 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -879,7 +879,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 			})
 			var state *State
 			if err == nil {
-				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state = NewState(resolved, "sk-test")
 				err = ValidateRequest(state)
 			}
 			if item.err != "" {
@@ -940,7 +940,7 @@ func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -990,7 +990,7 @@ func TestClientMetadataNeverReachesProvider(t *testing.T) {
 	if _, ok := resolved.RawBody()["client_metadata"]; ok {
 		t.Fatal("client_metadata stayed in the request body")
 	}
-	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -1078,14 +1078,14 @@ func providerRequestTestState(provider schemas.ModelProvider, model string, requ
 			deployment.Upstream.ModelFormat = "Anthropic"
 		}
 	}
-	return &State{
+	return testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Provider:    provider,
 			Model:       model,
 			RequestType: requestType,
 			Deployment:  deployment,
 		},
-	}
+	})
 }
 
 // OpenAI's interface takes namespaces, so they reach it whole, apart from the namespace functions,
@@ -1106,7 +1106,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+		state := NewState(resolved, "sk-test")
 		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
@@ -1167,7 +1167,7 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -1265,7 +1265,7 @@ func preparedForRecord(t *testing.T, path, body string) *State {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -1298,7 +1298,7 @@ func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}

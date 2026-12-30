@@ -58,7 +58,9 @@ func heldReplyStateFor(t *testing.T, route catalog.Route, body string, options .
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
+	state := stogas.NewState(resolution, "")
+	state.StartedAt = time.Now()
+	return state
 }
 
 // readHeldReply reads what the client of a stream gets, and gives what it has got so far.
@@ -378,7 +380,8 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	ctx := newTestRequest(t)
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 	defer cancel()
-	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
+	state := stogas.NewState(resolution, "")
+	state.StartedAt = time.Now()
 	stream := make(chan *schemas.BifrostStreamChunk)
 	reader := startTestStream(&Server{}, ctx, request, state, stream, cancel, nil)
 	defer reader.Close()
@@ -415,7 +418,8 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: resolution, StartedAt: time.Now()}
+	state := stogas.NewState(resolution, "")
+	state.StartedAt = time.Now()
 	reply := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
 		ID: "chatcmpl_repaired", Object: "chat.completion", Created: 1_700_000_000, Model: resolution.Model,
 		Choices: []schemas.BifrostResponseChoice{{
@@ -453,19 +457,19 @@ func TestARedactedStreamTimesWhatTheClientGets(t *testing.T) {
 	for name, test := range map[string]struct {
 		options    []redaction.Options
 		first      string
-		firstToken uint32
+		firstToken time.Duration
 		refused    bool
 	}{
-		"no redaction of the reply":  {nil, answer, 1000, false},
-		"record":                     {[]redaction.Options{recordPhones}, answer, 1000, false},
-		"restore":                    {[]redaction.Options{restoreEmails}, "Dear <EMAIL_ADDRESS_1>, " + answer, 1000, false},
-		"restore, cut in a value":    {[]redaction.Options{restoreEmails}, "<EMAIL_ADD", 2000, false},
-		"replace":                    {[]redaction.Options{replacePhones}, answer, 1000, false},
-		"replace secrets":            {[]redaction.Options{replaceSecrets}, answer, 1000, false},
-		"replace, cut in a value":    {[]redaction.Options{replacePhones}, "Call +44 20 ", 2000, false},
-		"refuse":                     {[]redaction.Options{refusePhones}, answer, 5000, false},
+		"no redaction of the reply":  {nil, answer, time.Second, false},
+		"record":                     {[]redaction.Options{recordPhones}, answer, time.Second, false},
+		"restore":                    {[]redaction.Options{restoreEmails}, "Dear <EMAIL_ADDRESS_1>, " + answer, time.Second, false},
+		"restore, cut in a value":    {[]redaction.Options{restoreEmails}, "<EMAIL_ADD", 2 * time.Second, false},
+		"replace":                    {[]redaction.Options{replacePhones}, answer, time.Second, false},
+		"replace secrets":            {[]redaction.Options{replaceSecrets}, answer, time.Second, false},
+		"replace, cut in a value":    {[]redaction.Options{replacePhones}, "Call +44 20 ", 2 * time.Second, false},
+		"refuse":                     {[]redaction.Options{refusePhones}, answer, 5 * time.Second, false},
 		"refused":                    {[]redaction.Options{refusePhones}, "Call +44 20 7123 4567.", 0, true},
-		"every action without a hit": {[]redaction.Options{restoreEmails, recordPhones, replaceSecrets, refusePhones}, answer, 5000, false},
+		"every action without a hit": {[]redaction.Options{restoreEmails, recordPhones, replaceSecrets, refusePhones}, answer, 5 * time.Second, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -491,11 +495,11 @@ func TestARedactedStreamTimesWhatTheClientGets(t *testing.T) {
 				}
 				switch {
 				case test.refused:
-					if state.TTFTMS != nil || state.ResponseError() == nil {
-						t.Errorf("time to first token = %v and failure %v of a refused reply", state.TTFTMS, state.ResponseError())
+					if !state.FirstTokenAt.IsZero() || state.ResponseError() == nil {
+						t.Errorf("first token at %v and failure %v of a refused reply", state.FirstTokenAt, state.ResponseError())
 					}
-				case state.TTFTMS == nil || *state.TTFTMS != test.firstToken:
-					t.Errorf("time to first token = %v, want %d", state.TTFTMS, test.firstToken)
+				case state.FirstTokenAt.Sub(state.StartedAt) != test.firstToken:
+					t.Errorf("time to first token = %v, want %v", state.FirstTokenAt.Sub(state.StartedAt), test.firstToken)
 				case state.ResponseError() != nil:
 					t.Errorf("failure = %+v", state.ResponseError())
 				}
@@ -602,8 +606,8 @@ func TestAClientThatLeavesAHeldReply(t *testing.T) {
 			run.stream <- heldReplyChunk(heldReplyFiller, true)
 			run.stream <- heldReplyUsage()
 			run.requireFinished(t)
-			if run.state.TTFTMS != nil {
-				t.Errorf("a client that left got its first token after %d ms", *run.state.TTFTMS)
+			if !run.state.FirstTokenAt.IsZero() {
+				t.Errorf("a client that left got its first token after %v", run.state.FirstTokenAt.Sub(run.state.StartedAt))
 			}
 			if test.code != "" {
 				run.requireFailure(t, test.code)

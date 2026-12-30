@@ -29,7 +29,7 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 			})
 			var state *State
 			if err == nil {
-				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state = NewState(resolved, "sk-test")
 				err = ValidateRequest(state)
 			}
 			if item.err != "" {

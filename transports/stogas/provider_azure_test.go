@@ -124,7 +124,7 @@ func TestAzureTakesOnlyToolsThatItOffers(t *testing.T) {
 			if err != nil {
 				return
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err == nil {
 				t.Fatal("unsupported Azure tool was accepted")
 			}
@@ -281,7 +281,7 @@ func TestAzureClaudeWithCustomDeploymentNameUsesAnthropicEndpoint(t *testing.T) 
 	if err := state.Resolution.SetWireModel(deploymentName); err != nil {
 		t.Fatal(err)
 	}
-	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx := testCallContext(t, state)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, state.Resolution.RequestType)
 	request, err := state.Resolution.ToBifrost(ctx)
 	if err != nil {
@@ -844,7 +844,7 @@ func resolveAzureState(t *testing.T, path string, body string) *State {
 	if resolution.Provider != schemas.Azure {
 		t.Fatalf("provider = %q, want Azure", resolution.Provider)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}

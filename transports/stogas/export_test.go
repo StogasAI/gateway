@@ -37,7 +37,7 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	failed := []billing.ProviderAttempt{{Status: "timeout"}}
 
 	finish := func(attempts []billing.ProviderAttempt) *billing.RequestEvent {
-		state := &State{RequestID: "request", Export: engine.Start(failures, "organization", "request", "", exporter.Trace{})}
+		state := testState(&State{RequestID: "request", Export: engine.Start(failures, "organization", "request", "", exporter.Trace{})})
 		// An earlier pass over the same event may have marked it.
 		state.FinalEvent = &billing.RequestEvent{RequestID: "request", ProviderAttempts: attempts, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}
 		finalizeExportMetrics(state)
@@ -63,7 +63,7 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	}
 
 	// Without a capture, the record carries no mark.
-	state := &State{RequestID: "request", FinalEvent: &billing.RequestEvent{ProviderAttempts: failed, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}}
+	state := testState(&State{RequestID: "request", FinalEvent: &billing.RequestEvent{ProviderAttempts: failed, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}})
 	finalizeExportMetrics(state)
 	if state.FinalEvent.Plugins.Export != nil {
 		t.Fatal("a request without a capture is marked as exported")

@@ -116,67 +116,66 @@ func readStructuredOutput(resolution *catalog.ResolvedRequest) structuredOutput 
 	return structuredOutput{}
 }
 
-func (s *State) structuredOutput() structuredOutput {
-	if s.outputFormat == nil {
-		format := readStructuredOutput(s.Resolution.WireView())
-		s.outputFormat = &format
+func (r *replyReader) structuredOutput() structuredOutput {
+	if r.outputFormat == nil {
+		r.outputFormat = new(readStructuredOutput(r.resolution.WireView()))
 	}
-	return *s.outputFormat
+	return *r.outputFormat
 }
 
-// recordChatOutput keeps streamed content for the structured output check.
-func (s *State) recordChatOutput(content string) {
-	if s.chatOutputLong || !s.structuredOutput().json {
+// keepChatText keeps streamed content for the structured output check.
+func (r *replyReader) keepChatText(content string) {
+	reply := &r.chat
+	if reply.long || !r.structuredOutput().json {
 		return
 	}
-	if s.chatOutput == nil {
-		s.chatOutput = &bytes.Buffer{}
+	if reply.text == nil {
+		reply.text = &bytes.Buffer{}
 	}
-	if len(content) > maxCheckedValueBytes-s.chatOutput.Len() {
-		s.chatOutput, s.chatOutputLong = nil, true
+	if len(content) > maxCheckedValueBytes-reply.text.Len() {
+		reply.text, reply.long = nil, true
 		return
 	}
-	_, _ = s.chatOutput.WriteString(content)
+	_, _ = reply.text.WriteString(content)
 }
 
-// checkOutputs checks a completed response. Like OpenRouter's tool call error
+// check checks a whole reply, which is response or, for a stream, what its chunks gave with response as the
+// last of them. Like OpenRouter's tool call error
 // rate, a call is invalid when its arguments are not a JSON object, name no
 // declared tool, or break the tool's parameters schema. A tool without a schema
 // that compiles gets only the JSON check. Outputs are checked when the model
 // ends normally without calling a tool or refusing.
-func (s *State) checkOutputs() outputChecks {
+func (r *replyReader) check(response *schemas.BifrostResponse) outputChecks {
 	var checks outputChecks
-	if s == nil || s.Resolution == nil || s.Response == nil {
-		return checks
-	}
-	// The state holds the provider's reply to the request as the provider got it.
-	checked := s.Resolution.WireView()
+	// The reader has the provider's reply to the request as the provider got it.
+	checked := r.resolution.WireView()
 	checker := &outputChecker{resolution: checked, budget: checkBudgetSteps}
 	switch checked.Route {
 	case catalog.RouteChat:
-		s.checkChatOutputs(checker, &checks)
+		r.checkChat(response.ChatResponse, checker, &checks)
 	case catalog.RouteResponses:
-		s.checkResponsesOutputs(checker, &checks)
+		r.checkResponses(response, checker, &checks)
 	}
 	return checks
 }
 
-func (s *State) checkChatOutputs(checker *outputChecker, checks *outputChecks) {
-	switch s.chatFinishReason {
+func (r *replyReader) checkChat(response *schemas.BifrostChatResponse, checker *outputChecker, checks *outputChecks) {
+	reply := &r.chat
+	switch reply.finishReason {
 	case string(schemas.BifrostFinishReasonToolCalls):
 		// A custom call's input is free text, which the provider keeps to the tool's grammar.
-		for index := range s.chatToolCalls {
-			if call := &s.chatToolCalls[index]; !call.custom {
+		for index := range reply.calls {
+			if call := &reply.calls[index]; !call.custom {
 				checks.addToolCall(checker.toolCall("", call.name, call.arguments.Bytes()))
 			}
 		}
 	case string(schemas.BifrostFinishReasonStop):
-		format := s.structuredOutput()
+		format := r.structuredOutput()
 		if !format.json {
 			return
 		}
 		var text []byte
-		if response := s.Response.ChatResponse; response != nil && len(response.Choices) == 1 &&
+		if response != nil && len(response.Choices) == 1 &&
 			response.Choices[0].ChatNonStreamResponseChoice != nil {
 			content, refusal := chatMessageOutput(response.Choices[0].ChatNonStreamResponseChoice.Message)
 			if refusal {
@@ -184,27 +183,27 @@ func (s *State) checkChatOutputs(checker *outputChecker, checks *outputChecks) {
 			}
 			text = []byte(content)
 		} else {
-			if s.chatRefusal || s.chatOutputLong {
+			if reply.refused || reply.long {
 				return
 			}
-			if s.chatOutput != nil {
-				text = s.chatOutput.Bytes()
+			if reply.text != nil {
+				text = reply.text.Bytes()
 			}
 		}
 		checks.addOutput(checker.output(format, text))
 	}
 }
 
-// responseRefusal reports whether the final reply carries refusal content: a Chat message's
+// refused reports whether the reply, whose last part is final, carries refusal content: a Chat message's
 // refusal, streamed or whole, or a refusal part of a Responses message.
-func (s *State) responseRefusal() bool {
-	if s.chatRefusal {
+func (r *replyReader) refused(final *schemas.BifrostResponse) bool {
+	if r.chat.refused {
 		return true
 	}
-	if s.Response == nil {
+	if final == nil {
 		return false
 	}
-	if chat := s.Response.ChatResponse; chat != nil {
+	if chat := final.ChatResponse; chat != nil {
 		for index := range chat.Choices {
 			if choice := chat.Choices[index].ChatNonStreamResponseChoice; choice != nil {
 				if _, refusal := chatMessageOutput(choice.Message); refusal {
@@ -214,8 +213,8 @@ func (s *State) responseRefusal() bool {
 		}
 		return false
 	}
-	response := s.Response.ResponsesResponse
-	if stream := s.Response.ResponsesStreamResponse; stream != nil {
+	response := final.ResponsesResponse
+	if stream := final.ResponsesStreamResponse; stream != nil {
 		response = stream.Response
 	}
 	if response == nil {
@@ -262,9 +261,9 @@ func chatMessageOutput(message *schemas.ChatMessage) (text string, refusal bool)
 	return builder.String(), false
 }
 
-func (s *State) checkResponsesOutputs(checker *outputChecker, checks *outputChecks) {
-	response := s.Response.ResponsesResponse
-	if stream := s.Response.ResponsesStreamResponse; stream != nil && stream.Type == schemas.ResponsesStreamResponseTypeCompleted {
+func (r *replyReader) checkResponses(final *schemas.BifrostResponse, checker *outputChecker, checks *outputChecks) {
+	response := final.ResponsesResponse
+	if stream := final.ResponsesStreamResponse; stream != nil && stream.Type == schemas.ResponsesStreamResponseTypeCompleted {
 		response = stream.Response
 	}
 	// The turn must end normally. A stream's terminal event can omit the status,
@@ -275,7 +274,7 @@ func (s *State) checkResponsesOutputs(checker *outputChecker, checks *outputChec
 			*response.StopReason != string(schemas.BifrostFinishReasonToolCalls) {
 		return
 	}
-	format := s.structuredOutput()
+	format := r.structuredOutput()
 	var text bytes.Buffer
 	toolCalls, refusal, long := false, false, false
 	for index := range response.Output {

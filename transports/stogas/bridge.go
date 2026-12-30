@@ -9,30 +9,26 @@ import (
 
 // A bridged request reaches its deployment on the other one of Chat Completions and Responses,
 // whose provider replies on that interface. Its client gets the reply on the interface that it
-// called, which package bridge converts. The converted reply then gets the framing and the echo of the
-// client's interface, which read the request as the client sent it. They run on a state of their own: the
-// request's state keeps the provider's reply, from which the gateway bills and logs.
+// called, which package bridge converts. A reader of its own (replyReader.converted) then gives the converted
+// reply the framing and the echo of the client's interface: the request's reader keeps what the provider
+// replied, from which the gateway bills and logs.
 //
 // The translation to Chat Completions writes the tools of a namespace and custom tools as functions, so a converted
 // call to one becomes a call of the client's own tool first.
 
-// convertedState is the state on which a bridged request's converted reply is read.
-func convertedState(state *State) *State {
-	return &State{Resolution: state.Resolution.ClientView(), Adapter: state.Adapter}
-}
-
 // BridgedResponse returns the reply that the client of a unary request gets: for a bridged
 // request, the provider's reply on the client's interface, and otherwise the reply itself.
 func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.BifrostResponse, error) {
-	if state == nil || !state.Resolution.Bridged() || response == nil {
+	if !state.Resolution.Bridged() || response == nil {
 		return response, nil
 	}
+	read := state.reply.converted()
 	if state.Resolution.Route == catalog.RouteChat {
 		if response.ResponsesResponse == nil {
 			return nil, ErrProviderResponseMalformed
 		}
 		converted := bridge.ChatReply(response.ResponsesResponse)
-		if err := observeChatReply(convertedState(state), converted, false); err != nil {
+		if err := read.readChat(converted, false); err != nil {
 			return nil, err
 		}
 		return &schemas.BifrostResponse{ChatResponse: converted}, nil
@@ -42,22 +38,22 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 		chat.Choices[0].ChatNonStreamResponseChoice.Message == nil {
 		return nil, ErrProviderResponseMalformed
 	}
-	converted := bridge.ResponsesReply(chat, state.geminiReplies.StartedItems()...)
+	gemini := state.reply.gemini
+	converted := bridge.ResponsesReply(chat, gemini.StartedItems()...)
 	providerutils.RestoreResponsesToolCalls(state.Resolution.ClientTools(), converted)
-	read := convertedState(state)
-	if err := observeResponsesReply(read, converted); err != nil {
+	if err := read.readResponses(converted); err != nil {
 		return nil, err
 	}
-	bindOutput(read, converted.Output)
-	converted.ProviderExtraFields, converted.StopDetails = state.geminiReplies.ExtraFields(), state.geminiReplies.Refusal(state.chatFinishReason)
+	read.bindOutput(converted.Output)
+	converted.ProviderExtraFields, converted.StopDetails = gemini.ExtraFields(), gemini.Refusal(state.reply.chat.finishReason)
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
 }
 
 // BridgedStream converts the stream of a bridged request's provider into the stream of the
 // interface that its client called.
 type BridgedStream struct {
-	state     *State
-	converted *State
+	// reply reads the provider's stream, and converted what the client gets of it.
+	reply, converted *replyReader
 	// toResponses converts a Chat Completions stream for a Responses client. It gives the event that
 	// ends the response at the finish reason, and the stream holds that event until the provider has
 	// given the usage, which it then carries.
@@ -75,10 +71,10 @@ type BridgedStream struct {
 // NewBridgedStream returns the converter of a bridged request's stream, or nil for any other
 // request.
 func NewBridgedStream(state *State) *BridgedStream {
-	if state == nil || !state.Resolution.Bridged() {
+	if !state.Resolution.Bridged() {
 		return nil
 	}
-	return &BridgedStream{state: state, converted: convertedState(state), restore: providerutils.WrapResponsesToolRestorePostHookRunner(
+	return &BridgedStream{reply: state.reply, converted: state.reply.converted(), restore: providerutils.WrapResponsesToolRestorePostHookRunner(
 		func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
 			return result, err
 		}, state.Resolution.ClientTools())}
@@ -91,7 +87,7 @@ func (s *BridgedStream) Convert(chunk *schemas.BifrostStreamChunk) ([]*schemas.B
 	if s == nil || chunk == nil || s.ended {
 		return nil, nil
 	}
-	if s.state.Resolution.Route == catalog.RouteChat {
+	if s.reply.resolution.Route == catalog.RouteChat {
 		return s.chatChunks(chunk.BifrostResponsesStreamResponse)
 	}
 	return s.responsesEvents(chunk.BifrostChatResponse)
@@ -120,7 +116,7 @@ func (s *BridgedStream) chatChunks(event *schemas.BifrostResponsesStreamResponse
 	}
 	converted := make([]*schemas.BifrostStreamChunk, len(chunks))
 	for i, chunk := range chunks {
-		if err := observeChatReply(s.converted, chunk, true); err != nil {
+		if err := s.converted.readChat(chunk, true); err != nil {
 			return nil, err
 		}
 		converted[i] = &schemas.BifrostStreamChunk{BifrostChatResponse: chunk}
@@ -138,7 +134,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 	if chunk.Usage != nil {
 		s.usage = chunk.Usage
 	}
-	events := s.toResponses.Events(chunk, s.state.geminiReplies.StartedItems()...)
+	events := s.toResponses.Events(chunk, s.reply.gemini.StartedItems()...)
 	for index, event := range events {
 		switch event.Type {
 		case schemas.ResponsesStreamResponseTypeError:
@@ -150,7 +146,7 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 			s.terminal, events = event, events[:index]
 		}
 	}
-	if s.terminal != nil && s.state.chatStreamFinished && s.state.chatStreamUsageEnded {
+	if s.terminal != nil && s.reply.chat.finished && s.reply.chat.usageEnded {
 		s.ended = true
 		if s.usage != nil {
 			s.terminal.Response.Usage = s.usage.ToResponsesResponseUsage()
@@ -162,15 +158,15 @@ func (s *BridgedStream) responsesEvents(chunk *schemas.BifrostChatResponse) ([]*
 		if _, left := s.restore(nil, &schemas.BifrostResponse{ResponsesStreamResponse: event}, nil); left != nil {
 			continue
 		}
-		if err := observeResponsesEvent(s.converted, event); err != nil {
+		if err := s.converted.readEvent(event); err != nil {
 			return nil, err
 		}
 		if event == s.terminal {
-			event.Response.ProviderExtraFields = s.state.geminiReplies.ExtraFields()
-			event.Response.StopDetails = s.state.geminiReplies.Refusal(s.state.chatFinishReason)
-			bindOutput(s.converted, event.Response.Output)
+			event.Response.ProviderExtraFields = s.reply.gemini.ExtraFields()
+			event.Response.StopDetails = s.reply.gemini.Refusal(s.reply.chat.finishReason)
+			s.converted.bindOutput(event.Response.Output)
 		}
-		event.Item = bindEncryptedArguments(s.converted, event.Item)
+		event.Item = s.converted.bindArguments(event.Item)
 		converted = append(converted, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: event})
 	}
 	return converted, nil

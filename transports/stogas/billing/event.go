@@ -34,47 +34,28 @@ const (
 )
 
 type EventInput struct {
-	PolicyVersions        *LoggedPolicyVersions
-	ReportOnlyRefusals    []ReportOnlyRefusal
-	UpstreamCostUSD       string
-	Authorization         *Authorization
-	ClientStoppedAt       time.Time
-	CatalogVersion        uint64
-	Meters                EventMeters
-	Plugins               plugins.Metrics
-	ProviderAttempts      []ProviderAttemptInput
-	RateLimitWait         time.Duration
-	TTFTMS                *uint32
-	TTFATMS               *uint32
-	FirstOutputAt         time.Time
-	CacheReadSavingsUSD   *string
-	CacheWriteOverheadUSD *string
-	NodeID                string
-	GatewayVersion        string
-	RequestType           string
+	Arrival
+	PolicyVersions     *LoggedPolicyVersions
+	ReportOnlyRefusals []ReportOnlyRefusal
+	UpstreamCostUSD    string
+	Authorization      *Authorization
+	ClientStoppedAt    time.Time
+	CatalogVersion     uint64
+	Meters             EventMeters
+	Plugins            plugins.Metrics
+	ProviderAttempts   []ProviderAttemptInput
+	RateLimitWait      time.Duration
+	// FirstOutputAt is when the provider's first output arrived, and FirstTokenAt and FirstAnswerAt when
+	// the client had the first that the model wrote and its first answer. Each is zero without one.
+	FirstOutputAt, FirstTokenAt, FirstAnswerAt time.Time
+	CacheReadSavingsUSD                        *string
+	CacheWriteOverheadUSD                      *string
+	RequestType                                string
 	// Interface is the interface that the client called, where RequestType names another: a
 	// Messages request runs as a Responses request.
-	Interface        string
-	RequestParams    RequestParams
-	SessionID        string
-	TraceID          string
-	EncryptionKeyIDs []string
-	// MissingEncryptionKeyIDs are the roots that the request did not send, each of which left a
-	// credential or its policies out of the request's plan.
-	MissingEncryptionKeyIDs []string
-	Metadata                map[string]string
-	AppTitle                string
-	AppURL                  string
-	AgentID                 string
-	ParentAgentID           string
-	AgentName               string
-	Transport               string
-	KeyExchange             string
-	ClientCountry           string
-	// Token is what the request carried in place of the key's secret, or nil.
-	Token     *TokenCredential
-	StartedAt time.Time
-	ToolCalls []ToolCallInput
+	Interface     string
+	RequestParams RequestParams
+	ToolCalls     []ToolCallInput
 	// AnsweredCallIDs are the IDs that the input's results name after the latest model turn.
 	AnsweredCallIDs []string
 	// PluginTimeOutsideCalls is the time that plugins took before the first provider call and
@@ -198,15 +179,15 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 		Stream:                  stream,
 		RequestParams:           input.RequestParams,
 		SessionID:               input.SessionID,
-		TraceID:                 input.TraceID,
+		TraceID:                 input.Trace.TraceID,
 		EncryptionKeyIDs:        encryptionKeyIDs(input.EncryptionKeyIDs),
 		MissingEncryptionKeyIDs: encryptionKeyIDs(input.MissingEncryptionKeyIDs),
 		Metadata:                requestMetadata(input.Metadata),
-		AppTitle:                input.AppTitle,
-		AppURL:                  input.AppURL,
-		AgentID:                 input.AgentID,
-		ParentAgentID:           input.ParentAgentID,
-		AgentName:               input.AgentName,
+		AppTitle:                input.App.Title,
+		AppURL:                  input.App.URL,
+		AgentID:                 input.Agent.ID,
+		ParentAgentID:           input.Agent.ParentID,
+		AgentName:               input.Agent.Name,
 		Transport:               input.Transport,
 		KeyExchange:             input.KeyExchange,
 		ClientCountry:           input.ClientCountry,
@@ -219,8 +200,8 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 			GatewayUS:       requestGatewayTime(input, startedAt, finishedAt),
 			RateLimitWaitMS: requestRateLimitWait(input.RateLimitWait, providerAttempts, totalTimeMS),
 			TTFCMS:          requestTTFC(input, stream, startedAt, providerAttempts),
-			TTFTMS:          streamTime(input.TTFTMS, stream, totalTimeMS),
-			TTFATMS:         streamTime(input.TTFATMS, stream, totalTimeMS),
+			TTFTMS:          streamTime(input.FirstTokenAt, stream, startedAt, totalTimeMS),
+			TTFATMS:         streamTime(input.FirstAnswerAt, stream, startedAt, totalTimeMS),
 			ToolCalls:       requestToolCalls(input.ToolCalls, startedAt, totalTimeMS),
 			AnsweredCalls:   requestAnsweredCalls(input.AnsweredCallIDs),
 		},
@@ -275,14 +256,14 @@ func requestTTFC(input EventInput, stream bool, startedAt time.Time, attempts []
 	return &value
 }
 
-// streamTime is a time that the gateway measured until the client had a part of a stream, within
-// the request. A response that is not streamed has none.
-func streamTime(measured *uint32, stream bool, totalTimeMS uint32) *uint32 {
-	if !stream || measured == nil {
+// streamTime places the moment when the client had a part of a stream on the request clock. A
+// response that is not streamed has none, and neither does one that a wall clock which moved back
+// puts before the request.
+func streamTime(at time.Time, stream bool, startedAt time.Time, totalTimeMS uint32) *uint32 {
+	if !stream || at.IsZero() || at.Before(startedAt) {
 		return nil
 	}
-	value := min(*measured, totalTimeMS)
-	return &value
+	return new(min(uint32Duration(at.Sub(startedAt)), totalTimeMS))
 }
 
 // requestGatewayTime is the gateway's own time: the time before the first provider call and after

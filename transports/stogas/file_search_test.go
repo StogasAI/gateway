@@ -104,7 +104,7 @@ func TestOpenAIFileSearchRepliesPass(t *testing.T) {
 			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: reply}, nil); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "file_search_call" || calls[0].CallID != "" {
+			if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "file_search_call" || calls[0].CallID != "" {
 				t.Fatalf("logged calls = %+v, want one file search", calls)
 			}
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -157,7 +157,7 @@ func TestOpenAIFileSearchStreamsAsRecorded(t *testing.T) {
 			t.Fatalf("recorded event %s refused: %v", event.Type, err)
 		}
 	}
-	if calls := state.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "file_search_call" || calls[0].DoneAt.Before(calls[0].StartedAt) {
+	if calls := state.reply.loggedToolCalls(); len(calls) != 1 || calls[0].Type != "file_search_call" || calls[0].DoneAt.Before(calls[0].StartedAt) {
 		t.Fatalf("logged calls = %+v, want one timed file search", calls)
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {

@@ -59,13 +59,13 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 			recorded := exchange(t, capture, provider+" chat")
 			state := resolvedChatValidationState(t, customToolsChatRequest(t, recorded))
 			reply := recordedChatReply(t, recorded)
-			if err := observeChatReply(state, reply, false); err != nil {
+			if err := state.reply.readChat(reply, false); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			requireDialCall(t, state)
+			requireDialCall(t, state.reply)
 			// The provider keeps the input to the grammar, so the output checks read no call.
 			state.Response = &schemas.BifrostResponse{ChatResponse: reply}
-			if checks := state.checkOutputs(); checks.toolCalls != 0 {
+			if checks := state.reply.check(state.Response); checks.toolCalls != 0 {
 				t.Fatalf("checked %d calls", checks.toolCalls)
 			}
 		})
@@ -82,11 +82,11 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 				if len(chunk.Choices) == 0 && chunk.Usage == nil {
 					continue
 				}
-				if err := observeChatReply(state, chunk, true); err != nil {
+				if err := state.reply.readChat(chunk, true); err != nil {
 					t.Fatalf("recorded chunk %s refused: %v", data, err)
 				}
 			}
-			requireDialCall(t, state)
+			requireDialCall(t, state.reply)
 		})
 		t.Run(provider+" call sent back", func(t *testing.T) {
 			recorded := exchange(t, capture, provider+" chat result")
@@ -99,16 +99,16 @@ func TestChatCustomToolCallsPassTheReplyChecks(t *testing.T) {
 
 // requireDialCall checks that a reply holds one call, a custom call of dial, which the request log
 // names as a custom tool's call.
-func requireDialCall(t *testing.T, state *State) {
+func requireDialCall(t *testing.T, reply *replyReader) {
 	t.Helper()
-	if state.chatFinishReason != "tool_calls" || len(state.chatToolCalls) != 1 {
-		t.Fatalf("finish %q, calls %+v", state.chatFinishReason, state.chatToolCalls)
+	if reply.chat.finishReason != "tool_calls" || len(reply.chat.calls) != 1 {
+		t.Fatalf("finish %q, calls %+v", reply.chat.finishReason, reply.chat.calls)
 	}
-	call := &state.chatToolCalls[0]
+	call := &reply.chat.calls[0]
 	if !call.custom || call.name != "dial" || call.id == "" || !dialInput.MatchString(call.arguments.String()) {
 		t.Fatalf("call %+v", call)
 	}
-	logged := state.loggedToolCalls()
+	logged := reply.loggedToolCalls()
 	if len(logged) != 1 || logged[0].Type != string(schemas.ResponsesMessageTypeCustomToolCall) ||
 		logged[0].Name != "dial" || logged[0].CallID != call.id {
 		t.Fatalf("logged calls %+v", logged)
@@ -348,7 +348,7 @@ func TestEveryModelCallsACustomTool(t *testing.T) {
 		if got := call.customCalls(t); !slices.Equal(got, []string{"dial(555-9876)"}) {
 			t.Fatalf("the client gets %q", got)
 		}
-		logged := call.state.loggedToolCalls()
+		logged := call.state.reply.loggedToolCalls()
 		if len(logged) != 1 || logged[0].Type != string(schemas.ResponsesMessageTypeCustomToolCall) || logged[0].Name != "dial" {
 			t.Errorf("logged %+v", logged)
 		}
@@ -422,7 +422,7 @@ func (c geminiCall) customCalls(t *testing.T) []string {
 		streamed, done, number := "", "", 0
 		for _, chunk := range c.chunks {
 			event := chunk.BifrostResponsesStreamResponse
-			if eventWithoutResponsesForm(c.state, event) {
+			if c.state.reply.withoutResponsesForm(event) {
 				continue
 			}
 			if event.SequenceNumber != number {

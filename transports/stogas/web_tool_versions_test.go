@@ -114,11 +114,11 @@ func TestRecordedClaudeWebToolVersionRepliesPass(t *testing.T) {
 			if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			if hosted := state.responsesToolCalls - state.responsesClientCalls; hosted != item.hostedCalls || state.responsesClientCalls != 0 {
-				t.Errorf("hosted calls %d, client calls %d, want %d and 0", hosted, state.responsesClientCalls, item.hostedCalls)
+			if hosted := state.reply.hostedCalls; hosted != item.hostedCalls || state.reply.responses.clientCalls != 0 {
+				t.Errorf("hosted calls %d, client calls %d, want %d and 0", hosted, state.reply.responses.clientCalls, item.hostedCalls)
 			}
 			var ran []catalog.HostedTool
-			for tool, called := range state.hostedCalls {
+			for tool, called := range state.reply.hostedTools {
 				if called {
 					ran = append(ran, tool)
 				}

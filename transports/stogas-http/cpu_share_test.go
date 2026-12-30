@@ -793,7 +793,7 @@ func TestCPUShareKeepsAFallbacksPlaceBesideItsStream(t *testing.T) {
 		}
 		request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
 		provider := make(chan *schemas.BifrostStreamChunk)
-		reader := startTestStream(server, ctx, request, &stogas.State{Resolution: testResolution()}, provider, cancel, nil)
+		reader := startTestStream(server, ctx, request, stogas.NewState(testResolution(), ""), provider, cancel, nil)
 		var written sync.WaitGroup
 		written.Go(func() { server.writeStream(ctx, reader) })
 		for range 5 {

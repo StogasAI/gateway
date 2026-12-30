@@ -57,11 +57,11 @@ func validChatProviderChunk(id string, finish bool) *schemas.BifrostChatResponse
 }
 
 func chatResponseValidationState() *State {
-	return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
+	return testState(&State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}})
 }
 
 func responsesValidationState() *State {
-	return &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}}
+	return testState(&State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteResponses}})
 }
 
 func resolvedResponseValidationState(t *testing.T, body string) *State {
@@ -78,7 +78,7 @@ func resolvedValidationState(t *testing.T, path, body string) *State {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func providerWebSearchOutputItem(id, target string) schemas.ResponsesMessage {
 }
 
 // hostedCallsOf counts the calls of a Responses reply that its provider ran.
-func hostedCallsOf(state *State) int { return state.responsesToolCalls - state.responsesClientCalls }
+func hostedCallsOf(state *State) int { return state.reply.hostedCalls }
 
 // lost lists what a provider wrote and its client does not get, or gets otherwise, by its path. What the
 // client gets beside it, such as a default that OpenAI documents, is no loss.
@@ -339,12 +339,12 @@ func TestAChatReplyReachesTheClientAsTheProviderWroteIt(t *testing.T) {
 func TestARequestThatTheServerDroppedHasNoReply(t *testing.T) {
 	reply := validUnaryChatProviderResponse()
 	reply.Choices[0].FinishReason = new("abort")
-	if err := observeChatReply(chatResponseValidationState(), reply, false); !errors.Is(err, ErrProviderResponseMalformed) {
+	if err := chatResponseValidationState().reply.readChat(reply, false); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("a whole reply: %v", err)
 	}
 	end := validChatProviderChunk("chatcmpl_valid", true)
 	end.Choices[0].FinishReason = new("abort")
-	if err := observeChatReply(chatResponseValidationState(), end, true); !errors.Is(err, ErrProviderResponseMalformed) {
+	if err := chatResponseValidationState().reply.readChat(end, true); !errors.Is(err, ErrProviderResponseMalformed) {
 		t.Fatalf("a stream: %v", err)
 	}
 }
@@ -356,19 +356,19 @@ func TestAStreamThatBrokeOffHasNoReply(t *testing.T) {
 	if err := errors.Join(ValidateCompletedExecution(chat), ValidateCompletedExecution(responses)); err != nil {
 		t.Fatalf("a request without a stream: %v", err)
 	}
-	if err := observeChatReply(chat, validChatProviderChunk("chatcmpl_1", false), true); err != nil {
+	if err := chat.reply.readChat(validChatProviderChunk("chatcmpl_1", false), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := observeResponsesEvent(responses, validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_1")); err != nil {
+	if err := responses.reply.readEvent(validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCreated, 0, "resp_1")); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(ValidateCompletedExecution(chat), ErrProviderResponseMalformed) || !errors.Is(ValidateCompletedExecution(responses), ErrProviderResponseMalformed) {
 		t.Fatal("a stream without its end passes for a whole reply")
 	}
-	if err := observeChatReply(chat, validChatProviderChunk("chatcmpl_1", true), true); err != nil {
+	if err := chat.reply.readChat(validChatProviderChunk("chatcmpl_1", true), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := observeResponsesEvent(responses, validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeIncomplete, 1, "resp_1")); err != nil {
+	if err := responses.reply.readEvent(validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeIncomplete, 1, "resp_1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := errors.Join(ValidateCompletedExecution(chat), ValidateCompletedExecution(responses)); err != nil {
@@ -401,7 +401,7 @@ func TestTheUsageOfAChatStreamEndsIt(t *testing.T) {
 			if chunk.Usage != nil {
 				setSignalsFromUsage(state, chunk.Usage)
 			}
-			if err := observeChatReply(state, chunk, true); err != nil {
+			if err := state.reply.readChat(chunk, true); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
 		}
@@ -438,7 +438,7 @@ func TestChunksHaveOneIDOneTimeAndOneRole(t *testing.T) {
 				if delta.Role = nil; one.role {
 					delta.Role = new("assistant")
 				}
-				if err := observeChatReply(state, chunk, true); err != nil {
+				if err := state.reply.readChat(chunk, true); err != nil {
 					t.Fatalf("%s: chunk %d was refused: %v", name, index, err)
 				}
 				if chunk.ID != "chatcmpl_1" || chunk.Created != created {
@@ -463,7 +463,7 @@ func TestAResponsesStreamCountsTheEventsThatItsClientGets(t *testing.T) {
 		schemas.ResponsesStreamResponseTypePing, schemas.ResponsesStreamResponseTypePing, schemas.ResponsesStreamResponseTypeCompleted,
 	} {
 		event := validResponsesProviderEvent(kind, index, "resp_1")
-		if err := observeResponsesEvent(state, event); err != nil {
+		if err := state.reply.readEvent(event); err != nil {
 			t.Fatal(err)
 		}
 		if kind != schemas.ResponsesStreamResponseTypePing {
@@ -487,23 +487,23 @@ func TestACallCountsOnce(t *testing.T) {
 			call.ID, call.Type, call.Function.Name = new("call_1"), new("function"), new("look")
 		}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
-		if err := observeChatReply(chat, chunk, true); err != nil {
+		if err := chat.reply.readChat(chunk, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := chat.chatToolCalls; calls(chat) != "1" || got[0].id != "call_1" || got[0].name != "look" || got[0].arguments.String() != `{"q":"a"}` {
+	if got := chat.reply.chat.calls; calls(chat) != "1" || got[0].id != "call_1" || got[0].name != "look" || got[0].arguments.String() != `{"q":"a"}` {
 		t.Fatalf("%s calls: %+v", calls(chat), got)
 	}
 
 	responses, item := responsesValidationState(), providerFunctionOutputItem("fc_1", "call_1", "look")
 	for sequence, kind := range []schemas.ResponsesStreamResponseType{schemas.ResponsesStreamResponseTypeOutputItemAdded, schemas.ResponsesStreamResponseTypeOutputItemDone} {
-		if err := observeResponsesEvent(responses, &schemas.BifrostResponsesStreamResponse{Type: kind, SequenceNumber: sequence, OutputIndex: new(0), Item: &item}); err != nil {
+		if err := responses.reply.readEvent(&schemas.BifrostResponsesStreamResponse{Type: kind, SequenceNumber: sequence, OutputIndex: new(0), Item: &item}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	end := validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCompleted, 2, "resp_1")
 	end.Response.Output = []schemas.ResponsesMessage{item}
-	if err := observeResponsesEvent(responses, end); err != nil || calls(responses) != "1" {
+	if err := responses.reply.readEvent(end); err != nil || calls(responses) != "1" {
 		t.Fatalf("%s calls, %v", calls(responses), err)
 	}
 
@@ -515,12 +515,12 @@ func TestACallCountsOnce(t *testing.T) {
 		output.Output = append(output.Output, providerFunctionOutputItem("fc_"+strconv.Itoa(index), "call_"+strconv.Itoa(index), "look"))
 	}
 	whole.Choices[0].Message.ChatAssistantMessage = message
-	if err := errors.Join(observeChatReply(flood, whole, false), observeResponsesReply(many, output)); err != nil {
+	if err := errors.Join(flood.reply.readChat(whole, false), many.reply.readResponses(output)); err != nil {
 		t.Fatal(err)
 	}
-	if len(flood.chatToolCalls) != maxObservedItems || len(many.responsesItems) != maxObservedItems ||
-		len(flood.loggedToolCalls()) != billing.MaxLoggedToolCalls || len(many.loggedToolCalls()) != billing.MaxLoggedToolCalls {
-		t.Fatalf("the gateway keeps %d and %d calls", len(flood.chatToolCalls), len(many.responsesItems))
+	if len(flood.reply.chat.calls) != maxObservedItems || len(many.reply.responses.items) != maxObservedItems ||
+		len(flood.reply.loggedToolCalls()) != billing.MaxLoggedToolCalls || len(many.reply.loggedToolCalls()) != billing.MaxLoggedToolCalls {
+		t.Fatalf("the gateway keeps %d and %d calls", len(flood.reply.chat.calls), len(many.reply.responses.items))
 	}
 }
 
@@ -531,7 +531,7 @@ func TestProviderResponsesEchoesAreRebuiltFromTheValidatedRequest(t *testing.T) 
 	response.Instructions = &schemas.ResponsesResponseInstructions{ResponsesResponseInstructionsStr: &evil}
 	response.Metadata = &map[string]any{"scope": "provider", "__proto__": map[string]any{"polluted": true}}
 	response.Tools = []schemas.ResponsesTool{{Type: schemas.ResponsesToolTypeMCP}}
-	if err := observeResponsesReply(state, response); err != nil {
+	if err := state.reply.readResponses(response); err != nil {
 		t.Fatalf("response with replaceable provider echoes rejected: %v", err)
 	}
 	if response.Instructions == nil || response.Instructions.ResponsesResponseInstructionsStr == nil ||
@@ -569,7 +569,7 @@ func TestAReplyStatesTheSettingsThatItsClientLeftOut(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{`+ran+`}`), response); err != nil {
 			t.Fatal(err)
 		}
-		if err := observeResponsesReply(state, response); err != nil {
+		if err := state.reply.readResponses(response); err != nil {
 			t.Fatal(err)
 		}
 		stated, err := json.Marshal(map[string]any{"reasoning": response.Reasoning, "text": response.Text, "prompt_cache_options": response.PromptCacheOptions})

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas"
 )
 
 func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
@@ -31,7 +32,7 @@ func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
 				case "inference":
 					bifrostCtx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 					// A reply is always the server's own.
-					server.writeInferenceJSON(ctx, bifrostCtx, nil, http.StatusOK, bytes.Clone(original))
+					server.writeInferenceJSON(ctx, bifrostCtx, stogas.NewState(testResolution(), ""), http.StatusOK, bytes.Clone(original))
 				case "error":
 					server.writeError(ctx, http.StatusBadRequest, payload)
 				}

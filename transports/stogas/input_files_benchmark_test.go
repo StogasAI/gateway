@@ -46,7 +46,7 @@ func BenchmarkAttachmentPreparation(b *testing.B) {
 							failures <- err
 							return
 						}
-						state := NewState(resolved, "sk-benchmark", nil, AdapterFor(resolved.Provider))
+						state := NewState(resolved, "sk-benchmark")
 						if err := ValidateRequest(state); err != nil {
 							failures <- err
 							return

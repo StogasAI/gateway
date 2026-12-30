@@ -1407,7 +1407,7 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 				for index := range output {
 					written += responsesItemTextMaterial(&output[index]).output
 				}
-				if counted := call.state.textMaterial.output; counted != written {
+				if counted := call.state.text.output; counted != written {
 					t.Errorf("the record counts %d bytes of text, and the client gets %d", counted, written)
 				}
 				// Google names the pages and the files with the end of the reply, after the event that ended their search.
@@ -1436,7 +1436,7 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 				}
 				var logged []string
 				hosted := 0
-				for _, one := range call.state.loggedToolCalls() {
+				for _, one := range call.state.reply.loggedToolCalls() {
 					logged = append(logged, one.Type)
 					if one.Type != string(schemas.ResponsesMessageTypeFunctionCall) {
 						hosted++
@@ -1449,12 +1449,12 @@ func TestGeminiShowsTheCallsOfItsOwnTools(t *testing.T) {
 						t.Errorf("the first output comes at %v, after a %s that ended at %v", call.state.FirstOutputAt, one.Type, one.DoneAt)
 					}
 				}
-				if ran := call.state.responsesToolCalls - call.state.responsesClientCalls; strings.Join(logged, " ") != test.logged || int(ran) != hosted {
+				if ran := call.state.reply.hostedCalls; strings.Join(logged, " ") != test.logged || int(ran) != hosted {
 					t.Errorf("the record lists %q and counts %d calls of hosted tools, want %q", logged, ran, test.logged)
 				}
 				want := call.state.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return slices.Contains(test.called, tool) })
-				if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(&want)) {
-					t.Errorf("the content went as %s, want %s", got, loggedDataHandling(&want))
+				if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(want)) {
+					t.Errorf("the content went as %s, want %s", got, loggedDataHandling(want))
 				}
 			})
 		}
@@ -1509,8 +1509,8 @@ func TestGeminiRecordsEveryToolOfAReplyThatDoesNotEnd(t *testing.T) {
 			if test.ended {
 				want = called
 			}
-			if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(&want)) {
-				t.Errorf("the content went as %s, want %s", got, loggedDataHandling(&want))
+			if got := call.state.providerAttemptInputs()[0].DataHandling; string(got) != string(loggedDataHandling(want)) {
+				t.Errorf("the content went as %s, want %s", got, loggedDataHandling(want))
 			}
 		})
 	}
@@ -1591,7 +1591,7 @@ func TestGeminiShowsCallsThatNoRecordingHolds(t *testing.T) {
 				if got := geminiItems(call.responses(t).Output); !slices.Equal(got, test.want) {
 					t.Errorf("%s: the client gets %q, want %q", form, got, test.want)
 				}
-				if ran := call.state.responsesToolCalls - call.state.responsesClientCalls; int(ran) != test.calls {
+				if ran := call.state.reply.hostedCalls; int(ran) != test.calls {
 					t.Errorf("%s: the record counts %d calls, want %d", form, ran, test.calls)
 				}
 			}

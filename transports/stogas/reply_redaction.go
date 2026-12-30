@@ -90,7 +90,7 @@ func NewReplyRedaction(state *State, reserve func(int) error) *ReplyRedaction {
 	resolution := state.Resolution
 	reply := newReplyRedaction(state, resolution.ReplyRedactor, reserve)
 	if reply != nil {
-		reply.jsonOutput = state.structuredOutput().json
+		reply.jsonOutput = state.reply.structuredOutput().json
 		reply.signs = resolution.ReadsReasoning(catalog.ClaudeReasoning)
 	}
 	return reply

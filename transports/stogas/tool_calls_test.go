@@ -102,7 +102,7 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 		t.Helper()
 		event.SequenceNumber = sequence
 		sequence++
-		if err := observeResponsesEvent(state, event); err != nil {
+		if err := state.reply.readEvent(event); err != nil {
 			t.Fatalf("%s: %v", event.Type, err)
 		}
 	}
@@ -112,8 +112,8 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 	addedListing := listing
 	addedListing.ResponsesToolMessage = &schemas.ResponsesToolMessage{ServerLabel: new("wiki"), ResponsesMCPListTools: &schemas.ResponsesMCPListTools{Tools: []schemas.ResponsesMCPTool{}}}
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &listIndex, Item: &addedListing})
-	if len(state.toolCalls) != 1 || state.toolCalls[0].startedAt.IsZero() || !state.toolCalls[0].doneAt.IsZero() {
-		t.Fatalf("listing after it was added = %+v, want started and not done", state.toolCalls)
+	if len(state.reply.log.calls) != 1 || state.reply.log.calls[0].startedAt.IsZero() || !state.reply.log.calls[0].doneAt.IsZero() {
+		t.Fatalf("listing after it was added = %+v, want started and not done", state.reply.log.calls)
 	}
 	send(&schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &listIndex, Item: &listing})
 	itemType, inProgress, completed := schemas.ResponsesMessageTypeFunctionCall, "in_progress", "completed"
@@ -132,7 +132,7 @@ func TestRequestLogTimesStreamedToolCalls(t *testing.T) {
 	terminal.Response.Output = []schemas.ResponsesMessage{listing, done}
 	send(terminal)
 
-	calls := state.loggedToolCalls()
+	calls := state.reply.loggedToolCalls()
 	if len(calls) != 2 || calls[0].Type != "mcp_list_tools" || calls[0].CallID != "" ||
 		calls[1].Type != "function_call" || calls[1].CallID != "call_1" {
 		t.Fatalf("logged calls = %+v, want the listing and the function call", calls)
@@ -151,14 +151,14 @@ func TestRequestLogKeepsWholeResponsesUntimed(t *testing.T) {
 	state := resolvedResponseValidationState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tool_choice":"required","tools":[`+mcpServerTool+`]}`)
 	response := validUnaryResponsesProviderResponse("resp_mcp_approval")
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpApprovalRequest("mcpr_1", "wiki")}
-	if err := observeResponsesReply(state, response); err != nil {
+	if err := state.reply.readResponses(response); err != nil {
 		t.Fatal(err)
 	}
 	// Validating the same response again records nothing twice.
-	if err := observeResponsesReply(state, response); err != nil {
+	if err := state.reply.readResponses(response); err != nil {
 		t.Fatal(err)
 	}
-	calls := state.loggedToolCalls()
+	calls := state.reply.loggedToolCalls()
 	if len(calls) != 2 || calls[0].Type != "mcp_list_tools" || calls[1].Type != "mcp_approval_request" || calls[1].CallID != "mcpr_1" {
 		t.Fatalf("logged calls = %+v, want the listing and the approval request", calls)
 	}
@@ -181,14 +181,14 @@ func TestRequestLogTimesChatToolCallsFromTheirDeltas(t *testing.T) {
 			chunk.Choices[0].ChatStreamResponseChoice.Delta.Role = &role
 		}
 		chunk.Choices[0].ChatStreamResponseChoice.Delta.ToolCalls = []schemas.ChatAssistantMessageToolCall{call}
-		if err := observeChatReply(state, chunk, true); err != nil {
+		if err := state.reply.readChat(chunk, true); err != nil {
 			t.Fatal(err)
 		}
-		if index == 0 && !state.chatToolCalls[0].doneAt.Equal(state.chatToolCalls[0].startedAt) {
+		if index == 0 && !state.reply.chat.calls[0].doneAt.Equal(state.reply.chat.calls[0].startedAt) {
 			t.Fatal("the first delta both starts and, so far, ends the call")
 		}
 	}
-	calls := state.loggedToolCalls()
+	calls := state.reply.loggedToolCalls()
 	if len(calls) != 1 || calls[0].Type != "function_call" || calls[0].CallID != "call_1" ||
 		calls[0].StartedAt.IsZero() || calls[0].DoneAt.Before(calls[0].StartedAt) {
 		t.Fatalf("logged calls = %+v, want the streamed function call", calls)
@@ -204,30 +204,30 @@ func TestRequestLogKeepsTheFirstToolCallsOfAResponse(t *testing.T) {
 	at := time.Unix(1, 0)
 	for index := range made {
 		item := providerFunctionOutputItem(fmt.Sprintf("fc_%d", index), fmt.Sprintf("call_%d", index), "lookup")
-		responses.observeResponsesItem(index, &item, at)
+		responses.reply.readItem(index, &item, at)
 		// A stream names each item again when it ends.
-		responses.observeResponsesItem(index, &item, at)
-		responses.finishToolCall(itemKey(index, &item), at.Add(time.Second))
+		responses.reply.readItem(index, &item, at)
+		responses.reply.log.end(itemKey(index, &item), at.Add(time.Second))
 	}
-	chat := &State{}
+	chat := testState(&State{})
 	for index := range made {
-		chat.chatToolCalls = append(chat.chatToolCalls, providerChatToolCall{index: uint16(index), id: fmt.Sprintf("call_%d", index), name: "lookup", startedAt: at, doneAt: at})
+		chat.reply.chat.calls = append(chat.reply.chat.calls, providerChatToolCall{index: uint16(index), id: fmt.Sprintf("call_%d", index), name: "lookup", startedAt: at, doneAt: at})
 	}
 	for name, state := range map[string]*State{"responses": responses, "chat": chat} {
-		calls := state.loggedToolCalls()
+		calls := state.reply.loggedToolCalls()
 		if len(calls) != billing.MaxLoggedToolCalls || calls[0].CallID != "call_0" || calls[len(calls)-1].CallID != fmt.Sprintf("call_%d", billing.MaxLoggedToolCalls-1) {
 			t.Fatalf("%s: logged %d calls, want the first %d of %d in order", name, len(calls), billing.MaxLoggedToolCalls, made)
 		}
 	}
 	for _, searches := range []int{3, made} {
 		gemini := responsesValidationState()
-		gemini.chatToolCalls = chat.chatToolCalls
+		gemini.reply.chat.calls = chat.reply.chat.calls
 		for index := range searches {
 			search := providerWebSearchOutputItem("ws_"+strconv.Itoa(index), "https://example.com/")
-			gemini.observeResponsesItem(index, &search, at)
+			gemini.reply.readItem(index, &search, at)
 		}
 		kept, inOrder := min(searches, billing.MaxLoggedToolCalls), 0
-		calls := gemini.loggedToolCalls()
+		calls := gemini.reply.loggedToolCalls()
 		for index, call := range calls {
 			if index >= kept && call.CallID == fmt.Sprintf("call_%d", index-kept) || index < kept && call.Type == "web_search_call" {
 				inOrder++

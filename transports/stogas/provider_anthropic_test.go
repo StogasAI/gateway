@@ -506,7 +506,7 @@ func TestClaudeMarksPriorityTier(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	state.beginProviderAttempt(time.Now())
+	state.beginAttempt(time.Now())
 	if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 		t.Fatalf("reply refused: %v", err)
 	}

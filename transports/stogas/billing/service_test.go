@@ -258,11 +258,10 @@ func TestRequestLogRejectsUnsupportedSchemaVersions(t *testing.T) {
 
 func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	startedAt := time.Now().Add(-25 * time.Millisecond)
-	ttftMS := uint32(8)
 	memberFolderID := "019de515-eabf-7c0e-89bd-400629a79580"
 	event := mustNewRequestEvent(t, EventInput{
 		Authorization: &Authorization{AuthorizedBilledCostUSD: mustUSD("10"), MemberFolderID: &memberFolderID, RequestID: "request-1"},
-		TTFTMS:        &ttftMS,
+		FirstTokenAt:  startedAt.Add(8 * time.Millisecond),
 		RequestType:   string(schemas.ChatCompletionStreamRequest),
 		Meters: EventMeters{
 			"input_tokens": PricedMeter("1", "per_1m_tokens", "2000000", "2"),
@@ -275,7 +274,7 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	if *event.Usage.Meters["input_tokens"].RateUSD != "2000000" {
 		t.Fatalf("expected settled pricing audit, got %#v", event.Usage.Meters)
 	}
-	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != ttftMS {
+	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != 8 {
 		t.Fatalf("expected request TTFT, got %#v", event.Performance.TTFTMS)
 	}
 	if event.MemberFolderID == nil || *event.MemberFolderID != memberFolderID {
@@ -455,46 +454,9 @@ func TestNewRequestEventUsesProviderClockAndClampsItToTotal(t *testing.T) {
 	}
 }
 
-func TestNewRequestEventCanonicalizesTTFT(t *testing.T) {
-	startedAt := time.Now().UTC().Add(-100 * time.Millisecond)
-	ttftMS := uint32(40)
-	event := mustNewRequestEvent(t, EventInput{
-		Authorization: &Authorization{RequestID: "request-stream"},
-		RequestType:   string(schemas.ResponsesStreamRequest),
-		StartedAt:     startedAt,
-		TTFTMS:        &ttftMS,
-	})
-	ttftMS = 1
-	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != 40 {
-		t.Fatalf("request event did not preserve an immutable TTFT: %#v", event.Performance.TTFTMS)
-	}
-
-	tooLarge := ^uint32(0)
-	clamped := mustNewRequestEvent(t, EventInput{
-		Authorization: &Authorization{RequestID: "request-clamped"},
-		RequestType:   string(schemas.ChatCompletionStreamRequest),
-		StartedAt:     startedAt,
-		TTFTMS:        &tooLarge,
-	})
-	if clamped.Performance.TTFTMS == nil || *clamped.Performance.TTFTMS != clamped.Performance.TotalMS {
-		t.Fatalf("TTFT must not exceed total request time: %#v", clamped)
-	}
-
-	buffered := mustNewRequestEvent(t, EventInput{
-		Authorization: &Authorization{RequestID: "request-buffered"},
-		RequestType:   string(schemas.ResponsesRequest),
-		StartedAt:     startedAt,
-		TTFTMS:        &tooLarge,
-	})
-	if buffered.Performance.TTFTMS != nil {
-		t.Fatalf("buffered request fabricated TTFT: %#v", buffered.Performance.TTFTMS)
-	}
-}
-
 func TestNewRequestEventProjectsSequentialProviderAttempts(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Second)
 	statusCode := 502
-	ttftMS := uint32(145)
 	response := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "provider-request"}}
 	event := mustNewRequestEvent(t, EventInput{
 		Authorization: &Authorization{
@@ -520,9 +482,9 @@ func TestNewRequestEventProjectsSequentialProviderAttempts(t *testing.T) {
 				Response:    response,
 			},
 		},
-		RequestType: string(schemas.ChatCompletionStreamRequest),
-		StartedAt:   base,
-		TTFTMS:      &ttftMS,
+		RequestType:  string(schemas.ChatCompletionStreamRequest),
+		StartedAt:    base,
+		FirstTokenAt: base.Add(145 * time.Millisecond),
 	})
 
 	if len(event.ProviderAttempts) != 2 {
@@ -542,22 +504,21 @@ func TestNewRequestEventProjectsSequentialProviderAttempts(t *testing.T) {
 	if first, last := event.ProviderAttempts[0], event.ProviderAttempts[1]; last.StartMS+last.LatencyMS-first.StartMS != 135 {
 		t.Fatalf("provider calls = %#v, want 135 ms from the first start to the last end", event.ProviderAttempts)
 	}
-	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != ttftMS {
-		t.Fatalf("TTFT = %#v, want %d", event.Performance.TTFTMS, ttftMS)
+	if event.Performance.TTFTMS == nil || *event.Performance.TTFTMS != 145 {
+		t.Fatalf("TTFT = %#v, want 145", event.Performance.TTFTMS)
 	}
 
-	requestTTFTMS := uint32(7)
 	singleAttempt := mustNewRequestEvent(t, EventInput{
 		Authorization:    &Authorization{ProviderKey: "openai", RequestID: "request-single"},
 		ProviderAttempts: []ProviderAttemptInput{{Provider: "anthropic", StartedAt: base.Add(20 * time.Millisecond), CompletedAt: base.Add(21 * time.Millisecond)}},
-		TTFTMS:           &requestTTFTMS,
+		FirstTokenAt:     base.Add(7 * time.Millisecond),
 		RequestType:      string(schemas.ChatCompletionStreamRequest),
 		StartedAt:        base,
 	})
 	if len(singleAttempt.ProviderAttempts) != 1 || singleAttempt.ProviderAttempts[0].Provider != "anthropic" || singleAttempt.ProviderAttempts[0].LatencyMS != 1 {
 		t.Fatalf("single observed attempt was not preserved: %#v", singleAttempt.ProviderAttempts)
 	}
-	if got := singleAttempt.Performance.TTFTMS; got == nil || *got != requestTTFTMS {
+	if got := singleAttempt.Performance.TTFTMS; got == nil || *got != 7 {
 		t.Fatalf("single observed attempt lost request TTFT: %#v", got)
 	}
 }

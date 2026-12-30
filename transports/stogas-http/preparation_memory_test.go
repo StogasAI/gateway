@@ -284,7 +284,7 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := stogas.NewState(resolution, "sk-test", nil, stogas.AdapterFor(resolution.Provider))
+		state := stogas.NewState(resolution, "sk-test")
 		for _, step := range []func(*stogas.State) error{stogas.ValidateRequest, state.Adapter.SanitizeRequest, state.Adapter.EstimateHold} {
 			if err := step(state); err != nil {
 				t.Fatal(err)

@@ -1,12 +1,48 @@
 package stogas
 
-import "github.com/maximhq/bifrost/core/schemas"
+import (
+	"github.com/maximhq/bifrost/core/bridge"
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
+)
 
 // Text material is independent of billing usage. Keep exact UTF-8 byte counts;
 // presentation divides by four. Summaries and ciphertext cannot measure reasoning.
 type textMaterial struct {
 	output, reasoning int
 	visible, opaque   int
+}
+
+// countedText is the text material of a reply. observed is false until the reply holds something that could
+// have text, so that a record tells no text from a reply that never came.
+type countedText struct {
+	textMaterial
+	observed bool
+}
+
+// textMeter counts the text material of a reply as it arrives.
+type textMeter struct {
+	countedText
+	// items holds what the item at each place of a Responses stream has given so far, which its end states anew.
+	items map[int]textMaterial
+	// atStop is what had arrived when the client stopped, once more could have.
+	atStop *countedText
+}
+
+// clientStopped keeps what a client that stopped had received. It runs before the text of what arrives after
+// that counts, and the first call counts.
+func (m *textMeter) clientStopped() {
+	if m.atStop == nil {
+		m.atStop = new(m.countedText)
+	}
+}
+
+// received is what a client that stopped had received: all of the text when nothing arrived afterwards.
+func (m *textMeter) received() countedText {
+	if m.atStop != nil {
+		return *m.atStop
+	}
+	return m.countedText
 }
 
 func (m *textMaterial) add(other textMaterial, sign int) {
@@ -158,34 +194,14 @@ func responsesOutputDelta(eventType schemas.ResponsesStreamResponseType) (output
 	return false, false
 }
 
-// keepClientStopText keeps the text material that a stopped client had received, before text
-// that arrives after it stopped counts. Only the goroutine that observes text calls it.
-func (s *State) keepClientStopText() {
-	if s.clientStopTextTaken {
-		return
-	}
-	if s.ClientStopped().IsZero() {
-		return
-	}
-	s.clientStopText, s.clientStopTextObserved, s.clientStopTextTaken = s.textMaterial, s.textMaterialObserved, true
-}
-
-// clientStopTextMaterial is the text material that a client which stopped early had received:
-// everything observed when no text arrived after it stopped.
-func (s *State) clientStopTextMaterial() (textMaterial, bool) {
-	if s.clientStopTextTaken {
-		return s.clientStopText, s.clientStopTextObserved
-	}
-	return s.textMaterial, s.textMaterialObserved
-}
-
-func (s *State) observeChatTextMaterial(response *schemas.BifrostChatResponse) {
+// readChat counts the text of a Chat Completions reply, or of one chunk of its stream, and of the calls of
+// Gemini's own tools that came with it.
+func (m *textMeter) readChat(response *schemas.BifrostChatResponse, hosted []bridge.HostedCall) {
 	if response == nil || len(response.Choices) == 0 {
 		return
 	}
-	s.keepClientStopText()
 	var material textMaterial
-	for _, call := range s.geminiReplies.StartedItems() {
+	for _, call := range hosted {
 		responsesItemOutputText(0, call.Item, func(_ textSource, text string, _ bool) { material.output += len(text) })
 	}
 	for i := range response.Choices {
@@ -219,8 +235,8 @@ func (s *State) observeChatTextMaterial(response *schemas.BifrostChatResponse) {
 		}
 		material.reasoning += max(detailText, textBytes(reasoning))
 	}
-	s.textMaterial.add(material, 1)
-	s.textMaterialObserved = true
+	m.add(material, 1)
+	m.observed = true
 }
 
 func responsesItemTextMaterial(item *schemas.ResponsesMessage) textMaterial {
@@ -243,35 +259,32 @@ func responsesItemTextMaterial(item *schemas.ResponsesMessage) textMaterial {
 	return material
 }
 
-func (s *State) observeResponsesTextMaterial(response *schemas.BifrostResponsesResponse) {
+// readResponses counts the text of a whole Responses reply, in place of what its events have given.
+func (m *textMeter) readResponses(response *schemas.BifrostResponsesResponse) {
 	if response == nil {
 		return
 	}
-	s.keepClientStopText()
-	s.textMaterial = textMaterial{}
+	m.textMaterial = textMaterial{}
 	for i := range response.Output {
-		s.textMaterial.add(responsesItemTextMaterial(&response.Output[i]), 1)
+		m.add(responsesItemTextMaterial(&response.Output[i]), 1)
 	}
-	s.textMaterialObserved = true
-	s.responsesTextMaterial = nil
+	m.observed = true
+	m.items = nil
 }
 
-func (s *State) observeResponsesStreamTextMaterial(event *schemas.BifrostResponsesStreamResponse) {
-	if event == nil {
-		return
-	}
-	s.keepClientStopText()
+// readEvent counts the text that an event of a Responses stream adds.
+func (m *textMeter) readEvent(event *schemas.BifrostResponsesStreamResponse) {
 	if event.Type == schemas.ResponsesStreamResponseTypeCompleted || event.Type == schemas.ResponsesStreamResponseTypeIncomplete {
 		// The validated terminal snapshot replaces accumulated deltas, so echoes
 		// and item-done snapshots never count the same text twice.
-		s.observeResponsesTextMaterial(event.Response)
+		m.readResponses(event.Response)
 		return
 	}
 	if event.OutputIndex == nil {
 		return
 	}
 	index := *event.OutputIndex
-	previous := s.responsesTextMaterial[index]
+	previous := m.items[index]
 	current := previous
 	switch output, _ := responsesOutputDelta(event.Type); {
 	case output:
@@ -291,32 +304,26 @@ func (s *State) observeResponsesStreamTextMaterial(event *schemas.BifrostRespons
 	default:
 		return
 	}
-	if s.responsesTextMaterial == nil {
-		s.responsesTextMaterial = make(map[int]textMaterial)
+	if m.items == nil {
+		m.items = make(map[int]textMaterial)
 	}
-	s.responsesTextMaterial[index] = current
-	s.textMaterial.add(previous, -1)
-	s.textMaterial.add(current, 1)
-	s.textMaterialObserved = true
+	m.items[index] = current
+	m.add(previous, -1)
+	m.add(current, 1)
+	m.observed = true
 }
 
-func (s *State) reasoningTextBytes() (int, bool) {
-	return s.reasoningBytes(s.textMaterial, s.textMaterialObserved)
-}
-
-func (s *State) reasoningBytes(material textMaterial, observed bool) (int, bool) {
-	if !observed || material.opaque > 0 {
+// reasoningBytes is the size of the reasoning that the text of a reply to the request shows, where all of it is shown.
+func (m textMaterial) reasoningBytes(resolution *catalog.ResolvedRequest) (size int, known bool) {
+	switch reasons := resolution.Deployment.ReasoningSupported; {
+	case m.opaque > 0:
 		return 0, false
-	}
 	// Native Claude thinking is summarized even when core labels it text.
-	if stateUsesClaudeWire(s) && (material.visible > 0 || s.Resolution.Deployment.ReasoningSupported) {
+	case resolution.UsesClaudeWire() && (m.visible > 0 || reasons):
 		return 0, false
+	case m.visible > 0:
+		return m.reasoning, true
+	default:
+		return 0, !reasons
 	}
-	if material.visible > 0 {
-		return material.reasoning, true
-	}
-	if s.Resolution != nil && !s.Resolution.Deployment.ReasoningSupported {
-		return 0, true
-	}
-	return 0, false
 }

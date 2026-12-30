@@ -117,8 +117,8 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 				if err := state.Adapter.IngestChunk(state, own); err != nil {
 					t.Fatalf("%s: %v", recorded.Name, err)
 				}
-				note(index, max(streamOutput(own), state.unsentOutput))
-				state.unsentOutput = noOutput
+				note(index, max(streamOutput(own), state.unsent))
+				state.unsent = noOutput
 			}
 		}
 	case strings.HasSuffix(path, "/chat/completions"):
@@ -800,9 +800,8 @@ func coreItemTypes(t *testing.T) []schemas.ResponsesMessageType {
 	return types
 }
 
-// TestOutputStartsTheClockOnce checks what the record takes from the chunks of a stream: the times
-// to the first token and to the first answer, each once on the request's clock, and any output as
-// observed.
+// TestOutputStartsTheClockOnce checks what the record takes from the chunks of a stream: when the
+// client had the first token and the first answer, each noted once, and any output as observed.
 func TestOutputStartsTheClockOnce(t *testing.T) {
 	event := func(kind schemas.ResponsesStreamResponseType, item *schemas.ResponsesMessage, delta string) *schemas.BifrostStreamChunk {
 		response := &schemas.BifrostResponsesStreamResponse{Type: kind, Item: item}
@@ -819,7 +818,7 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 	sealed := event(schemas.ResponsesStreamResponseTypeOutputItemDone, reasoning, "")
 	text := event(schemas.ResponsesStreamResponseTypeOutputTextDelta, nil, "Hi")
 
-	state := &State{StartedAt: time.Now().Add(-20 * time.Millisecond)}
+	state := testState(&State{})
 	for _, step := range []struct {
 		name               string
 		chunk              *schemas.BifrostStreamChunk
@@ -840,65 +839,59 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 			t.Fatalf("%s: gives the first token = %v, want %v", step.name, got, step.first)
 		}
 		state.ObserveStreamOutput(step.chunk, step.delivered)
-		if state.ProviderOutputObserved != step.observed || (state.TTFTMS != nil) != step.measured || (state.TTFATMS != nil) != step.measured {
-			t.Fatalf("%s: observed %v, TTFT %v, TTFAT %v, want %v and %v", step.name, state.ProviderOutputObserved, state.TTFTMS, state.TTFATMS, step.observed, step.measured)
+		if state.ProviderOutputObserved != step.observed || state.FirstTokenAt.IsZero() == step.measured || state.FirstAnswerAt.IsZero() == step.measured {
+			t.Fatalf("%s: observed %v, first token %v, first answer %v, want %v and %v", step.name, state.ProviderOutputObserved, state.FirstTokenAt, state.FirstAnswerAt, step.observed, step.measured)
 		}
 	}
 	// Encrypted reasoning is no token, so the first token of this reply is its first answer.
-	if *state.TTFTMS < 20 || *state.TTFATMS != *state.TTFTMS {
-		t.Fatalf("TTFT = %d ms and TTFAT = %d ms, want both the request's 20 ms", *state.TTFTMS, *state.TTFATMS)
+	if state.FirstAnswerAt != state.FirstTokenAt {
+		t.Fatalf("first token at %v and first answer at %v, want both at once", state.FirstTokenAt, state.FirstAnswerAt)
 	}
 
 	// Reasoning that the client reads is its first token, and the answer after it its first answer.
 	summary := &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
 		Type: schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, Delta: new("Adding"),
 	}}
-	thinking := &State{StartedAt: time.Now().Add(-20 * time.Millisecond)}
+	thinking := testState(&State{})
 	if !thinking.FirstTokenIn(summary) {
 		t.Fatal("readable reasoning does not give the first token")
 	}
 	thinking.ObserveStreamOutput(summary, true)
-	if thinking.TTFTMS == nil || thinking.TTFATMS != nil {
-		t.Fatalf("after reasoning: TTFT %v, TTFAT %v", thinking.TTFTMS, thinking.TTFATMS)
+	read := thinking.FirstTokenAt
+	if read.IsZero() || !thinking.FirstAnswerAt.IsZero() {
+		t.Fatalf("after reasoning: first token %v, first answer %v", read, thinking.FirstAnswerAt)
 	}
 	time.Sleep(5 * time.Millisecond)
 	thinking.ObserveStreamOutput(summary, true)
-	if thinking.TTFATMS != nil {
+	if !thinking.FirstAnswerAt.IsZero() {
 		t.Fatal("more reasoning gave the first answer")
 	}
 	thinking.ObserveStreamOutput(text, true)
-	if thinking.TTFATMS == nil || *thinking.TTFATMS < *thinking.TTFTMS+5 {
-		t.Fatalf("TTFT %d ms, TTFAT %v, want the answer at least 5 ms after the reasoning", *thinking.TTFTMS, thinking.TTFATMS)
+	if thinking.FirstTokenAt != read || thinking.FirstAnswerAt.Sub(read) < 5*time.Millisecond {
+		t.Fatalf("first token %v and first answer %v, want the reasoning's %v and at least 5 ms later", thinking.FirstTokenAt, thinking.FirstAnswerAt, read)
 	}
 
 	// Reasoning that waits for an event goes out with the answer, so both come at once.
-	together := &State{StartedAt: time.Now()}
+	together := testState(&State{})
 	together.ObserveStreamOutput(summary, false)
 	together.ObserveStreamOutput(text, true)
-	if together.TTFTMS == nil || together.TTFATMS == nil || *together.TTFTMS != *together.TTFATMS {
-		t.Fatalf("reasoning sent with the answer: TTFT %v, TTFAT %v", together.TTFTMS, together.TTFATMS)
-	}
-
-	// A state without the request's start has no clock to measure with.
-	clockless := &State{}
-	clockless.ObserveStreamOutput(text, true)
-	if clockless.TTFTMS != nil || !clockless.ProviderOutputObserved {
-		t.Fatalf("without a start: TTFT %v, observed %v", clockless.TTFTMS, clockless.ProviderOutputObserved)
+	if together.FirstTokenAt.IsZero() || together.FirstTokenAt != together.FirstAnswerAt {
+		t.Fatalf("reasoning sent with the answer: first token %v, first answer %v", together.FirstTokenAt, together.FirstAnswerAt)
 	}
 
 	// Output that arrives from the provider is no output that the client has.
-	arriving := &State{StartedAt: time.Now()}
+	arriving := testState(&State{})
 	for _, chunk := range []*schemas.BifrostStreamChunk{created, sealed, text} {
-		arriving.observeProviderOutput(streamOutput(chunk))
+		arriving.outputArrived(streamOutput(chunk))
 		if chunk == created && !arriving.FirstOutputAt.IsZero() {
 			t.Fatal("the response's start counts as output")
 		}
 	}
-	if arriving.FirstOutputAt.IsZero() || arriving.LastOutputAt.Before(arriving.FirstOutputAt) || arriving.ProviderOutputObserved || arriving.TTFTMS != nil {
-		t.Fatalf("arriving output: first %v, last %v, observed %v, TTFT %v", arriving.FirstOutputAt, arriving.LastOutputAt, arriving.ProviderOutputObserved, arriving.TTFTMS)
+	if arriving.FirstOutputAt.IsZero() || arriving.LastOutputAt.Before(arriving.FirstOutputAt) || arriving.ProviderOutputObserved || !arriving.FirstTokenAt.IsZero() {
+		t.Fatalf("arriving output: first %v, last %v, observed %v, first token %v", arriving.FirstOutputAt, arriving.LastOutputAt, arriving.ProviderOutputObserved, arriving.FirstTokenAt)
 	}
 	first := arriving.FirstOutputAt
-	arriving.observeProviderOutput(answerOutput)
+	arriving.outputArrived(answerOutput)
 	if arriving.FirstOutputAt != first {
 		t.Fatal("later output moved the first")
 	}
@@ -911,14 +904,14 @@ func TestWholeReplyHasOutputWithoutATimeToFirstToken(t *testing.T) {
 		content string
 		output  bool
 	}{{"hello", true}, {"", false}} {
-		state := &State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now().Add(-time.Second)}
+		state := testState(&State{Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now().Add(-time.Second)})
 		reply := validUnaryChatProviderResponse()
 		reply.Choices[0].ChatNonStreamResponseChoice.Message.Content = &schemas.ChatMessageContent{ContentStr: &test.content}
 		if err := (DefaultAdapter{}).IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if state.ProviderOutputObserved != test.output || state.FirstOutputAt.IsZero() == test.output || state.TTFTMS != nil || state.TTFATMS != nil {
-			t.Fatalf("reply %q: observed %v, first output %v, TTFT %v, TTFAT %v", test.content, state.ProviderOutputObserved, state.FirstOutputAt, state.TTFTMS, state.TTFATMS)
+		if state.ProviderOutputObserved != test.output || state.FirstOutputAt.IsZero() == test.output || !state.FirstTokenAt.IsZero() || !state.FirstAnswerAt.IsZero() {
+			t.Fatalf("reply %q: observed %v, first output %v, first token %v, first answer %v", test.content, state.ProviderOutputObserved, state.FirstOutputAt, state.FirstTokenAt, state.FirstAnswerAt)
 		}
 	}
 }

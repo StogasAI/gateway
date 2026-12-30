@@ -73,7 +73,7 @@ func TestOpenAIContainerRepliesPass(t *testing.T) {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
 			var logged []string
-			for _, call := range state.loggedToolCalls() {
+			for _, call := range state.reply.loggedToolCalls() {
 				if call.CallID != "" {
 					t.Fatalf("logged %+v as a call that the client answers", call)
 				}
@@ -87,8 +87,8 @@ func TestOpenAIContainerRepliesPass(t *testing.T) {
 			if test.calls[0] == "shell_call" {
 				tool = catalog.HostedToolShell
 			}
-			if !state.hostedCalls[tool] || len(state.hostedCalls) != 1 {
-				t.Fatalf("called hosted tools %v, want %s", state.hostedCalls, tool)
+			if !state.reply.hostedTools[tool] || len(state.reply.hostedTools) != 1 {
+				t.Fatalf("called hosted tools %v, want %s", state.reply.hostedTools, tool)
 			}
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 				t.Fatal(err)
@@ -122,7 +122,7 @@ func TestOpenAIContainerStreamsAsRecorded(t *testing.T) {
 					t.Fatalf("recorded event %s refused: %v", event.Type, err)
 				}
 			}
-			calls := state.loggedToolCalls()
+			calls := state.reply.loggedToolCalls()
 			if len(calls) != 1 || calls[0].Type != test.call || calls[0].CallID != "" || calls[0].DoneAt.Before(calls[0].StartedAt) {
 				t.Fatalf("logged calls = %+v, want one timed %s that OpenAI ran", calls, test.call)
 			}
@@ -282,7 +282,7 @@ func TestClaudeRunsCodeInTheContainerThatARequestNames(t *testing.T) {
 			}
 			runs = append(runs, run)
 		}
-		if got := strings.Join(runs, ", "); got != test.runs || len(state.loggedToolCalls()) != len(runs) {
+		if got := strings.Join(runs, ", "); got != test.runs || len(state.reply.loggedToolCalls()) != len(runs) {
 			t.Errorf("%s on %s: the client gets %s, want %s", test.name, test.api, got, test.runs)
 		}
 		if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -456,7 +456,7 @@ func TestContainerDomainSecretsStayOut(t *testing.T) {
 		t.Fatalf("secrets %q", secrets)
 	}
 	reply := &schemas.BifrostResponsesResponse{}
-	if err := echoRequest(state, reply); err != nil {
+	if err := echoRequest(state.Resolution, reply); err != nil {
 		t.Fatal(err)
 	}
 	echo, err := json.Marshal(reply.Tools)
@@ -502,7 +502,7 @@ func TestWhatNobodyKnowsOfAToolStaysOut(t *testing.T) {
 		}
 	}
 	reply := &schemas.BifrostResponsesResponse{}
-	if err := echoRequest(state, reply); err != nil {
+	if err := echoRequest(state.Resolution, reply); err != nil {
 		t.Fatal(err)
 	}
 	echo, err := json.Marshal(reply.Tools)

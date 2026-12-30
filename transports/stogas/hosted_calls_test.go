@@ -535,10 +535,9 @@ func TestClaudeRepliesRecordTheirSearches(t *testing.T) {
 			for _, outcome := range []string{"whole", "broken off", "failed"} {
 				t.Run(client.path+" "+name+" "+outcome, func(t *testing.T) {
 					_, ctx, state := providerBody(t, client.path, client.body)
-					state.RequestType = string(state.Resolution.RequestType)
 					// A call that failed before this one, as a retry follows it.
-					state.beginProviderAttempt(time.Time{})
-					state.beginProviderAttempt(time.Time{})
+					state.beginAttempt(time.Now())
+					state.beginAttempt(time.Now())
 					events := stream
 					if outcome == "broken off" {
 						events = stream[:len(stream)-2]
@@ -575,11 +574,11 @@ func TestClaudeRepliesRecordTheirSearches(t *testing.T) {
 						want = none
 					}
 					attempts := state.providerAttemptInputs()
-					if len(attempts) != 2 || string(attempts[0].DataHandling) != string(loggedDataHandling(&reachable)) {
-						t.Fatalf("the earlier call records %s, want %s", attempts[0].DataHandling, loggedDataHandling(&reachable))
+					if len(attempts) != 2 || string(attempts[0].DataHandling) != string(loggedDataHandling(reachable)) {
+						t.Fatalf("the earlier call records %s, want %s", attempts[0].DataHandling, loggedDataHandling(reachable))
 					}
-					if got := attempts[1].DataHandling; string(got) != string(loggedDataHandling(&want)) {
-						t.Fatalf("the call records %s, want %s", got, loggedDataHandling(&want))
+					if got := attempts[1].DataHandling; string(got) != string(loggedDataHandling(want)) {
+						t.Fatalf("the call records %s, want %s", got, loggedDataHandling(want))
 					}
 				})
 			}

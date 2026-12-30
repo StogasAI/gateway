@@ -27,41 +27,44 @@ type observedToolCall struct {
 	doneAt    time.Time
 }
 
-// logToolCall records the call of an output item, which its key names, when a stream starts it, or untimed
-// in a whole reply. Calls past the log's limit are left out.
-func (s *State) logToolCall(key string, call observedToolCall) {
-	if len(s.toolCalls) >= billing.MaxLoggedToolCalls {
-		return
-	}
-	if s.toolCallPositions == nil {
-		s.toolCallPositions = make(map[string]int)
-	}
-	s.toolCallPositions[key] = len(s.toolCalls)
-	s.toolCalls = append(s.toolCalls, call)
+// toolCallLog holds a reply's first tool calls in the order of its output items, and finds one by its key.
+type toolCallLog struct {
+	calls     []observedToolCall
+	positions map[string]int
 }
 
-// finishToolCall ends a streamed call when the stream marks its item done.
-func (s *State) finishToolCall(key string, at time.Time) {
-	if position, ok := s.toolCallPositions[key]; ok && !s.toolCalls[position].startedAt.IsZero() {
-		s.toolCalls[position].doneAt = at
+// add records the call of an output item, which its key names, when a stream starts it, or untimed
+// in a whole reply. Calls past the log's limit are left out.
+func (l *toolCallLog) add(key string, call observedToolCall) {
+	if len(l.calls) >= billing.MaxLoggedToolCalls {
+		return
+	}
+	if l.positions == nil {
+		l.positions = make(map[string]int)
+	}
+	l.positions[key] = len(l.calls)
+	l.calls = append(l.calls, call)
+}
+
+// end ends a streamed call when the stream marks its item done.
+func (l *toolCallLog) end(key string, at time.Time) {
+	if position, ok := l.positions[key]; ok && !l.calls[position].startedAt.IsZero() {
+		l.calls[position].doneAt = at
 	}
 }
 
 // loggedToolCalls are the calls of a Chat or a Responses response, in output order. Gemini's reply to a
 // Responses client has both kinds, and its function calls come last there.
-func (s *State) loggedToolCalls() []billing.ToolCallInput {
-	if s == nil {
-		return nil
-	}
+func (r *replyReader) loggedToolCalls() []billing.ToolCallInput {
 	var calls []billing.ToolCallInput
-	for _, call := range s.toolCalls {
+	for _, call := range r.log.calls {
 		calls = append(calls, billing.ToolCallInput{
 			Type: call.itemType, Name: call.name, Namespace: call.namespace, Server: call.server,
 			CallID: call.callID, StartedAt: call.startedAt, DoneAt: call.doneAt,
 		})
 	}
 	// The log names a call of a translated request as the client sees it.
-	made := s.chatToolCalls[:min(len(s.chatToolCalls), billing.MaxLoggedToolCalls-len(calls))]
+	made := r.chat.calls[:min(len(r.chat.calls), billing.MaxLoggedToolCalls-len(calls))]
 	items := make([]schemas.ResponsesMessage, len(made))
 	for i, call := range made {
 		kind := schemas.ResponsesMessageTypeFunctionCall
@@ -70,9 +73,7 @@ func (s *State) loggedToolCalls() []billing.ToolCallInput {
 		}
 		items[i] = schemas.ResponsesMessage{Type: &kind, ResponsesToolMessage: &schemas.ResponsesToolMessage{Name: &call.name}}
 	}
-	if s.Resolution != nil {
-		providerutils.RestoreResponsesToolCalls(s.Resolution.ClientTools(), &schemas.BifrostResponsesResponse{Output: items})
-	}
+	providerutils.RestoreResponsesToolCalls(r.resolution.ClientTools(), &schemas.BifrostResponsesResponse{Output: items})
 	for i, call := range made {
 		calls = append(calls, billing.ToolCallInput{
 			Type: string(*items[i].Type), Name: stringValue(items[i].Name), Namespace: callNamespace(items[i].ResponsesToolMessage),

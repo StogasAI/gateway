@@ -25,7 +25,7 @@ func customerRequestState(t *testing.T, route string, body []byte) (*State, erro
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	state := NewState(resolved, "sk-test")
 	state.PreparedCredential = customer
 	return state, ValidateRequest(state)
 }
@@ -137,7 +137,7 @@ func TestProviderResponsesEchoOnlyTheRequestedProviderState(t *testing.T) {
 			if err := json.Unmarshal([]byte(`{"id":"resp_2","object":"response","status":"completed","output":[],`+reported+`}`), &response); err != nil {
 				t.Fatal(err)
 			}
-			if err := observeResponsesReply(state, &response); err != nil {
+			if err := state.reply.readResponses(&response); err != nil {
 				t.Fatal(err)
 			}
 			got := map[string]json.RawMessage{}
@@ -177,7 +177,7 @@ func TestRecordedStoredResponsesPassTheReplyChecks(t *testing.T) {
 			}
 			reply := recorded.responsesReply(t)
 			provided := *reply
-			if err := observeResponsesReply(state, reply); err != nil {
+			if err := state.reply.readResponses(reply); err != nil {
 				t.Fatal(err)
 			}
 			if reply.Store == nil || !*reply.Store || !state.Resolution.ProviderState().Store {

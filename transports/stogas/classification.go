@@ -32,12 +32,12 @@ func (s *State) timeClassification(start time.Time) {
 
 // outputLanguage classifies the sample once, when the record needs it.
 func (s *State) outputLanguage() string {
-	if s.reply.language == nil {
+	if s.classified.language == nil {
 		defer s.timeClassification(time.Now())
-		language := s.reply.sample.Language()
-		s.reply.language = &language
+		language := s.classified.sample.Language()
+		s.classified.language = &language
 	}
-	return *s.reply.language
+	return *s.classified.language
 }
 
 func (c *replyClassification) read(source textSource, text string, sample, count bool) {
@@ -79,7 +79,7 @@ func (s *State) classifyChatOutput(response *schemas.BifrostChatResponse) {
 	defer s.timeClassification(time.Now())
 	for i := range response.Choices {
 		chatOutputText(&response.Choices[i], func(source textSource, text string, reply bool) {
-			s.reply.read(source, text, reply && language, hidden)
+			s.classified.read(source, text, reply && language, hidden)
 		})
 	}
 }
@@ -92,7 +92,7 @@ func (s *State) classifyResponsesOutput(response *schemas.BifrostResponsesRespon
 	defer s.timeClassification(time.Now())
 	for i := range response.Output {
 		responsesItemOutputText(i, &response.Output[i], func(source textSource, text string, reply bool) {
-			s.reply.read(source, text, reply && language, hidden)
+			s.classified.read(source, text, reply && language, hidden)
 		})
 	}
 }
@@ -115,7 +115,7 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 		case event.CommandIndex != nil:
 			source.part = *event.CommandIndex
 		}
-		s.reply.read(source, stringValue(event.Delta), reply && language, hidden)
+		s.classified.read(source, stringValue(event.Delta), reply && language, hidden)
 		return
 	}
 	item := event.Item
@@ -125,14 +125,14 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 	switch {
 	case event.Type == schemas.ResponsesStreamResponseTypeOutputItemAdded:
 		if call := item.ResponsesApplyPatchCall; call != nil && call.Operation != nil {
-			s.reply.read(textSource{kind: responsesPath, item: index}, call.Operation.Path, false, hidden)
+			s.classified.read(textSource{kind: responsesPath, item: index}, call.Operation.Path, false, hidden)
 		}
 	case event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone && *item.Type == schemas.ResponsesMessageTypeComputerCall:
 		for i, action := range providerComputerActions(item.ResponsesToolMessage) {
-			s.reply.read(textSource{kind: responsesValue, item: index, part: i}, stringValue(action.Text), false, hidden)
+			s.classified.read(textSource{kind: responsesValue, item: index, part: i}, stringValue(action.Text), false, hidden)
 		}
 	case event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone && item.ResponsesImageGenerationCall != nil:
-		s.reply.read(textSource{kind: responsesValue, item: index}, stringValue(item.ResponsesImageGenerationCall.RevisedPrompt), false, hidden)
+		s.classified.read(textSource{kind: responsesValue, item: index}, stringValue(item.ResponsesImageGenerationCall.RevisedPrompt), false, hidden)
 	}
 }
 
@@ -173,8 +173,8 @@ func (s *State) pluginMetrics() plugins.Metrics {
 			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.outputLanguage()}
 		case policy.ClassifierHiddenCharacters:
 			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
-			if s.reply.counted {
-				result.HiddenCharacters.Output = new(uint32(min(s.reply.hidden.Count(), math.MaxUint32)))
+			if s.classified.counted {
+				result.HiddenCharacters.Output = new(uint32(min(s.classified.hidden.Count(), math.MaxUint32)))
 			}
 		}
 	}

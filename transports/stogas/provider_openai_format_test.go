@@ -77,7 +77,7 @@ func resolveAWSState(t *testing.T, path, body string) (*State, error) {
 	if resolution.Provider != catalog.ProviderAWS {
 		t.Fatalf("provider = %q, want AWS", resolution.Provider)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	_, state.PreparedCredential = customerOpenAICredential(t)
 	if err := ValidateRequest(state); err != nil {
 		return nil, err
@@ -532,7 +532,7 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID, which only a BYOK credential can read") {
 				t.Errorf("%s without a customer's credential gives %v", path, err)
 			}

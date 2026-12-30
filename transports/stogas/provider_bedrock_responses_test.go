@@ -174,7 +174,7 @@ func runBedrockTurn(t *testing.T, account, client, reply string) bedrockTurn {
 		t.Fatal(err)
 	}
 	resolution.SetAccountTag(account)
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	_, state.PreparedCredential = customerOpenAICredential(t)
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)

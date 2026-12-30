@@ -125,7 +125,7 @@ func TestOpenAIToolSearchStreamsAsRecorded(t *testing.T) {
 			if err := replayLocalToolStream(state, recorded.responsesStream(t)); err != nil {
 				t.Fatalf("recorded stream refused: %v", err)
 			}
-			calls := state.loggedToolCalls()
+			calls := state.reply.loggedToolCalls()
 			if len(calls) != len(test.calls) {
 				t.Fatalf("logged calls = %+v, want %+v", calls, test.calls)
 			}
@@ -170,7 +170,7 @@ func TestClaudesToolSearchIsLogged(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got []string
-		for _, call := range state.loggedToolCalls() {
+		for _, call := range state.reply.loggedToolCalls() {
 			if misfit := loggedCallMisfit(call); misfit != "" {
 				t.Errorf("%s: %s", name, misfit)
 			}
@@ -233,7 +233,7 @@ func TestOpenAIToolSearchRepliesGoBack(t *testing.T) {
 // A tool that the client's search loads is callable like a declared one.
 func TestOpenAIToolSearchLoadsCallableTools(t *testing.T) {
 	recorded, request := toolSearchExchange(t, "client search replay")
-	if err := observeResponsesReply(resolvedResponseValidationState(t, request), recorded.responsesReply(t)); err != nil {
+	if err := resolvedResponseValidationState(t, request).reply.readResponses(recorded.responsesReply(t)); err != nil {
 		t.Fatalf("recorded reply refused: %v", err)
 	}
 }
@@ -257,7 +257,7 @@ func TestAzureToolSearchPassesAsRecorded(t *testing.T) {
 			if len(recorded.Response.Events) > 0 {
 				err = replayLocalToolStream(state, recorded.responsesStream(t))
 			} else {
-				err = observeResponsesReply(state, recorded.responsesReply(t))
+				err = state.reply.readResponses(recorded.responsesReply(t))
 			}
 			if err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
@@ -339,7 +339,7 @@ func TestImageSearchReachesOpenAIAndKeepsItsResults(t *testing.T) {
 	if err := sonic.Unmarshal([]byte(reply), &response); err != nil {
 		t.Fatal(err)
 	}
-	if err := observeResponsesReply(resolvedResponseValidationState(t, request), &response); err != nil {
+	if err := resolvedResponseValidationState(t, request).reply.readResponses(&response); err != nil {
 		t.Fatalf("reply refused: %v", err)
 	}
 	returned, err := sonic.Marshal(response.Output[0])
@@ -584,7 +584,7 @@ func TestClaudeCallsAClientsSearch(t *testing.T) {
 				item.Get("status").Str != "completed" || item.Get("call_id").Str != want.Get("id").Str || item.Get("arguments").Raw != arguments {
 				t.Errorf("the client gets %s, Claude wrote %s", reply.Raw, want.Raw)
 			}
-			calls := call.state.loggedToolCalls()
+			calls := call.state.reply.loggedToolCalls()
 			if len(calls) != 1 || calls[0].Type != "tool_search_call" || calls[0].CallID != want.Get("id").Str {
 				t.Errorf("logged calls = %+v", calls)
 			}

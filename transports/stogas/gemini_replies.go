@@ -12,7 +12,7 @@ import (
 // nothing to say of a reply, for any other. A thought signature reaches the client bound to the account
 // that produced it.
 func newGeminiReplies(resolution *catalog.ResolvedRequest) *geminiprovider.ChatReplies {
-	if resolution == nil || !resolution.RunsGeminiModel() {
+	if !resolution.RunsGeminiModel() {
 		return nil
 	}
 	return geminiprovider.NewChatReplies(geminiprovider.ChatRepliesConfig{
@@ -40,9 +40,10 @@ func geminiOwnTools(resolution *catalog.ResolvedRequest) []string {
 // stream, which came at the given time. Each is output of the model, as those of a Responses stream are
 // (responsesItemOutput).
 func (s *State) observeGeminiCalls(at time.Time) {
-	for _, call := range s.geminiReplies.OwnToolCalls() {
+	reply := s.reply
+	for _, call := range reply.gemini.OwnToolCalls() {
 		if call.Ended {
-			s.finishToolCall(call.Key, time.Now())
+			reply.log.end(call.Key, time.Now())
 			continue
 		}
 		tool := catalog.HostedToolOfGemini(call.Tool)
@@ -50,12 +51,12 @@ func (s *State) observeGeminiCalls(at time.Time) {
 		if tool == catalog.HostedToolEnterpriseWebSearch {
 			kind = schemas.ResponsesMessageTypeWebSearchCall
 		}
-		s.responsesToolCalls++
-		s.recordHostedCall(tool)
-		s.observeProviderOutput(stepOutput)
-		s.logToolCall(call.Key, observedToolCall{itemType: string(kind), startedAt: at})
+		reply.hostedCalls++
+		reply.callHosted(tool)
+		s.outputArrived(stepOutput)
+		reply.log.add(call.Key, observedToolCall{itemType: string(kind), startedAt: at})
 	}
-	if len(s.geminiReplies.StartedItems()) > 0 {
-		s.unsentOutput = max(s.unsentOutput, stepOutput)
+	if len(reply.gemini.StartedItems()) > 0 {
+		s.unsent = max(s.unsent, stepOutput)
 	}
 }

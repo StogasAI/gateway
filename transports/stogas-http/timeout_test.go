@@ -43,7 +43,7 @@ func TestResponseDeadlinePreservesProviderLifetimeAndFinalUsage(t *testing.T) {
 				startCall(ctx.responseWait, 5*time.Minute)
 				cancel := func() { ctx.responseWait.stop(); cancelRequest() }
 				defer cancel()
-				state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
+				state := stogas.NewState(&catalog.ResolvedRequest{Route: catalog.RouteChat}, "")
 				provider := make(chan *schemas.BifrostStreamChunk)
 				releaseProvider := make(chan struct{})
 				release := sync.OnceFunc(func() { close(releaseProvider) })
@@ -157,7 +157,7 @@ func TestOutputTimeoutPreservesUsageOnProviderStartupFailure(t *testing.T) {
 		if request.Err() != nil {
 			t.Fatal("caller timeout canceled the upstream request")
 		}
-		state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}}
+		state := stogas.NewState(&catalog.ResolvedRequest{Route: catalog.RouteChat}, "")
 		failure := &schemas.BifrostError{Type: schemas.Ptr(schemas.RequestCancelled), Error: &schemas.ErrorField{Message: "provider canceled"}, ExtraFields: schemas.BifrostErrorExtraFields{BilledUsage: &schemas.BifrostLLMUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}}}
 		run := testRun(&Server{}, ctx, request, state, cancel)
 		run.called, run.last, run.lastCtx = run.pair, failure, request

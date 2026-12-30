@@ -68,7 +68,7 @@ func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Opt
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &State{Resolution: resolution}
+	state := testState(&State{Resolution: resolution})
 	return newReplyRedaction(state, func() *redaction.Redactor { return redaction.NewReply(policy, request.Restorer()) }, nil)
 }
 
@@ -272,7 +272,7 @@ func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &State{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}, UpstreamCostUSD: "0", StartedAt: time.Now()}
+	state := testState(&State{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}, UpstreamCostUSD: "0", StartedAt: time.Now()})
 	_, err = streamReply(NewReplyRedaction(state, nil), []*schemas.BifrostStreamChunk{chatText(0, "Call +44 20 "), chatText(0, "7123 4567")})
 	failure := ReplyRedactionError(resolution, err)
 	if *failure.StatusCode != 400 || *failure.Error.Code != "redaction_refused" || failure.Error.Message != "Policy refuses a response that matches <PHONE_NUMBER>" {

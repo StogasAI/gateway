@@ -115,7 +115,7 @@ func heldInputTokens(t *testing.T, body string) (int64, *State) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestRemoteMCPRequestsSendOnlyTheClientsCap(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+		state := NewState(resolution, "sk-test")
 		if err := ValidateRequest(state); err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +257,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
@@ -323,12 +323,12 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 	state := resolvedResponseValidationState(t, approvalRequest)
 	response := validUnaryResponsesProviderResponse("resp_mcp_approval")
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpApprovalRequest("mcpr_1", "wiki")}
-	if err := observeResponsesReply(state, response); err != nil {
+	if err := state.reply.readResponses(response); err != nil {
 		t.Fatalf("listing and approval request rejected: %v", err)
 	}
 	// No call ran.
-	if state.responsesToolCalls != 0 {
-		t.Fatalf("counted %d calls", state.responsesToolCalls)
+	if calls := state.reply.hostedCalls + state.reply.clientCalls(); calls != 0 {
+		t.Fatalf("counted %d calls", calls)
 	}
 	// The reply's copy of the tool reads as OpenAI writes it: no credential, and the URL as sent.
 	echoed, err := json.Marshal(response.Tools)
@@ -349,7 +349,7 @@ func TestProviderResponsesAcceptRemoteMCPItemsFromDeclaredServers(t *testing.T) 
 		Type: "mcp_protocol_error", Code: json.RawMessage(`-32600`), Message: new("bad request"),
 	}}
 	response.Output = []schemas.ResponsesMessage{mcpListing("mcpl_1", "wiki"), mcpCall("mcp_1", "wiki"), failed}
-	if err := observeResponsesReply(state, response); err != nil {
+	if err := state.reply.readResponses(response); err != nil {
 		t.Fatalf("calls within the cap rejected: %v", err)
 	}
 	if hostedCallsOf(state) != 2 {
@@ -375,12 +375,12 @@ func TestAStreamedMCPCallCountsOnce(t *testing.T) {
 		end,
 	} {
 		event.SequenceNumber = sequence
-		if err := observeResponsesEvent(state, event); err != nil {
+		if err := state.reply.readEvent(event); err != nil {
 			t.Fatalf("%s: %v", event.Type, err)
 		}
 	}
-	if hostedCallsOf(state) != 2 || len(state.loggedToolCalls()) != 3 {
-		t.Fatalf("hosted calls = %d, logged %+v", hostedCallsOf(state), state.loggedToolCalls())
+	if hostedCallsOf(state) != 2 || len(state.reply.loggedToolCalls()) != 3 {
+		t.Fatalf("hosted calls = %d, logged %+v", hostedCallsOf(state), state.reply.loggedToolCalls())
 	}
 }
 
@@ -411,7 +411,7 @@ func TestRecordedRemoteMCPRepliesPass(t *testing.T) {
 		t.Run(item.capture+"/"+item.name, func(t *testing.T) {
 			recorded := exchange(t, providerCapture(t, item.capture), item.name)
 			state := resolvedResponseValidationState(t, cutToolCallRequest(t, recorded))
-			if err := observeResponsesReply(state, recorded.responsesReply(t)); err != nil {
+			if err := state.reply.readResponses(recorded.responsesReply(t)); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
 			if hostedCallsOf(state) != item.hostedCalls {
@@ -539,7 +539,7 @@ func TestDeferredRemoteMCPServersLoadThroughToolSearch(t *testing.T) {
 				if len(recorded.Response.Events) > 0 {
 					err = replayLocalToolStream(state, recorded.responsesStream(t))
 				} else {
-					err = observeResponsesReply(state, recorded.responsesReply(t))
+					err = state.reply.readResponses(recorded.responsesReply(t))
 				}
 				if err != nil {
 					t.Fatalf("recorded reply refused: %v", err)
@@ -973,11 +973,11 @@ func TestRecordedClaudeMCPRepliesPass(t *testing.T) {
 			if _, err := claudeMCPReply(t, ctx, state, recorded); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			if hostedCallsOf(state) != item.hostedCalls || state.responsesClientCalls != item.clientCalls {
-				t.Fatalf("hosted calls %d, client calls %d, want %d and %d", hostedCallsOf(state), state.responsesClientCalls, item.hostedCalls, item.clientCalls)
+			if hostedCallsOf(state) != item.hostedCalls || state.reply.responses.clientCalls != item.clientCalls {
+				t.Fatalf("hosted calls %d, client calls %d, want %d and %d", hostedCallsOf(state), state.reply.responses.clientCalls, item.hostedCalls, item.clientCalls)
 			}
 			var logged []string
-			for _, call := range state.loggedToolCalls() {
+			for _, call := range state.reply.loggedToolCalls() {
 				logged = append(logged, call.Type+" "+call.Server+"/"+call.Name)
 			}
 			if !slices.Equal(logged, item.logged) {

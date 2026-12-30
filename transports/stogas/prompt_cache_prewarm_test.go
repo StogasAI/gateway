@@ -43,7 +43,7 @@ func TestPromptCachePrewarmNeverRunsAsAnOrdinaryRequest(t *testing.T) {
 			})
 			var state *State
 			if err == nil {
-				state = NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+				state = NewState(resolved, "sk-test")
 				err = ValidateRequest(state)
 			}
 			if item.err != "" {
@@ -114,7 +114,7 @@ func TestRecordedPrewarmsSettleTheirCacheWrites(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			var reply *schemas.BifrostResponsesResponse
 			if events := recorded.responsesStream(t); len(events) > 0 {
 				reply = events[len(events)-1].Response

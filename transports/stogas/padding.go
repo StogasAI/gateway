@@ -41,10 +41,10 @@ func padProviderBody(body []byte) []byte {
 // SetFirstTokenWrite records when the write that sent a paced stream's first token ended. Any
 // other stream writes each event as it comes and passes the zero time.
 func (s *State) SetFirstTokenWrite(at time.Time) {
-	if at.IsZero() || s.ttftAt.IsZero() {
+	if at.IsZero() || s.FirstTokenAt.IsZero() {
 		return
 	}
-	s.pacing = &plugins.PacingMetrics{FirstTokenDelayUS: plugins.Microseconds(at.Sub(s.ttftAt))}
+	s.pacing = &plugins.PacingMetrics{FirstTokenDelayUS: plugins.Microseconds(at.Sub(s.FirstTokenAt))}
 	if s.FinalEvent != nil {
 		s.FinalEvent.Plugins.Pacing = s.pacing
 	}

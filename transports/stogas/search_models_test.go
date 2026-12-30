@@ -72,7 +72,7 @@ func TestRecordedSearchModelUsageBillsOneCallAndThePagesItRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+		state := NewState(resolution, "sk-test")
 		for _, step := range []func(*State) error{ValidateRequest, state.Adapter.SanitizeRequest, state.Adapter.EstimateHold} {
 			if err := step(state); err != nil {
 				t.Fatalf("%s: %v", name, err)

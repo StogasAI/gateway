@@ -38,7 +38,7 @@ func TestOpenAIImageGenerationRepliesPass(t *testing.T) {
 			if err := ingestHostedToolReply(state, recorded.responsesReply(t)); err != nil {
 				t.Fatalf("recorded reply refused: %v", err)
 			}
-			calls := state.loggedToolCalls()
+			calls := state.reply.loggedToolCalls()
 			if len(calls) != test.images {
 				t.Fatalf("logged calls %+v, want %d images", calls, test.images)
 			}
@@ -74,7 +74,7 @@ func TestOpenAIImageGenerationStreamsAsRecorded(t *testing.T) {
 			t.Fatalf("recorded event %s refused: %v", event.Type, err)
 		}
 	}
-	calls := state.loggedToolCalls()
+	calls := state.reply.loggedToolCalls()
 	if len(calls) != 1 || calls[0].Type != "image_generation_call" || calls[0].CallID != "" || calls[0].DoneAt.Before(calls[0].StartedAt) {
 		t.Fatalf("logged calls = %+v, want one timed image", calls)
 	}

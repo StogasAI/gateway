@@ -169,10 +169,7 @@ func UpstreamProtocolError(err error) *schemas.BifrostError {
 // ValidateCompletedExecution fails a stream that broke off before the event that ends its reply, whose
 // client would otherwise take a cut reply for a whole one.
 func ValidateCompletedExecution(state *State) error {
-	if state == nil {
-		return nil
-	}
-	if state.chatStreamObserved && !state.chatStreamFinished || state.responsesStreamSeen && !state.responsesStreamEnded {
+	if state.reply.cut() {
 		return ErrProviderResponseMalformed
 	}
 	return nil

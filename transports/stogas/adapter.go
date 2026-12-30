@@ -74,157 +74,92 @@ func (DefaultAdapter) EstimateHold(state *State) error {
 }
 
 func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	if state == nil || chunk == nil {
-		return nil
-	}
-	parts := 0
-	if chunk.BifrostError != nil {
-		parts++
-	}
-	if chunk.BifrostChatResponse != nil {
-		parts++
-	}
-	if chunk.BifrostResponsesStreamResponse != nil {
-		parts++
-	}
-	if parts != 1 {
+	if !oneOf(chunk.BifrostError != nil, chunk.BifrostChatResponse != nil, chunk.BifrostResponsesStreamResponse != nil) {
 		return ErrProviderResponseMalformed
 	}
-	if chunk.BifrostError != nil {
+	if !state.ClientStopped().IsZero() {
+		state.text.clientStopped()
+	}
+	switch {
+	case chunk.BifrostError != nil:
 		state.BifrostError = chunk.BifrostError
 		if usage := chunk.BifrostError.ExtraFields.BilledUsage; usage != nil {
 			ingestReportedUsage(state, usage)
 		}
-		return nil
-	}
-	switch {
 	case chunk.BifrostChatResponse != nil:
 		response := chunk.BifrostChatResponse
 		arrived := streamOutput(chunk)
 		if usage := response.Usage; usage != nil {
 			ingestReportedUsage(state, usage)
 		}
-		if err := observeChatReply(state, response, true); err != nil {
+		if err := state.reply.readChat(response, true); err != nil {
 			return err
 		}
 		observeExecution(state, response.Model, response.ServiceTier, response.Speed, response.InferenceGeo, response.ExtraFields.RoutingInfo)
-		state.observeProviderOutput(arrived)
-		state.observeChatTextMaterial(response)
+		state.outputArrived(arrived)
+		state.text.readChat(response, state.reply.gemini.StartedItems())
 		state.classifyChatOutput(response)
 		state.Response = &schemas.BifrostResponse{ChatResponse: response}
 	case chunk.BifrostResponsesStreamResponse != nil:
-		streamResp := chunk.BifrostResponsesStreamResponse
-		if streamResp.Response != nil && streamResp.Response.Usage != nil {
-			usage := streamResp.Response.Usage.ToBifrostLLMUsage()
-			ingestReportedUsage(state, usage)
+		event := chunk.BifrostResponsesStreamResponse
+		if event.Response != nil && event.Response.Usage != nil {
+			ingestReportedUsage(state, event.Response.Usage.ToBifrostLLMUsage())
 		}
-		if err := observeResponsesEvent(state, streamResp); err != nil {
+		if err := state.reply.readEvent(event); err != nil {
 			return err
 		}
-		observeStreamExecution(state, streamResp)
-		state.observeProviderOutput(streamOutput(chunk))
-		state.observeResponsesStreamTextMaterial(streamResp)
-		state.classifyResponsesStream(streamResp)
-		if streamResp.Type == schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDone && streamResp.Arguments != nil && streamResp.OutputIndex != nil {
-			arguments, _ := state.Resolution.BindArguments(*streamResp.Arguments, state.encryptedParameters(state.responsesCalls[*streamResp.OutputIndex]))
-			streamResp.Arguments = &arguments
-		}
-		streamResp.Item = bindCiphertext(state, streamResp.Item)
-		if streamResp.Response != nil {
-			bindOutput(state, streamResp.Response.Output)
-		}
-		state.Response = &schemas.BifrostResponse{ResponsesStreamResponse: streamResp}
+		observeStreamExecution(state, event)
+		state.outputArrived(streamOutput(chunk))
+		state.text.readEvent(event)
+		state.classifyResponsesStream(event)
+		state.reply.bindEvent(event)
+		state.Response = &schemas.BifrostResponse{ResponsesStreamResponse: event}
 	}
 	return nil
 }
 
 func (DefaultAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
-	if state == nil {
+	state.BifrostError = bifrostErr
+	if bifrostErr != nil {
+		if usage := bifrostErr.ExtraFields.BilledUsage; usage != nil {
+			ingestReportedUsage(state, usage)
+		}
 		return nil
 	}
-	state.BifrostError = bifrostErr
-	usage := unambiguousResponseUsage(resp)
-	if usage != nil {
+	if usage := unambiguousResponseUsage(resp); usage != nil {
 		ingestReportedUsage(state, usage)
 	}
-	if bifrostErr == nil {
-		if err := observeReply(state, resp); err != nil {
-			return err
-		}
+	if err := state.reply.read(resp); err != nil {
+		return err
 	}
 	observeReplyExecution(state, resp)
-	if bifrostErr == nil {
-		if kind := max(wholeOutput(resp), state.unsentOutput); kind != noOutput {
-			state.observeProviderOutput(kind)
-			state.ProviderOutputObserved = true
-		}
-		if resp != nil {
-			state.observeChatTextMaterial(resp.ChatResponse)
-			state.observeResponsesTextMaterial(resp.ResponsesResponse)
-			state.classifyChatOutput(resp.ChatResponse)
-			state.classifyResponsesOutput(resp.ResponsesResponse)
-			if resp.ResponsesResponse != nil {
-				bindOutput(state, resp.ResponsesResponse.Output)
-			}
-		}
+	if kind := max(wholeOutput(resp), state.unsent); kind != noOutput {
+		state.outputArrived(kind)
+		state.ProviderOutputObserved = true
 	}
-	if bifrostErr != nil {
-		if billedUsage := bifrostErr.ExtraFields.BilledUsage; billedUsage != nil {
-			ingestReportedUsage(state, billedUsage)
-		}
+	if !state.ClientStopped().IsZero() {
+		state.text.clientStopped()
+	}
+	state.text.readChat(resp.ChatResponse, state.reply.gemini.StartedItems())
+	state.text.readResponses(resp.ResponsesResponse)
+	state.classifyChatOutput(resp.ChatResponse)
+	state.classifyResponsesOutput(resp.ResponsesResponse)
+	if resp.ResponsesResponse != nil {
+		state.reply.bindOutput(resp.ResponsesResponse.Output)
 	}
 	state.Response = resp
 	return nil
 }
 
-// bindCiphertext returns an output item with what its provider encrypted bound to the account of the
-// pair that returned it, before the client, an export or a translation to Chat Completions reads it:
-// its reasoning (catalog.ResolvedRequest.BindEncryptedReasoning), a compaction (BindCiphertext), the state of a
-// program (BindProgram) or the arguments of a call.
-func bindCiphertext(state *State, item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
-	if item != nil && item.ResponsesReasoning != nil && item.ResponsesReasoning.EncryptedContent != nil {
-		bound := state.Resolution.BindEncryptedReasoning(*item.ResponsesReasoning.EncryptedContent)
-		if item.Type != nil && *item.Type == schemas.ResponsesMessageTypeCompaction {
-			bound = state.Resolution.BindCiphertext(*item.ResponsesReasoning.EncryptedContent)
+// oneOf reports whether exactly one of the parts of a reply is present.
+func oneOf(parts ...bool) bool {
+	present := 0
+	for _, part := range parts {
+		if part {
+			present++
 		}
-		item.ResponsesReasoning.EncryptedContent = &bound
 	}
-	if item != nil && item.ProgramFingerprint() != "" {
-		bound := state.Resolution.BindProgram(*item)
-		return &bound
-	}
-	return bindEncryptedArguments(state, item)
-}
-
-// bindOutput is bindCiphertext for each item of a whole reply.
-func bindOutput(state *State, output []schemas.ResponsesMessage) {
-	for index := range output {
-		output[index] = *bindCiphertext(state, &output[index])
-	}
-}
-
-// bindEncryptedArguments returns a call of a function that asks for encrypted arguments as the client
-// gets it: with its ciphertext bound to the account (catalog.ResolvedRequest.BindArguments), and with
-// the names of the arguments that are ciphertext in encrypted_function_args. Codex needs an empty list
-// there to give an agent the message as text, as a model that does not encrypt wrote it. It returns any
-// other item itself, and changes none, because the response that ends a stream can share the item and
-// is compared with it.
-func bindEncryptedArguments(state *State, item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
-	if item == nil || item.Type == nil || *item.Type != schemas.ResponsesMessageTypeFunctionCall ||
-		item.ResponsesToolMessage == nil || item.ResponsesToolMessage.Name == nil || item.ResponsesToolMessage.Arguments == nil {
-		return item
-	}
-	call := *item.ResponsesToolMessage
-	parameters := state.encryptedParameters(toolName{callNamespace(&call), *call.Name})
-	// A call that only starts in a stream has no arguments yet.
-	if parameters == nil || *call.Arguments == "" {
-		return item
-	}
-	arguments, encrypted := state.Resolution.BindArguments(*call.Arguments, parameters)
-	call.Arguments, call.EncryptedFunctionArgs = &arguments, &encrypted
-	bound := *item
-	bound.ResponsesToolMessage = &call
-	return &bound
+	return present == 1
 }
 
 func ingestReportedUsage(state *State, usage *schemas.BifrostLLMUsage) {
@@ -254,20 +189,7 @@ func includeReasoningInCompletion(usage *schemas.BifrostLLMUsage) {
 }
 
 func unambiguousResponseUsage(resp *schemas.BifrostResponse) *schemas.BifrostLLMUsage {
-	if resp == nil {
-		return nil
-	}
-	parts := 0
-	for _, set := range []bool{
-		resp.ChatResponse != nil,
-		resp.ResponsesResponse != nil,
-		resp.ResponsesStreamResponse != nil,
-	} {
-		if set {
-			parts++
-		}
-	}
-	if parts != 1 {
+	if resp == nil || !oneOf(resp.ChatResponse != nil, resp.ResponsesResponse != nil, resp.ResponsesStreamResponse != nil) {
 		return nil
 	}
 	if resp.ChatResponse != nil {
@@ -280,36 +202,6 @@ func unambiguousResponseUsage(resp *schemas.BifrostResponse) *schemas.BifrostLLM
 		return resp.ResponsesStreamResponse.Response.Usage.ToBifrostLLMUsage()
 	}
 	return nil
-}
-
-// observeReply reads a whole reply, which holds one of the forms that the gateway serves.
-func observeReply(state *State, resp *schemas.BifrostResponse) error {
-	if resp == nil {
-		return ErrProviderResponseMalformed
-	}
-	parts := 0
-	if resp.ChatResponse != nil {
-		parts++
-	}
-	if resp.ResponsesResponse != nil {
-		parts++
-	}
-	if resp.ResponsesStreamResponse != nil {
-		parts++
-	}
-	if parts != 1 {
-		return ErrProviderResponseMalformed
-	}
-	switch {
-	case resp.ChatResponse != nil:
-		return observeChatReply(state, resp.ChatResponse, false)
-	case resp.ResponsesResponse != nil:
-		return observeResponsesReply(state, resp.ResponsesResponse)
-	case resp.ResponsesStreamResponse != nil:
-		return observeResponsesEvent(state, resp.ResponsesStreamResponse)
-	default:
-		return ErrProviderResponseMalformed
-	}
 }
 
 func (DefaultAdapter) CalculateUpstreamCost(state *State) error {

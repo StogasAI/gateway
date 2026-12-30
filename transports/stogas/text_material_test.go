@@ -8,6 +8,12 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
+// countedReasoning is the size of a reply's reasoning text, where its bytes are known.
+func countedReasoning(state *State) (int, bool) {
+	size, known := state.text.reasoningBytes(state.Resolution)
+	return size, known && state.text.observed
+}
+
 func TestChatTextMaterialSeparatesReasoningAndToolArguments(t *testing.T) {
 	var response schemas.BifrostChatResponse
 	if err := json.Unmarshal([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"café","reasoning":"推理","reasoning_details":[{"index":0,"type":"reasoning.text","text":"推理"}],"tool_calls":[{"type":"function","function":{"name":"lookup","arguments":"{}"}}]}}]}`), &response); err != nil {
@@ -15,7 +21,7 @@ func TestChatTextMaterialSeparatesReasoningAndToolArguments(t *testing.T) {
 	}
 	state := chatResponseValidationState()
 	state.Resolution.Deployment.ReasoningSupported = true
-	state.observeChatTextMaterial(&response)
+	state.text.readChat(&response, nil)
 	meters := metersForState(state)
 	if meters[billing.MeterOutputTextBytes].Quantity != "7" || meters[billing.MeterReasoningTextBytes].Quantity != "6" {
 		t.Fatalf("UTF-8 content/arguments and reasoning must be counted once: %#v", meters)
@@ -26,7 +32,7 @@ func TestChatTextMaterialSeparatesReasoningAndToolArguments(t *testing.T) {
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure} {
 		state.Resolution.Provider = provider
 		state.Resolution.Deployment.Upstream.ModelFormat = "Anthropic"
-		if _, known := state.reasoningTextBytes(); known {
+		if _, known := countedReasoning(state); known {
 			t.Fatalf("%s native thinking summary counted as complete reasoning", provider)
 		}
 	}
@@ -42,8 +48,8 @@ func TestTextMaterialUnknownAndKnownEmpty(t *testing.T) {
 				{Type: kind, Summary: new("summary"), Data: new("ciphertext")},
 			},
 		}
-		state.observeChatTextMaterial(response)
-		if _, known := state.reasoningTextBytes(); known {
+		state.text.readChat(response, nil)
+		if _, known := countedReasoning(state); known {
 			t.Fatalf("%s must leave reasoning unknown", kind)
 		}
 		if _, present := metersForState(state)[billing.MeterReasoningTextBytes]; present {
@@ -51,15 +57,15 @@ func TestTextMaterialUnknownAndKnownEmpty(t *testing.T) {
 		}
 	}
 	state := chatResponseValidationState()
-	if _, known := state.reasoningTextBytes(); known {
+	if _, known := countedReasoning(state); known {
 		t.Fatal("no response must remain unknown")
 	}
-	state.observeChatTextMaterial(validUnaryChatProviderResponse())
-	if bytes, known := state.reasoningTextBytes(); !known || bytes != 0 {
+	state.text.readChat(validUnaryChatProviderResponse(), nil)
+	if bytes, known := countedReasoning(state); !known || bytes != 0 {
 		t.Fatalf("nonreasoning response = %d, %v; want known zero", bytes, known)
 	}
 	state.Resolution.Deployment.ReasoningSupported = true
-	if _, known := state.reasoningTextBytes(); known {
+	if _, known := countedReasoning(state); known {
 		t.Fatal("absence of reasoning text on a reasoning model must remain unknown")
 	}
 }
@@ -73,31 +79,31 @@ func TestResponsesTextMaterialReplacesStreamSnapshots(t *testing.T) {
 			{Type: schemas.ResponsesOutputMessageContentTypeText, Text: new("café")},
 		}},
 	}
-	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
+	state.text.readEvent(&schemas.BifrostResponsesStreamResponse{
 		Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, OutputIndex: &index,
 		Item: &schemas.ResponsesMessage{Type: item.Type},
 	})
 	for _, delta := range []string{"caf", "é"} {
-		state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
+		state.text.readEvent(&schemas.BifrostResponsesStreamResponse{
 			Type: schemas.ResponsesStreamResponseTypeOutputTextDelta, OutputIndex: &index, Delta: &delta,
 		})
 	}
-	if state.textMaterial.output != 5 {
-		t.Fatalf("partial stream bytes = %d, want 5", state.textMaterial.output)
+	if state.text.output != 5 {
+		t.Fatalf("partial stream bytes = %d, want 5", state.text.output)
 	}
-	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
+	state.text.readEvent(&schemas.BifrostResponsesStreamResponse{
 		Type: schemas.ResponsesStreamResponseTypeOutputItemDone, OutputIndex: &index, Item: item,
 	})
 	terminal := &schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{*item}}
 	for _, status := range []schemas.ResponsesStreamResponseType{schemas.ResponsesStreamResponseTypeCompleted, schemas.ResponsesStreamResponseTypeIncomplete} {
-		state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{Type: status, Response: terminal})
-		if state.textMaterial.output != 5 || state.responsesTextMaterial != nil {
-			t.Fatalf("snapshot double-counted text or retained item counters: %#v", state.textMaterial)
+		state.text.readEvent(&schemas.BifrostResponsesStreamResponse{Type: status, Response: terminal})
+		if state.text.output != 5 || state.text.items != nil {
+			t.Fatalf("snapshot double-counted text or retained item counters: %#v", state.text.textMaterial)
 		}
 	}
 	unary := responsesValidationState()
-	unary.observeResponsesTextMaterial(terminal)
-	if unary.textMaterial != state.textMaterial {
+	unary.text.readResponses(terminal)
+	if unary.text.textMaterial != state.text.textMaterial {
 		t.Fatal("unary and streamed text material differ")
 	}
 }
@@ -106,25 +112,25 @@ func TestResponsesReasoningContentAndSummaries(t *testing.T) {
 	state := responsesValidationState()
 	state.Resolution.Deployment.ReasoningSupported = true
 	index := 0
-	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
+	state.text.readEvent(&schemas.BifrostResponsesStreamResponse{
 		Type:        schemas.ResponsesStreamResponseTypeReasoningTextDelta,
 		OutputIndex: &index, ContentIndex: &index, Delta: new("推理"),
 	})
-	if bytes, known := state.reasoningTextBytes(); !known || bytes != 6 {
+	if bytes, known := countedReasoning(state); !known || bytes != 6 {
 		t.Fatalf("raw content bytes = %d, %v", bytes, known)
 	}
-	state.observeResponsesStreamTextMaterial(&schemas.BifrostResponsesStreamResponse{
+	state.text.readEvent(&schemas.BifrostResponsesStreamResponse{
 		Type:        schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta,
 		OutputIndex: &index, SummaryIndex: &index, Delta: new("summary"),
 	})
-	if _, known := state.reasoningTextBytes(); known {
+	if _, known := countedReasoning(state); known {
 		t.Fatal("summary must leave reasoning unknown")
 	}
-	state.observeResponsesTextMaterial(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
+	state.text.readResponses(&schemas.BifrostResponsesResponse{Output: []schemas.ResponsesMessage{{
 		Type:               schemas.Ptr(schemas.ResponsesMessageTypeReasoning),
 		ResponsesReasoning: &schemas.ResponsesReasoning{EncryptedContent: new("ciphertext")},
 	}}})
-	if _, known := state.reasoningTextBytes(); known || state.textMaterial.output != 0 {
+	if _, known := countedReasoning(state); known || state.text.output != 0 {
 		t.Fatal("encrypted reasoning must not contribute standard text units")
 	}
 }
@@ -177,7 +183,7 @@ func TestClientStopKeepsTheTextThatTheClientReceived(t *testing.T) {
 		adapter := DefaultAdapter{}
 		for _, text := range texts {
 			chunk := validChatProviderChunk("chat_stream", false)
-			if state.textMaterialObserved {
+			if state.text.observed {
 				chunk.Choices[0].Delta.Role = nil
 			}
 			chunk.Choices[0].Delta.Content = &text

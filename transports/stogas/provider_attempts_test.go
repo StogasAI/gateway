@@ -54,11 +54,11 @@ func TestProviderAttemptInputsKeepEarlierErrorsAndProjectTheFinalFailure(t *test
 	fallbackStatus := 429
 	primaryError := &schemas.BifrostError{StatusCode: &primaryStatus, Error: &schemas.ErrorField{Message: "primary unavailable"}}
 	fallbackError := &schemas.BifrostError{StatusCode: &fallbackStatus, Error: &schemas.ErrorField{Message: "fallback rate limited"}}
-	state := &State{}
-	primary := state.beginProviderAttempt(base)
-	state.finishProviderAttempt(primary, base.Add(20*time.Millisecond), nil, primaryError)
-	fallback := state.beginProviderAttempt(base.Add(30 * time.Millisecond))
-	state.finishProviderAttempt(fallback, base.Add(70*time.Millisecond), nil, fallbackError)
+	state := testState(&State{})
+	primary := state.beginAttempt(base)
+	state.Attempts.finish(primary, base.Add(20*time.Millisecond), nil, primaryError)
+	fallback := state.beginAttempt(base.Add(30 * time.Millisecond))
+	state.Attempts.finish(fallback, base.Add(70*time.Millisecond), nil, fallbackError)
 
 	attempts := state.providerAttemptInputs()
 	if len(attempts) != 2 || attempts[0].Error != primaryError || attempts[1].Error != fallbackError {
@@ -74,33 +74,85 @@ func TestProviderAttemptInputsKeepEarlierErrorsAndProjectTheFinalFailure(t *test
 	}
 }
 
+// A call that nothing ended, such as one of a request that the gateway gave up, ends with its record, and
+// once ended it keeps its end.
+func TestACallThatNothingEndedEndsWithTheRecord(t *testing.T) {
+	state := testState(&State{})
+	started := time.Now()
+	first := state.beginAttempt(started)
+	last := state.beginAttempt(started.Add(-time.Minute))
+	if first.CompletedAt != started {
+		t.Fatalf("the next call ended the first at %v, want its own start %v, before which no call ends", first.CompletedAt, started)
+	}
+	attempts := state.providerAttemptInputs()
+	ended := attempts[1].CompletedAt
+	if len(attempts) != 2 || ended.Before(started) || time.Since(ended) > time.Minute {
+		t.Fatalf("calls %+v, want the last one to end with the record", attempts)
+	}
+	state.Attempts.EndLast()
+	state.Attempts.finish(last, ended.Add(time.Hour), nil, nil)
+	if got := state.providerAttemptInputs()[1].CompletedAt; got != ended {
+		t.Fatalf("an ended call ended again at %v, want %v", got, ended)
+	}
+}
+
 // TestPluginTimeOutsideCalls checks which plugin time the record takes out of the gateway's own
-// time: the work before the first provider call and after the last one. The work between the
-// first call's start and the last call's end lies in the provider's time already.
+// time: the work before the first provider call and after the last one until the response was ready.
+// The work between the first call's start and the last call's end lies in the provider's time already,
+// and work for the record alone, such as naming the language of a reply that broke off, keeps no client
+// waiting.
 func TestPluginTimeOutsideCalls(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	clock := resolution.PluginClock()
 	before := clock.Total() + 3*time.Millisecond
 	clock.Add(plugins.Screening, 3*time.Millisecond)
 	if got := state.pluginTimeOutsideCalls(); got != before {
 		t.Fatalf("without a call: %v, want all %v", got, before)
 	}
-	first := state.beginProviderAttempt(time.Now())
+	first := state.beginAttempt(time.Now())
 	clock.Add(plugins.ResponseRedaction, 5*time.Millisecond)
-	state.finishProviderAttempt(first, time.Now(), nil, nil)
+	state.Attempts.finish(first, time.Now(), nil, nil)
 	clock.Add(plugins.Screening, 7*time.Millisecond)
-	second := state.beginProviderAttempt(time.Now())
+	second := state.beginAttempt(time.Now())
 	clock.Add(plugins.ResponseRedaction, 11*time.Millisecond)
 	if got := state.pluginTimeOutsideCalls(); got != before {
 		t.Fatalf("during the last call: %v, want %v", got, before)
 	}
-	state.finishProviderAttempt(second, time.Now(), nil, nil)
+	state.Attempts.finish(second, time.Now(), nil, nil)
 	clock.Add(plugins.Export, 13*time.Millisecond)
 	if got := state.pluginTimeOutsideCalls(); got != before+13*time.Millisecond {
 		t.Fatalf("after the last call: %v, want %v", got, before+13*time.Millisecond)
+	}
+	state.MarkResponseReady()
+	clock.Add(plugins.Classification, 17*time.Millisecond)
+	state.MarkResponseReady()
+	if got := state.pluginTimeOutsideCalls(); got != before+13*time.Millisecond {
+		t.Fatalf("after the response was ready: %v, want %v", got, before+13*time.Millisecond)
+	}
+}
+
+// A client that leaves during a call makes the response ready while the provider still answers, so that no
+// plugin's work after that moment counts, also not the work before the call twice.
+func TestPluginTimeOfAStreamWhoseClientLeft(t *testing.T) {
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(resolution, "sk-test")
+	clock := resolution.PluginClock()
+	clock.Add(plugins.Screening, 3*time.Millisecond)
+	before := clock.Total()
+	call := state.beginAttempt(time.Now())
+	clock.Add(plugins.ResponseRedaction, 5*time.Millisecond)
+	state.MarkResponseReady()
+	clock.Add(plugins.ResponseRedaction, 7*time.Millisecond)
+	state.Attempts.finish(call, time.Now(), nil, nil)
+	clock.Add(plugins.Classification, 11*time.Millisecond)
+	if got := state.pluginTimeOutsideCalls(); got != before {
+		t.Fatalf("plugin time = %v, want the %v before the call", got, before)
 	}
 }

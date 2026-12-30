@@ -97,9 +97,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 	if state.StartedAt.IsZero() {
 		state.StartedAt = time.Now()
 	}
-	state.RequestType = string(state.Resolution.RequestType)
-
-	if state.RawAPIKey == "" && state.TokenCredential == nil {
+	if state.RawAPIKey == "" && state.Token == nil {
 		return gatewaybilling.ErrInvalidAPIKey
 	}
 	requestID, ok := ctx.Value(schemas.BifrostContextKeyRequestID).(string)
@@ -129,7 +127,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 	}
 	authorization, err := billing.Authorize(caller, gatewaybilling.HoldRequest{
 		RawAPIKey:                state.RawAPIKey,
-		Token:                    state.TokenCredential,
+		Token:                    state.Token,
 		RequestID:                requestID,
 		ProviderKey:              hold.ProviderKey,
 		ProductKey:               hold.ProductKey,
@@ -276,168 +274,101 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 	if state.FinalEvent != nil {
 		return state.FinalEvent
 	}
-	pricingFailed := false
-	if state.UpstreamCostUSD == "" {
-		adapter := state.Adapter
-		if adapter == nil {
-			adapter = DefaultAdapter{}
-		}
-		if err := adapter.CalculateUpstreamCost(state); err != nil {
-			markFinalPricingFailure(state, err)
-			pricingFailed = true
-		}
+	var cacheSavings, cacheWriteOverhead *string
+	if err := priceReply(state); err != nil {
+		markFinalPricingFailure(state, err)
+	} else {
+		cacheSavings = projectedUSD(state, "cache_read_savings", cacheReadSavingsUSD)
+		cacheWriteOverhead = projectedUSD(state, "cache_write_overhead", cacheWriteOverheadUSD)
 	}
-	if !pricingFailed {
-		if err := validateCanonicalMeterSummary(
-			state.FinalMeters,
-			effectivePricingForState(state),
-			state.UpstreamCostUSD,
-		); err != nil {
-			markFinalPricingFailure(state, err)
-			pricingFailed = true
-		}
+	input := gatewaybilling.EventInput{
+		Arrival:               state.Arrival,
+		UpstreamCostUSD:       state.UpstreamCostUSD,
+		Authorization:         state.Authorization,
+		ClientStoppedAt:       state.ClientStopped(),
+		CatalogVersion:        state.Resolution.CatalogIdentity().Sequence,
+		PolicyVersions:        state.PolicyVersions,
+		ReportOnlyRefusals:    state.ReportOnlyRefusals,
+		Meters:                metersForState(state),
+		Plugins:               state.pluginMetrics(),
+		ProviderAttempts:      state.providerAttemptInputs(),
+		RateLimitWait:         state.RateLimitWait,
+		FirstOutputAt:         state.FirstOutputAt,
+		FirstTokenAt:          state.FirstTokenAt,
+		FirstAnswerAt:         state.FirstAnswerAt,
+		CacheReadSavingsUSD:   cacheSavings,
+		CacheWriteOverheadUSD: cacheWriteOverhead,
+		RequestType:           string(state.Resolution.RequestType),
+		Interface:             state.Resolution.Interface(),
+		RequestParams:         state.RequestParams,
+		ToolCalls:             state.reply.loggedToolCalls(),
+		AnsweredCallIDs:       state.answeredCallIDs,
+		// After pluginMetrics, which can classify the reply.
+		PluginTimeOutsideCalls: state.pluginTimeOutsideCalls(),
+		ResponseReadyAt:        state.ResponseReadyAt,
 	}
-	var cacheSavings *string
-	var cacheWriteOverhead *string
-	if !pricingFailed {
-		var cacheSavingsErr error
-		cacheSavings, cacheSavingsErr = cacheReadSavingsUSD(state)
-		if cacheSavingsErr != nil {
-			writeOperationalLog(operationalLogEvent{
-				ErrorType:  safeOperationalErrorType(cacheSavingsErr),
-				Event:      "cache_read_savings_projection_failed",
-				ReasonCode: "cache_read_savings_unavailable",
-				RequestID:  state.Authorization.RequestID,
-				Severity:   "warn",
-			})
-		}
-		var cacheWriteOverheadErr error
-		cacheWriteOverhead, cacheWriteOverheadErr = cacheWriteOverheadUSD(state)
-		if cacheWriteOverheadErr != nil {
-			writeOperationalLog(operationalLogEvent{
-				ErrorType:  safeOperationalErrorType(cacheWriteOverheadErr),
-				Event:      "cache_write_overhead_projection_failed",
-				ReasonCode: "cache_write_overhead_unavailable",
-				RequestID:  state.Authorization.RequestID,
-				Severity:   "warn",
-			})
-		}
-	}
-	catalogIdentity := state.Resolution.CatalogIdentity()
-	clientStoppedAt := state.ClientStopped()
-	event, err := gatewaybilling.NewRequestEvent(gatewaybilling.EventInput{
-		UpstreamCostUSD:         state.UpstreamCostUSD,
-		Authorization:           state.Authorization,
-		ClientStoppedAt:         clientStoppedAt,
-		CatalogVersion:          catalogIdentity.Sequence,
-		PolicyVersions:          state.PolicyVersions,
-		ReportOnlyRefusals:      state.ReportOnlyRefusals,
-		Meters:                  metersForState(state),
-		Plugins:                 state.pluginMetrics(),
-		ProviderAttempts:        state.providerAttemptInputs(),
-		RateLimitWait:           state.RateLimitWait,
-		TTFTMS:                  state.TTFTMS,
-		TTFATMS:                 state.TTFATMS,
-		FirstOutputAt:           state.FirstOutputAt,
-		CacheReadSavingsUSD:     cacheSavings,
-		CacheWriteOverheadUSD:   cacheWriteOverhead,
-		NodeID:                  state.NodeID,
-		GatewayVersion:          state.GatewayVersion,
-		RequestType:             state.RequestType,
-		Interface:               state.Resolution.Interface(),
-		RequestParams:           state.RequestParams,
-		SessionID:               state.SessionID,
-		TraceID:                 state.Trace.TraceID,
-		EncryptionKeyIDs:        state.EncryptionKeyIDs,
-		MissingEncryptionKeyIDs: state.MissingEncryptionKeyIDs,
-		Metadata:                state.Metadata,
-		AppTitle:                state.App.Title,
-		AppURL:                  state.App.URL,
-		AgentID:                 state.Agent.ID,
-		ParentAgentID:           state.Agent.ParentID,
-		AgentName:               state.Agent.Name,
-		Transport:               state.Transport,
-		KeyExchange:             state.KeyExchange,
-		ClientCountry:           state.ClientCountry,
-		Token:                   state.TokenCredential,
-		StartedAt:               state.StartedAt,
-		ToolCalls:               state.loggedToolCalls(),
-		AnsweredCallIDs:         state.answeredCallIDs,
-		PluginTimeOutsideCalls:  state.pluginTimeOutsideCalls(),
-		ResponseReadyAt:         state.ResponseReadyAt,
-	})
+	event, err := gatewaybilling.NewRequestEvent(input)
 	if err != nil {
 		markFinalPricingFailure(state, err)
-		pricingFailed = true
-		event, err = gatewaybilling.NewRequestEvent(gatewaybilling.EventInput{
-			UpstreamCostUSD:         gatewaybilling.ZeroChargeUSD,
-			Authorization:           state.Authorization,
-			ClientStoppedAt:         clientStoppedAt,
-			CatalogVersion:          catalogIdentity.Sequence,
-			PolicyVersions:          state.PolicyVersions,
-			ReportOnlyRefusals:      state.ReportOnlyRefusals,
-			ProviderAttempts:        state.providerAttemptInputs(),
-			Plugins:                 state.pluginMetrics(),
-			RateLimitWait:           state.RateLimitWait,
-			TTFTMS:                  state.TTFTMS,
-			TTFATMS:                 state.TTFATMS,
-			FirstOutputAt:           state.FirstOutputAt,
-			NodeID:                  state.NodeID,
-			GatewayVersion:          state.GatewayVersion,
-			RequestType:             state.RequestType,
-			Interface:               state.Resolution.Interface(),
-			RequestParams:           state.RequestParams,
-			SessionID:               state.SessionID,
-			TraceID:                 state.Trace.TraceID,
-			EncryptionKeyIDs:        state.EncryptionKeyIDs,
-			MissingEncryptionKeyIDs: state.MissingEncryptionKeyIDs,
-			Metadata:                state.Metadata,
-			AppTitle:                state.App.Title,
-			AppURL:                  state.App.URL,
-			AgentID:                 state.Agent.ID,
-			ParentAgentID:           state.Agent.ParentID,
-			AgentName:               state.Agent.Name,
-			Transport:               state.Transport,
-			KeyExchange:             state.KeyExchange,
-			ClientCountry:           state.ClientCountry,
-			Token:                   state.TokenCredential,
-			StartedAt:               state.StartedAt,
-			ToolCalls:               state.loggedToolCalls(),
-			AnsweredCallIDs:         state.answeredCallIDs,
-			PluginTimeOutsideCalls:  state.pluginTimeOutsideCalls(),
-			ResponseReadyAt:         state.ResponseReadyAt,
-		})
-		if err != nil {
+		input.UpstreamCostUSD, input.Meters = state.UpstreamCostUSD, nil
+		input.CacheReadSavingsUSD, input.CacheWriteOverheadUSD = nil, nil
+		if event, err = gatewaybilling.NewRequestEvent(input); err != nil {
 			return nil
 		}
 	}
 	if state.ProcessingError != nil {
-		status := 500
-		if state.ProcessingError.StatusCode != nil && *state.ProcessingError.StatusCode >= 400 && *state.ProcessingError.StatusCode <= 599 {
-			status = *state.ProcessingError.StatusCode
-		}
-		code := ""
-		var by gatewaybilling.RefusedBy
-		if field := state.ProcessingError.Error; field != nil {
-			if field.Code != nil {
-				code = *field.Code
+		event.GatewayError = gatewayError(state.ProcessingError)
+		// A failure of the gateway's own can interrupt a provider's stream before its outcome is known.
+		// The record keeps the provider's status, and claims no success.
+		if count := len(event.ProviderAttempts); count > 0 && !state.repliedWhole() {
+			if last := &event.ProviderAttempts[count-1]; last.Status == string(outcome.Success) {
+				last.Status = string(outcome.Unknown)
 			}
-			errors.As(field.Error, &by)
-		}
-		event.GatewayError = &gatewaybilling.EventError{Code: gatewaybilling.NormalizeStogasErrorCode(code, status), Status: status, RefusedBy: by}
-	}
-	// A failure of the gateway's own can interrupt a provider's stream before its outcome is known.
-	// The record keeps the provider's status, and claims no success.
-	if state.ProcessingError != nil && len(event.ProviderAttempts) > 0 {
-		streaming := state.RequestType == string(schemas.ChatCompletionStreamRequest) || state.RequestType == string(schemas.ResponsesStreamRequest)
-		completed := state.Response != nil && (!streaming || state.chatStreamFinished || state.responsesStreamEnded)
-		last := &event.ProviderAttempts[len(event.ProviderAttempts)-1]
-		if !completed && last.Status == string(outcome.Success) {
-			last.Status = string(outcome.Unknown)
 		}
 	}
 	state.FinalEvent = &event
 	return state.FinalEvent
+}
+
+// priceReply calculates what the provider charges for the request, unless that is known already, and checks
+// it against its meters.
+func priceReply(state *State) error {
+	if state.UpstreamCostUSD == "" {
+		if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+			return err
+		}
+	}
+	return validateCanonicalMeterSummary(state.FinalMeters, effectivePricingForState(state), state.UpstreamCostUSD)
+}
+
+// projectedUSD is an amount that a record states beside its cost, and nil where it cannot be told.
+func projectedUSD(state *State, name string, project func(*State) (*string, error)) *string {
+	amount, err := project(state)
+	if err != nil {
+		writeOperationalLog(operationalLogEvent{
+			ErrorType:  safeOperationalErrorType(err),
+			Event:      name + "_projection_failed",
+			ReasonCode: name + "_unavailable",
+			RequestID:  state.Authorization.RequestID,
+			Severity:   "warn",
+		})
+	}
+	return amount
+}
+
+// gatewayError is a failure of the gateway's own as the record states it.
+func gatewayError(failure *schemas.BifrostError) *gatewaybilling.EventError {
+	status := 500
+	if failure.StatusCode != nil && *failure.StatusCode >= 400 && *failure.StatusCode <= 599 {
+		status = *failure.StatusCode
+	}
+	code := ""
+	var by gatewaybilling.RefusedBy
+	if field := failure.Error; field != nil {
+		code = stringValue(field.Code)
+		errors.As(field.Error, &by)
+	}
+	return &gatewaybilling.EventError{Code: gatewaybilling.NormalizeStogasErrorCode(code, status), Status: status, RefusedBy: by}
 }
 
 func markFinalPricingFailure(state *State, err error) {
@@ -456,11 +387,10 @@ func markFinalPricingFailure(state *State, err error) {
 	state.UpstreamCostUSD = gatewaybilling.ZeroChargeUSD
 }
 
+// metersForState is what the record counts of a request: the priced meters, and then the counts that have no
+// price. A meter that has one keeps the quantity that was charged.
 func metersForState(state *State) gatewaybilling.EventMeters {
 	out := gatewaybilling.EventMeters{}
-	if state == nil {
-		return out
-	}
 	for _, meter := range state.FinalMeters {
 		key := meter.MeterKey
 		if existing, ok := out[key]; ok {
@@ -470,11 +400,7 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 		}
 		out[key] = gatewaybilling.PricedMeter(meter.Quantity, meter.RateKey, meter.RateUSD, meter.AmountUSD)
 	}
-	observed := state.observedUsage
-	if observed == nil {
-		observed, _ = state.Signals.(*StandardSignals)
-	}
-	addCount := func(key string, quantity int) {
+	count := func(key string, quantity int) {
 		if quantity >= 0 {
 			if _, priced := out[key]; !priced {
 				out[key] = gatewaybilling.EventMeter{Quantity: strconv.Itoa(quantity)}
@@ -482,93 +408,108 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 		}
 	}
 	if estimate, known := state.Resolution.EstimatedInputTokens(); known {
-		addCount(billing.MeterEstimatedInputTokens, estimate)
+		count(billing.MeterEstimatedInputTokens, estimate)
 	}
 	if held := state.Hold.ReservedTokens.Output; held > 0 {
-		addCount(billing.MeterHeldOutputTokens, int(held))
+		count(billing.MeterHeldOutputTokens, int(held))
 	}
 	if textBytes, known := state.Resolution.InputTextBytes(); known {
-		addCount(billing.MeterInputTextBytes, textBytes)
+		count(billing.MeterInputTextBytes, textBytes)
 		files := state.Resolution.InputFiles()
-		addCount(billing.MeterInputFileCount, files.Count)
-		addCount(billing.MeterInputFileURLCount, files.URLs)
-		addCount(billing.MeterInputInlineFileBytes, files.InlineBytes)
+		count(billing.MeterInputFileCount, files.Count)
+		count(billing.MeterInputFileURLCount, files.URLs)
+		count(billing.MeterInputInlineFileBytes, files.InlineBytes)
 	}
-	if state.textMaterialObserved {
-		addCount(billing.MeterOutputTextBytes, state.textMaterial.output)
-	}
-	if textBytes, known := state.reasoningTextBytes(); known {
-		addCount(billing.MeterReasoningTextBytes, textBytes)
-	}
-	if !state.ClientStopped().IsZero() {
-		// A client that received no text before it stopped received none of either kind.
-		material, observed := state.clientStopTextMaterial()
-		addCount(billing.MeterClientStopOutputTextBytes, material.output)
-		if textBytes, known := state.reasoningBytes(material, true); known || !observed {
-			addCount(billing.MeterClientStopReasoningTextBytes, textBytes)
-		}
+	state.countText(count)
+	observed := state.observedUsage
+	if observed == nil {
+		observed, _ = state.Signals.(*StandardSignals)
 	}
 	if observed != nil {
-		if observed.inputKnown {
-			addCount(billing.MeterTotalInputTokens, observed.Prompt)
-		}
-		if observed.outputKnown {
-			addCount(billing.MeterTotalOutputTokens, observed.Completion)
-		}
-		if observed.inputKnown && observed.outputKnown {
-			if total, ok := addTokenCounts(observed.Prompt, observed.Completion); ok {
-				addCount(billing.MeterTotalTokens, total)
-			}
-		}
-		writes := saturatingTokenTotal(observed.CacheWrite, observed.CacheWrite5m, observed.CacheWrite1h, observed.CacheWrite12h)
-		parts := map[string]int{
-			billing.MeterCachedInputTokens:        observed.Cached,
-			billing.MeterCacheWriteInputTokens:    observed.CacheWrite,
-			billing.MeterCacheWrite5mInputTokens:  observed.CacheWrite5m,
-			billing.MeterCacheWrite1hInputTokens:  observed.CacheWrite1h,
-			billing.MeterCacheWrite12hInputTokens: observed.CacheWrite12h,
-			billing.MeterTotalCacheWriteTokens:    writes,
-		}
-		for key, quantity := range parts {
-			if quantity > 0 {
-				addCount(key, quantity)
-			}
-		}
-		// A provider that reports no split leaves reasoning unknown rather than 0.
-		if observed.reasoningKnown {
-			addCount(billing.MeterReasoningTokens, observed.Reasoning)
-		}
-		ordinary := observed.Prompt - observed.Cached - writes
-		if ordinary >= 0 && observed.inputKnown {
-			addCount(billing.MeterInputTokens, ordinary)
-		}
-		output := observed.Completion - observed.Reasoning
-		if output >= 0 && observed.outputKnown {
-			addCount(billing.MeterOutputTokens, output)
-		}
+		observed.count(count)
 	}
-	// A reply's observer counts each call once, also where a stream shows it again at its end.
-	clientCalls := state.responsesClientCalls + len(state.chatToolCalls)
-	hostedCalls := state.responsesToolCalls - state.responsesClientCalls
-	completedOutput := state.Response != nil && state.BifrostError == nil &&
-		(state.RequestType == string(schemas.ChatCompletionRequest) || state.RequestType == string(schemas.ResponsesRequest) || state.chatStreamFinished || state.responsesStreamEnded)
-	if clientCalls > 0 || completedOutput {
-		addCount(billing.MeterClientToolCalls, clientCalls)
-	}
-	if hostedCalls > 0 || completedOutput {
-		addCount(billing.MeterHostedToolCalls, hostedCalls)
-	}
-	if completedOutput {
-		checks := state.checkOutputs()
-		if checks.toolCalls > 0 {
-			addCount(billing.MeterCheckedClientToolCalls, checks.toolCalls)
-			addCount(billing.MeterInvalidClientToolCalls, checks.invalidToolCalls)
-		}
-		if checks.outputs > 0 {
-			addCount(billing.MeterCheckedStructuredOutputs, checks.outputs)
-			addCount(billing.MeterInvalidStructuredOutputs, checks.invalidOutputs)
-		}
-	}
-
+	state.countCalls(count)
 	return out
+}
+
+// countText counts the text of the reply, and what of it a client that stopped had received.
+func (s *State) countText(count func(key string, quantity int)) {
+	if s.text.observed {
+		count(billing.MeterOutputTextBytes, s.text.output)
+		if textBytes, known := s.text.reasoningBytes(s.Resolution); known {
+			count(billing.MeterReasoningTextBytes, textBytes)
+		}
+	}
+	if s.ClientStopped().IsZero() {
+		return
+	}
+	// A client that received no text before it stopped received none of either kind.
+	received := s.text.received()
+	count(billing.MeterClientStopOutputTextBytes, received.output)
+	if textBytes, known := received.reasoningBytes(s.Resolution); known || !received.observed {
+		count(billing.MeterClientStopReasoningTextBytes, textBytes)
+	}
+}
+
+// count counts the tokens that the provider reported.
+func (s *StandardSignals) count(count func(key string, quantity int)) {
+	if s.inputKnown {
+		count(billing.MeterTotalInputTokens, s.Prompt)
+	}
+	if s.outputKnown {
+		count(billing.MeterTotalOutputTokens, s.Completion)
+	}
+	if s.inputKnown && s.outputKnown {
+		if total, ok := addTokenCounts(s.Prompt, s.Completion); ok {
+			count(billing.MeterTotalTokens, total)
+		}
+	}
+	writes := saturatingTokenTotal(s.CacheWrite, s.CacheWrite5m, s.CacheWrite1h, s.CacheWrite12h)
+	parts := map[string]int{
+		billing.MeterCachedInputTokens:        s.Cached,
+		billing.MeterCacheWriteInputTokens:    s.CacheWrite,
+		billing.MeterCacheWrite5mInputTokens:  s.CacheWrite5m,
+		billing.MeterCacheWrite1hInputTokens:  s.CacheWrite1h,
+		billing.MeterCacheWrite12hInputTokens: s.CacheWrite12h,
+		billing.MeterTotalCacheWriteTokens:    writes,
+	}
+	for key, quantity := range parts {
+		if quantity > 0 {
+			count(key, quantity)
+		}
+	}
+	// A provider that reports no split leaves reasoning unknown rather than 0.
+	if s.reasoningKnown {
+		count(billing.MeterReasoningTokens, s.Reasoning)
+	}
+	if ordinary := s.Prompt - s.Cached - writes; s.inputKnown {
+		count(billing.MeterInputTokens, ordinary)
+	}
+	if output := s.Completion - s.Reasoning; s.outputKnown {
+		count(billing.MeterOutputTokens, output)
+	}
+}
+
+// countCalls counts the tool calls of the reply, and in a whole one what the gateway checked of them and of
+// its structured output.
+func (s *State) countCalls(count func(key string, quantity int)) {
+	whole := s.BifrostError == nil && s.repliedWhole()
+	if calls := s.reply.clientCalls(); calls > 0 || whole {
+		count(billing.MeterClientToolCalls, calls)
+	}
+	if calls := s.reply.hostedCalls; calls > 0 || whole {
+		count(billing.MeterHostedToolCalls, calls)
+	}
+	if !whole {
+		return
+	}
+	checks := s.reply.check(s.Response)
+	if checks.toolCalls > 0 {
+		count(billing.MeterCheckedClientToolCalls, checks.toolCalls)
+		count(billing.MeterInvalidClientToolCalls, checks.invalidToolCalls)
+	}
+	if checks.outputs > 0 {
+		count(billing.MeterCheckedStructuredOutputs, checks.outputs)
+		count(billing.MeterInvalidStructuredOutputs, checks.invalidOutputs)
+	}
 }

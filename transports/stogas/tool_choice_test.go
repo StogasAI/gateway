@@ -520,18 +520,18 @@ func TestForcedServerLeavesTheFunctionsCallable(t *testing.T) {
 		return state
 	}
 	whole := exchange(t, capture, "openai MCP server before a function")
-	if err := observeResponsesReply(state(whole), whole.responsesReply(t)); err != nil {
+	if err := state(whole).reply.readResponses(whole.responsesReply(t)); err != nil {
 		t.Errorf("the reply is refused: %v", err)
 	}
 	streamed := exchange(t, capture, "openai MCP server before a function, streamed")
 	checked := state(streamed)
 	for _, event := range streamed.responsesStream(t) {
-		if err := observeResponsesEvent(checked, event); err != nil {
+		if err := checked.reply.readEvent(event); err != nil {
 			t.Fatalf("%s is refused: %v", event.Type, err)
 		}
 	}
-	if hostedCallsOf(checked) != 1 || checked.responsesClientCalls != 1 {
-		t.Errorf("counted %d hosted and %d client calls", hostedCallsOf(checked), checked.responsesClientCalls)
+	if hostedCallsOf(checked) != 1 || checked.reply.responses.clientCalls != 1 {
+		t.Errorf("counted %d hosted and %d client calls", hostedCallsOf(checked), checked.reply.responses.clientCalls)
 	}
 }
 

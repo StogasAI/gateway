@@ -107,12 +107,9 @@ func TestAReplyRepeatsOnlyTheClientsInstructions(t *testing.T) {
 			if _, _, err := sentFields(t, state); err != nil {
 				t.Fatal(err)
 			}
-			if state.Resolution.Bridged() {
-				state = convertedState(state)
-			}
 			added := "Be careful.\n\n" + test.repeated
 			reply := &schemas.BifrostResponsesResponse{Instructions: &schemas.ResponsesResponseInstructions{ResponsesResponseInstructionsStr: &added}}
-			if err := echoRequest(state, reply); err != nil {
+			if err := echoRequest(state.Resolution.ClientView(), reply); err != nil {
 				t.Fatal(err)
 			}
 			switch got := reply.Instructions; {

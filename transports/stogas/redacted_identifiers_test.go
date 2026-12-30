@@ -116,7 +116,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 				}
 				if path == "/v1/responses" && strings.Contains(test.fields, `"owner"`) {
 					response := validUnaryResponsesProviderResponse("resp_1")
-					if err := echoRequest(state, response); err != nil || response.Metadata == nil || (*response.Metadata)["owner"] != "ana@contoso.com" {
+					if err := echoRequest(state.Resolution, response); err != nil || response.Metadata == nil || (*response.Metadata)["owner"] != "ana@contoso.com" {
 						t.Errorf("%s: the reply repeats metadata %v: %v", name, response.Metadata, err)
 					}
 				}

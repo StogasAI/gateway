@@ -55,7 +55,7 @@ func chatToolCallResponse(calls ...[2]string) *schemas.BifrostChatResponse {
 func ingestUnaryChat(t *testing.T, request string, response *schemas.BifrostChatResponse) *State {
 	t.Helper()
 	state := resolvedChatValidationState(t, request)
-	state.RequestType = string(schemas.ChatCompletionRequest)
+	state.Resolution.RequestType = schemas.ChatCompletionRequest
 	if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil); err != nil {
 		t.Fatalf("provider response rejected: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestToolCallChecksFollowEachToolSchema(t *testing.T) {
 func TestToolCallChecksReadStreamedArgumentsOnceComplete(t *testing.T) {
 	run := func(finish bool, fragments ...string) *State {
 		state := resolvedChatValidationState(t, checkedToolsRequest)
-		state.RequestType = string(schemas.ChatCompletionStreamRequest)
+		state.Resolution.RequestType = schemas.ChatCompletionStreamRequest
 		role := string(schemas.ChatMessageRoleAssistant)
 		for index, arguments := range fragments {
 			chunk := validChatProviderChunk("chatcmpl_tool", false)
@@ -179,7 +179,7 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 	stream := func(t *testing.T, parts []string, refusal string) string {
 		t.Helper()
 		state := resolvedChatValidationState(t, request(schemaFormat))
-		state.RequestType = string(schemas.ChatCompletionStreamRequest)
+		state.Resolution.RequestType = schemas.ChatCompletionStreamRequest
 		for index, part := range parts {
 			chunk := validChatProviderChunk("chatcmpl_json", false)
 			if index > 0 {
@@ -214,9 +214,9 @@ func TestStructuredOutputChecksFollowTheResponseFormat(t *testing.T) {
 	}
 	t.Run("streamed output past the size bound", func(t *testing.T) {
 		state := resolvedChatValidationState(t, request(schemaFormat))
-		state.recordChatOutput(`{"city":"`)
-		state.recordChatOutput(strings.Repeat("a", maxCheckedValueBytes))
-		if state.chatOutput != nil || !state.chatOutputLong {
+		state.reply.keepChatText(`{"city":"`)
+		state.reply.keepChatText(strings.Repeat("a", maxCheckedValueBytes))
+		if state.reply.chat.text != nil || !state.reply.chat.long {
 			t.Fatal("content past the bound stayed buffered")
 		}
 	})
@@ -267,7 +267,7 @@ func TestResponsesChecksReadTheCompletedOutput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, request)
-			state.RequestType = string(schemas.ResponsesRequest)
+			state.Resolution.RequestType = schemas.ResponsesRequest
 			response := validUnaryResponsesProviderResponse("resp_1")
 			response.Status = new(tc.status)
 			if tc.status == schemas.ResponsesResponseStatusIncomplete {
@@ -285,8 +285,8 @@ func TestResponsesChecksReadTheCompletedOutput(t *testing.T) {
 
 	t.Run("stream terminal event", func(t *testing.T) {
 		state := resolvedResponseValidationState(t, request)
-		state.RequestType = string(schemas.ResponsesStreamRequest)
-		state.responsesStreamEnded = true
+		state.Resolution.RequestType = schemas.ResponsesStreamRequest
+		state.reply.responses.ended = true
 		terminal := validResponsesProviderEvent(schemas.ResponsesStreamResponseTypeCompleted, 4, "resp_1")
 		terminal.Response.Output = []schemas.ResponsesMessage{responsesFunctionItem("fc_1", "lookup", `{}`)}
 		state.Response = &schemas.BifrostResponse{ResponsesStreamResponse: terminal}
@@ -324,7 +324,7 @@ func TestResponsesChecksFollowTheSchemaOfTheNamespaceTool(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := resolvedResponseValidationState(t, request)
-			state.RequestType = string(schemas.ResponsesRequest)
+			state.Resolution.RequestType = schemas.ResponsesRequest
 			item := responsesFunctionItem("fc_1", "find", tc.arguments)
 			if tc.namespace != "" {
 				item.ResponsesToolMessage.Namespace = new(tc.namespace)
@@ -487,7 +487,7 @@ func TestResponseRefusalReadsTheReply(t *testing.T) {
 		if refusal != nil {
 			response.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: refusal}
 		}
-		return &State{Response: &schemas.BifrostResponse{ChatResponse: response}}
+		return testState(&State{Response: &schemas.BifrostResponse{ChatResponse: response}})
 	}
 	responses := func(block schemas.ResponsesMessageContentBlock) *schemas.BifrostResponsesResponse {
 		response := validUnaryResponsesProviderResponse("resp_1")
@@ -498,23 +498,25 @@ func TestResponseRefusalReadsTheReply(t *testing.T) {
 		Type:                                 schemas.ResponsesOutputMessageContentTypeRefusal,
 		ResponsesOutputMessageContentRefusal: &schemas.ResponsesOutputMessageContentRefusal{Refusal: "No."},
 	}
+	streamed := chatResponseValidationState()
+	streamed.reply.chat.refused = true
 	for _, tc := range []struct {
 		name  string
 		state *State
 		want  bool
 	}{
-		{"no reply", &State{}, false},
+		{"no reply", testState(&State{}), false},
 		{"Chat answer", chat(nil), false},
 		{"Chat empty refusal", chat(new("")), false},
 		{"Chat refusal", chat(new("I can't help with that.")), true},
-		{"streamed Chat refusal", &State{chatRefusal: true}, true},
-		{"Responses answer", &State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(responsesText("4"))}}, false},
-		{"Responses refusal", &State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(refusal)}}, true},
-		{"streamed Responses refusal", &State{Response: &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{Response: responses(refusal)}}}, true},
+		{"streamed Chat refusal", streamed, true},
+		{"Responses answer", testState(&State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(responsesText("4"))}}), false},
+		{"Responses refusal", testState(&State{Response: &schemas.BifrostResponse{ResponsesResponse: responses(refusal)}}), true},
+		{"streamed Responses refusal", testState(&State{Response: &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{Response: responses(refusal)}}}), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.state.responseRefusal(); got != tc.want {
-				t.Fatalf("responseRefusal = %t, want %t", got, tc.want)
+			if got := tc.state.reply.refused(tc.state.Response); got != tc.want {
+				t.Fatalf("refused = %t, want %t", got, tc.want)
 			}
 		})
 	}

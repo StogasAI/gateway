@@ -92,10 +92,10 @@ func TestToolNamesReachEveryProviderAtItsLimit(t *testing.T) {
 				reply = func() (*schemas.BifrostResponse, error) {
 					if !chat {
 						response := recorded.responsesReply(t)
-						return &schemas.BifrostResponse{ResponsesResponse: response}, observeResponsesReply(state, response)
+						return &schemas.BifrostResponse{ResponsesResponse: response}, state.reply.readResponses(response)
 					}
 					response := googleChatReply(t, recorded)
-					return &schemas.BifrostResponse{ChatResponse: response}, observeChatReply(state, response, false)
+					return &schemas.BifrostResponse{ChatResponse: response}, state.reply.readChat(response, false)
 				}
 			}
 			want := recordedName.Find(recorded.Request.Body)
@@ -189,7 +189,7 @@ func TestAToolKeepsItsNameForTheClient(t *testing.T) {
 				if got := call.calls(t); !slices.Equal(got, []string{want + `{"input":"555-9876"}`}) {
 					t.Errorf("%s: a call of %q reaches the client as %q", kind, called, got)
 				}
-				if logged := call.state.loggedToolCalls(); len(logged) != 1 || logged[0].Name != want {
+				if logged := call.state.reply.loggedToolCalls(); len(logged) != 1 || logged[0].Name != want {
 					t.Errorf("%s: a call of %q is logged as %+v", kind, called, logged)
 				}
 			}

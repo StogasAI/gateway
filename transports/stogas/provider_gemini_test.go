@@ -236,7 +236,6 @@ func prepareCall(t *testing.T, state *State, answer http.HandlerFunc) (providers
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	state.RequestType = string(state.Resolution.RequestType)
 	calls := make(chan geminiCall, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		sent, _ := io.ReadAll(request.Body)
@@ -1348,7 +1347,7 @@ func TestGeminiMarksProvisionedThroughput(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	state.beginProviderAttempt(time.Now())
+	state.beginAttempt(time.Now())
 	if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: geminiChatReply(t, recorded)}, nil); err != nil {
 		t.Fatalf("reply refused: %v", err)
 	}

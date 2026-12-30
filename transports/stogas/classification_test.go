@@ -25,7 +25,7 @@ func classifiedState(t *testing.T, path, classifiers, body string) *State {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewState(resolved, "sk-test", nil, AdapterFor(resolved.Provider))
+	return NewState(resolved, "sk-test")
 }
 
 // classificationJSON is what the record states of the classifiers, without the time that they

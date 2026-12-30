@@ -149,7 +149,7 @@ func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 				if err != nil {
 					t.Fatalf("ResolveRequest returned error: %v", err)
 				}
-				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				state := NewState(resolution, "sk-test")
 				if err := ValidateRequest(state); err != nil {
 					t.Fatalf("ValidateRequest returned error: %v", err)
 				}
@@ -186,7 +186,7 @@ func TestOpenAIProviderOwnedScalarsReachTheWireUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("provider-owned OpenAI values were rejected: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -473,7 +473,7 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -506,7 +506,7 @@ func TestChatStopStringShorthandNormalizesToBifrostStopArray(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -544,7 +544,7 @@ func TestChatResponseFormatReachesProviderWireRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -612,7 +612,7 @@ func TestAnthropicResponsesCacheControlOnImageAndFileReachesTheWire(t *testing.T
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -700,7 +700,7 @@ func TestAnthropicCachePrewarmAllowsZeroOutputTokens(t *testing.T) {
 			if resolution.OutputTokenLimit() != 0 {
 				t.Fatalf("expected cache-prewarm output limit 0, got %d", resolution.OutputTokenLimit())
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -738,7 +738,7 @@ func TestAnthropicFastDeploymentUsesModelSlugAndStandardTier(t *testing.T) {
 		if resolution.Deployment.ID != "anthropic-claude-opus-5-fast" || resolution.Model != "claude-opus-5" {
 			t.Fatalf("unexpected fast deployment resolution: %#v", resolution)
 		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+		state := NewState(resolution, "sk-test")
 		if err := ValidateRequest(state); err != nil {
 			t.Fatalf("ValidateRequest returned error: %v", err)
 		}
@@ -770,7 +770,7 @@ func TestAnthropicUSDeploymentSetsInferenceGeoInternally(t *testing.T) {
 	if resolution.Deployment.ID != "anthropic-claude-opus-5-fast-us" || resolution.Deployment.Upstream.InferenceGeo != "us" {
 		t.Fatalf("unexpected US deployment resolution: %#v", resolution.Deployment)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -837,7 +837,7 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 			if resolution.Deployment.ID != item.deployment {
 				t.Fatalf("ignored fields changed deployment: %s", resolution.Deployment.ID)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -999,7 +999,7 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -1052,7 +1052,7 @@ func TestMetadataReachesRequestRecordsButNotProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -1130,22 +1130,22 @@ func TestRequestAppReadsTheAttributionHeaders(t *testing.T) {
 	cases := []struct {
 		name    string
 		headers map[string][]string
-		want    App
+		want    billing.App
 	}{
 		{name: "none"},
-		{name: "Cline", headers: map[string][]string{"Http-Referer": {"https://cline.bot"}, "X-Title": {"Cline"}}, want: App{Title: "Cline", URL: "https://cline.bot"}},
-		{name: "OpenRouter's title wins", headers: map[string][]string{"X-Openrouter-Title": {"Roo Code"}, "X-Title": {"Old"}}, want: App{Title: "Roo Code"}},
-		{name: "path kept, slash dropped", headers: map[string][]string{"Http-Referer": {"https://github.com/RooVetGit/Roo-Cline/"}}, want: App{URL: "https://github.com/RooVetGit/Roo-Cline"}},
-		{name: "secrets dropped", headers: map[string][]string{"Http-Referer": {"HTTPS://user:pass@App.Example.com/chat?token=x#y"}}, want: App{URL: "https://app.example.com/chat"}},
-		{name: "localhost with a title", headers: map[string][]string{"Http-Referer": {"http://localhost:3000/"}, "X-Title": {" My app "}}, want: App{Title: "My app", URL: "http://localhost:3000"}},
+		{name: "Cline", headers: map[string][]string{"Http-Referer": {"https://cline.bot"}, "X-Title": {"Cline"}}, want: billing.App{Title: "Cline", URL: "https://cline.bot"}},
+		{name: "OpenRouter's title wins", headers: map[string][]string{"X-Openrouter-Title": {"Roo Code"}, "X-Title": {"Old"}}, want: billing.App{Title: "Roo Code"}},
+		{name: "path kept, slash dropped", headers: map[string][]string{"Http-Referer": {"https://github.com/RooVetGit/Roo-Cline/"}}, want: billing.App{URL: "https://github.com/RooVetGit/Roo-Cline"}},
+		{name: "secrets dropped", headers: map[string][]string{"Http-Referer": {"HTTPS://user:pass@App.Example.com/chat?token=x#y"}}, want: billing.App{URL: "https://app.example.com/chat"}},
+		{name: "localhost with a title", headers: map[string][]string{"Http-Referer": {"http://localhost:3000/"}, "X-Title": {" My app "}}, want: billing.App{Title: "My app", URL: "http://localhost:3000"}},
 		{name: "not a URL", headers: map[string][]string{"Http-Referer": {"Cline"}}},
 		{name: "other scheme", headers: map[string][]string{"Http-Referer": {"vscode://cline"}}},
 		{name: "URL too long", headers: map[string][]string{"Http-Referer": {long}}},
 		{name: "repeated", headers: map[string][]string{"Http-Referer": {"https://a.example", "https://b.example"}, "X-Title": {"A", "B"}}},
 		{name: "control character", headers: map[string][]string{"X-Title": {"a\x01b"}}},
-		{name: "blank OpenRouter title", headers: map[string][]string{"X-Openrouter-Title": {" "}, "X-Title": {"Cline"}}, want: App{Title: "Cline"}},
-		{name: "Stogas headers win", headers: map[string][]string{"Stogas-App-Title": {"Support bot"}, "Stogas-App-Url": {"https://support.example.com/"}, "X-Title": {"Cline"}, "Http-Referer": {"https://cline.bot"}}, want: App{Title: "Support bot", URL: "https://support.example.com"}},
-		{name: "each value from its own header", headers: map[string][]string{"Stogas-App-Title": {"Support bot"}, "Http-Referer": {"https://cline.bot"}}, want: App{Title: "Support bot", URL: "https://cline.bot"}},
+		{name: "blank OpenRouter title", headers: map[string][]string{"X-Openrouter-Title": {" "}, "X-Title": {"Cline"}}, want: billing.App{Title: "Cline"}},
+		{name: "Stogas headers win", headers: map[string][]string{"Stogas-App-Title": {"Support bot"}, "Stogas-App-Url": {"https://support.example.com/"}, "X-Title": {"Cline"}, "Http-Referer": {"https://cline.bot"}}, want: billing.App{Title: "Support bot", URL: "https://support.example.com"}},
+		{name: "each value from its own header", headers: map[string][]string{"Stogas-App-Title": {"Support bot"}, "Http-Referer": {"https://cline.bot"}}, want: billing.App{Title: "Support bot", URL: "https://cline.bot"}},
 		{name: "invalid Stogas URL names none", headers: map[string][]string{"Stogas-App-Url": {"support"}, "Http-Referer": {"https://cline.bot"}}},
 	}
 	for _, tc := range cases {
@@ -1207,33 +1207,33 @@ func TestRequestAgentReadsStogasThenClientHeaders(t *testing.T) {
 		name    string
 		session string
 		headers map[string][]string
-		want    Agent
+		want    billing.Agent
 		err     string
 	}{
 		{name: "none", session: "s"},
-		{name: "Stogas agent", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"a2"}, "Stogas-Parent-Agent-Id": {"a1"}, "Stogas-Agent-Name": {"researcher"}}, want: Agent{ID: "a2", ParentID: "a1", Name: "researcher"}},
-		{name: "Stogas name alone", headers: map[string][]string{"Stogas-Agent-Name": {"planner"}}, want: Agent{Name: "planner"}},
-		{name: "Stogas headers win", session: "s", headers: map[string][]string{"Stogas-Agent-Name": {"planner"}, "X-Claude-Code-Agent-Id": {"cc"}}, want: Agent{Name: "planner"}},
-		{name: "the session's own ID is the main conversation", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"s"}, "Stogas-Agent-Name": {"lead"}}, want: Agent{Name: "lead"}},
-		{name: "a parent that is the session", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"a"}, "Stogas-Parent-Agent-Id": {"s"}}, want: Agent{ID: "a"}},
-		{name: "longest", headers: map[string][]string{"Stogas-Agent-Id": {long}}, want: Agent{ID: long}},
+		{name: "Stogas agent", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"a2"}, "Stogas-Parent-Agent-Id": {"a1"}, "Stogas-Agent-Name": {"researcher"}}, want: billing.Agent{ID: "a2", ParentID: "a1", Name: "researcher"}},
+		{name: "Stogas name alone", headers: map[string][]string{"Stogas-Agent-Name": {"planner"}}, want: billing.Agent{Name: "planner"}},
+		{name: "Stogas headers win", session: "s", headers: map[string][]string{"Stogas-Agent-Name": {"planner"}, "X-Claude-Code-Agent-Id": {"cc"}}, want: billing.Agent{Name: "planner"}},
+		{name: "the session's own ID is the main conversation", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"s"}, "Stogas-Agent-Name": {"lead"}}, want: billing.Agent{Name: "lead"}},
+		{name: "a parent that is the session", session: "s", headers: map[string][]string{"Stogas-Agent-Id": {"a"}, "Stogas-Parent-Agent-Id": {"s"}}, want: billing.Agent{ID: "a"}},
+		{name: "longest", headers: map[string][]string{"Stogas-Agent-Id": {long}}, want: billing.Agent{ID: long}},
 		{name: "Stogas header twice", headers: map[string][]string{"Stogas-Agent-Id": {"a", "b"}}, err: "Stogas-Agent-Id must appear at most once"},
 		{name: "Stogas header too long", headers: map[string][]string{"Stogas-Agent-Name": {long + "e"}}, err: "Stogas-Agent-Name must be up to 256 bytes"},
 		{name: "Stogas control character", headers: map[string][]string{"Stogas-Parent-Agent-Id": {"a\x01"}}, err: "without control characters"},
 		{name: "parent without an agent", headers: map[string][]string{"Stogas-Parent-Agent-Id": {"a"}}, err: "Stogas-Parent-Agent-Id needs Stogas-Agent-Id"},
 		{name: "own parent", headers: map[string][]string{"Stogas-Agent-Id": {"a"}, "Stogas-Parent-Agent-Id": {"a"}}, err: "must differ from Stogas-Agent-Id"},
 		{name: "Claude Code main conversation", session: "cc-session", headers: map[string][]string{"X-Claude-Code-Session-Id": {"cc-session"}}},
-		{name: "Claude Code subagent", session: "cc-session", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-1"}, "X-Claude-Code-Agent-Type": {"Explore"}}, want: Agent{ID: "agent-1", Name: "Explore"}},
-		{name: "Claude Code nested subagent", session: "cc-session", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-2"}, "X-Claude-Code-Parent-Agent-Id": {"agent-1"}}, want: Agent{ID: "agent-2", ParentID: "agent-1"}},
-		{name: "invalid Claude Code type names none", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-1"}, "X-Claude-Code-Agent-Type": {long + "e"}}, want: Agent{ID: "agent-1"}},
+		{name: "Claude Code subagent", session: "cc-session", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-1"}, "X-Claude-Code-Agent-Type": {"Explore"}}, want: billing.Agent{ID: "agent-1", Name: "Explore"}},
+		{name: "Claude Code nested subagent", session: "cc-session", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-2"}, "X-Claude-Code-Parent-Agent-Id": {"agent-1"}}, want: billing.Agent{ID: "agent-2", ParentID: "agent-1"}},
+		{name: "invalid Claude Code type names none", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"agent-1"}, "X-Claude-Code-Agent-Type": {long + "e"}}, want: billing.Agent{ID: "agent-1"}},
 		{name: "Codex main conversation", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"root"}}},
-		{name: "Codex subagent", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t2"}, "X-Openai-Subagent": {"collab_spawn"}, "X-Codex-Parent-Thread-Id": {"root"}}, want: Agent{ID: "t2", Name: "collab_spawn"}},
-		{name: "Codex nested subagent", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t3"}, "X-Openai-Subagent": {"collab_spawn"}, "X-Codex-Parent-Thread-Id": {"t2"}}, want: Agent{ID: "t3", ParentID: "t2", Name: "collab_spawn"}},
-		{name: "Codex subagent in a session that the client names", session: "mine", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t2"}, "X-Openai-Subagent": {"review"}, "X-Codex-Parent-Thread-Id": {"root"}}, want: Agent{ID: "t2", Name: "review"}},
-		{name: "Codex request of the main thread", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"root"}, "X-Openai-Subagent": {"compact"}}, want: Agent{Name: "compact"}},
+		{name: "Codex subagent", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t2"}, "X-Openai-Subagent": {"collab_spawn"}, "X-Codex-Parent-Thread-Id": {"root"}}, want: billing.Agent{ID: "t2", Name: "collab_spawn"}},
+		{name: "Codex nested subagent", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t3"}, "X-Openai-Subagent": {"collab_spawn"}, "X-Codex-Parent-Thread-Id": {"t2"}}, want: billing.Agent{ID: "t3", ParentID: "t2", Name: "collab_spawn"}},
+		{name: "Codex subagent in a session that the client names", session: "mine", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"t2"}, "X-Openai-Subagent": {"review"}, "X-Codex-Parent-Thread-Id": {"root"}}, want: billing.Agent{ID: "t2", Name: "review"}},
+		{name: "Codex request of the main thread", session: "root", headers: map[string][]string{"Session-Id": {"root"}, "Thread-Id": {"root"}, "X-Openai-Subagent": {"compact"}}, want: billing.Agent{Name: "compact"}},
 		{name: "OpenCode main session", session: "ses_1", headers: map[string][]string{"X-Session-Id": {"ses_1"}, "X-Opencode-Session-Id": {"ses_1"}}},
-		{name: "OpenCode child session", session: "ses_1", headers: map[string][]string{"X-Session-Id": {"ses_1"}, "X-Opencode-Session-Id": {"ses_2"}, "X-Opencode-Parent-Session-Id": {"ses_1"}, "X-Parent-Session-Id": {"ses_1"}}, want: Agent{ID: "ses_2"}},
-		{name: "OpenCode grandchild session", session: "ses_2", headers: map[string][]string{"X-Session-Id": {"ses_2"}, "X-Opencode-Session-Id": {"ses_3"}, "X-Parent-Session-Id": {"ses_2"}}, want: Agent{ID: "ses_3"}},
+		{name: "OpenCode child session", session: "ses_1", headers: map[string][]string{"X-Session-Id": {"ses_1"}, "X-Opencode-Session-Id": {"ses_2"}, "X-Opencode-Parent-Session-Id": {"ses_1"}, "X-Parent-Session-Id": {"ses_1"}}, want: billing.Agent{ID: "ses_2"}},
+		{name: "OpenCode grandchild session", session: "ses_2", headers: map[string][]string{"X-Session-Id": {"ses_2"}, "X-Opencode-Session-Id": {"ses_3"}, "X-Parent-Session-Id": {"ses_2"}}, want: billing.Agent{ID: "ses_3"}},
 		{name: "repeated client header names none", session: "s", headers: map[string][]string{"X-Claude-Code-Agent-Id": {"a", "b"}}},
 	}
 	for _, tc := range cases {
@@ -1286,9 +1286,9 @@ func TestRequestTraceFollowsW3CTraceContext(t *testing.T) {
 			for _, value := range tc.values {
 				header.Add("traceparent", value)
 			}
-			want := TraceContext{}
+			want := billing.TraceContext{}
 			if tc.want != "" {
-				want = TraceContext{TraceID: tc.want, ParentSpanID: "00f067aa0ba902b7", Flags: tc.flags, State: "dd=s:1"}
+				want = billing.TraceContext{TraceID: tc.want, ParentSpanID: "00f067aa0ba902b7", Flags: tc.flags, State: "dd=s:1"}
 			}
 			// A tracestate without a valid traceparent is invalid.
 			if got := RequestTrace(header); got != want {
@@ -1377,7 +1377,7 @@ func TestSanitizeRequestForcesChatStreamUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -1463,7 +1463,7 @@ func TestResponsesReasoningEffortAliasIsAdmittedBeforeProviderConversion(t *test
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -1775,7 +1775,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						if resolution.Deployment.ID != deploymentID {
 							t.Fatalf("resolved %q, want %q", resolution.Deployment.ID, deploymentID)
 						}
-						state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+						state := NewState(resolution, "sk-test")
 						validationErr := ValidateRequest(state)
 						if validationErr != nil {
 							t.Fatalf("validate catalog deployment: %v", validationErr)
@@ -2029,7 +2029,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 					if err != nil {
 						t.Fatalf("resolve manual reasoning budget: %v", err)
 					}
-					state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+					state := NewState(resolution, "sk-test")
 					if err := ValidateRequest(state); err != nil {
 						t.Fatalf("validate manual reasoning budget: %v", err)
 					}
@@ -2201,7 +2201,7 @@ func TestResponsesClientToolContinuationReachesProviderWireLosslessly(t *testing
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -2306,7 +2306,7 @@ func TestResponsesAssistantOutputHistoryReachesProviderWireLosslessly(t *testing
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -2363,7 +2363,7 @@ func TestResponsesCustomToolContinuationReachesOpenAIWireLosslessly(t *testing.T
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -2471,7 +2471,7 @@ func TestResponsesShellAndPatchContinuationReachesOpenAIWireLosslessly(t *testin
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -2528,7 +2528,7 @@ func TestOpenAIAllowedToolsChoiceReachesProviderWireExactly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -2604,7 +2604,7 @@ func TestOpenAIChatWebSearchOptionsReachProviderWireRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -2844,7 +2844,7 @@ func TestResponsesTextFormatReachesProviderWireRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -2939,7 +2939,7 @@ func TestOpenAIPromptCacheOptionsAndBreakpointsReachWireRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3011,7 +3011,7 @@ func TestOpenAIPromptCacheFieldsReachTheWire(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveRequest returned error: %v", err)
 		}
-		state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+		state := NewState(resolution, "sk-test")
 		if err := ValidateRequest(state); err != nil {
 			t.Fatalf("documented cache fields were rejected: %v", err)
 		}
@@ -3139,7 +3139,7 @@ func TestClaudesOwnParametersReachTheProviderRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3244,7 +3244,7 @@ func TestAnthropicTaskBudgetReachesProviderRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3364,7 +3364,7 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3426,7 +3426,7 @@ func testExplicitMaxToolCallsBecomesMaxUses(t *testing.T, model string) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3461,7 +3461,7 @@ func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3561,7 +3561,7 @@ func TestResponsesHostedToolsDoNotInjectCapWhenToolChoicePrecludesHostedCalls(t 
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3621,7 +3621,7 @@ func TestAnthropicResponsesWebFetchToolChoiceNoneDoesNotReserveContentHeadroom(t
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3700,7 +3700,7 @@ func TestResponsesWithoutAHostedToolCapHoldTenCallsAndSettleAll(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -3757,7 +3757,7 @@ func TestResponsesPolicyForwardsAnthropicCacheControl(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3791,7 +3791,7 @@ func TestResponsesPolicySanitizesMetadataBeforeUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3816,7 +3816,7 @@ func TestResponsesPolicyMaxToolCallsScalesWebSearchHold(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3846,7 +3846,7 @@ func TestOpenAIResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -3875,7 +3875,7 @@ func TestOpenAIResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	adapter := OpenAIAdapter{}
 	numSearchQueries := 2
-	state := &State{}
+	state := testState(&State{})
 	resp := &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Usage: &schemas.ResponsesResponseUsage{
 			OutputTokensDetails: &schemas.ResponsesResponseOutputTokens{NumSearchQueries: &numSearchQueries},
@@ -3890,7 +3890,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	webSearchType := schemas.ResponsesMessageTypeWebSearchCall
-	state = &State{}
+	state = testState(&State{})
 	resp = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Output: []schemas.ResponsesMessage{
 			{Type: &webSearchType},
@@ -3907,7 +3907,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	numSearchQueries = 2
-	state = &State{}
+	state = testState(&State{})
 	resp = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Usage: &schemas.ResponsesResponseUsage{
 			OutputTokensDetails: &schemas.ResponsesResponseOutputTokens{NumSearchQueries: &numSearchQueries},
@@ -3928,7 +3928,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	numSearchQueries = 1
 	firstItemID := "ws_1"
 	secondItemID := "ws_2"
-	state = &State{}
+	state = testState(&State{})
 	resp = &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Usage: &schemas.ResponsesResponseUsage{
 			OutputTokensDetails: &schemas.ResponsesResponseOutputTokens{NumSearchQueries: &numSearchQueries},
@@ -3947,7 +3947,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	itemID := "ws_1"
-	state = &State{}
+	state = testState(&State{})
 	for _, eventType := range []schemas.ResponsesStreamResponseType{
 		schemas.ResponsesStreamResponseTypeWebSearchCallInProgress,
 		schemas.ResponsesStreamResponseTypeWebSearchCallSearching,
@@ -3967,7 +3967,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 
 	completedStatus := "completed"
 	webFetchType := schemas.ResponsesMessageTypeWebFetchCall
-	state = &State{}
+	state = testState(&State{})
 	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Output: []schemas.ResponsesMessage{{ID: &itemID, Type: &webFetchType, Status: &completedStatus}},
 	}}, nil); err != nil {
@@ -3977,7 +3977,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 		t.Fatalf("expected completed web fetch not to count as billable search call, got %d", calls)
 	}
 
-	state = &State{}
+	state = testState(&State{})
 	if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
 		BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
 			Type:   schemas.ResponsesStreamResponseTypeWebFetchCallCompleted,
@@ -3992,7 +3992,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	failedStatus := "failed"
-	state = &State{}
+	state = testState(&State{})
 	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Output: []schemas.ResponsesMessage{{ID: &itemID, Type: &webSearchType, Status: &failedStatus}},
 	}}, nil); err != nil {
@@ -4003,7 +4003,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	inProgressStatus := "in_progress"
-	state = &State{}
+	state = testState(&State{})
 	if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Output: []schemas.ResponsesMessage{{ID: &itemID, Type: &webSearchType, Status: &inProgressStatus}},
 	}}, nil); err != nil {
@@ -4013,7 +4013,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 		t.Fatalf("expected in-progress output web search not to count as billable search call, got %d", calls)
 	}
 
-	state = &State{}
+	state = testState(&State{})
 	if err := adapter.IngestChunk(state, &schemas.BifrostStreamChunk{
 		BifrostResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
 			Type:   schemas.ResponsesStreamResponseTypeOutputItemDone,
@@ -4028,7 +4028,7 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 	}
 
 	// The event of a completed call does not say what the call did, and the item that follows does.
-	state = &State{}
+	state = testState(&State{})
 	for _, event := range []schemas.BifrostResponsesStreamResponse{
 		{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, ItemID: &itemID, Item: &schemas.ResponsesMessage{ID: &itemID, Type: &webSearchType}},
 		{Type: schemas.ResponsesStreamResponseTypeWebSearchCallCompleted, ItemID: &itemID},
@@ -4074,7 +4074,7 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 	if !slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebSearch)) {
 		t.Fatalf("expected normalized web_search tool type, got %#v", resolution.ToolTypes())
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -4153,7 +4153,7 @@ func TestAnthropicResponsesWebFetchIsCappedAndTokenPriced(t *testing.T) {
 	if !slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeWebFetch)) {
 		t.Fatalf("expected normalized web_fetch tool type, got %#v", resolution.ToolTypes())
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -4253,7 +4253,7 @@ func TestAnthropicCompactionHoldOnlyWhenTheTriggerIsReachable(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatalf("ValidateRequest returned error: %v", err)
 			}
@@ -4307,7 +4307,7 @@ func TestAnthropicResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -4352,7 +4352,7 @@ func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 	if resolution.Deployment.ID != "anthropic-claude-opus-5-fast-us" {
 		t.Fatalf("expected fast US deployment, got %s", resolution.Deployment.ID)
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	if err := ValidateRequest(state); err != nil {
 		t.Fatalf("ValidateRequest returned error: %v", err)
 	}
@@ -4401,7 +4401,7 @@ func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 }
 
 func TestAnthropicCalculateUpstreamCostUsesCacheWriteMeters(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
@@ -4418,7 +4418,7 @@ func TestAnthropicCalculateUpstreamCostUsesCacheWriteMeters(t *testing.T) {
 			CacheWrite5m: 200,
 			CacheWrite1h: 300,
 		},
-	}
+	})
 	if err := (DefaultAdapter{}).CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
@@ -4433,7 +4433,7 @@ func TestAnthropicCalculateUpstreamCostUsesCacheWriteMeters(t *testing.T) {
 }
 
 func TestResponsesIngestionPreservesCacheWriteMeters(t *testing.T) {
-	state := &State{
+	state := testState(&State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 				billing.MeterInputTokens:             {billing.RatePerMillionTokens: "1000000"},
@@ -4443,7 +4443,7 @@ func TestResponsesIngestionPreservesCacheWriteMeters(t *testing.T) {
 				billing.MeterOutputTokens:            {billing.RatePerMillionTokens: "3000000"},
 			}},
 		},
-	}
+	})
 	resp := &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{
 		Usage: &schemas.ResponsesResponseUsage{
 			InputTokens:  1000,
@@ -4524,7 +4524,7 @@ func validateResolvedChat(t *testing.T, body string) error {
 	if err != nil {
 		return err
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	return ValidateRequest(state)
 }
 
@@ -4538,7 +4538,7 @@ func validateResolvedResponses(t *testing.T, body string) error {
 	if err != nil {
 		return err
 	}
-	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+	state := NewState(resolution, "sk-test")
 	return ValidateRequest(state)
 }
 
@@ -4562,7 +4562,7 @@ func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+			state := NewState(resolution, "sk-test")
 			if err := ValidateRequest(state); err != nil {
 				t.Fatal(err)
 			}
