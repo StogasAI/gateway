@@ -20,10 +20,6 @@ type ActiveProcessing struct {
 	Screening *screeningconfig.Config
 }
 
-// TextExtraction returns the text extraction settings that apply as one set, which gives each file
-// the strongest mode that any of them sets for it, or nil when none is set.
-func (c *Config) TextExtraction() TextExtraction { return combineTextExtraction(c.processingParts()) }
-
 // processingParts are the processing sections that apply: those that a chain composed, or the
 // policy's own.
 func (c *Config) processingParts() []*Processing {
@@ -34,49 +30,6 @@ func (c *Config) processingParts() []*Processing {
 		return []*Processing{c.Processing}
 	}
 	return c.ProcessingSources
-}
-
-// combineTextExtraction returns one set that gives each file the strongest mode that the parts
-// set for it, or nil when they set none. A part's media type decides for its files in place of
-// that part's family, so a key combines what each part gives the key's files, and the set shares
-// a single part's settings.
-func combineTextExtraction(parts []*Processing) TextExtraction {
-	var sets []TextExtraction
-	for _, part := range parts {
-		if part != nil && part.TextExtraction != nil {
-			sets = append(sets, part.TextExtraction)
-		}
-	}
-	switch len(sets) {
-	case 0:
-		return nil
-	case 1:
-		return sets[0]
-	}
-	combined := TextExtraction{}
-	for _, keys := range sets {
-		for key := range keys {
-			if _, done := combined[key]; done {
-				continue
-			}
-			mode := ""
-			for _, set := range sets {
-				if own, ok := set.set(key); ok {
-					mode = strongerTextExtraction(mode, own)
-				}
-			}
-			combined[key] = mode
-		}
-	}
-	return combined
-}
-
-// MediaTypes returns the policy's input.mediaTypes, or nil.
-func (c *Config) MediaTypes() *MediaTypes {
-	if c == nil || c.Input == nil {
-		return nil
-	}
-	return c.Input.MediaTypes
 }
 
 // InputCheck names the setting that must read all input text, input.asciiOnly or a redaction
@@ -425,4 +378,128 @@ func (c *Config) WithOpened(opened []*Processing) (*Config, error) {
 		}
 	}
 	return &out, nil
+}
+
+// Processing holds the sections of a policy or a rule that process the content of a request and its
+// reply. Each combines on its own.
+type Processing struct {
+	// Classification keeps an empty list, which replaces the defaults' classifiers.
+	Classification []string             `json:"classification,omitzero"`
+	Export         *exportconfig.Config `json:"export,omitempty"`
+	// Instructions keeps a value without text, which replaces the defaults' text.
+	Instructions *Instructions `json:"instructions,omitempty"`
+	// Pacing keeps a value without an interval, which replaces the defaults' pacing.
+	Pacing         *Pacing                 `json:"pacing,omitempty"`
+	PromptCaching  string                  `json:"promptCaching,omitempty"`
+	Redaction      *redactionconfig.Config `json:"redaction,omitempty"`
+	Screening      *screeningconfig.Config `json:"screening,omitempty"`
+	TextExtraction TextExtraction          `json:"textExtraction,omitempty"`
+}
+
+// processingUnits are the processing sections. A requirement of one replaces only the defaults of
+// the same section.
+const processingUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
+
+func (p *Processing) units() Permission {
+	var units Permission
+	if p != nil && p.Redaction != nil {
+		units |= permissionRedaction
+	}
+	if p != nil {
+		units |= p.TextExtraction.units()
+	}
+	if p != nil && p.Export != nil {
+		units |= permissionExport
+	}
+	if p != nil && p.PromptCaching != "" {
+		units |= permissionPromptCaching
+	}
+	if p != nil && p.Classification != nil {
+		units |= permissionClassification
+	}
+	if p != nil && p.Pacing != nil {
+		units |= permissionPacing
+	}
+	if p != nil && p.Screening != nil {
+		units |= permissionScreening
+	}
+	if p != nil && p.Instructions != nil {
+		units |= permissionInstructions
+	}
+	return units
+}
+
+// only returns the sections among units, sharing their settings, or nil when
+// none of them is set.
+func (p *Processing) only(units Permission) *Processing {
+	set := p.units()
+	if set&units == 0 {
+		return nil
+	}
+	if set&^units == 0 {
+		return p
+	}
+	part := &Processing{}
+	if units&permissionRedaction != 0 {
+		part.Redaction = p.Redaction
+	}
+	if units&set&textExtractionUnits != 0 {
+		part.TextExtraction = TextExtraction{}
+		for key, mode := range p.TextExtraction {
+			if units&textExtractionUnit(key) != 0 {
+				part.TextExtraction[key] = mode
+			}
+		}
+	}
+	if units&permissionExport != 0 {
+		part.Export = p.Export
+	}
+	if units&permissionPromptCaching != 0 {
+		part.PromptCaching = p.PromptCaching
+	}
+	if units&permissionClassification != 0 {
+		part.Classification = p.Classification
+	}
+	if units&permissionPacing != 0 {
+		part.Pacing = p.Pacing
+	}
+	if units&permissionScreening != 0 {
+		part.Screening = p.Screening
+	}
+	if units&permissionInstructions != 0 {
+		part.Instructions = p.Instructions
+	}
+	return part
+}
+
+func (p *Processing) validate() error {
+	if p == nil {
+		return nil
+	}
+	if err := p.Export.Validate(); err != nil {
+		return configError("%v", err)
+	}
+	if err := p.Screening.Validate(); err != nil {
+		return configError("invalid screening configuration")
+	}
+	if err := p.Redaction.Validate(); err != nil {
+		return configError("%v", err)
+	}
+	if p.TextExtraction != nil {
+		if err := p.TextExtraction.validate(); err != nil {
+			return err
+		}
+	}
+	if p.PromptCaching != "" {
+		if err := validatePromptCaching(p.PromptCaching); err != nil {
+			return err
+		}
+	}
+	if err := validateClassification(p.Classification); err != nil {
+		return err
+	}
+	if err := p.Pacing.validate(); err != nil {
+		return err
+	}
+	return p.Instructions.validate()
 }
