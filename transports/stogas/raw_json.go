@@ -19,11 +19,6 @@ func rawJSONValueSet(raw json.RawMessage) bool {
 	return len(raw) > 0 && !rawJSONIsNull(raw)
 }
 
-func rawBool(raw json.RawMessage) bool {
-	var value bool
-	return sonic.Unmarshal(raw, &value) == nil && value
-}
-
 // rawStringValue reads a string, and a null as an empty one.
 func rawStringValue(raw json.RawMessage) (string, bool) {
 	if rawJSONIsNull(raw) {
