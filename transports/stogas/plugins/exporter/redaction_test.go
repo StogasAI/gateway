@@ -163,8 +163,9 @@ func TestAHeldExportLeavesRedacted(t *testing.T) {
 	}
 }
 
-// A stream ends with its first error, after which an export takes no event. A reply that a redaction refused
-// leaves nothing but that error, and a text that a failure cut off ends before what could become a match.
+// A reply that its client did not get stays with the error that the client got instead, whole or as far as a stream
+// came. A stream ends with its first error, after which an export takes no event, and a text that a failure cut off
+// ends before what could become a match. A reply that a redaction refused leaves nothing but that error.
 func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
 	e := New(context.Background(), testOptions(1<<20))
@@ -174,7 +175,11 @@ func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 		capture func(c *Capture)
 		want    string
 	}{
-		"an error in place of a response": {func(c *Capture) { c.Response([]byte(`{"a":1}`)); c.Error([]byte(`{"error":1}`)) }, `{"error":1}`},
+		"an error alone": {func(c *Capture) { c.Error([]byte(`{"error":{"message":"No"}}`)) }, `{"error":{"message":"No"}}`},
+		"an error in place of a response": {func(c *Capture) {
+			c.Response([]byte(`{"choices":[{"index":0,"message":{"content":"Dial +44 20 7123 4567"}}]}`))
+			c.Error([]byte(`{"error":{"message":"No"}}`))
+		}, `{"choices":[{"index":0,"message":{"content":"Dial <PHONE_NUMBER>"}}],"error":{"message":"No"}}`},
 		"events after the error": {func(c *Capture) {
 			c.Event([]byte(piece))
 			c.ErrorEvent([]byte(`{"error":{"message":"No"}}`))
@@ -188,6 +193,11 @@ func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 			c.ErrorEvent([]byte(`{"error":{"message":"No"}}`))
 		}, `{"error":{"message":"No"}}`},
 		"a refused response": {func(c *Capture) { c.Response([]byte(`{"a":1}`)); c.Refused() }, `null`},
+		"a refused response with its error": {func(c *Capture) {
+			c.Response([]byte(`{"a":1}`))
+			c.Refused()
+			c.Error([]byte(`{"error":{"message":"No"}}`))
+		}, `{"error":{"message":"No"}}`},
 	} {
 		before := len(got())
 		c := e.Start(testConfig(server.URL), "organization", "record", "", Trace{}).Redacted(exportRedaction(t, redaction.ReplyChat, replacePhones))

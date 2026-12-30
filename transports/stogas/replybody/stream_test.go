@@ -333,6 +333,25 @@ func TestAFailedStreamKeepsWhatCameBeforeItsError(t *testing.T) {
 	}
 }
 
+// A whole reply that the client did not get becomes what a failed stream leaves of one: the reply with the error, and
+// on Responses with the status of a response that failed.
+func TestAWholeReplyTakesItsError(t *testing.T) {
+	for format, test := range map[redaction.ReplyShape]struct{ reply, answer, want string }{
+		redaction.ReplyChat: {`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}]}`, `{"error":{"message":"No","code":"screening_refused"}}`,
+			`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}],"error":{"message":"No","code":"screening_refused"}}`},
+		redaction.ReplyResponses: {`{"id":"resp_1","status":"completed","error":null,"output":[]}`, `{"error":{"message":"No"}}`,
+			`{"id":"resp_1","status":"failed","error":{"message":"No"},"output":[]}`},
+		redaction.ReplyMessages: {`{"id":"msg_1","type":"message","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn"}`, `{"type":"error","error":{"type":"invalid_request_error","message":"No"},"request_id":"r"}`,
+			`{"id":"msg_1","type":"message","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn","error":{"type":"invalid_request_error","message":"No"}}`},
+	} {
+		got, err := Failed([]byte(test.reply), format, []byte(test.answer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(t, "a reply with its error", got, test.want)
+	}
+}
+
 // What the interfaces send in pieces beside texts, and what this release does not know.
 func TestAStreamJoinsEveryKindOfPiece(t *testing.T) {
 	const digest = `"size":5,"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"}`

@@ -152,11 +152,11 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 			return nil, err
 		}
 		if parent != "" {
-			if block[parent], err = sonic.Marshal(holder); err != nil {
+			if block[parent], err = rawjson.Encode(holder); err != nil {
 				return nil, err
 			}
 		}
-		return sonic.Marshal(block)
+		return rawjson.Encode(block)
 	})
 	if err != nil {
 		return nil, err
@@ -255,10 +255,10 @@ func describeSkillArchives(fields map[string]json.RawMessage) error {
 			if source["data"], err = DescribeInline(stringField(source, "data"), stringField(source, "media_type")); err != nil {
 				return err
 			}
-			if skill["source"], err = sonic.Marshal(source); err != nil {
+			if skill["source"], err = rawjson.Encode(source); err != nil {
 				return err
 			}
-			if skills[j], err = sonic.Marshal(skill); err != nil {
+			if skills[j], err = rawjson.Encode(skill); err != nil {
 				return err
 			}
 			toolChanged = true
@@ -266,19 +266,19 @@ func describeSkillArchives(fields map[string]json.RawMessage) error {
 		if !toolChanged {
 			continue
 		}
-		if environment["skills"], err = sonic.Marshal(skills); err != nil {
+		if environment["skills"], err = rawjson.Encode(skills); err != nil {
 			return err
 		}
-		if tool["environment"], err = sonic.Marshal(environment); err != nil {
+		if tool["environment"], err = rawjson.Encode(environment); err != nil {
 			return err
 		}
-		if tools[i], err = sonic.Marshal(tool); err != nil {
+		if tools[i], err = rawjson.Encode(tool); err != nil {
 			return err
 		}
 		changed = true
 	}
 	if changed {
-		encoded, err := sonic.Marshal(tools)
+		encoded, err := rawjson.Encode(tools)
 		if err != nil {
 			return err
 		}
@@ -372,7 +372,7 @@ func (v visitor) part(part Part, kind string) edit {
 			return nil, err
 		}
 		delete(fields, "type")
-		return sonic.Marshal(fields)
+		return rawjson.Encode(fields)
 	})
 }
 
@@ -413,7 +413,7 @@ func each(edit edit) edit {
 		if !changed {
 			return nil, nil
 		}
-		return sonic.Marshal(values)
+		return rawjson.Encode(values)
 	}
 }
 
@@ -437,7 +437,7 @@ func editMembers(object map[string]json.RawMessage, path string, members ...memb
 	if !changed {
 		return nil, nil
 	}
-	return sonic.Marshal(object)
+	return rawjson.Encode(object)
 }
 
 type processor struct {
@@ -631,11 +631,11 @@ func withDataURL(block, holder map[string]json.RawMessage, parent, key, mediaTyp
 		return nil, err
 	}
 	if parent != "" {
-		if block[parent], err = sonic.Marshal(holder); err != nil {
+		if block[parent], err = rawjson.Encode(holder); err != nil {
 			return nil, err
 		}
 	}
-	return sonic.Marshal(block)
+	return rawjson.Encode(block)
 }
 
 // text reads the inline text file of a block. A kept file stays a file: its text goes to Text,
@@ -844,7 +844,7 @@ func textBlock(block, file map[string]json.RawMessage, responses bool, mediaType
 	if replacement["text"], err = sonic.Marshal(text); err != nil {
 		return nil, err
 	}
-	return sonic.Marshal(replacement)
+	return rawjson.Encode(replacement)
 }
 
 // opaque counts an attachment that the gateway does not read, with the size of an image (imageSquares).

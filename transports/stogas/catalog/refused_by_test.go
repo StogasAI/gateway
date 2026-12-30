@@ -412,7 +412,8 @@ func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 }
 
 // What a request opens can pass the bounds of one policy, which the refusal names, and a plugin that
-// refuses a request later is found by its settings.
+// refuses a request or its response later is found by its settings: each check of a service by the first
+// policy that asks for it.
 func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "folder"}, {Scope: policy.KeyScope, ID: "key"}}
@@ -423,6 +424,7 @@ func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 	full := `"plugins":{"export":{"destinations":[` + strings.Join(destinations, ",") + `]}}`
 	service := screeningconfig.Service{URL: "https://check.example/"}
 	screens := `"plugins":{"screening":{"services":[{"url":"https://check.example/"}]}}`
+	checksResponses := `"plugins":{"screening":{"services":[{"url":"https://check.example/","checks":["response"]}]}}`
 	resolve := func(value RequestPolicy, opened *policy.Plugins) (*ResolvedRequest, error) {
 		return ResolveRequest(RequestInput{Body: deploymentBody(`"hello"`, ""), Method: "POST", Path: "/v1/chat/completions",
 			CredentialPolicy: func(schemas.ModelProvider, int) (RequestPolicy, error) {
@@ -442,7 +444,7 @@ func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 		t.Errorf("a ninth destination: %+v, want %+v", PublicError(err), want)
 	}
 	sealed := &policy.Plugins{Screening: &screeningconfig.Config{Services: []screeningconfig.Service{{URL: "https://sealed.example/"}}}}
-	resolved, err := resolve(composeChain(t, places, "", `"rules":{"checked":{`+screens+`}}`, screens), sealed)
+	resolved, err := resolve(composeChain(t, places, checksResponses, `"rules":{"checked":{`+screens+`}}`, screens), sealed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,15 +452,16 @@ func TestOpenedPluginsNameTheirPolicies(t *testing.T) {
 		settings [64]byte
 		want     billing.RefusedBy
 	}{
-		{service.Identity(), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "folder"}, Rule: "checked"}},
-		{sealed.Screening.Services[0].Identity(), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.OrganizationScope, ID: "org"}}},
-		{screeningconfig.Service{URL: "https://unknown.example/"}.Identity(), billing.RefusedBy{}},
+		{service.Identity(screeningconfig.CheckRequest), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "folder"}, Rule: "checked"}},
+		{service.Identity(screeningconfig.CheckResponse), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.OrganizationScope, ID: "org"}}},
+		{sealed.Screening.Services[0].Identity(screeningconfig.CheckRequest), billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.OrganizationScope, ID: "org"}}},
+		{screeningconfig.Service{URL: "https://unknown.example/"}.Identity(screeningconfig.CheckRequest), billing.RefusedBy{}},
 	} {
 		if got := resolved.RefusedBy(test.settings); got != test.want {
 			t.Errorf("refused by %+v, want %+v", got, test.want)
 		}
 	}
-	if got := (*ResolvedRequest)(nil).RefusedBy(service.Identity()); got != (billing.RefusedBy{}) {
+	if got := (*ResolvedRequest)(nil).RefusedBy(service.Identity(screeningconfig.CheckRequest)); got != (billing.RefusedBy{}) {
 		t.Errorf("no request names %+v", got)
 	}
 	// The organization's text stands first, also where it opens after the others are known.

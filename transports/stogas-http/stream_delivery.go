@@ -9,6 +9,7 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 	"github.com/tidwall/sjson"
 )
 
@@ -38,12 +39,20 @@ type streamDelivery struct {
 	chat, usage bool
 	// bridge converts the chunks of a bridged request to the interface that its client called.
 	bridge *stogas.BridgedStream
-	// reply changes the texts of the reply as redactions say. held are the chunks that wait until no
-	// later one can change their texts, and heldBytes their size.
-	reply      *stogas.ReplyRedaction
+	// reply changes the texts of the reply as redactions say, and whole joins its events for the services that
+	// check it, until they have or nobody waits for it any more. Each is nil without work.
+	reply *stogas.ReplyRedaction
+	whole *replybody.Stream
+	// wholeBytes is what whole takes.
+	wholeBytes int
+	// holds says that chunks wait: until no later one can change their texts, and until the services have
+	// allowed the whole reply. held are those that wait, heldBytes their size, and ready the number that only
+	// the services still hold back.
+	holds      bool
 	held       []heldChunk
 	heldBytes  int
 	heldMemory *requestMemoryLease
+	ready      int
 
 	reader *sseStreamReader
 	proof  *proofhttp.Stream
@@ -252,6 +261,12 @@ func (d *streamDelivery) callReturned(started providerStreamStart, open provider
 func (d *streamDelivery) begin(started providerStreamStart) (ended bool) {
 	d.call, d.stream = started.ctx, started.response.Chunks
 	d.bridge, d.reply = stogas.NewBridgedStream(d.state), stogas.NewReplyRedaction(d.state, replyGrowth(d.memory))
+	if !d.connected {
+		d.run.dropScreened()
+	} else if screened := d.run.pair.screened; screened != nil {
+		d.whole = d.state.JoinScreened(screened)
+	}
+	d.holds = d.reply != nil || d.whole != nil
 	return slices.ContainsFunc(started.response.Started, d.take)
 }
 
@@ -283,7 +298,7 @@ func (d *streamDelivery) take(chunk *schemas.BifrostStreamChunk) (ended bool) {
 		d.failProvider(err)
 		return true
 	}
-	if d.reply == nil {
+	if !d.holds {
 		d.deliver(chunk, chunks, terminal)
 		return terminal
 	}
@@ -301,7 +316,7 @@ func (d *streamDelivery) endStream() {
 	if d.usageOnly {
 		return
 	}
-	if d.reply != nil {
+	if d.holds {
 		d.sendHeld(0, nil, true, false)
 	}
 	if !d.usageOnly {
@@ -309,9 +324,9 @@ func (d *streamDelivery) endStream() {
 	}
 }
 
-// hold keeps a provider chunk of a reply that a redaction changes, with the chunks that the client gets for it.
-// The chunk counts toward the response limit and the request's memory while it is held. A reply that a redaction
-// can refuse is checked here, before the client gets any of it.
+// hold keeps a provider chunk of a reply that a redaction changes or services check, with the chunks that the
+// client gets for it. The chunk counts toward the response limit and the request's memory while it is held. A
+// reply that a redaction can refuse is checked here, before the client gets any of it.
 func (d *streamDelivery) hold(provider *schemas.BifrostStreamChunk, chunks []*schemas.BifrostStreamChunk) *schemas.BifrostError {
 	bytes := 0
 	for _, event := range clientStreamEvents(d.state, chunks, d.usage) {
@@ -320,11 +335,16 @@ func (d *streamDelivery) hold(provider *schemas.BifrostStreamChunk, chunks []*sc
 			return responseEncodingFailure()
 		}
 		size := len(encoded)
-		// The export takes the events here, before the redaction puts values back in them.
+		// The export and the services take the events here, before the redaction puts values back in them.
 		d.state.Export.Event(encoded)
-		err = d.reply.Check(event.responses, encoded)
+		failure := d.join(encoded)
+		if failure == nil {
+			err = d.reply.Check(event.responses, encoded)
+		}
 		clear(encoded)
 		switch {
+		case failure != nil:
+			return failure
 		case err != nil:
 			return replyRedactionFailure(d.state, err)
 		case inferenceStreamResponseLimitExceeded(d.sentBytes+d.heldBytes, size):
@@ -339,9 +359,25 @@ func (d *streamDelivery) hold(provider *schemas.BifrostStreamChunk, chunks []*sc
 	return nil
 }
 
+// join adds an event to the reply that services check.
+func (d *streamDelivery) join(event []byte) *schemas.BifrostError {
+	if d.whole == nil {
+		return nil
+	}
+	grown, err := d.whole.Add(event)
+	if err != nil {
+		return responseEncodingFailure()
+	}
+	if d.run.reserveScreened(grown) != nil {
+		return streamMemoryCapacityError()
+	}
+	d.wholeBytes += grown
+	return nil
+}
+
 // sendHeld sends the held chunks that the reply's redaction has changed, of which Add reported ready, or its
-// error. ended says that the stream has no more chunks, and terminal that the newest chunk ends the provider's
-// stream.
+// error, once the services that check the reply have allowed all of it. ended says that the stream has no more
+// chunks, and terminal that the newest chunk ends the provider's stream.
 func (d *streamDelivery) sendHeld(ready int, err error, ended, terminal bool) {
 	if err == nil && ended {
 		var rest int
@@ -352,6 +388,14 @@ func (d *streamDelivery) sendHeld(ready int, err error, ended, terminal bool) {
 		d.fail(replyRedactionFailure(d.state, err))
 		return
 	}
+	ready, d.ready = ready+d.ready, 0
+	if d.whole != nil && !ended {
+		d.ready = ready
+		return
+	}
+	if d.whole != nil && !d.allowed() {
+		return
+	}
 	flushed := d.held[:ready]
 	d.held = d.held[ready:]
 	for index, chunk := range flushed {
@@ -360,6 +404,60 @@ func (d *streamDelivery) sendHeld(ready int, err error, ended, terminal bool) {
 		flushed[index] = heldChunk{}
 		d.heldMemory.shrink(chunk.bytes * int(replyByteCost))
 		d.heldBytes -= chunk.bytes
+	}
+}
+
+// allowed asks the services that check responses about the reply, which has ended, and reports whether the client
+// may have it. One that may not gets the failure instead. Until the services have answered, the client gets
+// keepalives, and one that leaves, or whose wait ends, gets nothing of the reply.
+func (d *streamDelivery) allowed() bool {
+	// Only the request's total time limits the wait from here on, because the provider has answered.
+	d.state.Attempts.EndLast()
+	d.wait.endOutput()
+	if err := stogas.ValidateCompletedExecution(d.state); err != nil {
+		// The reply broke off, so its client gets that failure alone, and nothing that no service has checked.
+		d.failProvider(err)
+		d.readUsage()
+		return false
+	}
+	// The reply is written beside the parts that it is made of.
+	if d.run.reserveScreened(d.wholeBytes) != nil {
+		d.fail(streamMemoryCapacityError())
+		return false
+	}
+	reply, _ := d.whole.End()
+	d.whole = nil
+	if reply == nil {
+		return true
+	}
+	asking, cancel := context.WithCancel(d.request)
+	defer cancel()
+	answered := make(chan error, 1)
+	go func() { answered <- d.run.screenResponse(asking, reply) }()
+	defer clear(reply)
+	for {
+		select {
+		case refused := <-answered:
+			switch {
+			case refused == nil:
+				return true
+			case endsWait(refused):
+				d.lose()
+			default:
+				d.fail(responseScreeningFailure(d.state, refused))
+			}
+			return false
+		case <-d.idle:
+			d.keepAlive()
+			continue
+		case <-d.left:
+		case <-d.late:
+		case <-d.request.Done():
+		}
+		cancel()
+		<-answered
+		d.lose()
+		return false
 	}
 }
 
@@ -416,7 +514,7 @@ func (d *streamDelivery) encode(event streamEvent) ([]byte, *schemas.BifrostErro
 	switch {
 	case err != nil:
 		return nil, responseEncodingFailure()
-	case d.reply == nil:
+	case !d.holds:
 		d.state.Export.Event(encoded)
 	default:
 		changed, err := d.reply.Event(event.responses, encoded)
@@ -470,6 +568,15 @@ func (d *streamDelivery) send(event sseStreamEvent) bool {
 	case full:
 		clear(event.data)
 		d.fail(streamMemoryCapacityError())
+	default:
+		d.lose()
+	}
+	return sent
+}
+
+// lose ends the delivery to a client that takes no more of the stream, for the reason that it does not.
+func (d *streamDelivery) lose() {
+	switch {
 	case d.wait.timedOut():
 		d.endWait()
 	case d.request.Err() != nil:
@@ -478,7 +585,6 @@ func (d *streamDelivery) send(event sseStreamEvent) bool {
 		d.state.MarkClientStopped()
 		d.disconnect()
 	}
-	return sent
 }
 
 // keepAlive tells a client that has got nothing for a while that its request still runs.
@@ -655,9 +761,12 @@ func (d *streamDelivery) endLifetime() {
 	d.disconnect()
 }
 
-// disconnect ends the delivery, while the provider's stream goes on.
+// disconnect ends the delivery, while the provider's stream goes on. Nobody is left to check the reply for.
 func (d *streamDelivery) disconnect() {
-	d.connected = false
+	d.connected, d.whole = false, nil
+	if d.pending == nil {
+		d.run.dropScreened()
+	}
 	d.left, d.late, d.idle = nil, nil, nil
 	d.endDelivery()
 }

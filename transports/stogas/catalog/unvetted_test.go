@@ -479,7 +479,7 @@ func TestPoliciesReadWhatTheGatewayDoesNotKnow(t *testing.T) {
 // TestAPolicyThatChecksARequestReadsAllOfIt: a setting that must read what a request says cannot find the text in what the
 // gateway does not know. So the request goes without a tool that nobody knows, and a tool without its new fields, also to
 // the provider that would get them. A part of the conversation refuses the request, and a tool too under a rule, whose
-// condition decides after routing. A screening that gets no content checks none.
+// condition decides after routing. A screening that gets no content, or that checks only the response, checks none.
 func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	loadTestCatalog(t)
 	redaction, screening := `{"plugins":{"redaction":{"presets":["ip_address"]}}}`, `{"plugins":{"screening":{"services":[{"url":"https://check.example/"%s}]}}}`
@@ -490,6 +490,8 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 		fmt.Sprintf(screening, ""):                                    "plugins.screening",
 		fmt.Sprintf(screening, `,"content":"text"`):                   "plugins.screening",
 		`{"rules":{"r":` + fmt.Sprintf(screening, "") + `}}`:          "plugins.screening",
+		fmt.Sprintf(screening, `,"checks":["response","request"]`):    "plugins.screening",
+		fmt.Sprintf(screening, `,"checks":["response"]`):              "",
 		fmt.Sprintf(screening, `,"content":"none"`):                   "",
 		`{"plugins":{"textExtraction":{"pdf":"always"}}}`:             "",
 		`{"rules":{"r":{"when":"false","input":{"asciiOnly":true}}}}`: "",

@@ -132,6 +132,8 @@ type requestHolding struct {
 	preparing int64
 	// awaited is the cost kept for a reply, and reply the cost of what has come of it.
 	awaited, reply int64
+	// screened is the cost of the questions to screening services, and of the reply that they are about.
+	screened int64
 	// values is the cost of the JSON values of its body, which each preparation decodes.
 	values int64
 	// prepared is set once a provider body was ready.
@@ -142,7 +144,7 @@ type requestHolding struct {
 func (h requestHolding) forReply() int64 { return max(h.awaited, h.reply) }
 
 func (h requestHolding) weight() int64 {
-	return max(minimumRequestWeightBytes, h.held+h.preparing+h.forReply())
+	return max(minimumRequestWeightBytes, h.held+h.preparing+h.screened+h.forReply())
 }
 
 type requestMemoryDiagnostics struct {

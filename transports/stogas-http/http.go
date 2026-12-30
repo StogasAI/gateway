@@ -318,46 +318,65 @@ func (s *Server) inference(ctx *requestContext) {
 		}
 		return
 	}
-	result, pending := runProvider(ctx, run, s.runtime.Call, false)
-	ctx.finishClientWait()
+	// A call whose client stopped waiting has an owner of its own, which ends the request.
+	requestComplete = !s.serveReply(ctx, run, s.runtime.Call)
+}
+
+// serveReply makes the calls of a run that is no stream, and answers its client. It reports whether a call goes on
+// after its client stopped waiting for it.
+func (s *Server) serveReply(ctx *requestContext, run *providerRun, call providerCall[*schemas.BifrostResponse]) (goesOn bool) {
+	defer ctx.finishClientWait()
+	result, pending := runProvider(ctx, run, call, false)
+	// The client still waits while services check its reply (allowsReply).
+	screened := pending == nil && result.called && result.failure == nil && run.pair.screened != nil
+	if !screened {
+		ctx.finishClientWait()
+	}
 	if ctx.responseWait.timedOut() {
 		retainResponseFailure(run.state, requestTimeoutError())
 	}
 	if pending != nil {
-		requestComplete = false
 		// Transfer the provider call, state, and admission together. No
 		// response writer or encrypted response survives in this owner.
-		go s.finishDetachedUnary(run, lease, pending, s.requests.end)
+		go s.finishDetachedUnary(run, ctx.memory, pending, s.requests.end)
 		if ctx.responseWait.timedOut() {
 			s.writeFailure(ctx, run.state, requestTimeoutError())
 		}
-		return
+		return true
 	}
 	if !result.called || result.failure != nil {
 		s.failRun(ctx, run, result.panic == nil)
 		if result.panic != nil {
 			panic(result.panic)
 		}
-		return
+		return false
 	}
 	run.commit()
 	s.finalizeAfterResponse(ctx, run, result.ctx)
-	reply, providerFailure, failure := ingestProviderResult(lease, run.request, run.state, result.response, nil)
+	reply, providerFailure, failure := ingestProviderResult(ctx.memory, run.request, run.state, result.response, nil)
 	if ctx.responseWait.timedOut() {
 		failure = requestTimeoutError()
+		retainResponseFailure(run.state, failure)
 	}
 	if failure != nil {
-		captureUnaryResult(run.state, lease, reply, providerFailure)
+		captureUnaryResult(run.state, ctx.memory, reply, providerFailure)
 		s.writeFailure(ctx, run.state, failure)
-		return
+		return false
 	}
-	payload, failure := unaryReplyPayload(run.state, lease, reply)
+	encoded, payload, failure := unaryReplyPayload(run.state, ctx.memory, reply)
+	// The client may get another payload than the encoded reply, which writeInferenceJSON clears.
+	defer clear(encoded)
 	if failure != nil {
 		captureExportError(run.state, failure)
 		s.writeFailure(ctx, run.state, failure)
-		return
+		return false
+	}
+	if screened && !s.allowsReply(ctx, run, encoded) {
+		clear(payload)
+		return false
 	}
 	s.writeInferenceJSON(ctx, result.ctx, run.state, http.StatusOK, payload)
+	return false
 }
 
 // failRun ends a run without a provider response and, when respond is set,
@@ -493,6 +512,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 		run.failed(result.failure, result.ctx)
 	default:
 		run.commit()
+		run.dropScreened()
 		call = result.ctx
 		reply, failure, _ := ingestProviderResult(memory, run.request, run.state, result.response, nil)
 		captureUnaryResult(run.state, memory, reply, failure)

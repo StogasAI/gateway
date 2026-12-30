@@ -164,7 +164,7 @@ func joinStreamedReasoningDetails(rawData map[string]json.RawMessage) error {
 			continue
 		}
 		message["reasoning_details"] = joinRawArray(joined)
-		if messages[index], err = sonic.Marshal(message); err != nil {
+		if messages[index], err = rawjson.Encode(message); err != nil {
 			return err
 		}
 		changed = true

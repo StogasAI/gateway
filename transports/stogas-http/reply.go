@@ -38,38 +38,34 @@ func replyRedactionFailure(state *stogas.State, err error) *schemas.BifrostError
 	return stogas.ReplyRedactionError(state.Resolution, err)
 }
 
-// unaryReplyPayload is the response of a request that is no stream, as the caller gets it: the
-// provider's reply, with its JSON text repaired when the request asks for that, and changed when
-// a redaction of the request's policies changes replies. The export keeps the reply as it was before
-// that redaction. A failure is the request's, and its state keeps it.
-func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *schemas.BifrostResponse) (encoded []byte, failure *schemas.BifrostError) {
+// unaryReplyPayload is the response of a request that is no stream: the provider's reply, with its JSON
+// text repaired when the request asks for that, and as the caller gets it, which is changed when a
+// redaction of the request's policies changes replies. The export keeps the reply as it was before that
+// redaction. A failure is the request's, and its state keeps it.
+func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, response *schemas.BifrostResponse) (reply, payload []byte, failure *schemas.BifrostError) {
 	// A repaired text is JSON, which the redaction of a JSON reply expects.
-	reply = stogas.HealReply(state, reply, replyGrowth(memory))
+	response = stogas.HealReply(state, response, replyGrowth(memory))
 	var err error
 	if state.Resolution.Messages {
-		encoded, err = messagesReply(state, reply.ResponsesResponse)
+		reply, err = messagesReply(state, response.ResponsesResponse)
 	} else {
-		encoded, err = marshalPayload(unaryResponsePayload(reply, state.ServedModel()))
+		reply, err = marshalPayload(unaryResponsePayload(response, state.ServedModel()))
 	}
 	if err != nil {
-		failure := responseEncodingFailure()
+		failure = responseEncodingFailure()
 		retainResponseFailure(state, failure)
-		return nil, failure
+		return nil, nil, failure
 	}
-	state.Export.Response(encoded)
+	state.Export.Response(reply)
 	replyRedaction := stogas.NewReplyRedaction(state, replyGrowth(memory))
 	if replyRedaction == nil {
-		return encoded, nil
+		return reply, reply, nil
 	}
-	changed, err := replyRedaction.Response(encoded)
-	if err != nil {
-		clear(encoded)
-		failure := replyRedactionFailure(state, err)
+	if payload, err = replyRedaction.Response(reply); err != nil {
+		clear(reply)
+		failure = replyRedactionFailure(state, err)
 		retainResponseFailure(state, failure)
-		return nil, failure
+		return nil, nil, failure
 	}
-	if len(changed) == 0 || &changed[0] != &encoded[0] {
-		clear(encoded)
-	}
-	return changed, nil
+	return reply, payload, nil
 }

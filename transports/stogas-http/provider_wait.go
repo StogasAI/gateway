@@ -34,29 +34,28 @@ func finishProviderStream(cancel context.CancelFunc, pending <-chan providerStre
 	}
 }
 
-// awaitProviderResult waits for a call while the caller waits. Encrypted
-// responses get keepalive records that do not commit the response status. On
-// caller timeout or disconnect, and at a plain stream's first keepalive, it
-// returns ready instead: the pending call then has one new owner, which keeps
-// admission, ingests usage and settles without the handler.
-func awaitProviderResult[T any](ctx *requestContext, disconnected func(), ready <-chan providerResult[T], keepalive <-chan time.Time) (providerResult[T], <-chan providerResult[T]) {
+// awaitResult waits for a provider call, or for other work on the response, while the caller waits.
+// Encrypted responses get keepalive records that do not commit the response status. On caller timeout
+// or disconnect, and at a plain stream's first keepalive, it returns ready instead: a pending call then
+// has one new owner, which keeps admission, ingests usage and settles without the handler.
+func awaitResult[T any](ctx *requestContext, disconnected func(), ready <-chan T, keepalive <-chan time.Time) (result T, pending <-chan T) {
 	writer, encrypted := ctx.writer.(*sessionResponse)
 	for {
 		select {
-		case result := <-ready:
+		case result = <-ready:
 			return result, nil
 		case <-ctx.responseWait.done():
-			return providerResult[T]{}, ready
+			return result, ready
 		case <-ctx.request.Context().Done():
 			disconnected()
-			return providerResult[T]{}, ready
+			return result, ready
 		case <-keepalive:
 			if !encrypted {
-				return providerResult[T]{}, ready
+				return result, ready
 			}
 			if err := writer.flushRecord(writer.stream.Keepalive); err != nil {
 				disconnected()
-				return providerResult[T]{}, ready
+				return result, ready
 			}
 		}
 	}

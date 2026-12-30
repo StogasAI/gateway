@@ -33,6 +33,9 @@ import (
 // testRun binds one pair whose provider request is ready.
 func testRun(server *Server, ctx *requestContext, request *schemas.BifrostContext, state *stogas.State, cancel context.CancelFunc) *providerRun {
 	pair := &providerPair{Pair: state.Pair, ctx: schemas.NewBifrostContext(request, schemas.NoDeadline), request: &schemas.BifrostRequest{}}
+	if state.Resolution != nil {
+		pair.screened, _ = state.KeepScreened()
+	}
 	return &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancel, pair: pair, attempted: pair}
 }
 

@@ -73,13 +73,15 @@ type ExportMetrics struct {
 	DurationUS uint32 `json:"duration_us"`
 }
 
-// ScreeningMetrics counts the questions that screening services got about the request, and those of
-// them that got no answer, which a policy may let pass. DurationUS is how long the request waited
-// for them. The record names no service, because a policy may encrypt them.
+// ScreeningMetrics counts the questions that screening services got about the request and its response, and
+// those of them that got no answer, which a policy may let pass. DurationUS is how long the request waited for
+// the services, and ResponseDurationUS how long its response did. The record names no service, because a policy
+// may encrypt them.
 type ScreeningMetrics struct {
-	Asked      uint32 `json:"asked"`
-	Unanswered uint32 `json:"unanswered"`
-	DurationUS uint32 `json:"duration_us"`
+	Asked              uint32 `json:"asked"`
+	Unanswered         uint32 `json:"unanswered"`
+	DurationUS         uint32 `json:"duration_us"`
+	ResponseDurationUS uint32 `json:"response_duration_us,omitempty"`
 }
 
 // RedactionMetrics counts the values that redaction replaced in the request and in the

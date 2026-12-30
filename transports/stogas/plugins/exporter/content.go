@@ -88,8 +88,16 @@ func (c *Capture) Event(body []byte) {
 }
 
 // Error copies the error that a caller gets in place of a response, and ErrorEvent the one that ends a
-// stream, which has no event after it.
+// stream, which has no event after it. Either way, the record keeps a reply that came before the error.
 func (c *Capture) Error(body []byte) {
+	if c.Active() && c.response != nil {
+		failed, err := replybody.Failed(c.response, c.redaction.Format, body)
+		if err != nil {
+			c.end(failedWrite)
+			return
+		}
+		body = failed
+	}
 	if c.Response(body); c.Active() {
 		c.failed = true
 	}

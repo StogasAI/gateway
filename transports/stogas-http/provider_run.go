@@ -91,8 +91,10 @@ type providerPair struct {
 	ownKey  bool // it calls with the customer's own credential
 	// waits is where the memory of failed calls keeps the pair.
 	waits pairKey
-	// kept is the cost of what its reply needs of the request.
-	kept int64
+	// kept is the cost of what its reply needs of the request, and screened the copy of the request for the
+	// services that check the reply.
+	kept     int64
+	screened *screening.Request
 	// exports are the destinations of its export: its own, and those of every
 	// earlier pair whose call reached a provider.
 	exports *exportconfig.Config
@@ -219,6 +221,9 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 		}
 	}
 	pair.request = request
+	if err := r.keepScreened(pair, resolution); err != nil {
+		return err
+	}
 	pair.releaseInput(resolution)
 	return nil
 }
@@ -241,7 +246,7 @@ func (p *providerPair) releaseInput(resolution *catalog.ResolvedRequest) {
 
 // hold charges the request for what it keeps while it waits for a provider, its client or its
 // settlement: the plan's copy of it while another pair may follow, and for each pair the provider
-// body and what the reply needs.
+// body and what the reply and its check need.
 func (r *providerRun) hold() {
 	var cost int64
 	if r.plan != nil {
@@ -253,64 +258,9 @@ func (r *providerRun) hold() {
 			continue
 		}
 		body, _ := providerutils.PreparedRequestBody(pair.ctx)
-		cost += pair.kept + heldByteCost*int64(cap(body))
+		cost += pair.kept + heldByteCost*int64(cap(body)+pair.screened.Bytes())
 	}
 	r.client.memory.hold(cost)
-}
-
-// screeningFailure is a pair that a screening service of its policies refused, or left without the
-// answer that they require.
-type screeningFailure struct{ catalog.APIError }
-
-func (f screeningFailure) Unwrap() error { return f.APIError }
-
-// screen asks the screening services of the pair's policies whether its provider may get the
-// request, for as long as the caller waits.
-func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
-	if resolution.ScreeningConfig == nil {
-		return nil
-	}
-	var questions screening.Questions
-	err := r.work(func() (err error) {
-		questions, err = r.state.PrepareScreening(resolution.ScreeningConfig, r.share.pause)
-		return err
-	})
-	if err == nil {
-		err = r.ask(questions)
-	}
-	if err == nil {
-		return nil
-	}
-	if ended := r.waitError(); ended != nil {
-		return ended
-	}
-	if refusal := (screening.Refusal{}); errors.As(err, &refusal) {
-		public := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_refused", Type: catalog.ErrorTypeInvalidRequest, Message: "A screening service refused this request"}
-		switch {
-		case !refusal.Answered:
-			public = catalog.APIError{StatusCode: http.StatusServiceUnavailable, Code: "screening_unavailable", Type: "service_unavailable", Message: "A screening service that your policy requires did not answer. Try again."}
-		case refusal.Reason != "":
-			public.Message += ": " + refusal.Reason
-		}
-		public.RefusedBy = resolution.RefusedBy(refusal.Service)
-		return screeningFailure{public}
-	}
-	return err
-}
-
-// ask waits for the answers, and holds the memory that the questions take meanwhile.
-func (r *providerRun) ask(questions screening.Questions) error {
-	if len(questions) == 0 {
-		return nil
-	}
-	bytes := int64(len(questions) * screening.QuestionBytes)
-	if err := r.client.memory.update(func(h *requestHolding) { h.held += bytes }); err != nil {
-		return err
-	}
-	defer func() { _ = r.client.memory.update(func(h *requestHolding) { h.held -= bytes }) }()
-	ctx, cancel := context.WithTimeout(r.client.request.Context(), r.client.responseWait.remaining())
-	defer cancel()
-	return r.state.Screen(ctx, r.server.screening, questions)
 }
 
 // prepareBody runs the pair's local steps up to its provider body: its credential's policy, its
@@ -391,6 +341,7 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 		r.finishPreprocessing = r.server.beginWork(r.share, r.bodyBytes)
 		// No call sends the failed pair's body again.
 		providerutils.SetPreparedRequestBody(r.attempted.ctx, nil)
+		r.attempted.screened = nil
 		var resolution *catalog.ResolvedRequest
 		if err = r.client.memory.prepare(r.bodyBytes, 0); err == nil {
 			resolution, err = r.plan.NextPair(failure, cause)
@@ -807,7 +758,7 @@ func runProvider[T any](ctx *requestContext, r *providerRun, call providerCall[T
 	}
 	ready := startProviderCall(r, 0, call)
 	for {
-		result, pending := awaitProviderResult(ctx, r.state.MarkClientStopped, ready, keepalive)
+		result, pending := awaitResult(ctx, r.state.MarkClientStopped, ready, keepalive)
 		switch {
 		case pending != nil:
 			// No call starts once the caller stops waiting, so only a call in
@@ -914,6 +865,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 		r.retire(p)
 	}
 	r.state.Pair = final.Pair
+	final.screened = nil
 	r.hold()
 	if r.last != nil {
 		return r.last, r.lastCtx

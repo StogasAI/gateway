@@ -340,7 +340,7 @@ func setRawObject(rawData map[string]json.RawMessage, field string, object map[s
 		delete(rawData, field)
 		return nil
 	}
-	encoded, err := sonic.Marshal(object)
+	encoded, err := rawjson.Encode(object)
 	if err != nil {
 		return ErrInvalidJSON
 	}

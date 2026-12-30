@@ -12,6 +12,7 @@ import (
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // normalizedReasoning is a reasoning control as a deployment gets it. It is empty where the deployment has no
@@ -364,7 +365,7 @@ func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 		}
 		reasoning["summary"] = former
 	}
-	encoded, err := sonic.Marshal(reasoning)
+	encoded, err := rawjson.Encode(reasoning)
 	if err != nil {
 		return err
 	}

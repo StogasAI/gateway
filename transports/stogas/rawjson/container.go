@@ -61,6 +61,13 @@ func Object(source []byte) (map[string]json.RawMessage, error) {
 	return values, nil
 }
 
+// sorted writes the members of a map in the order of their names.
+var sorted = sonic.Config{SortMapKeys: true}.Froze()
+
+// Encode writes the containers that Array and Object split. It writes the names of an object in order, so equal
+// values are equal bytes: a screening service is asked once about what several providers would get alike.
+func Encode(container any) (json.RawMessage, error) { return sorted.Marshal(container) }
+
 // Fields and Items give the members of an object and the elements of an array in their order, under the same
 // rule and without a container for them. Of a value of another kind they give none.
 func Fields(source []byte) iter.Seq2[string, json.RawMessage] {

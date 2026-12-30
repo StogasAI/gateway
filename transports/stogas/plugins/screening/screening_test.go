@@ -87,7 +87,7 @@ func testMessage(t *testing.T, body string) *Message {
 	if err := json.Unmarshal([]byte(body), &fields); err != nil {
 		t.Fatal(err)
 	}
-	message, err := NewMessage(Facts{RequestID: "request", Model: "gpt-5.6-sol"}, fields, false)
+	message, err := AboutRequest(Facts{RequestID: "request", Model: "gpt-5.6-sol"}, fields, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,12 @@ var noAnswer = Refusal{}
 
 // by returns the refusal with the service that it names, or another want as it is.
 func by(service screeningconfig.Service, want error) error {
+	return byCheck(service, screeningconfig.CheckRequest, want)
+}
+
+func byCheck(service screeningconfig.Service, check string, want error) error {
 	if refusal, ok := want.(Refusal); ok {
-		refusal.Service = service.Identity()
+		refusal.Service = service.Identity(check)
 		return refusal
 	}
 	return want
@@ -444,7 +448,7 @@ func TestWhatAServiceGets(t *testing.T) {
 				}
 				io.WriteString(w, `{"allowed":true}`)
 			})
-			message, err := NewMessage(facts, fields, true)
+			message, err := AboutRequest(facts, fields, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -475,6 +479,228 @@ func TestWhatAServiceGets(t *testing.T) {
 	// The provider still gets what the services did not.
 	if !bytes.Contains(fields["tools"], []byte("token=secret")) {
 		t.Error("the message changed the request")
+	}
+}
+
+var responses = []string{screeningconfig.CheckResponse}
+
+// A check of a response gets the facts and the request of the check before the call, and the response, so
+// that a service needs to remember nothing. The gateway lets go of the request before that, so the message
+// holds a copy, of no more than what the services take.
+func TestWhatAServiceGetsOfAResponse(t *testing.T) {
+	const (
+		image     = "iVBORw0KGgo="
+		described = `"size":8,"sha512":"`
+		body      = `{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"What is this?"},{"type":"input_image","image_url":"data:image/png;base64,` + image + `"},` +
+			`{"type":"as_written","as_written":{"type":"search_result","rank":[2,1]}}]}],"tools":[{"type":"mcp","server_label":"crm","server_url":"https://crm.example/mcp?token=secret","authorization":"secret"}]}`
+		reply = `{"id":"resp_1","output":[{"type":"image_generation_call","id":"ig_1","status":"completed","result":"` + image + `"},{"type":"message","content":[{"type":"output_text","text":"A dot."}]}]}`
+	)
+	folder := "folder"
+	facts := Facts{RequestID: "request", OrganizationID: "organization", MemberFolderID: &folder, Interface: "responses", Model: "gpt-5.6-sol", Stream: true, Metadata: map[string]string{"case": "7"}}
+	for _, tc := range []struct {
+		name string
+		// contents are those of the services, of which the first is asked, and checks is what the others check.
+		contents      []string
+		checks        []string
+		files         bool
+		holds, misses []string
+	}{
+		{"with its files", []string{""}, responses, true, []string{image}, []string{described}},
+		{"without its files", []string{screeningconfig.ContentText}, responses, false, []string{described}, []string{image}},
+		{"beside a service that takes more", []string{screeningconfig.ContentText, screeningconfig.ContentAll}, responses, true, []string{described}, []string{image}},
+		// What a service gets that checks only the request takes no copy.
+		{"beside a check of the request", []string{screeningconfig.ContentText, screeningconfig.ContentAll}, nil, false, []string{described}, []string{image}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked, answered struct {
+				Facts
+				Request, Response json.RawMessage
+			}
+			url := service(t, func(w http.ResponseWriter, r *http.Request) {
+				got := &answered
+				if asked.Type == "" {
+					got = &asked
+				}
+				body, _ := io.ReadAll(r.Body)
+				if err := json.Unmarshal(body, got); err != nil {
+					t.Errorf("%v: %s", err, body)
+				}
+				io.WriteString(w, `{"allowed":true}`)
+			})
+			config := &screeningconfig.Config{Services: []screeningconfig.Service{{URL: url, Content: tc.contents[0], Checks: []string{screeningconfig.CheckRequest, screeningconfig.CheckResponse}}}}
+			for _, content := range tc.contents[1:] {
+				config.Services = append(config.Services, screeningconfig.Service{URL: service(t, says(`{"allowed":true}`)), Content: content, Checks: tc.checks})
+			}
+			var fields map[string]json.RawMessage
+			held := []byte(body)
+			if err := json.Unmarshal(held, &fields); err != nil {
+				t.Fatal(err)
+			}
+			client, run := testClient(t, true, webhooktest.Gateway{}), &Run{}
+			message, err := AboutRequest(facts, fields, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ask(t.Context(), run, client, config.Services, message); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := KeepRequest(config, fields, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kept.Files() != tc.files || kept.Bytes() < len(asked.Request) || (len(tc.contents) == 1 || !tc.files) && kept.Bytes() != len(asked.Request) {
+				t.Errorf("a copy of %d bytes with files %t, of a request with %d", kept.Bytes(), kept.Files(), len(asked.Request))
+			}
+			for _, value := range fields {
+				clear(value)
+			}
+			if message, err = AboutResponse(facts, kept, []byte(reply)); err != nil {
+				t.Fatal(err)
+			}
+			if err := ask(t.Context(), run, client, config.Services, message); err != nil {
+				t.Fatal(err)
+			}
+			if want := uint32(1 + len(tc.contents)); run.Metrics().Asked != want {
+				t.Errorf("asked %d questions, want %d", run.Metrics().Asked, want)
+			}
+			want := facts
+			want.SchemaVersion, want.Type = 1, "request.screening"
+			if !reflect.DeepEqual(asked.Facts, want) || asked.Response != nil {
+				t.Errorf("the check of the request got %+v with the response %s", asked.Facts, asked.Response)
+			}
+			if want.Type = "response.screening"; !reflect.DeepEqual(answered.Facts, want) || string(answered.Request) != string(asked.Request) {
+				t.Errorf("the check of the response got %+v with the request %s, want %s", answered.Facts, answered.Request, asked.Request)
+			}
+			for part, text := range map[string]string{"request": string(answered.Request), "response": string(answered.Response)} {
+				for _, held := range tc.holds {
+					if !strings.Contains(text, held) {
+						t.Errorf("the %s misses %s: %s", part, held, text)
+					}
+				}
+				for _, missed := range append([]string{"secret", "as_written"}, tc.misses...) {
+					if strings.Contains(text, missed) {
+						t.Errorf("the %s holds %s: %s", part, missed, text)
+					}
+				}
+			}
+			if !strings.Contains(string(answered.Request), `{"type":"search_result","rank":[2,1]}`) || !strings.Contains(string(answered.Response), `"A dot."`) {
+				t.Errorf("the message lost a part: %s %s", answered.Request, answered.Response)
+			}
+		})
+	}
+	if kept, err := KeepRequest(&screeningconfig.Config{Services: []screeningconfig.Service{{URL: "https://a.example/"}}}, nil, true); kept != nil || kept.Bytes() != 0 || err != nil {
+		t.Errorf("a request whose response nothing checks is copied: %+v, %v", kept, err)
+	}
+}
+
+// onceSent is a gateway that sends one question and then refuses with an error.
+type onceSent struct {
+	webhooktest.Gateway
+	sent   atomic.Int32
+	refuse error
+}
+
+func (g *onceSent) Send(context.Context, string, int64) error {
+	if g.sent.Add(1) == 1 {
+		return nil
+	}
+	return g.refuse
+}
+
+// A response is paid for when its services are asked about it, so one that gives no answer is asked once more
+// within its time. A request that fails costs nothing, so its caller sends it again.
+func TestAServiceWithoutAnAnswerIsAskedAgainAboutAResponse(t *testing.T) {
+	full := fmt.Errorf("%w: %w", webhookclient.ErrCapacity, errors.New("full"))
+	for _, tc := range []struct {
+		name string
+		// answers are what the service says in turn. It says nothing after them until its caller leaves.
+		answers []string
+		allows  bool
+		gateway webhookclient.Gateway
+		// request and response are the results of each check, and calls how often the service was asked about
+		// the response.
+		request, response error
+		calls             int32
+	}{
+		{"an answer at once", []string{`{"allowed":true}`}, false, nil, nil, nil, 1},
+		{"a no at once", []string{`{"allowed":false,"reason":"No."}`}, false, nil, Refusal{Answered: true, Reason: "No."}, Refusal{Answered: true, Reason: "No."}, 1},
+		{"a yes at the second try", []string{``, `{"allowed":true}`}, false, nil, noAnswer, nil, 2},
+		{"a no at the second try", []string{``, `{"allowed":false}`}, true, nil, nil, Refusal{Answered: true}, 2},
+		{"no answer twice", []string{``, ``, `{"allowed":true}`}, false, nil, noAnswer, noAnswer, 2},
+		{"no answer twice from a service that may fail", []string{``, ``, `{"allowed":false}`}, true, nil, nil, nil, 2},
+		{"a second try that takes too long", []string{``}, false, nil, noAnswer, noAnswer, 2},
+		{"no room for the second try", []string{``, `{"allowed":true}`}, true, &onceSent{refuse: full}, nil, full, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for check, want := range map[string]error{screeningconfig.CheckRequest: tc.request, screeningconfig.CheckResponse: tc.response} {
+				var calls atomic.Int32
+				var ids sync.Map
+				asked := screeningconfig.Service{TimeoutSeconds: new(1), Checks: []string{check}, URL: service(t, func(w http.ResponseWriter, r *http.Request) {
+					call := calls.Add(1)
+					ids.Store(r.Header.Get("Idempotency-Key"), true)
+					if int(call) > len(tc.answers) {
+						<-r.Context().Done()
+						return
+					}
+					io.WriteString(w, tc.answers[call-1])
+				})}
+				if tc.allows {
+					asked.OnFailure = screeningconfig.FailureAllow
+				}
+				gateway := tc.gateway
+				if once, ok := gateway.(*onceSent); ok {
+					gateway = &onceSent{refuse: once.refuse}
+				} else {
+					gateway = webhooktest.Gateway{}
+				}
+				message := testMessage(t, chat)
+				if check == screeningconfig.CheckResponse {
+					var err error
+					if message, err = AboutResponse(Facts{}, &Request{all: []byte(chat)}, []byte(`{"id":"1"}`)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				run, start := &Run{}, time.Now()
+				if err := ask(t.Context(), run, testClient(t, true, gateway), []screeningconfig.Service{asked}, message); err != byCheck(asked, check, want) {
+					t.Errorf("the check of a %s: %#v, want %#v", check, err, want)
+				}
+				if spent := time.Since(start); spent > 2*time.Second || calls.Load() > 1 && spent < secondTry {
+					t.Errorf("%d tries took %s", calls.Load(), spent)
+				}
+				wantCalls := tc.calls
+				if check == screeningconfig.CheckRequest {
+					wantCalls = 1
+				}
+				if calls.Load() != wantCalls {
+					t.Errorf("the check of a %s asked %d times, want %d", check, calls.Load(), wantCalls)
+				}
+				// Both tries are one question, whose key lets the service tell them from two.
+				keys := 0
+				ids.Range(func(any, any) bool { keys++; return true })
+				if run.Metrics().Asked != 1 || keys != 1 {
+					t.Errorf("%d questions with %d keys", run.Metrics().Asked, keys)
+				}
+			}
+		})
+	}
+}
+
+// A caller that leaves between the two tries ends the question.
+func TestACallerEndsTheWaitForTheSecondTry(t *testing.T) {
+	leaving, leave := context.WithCancel(t.Context())
+	defer leave()
+	var calls atomic.Int32
+	services := []screeningconfig.Service{{Checks: responses, URL: service(t, func(http.ResponseWriter, *http.Request) {
+		calls.Add(1)
+		time.AfterFunc(secondTry/5, leave)
+	})}}
+	message, err := AboutResponse(Facts{}, &Request{all: []byte(chat)}, []byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ask(leaving, &Run{}, testClient(t, true, webhooktest.Gateway{}), services, message); err != context.Canceled || calls.Load() != 1 {
+		t.Errorf("a caller that left: %v after %d tries", err, calls.Load())
 	}
 }
 
@@ -511,7 +737,7 @@ func TestNothingReadsTheRequestOnceTheQuestionEnds(t *testing.T) {
 	for range 20 {
 		text := bytes.Repeat([]byte("x"), 4<<20)
 		text[0], text[len(text)-1] = '"', '"'
-		message, err := NewMessage(Facts{}, map[string]json.RawMessage{"input": text}, true)
+		message, err := AboutRequest(Facts{}, map[string]json.RawMessage{"input": text}, true)
 		if err != nil {
 			t.Fatal(err)
 		}

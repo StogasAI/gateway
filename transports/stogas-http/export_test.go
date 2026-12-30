@@ -220,7 +220,7 @@ func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
 		state := start(t, refusePhones)
 		memory, _ := (&requestMemoryAdmission{budget: 128 << 20}).acquire(0)
 		defer memory.release()
-		_, failure := unaryReplyPayload(state, memory, &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+		_, _, failure := unaryReplyPayload(state, memory, &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
 			ID: "chatcmpl_refused", Object: "chat.completion", Model: "gpt-5.6-sol",
 			Choices: []schemas.BifrostResponseChoice{{FinishReason: new("stop"), ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
 				Message: &schemas.ChatMessage{Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new("Dial " + phone)}},

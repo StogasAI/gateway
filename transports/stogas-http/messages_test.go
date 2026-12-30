@@ -254,7 +254,7 @@ func TestMessagesReplyIsClaudesJSON(t *testing.T) {
 	reply := &schemas.BifrostResponse{ResponsesResponse: &schemas.BifrostResponsesResponse{}}
 	reply.ResponsesResponse.ExtraFields.RawResponse = recorded
 	state := messagesState(schemas.ResponsesRequest)
-	payload, failure := unaryReplyPayload(state, nil, reply)
+	_, payload, failure := unaryReplyPayload(state, nil, reply)
 	if failure != nil {
 		t.Fatal(failure.Error.Message)
 	}
@@ -266,7 +266,7 @@ func TestMessagesReplyIsClaudesJSON(t *testing.T) {
 	// Core keeps Claude's JSON for every Messages call, so a reply without it is the gateway's
 	// failure, not an empty answer.
 	reply.ResponsesResponse.ExtraFields.RawResponse = nil
-	if _, failure := unaryReplyPayload(messagesState(schemas.ResponsesRequest), nil, reply); failure == nil {
+	if _, _, failure := unaryReplyPayload(messagesState(schemas.ResponsesRequest), nil, reply); failure == nil {
 		t.Fatal("a reply without Claude's JSON passed")
 	}
 }
@@ -400,7 +400,7 @@ func TestMessagesReplyOfAnotherModel(t *testing.T) {
 	if failure != nil {
 		t.Fatal(failure.Error.Message)
 	}
-	payload, failure := unaryReplyPayload(state, nil, reply)
+	_, payload, failure := unaryReplyPayload(state, nil, reply)
 	if failure != nil {
 		t.Fatal(failure.Error.Message)
 	}

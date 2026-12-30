@@ -64,6 +64,27 @@ func TestValuesCountsWhatEachContainerHolds(t *testing.T) {
 	}
 }
 
+// Equal containers are equal bytes, whatever order a map gives its names in, and values stay as they were written.
+func TestEncodeWritesNamesInOrder(t *testing.T) {
+	const written = `[{"a":1e2,"b":"<é>","c":[{"z":null,"y":" "}],"d":{},"e":true,"f":"","g":0,"h":-0,"i":[ ]},7]`
+	for range 20 {
+		values, err := Array([]byte(written))
+		if err != nil {
+			t.Fatal(err)
+		}
+		object, err := Object(values[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if values[0], err = Encode(object); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Encode(values); string(got) != written || err != nil {
+			t.Fatalf("encoded %s, %v", got, err)
+		}
+	}
+}
+
 func TestPlainSpellsNamesAsThemselves(t *testing.T) {
 	for source, want := range map[string]string{
 		`{"t\u0079pe":"\u006D\u0063p\u005f\u0063all"}`:   `{"type":"mcp_call"}`,

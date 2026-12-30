@@ -80,6 +80,10 @@
               },
               "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
               "previousSigningSecret": "whsec_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=",
+              "checks": [
+                "request",
+                "response"
+              ],
               "content": "text",
               "timeoutSeconds": 10,
               "onFailure": "allow"
@@ -711,6 +715,241 @@
       }
     },
     "valid": false
+  },
+  {
+    "name": "checks requests",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "request"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "checks responses",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "response"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "checks both",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "response",
+                "request"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "no checks",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": []
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "a check twice",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "request",
+                "request"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown check",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "reply"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "a check in another case",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "Response"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "a check as text",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": "response"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "null checks",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": null
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "content none for a check of requests",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "request"
+              ],
+              "content": "none"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "content none for a check of responses",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "response"
+              ],
+              "content": "none"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "content none for both checks",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "request",
+                "response"
+              ],
+              "content": "none"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "content text for a check of responses",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example/v1/screen",
+              "checks": [
+                "response"
+              ],
+              "content": "text"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
   },
   {
     "name": "a timeout of 1 seconds",

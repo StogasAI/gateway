@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Plugin names a plugin whose time a Clock adds up. Redaction reads the request and the response,
-// and each part counts on its own, as the record states them.
+// Plugin names a plugin whose time a Clock adds up. Redaction and screening read the request and the
+// response, and each part counts on its own, as the record states them.
 type Plugin uint8
 
 const (
@@ -15,6 +15,7 @@ const (
 	ResponseRedaction
 	Classification
 	Screening
+	ResponseScreening
 	Export
 	ResponseHealing
 	pluginCount

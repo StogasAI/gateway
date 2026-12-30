@@ -8,40 +8,85 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 )
 
-// PrepareScreening readies the questions to the screening services of the pair's policies: whether the
-// request may go to the pair's provider. It returns the errors of screening.Run's Prepare, and no
-// questions when no service has one to answer. A service gets what the provider would: the request after
-// its policies changed it.
-func (s *State) PrepareScreening(config *screeningconfig.Config, pause func() error) (screening.Questions, error) {
-	if config == nil || len(config.Services) == 0 {
+// PrepareScreening readies the questions to the screening services that check requests: whether this one may
+// go to the pair's provider. It returns the errors of screening.Run's Prepare, and no questions when no service
+// has one to answer. A service gets what the provider would: the request after its policies changed it.
+func (s *State) PrepareScreening(pause func() error) (screening.Questions, error) {
+	config := s.Resolution.ScreeningConfig
+	if !config.Performs(screeningconfig.CheckRequest) {
 		return nil, nil
 	}
-	defer s.screened(time.Now())
-	message, err := screening.NewMessage(s.screeningFacts(), s.Resolution.RawBody(), s.Resolution.Route == catalog.RouteResponses)
+	defer s.screened(screeningconfig.CheckRequest, time.Now())
+	message, err := screening.AboutRequest(s.screeningFacts(), s.Resolution.RawBody(), s.takesResponses())
 	if err != nil {
 		return nil, err
 	}
-	if s.screening == nil {
-		s.screening = &screening.Run{}
-	}
-	return s.screening.Prepare(config.Services, message, pause)
+	return s.screeningRun().Prepare(config.Services, message, pause)
 }
 
-// Screen asks the questions, and returns the errors of screening.Run's Ask. It runs once the pair has
-// its hold, so a key's limits bound how often its callers make the gateway call a service, and before
-// the pair has its credential, so nothing of a refused request reaches a provider.
-func (s *State) Screen(ctx context.Context, client *webhookclient.Client, questions screening.Questions) error {
-	defer s.screened(time.Now())
+// KeepScreened copies the request for the services that check its response, which it can no longer be read for
+// by then. It returns nil when no service does.
+func (s *State) KeepScreened() (*screening.Request, error) {
+	defer s.screened(screeningconfig.CheckResponse, time.Now())
+	return screening.KeepRequest(s.Resolution.ScreeningConfig, s.Resolution.RawBody(), s.takesResponses())
+}
+
+// JoinScreened returns the join of a stream's events into the reply that the services check, with its files when
+// one of them takes files.
+func (s *State) JoinScreened(request *screening.Request) *replybody.Stream {
+	return replybody.NewStream(replyFormat(s.Resolution), request.Files())
+}
+
+// PrepareResponseScreening readies the questions to the services that check responses: whether the client may
+// get the one that the pair's provider gave. reply is the whole of it, as the client's interface writes it, before
+// a redaction put values back into it. A service gets it as an export does, so none learns a value that a
+// redaction replaced. reserve admits the bytes that this takes beside the reply.
+func (s *State) PrepareResponseScreening(request *screening.Request, reply []byte, reserve func(bytes int) error, pause func() error) (screening.Questions, error) {
+	defer s.screened(screeningconfig.CheckResponse, time.Now())
+	redacted := s.ExportRedaction()
+	exchange := redaction.Exchange{Response: reply, Format: redacted.Format, JSONOutput: redacted.JSONOutput}
+	if err := exchange.Redact(redacted.Policy, false, reserve, pause); err != nil {
+		return nil, err
+	}
+	message, err := screening.AboutResponse(s.screeningFacts(), request, exchange.Response)
+	if err != nil {
+		return nil, err
+	}
+	return s.screeningRun().Prepare(s.Resolution.ScreeningConfig.Services, message, pause)
+}
+
+// Screen asks the questions of a check, and returns the errors of screening.Run's Ask. Those about a request
+// run once the pair has its hold, so a key's limits bound how often its callers make the gateway call a
+// service, and before the pair has its credential, so nothing of a refused request reaches a provider.
+func (s *State) Screen(ctx context.Context, client *webhookclient.Client, check string, questions screening.Questions) error {
+	defer s.screened(check, time.Now())
 	return s.screening.Ask(ctx, client, s.Authorization.OrganizationID, questions)
 }
 
-func (s *State) screened(since time.Time) {
-	s.Resolution.PluginClock().Add(plugins.Screening, time.Since(since))
+func (s *State) screeningRun() *screening.Run {
+	if s.screening == nil {
+		s.screening = &screening.Run{}
+	}
+	return s.screening
+}
+
+// takesResponses reports whether the processed request is one of the Responses API, as Claude's become.
+func (s *State) takesResponses() bool { return s.Resolution.Route == catalog.RouteResponses }
+
+// screened counts the time of a check since then.
+func (s *State) screened(check string, since time.Time) {
+	plugin := plugins.Screening
+	if check == screeningconfig.CheckResponse {
+		plugin = plugins.ResponseScreening
+	}
+	s.Resolution.PluginClock().Add(plugin, time.Since(since))
 }
 
 // screeningFacts names the request as its record will. A moved hold keeps its time, so a fallback

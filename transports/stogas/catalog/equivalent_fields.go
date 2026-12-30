@@ -203,7 +203,7 @@ func editInputItems(rawData map[string]json.RawMessage, itemType string, edit fu
 		if err != nil || rawStringValue(item["type"]) != itemType || !edit(item) {
 			continue
 		}
-		encoded, err := sonic.Marshal(item)
+		encoded, err := rawjson.Encode(item)
 		if err != nil {
 			return
 		}

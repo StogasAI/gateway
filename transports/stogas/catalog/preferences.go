@@ -594,7 +594,7 @@ func dropRawMember(raw map[string]json.RawMessage, field, member string) {
 		delete(raw, field)
 		return
 	}
-	if encoded, err := sonic.Marshal(object); err == nil {
+	if encoded, err := rawjson.Encode(object); err == nil {
 		raw[field] = encoded
 	}
 }

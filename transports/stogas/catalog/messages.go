@@ -769,7 +769,7 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 				}
 			}
 			if len(filters) > 0 {
-				if out["filters"], err = sonic.Marshal(filters); err != nil {
+				if out["filters"], err = rawjson.Encode(filters); err != nil {
 					return nil, err
 				}
 			}
@@ -780,7 +780,7 @@ func messagesResponsesTools(raw json.RawMessage, servers map[string]anthropicpro
 		}
 		tools[index] = out
 	}
-	return sonic.Marshal(tools)
+	return rawjson.Encode(tools)
 }
 
 // messagesMCPTool writes an mcp_toolset and its server as the remote MCP tool of a Responses request,

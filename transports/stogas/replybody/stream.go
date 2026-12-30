@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // valueBytes is about what a value that is built up takes beside its text.
@@ -323,6 +324,17 @@ func (s *Stream) End() (reply json.RawMessage, unfinished []string) {
 		return nil, nil
 	}
 	return s.reply.append(make([]byte, 0, s.size)), unfinished
+}
+
+// Failed returns a whole reply that the client did not get with the error of what it got instead, as End returns
+// the reply of a stream that failed.
+func Failed(reply []byte, format redaction.ReplyShape, answer []byte) (failed []byte, err error) {
+	if format == redaction.ReplyResponses {
+		if reply, err = sjson.SetRawBytes(reply, "status", []byte(`"failed"`)); err != nil {
+			return nil, err
+		}
+	}
+	return sjson.SetRawBytes(reply, "error", []byte(gjson.GetBytes(answer, "error").Raw))
 }
 
 // input is the input of a tool that the JSON text of its pieces holds. A stream that stopped early leaves the text

@@ -56,8 +56,8 @@ type ResolvedRequest struct {
 	// of it (redaction.Redactor.Kept).
 	Redaction     *redaction.Policy
 	RedactionKept bool
-	// ScreeningConfig names the services that must allow the request before the pair's provider
-	// gets it.
+	// ScreeningConfig names the services that must allow the request before the pair's provider gets
+	// it, and its response before the client does.
 	ScreeningConfig *screeningconfig.Config
 
 	// The catalog model that Model named before SetWireModel bound a customer's deployment.

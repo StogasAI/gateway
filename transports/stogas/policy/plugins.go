@@ -118,8 +118,8 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 }
 
 // RequestCheck names the setting that must read everything that a request says, and locates the first
-// policy that holds it: what InputCheck names, or a plugins.screening whose service gets the request's
-// content. An encrypted screening counts whatever it holds.
+// policy that holds it: what InputCheck names, or a plugins.screening whose service checks the content
+// of requests. An encrypted screening counts whatever it holds.
 func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 	if setting = c.InputCheck(); setting != "" {
 		first, found = c.InputCheckOrigin()
@@ -128,7 +128,7 @@ func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 	reads := func(plugins *Plugins) bool {
 		return plugins != nil && plugins.Screening != nil && slices.ContainsFunc(plugins.Screening.Services, func(service screeningconfig.Service) bool {
 			content, _ := service.SendsContent()
-			return content
+			return content && service.Performs(screeningconfig.CheckRequest)
 		})
 	}
 	first, found = c.firstPlugins(reads)
@@ -166,8 +166,8 @@ func (c *Config) firstPlugins(match func(*Plugins) bool) (first Origin, found bo
 }
 
 // RefusingPlugin is a plugin's setting that refuses a request for what the plugin finds: a redaction
-// that refuses its matches, or a screening service. Settings is the digest of the setting. A
-// refusal carries it in place of the policy, because equal settings of several policies share one
+// that refuses its matches, or a check of a screening service. Settings is the digest of the setting.
+// A refusal carries it in place of the policy, because equal settings of several policies share one
 // matcher and one question.
 type RefusingPlugin struct {
 	Settings [64]byte
@@ -186,7 +186,11 @@ func (c *Config) RefusingPlugins() []RefusingPlugin {
 		}
 		if plugins.Screening != nil {
 			for _, service := range plugins.Screening.Services {
-				refusing = append(refusing, RefusingPlugin{service.Identity(), c.pluginOrigins[i]})
+				for _, check := range [...]string{screeningconfig.CheckRequest, screeningconfig.CheckResponse} {
+					if service.Performs(check) {
+						refusing = append(refusing, RefusingPlugin{service.Identity(check), c.pluginOrigins[i]})
+					}
+				}
 			}
 		}
 	}

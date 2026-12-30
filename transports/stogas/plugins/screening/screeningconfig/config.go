@@ -5,6 +5,7 @@ import (
 	"crypto/sha512"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
@@ -13,12 +14,21 @@ import (
 // MaxServices bounds one policy, counting its rules.
 const MaxServices = webhook.MaxReceivers
 
-// What a service gets of a request's content.
+// What a service checks.
 const (
-	// ContentAll is the request with its files, so that a service can judge all that the model
+	// CheckRequest asks before a request goes to a provider, so one that is refused costs nothing.
+	CheckRequest = "request"
+	// CheckResponse asks before the client gets anything of a response. The provider has run the
+	// request by then, so one that is refused is billed.
+	CheckResponse = "response"
+)
+
+// What a service gets of the content: of the request, and for a check of the response of both.
+const (
+	// ContentAll is the content with its files, so that a service can judge all that the model
 	// reads. It is the default, because a check is worth no more than what it sees.
 	ContentAll = "all"
-	// ContentText is the request with each inline file replaced by its media type, size and hash, as
+	// ContentText is the content with each inline file replaced by its media type, size and hash, as
 	// an export writes it.
 	ContentText = "text"
 	// ContentNone is only what the request record states, for a check of who asks for which model.
@@ -48,14 +58,15 @@ type Config struct {
 	Services []Service `json:"services"`
 }
 
-// Service is asked before each request goes to a provider, and answers yes or no. It is immutable
-// after validation. URL is complete: nothing is appended. Headers and the signing secrets
+// Service answers yes or no to what Checks names, which is the request when nothing does. It is
+// immutable after validation. URL is complete: nothing is appended. Headers and the signing secrets
 // authenticate the gateway to it.
 type Service struct {
 	URL                   string            `json:"url"`
 	Headers               map[string]string `json:"headers,omitempty"`
 	SigningSecret         string            `json:"signingSecret,omitempty"`
 	PreviousSigningSecret string            `json:"previousSigningSecret,omitempty"`
+	Checks                []string          `json:"checks,omitempty"`
 	Content               string            `json:"content,omitempty"`
 	TimeoutSeconds        *int              `json:"timeoutSeconds,omitempty"`
 	OnFailure             string            `json:"onFailure,omitempty"`
@@ -75,14 +86,25 @@ func (s Service) SendsContent() (content, files bool) {
 	return s.Content != ContentNone, s.Content == "" || s.Content == ContentAll
 }
 
-// AllowsFailure reports whether a request goes on when the service gives no answer.
+// AllowsFailure reports whether the request goes on when the service gives no answer.
 func (s Service) AllowsFailure() bool { return s.OnFailure == FailureAllow }
 
-// Identity names a service by all of its settings. Two services that differ in any of them are two
-// checks, each with its own answer, so that no policy can weaken another's by naming its URL again.
-func (s Service) Identity() [64]byte {
+// Performs reports whether the service makes a check.
+func (s Service) Performs(check string) bool {
+	return slices.Contains(s.Checks, check) || s.Checks == nil && check == CheckRequest
+}
+
+// Performs reports whether any of the services makes a check.
+func (c *Config) Performs(check string) bool {
+	return c != nil && slices.ContainsFunc(c.Services, func(service Service) bool { return service.Performs(check) })
+}
+
+// Identity names a check of a service by all of the service's other settings. Two services that
+// differ in any of them make checks of their own, each with its own answer, so that no policy can
+// weaken another's by naming its URL again.
+func (s Service) Identity(check string) [64]byte {
 	seconds := int(s.Timeout() / time.Second)
-	s.Headers, s.TimeoutSeconds = webhook.CanonicalHeaders(s.Headers), &seconds
+	s.Headers, s.TimeoutSeconds, s.Checks = webhook.CanonicalHeaders(s.Headers), &seconds, []string{check}
 	if s.Content == "" {
 		s.Content = ContentAll
 	}
@@ -112,8 +134,16 @@ func (s Service) valid() bool {
 	if _, ok := webhook.ParseURL(s.URL); !ok || !webhook.ValidHeaders(s.Headers) || !webhook.ValidSigningSecrets(s.SigningSecret, s.PreviousSigningSecret) {
 		return false
 	}
+	if s.Checks != nil && !validChecks(s.Checks) {
+		return false
+	}
 	switch s.Content {
-	case "", ContentAll, ContentText, ContentNone:
+	case "", ContentAll, ContentText:
+	case ContentNone:
+		// What the record states is the same before and after the reply, so there is nothing to check.
+		if s.Performs(CheckResponse) {
+			return false
+		}
 	default:
 		return false
 	}
@@ -125,12 +155,23 @@ func (s Service) valid() bool {
 	return s.TimeoutSeconds == nil || *s.TimeoutSeconds >= 1 && *s.TimeoutSeconds <= MaxTimeoutSeconds
 }
 
-// Combine returns the services of every configuration, each once. All of them must allow a request,
-// so a policy can add a service and never take away another policy's. The union has no bound of its
-// own: MaxServices bounds each policy.
+// validChecks reports a list that names one check or both, each once.
+func validChecks(checks []string) bool {
+	for i, check := range checks {
+		if check != CheckRequest && check != CheckResponse || slices.Contains(checks[:i], check) {
+			return false
+		}
+	}
+	return len(checks) > 0
+}
+
+// Combine returns the services of every configuration. All of them must allow what they check, so a
+// policy can add a service or a check and never take away another policy's. A service that several
+// policies name with the same settings is one, which makes the checks of each. The union has no bound
+// of its own: MaxServices bounds each policy.
 func Combine(configs ...*Config) (*Config, error) {
 	result := &Config{Services: []Service{}}
-	seen := map[[64]byte]bool{}
+	places := map[[64]byte]int{}
 	for _, c := range configs {
 		if err := c.Validate(); err != nil {
 			return nil, err
@@ -139,9 +180,15 @@ func Combine(configs ...*Config) (*Config, error) {
 			continue
 		}
 		for _, service := range c.Services {
-			if id := service.Identity(); !seen[id] {
-				seen[id] = true
+			id := service.Identity("")
+			place, named := places[id]
+			if !named {
+				places[id] = len(result.Services)
 				result.Services = append(result.Services, service)
+				continue
+			}
+			if one := &result.Services[place]; one.Performs(CheckRequest) != service.Performs(CheckRequest) || one.Performs(CheckResponse) != service.Performs(CheckResponse) {
+				one.Checks = []string{CheckRequest, CheckResponse}
 			}
 		}
 	}

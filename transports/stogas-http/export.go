@@ -28,8 +28,9 @@ func captureUnaryResult(state *stogas.State, memory *requestMemoryLease, respons
 		return
 	}
 	if failure == nil {
-		var payload []byte
-		payload, failure = unaryReplyPayload(state, memory, response)
+		var reply, payload []byte
+		reply, payload, failure = unaryReplyPayload(state, memory, response)
+		clear(reply)
 		clear(payload)
 	}
 	if failure != nil {

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -61,11 +60,11 @@ func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 		if !responses {
 			delete(block, kind)
 			var err error
-			if block[document], err = sonic.Marshal(file); err != nil {
+			if block[document], err = rawjson.Encode(file); err != nil {
 				return nil, err
 			}
 		}
-		return sonic.Marshal(block)
+		return rawjson.Encode(block)
 	})
 }
 

@@ -430,7 +430,7 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 			}},
 		}},
 	}}
-	encoded, failure := unaryReplyPayload(state, nil, reply)
+	_, encoded, failure := unaryReplyPayload(state, nil, reply)
 	if failure != nil {
 		t.Fatalf("failure = %v", failure)
 	}

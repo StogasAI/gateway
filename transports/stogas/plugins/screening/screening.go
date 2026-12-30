@@ -1,4 +1,5 @@
-// Package screening asks services outside the gateway whether a request may go to a provider.
+// Package screening asks services outside the gateway whether a request may go to a provider, and
+// whether the client may get the response.
 package screening
 
 import (
@@ -26,20 +27,22 @@ import (
 )
 
 const (
-	// SchemaVersion and messageType name what a service gets, so that it can tell this message from
-	// another that a later release may send.
+	// SchemaVersion and the type of a message, the check and typeSuffix, name what a service gets, so
+	// that it can tell this message from another that a later release may send.
 	SchemaVersion uint8 = 1
-	messageType         = "request.screening"
+	typeSuffix          = ".screening"
 	// maxReasonBytes bounds what a service tells the caller, which an error message holds.
 	maxReasonBytes = 500
 	// QuestionBytes is the memory that a question takes until it has its answer, beside the message that
 	// it shares with others. Go 1.27 measured 13 KiB, mostly goroutine stacks.
 	QuestionBytes = 20 << 10
+	// secondTry is the wait before a service that gave no answer about a response is asked again.
+	secondTry = 250 * time.Millisecond
 )
 
-// Refusal is a service's no, or the lack of an answer from one that must allow the request.
+// Refusal is a service's no, or the lack of an answer from one that must allow what it checks.
 type Refusal struct {
-	// Service is the identity of the service (screeningconfig.Service).
+	// Service is the identity of the service's check (screeningconfig.Service).
 	Service [64]byte
 	// Answered is false for a service that gave no answer.
 	Answered bool
@@ -51,7 +54,7 @@ func (r Refusal) Error() string {
 	if !r.Answered {
 		return "a screening service gave no answer"
 	}
-	return "a screening service refused the request"
+	return "a screening service refused"
 }
 
 // Facts are what every service gets about a request, with the names and values of its request
@@ -83,12 +86,15 @@ type Facts struct {
 	ClientCountry      string            `json:"client_country"`
 }
 
-// Message is what the services of one request get: its facts and its processed body, a Chat
-// Completions or a Responses request. The body is borrowed until the question ends.
+// Message is what the services of one request get: its facts, and the content of the request or of
+// its response. The content is borrowed until the questions end.
 type Message struct {
-	facts     []byte
-	body      map[string]json.RawMessage
-	responses bool
+	facts []byte
+	// check is what the services judge.
+	check string
+	// content writes the members that follow the facts, whose files descriptions replace unless files
+	// is set.
+	content func(files bool) ([][]byte, error)
 	// payloads holds the message for each kind of content that a service takes.
 	payloads map[string]payload
 }
@@ -101,8 +107,30 @@ type payload struct {
 	size  int64
 }
 
-func NewMessage(facts Facts, body map[string]json.RawMessage, responses bool) (*Message, error) {
-	facts.SchemaVersion, facts.Type = SchemaVersion, messageType
+// AboutRequest returns the message for a check of a request, whose processed body is a Chat
+// Completions or a Responses request.
+func AboutRequest(facts Facts, body map[string]json.RawMessage, responses bool) (*Message, error) {
+	return newMessage(facts, screeningconfig.CheckRequest, func(files bool) ([][]byte, error) {
+		request, err := requestParts(body, responses, files)
+		return append([][]byte{[]byte(`,"request":`)}, request...), err
+	})
+}
+
+// AboutResponse returns the message for a check of a response, in the JSON of the interface that the
+// client called. It holds the request too, so a service need not remember the one that it follows.
+func AboutResponse(facts Facts, request *Request, response []byte) (*Message, error) {
+	return newMessage(facts, screeningconfig.CheckResponse, func(files bool) ([][]byte, error) {
+		asked, response, err := request.all, response, error(nil)
+		if !files {
+			asked = request.text
+			response, err = inputfiles.DescribeReply(response)
+		}
+		return [][]byte{[]byte(`,"request":`), asked, []byte(`,"response":`), response}, err
+	})
+}
+
+func newMessage(facts Facts, check string, content func(files bool) ([][]byte, error)) (*Message, error) {
+	facts.SchemaVersion, facts.Type = SchemaVersion, check+typeSuffix
 	if facts.Metadata == nil {
 		facts.Metadata = map[string]string{}
 	}
@@ -110,11 +138,76 @@ func NewMessage(facts Facts, body map[string]json.RawMessage, responses bool) (*
 	if err != nil {
 		return nil, err
 	}
-	body = maps.Clone(body)
+	return &Message{facts: encoded, check: check, content: content, payloads: map[string]payload{}}, nil
+}
+
+// Request is a copy of a request for the check of its response, which comes once the request has let
+// go of its body. Each kind of content is nil without a service that takes it.
+type Request struct{ all, text []byte }
+
+// KeepRequest copies what the services that check responses get of a request, or returns nil when none
+// does.
+func KeepRequest(config *screeningconfig.Config, body map[string]json.RawMessage, responses bool) (*Request, error) {
+	if !config.Performs(screeningconfig.CheckResponse) {
+		return nil, nil
+	}
+	kept := &Request{}
+	for _, service := range config.Services {
+		_, files := service.SendsContent()
+		content := &kept.text
+		if files {
+			content = &kept.all
+		}
+		if *content != nil || !service.Performs(screeningconfig.CheckResponse) {
+			continue
+		}
+		parts, err := requestParts(body, responses, files)
+		if err != nil {
+			return nil, err
+		}
+		*content = bytes.Join(parts, nil)
+	}
+	return kept, nil
+}
+
+// Files reports whether a service gets the request with its files, and so the response with its own.
+func (r *Request) Files() bool { return r.all != nil }
+
+// Bytes is the size of the copy.
+func (r *Request) Bytes() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.all) + len(r.text)
+}
+
+// requestParts writes a request as a service gets it, without its tools' credentials and with every
+// part as the client wrote it. Sorted names make one request one message.
+func requestParts(body map[string]json.RawMessage, responses, files bool) (parts [][]byte, err error) {
+	if files {
+		body = maps.Clone(body)
+	} else if body, err = inputfiles.Describe(body, responses); err != nil {
+		return nil, err
+	}
 	if responses {
 		webhookclient.OmitToolCredentials(body)
+		if err := inputfiles.AsWritten(body); err != nil {
+			return nil, err
+		}
 	}
-	return &Message{facts: encoded, body: body, responses: responses, payloads: map[string]payload{}}, nil
+	separator := byte('{')
+	for _, name := range slices.Sorted(maps.Keys(body)) {
+		quoted, err := json.Marshal(name)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, append(append([]byte{separator}, quoted...), ':'), body[name])
+		separator = ','
+	}
+	if len(parts) == 0 {
+		return [][]byte{[]byte(`{}`)}, nil
+	}
+	return append(parts, []byte(`}`)), nil
 }
 
 // payload returns the message as a service gets it.
@@ -132,26 +225,11 @@ func (m *Message) payload(service screeningconfig.Service) (payload, error) {
 	}
 	parts := [][]byte{m.facts}
 	if content {
-		body := m.body
-		if !files {
-			var err error
-			if body, err = inputfiles.Describe(body, m.responses); err != nil {
-				return payload{}, err
-			}
+		members, err := m.content(files)
+		if err != nil {
+			return payload{}, err
 		}
-		parts = [][]byte{m.facts[:len(m.facts)-1], []byte(`,"request":{`)}
-		// Sorted names make one request one message.
-		for i, name := range slices.Sorted(maps.Keys(body)) {
-			quoted, err := json.Marshal(name)
-			if err != nil {
-				return payload{}, err
-			}
-			if i > 0 {
-				quoted = append([]byte{','}, quoted...)
-			}
-			parts = append(parts, append(quoted, ':'), body[name])
-		}
-		parts = append(parts, []byte(`}}`))
+		parts = append(append([][]byte{m.facts[:len(m.facts)-1]}, members...), []byte(`}`))
 	}
 	built, hash := payload{parts: parts}, sha512.New()
 	for _, part := range parts {
@@ -169,22 +247,23 @@ type answer struct {
 	reason           string
 }
 
-// verdict is what the answer means for the request.
-func (a answer) verdict(service screeningconfig.Service) error {
-	if a.decided && a.allowed || !a.decided && service.AllowsFailure() {
+// verdict is what the answer to a question means for the request.
+func (a answer) verdict(q question) error {
+	if a.decided && a.allowed || !a.decided && q.service.AllowsFailure() {
 		return nil
 	}
-	return Refusal{Service: service.Identity(), Answered: a.decided, Reason: a.reason}
+	return Refusal{Service: q.key.service, Answered: a.decided, Reason: a.reason}
 }
 
-// Run asks the services of one request, for each pair that it may go to. It keeps every answer, so
-// that a fallback asks a service again only when the service would get something else.
+// Run asks the services of one request: about the request for each pair that it may go to, and about
+// the response of the pair that served it. It keeps every answer, so that a fallback asks a service
+// again only when the service would get something else.
 type Run struct {
 	answers           map[questionKey]answer
 	asked, unanswered uint32
 }
 
-// questionKey names a question: the service with its settings, and all that it gets.
+// questionKey names a question: the service's check with its settings, and all that it gets.
 type questionKey struct{ service, message [64]byte }
 
 // Metrics is nil for a request that asked no service. The caller times the questions.
@@ -195,7 +274,7 @@ func (r *Run) Metrics() *plugins.ScreeningMetrics {
 	return &plugins.ScreeningMetrics{Asked: r.asked, Unanswered: r.unanswered}
 }
 
-// Questions are what the services of a pair still have to answer about a request.
+// Questions are what the services of a pair still have to answer about a request or its response.
 type Questions []question
 
 type question struct {
@@ -203,23 +282,31 @@ type question struct {
 	payload payload
 	key     questionKey
 	header  http.Header
+	// again lets a service that gave no answer be asked once more.
+	again bool
 }
 
-// Prepare readies the questions, which hashes and signs the message for each service. That is work for
-// a processor, so pause lets others go first between its steps, and ends it with an error. An answer
-// that the request has already can refuse it, with a Refusal.
+// Prepare readies the questions to the services that make the message's check, which hashes and signs
+// the message for each. That is work for a processor, so pause lets others go first between its steps,
+// and ends it with an error. An answer that the request has already can refuse it, with a Refusal.
 func (r *Run) Prepare(services []screeningconfig.Service, message *Message, pause func() error) (Questions, error) {
 	var questions Questions
 	for _, service := range services {
+		if !service.Performs(message.check) {
+			continue
+		}
 		payload, err := message.payload(service)
 		if err != nil {
 			return nil, err
 		}
-		q := question{service: service, payload: payload, key: questionKey{service.Identity(), payload.hash}}
+		q := question{
+			service: service, payload: payload, key: questionKey{service.Identity(message.check), payload.hash},
+			again: message.check == screeningconfig.CheckResponse,
+		}
 		known, asked := r.answers[q.key]
 		if !asked {
 			questions = append(questions, q)
-		} else if err := known.verdict(service); err != nil {
+		} else if err := known.verdict(q); err != nil {
 			return nil, err
 		}
 		if err := pause(); err != nil {
@@ -251,10 +338,10 @@ func (q *question) sign() {
 	}
 }
 
-// Ask asks every service at once and returns nil when all of them allow the request. The first
+// Ask asks every service at once and returns nil when all of them allow what they check. The first
 // answer that decides against it ends the questions with a Refusal, as does a service that must allow
-// the request and gives no answer. When ctx ends first, the error is the context's.
-// webhookclient.ErrCapacity is the gateway's own lack of room, which lets no request pass unchecked.
+// it and gives no answer. When ctx ends first, the error is the context's. webhookclient.ErrCapacity is
+// the gateway's own lack of room, which lets nothing pass unchecked.
 func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organization string, questions Questions) error {
 	if len(questions) == 0 {
 		return nil
@@ -299,20 +386,43 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 		if !got.decided {
 			r.unanswered++
 		}
-		if err := got.verdict(got.service); err != nil {
+		if err := got.verdict(got.question); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// ask sends a service its message once. A caller whose request fails sends it again, so a question
-// is never repeated here, beyond what net/http does when a reused connection has closed. A service
-// that gives no answer decides nothing, and the error is webhookclient.ErrCapacity alone, which is
-// the gateway's failure and not the service's.
+// ask gets a service's answer within its time. A caller whose request fails sends it again, so a
+// question about a request is asked once. The provider has run it and is paid by the time of a question
+// about the response, so a service that gives no answer to that one is asked a second time.
 func (q question) ask(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, q.service.Timeout())
 	defer cancel()
+	said, err := q.send(ctx, client, organization, source)
+	if err != nil || said.decided || !q.again {
+		return said, err
+	}
+	wait := time.NewTimer(secondTry)
+	defer wait.Stop()
+	select {
+	case <-ctx.Done():
+		return said, nil
+	case <-wait.C:
+	}
+	if err := client.Send(ctx, organization, q.payload.size); err != nil {
+		if errors.Is(err, webhookclient.ErrCapacity) {
+			return said, err
+		}
+		return said, nil
+	}
+	return q.send(ctx, client, organization, source)
+}
+
+// send sends a service its message, which net/http repeats when a reused connection has closed. A
+// service that gives no answer decides nothing, and the error is webhookclient.ErrCapacity alone, which
+// is the gateway's failure and not the service's.
+func (q question) send(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, q.service.URL, source.body(q.payload.parts))
 	if err != nil {
 		return answer{}, nil
