@@ -1,24 +1,20 @@
 package stogas
 
 import (
-	"encoding/json"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/tidwall/gjson"
 )
 
-// asyncModel names the models that go on before an async tool has its output: GPT-6 and later ones (captures
-// openai/async-tools and azure/async-tools).
-var asyncModel = regexp.MustCompile(`^gpt-(daybreak-blue-)?6`)
-
-// A conversation with async tools runs on every model that calls functions. OpenAI's newer models get the marks of the
-// tools and of their earlier calls. Any other model gets the request as a client without async tools writes it, with
-// each output right where its interface wants it, and the record names the loss.
+// A conversation with async tools runs on every model that calls functions. One that takes async tools on OpenAI's
+// interface, as the catalog says, gets the marks of the tools and of their earlier calls. Any other gets the request as
+// a client without async tools writes it, with each output right where its interface wants it, and the record names the
+// loss.
 func TestAsyncToolsRunOnEveryModelThatCallsFunctions(t *testing.T) {
 	catalogtest.UseFallback(t)
 	_, files, err := catalog.Fallback()
@@ -52,11 +48,12 @@ func TestAsyncToolsRunOnEveryModelThatCallsFunctions(t *testing.T) {
 			continue // Batch deployments, and models that call no functions.
 		}
 		served++
-		var record struct{ ModelID string }
-		if err := json.Unmarshal(records["deployments"][deployment], &record); err != nil || record.ModelID == "" {
-			t.Fatalf("no model of %s: %v", deployment, err)
-		}
-		if asyncModel.MatchString(record.ModelID) {
+		marks := false
+		gjson.GetBytes(records["deployments"][deployment], "routes").ForEach(func(route, serves gjson.Result) bool {
+			marks = serves.Get("capabilities.asyncTools").Bool() && gjson.GetBytes(records["routes"][route.Str], "interface").Str == "responses"
+			return !marks
+		})
+		if marks {
 			marked++
 			if got := strings.Count(sent, `"async":true`); got != 5 || len(lost) > 0 {
 				t.Errorf("%s gets %d marks without %v:\n%s", deployment, got, lost, sent)

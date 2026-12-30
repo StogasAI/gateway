@@ -1,5 +1,5 @@
 {
-	"shows": "Azure's GPT-6 Luna takes async tools as OpenAI's does: it marks the call of a function with async: true, and a later request takes the call back without its output only with the mark. GPT-5.6 Luna refuses the field on a tool. Microsoft's pages do not name it.",
+	"shows": "Azure's GPT-6 and later models take async tools as OpenAI's do, and every earlier one refuses the field on a tool, Codex models included. GPT-6 Luna marks the call of a function with async: true, and a later request takes the call back without its output only with the mark. Microsoft's pages do not name the field.",
 	"recorded": "2026-12-30",
 	"exchanges": [
 		{
@@ -49,15 +49,15 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "resp_0e3559a210f6cc18016b34c186e45087d18375e4775878a830",
+					"id": "resp_0ef98a87373a7037016b34de517a4487d1a3b858ac6f5a10dd",
 					"object": "response",
-					"created_at": 1798619526,
+					"created_at": 1798626897,
 					"status": "completed",
 					"access_programs": {
 						"cyber": "standard"
 					},
 					"background": false,
-					"completed_at": 1798619528,
+					"completed_at": 1798626899,
 					"content_filters": [
 						{
 							"blocked": false,
@@ -142,16 +142,16 @@
 					"moderation": null,
 					"output": [
 						{
-							"id": "fc_0e3559a210f6cc18016b34c18792d887d18605d7e5c65fc354",
+							"id": "fc_0ef98a87373a7037016b34de5254b887d19ac22d1efec15c17",
 							"type": "function_call",
 							"status": "completed",
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_r3EEFx0sUfOXeL4MKaLZmzzN",
+							"call_id": "call_RjmIzbTz48AmcdJqN3Ng6Ow9",
 							"name": "run_report"
 						},
 						{
-							"id": "msg_0e3559a210f6cc18016b34c188652487d1abf13228441e9210",
+							"id": "msg_0ef98a87373a7037016b34de52d9fc87d198cf554b6533e608",
 							"type": "message",
 							"status": "completed",
 							"content": [
@@ -293,12 +293,12 @@
 							"content": "Run the sales report of Paris."
 						},
 						{
-							"id": "fc_0e3559a210f6cc18016b34c18792d887d18605d7e5c65fc354",
+							"id": "fc_0ef98a87373a7037016b34de5254b887d19ac22d1efec15c17",
 							"type": "function_call",
 							"status": "completed",
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_r3EEFx0sUfOXeL4MKaLZmzzN",
+							"call_id": "call_RjmIzbTz48AmcdJqN3Ng6Ow9",
 							"name": "run_report"
 						},
 						{
@@ -311,15 +311,15 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "resp_0e3559a210f6cc18016b34c188ddd887d18952b4816489da81",
+					"id": "resp_0ef98a87373a7037016b34de53669087d18eb538f4929203da",
 					"object": "response",
-					"created_at": 1798619528,
+					"created_at": 1798626899,
 					"status": "completed",
 					"access_programs": {
 						"cyber": "standard"
 					},
 					"background": false,
-					"completed_at": 1798619529,
+					"completed_at": 1798626900,
 					"content_filters": [
 						{
 							"blocked": false,
@@ -404,7 +404,7 @@
 					"moderation": null,
 					"output": [
 						{
-							"id": "msg_0e3559a210f6cc18016b34c189651087d1b851ff7f7bb284f8",
+							"id": "msg_0ef98a87373a7037016b34de53fb6487d19226aebab4e1499b",
 							"type": "message",
 							"status": "completed",
 							"content": [
@@ -543,11 +543,11 @@
 							"content": "Run the sales report of Paris."
 						},
 						{
-							"id": "fc_0e3559a210f6cc18016b34c18792d887d18605d7e5c65fc354",
+							"id": "fc_0ef98a87373a7037016b34de5254b887d19ac22d1efec15c17",
 							"type": "function_call",
 							"status": "completed",
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_r3EEFx0sUfOXeL4MKaLZmzzN",
+							"call_id": "call_RjmIzbTz48AmcdJqN3Ng6Ow9",
 							"name": "run_report"
 						},
 						{
@@ -561,7 +561,7 @@
 				"status": 400,
 				"body": {
 					"error": {
-						"message": "No tool output found for function call call_r3EEFx0sUfOXeL4MKaLZmzzN.",
+						"message": "No tool output found for function call call_RjmIzbTz48AmcdJqN3Ng6Ow9.",
 						"type": "invalid_request_error",
 						"param": "input",
 						"code": null
@@ -570,17 +570,14 @@
 			}
 		},
 		{
-			"name": "an earlier model",
+			"name": "gpt-5-nano",
 			"provider": "azure",
 			"request": {
 				"path": "/openai/v1/responses",
 				"body": {
-					"model": "gpt-5.6-luna",
+					"model": "gpt-5-nano",
 					"store": false,
-					"reasoning": {
-						"effort": "none"
-					},
-					"max_output_tokens": 200,
+					"max_output_tokens": 16,
 					"tools": [
 						{
 							"type": "function",
@@ -605,12 +602,785 @@
 						{
 							"role": "user",
 							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5-nano-2025-08-07.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
 						}
 					],
-					"tool_choice": {
-						"type": "function",
-						"name": "run_report"
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.1-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
 					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.1-codex-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-max",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.1-codex-max-2025-12-04.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1-codex-mini",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.1-codex-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.1-codex-mini-2025-11-13.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.2-2025-12-11.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.2-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.2-codex-2026-01-14.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.3-codex-2026-02-24.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-2026-03-05.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-mini-2026-03-17.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-nano",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-nano-2026-03-17.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-pro",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-pro-2026-03-05.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.5-2026-04-24.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
 				}
 			},
 			"response": {
@@ -621,6 +1391,596 @@
 						"type": "invalid_request_error",
 						"param": "tools",
 						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.6-sol-2026-07-09.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.6-terra-2026-07-09.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Run the sales report of Paris."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "run_report",
+							"arguments": "{}"
+						},
+						{
+							"role": "user",
+							"content": "While it runs: what is 2 + 2? Answer with the number alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": "validation_error"
 					}
 				}
 			}

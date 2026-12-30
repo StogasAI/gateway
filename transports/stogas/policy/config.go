@@ -1031,9 +1031,9 @@ func init() {
 		}
 	}
 	for _, capability := range []string{
-		"customTools", "explicitPromptCaching", "functionCalling", "implicitPromptCaching",
+		"asyncTools", "customTools", "explicitPromptCaching", "functionCalling", "implicitPromptCaching",
 		"parallelFunctionCalling", "programmaticToolCalling", "streaming", "structuredOutputs",
-		"toolChoice", "toolChoiceNone", "toolResultDocuments", "toolResultImages", "toolSearch",
+		"toolChoice", "toolChoiceNone", "toolResultDocuments", "toolResultImages", "toolSearch", "videoRead",
 	} {
 		exactFieldTypes["deployment.capabilities."+capability] = "boolean"
 	}
@@ -1059,14 +1059,6 @@ func FieldPaths() []string {
 	}
 	sort.Strings(paths)
 	return paths
-}
-
-func stringSet(values ...string) map[string]bool {
-	result := make(map[string]bool, len(values))
-	for _, value := range values {
-		result[value] = true
-	}
-	return result
 }
 
 func (c *Config) Activated() bool { return c != nil && c.activated }

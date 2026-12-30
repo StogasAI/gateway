@@ -151,8 +151,8 @@ func chatHealedText(choice *schemas.BifrostResponseChoice) *string {
 	return text
 }
 
-// responsesHealedText is the one output text of a response that completed without a tool call
-// or a refusal, or nil. A document split over several texts has no one text to repair.
+// responsesHealedText is the one output text of a response that completed without a call that waits
+// for the client or a refusal, or nil. A document split over several texts has no one text to repair.
 func responsesHealedText(response *schemas.BifrostResponsesResponse) *string {
 	if response.Status != nil && *response.Status != schemas.ResponsesResponseStatusCompleted ||
 		response.StopReason != nil && *response.StopReason != string(schemas.BifrostFinishReasonStop) {
@@ -161,17 +161,11 @@ func responsesHealedText(response *schemas.BifrostResponsesResponse) *string {
 	var text *string
 	for index := range response.Output {
 		item := &response.Output[index]
-		if item.Type == nil {
-			continue
-		}
-		switch *item.Type {
-		case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall, schemas.ResponsesMessageTypeShellCall,
-			schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall:
+		switch {
+		case item.Type == nil:
+		case clientCall(item):
 			return nil
-		case schemas.ResponsesMessageTypeMessage:
-			if item.Content == nil {
-				continue
-			}
+		case *item.Type == schemas.ResponsesMessageTypeMessage && item.Content != nil:
 			for block := range item.Content.ContentBlocks {
 				content := &item.Content.ContentBlocks[block]
 				switch content.Type {

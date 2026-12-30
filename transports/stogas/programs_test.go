@@ -289,7 +289,9 @@ func TestALoadedToolOfProgramsGoesToEveryModel(t *testing.T) {
 			if !strings.Contains(body, "get_weather") || strings.Contains(body, "code_execution") {
 				t.Errorf("%s: sent %s", deployment, body)
 			}
-			if names, runs := strings.Contains(body, callerOfPrograms), state.Resolution.Deployment.Capabilities.ProgrammaticToolCalling; names != runs {
+			served := state.Resolution.Deployment
+			runs := served.Capabilities.ProgrammaticToolCalling && strings.HasSuffix(served.RouteID, "-responses")
+			if names := strings.Contains(body, callerOfPrograms); names != runs {
 				t.Errorf("%s runs programs: %t, and the tool's callers go on: %t", deployment, runs, names)
 			}
 		}

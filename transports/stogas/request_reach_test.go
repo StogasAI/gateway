@@ -331,7 +331,7 @@ var changedFields = map[string][]changedField{
 			"a model whose provider searches no tools gets every tool at once"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.allowed_callers tools.function.output_schema",
 			"only programs need them, and the model calls every tool that it gets"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-gpt-5.6-sol", "tools.function.async tools.custom.async input.function_call.async input.custom_tool_call.async",
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI + "|azure-gpt-5.6-sol", "tools.function.async tools.custom.async input.function_call.async input.custom_tool_call.async",
 			"a model without async tools waits for the output of each call, which the record says"},
 		{claudeFields, "input.tool_search_output.tools.*.defer_loading",
 			"Claude finds a tool that a search loaded only among the deferred ones"},

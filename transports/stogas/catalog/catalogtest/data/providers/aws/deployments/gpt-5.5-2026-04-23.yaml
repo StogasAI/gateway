@@ -6,7 +6,7 @@
 deployments:
   aws-gpt-5.5-2026-04-23-us-east-1:
     routeIds: [aws-bedrock-mantle-openai-responses]
-    upstream: { model: openai.gpt-5.5, inferenceGeo: us-east-1, regions: [us-east-1] }
+    upstream: { model: openai.gpt-5.5, inferenceGeo: us-east-1 }
     dataHandling: { storageLocation: US }
     pricing:
       input_tokens: { per_1m_tokens: '5.5', per_1m_tokens_context_gt_272k: '11' }

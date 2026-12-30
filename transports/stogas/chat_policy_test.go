@@ -2110,7 +2110,7 @@ func TestResponsesInputRejectsUnknownAndMisplacedParts(t *testing.T) {
 		{
 			name: "Chat's image_url part",
 			body: `[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]`,
-			want: "Invalid value: 'image_url'. Supported values are: 'compaction', 'input_audio', 'input_file', 'input_image', 'input_text', 'input_video', 'output_text', 'refusal'.",
+			want: "Invalid value: 'image_url'. Supported values are: 'compaction', 'input_audio', 'input_file', 'input_image', 'input_text', 'input_video', 'input_video_reference', 'output_text', 'refusal'.",
 		},
 		{
 			name: "audio in an assistant message",

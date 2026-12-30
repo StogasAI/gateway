@@ -1,0 +1,1089 @@
+{
+	"shows": "On Azure's Chat Completions API, DeepSeek V3.2 reasons only at an effort other than none, calls the tools that it must and two in one turn, calls one or writes the call into its text under tool_choice none, keeps to a JSON schema, takes OpenAI's sampling fields and 128,000 output tokens but not 131,072, and counts its tokens in whole replies, which it left out until October 2026. DeepSeek V3.2 Speciale writes its reasoning into the answer unless a request sets an effort, and its tool calls into the text.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "effort unset",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d78f364a9d1e47ef99c81ef060300b35",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Let's break this down step-by-step.\n\n**First product:**  \n\\( 37 \\times 43 \\)  \n\n\\( 37 \\times 40 = 1480 \\)  \n\\( 37 \\times 3 = 111 \\)  \nSum: \\( 1480 + 111 = 1591 \\)\n\n---\n\n**Second product:**  \n\\( 19 \\times 29 \\)  \n\n\\( 19 \\times 30 = 570 \\)  \nSubtract \\( 19 \\): \\( 570 - 19 = 551 \\)\n\n---\n\n**Subtraction:**  \n\\( 1591 - 551 = 1040 \\)\n\n---\n\n**Final answer:**  \n\\[\n\\boxed{1040}\n\\]"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 144,
+						"total_tokens": 166,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627477,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "effort none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "12766bebb1ab45a9bd58d74886422488",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Let's calculate step-by-step.\n\n**Step 1: Calculate \\(37 \\times 43\\)**  \nUsing \\((40 - 3)(40 + 3) = 40^2 - 3^2\\):  \n\\(40^2 = 1600\\)  \n\\(3^2 = 9\\)  \n\\(1600 - 9 = 1591\\)  \n\nSo, \\(37 \\times 43 = 1591\\).\n\n**Step 2: Calculate \\(19 \\times 29\\)**  \nUsing \\((24 - 5)(24 + 5) = 24^2 - 5^2\\):  \n\\(24^2 = 576\\)  \n\\(5^2 = 25\\)  \n\\(576 - 25 = 551\\)  \n\nSo, \\(19 \\times 29 = 551\\).\n\n**Step 3: Subtract**  \n\\(1591 - 551 = 1040\\).\n\n\\[\n\\boxed{1040}\n\\]"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 201,
+						"total_tokens": 223,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627478,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "effort high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "73ba5eca22e8405795f792e3cf23be05",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We are asked: \"What is 37*43 - 19*29? Answer with the number only.\" So we need to compute 37*43 and 19*29, then subtract.\n\nLet's compute step by step.\n\n37 * 43: \n37 * 40 = 1480, and 37 * 3 = 111, so total = 1480 + 111 = 1591.\nAlternatively, 37 * 43 = (40-3)*(40+3) = 40^2 - 3^2 = 1600 - 9 = 1591. Yes.\n\n19 * 29:\n19 * 30 = 570, minus 19 = 551. Or, 19*29 = (20-1)*(30-1) = 600 -20 -30 +1 = 551. Also, 20*29=580, minus 29=551.\n\nThen subtract: 1591 - 551 = 1040.\n\nSo answer is 1040.\n\nWe should only give the number: 1040."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 228,
+						"total_tokens": 250,
+						"reasoning_tokens": 225,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 225
+						}
+					},
+					"created": 1798627480,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "after a call 1",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "a1B2c3D4e",
+									"type": "function",
+									"function": {
+										"name": "get_weather",
+										"arguments": "{\"city\":\"Paris\"}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "a1B2c3D4e",
+							"content": "Sunny, 21 C"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6f19932fa5b442eb942dc3005ddd737a",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "\n\n<function_calls>\n<invoke name=\"get_weather\">\n<parameter name=\"city\" string=\"true\">Rome</parameter>\n</invoke>\n</function_calls>"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 86,
+						"completion_tokens": 45,
+						"total_tokens": 131,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627482,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "334cb18df0854e3b9550e312c24d1da6",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_ddee4f297b3a47209b95102c",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"London\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 304,
+						"completion_tokens": 45,
+						"total_tokens": 349,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627482,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "named",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "af916960b866408b8c08b874f09d3af3",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call_c847dece64af4692b5418eb6",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"London\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 304,
+						"completion_tokens": 45,
+						"total_tokens": 349,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627483,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "two cities",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "87c2bd75ab6b4f8f878806516d45e0c4",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "I'll get the weather for both Paris and Rome for you.",
+								"tool_calls": [
+									{
+										"id": "call_19790467181c407fb07a76a8",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"Paris\"}"
+										}
+									},
+									{
+										"id": "call_51996945d3504027af692f4d",
+										"index": 1,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"Rome\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 318,
+						"completion_tokens": 88,
+						"total_tokens": 406,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627484,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Name the largest city of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "answer",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									},
+									"population": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"city",
+									"population"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "204baebcb95c4a61895b64d1bab9280d",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{ \"city\": \"Paris\" , \"population\": 2  }"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 11,
+						"completion_tokens": 16,
+						"total_tokens": 27,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627485,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "a26ad7e2be4d4b378809be619cfff9ea",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627485,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2b2681d3a75543e98c0633c18aae6ca6",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627485,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "91e816a96684466bb2176786356e54b8",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627485,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0c767fdeade64cab81fabcee10f2c1af",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627486,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2926f728c87741808155b231fb2bd6d3",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627491,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d9b7fd22401748a896222c05879a88a5",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627495,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "max_tokens 128000",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 128000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3ff7d5e284b34b10bd0e24856ce13eda",
+					"model": "DeepSeek-V3.2",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 3,
+						"total_tokens": 10,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627504,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "max_tokens 131072",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2",
+					"max_tokens": 131072,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_request",
+						"message": "Invalid request. Error => Estimated input tokens (23) plus max_tokens (131072) exceeds the context window limit of 131072 for deepseek-v3.2.",
+						"details": "Invalid request. Error => Estimated input tokens (23) plus max_tokens (131072) exceeds the context window limit of 131072 for deepseek-v3.2."
+					}
+				}
+			}
+		},
+		{
+			"name": "Speciale, effort unset",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2-Speciale",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "f806f1053af14dfa92354b2bf43d3c17",
+					"model": "DeepSeek-V3.2-Speciale",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "We need to compute 37 * 43 - 19 * 29. Simple arithmetic. Let's compute step by step.\n\nFirst, 37 * 43. We can compute: 37 * 40 = 1480; 37 * 3 = 111; total = 1480 + 111 = 1591. Or 30*43=1290, 7*43=301, sum=1591.\n\nSecond, 19 * 29. Compute: 20*29 = 580, minus 1*29 = 29, so 580 - 29 = 551. Or 19*30=570, minus 19=551.\n\nNow subtract: 1591 - 551 = 1040.\n\nThus answer is 1040.\n\nWe should output just the number: 1040.</think>1040"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 178,
+						"total_tokens": 200,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627509,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "Speciale, effort high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2-Speciale",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is 37*43 - 19*29? Answer with the number only."
+						}
+					],
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "abfe817337804272a9ad98edab022aad",
+					"model": "DeepSeek-V3.2-Speciale",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "1040",
+								"reasoning_content": "We are asked: \"What is 37*43 - 19*29? Answer with the number only.\" So we need to compute 37 * 43 and 19 * 29, then subtract the latter from the former. Let's compute.\n\nFirst, 37 * 43. 37 * 40 = 1480, plus 37 * 3 = 111, total = 1591. Alternatively, 40 * 43 = 1720, minus 3*43=129, gives 1720-129=1591. So 37*43=1591.\n\nSecond, 19 * 29. 19 * 30 = 570, minus 19 = 551. Or 20*29=580, minus 1*29=29, gives 580-29=551. So 19*29=551.\n\nNow, 1591 - 551 = 1040. So answer is 1040.\n\nWe should double-check: 37*43=1591, 19*29=551. Subtraction: 1591-551 = (1591-500)=1091, minus 51 = 1040. Yes.\n\nThus answer is 1040.\n\nThe instruction: \"Answer with the number only.\" So we output 1040.\n\nNow, as a language model, we provide the final answer."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 22,
+						"completion_tokens": 289,
+						"total_tokens": 311,
+						"reasoning_tokens": 286,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 286
+						}
+					},
+					"created": 1798627511,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "Speciale, two cities",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "DeepSeek-V3.2-Speciale",
+					"max_tokens": 4000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Look up each city."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "db0bc6e5e4ca4b61b3cbd366360777cd",
+					"model": "DeepSeek-V3.2-Speciale",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "We need to answer the user's question: \"What is the weather in Paris and in Rome? Look up each city.\" We have a function get_weather(city) that returns a city's weather. We need to invoke it for both Paris and Rome. The assistant likely needs to output a function call for each, then after function results, it should answer with the weather info. However, note the instruction: \"If the thinking_mode is enabled, then after function results you should strongly consider outputting a thinking block.\" The user did not specify thinking_mode; but in the system prompt it says: \"You have access to a set of tools you can use to answer the user's question.\" It also says \"If the thinking_mode is enabled, then after function results you should strongly consider outputting a thinking block.\" So thinking_mode is not necessarily enabled; we don't know. The default maybe not. But we can decide. The typical usage: we should output function calls, then when we receive function results, we answer. Since we are simulating? Actually, as the assistant we are to output the function calls in the message; the system will then run the functions and provide results. But in this environment, we are expected to output the function calls and then possibly follow up with a thinking block after function results? However, the conversation is just one user message. We need to respond with function calls. Usually, the assistant would output a single message containing function calls. The system prompt suggests we can include a thinking block after the function results. But we haven't gotten results yet. The instruction says \"If the thinking_mode is enabled, then after function results you should strongly consider outputting a thinking block.\" That suggests that when we later get the function results, we should output thinking. But in this turn, we are only to output the function calls. The typical pattern: assistant can output function calls, the system executes them and returns results in the next turn, then assistant continues. But here the conversation hasn't advanced; we have to decide the next assistant message.\n\nGiven the instructions, we should output the function calls now. The assistant should not output the answer until it has the weather data. So we need to call get_weather for Paris and Rome. The correct format: <｜DSML｜function_calls>... with each invoke. Since string parameter city, we need to set string=\"true\". For each invoke, we need <｜DSML｜parameter name=\"city\" string=\"true\">Paris</｜DSML｜parameter>. Also careful: the function name is get_weather. So we need to output two invokes.\n\nNow, regarding thinking: The instruction: \"If the thinking_mode is enabled, then after function results you should strongly consider outputting a thinking block.\" Since we haven't gotten results yet, we cannot output thinking. So we just output function calls.\n\nBut wait: The assistant might also be allowed to output a thinking block before function calls? The instruction: \"Here is an example: <｜DSML｜function_calls> ... </｜DSML｜function_calls> <function_results> ... </function_results> <thinking>...thinking about results</thinking>\" That's after results. So not now.\n\nThus we output:\n\n<｜DSML｜function_calls>\n<｜DSML｜invoke name=\"get_weather\">\n<｜DSML｜parameter name=\"city\" string=\"true\">Paris</｜DSML｜parameter>\n</｜DSML｜invoke>\n<｜DSML｜invoke name=\"get_weather\">\n<｜DSML｜parameter name=\"city\" string=\"true\">Rome</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜function_calls>\n\nBut need to ensure proper closing tags: </｜DSML｜invoke> each. Also note that the example shows <｜DSML｜function_calls> and </｜DSML｜function_calls>. And each invoke is inside. Also note that the parameter tag: <｜DSML｜parameter name=\"$PARAMETER_NAME\" string=\"true|false\">$PARAMETER_VALUE</｜DSML｜parameter>. So we set string=\"true\". Yes.\n\nThus final output should be just that.</think><｜DSML｜function_calls>\n<｜DSML｜invoke name=\"get_weather\">\n<｜DSML｜parameter name=\"city\" string=\"true\">Paris</｜DSML｜parameter>\n</｜DSML｜invoke>\n<｜DSML｜invoke name=\"get_weather\">\n<｜DSML｜parameter name=\"city\" string=\"true\">Rome</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜function_calls>"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 318,
+						"completion_tokens": 889,
+						"total_tokens": 1207,
+						"reasoning_tokens": 0,
+						"audio_prompt_tokens": 0,
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"created": 1798627512,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}

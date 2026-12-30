@@ -115,6 +115,9 @@ func TestEveryRecordedRefusalIsRead(t *testing.T) {
 			strings.HasPrefix(name, "google-cloud/chat-completions-limits: ") && strings.HasSuffix(name, " max_tokens at the deployment's limit"),
 			strings.HasPrefix(name, "google-cloud/responses-limits: muse-ember-") && strings.HasSuffix(name, " max_output_tokens at the context window"):
 			return ContextLengthExceeded
+		// Google has the model at its global endpoint alone.
+		case name == "google-cloud/chat-completions-grok-4.3: xai/grok-4.3 US multi-region endpoint":
+			return ModelUnavailable
 		case status == http.StatusInternalServerError:
 			return ProviderError
 		case status == http.StatusGatewayTimeout:

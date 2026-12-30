@@ -276,7 +276,8 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 			}
 			turn.result(callID)
 			delete(waiting, callID)
-		case "shell_call_output", "apply_patch_call_output", "computer_call_output", "tool_search_output":
+		case "shell_call_output", "apply_patch_call_output", "computer_call_output", "tool_search_output",
+			"video_metadata_call_output", "video_read_call_output":
 			if waiting[callID] {
 				turn.result(callID)
 				delete(waiting, callID)
@@ -285,7 +286,7 @@ func answeredCalls(route catalog.Route, raw map[string]json.RawMessage) []string
 			}
 		default:
 			turn.call()
-			if callID != "" && (catalog.ClientCallByType(item) || rawString(item["execution"]) == schemas.ToolSearchExecutionClient) {
+			if callID != "" && (catalog.ClientCallByType(item) || rawString(item["execution"]) == catalog.ExecutionClient) {
 				waiting[callID] = true
 			}
 		}

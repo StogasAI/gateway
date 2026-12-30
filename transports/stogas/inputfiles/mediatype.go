@@ -17,7 +17,7 @@ import (
 // implies, and its full type where the part is inline. A URL or provider file ID has no bytes
 // to check, so only its class is known, and a document's not even that.
 type MediaType struct {
-	// Class is image or audio for those parts, or the class of Value.
+	// Class is image, audio or video for those parts, or the class of Value.
 	Class string
 	// Value is the full media type, such as image/png, or empty where it is unknown.
 	Value string
@@ -180,6 +180,8 @@ func ResolveMediaType(kind, declared, filename, payload string) (MediaType, erro
 		class = "image"
 	case "input_audio":
 		class = "audio"
+	case "input_video_reference":
+		class = "video"
 	}
 	declared = strings.ToLower(declared)
 	if payload == "" {
@@ -225,6 +227,8 @@ func ResolveMediaType(kind, declared, filename, payload string) (MediaType, erro
 // archive matches the formats built on it.
 func sniffedMatches(declared, sniffed string, data []byte) bool {
 	switch {
+	case slices.Contains(rawSamples, declared):
+		return true
 	case sniffed == "application/octet-stream":
 		matches, known := signature(declared, data)
 		return !filetype.IsText(declared) && (matches || !known)
@@ -326,6 +330,10 @@ func zipFormat(declared string) bool {
 		strings.HasPrefix(declared, "application/vnd.ms-") && strings.HasSuffix(declared, ".macroenabled.12") ||
 		slices.Contains(zipFormats, declared)
 }
+
+// rawSamples are types of audio without a header, whose first bytes can look like any other type: those of a quiet
+// start are often the signature of an icon.
+var rawSamples = []string{"audio/l16", "audio/pcm"}
 
 // textEncodedTypes are formats whose bytes are text, which sniffing names text/plain, but which
 // text extraction leaves alone because they encode other data.

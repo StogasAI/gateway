@@ -59,6 +59,12 @@ func ClientCallByType(item map[string]json.RawMessage) bool {
 	return false
 }
 
+// The execution of a tool that either the client or OpenAI runs, and of each of its calls: a tool search and video_read.
+const (
+	ExecutionClient = schemas.ToolSearchExecutionClient
+	ExecutionServer = "server"
+)
+
 // CompactionTriggerItem is the type of the input item that asks OpenAI to compact the input before
 // it, which core has no name for.
 const CompactionTriggerItem = "compaction_trigger"

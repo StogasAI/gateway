@@ -8,7 +8,9 @@ capabilities:
   parallelFunctionCalling: true
   customTools: false
   toolSearch: true
-  programmaticToolCalling: false
+  programmaticToolCalling: true
+  asyncTools: true
+  videoRead: false
   implicitPromptCaching: false
   explicitPromptCaching: true
   structuredOutputs: true

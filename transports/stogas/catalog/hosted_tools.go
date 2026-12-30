@@ -272,6 +272,12 @@ func (d *Deployment) toolWire(provider schemas.ModelProvider) toolWire {
 	return toolWireOpenAI
 }
 
+// runsPrograms reports whether the model writes programs with OpenAI's tool (HostedToolPrograms). Claude's programs are
+// the code of its code execution, which a tool names among its callers (ClaudeCodeCaller).
+func (d *Deployment) runsPrograms(provider schemas.ModelProvider) bool {
+	return d.Capabilities.ProgrammaticToolCalling && d.toolWire(provider) == toolWireOpenAI
+}
+
 func (w toolWire) String() string {
 	switch w {
 	case toolWireClaude:
@@ -856,7 +862,7 @@ func openAIWebSearchCallID(id string) bool {
 //
 // Claude calls the wait tool while a call of another tool still runs, whose result says so in its status and
 // comes again when the tool is done (capture anthropic/async-tools). Only a Messages request holds one, because
-// OpenAI marks the call instead (ServesAsyncTools).
+// OpenAI marks the call instead (takesAsyncTools).
 const (
 	AnthropicBashToolType        = "bash_20250124"
 	AnthropicTextEditorToolType  = "text_editor_20250728"

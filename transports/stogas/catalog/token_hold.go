@@ -51,6 +51,12 @@ const (
 	// OpenAI image holds half of 48,169: the least that keeps a hold at most half below the true
 	// cost, as billing allows.
 	openAIImageHoldTokens = 24085
+	// VideoFrameHoldTokens is what one frame of a video holds that the client or OpenAI read for the
+	// model. The model asks for the size of the frames that it needs, and OpenAI counts 404 tokens
+	// for one of 768 by 432 pixels
+	// (https://developers.openai.com/api/docs/guides/tools-video-understanding, December 30, 2026)
+	// and 2,448 at 1,920 by 1,080, by the same rule.
+	VideoFrameHoldTokens = 2500
 	// AudioHoldTokensPerSecond is what a second of audio holds. OpenAI counts 20 tokens for a
 	// second (https://developers.openai.com/api/docs/guides/audio, capture
 	// openai/audio-understanding) and Gemini 32
@@ -172,7 +178,7 @@ func withMediaHold(text func(Deployment) (int, error), files inputfiles.Stats) f
 			seconds = max(seconds, *longest)
 		}
 		perImage := imageHoldTokens(deployment.AuthorID)
-		for _, part := range [2][2]int{{files.Images, perImage}, {seconds, AudioHoldTokensPerSecond}} {
+		for _, part := range [3][2]int{{files.Images, perImage}, {files.Frames, VideoFrameHoldTokens}, {seconds, AudioHoldTokensPerSecond}} {
 			if limit > 0 && part[0] > (limit-estimate)/part[1] {
 				return limit, nil
 			}
@@ -288,7 +294,7 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 		"shell_call", "shell_call_output", "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output",
 		"web_search_call", "web_fetch_call", "file_search_call", "tool_search_call", "tool_search_output",
 		"code_interpreter_call", "image_generation_call", "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response",
-		"program", "program_output":
+		"program", "program_output", "video_metadata_call", "video_metadata_call_output", "video_read_call", "video_read_call_output":
 		stats.ToolEvents++
 	}
 	if rawToolCalls, ok := object["tool_calls"]; ok {
@@ -315,6 +321,11 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 			}
 		case "reasoning_details":
 			collectReasoningDetails(value, stats)
+		case "output":
+			// The frames and the audio of a video count as images and audio (withMediaHold).
+			if itemType != "video_read_call_output" || rawjson.Kind(value) != '{' {
+				collectTextLike(value, stats)
+			}
 		case "action":
 			if itemType == "web_search_call" {
 				collectSearchAction(value, stats)

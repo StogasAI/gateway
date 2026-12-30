@@ -73,7 +73,7 @@ func TestAPartOutsideTheAgreementEndsHIPAA(t *testing.T) {
 			t.Errorf("%s holds %v, want %v", test.name, got, test.parts)
 		}
 		covered := !slices.ContainsFunc(test.parts, func(part string) bool { return slices.Contains(resolved.Deployment.HIPAAExcludes, part) })
-		if want := len(test.parts) == 0; covered != want && !slices.Equal(test.parts, []string{featureFiles}) {
+		if want := len(test.parts) == 0; covered != want {
 			t.Errorf("%s: the agreement of %s covers it: %t, want %t", test.name, resolved.Deployment.ID, covered, want)
 		}
 		want := resolved.Deployment.DataHandling

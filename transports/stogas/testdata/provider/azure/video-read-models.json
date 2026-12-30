@@ -1,0 +1,88 @@
+{
+	"shows": "Azure refuses the video_read tool for GPT-6.3 Astra, whoever runs it, because it is not enabled for the account. Microsoft's pages do not name the tool.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "gpt-6.3-astra, run by the server",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not enabled for this organization.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, run by the client",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not enabled for this organization.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		}
+	]
+}

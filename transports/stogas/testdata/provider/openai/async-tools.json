@@ -3,6 +3,300 @@
 	"recorded": "2026-12-30",
 	"exchanges": [
 		{
+			"name": "gpt-5-nano",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5-nano",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5-nano.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.1",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.1",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.1.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.2.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.2-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.2-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.2-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.3-codex",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.3-codex",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.3-codex.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.4-mini",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-mini",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-mini.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
 			"name": "gpt-5.4-nano",
 			"provider": "openai",
 			"request": {
@@ -45,6 +339,48 @@
 			}
 		},
 		{
+			"name": "gpt-5.4-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.4-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.4-pro.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
 			"name": "gpt-5.5",
 			"provider": "openai",
 			"request": {
@@ -79,6 +415,48 @@
 				"body": {
 					"error": {
 						"message": "Async tools are not supported with gpt-5.5.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "unsupported_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5-pro",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-5.5-pro",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Async tools are not supported with gpt-5.5-pro.",
 						"type": "invalid_request_error",
 						"param": "tools",
 						"code": "unsupported_value"
@@ -441,12 +819,88 @@
 			}
 		},
 		{
+			"name": "gpt-6.1-sol-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-sol-healthcare",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 50
+				}
+			}
+		},
+		{
 			"name": "gpt-6.1-terra",
 			"provider": "openai",
 			"request": {
 				"path": "/v1/responses/input_tokens",
 				"body": {
 					"model": "gpt-6.1-terra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 50
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.1-terra-healthcare",
 					"input": "Hi",
 					"tools": [
 						{
@@ -517,6 +971,44 @@
 			}
 		},
 		{
+			"name": "gpt-6.2-astra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-astra-healthcare",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 60
+				}
+			}
+		},
+		{
 			"name": "gpt-6.2-sol",
 			"provider": "openai",
 			"request": {
@@ -555,12 +1047,88 @@
 			}
 		},
 		{
+			"name": "gpt-6.2-sol-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.2-sol-healthcare",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 60
+				}
+			}
+		},
+		{
 			"name": "gpt-6.3-astra",
 			"provider": "openai",
 			"request": {
 				"path": "/v1/responses/input_tokens",
 				"body": {
 					"model": "gpt-6.3-astra",
+					"input": "Hi",
+					"tools": [
+						{
+							"type": "function",
+							"name": "run_report",
+							"description": "Runs the sales report of a city, which takes ten minutes.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							},
+							"async": true
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 50
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6.3-astra-healthcare",
 					"input": "Hi",
 					"tools": [
 						{
@@ -644,11 +1212,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619434,
-					"created_at": 1798619432,
+					"completed_at": 1798626917,
+					"created_at": 1798626917,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_00341dc8e2f67dbd016b34c12869a887d2b48d522fa99d86d9",
+					"id": "resp_05b12bc3cedde1ab016b34de65237487d28527fc8db6b0ea24",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -664,8 +1232,8 @@
 						{
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -801,8 +1369,8 @@
 						{
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -822,11 +1390,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619435,
-					"created_at": 1798619434,
+					"completed_at": 1798626918,
+					"created_at": 1798626917,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_00341dc8e2f67dbd016b34c12a6fdc87d2b5c594c18583865f",
+					"id": "resp_05b12bc3cedde1ab016b34de65ae1887d29b8b0a142707414a",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -848,7 +1416,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_00341dc8e2f67dbd016b34c12af18087d2afa51ddea0aa879f",
+							"id": "msg_05b12bc3cedde1ab016b34de65e3b887d2875966ed96db6233",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -981,8 +1549,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -999,7 +1567,7 @@
 				"body": {
 					"error": {
 						"code": "validation_error",
-						"message": "No tool output found for function call call_8d099275a88440c399e8781ba9dd1b68.",
+						"message": "No tool output found for function call call_6840b52f88d642989a6874deabe453dd.",
 						"param": "input",
 						"type": "invalid_request_error"
 					}
@@ -1046,8 +1614,8 @@
 						{
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -1062,7 +1630,7 @@
 						},
 						{
 							"type": "function_call_output",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
 							"output": "{\"revenue_eur\": 48213}"
 						},
 						{
@@ -1080,11 +1648,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619436,
-					"created_at": 1798619435,
+					"completed_at": 1798626918,
+					"created_at": 1798626918,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_00341dc8e2f67dbd016b34c12bcf9c87d2be54c41e6ff2baba",
+					"id": "resp_05b12bc3cedde1ab016b34de6637a487d2beeb194813f42427",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -1106,7 +1674,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_00341dc8e2f67dbd016b34c12bf97087d2a2e0236f7e1f0ff4",
+							"id": "msg_05b12bc3cedde1ab016b34de667e2c87d2a7ebb63e0cd72763",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -1239,8 +1807,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -1255,7 +1823,7 @@
 						},
 						{
 							"type": "function_call_output",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
 							"output": "{\"revenue_eur\": 48213}"
 						},
 						{
@@ -1273,11 +1841,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619437,
-					"created_at": 1798619436,
+					"completed_at": 1798626919,
+					"created_at": 1798626918,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_00341dc8e2f67dbd016b34c12c464c87d28ad235349f2c5604",
+					"id": "resp_05b12bc3cedde1ab016b34de66cd8487d2b79e2b6536aacbcb",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -1299,7 +1867,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_00341dc8e2f67dbd016b34c12c896487d2866a6e47d24e775f",
+							"id": "msg_05b12bc3cedde1ab016b34de671d0087d2ad3490b49f04f032",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -1433,8 +2001,8 @@
 						{
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -1454,11 +2022,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619437,
-					"created_at": 1798619437,
+					"completed_at": 1798626919,
+					"created_at": 1798626919,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_00341dc8e2f67dbd016b34c12d502c87d284e5ef45d4ce11b1",
+					"id": "resp_05b12bc3cedde1ab016b34de676e5087d292c4e553289c4533",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -1480,7 +2048,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_00341dc8e2f67dbd016b34c12d776087d28e149a4a79181598",
+							"id": "msg_05b12bc3cedde1ab016b34de67977087d2917264e9fd4cdb98",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -1613,11 +2181,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619438,
-					"created_at": 1798619438,
+					"completed_at": 1798626920,
+					"created_at": 1798626919,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_04a4284956d7ef78016b34c12dc93087d2929275a0b7c47e21",
+					"id": "resp_0ea4863af46826bc016b34de67e11887d2a213a475d2fff8cd",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -1632,8 +2200,8 @@
 					"output": [
 						{
 							"async": true,
-							"call_id": "call_b1a67d15bda24243a764d14747c1497c",
-							"id": "ctc_04a4284956d7ef78016b34c12e273087d2a881872cbedfee12",
+							"call_id": "call_f15c72efa9f645c1aeae83ebac12cb13",
+							"id": "ctc_0ea4863af46826bc016b34de680f8c87d2b4d78eee313953c8",
 							"input": "make test\n",
 							"name": "run_script",
 							"status": "completed",
@@ -1772,9 +2340,9 @@
 						"sequence_number": 0,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0d70039f5b38831b016b34c12e6e0c87d29f2d45f2d6d7ae8f",
+							"id": "resp_0566ee05e26d4f02016b34de68796087d29686d5fa95951f43",
 							"object": "response",
-							"created_at": 1798619438,
+							"created_at": 1798626920,
 							"completed_at": null,
 							"status": "in_progress",
 							"background": false,
@@ -1869,9 +2437,9 @@
 						"sequence_number": 1,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0d70039f5b38831b016b34c12e6e0c87d29f2d45f2d6d7ae8f",
+							"id": "resp_0566ee05e26d4f02016b34de68796087d29686d5fa95951f43",
 							"object": "response",
-							"created_at": 1798619438,
+							"created_at": 1798626920,
 							"completed_at": null,
 							"status": "in_progress",
 							"background": false,
@@ -1967,8 +2535,8 @@
 						"output_index": 0,
 						"item": {
 							"type": "function_call",
-							"id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
-							"call_id": "call_eb81e1be51fa4933b8c0d5147ea99fe3",
+							"id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
+							"call_id": "call_6bfc8562ef0c414185229f1d96ce01c9",
 							"name": "run_report",
 							"arguments": "",
 							"status": "in_progress",
@@ -1978,47 +2546,47 @@
 					{
 						"type": "response.function_call_arguments.delta",
 						"sequence_number": 3,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"delta": "{\"",
-						"obfuscation": "iDQ8E20XMklWeU"
+						"obfuscation": "ROOwvaQlFftFEn"
 					},
 					{
 						"type": "response.function_call_arguments.delta",
 						"sequence_number": 4,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"delta": "city",
-						"obfuscation": "Kct1t5sIGmao"
+						"obfuscation": "o2pITveFqFVS"
 					},
 					{
 						"type": "response.function_call_arguments.delta",
 						"sequence_number": 5,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"delta": "\":\"",
-						"obfuscation": "Sd53g90Pt785N"
+						"obfuscation": "R1lxs4LDrAs2A"
 					},
 					{
 						"type": "response.function_call_arguments.delta",
 						"sequence_number": 6,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"delta": "Paris",
-						"obfuscation": "tOOs3Zm6dBM"
+						"obfuscation": "U7kPQBaPNsG"
 					},
 					{
 						"type": "response.function_call_arguments.delta",
 						"sequence_number": 7,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"delta": "\"}",
-						"obfuscation": "00wITQLmO3AkHD"
+						"obfuscation": "dETt5nF4jQZibp"
 					},
 					{
 						"type": "response.function_call_arguments.done",
 						"sequence_number": 8,
-						"item_id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
+						"item_id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
 						"output_index": 0,
 						"arguments": "{\"city\":\"Paris\"}"
 					},
@@ -2028,8 +2596,8 @@
 						"output_index": 0,
 						"item": {
 							"type": "function_call",
-							"id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
-							"call_id": "call_eb81e1be51fa4933b8c0d5147ea99fe3",
+							"id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
+							"call_id": "call_6bfc8562ef0c414185229f1d96ce01c9",
 							"name": "run_report",
 							"arguments": "{\"city\":\"Paris\"}",
 							"status": "completed",
@@ -2041,10 +2609,10 @@
 						"sequence_number": 10,
 						"response": {
 							"input_transformations": [],
-							"id": "resp_0d70039f5b38831b016b34c12e6e0c87d29f2d45f2d6d7ae8f",
+							"id": "resp_0566ee05e26d4f02016b34de68796087d29686d5fa95951f43",
 							"object": "response",
-							"created_at": 1798619438,
-							"completed_at": 1798619438,
+							"created_at": 1798626920,
+							"completed_at": 1798626920,
 							"status": "completed",
 							"background": false,
 							"frequency_penalty": 0,
@@ -2057,8 +2625,8 @@
 							"output": [
 								{
 									"type": "function_call",
-									"id": "fc_0d70039f5b38831b016b34c12e9cc487d2bf9a07acb2c847cd",
-									"call_id": "call_eb81e1be51fa4933b8c0d5147ea99fe3",
+									"id": "fc_0566ee05e26d4f02016b34de68d3f887d29c1b855f7e8b3cbb",
+									"call_id": "call_6bfc8562ef0c414185229f1d96ce01c9",
 									"name": "run_report",
 									"arguments": "{\"city\":\"Paris\"}",
 									"status": "completed",
@@ -2217,11 +2785,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1798619439,
-					"created_at": 1798619438,
+					"completed_at": 1798626921,
+					"created_at": 1798626921,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_0acf4f5186cdde48016b34c12ebfc487d2916e6cf281904b77",
+					"id": "resp_0fe351f202ef5de9016b34de68fe3c87d2ad1e25f28a41f33e",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -2236,8 +2804,8 @@
 					"output": [
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_2b0c6a1623554d2e98b0f78165ae0db3",
-							"id": "fc_0acf4f5186cdde48016b34c12ef69887d28b086bd80ad3af08",
+							"call_id": "call_5a38a22980524bb1a2aaaad625dcbddf",
+							"id": "fc_0fe351f202ef5de9016b34de693a3487d29bb5b795dce8ff4c",
 							"name": "run_report",
 							"namespace": "sales",
 							"status": "completed",
@@ -2430,15 +2998,15 @@
 						{
 							"arguments": "{\"city\":\"Paris\"}",
 							"async": true,
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
 						},
 						{
 							"type": "function_call_output",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
 							"output": "{\"revenue_eur\": 48213}"
 						}
 					]
@@ -2495,8 +3063,8 @@
 						},
 						{
 							"arguments": "{\"city\":\"Paris\"}",
-							"call_id": "call_8d099275a88440c399e8781ba9dd1b68",
-							"id": "fc_00341dc8e2f67dbd016b34c1289d6087d2bed6c842388c2683",
+							"call_id": "call_6840b52f88d642989a6874deabe453dd",
+							"id": "fc_05b12bc3cedde1ab016b34de656db887d28c3be312d4caa0b7",
 							"name": "run_report",
 							"status": "completed",
 							"type": "function_call"
@@ -2513,7 +3081,7 @@
 				"body": {
 					"error": {
 						"code": "validation_error",
-						"message": "No tool output found for function call call_8d099275a88440c399e8781ba9dd1b68.",
+						"message": "No tool output found for function call call_6840b52f88d642989a6874deabe453dd.",
 						"param": "input",
 						"type": "invalid_request_error"
 					}

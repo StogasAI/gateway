@@ -200,6 +200,11 @@ func (t *builtInTools) missing(group toolGroup) (names unknownFields) {
 			names.add(tool.name)
 		}
 	}
+	for index, field := range t.askedBy {
+		if field != "" && group.lacked[index] {
+			names.add(string(t.needs[index].kind))
+		}
+	}
 	return names
 }
 
@@ -211,11 +216,13 @@ type leftOut struct {
 
 // without takes the tools that a group lacks out of a request's fields, with what only they need, and keeps in taken
 // where the client wrote each tool that is left. It refuses a request that cannot go without one of them, because its
-// tool_choice asks for the tool or a function serves programs alone. native is the refusal of what only another provider
-// may know, for a group that is not told of it.
+// tool_choice asks for the tool, a function serves programs alone or the conversation holds a video. native is the
+// refusal of what only another provider may know, for a group that is not told of it.
 func (t *builtInTools) without(group toolGroup, fields map[string]json.RawMessage, taken *settingItems, native error, credentials bool) error {
-	if index := slices.Index(t.needs, programsNeed); index >= 0 && group.lacked[index] && t.required[index] {
-		return toolsUnavailable([]string{string(schemas.ResponsesToolTypeProgrammaticToolCalling)}, "allowed_callers", credentials)
+	for index, field := range t.askedBy {
+		if field != "" && group.lacked[index] {
+			return toolsUnavailable([]string{string(t.needs[index].kind)}, field, credentials)
+		}
 	}
 	gone, opened := map[toolSlot]string{}, map[int]bool{}
 	for _, tool := range t.list {
@@ -267,11 +274,11 @@ func (t *builtInTools) without(group toolGroup, fields map[string]json.RawMessag
 	for _, entry := range ResponsesToolList(left) {
 		hosted, runs := HostedToolOf(entry.Tool)
 		_, unknown := toolAsWritten(entry.Tool)
-		capped = capped || runs || unknown
+		capped = capped || runs || unknown || rawStringValue(entry.Tool["type"]) == string(schemas.ResponsesToolTypeVideoRead)
 		runsCode = runsCode || hosted == HostedToolCodeInterpreter || WebToolLetsCodeCall(entry.Tool)
 	}
 	if !capped {
-		delete(fields, "max_tool_calls") // It caps only the calls of such tools.
+		delete(fields, "max_tool_calls") // It caps only the calls that a provider runs.
 	}
 	if !runsCode {
 		delete(fields, containerField) // Claude's code runs in it.

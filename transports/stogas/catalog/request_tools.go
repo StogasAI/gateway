@@ -168,10 +168,10 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 			case !types[kind] || isHosted:
 			case kind == schemas.ResponsesToolTypeFunction || kind == schemas.ResponsesToolTypeCustom:
 				facts.clientTools = append(facts.clientTools, clientToolName(entry.Tool))
-			// OpenAI's shell, apply_patch and computer tools have no name of their own; the model calls
-			// them by their type, which no function or custom tool beside them may have.
+			// OpenAI's shell, apply_patch, computer and video_read tools have no name of their own; the model
+			// calls them by their type, which no function or custom tool beside them may have.
 			case kind == schemas.ResponsesToolTypeShell || kind == schemas.ResponsesToolTypeApplyPatch ||
-				kind == schemas.ResponsesToolTypeComputer:
+				kind == schemas.ResponsesToolTypeComputer || kind == schemas.ResponsesToolTypeVideoRead && rawStringValue(entry.Tool["execution"]) != ExecutionServer:
 				facts.clientTools = append(facts.clientTools, string(kind))
 			}
 		}

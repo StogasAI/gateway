@@ -7,6 +7,7 @@ inputModalities: [text, image]
 outputModalities: [text]
 capabilities:
   programmaticToolCalling: false
+  asyncTools: false
   explicitPromptCaching: false
 reasoning: optional
 reasoningEfforts: [low, medium, high, xhigh]

@@ -501,13 +501,14 @@ type lackedToolFields struct {
 }
 
 func (r *ResolvedRequest) lackedToolFields() lackedToolFields {
-	return lackedToolFields{programs: !r.Deployment.Capabilities.ProgrammaticToolCalling, async: !r.takesAsyncTools()}
+	return lackedToolFields{programs: !r.Deployment.runsPrograms(r.Provider), async: !r.takesAsyncTools()}
 }
 
-// takesAsyncTools reports whether the model goes on before an async tool has its output. Any other model waits for the
-// output, as for any call.
+// takesAsyncTools reports whether the deployment takes OpenAI's mark of an async tool, with which the model goes on
+// before the tool has its output. Claude's mark stands on the result (AnthropicWaitToolType), and any other model waits
+// for the output, as for any call.
 func (r *ResolvedRequest) takesAsyncTools() bool {
-	return r.takesResponsesControls() && openaiprovider.ServesAsyncTools(r.Deployment.ModelID)
+	return r.takesResponsesControls() && r.Deployment.Capabilities.AsyncTools
 }
 
 // leaveOut returns a request's tools without the fields. The callers of Claude's web tools are Claude's own code.

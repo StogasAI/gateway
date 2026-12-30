@@ -36,21 +36,6 @@ func TestServedToolsAreThoseThatABodyKeeps(t *testing.T) {
 	}, served)
 }
 
-// ServesAsyncTools says of each model whether the body keeps the mark of an async tool and that of its call.
-func TestAsyncToolsKeepTheirMarkFromGPT6On(t *testing.T) {
-	for model, serves := range map[string]bool{
-		"gpt-5.4-nano": false, "gpt-5.6-luna": false, "gpt-daybreak-blue-5.6-sol": false, "gpt-oss-120b": false,
-		"gpt-6-luna": true, "gpt-6-astra-healthcare": true, "gpt-6.3-astra": true, "gpt-daybreak-blue-6-luna": true, "gpt-7": true,
-	} {
-		body := responsesBody(t, schemas.OpenAI, model,
-			`[{"role":"user","content":"Hi."},{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}","async":true}]`,
-			`{"tools":[{"type":"function","name":"look","async":true}]}`)
-		assert.Equal(t, serves, ServesAsyncTools(model), model)
-		assert.Equal(t, serves, gjson.Get(body, "tools.0.async").Bool(), body)
-		assert.Equal(t, serves, gjson.Get(body, "input.1.async").Bool(), body)
-	}
-}
-
 // Claude has two kinds of tool search, which a request can hold together, and OpenAI one. A search that a client runs
 // stays beside it, because its calls go to the client.
 func TestOpenAIGetsOneToolSearch(t *testing.T) {

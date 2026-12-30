@@ -1,0 +1,1564 @@
+{
+	"shows": "Of OpenAI's models, only GPT-6.3 Astra and its healthcare version take the video_read tool, whether OpenAI or the client runs it.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "gpt-5.5, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.5, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.5",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-luna, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-sol, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-5.6-terra, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.6-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-luna-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-sol, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "invalid_value",
+						"message": "The video tool is not supported by this model.",
+						"param": "tools",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "The video tool is not supported by this model.",
+						"type": "invalid_request_error",
+						"param": "tools",
+						"code": "invalid_value"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "validation_error",
+						"message": "No tool output found for function call call_1.",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": "validation_error",
+						"message": "No tool output found for function call call_1.",
+						"param": "input",
+						"type": "invalid_request_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra-healthcare, run by the server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "server"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": "validation_error"
+					}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra-healthcare, run by the client",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra-healthcare",
+					"store": false,
+					"max_output_tokens": 16,
+					"tools": [
+						{
+							"type": "video_read",
+							"execution": "client"
+						}
+					],
+					"input": [
+						{
+							"role": "user",
+							"content": "Hi"
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "read",
+							"arguments": "{}"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "No tool output found for function call call_1.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": "validation_error"
+					}
+				}
+			}
+		}
+	]
+}

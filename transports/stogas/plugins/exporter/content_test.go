@@ -48,6 +48,13 @@ func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 		shown = `{"type":"code_interpreter_call","id":"ci_1","status":"completed","container_id":"","code":"plot()","outputs":[` +
 			`{"type":"logs","logs":"data:image/png;base64,aGVsbG8="},{"type":"image","url":` + png + `},{"type":"image","url":"https://images.example/1.png"}]}`
 		empty = `{"type":"code_interpreter_call","id":"ci_2","status":"completed","container_id":"","code":"url = \"data:\"","outputs":null}`
+		watch = `{"type":"video_read_call_output","id":"vrco_1","call_id":"call_1","execution":"server","status":"completed","output":{` +
+			`"frames":[{"timestamp_seconds":0,"image_url":"data:image/png;base64,aGVsbG8="},{"timestamp_seconds":1,"image_url":"https://images.example/1.png"}],` +
+			`"audio":{"start_seconds":0,"audio_url":"data:audio/pcm;base64,aGVsbG8="}}}`
+		shows = `{"type":"video_read_call_output","id":"vrco_1","call_id":"call_1","execution":"server","status":"completed","output":{` +
+			`"frames":[{"timestamp_seconds":0,"image_url":` + png + `},{"timestamp_seconds":1,"image_url":"https://images.example/1.png"}],` +
+			`"audio":{"start_seconds":0,"audio_url":{"media_type":"audio/pcm","size":5,"sha512":"9b71d224bd62f3785d96d46ad3ea3d73319bfbc2890caadae2dff72519673ca72323c3d99ba5c11d7c7acc6e14b8c5da0c4663475c2e5c3adef46f73bcdec043"}}}}`
+		silent = `{"type":"video_read_call_output","call_id":"call_2","execution":"server","status":"completed","output":"data:image/png;base64,aGVsbG8="}`
 	)
 	for _, test := range []struct{ body, want string }{
 		{`{"choices":[{"index":0,"message":{"role":"assistant","content":"Here.","images":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aGVsbG8="}},` + links + `],"audio":{"id":"audio_1","data":"aGVsbG8=","expires_at":1,"transcript":"hello"}}}]}`,
@@ -63,6 +70,9 @@ func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 		{`{"type":"response.output_item.done","output_index":0,"item":{"type":"mcp_call","id":"mcp_1","output":[{"type":"output_text","text":"data:"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}}`,
 			`{"type":"response.output_item.done","output_index":0,"item":{"type":"mcp_call","id":"mcp_1","output":[{"type":"output_text","text":"data:"},{"type":"input_image","image_url":` + png + `}]}}`},
 		{`{"output":[{"type":"mcp_call","id":"mcp_1","output":"data:image/png;base64,aGVsbG8="}]}`, `{"output":[{"type":"mcp_call","id":"mcp_1","output":"data:image/png;base64,aGVsbG8="}]}`},
+		// The frames and the audio of a video that OpenAI read, or the text that says why it has none.
+		{`{"output":[` + watch + `,` + silent + `]}`, `{"output":[` + shows + `,` + silent + `]}`},
+		{`{"type":"response.output_item.done","output_index":1,"item":` + watch + `}`, `{"type":"response.output_item.done","output_index":1,"item":` + shows + `}`},
 		{`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`,
 			`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`},
 	} {

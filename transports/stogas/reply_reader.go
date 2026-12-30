@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -325,6 +326,13 @@ func (r *replyReader) readItem(index int, item *schemas.ResponsesMessage, at tim
 	if item == nil || item.Type == nil {
 		return
 	}
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall:
+		// OpenAI's first event of the call does not say yet whether the client runs it (capture openai/video-read).
+		if item.ResponsesToolMessage == nil || item.Execution == nil {
+			return
+		}
+	}
 	key := itemKey(index, item)
 	reply := &r.responses
 	if _, seen := reply.items[key]; seen || len(reply.items) >= maxObservedItems {
@@ -355,7 +363,8 @@ func (r *replyReader) readItem(index int, item *schemas.ResponsesMessage, at tim
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
 		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
-		schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeToolSearchCall:
+		schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeToolSearchCall,
+		schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall:
 	case schemas.ResponsesMessageTypeMCPApprovalRequest:
 		// The client's approval names the request. No call has run.
 		call.callID = key
@@ -412,24 +421,25 @@ func (r *replyReader) claudeCallBlocks(item *schemas.ResponsesMessage) (call, re
 	return true, true
 }
 
-// clientCall reports whether the client runs the call that an output item makes. A call that the gateway
-// does not know waits for the client when it has the ID that the client's result would name.
+// clientCall reports whether an output item waits for the client: for the result of a call that the client
+// runs, or for its approval. A call that the gateway does not know waits when it has the ID that the client's
+// result would name.
 func clientCall(item *schemas.ResponsesMessage) bool {
 	call := item.ResponsesToolMessage
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
 		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
-		schemas.ResponsesMessageTypeLocalShellCall:
+		schemas.ResponsesMessageTypeLocalShellCall, schemas.ResponsesMessageTypeMCPApprovalRequest:
 		return true
 	case schemas.ResponsesMessageTypeShellCall:
 		return !hostedShellCall(item)
-	case schemas.ResponsesMessageTypeToolSearchCall:
-		return call != nil && stringValue(call.Execution) == schemas.ToolSearchExecutionClient
+	case schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall:
+		return call != nil && stringValue(call.Execution) == catalog.ExecutionClient
 	case schemas.ResponsesMessageTypeProgram, schemas.ResponsesMessageTypeAdvisorCall:
 		return false
 	}
 	_, hosted := calledHostedTool(item)
-	return !hosted && call != nil && stringValue(call.CallID) != ""
+	return !hosted && call != nil && stringValue(call.CallID) != "" && strings.HasSuffix(string(*item.Type), "_call")
 }
 
 // calledHostedTool is the hosted tool that a reply's call item runs.

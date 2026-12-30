@@ -21,12 +21,12 @@ func FoldVideos(fields map[string]json.RawMessage, responses bool) error {
 	if !bytes.Contains(fields[field], []byte(`"`+kind+`"`)) {
 		return nil
 	}
-	return replaceBlocks(fields, responses, func(path string, part map[string]json.RawMessage) (json.RawMessage, error) {
+	return VisitParts(fields, responses, func(video Part) (json.RawMessage, error) {
+		part := video.Fields
 		if stringField(part, "type") != kind {
 			return nil, nil
 		}
-		path += ".video_url"
-		source, file := part["video_url"], part
+		path, source, file := video.Path+".video_url", part["video_url"], part
 		delete(part, "video_url")
 		if !responses {
 			video, err := rawjson.Object(source)

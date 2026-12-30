@@ -574,6 +574,10 @@ func (r *Redactor) member(context jsonValueContext, key jsonKeyKind, source []by
 		if context == jsonContextContentBlock {
 			return jsonContextFile, true
 		}
+	case jsonKeyVideoFiles:
+		if context == jsonContextContentBlock {
+			return jsonContextContent, true
+		}
 	case jsonKeyReasoningDetails:
 		if context == jsonContextChatMessage {
 			return jsonContextReasoningDetails, true
@@ -1017,6 +1021,8 @@ const (
 	jsonKeySchema
 	jsonKeyAttributes
 	jsonKeyToolSetting
+	// jsonKeyVideoFiles is a key of the output of a call that read a part of a video.
+	jsonKeyVideoFiles
 	jsonKeyReasoning
 	jsonKeyReasoningDetails
 	jsonKeySummary
@@ -1069,6 +1075,8 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyFile
 	case "file_data", "file_url", "image_url", "input_audio", "audio_url", "input_image_mask", "images":
 		return jsonKeyMedia
+	case "frames", "audio":
+		return jsonKeyVideoFiles
 	case "url":
 		return jsonKeyURL
 	case "data":
@@ -1095,14 +1103,14 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 	case "server_url", "connector_id", "tunnel_id", "authorization", "headers",
 		"allowed_tools", "allowed_callers", "require_approval", "container", "environment":
 		return jsonKeyToolSetting
-	case "id", "item_id", "call_id", "caller_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "container_id", "conversation_id",
+	case "id", "item_id", "call_id", "caller_id", "tool_call_id", "tool_use_id", "tool_id", "file_id", "video_id", "container_id", "conversation_id",
 		"request_id", "session_id", "skill_id", "previous_response_id", "prompt_cache_key", "prompt_cache_isolation_key",
 		"approval_request_id", "model", "namespace", "server_label", "server_name", "tool_name", "code_execution_tool_name",
 		"toolset_name", "tab_id", "download_id", "datastore", "engine":
 		return jsonKeyIdentifier
 	case "role", "status", "phase", "execution", "detail", "format", "syntax", "media_type", "ttl", "scope", "mode", "verbosity", "effort",
 		"search_context_size", "search_content_types", "response_inclusion", "ranker", "quality", "size", "background", "complexity",
-		"moderation", "output_format", "input_fidelity", "memory_limit", "version", "button", "keys",
+		"moderation", "output_format", "input_fidelity", "memory_limit", "version", "button", "keys", "modalities",
 		"file_ids", "vector_store_ids", "exclude_tools", "clear_tool_inputs", "tool_references",
 		"code_execution_result_type", "code_execution_abort_reason", "code_execution_error_code", "code_execution_container_expires_at",
 		"code_execution_file_type",

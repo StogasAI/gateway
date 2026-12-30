@@ -219,7 +219,8 @@ func (c *Capture) erase(captured [][]byte) {
 // when it holds none. The gateway encodes body, which spells each type and member name plainly.
 func describeGeneratedFiles(body []byte) ([]byte, error) {
 	holds := func(part string) bool { return bytes.Contains(body, []byte(part)) }
-	if !holds(`"images"`) && !holds(`"audio"`) && !holds("image_generation_call") && !(holds(`"data:`) && (holds("code_interpreter_call") || holds("mcp_call"))) {
+	if !holds(`"images"`) && !holds(`"audio"`) && !holds("image_generation_call") &&
+		!(holds(`"data:`) && (holds("code_interpreter_call") || holds("mcp_call") || holds("video_read_call_output"))) {
 		return body, nil
 	}
 	fields, err := rawjson.Object(body)
@@ -257,16 +258,25 @@ func describeOutput(response map[string]json.RawMessage) (bool, error) {
 }
 
 // describeCallFiles describes the image of an image generation call, which a call that failed or that
-// max_tool_calls stopped has none of, the images and files that a run of code wrote, and the images that a
-// tool of an MCP server returned to Claude.
+// max_tool_calls stopped has none of, the images and files that a run of code wrote, the images that a tool of
+// an MCP server returned to Claude, and the frames and the audio of a video that OpenAI read.
 func describeCallFiles(item map[string]json.RawMessage) (bool, error) {
 	switch stringField(item, "type") {
 	case "image_generation_call":
 		return describeImage(item, "result")
 	case "code_interpreter_call":
-		return editEach(item, "outputs", describeDataURL)
+		return editEach(item, "outputs", describeDataURL("url"))
 	case "mcp_call":
-		return editEach(item, "output", func(part map[string]json.RawMessage) (bool, error) { return describeImage(part, "image_url") })
+		return editEach(item, "output", describeDataURL("image_url"))
+	case "video_read_call_output":
+		return editMember(item, "output", func(video map[string]json.RawMessage) (bool, error) {
+			frames, err := editEach(video, "frames", describeDataURL("image_url"))
+			if err != nil {
+				return false, err
+			}
+			audio, err := editMember(video, "audio", describeDataURL("audio_url"))
+			return frames || audio, err
+		})
 	}
 	return false, nil
 }
@@ -291,17 +301,19 @@ func describeMessageFiles(message map[string]json.RawMessage) (bool, error) {
 		return false, err
 	}
 	images, err := editEach(message, "images", func(image map[string]json.RawMessage) (bool, error) {
-		return editMember(image, "image_url", describeDataURL)
+		return editMember(image, "image_url", describeDataURL("url"))
 	})
 	return audio || images, err
 }
 
-// describeDataURL describes the file of a data URL. A file at another URL stays as sent.
-func describeDataURL(source map[string]json.RawMessage) (bool, error) {
-	if !strings.HasPrefix(stringField(source, "url"), "data:") {
-		return false, nil
+// describeDataURL describes the file of the data URL in a member. A file at another URL stays as sent.
+func describeDataURL(key string) func(map[string]json.RawMessage) (bool, error) {
+	return func(source map[string]json.RawMessage) (bool, error) {
+		if !strings.HasPrefix(stringField(source, key), "data:") {
+			return false, nil
+		}
+		return describeImage(source, key)
 	}
-	return describeImage(source, "url")
 }
 
 // describeImage replaces the inline file in fields[key], base64 or a data URL, with its description.

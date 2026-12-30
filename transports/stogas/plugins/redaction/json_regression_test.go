@@ -577,3 +577,35 @@ func TestFilesOfARunOfCodeAreNotRedacted(t *testing.T) {
 		}
 	}
 }
+
+// The name that the client gave a video, the words of a call and the files of its result stay as they are. A result
+// can be a text, such as why a read failed.
+func TestOnlyTheTextsOfAVideoAreRedacted(t *testing.T) {
+	t.Parallel()
+	const (
+		call = `{"type":"video_read_call","id":"vrc_1","call_id":"call_1","status":"completed","execution":"client","video_id":"alice@corp.io",` +
+			`"start_seconds":0,"end_seconds":1,"modalities":["frames","audio"],"frames":{"fps":1}}`
+		result = `{"type":"video_read_call_output","call_id":"call_1","status":"completed","execution":"client","output":{` +
+			`"frames":[{"timestamp_seconds":0,"image_url":"data:image/png;base64,alice@corp.io"}],"audio":{"start_seconds":0,"audio_url":"data:audio/wav;base64,alice@corp.io"}}}`
+		failed = `{"type":"video_read_call_output","call_id":"call_2","status":"completed","execution":"client","output":"Ask bob@corp.io for the frames"}`
+	)
+	options := Options{Patterns: emails, Literals: []Literal{{Text: "frames"}}}
+	fields := map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[{"type":"input_video_reference","execution":"client","video_id":"alice@corp.io"}]},` +
+		call + `,` + result + `,` + failed + `]`)}
+	if err := NewWithPolicy(partsPolicy(t, options)).RedactRequestFields(fields, SurfaceResponses, nil); err != nil {
+		t.Fatal(err)
+	}
+	options.Parts = PartsOf(PartResponse)
+	reply, err := NewReply(partsPolicy(t, options), nil).RedactReply([]byte(`{"output":[`+call+`,`+result+`,`+failed+`]}`), ReplyResponses, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for place, got := range map[string]string{"request": string(fields["input"]), "reply": string(reply)} {
+		if !strings.Contains(got, call) || !strings.Contains(got, result) || strings.Contains(got, "bob@corp.io") || strings.Contains(got, "for the frames") {
+			t.Errorf("%s: %s", place, got)
+		}
+	}
+	if !strings.Contains(string(fields["input"]), `"video_id":"alice@corp.io"}]}`) {
+		t.Errorf("the reference became %s", fields["input"])
+	}
+}

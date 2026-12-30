@@ -7,6 +7,3 @@ import "github.com/maximhq/bifrost/core/schemas"
 func ServesToolType(toolType schemas.ResponsesToolType, provider schemas.ModelProvider, model string) bool {
 	return isOpenAISupportedToolType(toolType, provider, schemas.ResolveModelCaps(provider, model))
 }
-
-// ServesAsyncTools reports whether the model takes a tool marked async, by the list that core has of its own.
-func ServesAsyncTools(model string) bool { return defaultSupportsAsyncTools(model) }

@@ -169,6 +169,7 @@ var (
 		"input_video": leaves("type", "video_url").and(markFields),
 	}
 	responsesInputText = map[string]fields{"input_text": leaves("type", "text").and(markFields)}
+	videoReference     = each(stringValue, "type", "execution", "file_id", "video_id")
 	tokenLogprob       = leaves("token", "logprob", "bytes")
 	documentCitation   = leaves("type", "text", "index", "filename", "file_id")
 	responsesContent   = contentShape{text: true, tag: "type", shapes: joinShapes(responsesAttachments, responsesInputText, map[string]fields{
@@ -187,6 +188,8 @@ var (
 			}}},
 		}),
 		"refusal": leaves("type", "refusal"),
+		// A video that the model reads piece by piece with OpenAI's video_read tool.
+		"input_video_reference": videoReference.and(markFields),
 		// Claude's summary of a conversation, which it reads in place of everything before it.
 		"compaction": leaves("type", "summary", "encrypted_content").and(markFields),
 	})}
@@ -200,8 +203,10 @@ var (
 	// Claude's result of more than one text comes back as a list.
 	mcpOutput = contentShape{text: true, tag: "type", shapes: map[string]fields{
 		"output_text": leaves("type", "text"), "input_text": leaves("type", "text")}}
-	safetyChecks   = listShape{leaves("id", "code", "message")}
-	toolSearchItem = each(stringValue, "type", "id", "status", "call_id", "execution")
+	safetyChecks = listShape{leaves("id", "code", "message")}
+	// The items of a tool that either the client or OpenAI runs, most of which state how far they came.
+	executedItem   = each(stringValue, "type", "id", "call_id", "execution")
+	executedStatus = executedItem.and(each(stringValue, "status"))
 	itemFields     = leaves("type", "id", "status")
 	clientOutput   = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name"), fields{"output": responsesOutput})
 	clientCall     = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name", "namespace", "async"))
@@ -234,11 +239,19 @@ var (
 			"pending_safety_checks": safetyChecks}),
 		"computer_call_output": itemFields.and(leaves("call_id"), fields{"output": exact{taggedShape{tag: "type", shapes: map[string]fields{
 			"computer_screenshot": each(stringValue, "type", "image_url", "file_id", "detail")}}}, "acknowledged_safety_checks": safetyChecks}),
+		// The model asks for a video's properties and for a piece of it. A result that failed is a text.
+		"video_metadata_call":        executedItem.and(videoReference),
+		"video_metadata_call_output": executedItem.and(fields{"output": textOrObject{object: leaves("duration_seconds", "width", "height", "source_fps", "has_audio")}}),
+		"video_read_call": executedStatus.and(videoReference, leaves("start_seconds", "end_seconds", "modalities", "compression"), fields{
+			"frames": leaves("fps").and(fields{"size": leaves("width", "height"), "crop": leaves("x", "y", "width", "height")})}),
+		"video_read_call_output": executedStatus.and(fields{"output": textOrObject{object: exact{fields{
+			"frames": listShape{leaves("timestamp_seconds", "image_url")}, "audio": leaves("start_seconds", "audio_url"),
+			"prompt_cache_breakpoint": leaves("mode", "ttl")}}}}),
 		// Claude's own search holds the names of the tools that it loaded, or its error. The typed decoding keeps
 		// both items as they came, so it would name no value of another type.
-		"tool_search_call": toolSearchItem.and(each(stringValue, "name"), each(stringValues, "tool_references"), leaves("arguments"), fields{
+		"tool_search_call": executedStatus.and(each(stringValue, "name"), each(stringValues, "tool_references"), leaves("arguments"), fields{
 			"tool_caller": hostedCaller, "error": exact{each(stringValue, "type", "code", "message")}}),
-		"tool_search_output": toolSearchItem.and(fields{"tools": exact{responsesLoadedTools}}),
+		"tool_search_output": executedStatus.and(fields{"tools": exact{responsesLoadedTools}}),
 
 		// A program that the model wrote to call the request's tools, and what it wrote.
 		"program":        leaves("type", "id").and(each(stringValue, "call_id", "code", "fingerprint")),
@@ -330,6 +343,7 @@ var (
 		}}}),
 		"apply_patch":                     leaves("type").and(toolCallers),
 		"computer":                        leaves("type"),
+		"video_read":                      each(stringValue, "type", "execution"),
 		"tool_search_tool_bm25":           claudeToolSearch,
 		"tool_search_tool_bm25_20251119":  claudeToolSearch,
 		"tool_search_tool_regex":          claudeToolSearch,

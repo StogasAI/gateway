@@ -442,13 +442,18 @@ type Capabilities struct {
 	// ToolSearch says that the model takes tools that a request defers (defer_loading) and a search that
 	// loads them. runsToolSearch says whether its provider runs that search.
 	ToolSearch bool `json:"toolSearch"`
-	// ProgrammaticToolCalling says that the model writes programs that call the request's tools, which
-	// its provider runs (HostedToolPrograms).
+	// ProgrammaticToolCalling says that the model writes programs that call the request's tools, which its provider
+	// runs, and AsyncTools that the model goes on before a call has its output. Both are true of the form that the
+	// deployment's own interface has for it, so whoever sends OpenAI's form asks for the interface too (runsPrograms,
+	// takesAsyncTools).
 	ProgrammaticToolCalling bool `json:"programmaticToolCalling"`
-	ImplicitPromptCaching   bool `json:"implicitPromptCaching"`
-	ExplicitPromptCaching   bool `json:"explicitPromptCaching"`
-	Streaming               bool `json:"streaming"`
-	StructuredOutputs       bool `json:"structuredOutputs"`
+	AsyncTools              bool `json:"asyncTools"`
+	// VideoRead says that the model reads a video piece by piece with OpenAI's video_read tool.
+	VideoRead             bool `json:"videoRead"`
+	ImplicitPromptCaching bool `json:"implicitPromptCaching"`
+	ExplicitPromptCaching bool `json:"explicitPromptCaching"`
+	Streaming             bool `json:"streaming"`
+	StructuredOutputs     bool `json:"structuredOutputs"`
 	// ToolChoice says that the model calls the tool that tool_choice requires or names, and
 	// ToolChoiceNone that it calls none and writes no call under tool_choice none.
 	ToolChoice     bool `json:"toolChoice"`

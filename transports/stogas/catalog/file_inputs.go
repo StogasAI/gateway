@@ -49,11 +49,10 @@ func validateDocumentFormats(value DocumentFormats) error {
 // Attachment is an image, audio or document part of a user message or of a tool result, or the
 // mask of an image generation tool, with what a deployment needs to read it.
 type Attachment struct {
-	// Path names the part in errors, such as messages[0].content[1], input[2].output[0] or
-	// tools[1].input_image_mask.
+	// Path names the part in errors (inputfiles.Part).
 	Path string
-	// Kind is the part's type: image_url, input_image, computer_screenshot, input_audio, file or
-	// input_file.
+	// Kind is the part's type: image_url, input_image, computer_screenshot, input_audio, file,
+	// input_file or input_video_reference.
 	Kind      string
 	Responses bool
 	// ToolResult says that the part is in a tool result, which only some deployments read images,
@@ -570,78 +569,25 @@ func unreadAttachment(attachment Attachment, reasons []attachmentReason) error {
 // masks of its image generation tools, so that routing can skip the candidates that cannot read
 // them. A part that fails its checks on any deployment, such as one with two sources, is left
 // to those checks.
-func requestAttachments(raw map[string]json.RawMessage, route Route) []Attachment {
-	field, responses := "messages", route == RouteResponses
-	var attachments []Attachment
-	if responses {
-		field = "input"
-		attachments = maskAttachments(raw["tools"])
+func requestAttachments(raw map[string]json.RawMessage, route Route) (attachments []Attachment) {
+	if !slices.ContainsFunc([]string{"messages", "input", "tools"}, func(field string) bool { return attachmentNamed(raw[field]) }) {
+		return nil
 	}
-	value := bytes.TrimSpace(raw[field])
-	if len(value) == 0 || value[0] != '[' || !attachmentNamed(value) {
-		return attachments
-	}
-	items, err := rawjson.Array(value)
-	if err != nil {
-		return attachments
-	}
-	for i, itemRaw := range items {
-		item, err := rawjson.Object(itemRaw)
-		if err != nil {
-			continue
+	_ = inputfiles.VisitParts(raw, route == RouteResponses, func(part inputfiles.Part) (json.RawMessage, error) {
+		if attachment, ok := readAttachment(part, route == RouteResponses); ok {
+			attachments = append(attachments, attachment)
 		}
-		parts, ok := inputfiles.Parts(item, responses)
-		if !ok {
-			continue
-		}
-		blocks, paths, err := parts.Blocks(item, fmt.Sprintf("%s[%d]", field, i))
-		if err != nil {
-			continue
-		}
-		for j, blockRaw := range blocks {
-			block, err := rawjson.Object(blockRaw)
-			if err != nil {
-				continue
-			}
-			if attachment, ok := readAttachment(block, paths[j], responses); ok {
-				attachment.ToolResult, attachment.Instructions = parts.ToolResult, parts.Instructions
-				attachments = append(attachments, attachment)
-			}
-		}
-	}
+		return nil, nil
+	})
 	return attachments
 }
 
-// maskAttachments lists the mask of each image generation tool as the image attachment that the
-// image model reads, which the request's checks read as an input_image part (inputfiles.MaskBlock).
-func maskAttachments(tools json.RawMessage) []Attachment {
-	if !bytes.Contains(tools, []byte("input_image_mask")) {
-		return nil
-	}
-	list, err := rawjson.Array(tools)
-	if err != nil {
-		return nil
-	}
-	var attachments []Attachment
-	for i, rawTool := range list {
-		tool, err := rawjson.Object(rawTool)
-		if err != nil {
-			continue
-		}
-		if block, ok := inputfiles.MaskBlock(tool); ok {
-			if attachment, ok := readAttachment(block, fmt.Sprintf("tools[%d].input_image_mask", i), true); ok {
-				attachments = append(attachments, attachment)
-			}
-		}
-	}
-	return attachments
-}
-
-// attachmentNamed reports whether messages name an attachment's type or member, so that a
+// attachmentNamed reports whether messages or tools name an attachment's type or member, so that a
 // request with text only reads no message.
-func attachmentNamed(messages []byte) bool {
-	for _, name := range []string{`"image_url"`, `"input_image"`, `"computer_screenshot"`, `"input_audio"`, `"file"`, `"input_file"`} {
-		if bytes.Contains(messages, []byte(name)) {
+func attachmentNamed(raw []byte) bool {
+	for _, name := range []string{`"image_url"`, `"input_image"`, `"computer_screenshot"`, `"input_audio"`, `"file"`, `"input_file"`,
+		`"input_video_reference"`, `"video_read_call_output"`, `"input_image_mask"`} {
+		if bytes.Contains(raw, []byte(name)) {
 			return true
 		}
 	}
@@ -650,8 +596,9 @@ func attachmentNamed(messages []byte) bool {
 
 // readAttachment reads a content part as its checks do. It reports false for a part that is not
 // an attachment, or that the request's preparation refuses on any deployment.
-func readAttachment(block map[string]json.RawMessage, path string, responses bool) (Attachment, bool) {
-	attachment := Attachment{Path: path, Kind: rawStringValue(block["type"]), Responses: responses}
+func readAttachment(part inputfiles.Part, responses bool) (Attachment, bool) {
+	block := part.Fields
+	attachment := Attachment{Path: part.Path, Kind: rawStringValue(block["type"]), Responses: responses, ToolResult: part.ToolResult, Instructions: part.Instructions}
 	holderKey, urlKey, dataKey, idKey, formatKey := "", "", "", "", ""
 	document := false
 	switch {
@@ -663,6 +610,8 @@ func readAttachment(block map[string]json.RawMessage, path string, responses boo
 		holderKey, dataKey, formatKey = "input_audio", "data", "format"
 	case responses && attachment.Kind == "input_audio":
 		urlKey, idKey = "audio_url", "file_id"
+	case responses && attachment.Kind == "input_video_reference":
+		idKey = "file_id"
 	case !responses && attachment.Kind == "file":
 		holderKey, document = "file", true
 	case responses && attachment.Kind == "input_file":

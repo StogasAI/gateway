@@ -112,6 +112,14 @@ func TestDescribeReplacesOnlyInlineAttachments(t *testing.T) {
 			body:      `[{"type":"computer_call_output","call_id":"a","output":{"type":"computer_screenshot","image_url":"data:image/png;base64,aGVsbG8=","detail":"original"}},{"type":"computer_call_output","call_id":"b","output":{"type":"computer_screenshot","image_url":"https://example.com/a.png"}},{"type":"computer_call_output","call_id":"c","output":{"type":"computer_screenshot","file_id":"file-1"}}]`,
 			want:      `[{"type":"computer_call_output","call_id":"a","output":{"type":"computer_screenshot","image_url":{"media_type":"image/png","size":5,` + digest + `},"detail":"original"}},{"type":"computer_call_output","call_id":"b","output":{"type":"computer_screenshot","image_url":"https://example.com/a.png"}},{"type":"computer_call_output","call_id":"c","output":{"type":"computer_screenshot","file_id":"file-1"}}]`,
 		},
+		{
+			// A video that the model read holds frames and audio, or a text that says why it has none.
+			name:      "video reads",
+			field:     "input",
+			responses: true,
+			body:      `[{"role":"user","content":[{"type":"input_video_reference","execution":"server","file_id":"file-1"}]},{"type":"video_read_call_output","call_id":"a","output":{"frames":[{"timestamp_seconds":1,"image_url":"data:image/jpeg;base64,aGVsbG8="},{"timestamp_seconds":1.5,"image_url":"data:image/png;base64,aGVsbG8="}],"audio":{"start_seconds":1,"audio_url":"data:audio/wav;base64,aGVsbG8="},"prompt_cache_breakpoint":{"mode":"explicit"}}},{"type":"video_read_call_output","call_id":"b","output":"data:image/png;base64,aGVsbG8="}]`,
+			want:      `[{"role":"user","content":[{"type":"input_video_reference","execution":"server","file_id":"file-1"}]},{"type":"video_read_call_output","call_id":"a","output":{"frames":[{"timestamp_seconds":1,"image_url":{"media_type":"image/jpeg","size":5,` + digest + `}},{"timestamp_seconds":1.5,"image_url":{"media_type":"image/png","size":5,` + digest + `}}],"audio":{"start_seconds":1,"audio_url":{"media_type":"audio/wav","size":5,` + digest + `}},"prompt_cache_breakpoint":{"mode":"explicit"}}},{"type":"video_read_call_output","call_id":"b","output":"data:image/png;base64,aGVsbG8="}]`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := map[string]json.RawMessage{tc.field: json.RawMessage(tc.body), "model": json.RawMessage(`"m"`)}
@@ -294,6 +302,9 @@ func TestMediaTypesFollowTheContent(t *testing.T) {
 		{"undeclared", "file", "", encoded(pdfBytes), MediaType{"application", "application/pdf"}, ""},
 		{"undeclared binary", "file", "application/octet-stream", encoded(oleBytes), MediaType{}, ""},
 		{"WAV", "input_audio", "audio/wav", encoded(wavBytes), MediaType{"audio", "audio/wav"}, ""},
+		{"raw samples that start as an icon does", "input_audio", "audio/pcm", encoded("\x00\x00\x01\x00\xff\xff\x00\x00"), MediaType{"audio", "audio/pcm"}, ""},
+		{"raw samples as an image", "input_image", "audio/pcm", encoded("\x00\x00\x01\x00\xff\xff\x00\x00"), MediaType{}, "is an image part, but its type is audio/pcm"},
+		{"a video that the provider holds", "input_video_reference", "", "", MediaType{Class: "video"}, ""},
 		{"image URL", "image_url", "", "", MediaType{Class: "image"}, ""},
 		{"document URL", "input_file", "", "", MediaType{}, ""},
 		{"invalid base64", "file", "text/plain", "a", MediaType{}, "has invalid base64"},
@@ -425,6 +436,7 @@ func TestAnImageGoesOutUnderTheTypeThatItsBytesShow(t *testing.T) {
 			{"Responses", "input", true, `[{"role":"user","content":[{"type":"input_image","image_url":"IMAGE","detail":"low"},{"type":"input_text","text":"Look."}]}]`},
 			{"a function's output", "input", true, `[{"type":"function_call_output","call_id":"call_1","output":[{"type":"input_image","image_url":"IMAGE"}]}]`},
 			{"a screenshot", "input", true, `[{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","image_url":"IMAGE"}}]`},
+			{"a video's frame", "input", true, `[{"type":"video_read_call_output","call_id":"call_1","output":{"frames":[{"timestamp_seconds":1,"image_url":"IMAGE"}]}}]`},
 			{"a mask", "tools", true, `[{"type":"image_generation","input_image_mask":{"image_url":"IMAGE"}}]`},
 		} {
 			t.Run(tc.name+"/"+holder.name, func(t *testing.T) {
@@ -434,7 +446,7 @@ func TestAnImageGoesOutUnderTheTypeThatItsBytesShow(t *testing.T) {
 					reserved = size
 					return nil
 				}})
-				if err != nil || stats.Count != 1 || stats.Images != 1 {
+				if err != nil || stats.Count != 1 || stats.Images+stats.Frames != 1 {
 					t.Fatalf("stats are %+v, %v", stats, err)
 				}
 				if tc.want == "" {
@@ -522,6 +534,54 @@ func TestComputerScreenshotsAreImages(t *testing.T) {
 				t.Fatalf("got %v", err)
 			}
 		})
+	}
+}
+
+// What the model sees and hears of a video are images and audio like any other, and a video that the provider holds is
+// a file of one account. The name of one that the client holds is no file.
+func TestAVideoIsItsFramesAndItsAudio(t *testing.T) {
+	jpeg, wav := encoded(jpegBytes), encoded("RIFF\x34\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data"+strings.Repeat("\x00", 32000))
+	body := `[{"role":"user","content":[{"type":"input_video_reference","execution":"client","video_id":"checkout"},{"type":"input_video_reference","execution":"server","file_id":"file-1"}]},` +
+		`{"type":"video_read_call","call_id":"a","execution":"client","video_id":"checkout","start_seconds":1,"end_seconds":3,"modalities":["frames","audio"],"frames":{"fps":1}},` +
+		`{"type":"video_read_call_output","call_id":"a","output":{"frames":[{"timestamp_seconds":1,"image_url":"data:image/jpeg;base64,` + jpeg + `"},{"timestamp_seconds":2,"image_url":"data:image/jpeg;base64,` + jpeg + `"}],` +
+		`"audio":{"start_seconds":1,"audio_url":"data:audio/wav;base64,` + wav + `"}}},` +
+		`{"type":"video_read_call_output","call_id":"b","output":"The range is past the end of the video."}]`
+	var seen []string
+	fields := map[string]json.RawMessage{"input": json.RawMessage(body)}
+	stats, err := Process(fields, true, Options{Check: func(path string, mediaType MediaType) error {
+		seen = append(seen, path+" "+mediaType.String())
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(seen, []string{"input[0].content[1] video/* of unknown type", "input[2].output.frames[0] image/jpeg", "input[2].output.frames[1] image/jpeg", "input[2].output.audio audio/wav"}) {
+		t.Fatalf("checked %v", seen)
+	}
+	if stats.Count != 4 || stats.IDs != 1 || stats.FileID != "input[0].content[1]" || stats.Uncounted != "input[0].content[1]" || stats.Frames != 2 || stats.Images != 0 || stats.AudioSeconds != 3 || string(fields["input"]) != body {
+		t.Fatalf("stats %+v", stats)
+	}
+	// OpenAI returns raw samples of a video that state no rate, 24,000 a second. Each counts as one byte at least
+	// (audioLength), and anywhere else such samples have no length.
+	samples := make([]byte, 2*videoSampleRate)
+	source := `"data:audio/pcm;base64,` + base64.StdEncoding.EncodeToString(samples) + `"`
+	for item, want := range map[string]Stats{
+		`{"type":"video_read_call_output","call_id":"a","output":{"frames":[],"audio":{"start_seconds":0,"audio_url":` + source + `}}}`: {
+			Count: 1, InlineBytes: len(samples), Opaque: "input[0].output.audio", AudioSeconds: 2},
+		`{"role":"user","content":[{"type":"input_audio","audio_url":` + source + `}]}`: {Count: 1, InlineBytes: len(samples), Opaque: "input[0].content[0]", Audio: 1},
+	} {
+		if stats, err := Process(map[string]json.RawMessage{"input": json.RawMessage("[" + item + "]")}, true, Options{}); err != nil || stats != want {
+			t.Errorf("%.60s: %+v, %v", item, stats, err)
+		}
+	}
+	for path, output := range map[string]string{
+		"input[0].output.frames[1]": `{"frames":[{"timestamp_seconds":1,"image_url":"data:image/jpeg;base64,` + jpeg + `"},{"timestamp_seconds":2,"image_url":"data:image/jpeg;base64,aGVsbG8="}]}`,
+		"input[0].output.audio":     `{"audio":{"start_seconds":1,"audio_url":"data:audio/wav;base64,` + jpeg + `"}}`,
+	} {
+		_, err := Process(map[string]json.RawMessage{"input": json.RawMessage(`[{"type":"video_read_call_output","call_id":"c","output":` + output + `}]`)}, true, Options{Check: func(string, MediaType) error { return nil }})
+		if part, ok := errors.AsType[*PartError](err); !ok || part.Path != path {
+			t.Errorf("another type at %s got %v", path, err)
+		}
 	}
 }
 

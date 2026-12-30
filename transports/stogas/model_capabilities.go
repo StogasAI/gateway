@@ -54,6 +54,8 @@ var baseCapabilities = schemas.ModelCapabilities{
 	SupportsResponsesAudioInput: new(true),
 	// A deployment whose model waits for each call's output gets no tool and no call marked async.
 	SupportsAsyncTools: new(true),
+	// A video, and the tool that reads it, go only to a deployment that reads videos so.
+	SupportsVideoRead: new(true),
 	// A deployment without OpenAI's prompt cache marks gets neither the marks nor the options.
 	SupportsPromptCacheBreakpoint: new(true),
 	// Only a deployment that reasons gets reasoning controls, an effort of its own scale, and

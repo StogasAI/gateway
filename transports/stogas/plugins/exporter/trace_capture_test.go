@@ -202,10 +202,11 @@ var replyKeysWithoutValues = map[string]bool{
 }
 
 // replyPlacesWithoutValues are those of members whose names hold text elsewhere: settings, the protocol's
-// reasons, and a generated image, which an export describes.
+// reasons, and the files of a reply, which an export describes.
 var replyPlacesWithoutValues = []string{
 	"reasoning.context", "reasoning.summary", "incomplete_details.reason", "cache_miss.reason", "input_transformations reasoning.action",
 	"input_transformations reasoning.reason", "image_generation_call.action", "image_generation_call.result", "code_interpreter_call.outputs image.url",
+	"video_read_call.modalities", "video_read_call_output.output.frames.image_url", "video_read_call_output.output.audio.audio_url",
 }
 
 // replyTexts adds the strings of value to texts under their places. The pieces of a streamed text have one

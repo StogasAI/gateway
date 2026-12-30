@@ -5,6 +5,8 @@ contextWindowTokens: 200000
 maxOutputTokens: 64000
 inputModalities: [text, image]
 outputModalities: [text]
+capabilities:
+  asyncTools: false
 reasoning: optional
 reasoningEfforts: [low, medium, high]
 reasoningMaxTokens:

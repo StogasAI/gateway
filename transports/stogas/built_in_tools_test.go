@@ -18,7 +18,7 @@ import (
 type catalogRoute struct {
 	id, wire     string
 	Capabilities struct {
-		ProgrammaticToolCalling, ToolChoice, ToolSearch bool
+		ProgrammaticToolCalling, ToolChoice, ToolSearch, VideoRead bool
 	} `json:"capabilities"`
 	HostedTools map[string]struct {
 		Versions []string `json:"versions"`
@@ -62,7 +62,10 @@ var (
 	searchesTools = func(route catalogRoute) bool {
 		return route.Capabilities.ToolSearch && (route.wire == "messages" || strings.HasPrefix(route.id, "openai-") || strings.HasPrefix(route.id, "azure-"))
 	}
-	runsPrograms = func(route catalogRoute) bool { return route.Capabilities.ProgrammaticToolCalling }
+	runsPrograms = func(route catalogRoute) bool {
+		return route.wire == "responses" && route.Capabilities.ProgrammaticToolCalling
+	}
+	readsVideos = func(route catalogRoute) bool { return route.Capabilities.VideoRead }
 
 	responsesTools = []builtInTool{
 		{"apply_patch", `{"type":"apply_patch"}`, `{"type":"apply_patch"}`, onWire("responses", googleOpenAIRoute)},
@@ -92,6 +95,8 @@ var (
 		{"tool_search", `{"type":"tool_search","execution":"client","description":"Finds tools.","parameters":{"type":"object"}}`, `{"type":"tool_search"}`, func(route catalogRoute) bool { return route.Capabilities.ToolSearch }},
 		{"tool_search", `{"type":"tool_search_tool_regex","name":"tool_search_tool_regex"}`, ``, searchesTools},
 		{"vertex_ai_search", `{"type":"vertex_ai_search","datastore":"projects/p/locations/global/collections/default_collection/dataStores/a"}`, ``, offered("vertex_ai_search", "")},
+		{"video_read", `{"type":"video_read","execution":"client"}`, `{"type":"video_read"}`, readsVideos},
+		{"video_read", `{"type":"video_read","execution":"server"}`, `{"type":"video_read"}`, readsVideos},
 		{"web_fetch", `{"type":"web_fetch"}`, `{"type":"web_fetch"}`, offered("web_fetch", "")},
 		{"web_fetch_20260309", `{"type":"web_fetch_20260309","name":"web_fetch"}`, `{"type":"web_fetch"}`, offered("web_fetch", "web_fetch_20260309")},
 		{"web_search", `{"type":"web_search"}`, `{"type":"web_search"}`, offered("web_search", "")},
@@ -595,7 +600,9 @@ func TestACapOnCallsHoldsForEveryToolThatTheProviderRuns(t *testing.T) {
 		fetch  = `{"type":"web_fetch"}`
 		code   = `{"type":"code_interpreter","container":{"type":"auto"}}`
 		wiki   = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`
+		video  = `{"type":"video_read","execution":"server"}`
 	)
+	const astra = "openai-gpt-6.3-astra"
 	const openAI, bedrock, claude, gemini = "openai-gpt-6-luna", "aws-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-ai-studio-gemini-3.8-flash"
 	for _, test := range []struct {
 		tools, deployment string
@@ -609,6 +616,8 @@ func TestACapOnCallsHoldsForEveryToolThatTheProviderRuns(t *testing.T) {
 		{search + "," + fetch, openAI, "web_search", "max_tool_calls", "tools.web_fetch"},
 		{fetch + "," + look, openAI, "function", "", "tools.web_fetch"},
 		{search + "," + look, bedrock, "function", "", "tools.web_search"},
+		{fetch + "," + video, astra, "video_read", "max_tool_calls", "tools.web_fetch"},
+		{video + "," + look, openAI, "function", "", "tools.video_read"},
 		{search, claude, "web_search_20250305", "tools.0.max_uses", ""},
 		{fetch + "," + look, claude, "web_fetch_20250910", "tools.0.max_uses", ""},
 		{search + "," + fetch, claude, "web_search_20250305", "tools.0.max_uses", "tools.web_fetch"},

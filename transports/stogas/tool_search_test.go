@@ -444,10 +444,14 @@ func TestTheCatalogSaysWhichModelsSearchTools(t *testing.T) {
 // that needs the capability.
 func compareCapability(t *testing.T, deployments gjson.Result, provider, model, capability string, took bool) {
 	t.Helper()
+	route := provider + "-responses"
+	if provider == "anthropic" {
+		route = "anthropic-messages"
+	}
 	compared := 0
 	deployments.ForEach(func(id, deployment gjson.Result) bool {
 		snapshot, sold := strings.CutPrefix(deployment.Get("modelId").Str, model)
-		stated := deployment.Get("routes." + provider + "-responses.capabilities." + capability)
+		stated := deployment.Get("routes." + route + ".capabilities." + capability)
 		if !sold || snapshot != "" && !strings.HasPrefix(snapshot, "-20") || !stated.Exists() {
 			return true
 		}

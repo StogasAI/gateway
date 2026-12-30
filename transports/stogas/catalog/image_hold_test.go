@@ -165,3 +165,58 @@ func TestAudioHoldsItsLength(t *testing.T) {
 		t.Fatalf("audio beside a file holds %d, want the input limit %d", held, deployment.MaxInputTokens)
 	}
 }
+
+// A video that the client reads is only a name until the client returns a piece of it, whose frames hold their own figure
+// and whose audio holds its length, however many bytes they have. A video that OpenAI reads is a file like any other.
+func TestAVideoHoldsWhatTheModelSeesOfIt(t *testing.T) {
+	deployment := loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"]
+	for routeID, route := range deployment.Routes {
+		route.InputModalities, route.Capabilities.VideoRead = []string{"text", "image", "audio"}, true
+		deployment.Routes[routeID] = route
+	}
+	held := func(items string) (int, int) {
+		t.Helper()
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","input":[` + items + `]}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved.InputTokenLimit(), resolved.Deployment.MaxInputTokens
+	}
+	ask := func(video string) string {
+		return `{"role":"user","content":[` + video + `{"type":"input_text","text":"What happens?"}]}`
+	}
+	read := func(output string) string {
+		return ask("") + `,{"type":"video_read_call","call_id":"call_1","execution":"client","video_id":"clip","start_seconds":0,"end_seconds":2,"modalities":["frames"]},` +
+			`{"type":"video_read_call_output","call_id":"call_1","execution":"client","status":"completed","output":` + output + `}`
+	}
+	near := func(name string, got, want int) {
+		t.Helper()
+		if got < want || got > want+64 {
+			t.Errorf("%s holds %d tokens, want about %d", name, got, want)
+		}
+	}
+	text, limit := held(ask(""))
+	named, _ := held(ask(`{"type":"input_video_reference","execution":"client","video_id":"clip"},`))
+	near("a video of the client", named, text)
+	if hosted, _ := held(ask(`{"type":"input_video_reference","execution":"server","file_id":"file-1"},`)); hosted != limit {
+		t.Errorf("a video that OpenAI reads holds %d tokens, want the input limit %d", hosted, limit)
+	}
+	// A megabyte for a frame, and two seconds of the raw samples that OpenAI returns, each of which counts as one byte.
+	large := strings.Repeat("AAAA", 1<<18)
+	frame := `{"timestamp_seconds":0,"image_url":"data:image/png;base64,` + large + `"}`
+	audio := `"audio":{"start_seconds":0,"audio_url":"data:audio/pcm;base64,` + strings.Repeat("AAAA", 16000) + `"}`
+	none, _ := held(read(`{"frames":[]}`))
+	one, _ := held(read(`{"frames":[` + frame + `]}`))
+	three, _ := held(read(`{"frames":[` + frame + `,` + frame + `,` + frame + `]}`))
+	heard, _ := held(read(`{"frames":[],` + audio + `}`))
+	near("one frame", one-none, VideoFrameHoldTokens)
+	near("three frames", three-none, 3*VideoFrameHoldTokens)
+	near("two seconds of audio", heard-none, 2*AudioHoldTokensPerSecond)
+	if many, _ := held(read(`{"frames":[` + strings.TrimSuffix(strings.Repeat(`{"timestamp_seconds":0,"image_url":"https://example.com/a.png"},`, 2000), ",") + `]}`)); many != limit {
+		t.Errorf("2,000 frames hold %d tokens, want the input limit %d", many, limit)
+	}
+	failed, _ := held(read(`"The clip has 12.5 seconds."`))
+	if failed <= none || failed > none+64 {
+		t.Errorf("a read that failed holds %d tokens, and an empty one %d", failed, none)
+	}
+}

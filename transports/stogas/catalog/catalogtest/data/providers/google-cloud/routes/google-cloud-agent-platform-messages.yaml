@@ -18,6 +18,8 @@ capabilities:
   customTools: false
   toolSearch: true
   programmaticToolCalling: false
+  asyncTools: true
+  videoRead: false
   implicitPromptCaching: false
   explicitPromptCaching: true
   structuredOutputs: true

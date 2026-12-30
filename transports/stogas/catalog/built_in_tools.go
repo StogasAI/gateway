@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -34,9 +37,10 @@ type toolNeed struct {
 	// code says that Claude's code may call the tool, which runs code execution beside it, programs that only the
 	// model's programs may, and pinned that the request fixes an MCP server's tools (ClaudeMCPToolListingVersion).
 	// enterprise says that the request lists Gemini's enterprise search beside this one, unnamed that an image
-	// generation names no model, nested that a tool of an unknown type stands in a namespace, and strange that a limit of
-	// the tool holds a word that the gateway does not know.
-	code, programs, pinned, enterprise, unnamed, nested, strange bool
+	// generation names no model, nested that a tool of an unknown type stands in a namespace, strange that a limit of
+	// the tool holds a word that the gateway does not know, and waits that Claude calls it while other tools still run
+	// (AnthropicWaitToolType).
+	code, programs, pinned, enterprise, unnamed, nested, strange, waits bool
 }
 
 // native reports whether only the provider whose interface the request uses may know the tool as the client wrote it.
@@ -51,7 +55,7 @@ const chatSearchOptions = "web_search_options"
 // takesTool reports whether the deployment gets a tool with these needs as the client wrote it.
 func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, route Route, messages bool) bool {
 	wire := d.toolWire(provider)
-	if !need.wires[wire] || need.programs && !d.Capabilities.ProgrammaticToolCalling || need.native() && !d.takesNative(provider, route, messages) {
+	if !need.wires[wire] || need.programs && !d.runsPrograms(provider) || need.native() && !d.takesNative(provider, route, messages) {
 		return false
 	}
 	switch need.kind {
@@ -60,11 +64,14 @@ func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, ro
 	case chatSearchOptions:
 		return ChatSearchMeter(d.Pricing) != "" && !d.bridges(route)
 	case schemas.ResponsesToolTypeFunction:
-		return wire == toolWireClaude // Anthropic's own client tools
+		// Anthropic's own client tools.
+		return wire == toolWireClaude && (!need.waits || d.Capabilities.AsyncTools)
 	case schemas.ResponsesToolTypeProgrammaticToolCalling:
-		return d.Capabilities.ProgrammaticToolCalling
+		return d.runsPrograms(provider)
 	case schemas.ResponsesToolTypeToolSearch:
 		return d.Capabilities.ToolSearch && (need.hosted == "" || runsToolSearch(provider, wire == toolWireClaude))
+	case schemas.ResponsesToolTypeVideoRead:
+		return d.Capabilities.VideoRead
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
 		if need.hosted == "" {
 			// OpenAI's models call them as they call a function.
@@ -199,9 +206,10 @@ func (w toolWire) caps(hosted HostedTool, searches bool) bool {
 // builtInTools are the tools of a request that not every deployment takes.
 type builtInTools struct {
 	list []builtInTool
-	// needs are the different needs of these tools, and required marks those that the request cannot go without.
-	needs    []toolNeed
-	required []bool
+	// needs are the different needs of these tools, and askedBy names the part of the request that cannot go without
+	// one, or is empty.
+	needs   []toolNeed
+	askedBy []string
 }
 
 type builtInTool struct {
@@ -211,21 +219,22 @@ type builtInTool struct {
 	need int
 }
 
-func (t *builtInTools) add(need toolNeed, required bool) int {
+func (t *builtInTools) add(need toolNeed, askedBy string) int {
 	index := slices.Index(t.needs, need)
 	if index < 0 {
 		index = len(t.needs)
-		t.needs, t.required = append(t.needs, need), append(t.required, false)
+		t.needs, t.askedBy = append(t.needs, need), append(t.askedBy, "")
 	}
-	t.required[index] = t.required[index] || required
+	t.askedBy[index] = cmp.Or(t.askedBy[index], askedBy)
 	return index
 }
 
 // The needs of what only the provider whose interface the request uses may know, of a function that only the model's
-// programs call, and of the search of Chat Completions.
+// programs call, of a video in the conversation, and of the search of Chat Completions.
 var (
 	nativeNeed     = toolNeed{kind: schemas.ResponsesToolTypeAsWritten, wires: everyWire}
 	programsNeed   = toolNeed{kind: schemas.ResponsesToolTypeProgrammaticToolCalling, hosted: HostedToolPrograms, wires: everyWire}
+	videoNeed      = toolNeed{kind: schemas.ResponsesToolTypeVideoRead, wires: everyWire}
 	chatSearchNeed = toolNeed{kind: chatSearchOptions, wires: everyWire}
 )
 
@@ -234,14 +243,17 @@ var (
 func readBuiltInTools(route Route, raw map[string]json.RawMessage, input RequestInput) (tools builtInTools) {
 	if route == RouteChat {
 		if rawJSONValueSet(raw[chatSearchOptions]) {
-			tools.list = []builtInTool{{toolSlot{-1, -1}, chatSearchOptions, tools.add(chatSearchNeed, false)}}
+			tools.list = []builtInTool{{toolSlot{-1, -1}, chatSearchOptions, tools.add(chatSearchNeed, "")}}
 		}
 		return tools
 	}
-	// A word that only such a provider may know can also stand in the input, which goes whole or not at all, in include
-	// or in tool_choice.
+	// A word that only such a provider may know can also stand in the input, which goes whole or not at all
+	// (groupPlanner.plan), in include or in tool_choice.
 	if input.unvetted.native != nil {
-		tools.add(nativeNeed, input.unvetted.content)
+		tools.add(nativeNeed, "")
+	}
+	if path := videoIn(raw["input"]); path != "" {
+		tools.add(videoNeed, path)
 	}
 	type listed struct {
 		toolSlot
@@ -254,7 +266,7 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 		case "": // The check of the tools names it.
 		case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom:
 			if onlyProgramsCall(tool) {
-				tools.add(programsNeed, true)
+				tools.add(programsNeed, "allowed_callers")
 			}
 		default:
 			hosted, _ := HostedToolOf(tool)
@@ -278,7 +290,7 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 		if written, unknown := toolAsWritten(tool); unknown {
 			need := nativeNeed
 			need.nested = other.member >= 0
-			tools.list = append(tools.list, builtInTool{other.toolSlot, shortened(rawStringValue(written["type"])), tools.add(need, false)})
+			tools.list = append(tools.list, builtInTool{other.toolSlot, shortened(rawStringValue(written["type"])), tools.add(need, "")})
 			continue
 		}
 		rawType := rawStringValue(tool["type"])
@@ -288,6 +300,7 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 			pinned:     len(tool["pinned_tools"]) > 0,
 			enterprise: hosted == HostedToolWebSearch && hosts[HostedToolEnterpriseWebSearch],
 			unnamed:    hosted == HostedToolImageGeneration && rawStringValue(tool["model"]) == "",
+			waits:      rawType == AnthropicWaitToolType,
 		}
 		strange, _ := rawObjectValue(tool[asWrittenField])
 		need.strange = slices.ContainsFunc(toolLimits, func(name string) bool { return rawJSONValueSet(strange[name]) && !rawJSONValueSet(tool[name]) })
@@ -305,7 +318,32 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 			stores++
 			need.wires[toolWireGemini] = need.wires[toolWireGemini] && stores == 1
 		}
-		tools.list = append(tools.list, builtInTool{other.toolSlot, name, tools.add(need, false)})
+		askedBy := ""
+		if need.waits && holdsResultStatus(raw["input"]) {
+			askedBy = "tool_result.status"
+		}
+		tools.list = append(tools.list, builtInTool{other.toolSlot, name, tools.add(need, askedBy)})
 	}
 	return tools
+}
+
+// videoIn is the path of the first part of an input that only a model with OpenAI's video_read tool reads: a video, or
+// a call or a result of the tool.
+func videoIn(input json.RawMessage) string {
+	if !bytes.Contains(input, []byte(`"input_video_reference"`)) && !bytes.Contains(input, []byte(`"video_read_call`)) &&
+		!bytes.Contains(input, []byte(`"video_metadata_call`)) {
+		return ""
+	}
+	for index, entry := range rawjson.Items(input) {
+		item, _ := rawjson.Object(entry)
+		if kind := rawStringValue(item["type"]); strings.HasPrefix(kind, "video_") {
+			return fmt.Sprintf("input[%d]", index)
+		}
+		for part, entry := range rawjson.Items(item["content"]) {
+			if block, _ := rawjson.Object(entry); rawStringValue(block["type"]) == "input_video_reference" {
+				return fmt.Sprintf("input[%d].content[%d]", index, part)
+			}
+		}
+	}
+	return ""
 }

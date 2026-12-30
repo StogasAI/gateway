@@ -356,6 +356,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"openai/file-search: a streamed search":                             {2, 2, 9},
 		"openai/hosted-shell: a streamed hosted run":                        {2, 2, 19},
 		"openai/image-generation: a streamed image":                         {2, 2, 5},
+		"openai/video-read: a video that OpenAI reads":                      {2, 2, 8},
 		"openai/shell-and-apply-patch: shell stream":                        {2, 2, 2},
 		"openai/shell-and-apply-patch: patch stream":                        {2, 2, 2},
 		"openai/shell-and-apply-patch: patch delete stream":                 {2, 2, 2},
@@ -691,16 +692,12 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 	for _, kind := range []schemas.ResponsesMessageType{
 		schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
 		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall,
-		schemas.ResponsesMessageTypeAdvisorCall,
+		schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall,
 	} {
 		want[kind] = hosted
 	}
-	// OpenAI's own calls that the gateway does not run wait for the client when they have a call ID.
-	for _, kind := range []schemas.ResponsesMessageType{
-		schemas.ResponsesMessageTypeClockCall, schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall,
-	} {
-		want[kind] = worth{stepOutput, answerOutput}
-	}
+	// OpenAI's own call that the gateway does not run waits for the client when it has a call ID.
+	want[schemas.ResponsesMessageTypeClockCall] = worth{stepOutput, answerOutput}
 	// What the model did not write or a client cannot read.
 	for _, kind := range []schemas.ResponsesMessageType{
 		schemas.ResponsesMessageTypeMCPListTools, schemas.ResponsesMessageTypeShellCallOutput, schemas.ResponsesMessageTypeToolSearchOutput,
@@ -747,8 +744,8 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 	if got := responsesItemOutput(&schemas.ResponsesMessage{Type: &unknown, ResponsesToolMessage: waits}); got != answerOutput {
 		t.Errorf("an unknown call that waits for the client is worth %v", got)
 	}
-	// The one that runs a shell or a tool search is in the item.
-	search, shell := schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeShellCall
+	// The one that runs a shell, a tool search or a read of a video is in the item.
+	search, shell, video := schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeVideoReadCall
 	local, container := &schemas.ResponsesShellCall{Environment: &schemas.ResponsesShellCallEnvironment{Type: "local"}},
 		&schemas.ResponsesShellCall{Environment: &schemas.ResponsesShellCallEnvironment{Type: "container_reference"}}
 	for name, item := range map[string]struct {
@@ -756,6 +753,7 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 		want outputKind
 	}{
 		"a client's tool search": {&schemas.ResponsesMessage{Type: &search, ResponsesToolMessage: &schemas.ResponsesToolMessage{Execution: new(schemas.ToolSearchExecutionClient)}}, answerOutput},
+		"a client's video":       {&schemas.ResponsesMessage{Type: &video, ResponsesToolMessage: &schemas.ResponsesToolMessage{Execution: new(catalog.ExecutionClient)}}, answerOutput},
 		"a client's shell":       {&schemas.ResponsesMessage{Type: &shell, ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesShellCall: local}}, answerOutput},
 		"a shell in a container": {&schemas.ResponsesMessage{Type: &shell, ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesShellCall: container}}, stepOutput},
 	} {

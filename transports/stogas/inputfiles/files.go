@@ -40,12 +40,14 @@ type Stats struct {
 	Opaque string
 	// FileID names the first attachment that a provider account holds and the request names by its ID.
 	FileID string
-	// Images counts the opaque attachments that are images. AudioSeconds is the longest that the
-	// inline audio plays whose bytes state it, and Audio counts the other audio.
+	// Images counts the opaque attachments that are images, but for the frames of a video, which Frames
+	// counts. AudioSeconds is the longest that the inline audio plays whose bytes state it, and Audio
+	// counts the other audio.
 	// Uncounted names the first opaque attachment that is neither, or is "": a model's author
 	// documents the most tokens that one image costs and providers count audio by its length,
 	// and no such number exists for a file.
 	Images       int
+	Frames       int
 	Audio        int
 	AudioSeconds int
 	Uncounted    string
@@ -98,8 +100,8 @@ func Process(fields map[string]json.RawMessage, responses bool, options Options)
 		left := PDFTime
 		p.PDFTime = &left
 	}
-	if err := replaceBlocks(fields, responses, func(path string, block map[string]json.RawMessage) (json.RawMessage, error) {
-		return p.block(path, block, responses)
+	if err := VisitParts(fields, responses, func(part Part) (json.RawMessage, error) {
+		return p.block(part, responses)
 	}); err != nil {
 		return Stats{}, err
 	}
@@ -112,8 +114,8 @@ func Process(fields map[string]json.RawMessage, responses bool, options Options)
 // borrowed.
 func Describe(fields map[string]json.RawMessage, responses bool) (map[string]json.RawMessage, error) {
 	described := maps.Clone(fields)
-	err := replaceBlocks(described, responses, func(_ string, block map[string]json.RawMessage) (json.RawMessage, error) {
-		parent, key := "", ""
+	err := VisitParts(described, responses, func(part Part) (json.RawMessage, error) {
+		block, parent, key := part.Fields, "", ""
 		switch kind := stringField(block, "type"); {
 		case !responses && kind == "image_url":
 			parent, key = "image_url", "url"
@@ -170,11 +172,11 @@ func AsWritten(fields map[string]json.RawMessage) error {
 	if !bytes.Contains(fields["input"], []byte(`"as_written"`)) {
 		return nil
 	}
-	return replaceBlocks(fields, true, func(_ string, block map[string]json.RawMessage) (json.RawMessage, error) {
-		if stringField(block, "type") != "as_written" {
+	return VisitParts(fields, true, func(part Part) (json.RawMessage, error) {
+		if stringField(part.Fields, "type") != "as_written" {
 			return nil, nil
 		}
-		return block["as_written"], nil
+		return part.Fields["as_written"], nil
 	})
 }
 
@@ -267,197 +269,157 @@ func describeSkillArchives(fields map[string]json.RawMessage) error {
 	return nil
 }
 
-// ItemParts says where a message or input item holds the parts that can be attachments.
-type ItemParts struct {
-	// Key names the member that holds them.
-	Key string
-	// ToolResult says that they are a tool's result, and Instructions that they stand in a system or a
-	// developer message.
-	ToolResult, Instructions bool
-	// Single says that the member holds one part, as the output of a computer_call_output holds its
-	// screenshot, rather than an array of parts.
-	Single bool
+// Part is a part of a message or of a tool's result that can be an attachment, or the mask of an image generation
+// tool, which only the image model reads.
+type Part struct {
+	// Path names it in errors, as messages[0].content[1], input[2].output[0] or tools[1].input_image_mask.
+	Path   string
+	Fields map[string]json.RawMessage
+	// ToolResult says that a tool returned it, Instructions that it stands in a system or a developer message, and Video
+	// that it is a frame or the audio of a video that the model read.
+	ToolResult, Instructions, Video bool
 }
 
-// Parts names the member of a message or input item that holds the parts that can be attachments:
-// the content of a message of any role, the output of a Responses tool output, where an MCP server's
-// call to Claude holds images too, and the screenshot of a computer_call_output. It reports false for
-// any other item, whose shape holds no attachment.
-func Parts(item map[string]json.RawMessage, responses bool) (ItemParts, bool) {
-	if responses {
-		switch stringField(item, "type") {
-		case "", "message":
-		case "function_call_output", "custom_tool_call_output", "mcp_call":
-			return ItemParts{Key: "output", ToolResult: true}, true
-		case "computer_call_output":
-			return ItemParts{Key: "output", Single: true}, true
-		default:
-			return ItemParts{}, false
-		}
-	}
-	role := stringField(item, "role")
-	return ItemParts{Key: "content", ToolResult: role == "tool", Instructions: role == "system" || role == "developer"}, true
-}
+// videoSampleRate is the rate of the raw samples that OpenAI returns from a video, which it takes back as they were
+// (https://developers.openai.com/api/docs/guides/tools-video-understanding, capture openai/video-read).
+const videoSampleRate = 24_000
 
-// Blocks returns the item's parts with the path of each under prefix, such as input[2]: the
-// elements of an array, input[2].output[0] and on, or the single part, input[2].output. It returns
-// none where the member holds no array, or no object for a single part.
-func (p ItemParts) Blocks(item map[string]json.RawMessage, prefix string) ([]json.RawMessage, []string, error) {
-	content := bytes.TrimSpace(item[p.Key])
-	if p.Single {
-		if len(content) == 0 || content[0] != '{' {
-			return nil, nil, nil
+// VisitParts shows visit each part of a request that can be an attachment, and puts what it returns, if anything, in
+// the part's place. Only the containers of a replaced part are encoded again.
+func VisitParts(fields map[string]json.RawMessage, responses bool, visit func(Part) (json.RawMessage, error)) error {
+	replace := func(name string, edit edit) error {
+		replacement, err := edit(fields[name], name)
+		if replacement != nil {
+			fields[name] = replacement
 		}
-		return []json.RawMessage{content}, []string{prefix + "." + p.Key}, nil
-	}
-	if len(content) == 0 || content[0] != '[' {
-		return nil, nil, nil
-	}
-	blocks, err := rawjson.Array(content)
-	if err != nil {
-		return nil, nil, err
-	}
-	paths := make([]string, len(blocks))
-	for j := range blocks {
-		paths[j] = fmt.Sprintf("%s.%s[%d]", prefix, p.Key, j)
-	}
-	return blocks, paths, nil
-}
-
-// replaceBlocks visits the parts of each message and tool result, and on Responses the mask of each
-// image generation tool, and re-encodes only the containers whose parts were replaced. It names each
-// part by its path, as messages[0].content[1], input[2].output[0] or tools[1].input_image_mask.
-func replaceBlocks(fields map[string]json.RawMessage, responses bool, replace func(string, map[string]json.RawMessage) (json.RawMessage, error)) error {
-	field := "messages"
-	if responses {
-		if err := replaceMasks(fields, replace); err != nil {
-			return err
-		}
-		field = "input"
-	}
-	raw := bytes.TrimSpace(fields[field])
-	if len(raw) == 0 || raw[0] != '[' {
-		return nil
-	}
-	items, err := rawjson.Array(raw)
-	if err != nil {
 		return err
 	}
-	changed := false
-	for i, itemRaw := range items {
-		item, err := rawjson.Object(itemRaw)
-		if err != nil {
-			continue
-		}
-		parts, ok := Parts(item, responses)
-		if !ok {
-			continue
-		}
-		blocks, paths, err := parts.Blocks(item, fmt.Sprintf("%s[%d]", field, i))
-		if err != nil {
+	v := visitor(visit)
+	if !responses {
+		return replace("messages", each(object(v.message)))
+	}
+	if bytes.Contains(fields["tools"], []byte("input_image_mask")) {
+		if err := replace("tools", each(object(v.tool))); err != nil {
 			return err
 		}
-		itemChanged := false
-		for j, raw := range blocks {
-			block, err := rawjson.Object(raw)
+	}
+	return replace("input", each(object(v.item)))
+}
+
+type visitor func(Part) (json.RawMessage, error)
+
+func (v visitor) message(message map[string]json.RawMessage, path string) (json.RawMessage, error) {
+	role := stringField(message, "role")
+	return editMembers(message, path, member{"content", each(v.part(Part{ToolResult: role == "tool", Instructions: role == "system" || role == "developer"}, ""))})
+}
+
+// item reads an item of a Responses input. An MCP server's call to Claude holds images as a tool's result does. The
+// frames and the audio of a video that the model read are parts whose types their places say, and a read that failed
+// has a text in their place.
+func (v visitor) item(item map[string]json.RawMessage, path string) (json.RawMessage, error) {
+	switch stringField(item, "type") {
+	case "", "message":
+		return v.message(item, path)
+	case "function_call_output", "custom_tool_call_output", "mcp_call":
+		return editMembers(item, path, member{"output", each(v.part(Part{ToolResult: true}, ""))})
+	case "computer_call_output":
+		return editMembers(item, path, member{"output", v.part(Part{}, "")})
+	case "video_read_call_output":
+		return editMembers(item, path, member{"output", object(func(output map[string]json.RawMessage, path string) (json.RawMessage, error) {
+			return editMembers(output, path, member{"frames", each(v.part(Part{Video: true}, "input_image"))}, member{"audio", v.part(Part{Video: true}, "input_audio")})
+		})})
+	}
+	return nil, nil
+}
+
+func (v visitor) tool(tool map[string]json.RawMessage, path string) (json.RawMessage, error) {
+	if stringField(tool, "type") != "image_generation" {
+		return nil, nil
+	}
+	return editMembers(tool, path, member{"input_image_mask", v.part(Part{}, "input_image")})
+}
+
+// part shows visit a part, whose type is kind where it has none of its own.
+func (v visitor) part(part Part, kind string) edit {
+	return object(func(fields map[string]json.RawMessage, path string) (json.RawMessage, error) {
+		if part.Path, part.Fields = path, fields; kind == "" {
+			return v(part)
+		}
+		fields["type"] = json.RawMessage(`"` + kind + `"`)
+		replacement, err := v(part)
+		if replacement == nil || err != nil {
+			return nil, err
+		}
+		if fields, err = rawjson.Object(replacement); err != nil {
+			return nil, err
+		}
+		delete(fields, "type")
+		return sonic.Marshal(fields)
+	})
+}
+
+// edit returns what replaces the JSON value at a path, or nothing.
+type edit func(raw json.RawMessage, path string) (json.RawMessage, error)
+
+// object edits an object, and no other value.
+func object(edit func(object map[string]json.RawMessage, path string) (json.RawMessage, error)) edit {
+	return func(raw json.RawMessage, path string) (json.RawMessage, error) {
+		object, err := rawjson.Object(raw)
+		if err != nil {
+			return nil, nil
+		}
+		return edit(object, path)
+	}
+}
+
+// each edits the elements of an array.
+func each(edit edit) edit {
+	return func(raw json.RawMessage, path string) (json.RawMessage, error) {
+		if rawjson.Kind(raw) != '[' {
+			return nil, nil
+		}
+		values, err := rawjson.Array(raw)
+		if err != nil {
+			return nil, err
+		}
+		changed := false
+		for index, value := range values {
+			replacement, err := edit(value, fmt.Sprintf("%s[%d]", path, index))
 			if err != nil {
-				continue
-			}
-			replacement, err := replace(paths[j], block)
-			if err != nil {
-				return err
+				return nil, err
 			}
 			if replacement != nil {
-				blocks[j], itemChanged = replacement, true
+				values[index], changed = replacement, true
 			}
 		}
-		if itemChanged {
-			if parts.Single {
-				item[parts.Key] = blocks[0]
-			} else if item[parts.Key], err = sonic.Marshal(blocks); err != nil {
-				return err
-			}
-			if items[i], err = sonic.Marshal(item); err != nil {
-				return err
-			}
-			changed = true
+		if !changed {
+			return nil, nil
 		}
+		return sonic.Marshal(values)
 	}
-	if changed {
-		encoded, err := sonic.Marshal(items)
-		if err != nil {
-			return err
-		}
-		fields[field] = encoded
-	}
-	return nil
 }
 
-// replaceMasks visits the mask of each image generation tool as the input_image part that it reads
-// as, and re-encodes the tools when a mask was replaced.
-func replaceMasks(fields map[string]json.RawMessage, replace func(string, map[string]json.RawMessage) (json.RawMessage, error)) error {
-	raw := fields["tools"]
-	if !bytes.Contains(raw, []byte("input_image_mask")) {
-		return nil
-	}
-	tools, err := rawjson.Array(raw)
-	if err != nil {
-		return err
-	}
+type member struct {
+	name string
+	edit edit
+}
+
+// editMembers edits members of an object.
+func editMembers(object map[string]json.RawMessage, path string, members ...member) (json.RawMessage, error) {
 	changed := false
-	for i, toolRaw := range tools {
-		tool, err := rawjson.Object(toolRaw)
+	for _, member := range members {
+		replacement, err := member.edit(object[member.name], path+"."+member.name)
 		if err != nil {
-			continue
+			return nil, err
 		}
-		block, ok := MaskBlock(tool)
-		if !ok {
-			continue
+		if replacement != nil {
+			object[member.name], changed = replacement, true
 		}
-		replacement, err := replace(fmt.Sprintf("tools[%d].input_image_mask", i), block)
-		if err != nil {
-			return err
-		}
-		if replacement == nil {
-			continue
-		}
-		mask, err := rawjson.Object(replacement)
-		if err != nil {
-			return err
-		}
-		delete(mask, "type")
-		if tool["input_image_mask"], err = sonic.Marshal(mask); err != nil {
-			return err
-		}
-		if tools[i], err = sonic.Marshal(tool); err != nil {
-			return err
-		}
-		changed = true
 	}
-	if changed {
-		encoded, err := sonic.Marshal(tools)
-		if err != nil {
-			return err
-		}
-		fields["tools"] = encoded
+	if !changed {
+		return nil, nil
 	}
-	return nil
-}
-
-// MaskBlock returns the mask of an image generation tool as the input_image part that it reads as,
-// an image that a URL, data URLs included, or a provider file ID names, or false for a tool without
-// one. Only the image model reads it.
-func MaskBlock(tool map[string]json.RawMessage) (map[string]json.RawMessage, bool) {
-	if stringField(tool, "type") != "image_generation" {
-		return nil, false
-	}
-	mask, err := rawjson.Object(tool["input_image_mask"])
-	if err != nil || mask == nil {
-		return nil, false
-	}
-	block := maps.Clone(mask)
-	block["type"] = json.RawMessage(`"input_image"`)
-	return block, true
+	return sonic.Marshal(object)
 }
 
 type processor struct {
@@ -466,7 +428,8 @@ type processor struct {
 	expansion int
 }
 
-func (p *processor) block(path string, block map[string]json.RawMessage, responses bool) (json.RawMessage, error) {
+func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
+	path, block := part.Path, part.Fields
 	refuse := func(reason string) error { return &PartError{Path: path, Reason: reason} }
 	kind := stringField(block, "type")
 	// file holds a document part's members, and picture those of an image part.
@@ -495,17 +458,24 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		picture = block
 		sourceURL, id, image = stringField(block, "image_url"), stringField(block, "file_id"), true
 	case !responses && kind == "input_audio":
-		part, err := rawjson.Object(block["input_audio"])
+		source, err := rawjson.Object(block["input_audio"])
 		if err != nil {
 			return nil, refuse("input_audio must be an object")
 		}
-		data, audio = stringField(part, "data"), true
-		audioType = AudioMediaType(stringField(part, "format"))
+		data, audio = stringField(source, "data"), true
+		audioType = AudioMediaType(stringField(source, "format"))
+	case responses && kind == "input_video_reference":
+		// It names a video that the client holds, or by its ID one that the provider holds.
+		if id = stringField(block, "file_id"); id == "" {
+			return nil, nil
+		}
 	case responses && kind == "input_audio":
 		sourceURL, id, audio = stringField(block, "audio_url"), stringField(block, "file_id"), true
 		// A format describes raw samples, which no header precedes.
 		if format, err := rawjson.Object(block["format"]); err == nil {
 			_ = sonic.Unmarshal(format["sample_rate"], &length.rawRate)
+		} else if part.Video {
+			length.rawRate = videoSampleRate
 		}
 	default:
 		return nil, nil
@@ -566,7 +536,7 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 	if id != "" {
 		p.stats.IDs++
 		p.stats.FileID = cmp.Or(p.stats.FileID, path)
-		p.opaque(path, image, audio)
+		p.opaque(part, image, audio)
 		return nil, nil
 	}
 	if sourceURL != "" {
@@ -576,7 +546,7 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 			return nil, refuse("requires an HTTP(S) URL or base64 data URL")
 		}
 		p.stats.URLs++
-		p.opaque(path, image, audio)
+		p.opaque(part, image, audio)
 		return nil, nil
 	}
 	if document && data != "" {
@@ -615,7 +585,7 @@ func (p *processor) block(path string, block map[string]json.RawMessage, respons
 		}
 		return nil, nil
 	}
-	p.opaque(path, image, audio)
+	p.opaque(part, image, audio)
 	if shown == "" {
 		return nil, nil
 	}
@@ -683,7 +653,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		// The provider decides whether and how it reads text in another encoding, which the
 		// gateway cannot count.
 		if !utf8Text(decoded) {
-			p.opaque(path, false, false)
+			p.opaque(Part{Path: path}, false, false)
 		} else if p.Text != nil {
 			p.Text(string(decoded))
 		}
@@ -862,17 +832,17 @@ func textBlock(path string, block, file map[string]json.RawMessage, responses bo
 	return sonic.Marshal(replacement)
 }
 
-func (p *processor) opaque(path string, image, audio bool) {
-	if p.stats.Opaque == "" {
-		p.stats.Opaque = path
-	}
+func (p *processor) opaque(part Part, image, audio bool) {
+	p.stats.Opaque = cmp.Or(p.stats.Opaque, part.Path)
 	switch {
+	case image && part.Video:
+		p.stats.Frames++
 	case image:
 		p.stats.Images++
 	case audio:
 		p.stats.Audio++
-	case p.stats.Uncounted == "":
-		p.stats.Uncounted = path
+	default:
+		p.stats.Uncounted = cmp.Or(p.stats.Uncounted, part.Path)
 	}
 }
 

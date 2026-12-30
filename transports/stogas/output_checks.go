@@ -288,9 +288,6 @@ func (r *replyReader) checkResponses(final *schemas.BifrostResponse, checker *ou
 			if tool := item.ResponsesToolMessage; tool != nil && tool.Name != nil && tool.Arguments != nil {
 				checks.addToolCall(checker.toolCall(callNamespace(tool), *tool.Name, []byte(*tool.Arguments)))
 			}
-		case schemas.ResponsesMessageTypeCustomToolCall, schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeApplyPatchCall,
-			schemas.ResponsesMessageTypeComputerCall:
-			toolCalls = true
 		case schemas.ResponsesMessageTypeMessage:
 			if !format.json || item.Content == nil {
 				continue
@@ -309,6 +306,8 @@ func (r *replyReader) checkResponses(final *schemas.BifrostResponse, checker *ou
 					}
 				}
 			}
+		default:
+			toolCalls = toolCalls || clientCall(item)
 		}
 	}
 	if format.json && !toolCalls && !refusal && !long {

@@ -354,10 +354,11 @@ func boundPrograms(t *testing.T, input string, bind func(schemas.ResponsesMessag
 
 // loggedCallMisfit names what a reader of the request log refuses in a call. A function, a custom tool and a call of an
 // MCP server have a name, the first two a namespace, and an MCP item a server. The ID is that of a call that the client
-// answers, and a shell and a tool search can run on either side.
+// answers, and a shell, a tool search and the tool that reads a video can run on either side.
 func loggedCallMisfit(call billing.ToolCallInput) string {
 	function := call.Type == "function_call" || call.Type == "custom_tool_call"
 	answered := function || call.Type == "apply_patch_call" || call.Type == "computer_call" || call.Type == "mcp_approval_request"
+	eitherSide := slices.Contains([]string{"shell_call", "tool_search_call", "video_metadata_call", "video_read_call"}, call.Type)
 	switch {
 	case call.Name != "" && !function && call.Type != "mcp_call" && call.Type != "mcp_approval_request":
 		return call.Type + " has the name " + call.Name
@@ -365,7 +366,7 @@ func loggedCallMisfit(call billing.ToolCallInput) string {
 		return call.Type + " has the namespace " + call.Namespace
 	case call.Server != "" && !strings.HasPrefix(call.Type, "mcp_"):
 		return call.Type + " has the server " + call.Server
-	case call.Type != "shell_call" && call.Type != "tool_search_call" && answered != (call.CallID != ""):
+	case !eitherSide && answered != (call.CallID != ""):
 		return call.Type + " has the ID " + strconv.Quote(call.CallID)
 	}
 	return ""
@@ -470,7 +471,7 @@ func nextTurn(t *testing.T, api string, request map[string]json.RawMessage, repl
 					results = append(results, `{"type":"shell_call_output","call_id":`+item.Get("call_id").Raw+
 						`,"output":[{"stdout":"OK","stderr":"","outcome":{"type":"exit","exit_code":0}}]}`)
 				}
-			case "apply_patch_call", "computer_call", "mcp_approval_request":
+			case "apply_patch_call", "computer_call", "mcp_approval_request", "video_metadata_call", "video_read_call":
 				return nil
 			}
 		}
