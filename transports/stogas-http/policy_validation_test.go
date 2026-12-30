@@ -1,47 +1,48 @@
 package stogashttp
 
 import (
-	"errors"
-	"fmt"
+	"encoding/json"
+	"net/http"
 	"testing"
 
-	"github.com/maximhq/bifrost/transports/stogas/policy"
-	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
-// overExported is a policy and a rule of it that export to ten destinations together.
-func overExported() []*policy.Processing {
-	sections := make([]*policy.Processing, 2)
-	for i := range sections {
-		export := &exportconfig.Config{}
-		for j := range 5 {
-			export.Destinations = append(export.Destinations, exportconfig.Destination{URL: fmt.Sprintf("https://logs-%d-%d.example.com/ingest", i, j)})
-		}
-		sections[i] = &policy.Processing{Export: export}
-	}
-	return sections
-}
-
-// A check that sends no keys opens nothing, so its error may say what is wrong with what it sent.
-// One that sends keys may have opened private settings, so its error stays generic.
-func TestInvalidPolicyMessageNamesOnlyWhatTheCallerSent(t *testing.T) {
-	_, detailed := policy.CompileSource([]byte(`{"redaction":{"presets":["email_address"],"action":"mask"}}`))
-	for _, test := range []struct {
-		name   string
-		err    error
-		opened bool
-		want   string
-	}{
-		{"an error in readable settings", detailed, false, `Policy configuration is invalid: redaction.action: Use "replace" | "restore" | "refuse" | "record"`},
-		{"an error after opening settings", detailed, true, "Policy configuration is invalid"},
-		{"an error without detail", policy.ErrInvalidConfig, false, "Policy configuration is invalid"},
-		{"an error from elsewhere", errors.New("redaction.action: mask"), false, "Policy configuration is invalid"},
-		{"a bound of one policy after opening settings", policy.CheckSections(overExported()), true, "Policy configuration is invalid: A policy exports to at most 8 destinations, counting its rules"},
+// The answer to a check names the field of its request that is wrong, as every other error does.
+func TestPolicyCheckNamesTheFieldOfItsRequest(t *testing.T) {
+	for _, test := range []struct{ body, param, instead string }{
+		{`{}`, "policySources", "List the policies of the organization and of a key, and each other one that applies"},
+		{`{"policies":[]}`, "policies", `There is no such setting. Use "policySources" | "encryption_keys"`},
+		{`{"policySources":[],"model":"gpt-5"}`, "model", `There is no such setting. Use "policySources" | "encryption_keys"`},
+		{`{"policySources":{}}`, "policySources", "Use a list"},
+		{`{"policySources":[]}`, "policySources", `Add the policy with the scope "organization", whose config is null when it is empty`},
+		{`{"policySources":[{"scope":"organization","config":null},{"scope":"key","source":{}}]}`, "policySources[1].source", `There is no such setting. Use "scope" | "id" | "config"`},
+		{`{"policySources":[{"scope":1,"config":null}]}`, "policySources[0].scope", "Use a string"},
+		{`{"policySources":[{"scope":"organization","config":{"redaction":{"presets":["email_address","email_adress"]}}},{"scope":"key","config":null}]}`, "policySources[0].config.redaction.presets[1]",
+			`Use "email_address" | "phone_number" | "social_security_number" | "credit_card_number" | "ip_address" | "api_keys_and_secrets" | "bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			if got := invalidPolicyMessage(test.err, test.opened); got != test.want {
-				t.Fatalf("got %q, want %q", got, test.want)
-			}
-		})
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(test.body), &fields); err != nil {
+			t.Fatal(err)
+		}
+		sources, err := policiesToCheck(fields)
+		if err == nil {
+			_, err = (&billing.Service{}).ValidatePolicySources(sources, "organization", nil)
+			err = setting.Within(policySources, err)
+		}
+		ctx := newTestRequest(t)
+		(&Server{}).writePolicyCheckError(ctx, err)
+		response := testResponse(ctx)
+		var answer struct {
+			Error struct{ Code, Type, Message, Param string }
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil {
+			t.Fatal(err)
+		}
+		want := struct{ Code, Type, Message, Param string }{"invalid_policy", "invalid_request_error", "Invalid '" + test.param + "': " + test.instead + ".", test.param}
+		if response.Code != http.StatusBadRequest || answer.Error != want {
+			t.Errorf("%s: %d %+v, want %+v", test.body, response.Code, answer.Error, want)
+		}
 	}
 }

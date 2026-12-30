@@ -1,15 +1,17 @@
 package stogashttp
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 const policyValidationPath = "/v1/policies/validate"
@@ -51,11 +53,9 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 		return
 	}
 	defer key.Clear()
-	var sources []billing.PolicyValidationSource
-	decoder := json.NewDecoder(bytes.NewReader(fields["policySources"]))
-	decoder.DisallowUnknownFields()
-	if len(fields) != 1 || decoder.Decode(&sources) != nil || len(sources) < 2 || len(sources) > 36 {
-		s.writeError(ctx, 400, map[string]any{"error": map[string]any{"code": "invalid_policy", "message": "Provide policySources as scoped policy objects including organization and key", "type": "invalid_request_error"}})
+	sources, err := policiesToCheck(fields)
+	if err != nil {
+		s.writePolicyCheckError(ctx, err)
 		return
 	}
 	if s.runtime == nil || s.runtime.Billing() == nil {
@@ -81,26 +81,35 @@ func (s *Server) validatePolicy(ctx *requestContext) {
 	}
 	result, err := s.runtime.Billing().ValidatePolicySources(sources, organizationID, key)
 	if err != nil {
-		if errors.Is(err, customerkey.ErrKey) || errors.Is(err, billing.ErrGatewayUnavailable) {
-			s.writeBillingError(ctx, err)
-			return
-		}
-		s.writeError(ctx, 400, map[string]any{"error": map[string]any{"code": "invalid_policy", "message": invalidPolicyMessage(err, len(key) > 0), "type": "invalid_request_error"}})
+		s.writePolicyCheckError(ctx, setting.Within(policySources, err))
 		return
 	}
 	s.writeJSON(ctx, http.StatusOK, result)
 }
 
-// invalidPolicyMessage says what is wrong with the sources unless the request sent keys: then
-// the error may come from decrypted settings, and could repeat a private pattern or member name.
-// Without keys nothing opened, so the error names only what the caller sent. ErrInvalidConfig alone
-// gives no reason.
-func invalidPolicyMessage(err error, opened bool) string {
-	const message = "Policy configuration is invalid"
-	sections := (*policy.SectionsError)(nil)
-	explained := !opened && errors.Is(err, policy.ErrInvalidConfig) && err != policy.ErrInvalidConfig
-	if !explained && !errors.As(err, &sections) {
-		return message
+// policySources is the field that holds the policies to check.
+const policySources = "policySources"
+
+// policiesToCheck reads the policies from the fields of a request whose encryption keys are taken out.
+func policiesToCheck(fields map[string]json.RawMessage) ([]billing.PolicyValidationSource, error) {
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if name != policySources {
+			return nil, setting.Unknown(name, []string{policySources, "encryption_keys"})
+		}
 	}
-	return message + ": " + err.Error()
+	var sources []billing.PolicyValidationSource
+	if len(fields) == 0 {
+		return nil, setting.At(policySources, "List the policies of the organization and of a key, and each other one that applies")
+	}
+	return sources, setting.Within(policySources, setting.Decode(fields[policySources], &sources))
+}
+
+// writePolicyCheckError answers a check with the policy and the setting that are wrong, where that is why it failed.
+func (s *Server) writePolicyCheckError(ctx *requestContext, err error) {
+	if issue, ok := errors.AsType[*setting.Issue](err); ok {
+		public := catalog.FieldError(issue)
+		s.writeError(ctx, public.StatusCode, map[string]any{"error": map[string]any{"code": "invalid_policy", "message": public.Message, "type": public.Type, "param": public.Param}})
+		return
+	}
+	s.writeBillingError(ctx, err)
 }

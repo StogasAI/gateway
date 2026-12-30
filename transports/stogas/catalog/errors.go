@@ -111,26 +111,27 @@ func requestPolicyError(err error) error {
 		}
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
-	message, place := err.Error(), "policy"
-	if issue, ok := errors.AsType[*setting.Issue](err); ok {
-		place = policyField(issue.Path)
-		message = fmt.Sprintf("Invalid '%s': %s.", place, issue.Message)
+	if issue, ok := errors.AsType[*setting.Issue](setting.Within("policy", err)); ok {
+		return FieldError(issue)
 	}
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: place}
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error(), Param: "policy"}
 }
 
-// policyField names the setting at path in the policy of a request as errors name each field, with the entries of
-// lists in brackets, as in policy.routing.nodes.allow[0].
-func policyField(path string) string {
-	field := "policy"
-	for name := range strings.SplitSeq(path, ".") {
-		if _, err := strconv.Atoi(name); err == nil {
+// FieldError answers a request whose field holds a mistake of a policy's writer. It names the field as every error does,
+// with the entries of lists in brackets, as in policy.routing.nodes.allow[0].
+func FieldError(issue *setting.Issue) APIError {
+	field := ""
+	for name := range strings.SplitSeq(issue.Path, ".") {
+		switch _, err := strconv.Atoi(name); {
+		case err == nil:
 			field += "[" + name + "]"
-		} else if name != "" {
+		case field == "":
+			field = name
+		default:
 			field += "." + name
 		}
 	}
-	return field
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: fmt.Sprintf("Invalid '%s': %s.", field, issue.Message), Param: field}
 }
 
 // piiRedactionError answers a request whose text a redaction refused or could not read. refusers are

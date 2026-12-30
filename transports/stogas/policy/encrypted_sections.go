@@ -198,7 +198,8 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 			p.delta += value.plaintextBytes() - len(raw)
 			return nil
 		}
-		if _, marked := members["encrypt"]; marked && len(members) == 1 {
+		// A header can be called encrypt, and its value is a text.
+		if marked := members["encrypt"]; len(members) == 1 && marked != nil && (marked.Kind() == '{' || !slices.Contains(receiverHeaders, place)) {
 			return setting.At(p.path(at), `Save this policy with stogas policy edit, which encrypts what "encrypt" marks`)
 		}
 		if len(at) == maxSealedDepth {
@@ -229,9 +230,11 @@ func (p *encryptedSection) path(at []string) string {
 	return strings.Join(append([]string{p.name}, at...), ".")
 }
 
-// errOpened is what an encrypted value gets that does not hold what its setting takes. It says no more,
-// because it could show a hidden value.
-var errOpened = configError("An encrypted value does not hold what its setting takes")
+// HiddenMistake is what a section gets whose encrypted values do not hold what their settings take. It says no more,
+// because it could repeat a value to whoever reads the logs of an application.
+func HiddenMistake(section string) error {
+	return setting.At(section, "An encrypted value does not hold what its setting takes")
+}
 
 // open decrypts the section's sealed values and returns the section with each
 // plaintext in its place. opened collects every buffer that holds plaintext.
@@ -245,7 +248,7 @@ func (p encryptedSection) open(organizationID string, key customerkey.Keys, open
 		}
 		*opened = append(*opened, plaintext)
 		if checkValues(plaintext) != nil {
-			return nil, errOpened
+			return nil, HiddenMistake(p.name)
 		}
 		plaintexts[pathKey(value.at)] = plaintext
 		for i := range value.at {
@@ -254,7 +257,7 @@ func (p encryptedSection) open(organizationID string, key customerkey.Keys, open
 	}
 	combined, err := place(p.skeleton, nil, plaintexts, prefixes)
 	if err != nil {
-		return nil, errOpened
+		return nil, HiddenMistake(p.name)
 	}
 	*opened = append(*opened, combined)
 	return combined, nil
@@ -351,11 +354,13 @@ func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Key
 
 // openSections decrypts each section in units with its own purpose and compiles
 // it with the readable ones, if any. Settings that fail to decrypt or
-// compile report no detail, so that errors cannot show hidden values.
+// compile report no more than their section (HiddenMistake).
 func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, []string, error) {
 	sections := map[string]json.RawMessage{}
-	if len(readable) > 0 && jsonv2.Unmarshal(readable, &sections) != nil {
-		return nil, nil, errOpened
+	if len(readable) > 0 {
+		if err := jsonv2.Unmarshal(readable, &sections); err != nil {
+			return nil, nil, err
+		}
 	}
 	var opened [][]byte
 	defer func() {
@@ -384,8 +389,13 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 	if err == nil {
 		err = processing.checkPatterns()
 	}
+	if issue, ok := errors.AsType[*setting.Issue](err); ok {
+		// A path starts with the name of its section, which is readable.
+		section, _, _ := strings.Cut(issue.Path, ".")
+		return nil, nil, HiddenMistake(section)
+	}
 	if err != nil {
-		return nil, nil, errOpened
+		return nil, nil, HiddenMistake("")
 	}
 	if processing.Export != nil {
 		for i := range processing.Export.Destinations {

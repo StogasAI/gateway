@@ -209,6 +209,10 @@ func TestSealedHeadersNeedTheirURL(t *testing.T) {
 			}
 		}
 	}
+	// A header can have the name of the mark that stogas policy edit encrypts.
+	if _, err := CompileSource([]byte(`{"export":{"destinations":[{"url":"https://logs.example.com","headers":{"encrypt":"1"}}]}}`)); err != nil {
+		t.Fatalf("the header encrypt: %v", err)
+	}
 }
 
 // A service's URL, its signing secret and the whole service can be sealed, and a policy that

@@ -124,7 +124,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		}
 	}
 	for index, entry := range sources {
-		if err := entry.fits(); err != nil {
+		if err := entry.Fits(); err != nil {
 			return nil, err
 		}
 		c.add(entry, index)
@@ -132,13 +132,13 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	return c.config(sources), nil
 }
 
-// fits reports a setting that a policy of the scope cannot have.
-func (s ScopedSource) fits() error {
+// Fits reports a setting that a policy of the scope cannot have.
+func (s ScopedSource) Fits() error {
 	scope, source, inLine := s.Scope, s.Value, lineScopes[s.Scope]
 	if !scope.Valid() && scope != RequestScope || source == nil {
 		return errors.New("a policy chain holds an entry without a known scope or a policy")
 	}
-	if err := source.Delegation.validateScope(scope); err != nil {
+	if err := cmp.Or(source.Delegation.validateScope(scope), source.validateTargets(scope)); err != nil {
 		return err
 	}
 	if scope == CredentialScope && source.requestWide() {

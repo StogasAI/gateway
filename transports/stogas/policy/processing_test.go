@@ -367,14 +367,13 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 	}
 	root := make([]byte, 32)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
-	for purpose, source := range map[string]string{
-		"policy/redaction": places["redaction"], "policy/export/destinations/redaction": places["export.destinations.0.redaction"],
-	} {
-		document, err := ParseSourceDocument([]byte(fmt.Sprintf(source, sealTest(t, root, "org", purpose, `{"customPattern":"SECRET-("}`))))
+	for purpose, place := range map[string]string{"policy/redaction": "redaction", "policy/export/destinations/redaction": "export.destinations.0.redaction"} {
+		document, err := ParseSourceDocument([]byte(fmt.Sprintf(places[place], sealTest(t, root, "org", purpose, `{"customPattern":"SECRET-("}`))))
 		if err != nil {
 			t.Fatal(err)
 		}
-		const want = "An encrypted value does not hold what its setting takes"
+		section, _, _ := strings.Cut(place, ".")
+		want := section + ": An encrypted value does not hold what its setting takes"
 		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
 			t.Errorf("%s opened: %v, want %q", purpose, err, want)
 		}

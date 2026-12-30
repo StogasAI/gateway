@@ -2,13 +2,17 @@ package billing
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
-	"sort"
+	"errors"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // PolicyValidation reports a policy check that creates no hold and changes no state.
@@ -62,6 +66,9 @@ func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, 
 	return claims, nil
 }
 
+// maxPolicyResourceID bounds the ID of a resource, which is a UUID in a saved policy.
+const maxPolicyResourceID = 64
+
 type PolicyValidationReference struct {
 	Scope policy.Scope `json:"scope"`
 	ID    string       `json:"id,omitempty"`
@@ -72,140 +79,144 @@ type PolicyValidationSource struct {
 	Config json.RawMessage `json:"config"`
 }
 
+// ValidatePolicySources checks the policies that would apply to one request. An issue names the policy that has it by its
+// place in raw, as in 1.config.routing.filter. It says what is wrong with a readable setting. Of an encrypted one it names
+// no more than the section, because an application that sends its key may write the error to a log.
 func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizationID string, key customerkey.Keys) (*PolicyValidation, error) {
-	if len(raw) < 2 || len(raw) > policy.MaxSources {
-		return nil, policy.ErrInvalidConfig
+	order, err := chainOrder(raw)
+	if err != nil {
+		return nil, err
 	}
-	order := map[policy.Scope]int{policy.OrganizationScope: 0, policy.FolderScope: 1, policy.RoleScope: 2, policy.MemberScope: 3, policy.CredentialScope: 4, policy.KeyScope: 5}
-	prepared := append([]PolicyValidationSource(nil), raw...)
-	seen := map[PolicyValidationReference]bool{}
-	counts := map[policy.Scope]int{}
-	for _, entry := range prepared {
-		if !entry.Scope.Valid() || len(entry.ID) > 64 || len(entry.Config) == 0 || seen[entry.PolicyValidationReference] {
-			return nil, policy.ErrInvalidConfig
-		}
-		seen[entry.PolicyValidationReference] = true
-		counts[entry.Scope]++
-		// A chain holds one policy of a scope, except a folder with the folders that hold it, and
-		// a member's roles.
-		if limit := map[policy.Scope]int{policy.FolderScope: policy.MaxFolderSources, policy.RoleScope: policy.MaxRoleSources}[entry.Scope]; counts[entry.Scope] > max(limit, 1) {
-			return nil, policy.ErrInvalidConfig
-		}
-	}
-	if counts[policy.OrganizationScope] != 1 || counts[policy.KeyScope] != 1 {
-		return nil, policy.ErrInvalidConfig
-	}
-	// Folders keep the order they came in, the outermost first, because a folder's policy governs
-	// the folders inside it.
-	sort.SliceStable(prepared, func(i, j int) bool {
-		if prepared[i].Scope == prepared[j].Scope {
-			return prepared[i].Scope != policy.FolderScope && prepared[i].ID < prepared[j].ID
-		}
-		return order[prepared[i].Scope] < order[prepared[j].Scope]
-	})
 	result := &PolicyValidation{Status: "valid", UncheckedSections: []UncheckedPolicySection{}}
-	var sources []*sharedPolicySource
-	defer func() { s.keyConfigs.releaseSources(sources) }()
-	values := make([]policy.ScopedSource, 0, len(prepared))
-	for _, entry := range prepared {
-		checked, err := s.checkPolicySource(entry.Config, organizationID, key, &sources)
-		if err != nil {
-			return nil, err
+	var held []*sharedPolicySource
+	defer func() { s.keyConfigs.releaseSources(held) }()
+	chain := make([]policy.ScopedSource, 0, len(order))
+	for _, index := range order {
+		entry := raw[index]
+		source, unchecked, err := s.checkPolicySource(entry.Config, organizationID, key, &held)
+		scoped := policy.ScopedSource{Scope: entry.Scope, ID: entry.ID, Value: source}
+		if err == nil {
+			err = scoped.Fits()
 		}
-		values = append(values, policy.ScopedSource{Scope: entry.Scope, ID: entry.ID, Value: checked.value})
-		for _, section := range checked.unchecked {
+		if err != nil {
+			return nil, setting.Within(strconv.Itoa(index)+".config", err)
+		}
+		chain = append(chain, scoped)
+		for _, section := range unchecked {
 			section.PolicyValidationReference = entry.PolicyValidationReference
 			result.Status = "partial"
 			result.UncheckedSections = append(result.UncheckedSections, section)
 		}
 	}
-	if _, err := policy.ComposeSources(values); err != nil {
+	if _, err := policy.ComposeSources(chain); err != nil {
 		return nil, err
 	}
 	return result, nil
 }
 
-// checkedPolicy is one policy that was checked alone: its compiled settings and
-// the encrypted sections that stayed closed because the check did not receive
-// their roots.
-type checkedPolicy struct {
-	value     *policy.Source
-	unchecked []UncheckedPolicySection
+// policyScopes are the scopes of a saved policy, in the order of a chain.
+var policyScopes = []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope}
+
+// chainOrder returns the places of the policies in the order of a chain, or what no chain holds. It has one policy of a
+// scope, except for a folder with the folders that hold it and for a member's roles.
+func chainOrder(raw []PolicyValidationSource) ([]int, error) {
+	order, count := make([]int, 0, len(raw)), map[policy.Scope]int{}
+	seen := make(map[PolicyValidationReference]bool, len(raw))
+	for index, entry := range raw {
+		most := max(map[policy.Scope]int{policy.FolderScope: policy.MaxFolderSources, policy.RoleScope: policy.MaxRoleSources}[entry.Scope], 1)
+		count[entry.Scope]++
+		at := func(name, format string, arguments ...any) error {
+			return setting.Within(strconv.Itoa(index), setting.At(name, format, arguments...))
+		}
+		switch {
+		case !entry.Scope.Valid():
+			return nil, at("scope", "Use %s", setting.Values(policyScopes))
+		case len(entry.ID) > maxPolicyResourceID:
+			return nil, at("id", "Use at most %d bytes", maxPolicyResourceID)
+		case len(entry.Config) == 0:
+			return nil, at("config", "Add the policy, or null for an empty one")
+		case count[entry.Scope] > most && most > 1:
+			return nil, at("scope", "A request has at most %d policies with the scope %q", most, entry.Scope)
+		case count[entry.Scope] > most:
+			return nil, at("scope", "A request has one policy with the scope %q", entry.Scope)
+		case seen[entry.PolicyValidationReference]:
+			return nil, at("id", "Give each policy of this scope its own ID")
+		}
+		seen[entry.PolicyValidationReference] = true
+		order = append(order, index)
+	}
+	for _, scope := range []policy.Scope{policy.OrganizationScope, policy.KeyScope} {
+		if count[scope] == 0 {
+			return nil, setting.At("", "Add the policy with the scope %q, whose config is null when it is empty", scope)
+		}
+	}
+	// Folders keep the order they came in, the outermost first, because a folder's policy governs
+	// the folders inside it.
+	slices.SortStableFunc(order, func(i, j int) int {
+		a, b := raw[i], raw[j]
+		if a.Scope == policy.FolderScope && b.Scope == policy.FolderScope {
+			return 0
+		}
+		return cmp.Or(cmp.Compare(slices.Index(policyScopes, a.Scope), slices.Index(policyScopes, b.Scope)), cmp.Compare(a.ID, b.ID))
+	})
+	return order, nil
 }
 
-// checkPolicySource compiles one policy and checks it alone, without each
-// encrypted section whose root is missing. The caller releases the sources it
-// adds to held.
-func (s *Service) checkPolicySource(source json.RawMessage, organizationID string, key customerkey.Keys, held *[]*sharedPolicySource) (*checkedPolicy, error) {
+// checkPolicySource checks one policy alone and names each encrypted section whose root is missing. The caller releases
+// the sources that it adds to held.
+func (s *Service) checkPolicySource(source json.RawMessage, organizationID string, key customerkey.Keys, held *[]*sharedPolicySource) (*policy.Source, []UncheckedPolicySection, error) {
 	if bytes.Equal(bytes.TrimSpace(source), []byte("null")) {
 		source = json.RawMessage(`{}`)
 	}
-	var doc map[string]json.RawMessage
-	if json.Unmarshal(source, &doc) != nil {
-		return nil, policy.ErrInvalidConfig
-	}
 	document, err := policy.ParseSourceDocument(source)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	checked := &checkedPolicy{}
-	// Check the rest of the policy without each section whose root is missing.
-	for _, section := range document.EncryptedSections() {
-		if matchesEvery(key, section.KeyIDs) {
-			continue
-		}
-		delete(doc, section.Name)
-		checked.unchecked = append(checked.unchecked, UncheckedPolicySection{Section: section.Name})
-	}
-	var compiled *sharedPolicySource
-	if len(checked.unchecked) == 0 {
-		compiled, err = s.keyConfigs.acquireSourceDocument(document, source, organizationID, key, false)
-	} else {
-		source, _ = json.Marshal(doc)
-		compiled, err = s.keyConfigs.acquireSource(source, organizationID, key)
-	}
+	// Without the key, so that no mistake of a readable setting can repeat an encrypted one.
+	readable, err := s.keyConfigs.acquireSourceDocument(document, source, organizationID, nil, true)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	*held = append(*held, compiled)
-	checked.value = compiled.value
-	// Every bound is the policy's own, so each policy is checked alone:
-	// its matchers build, and its sections, which one request can match
-	// together, keep to the bounds of one policy.
-	if err := compiled.buildMatchers(); err != nil {
-		return nil, err
+	*held = append(*held, readable)
+	if err := readable.buildMatchers(); err != nil {
+		return nil, nil, err
 	}
-	// A rule whose encrypted sections were opened has a second set for them.
-	sections := []*policy.Processing{compiled.value.Config.Processing}
-	for _, rule := range compiled.value.Rules {
+	// Every bound is the policy's own, and one request can match each of its rules, so what they
+	// hold together keeps to the bounds of one policy.
+	sections := []*policy.Processing{readable.value.Config.Processing}
+	var unchecked []UncheckedPolicySection
+	open := func(document *policy.SourceDocument, rule string) error {
+		for _, section := range document.EncryptedSections() {
+			if !matchesEvery(key, section.KeyIDs) {
+				unchecked = append(unchecked, UncheckedPolicySection{Rule: rule, Section: section.Name})
+				continue
+			}
+			opened, err := s.keyConfigs.acquireEncryptedSections(policy.EncryptedSections{Document: document, Units: section.Unit}, organizationID, key)
+			if errors.Is(err, customerkey.ErrEnvelope) {
+				return setting.At(section.Name, "An encrypted value was encrypted for another setting or organization, or changed since")
+			}
+			if err != nil {
+				return err
+			}
+			*held = append(*held, opened)
+			if opened.buildMatchers() != nil {
+				return policy.HiddenMistake(section.Name)
+			}
+			sections = append(sections, opened.value.Config.Processing)
+		}
+		return nil
+	}
+	if err := open(document, ""); err != nil {
+		return nil, nil, err
+	}
+	for _, rule := range readable.value.Rules {
 		sections = append(sections, rule.Value.Config.Processing)
 		if rule.Encrypted == nil {
 			continue
 		}
-		var units policy.Permission
-		for _, section := range rule.Encrypted.EncryptedSections() {
-			if matchesEvery(key, section.KeyIDs) {
-				units |= section.Unit
-				continue
-			}
-			checked.unchecked = append(checked.unchecked, UncheckedPolicySection{Rule: rule.Name, Section: section.Name})
+		if err := open(rule.Encrypted, rule.Name); err != nil {
+			return nil, nil, setting.Within("rules."+rule.Name, err)
 		}
-		if units == 0 {
-			continue
-		}
-		// The rule's readable sections are already in its compiled settings.
-		opened, err := s.keyConfigs.acquireEncryptedSections(policy.EncryptedSections{Document: rule.Encrypted, Units: units}, organizationID, key)
-		if err != nil {
-			return nil, err
-		}
-		*held = append(*held, opened)
-		if err := opened.buildMatchers(); err != nil {
-			return nil, err
-		}
-		sections = append(sections, opened.value.Config.Processing)
 	}
-	if err := policy.CheckSections(sections); err != nil {
-		return nil, err
-	}
-	return checked, nil
+	return readable.value, unchecked, policy.CheckSections(sections)
 }

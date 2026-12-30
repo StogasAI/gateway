@@ -108,7 +108,13 @@ func expected(target reflect.Type) string {
 
 // Values lists what a setting takes as someone writes it, as in "asc" | "desc". In a sentence without quotes, "asc or
 // desc" does not read as the only values that work.
-func Values(values []string) string { return `"` + strings.Join(values, `" | "`) + `"` }
+func Values[Value ~string](values []Value) string {
+	quoted := make([]string, len(values))
+	for index, value := range values {
+		quoted[index] = `"` + string(value) + `"`
+	}
+	return strings.Join(quoted, " | ")
+}
 
 // Choice refuses a value that is none of those that the setting at path takes. An empty value is no setting.
 func Choice(path, value string, values ...string) error {

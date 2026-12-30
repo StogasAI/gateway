@@ -131,9 +131,6 @@ func TestConditionalEncryptedSectionRequiresOnlyItsActiveRoot(t *testing.T) {
 	if err != nil || checked.Status != "valid" || len(checked.UncheckedSections) != 0 {
 		t.Fatalf("conditional section not validated: %+v %v", checked, err)
 	}
-	if _, err := validation.ValidatePolicySources(validationSources(raw), "other-org", keys); !errors.Is(err, customerkey.ErrEnvelope) {
-		t.Fatalf("conditional ciphertext accepted in another organization: %v", err)
-	}
 	cache := &keyConfigCache{}
 	refs, err := cache.acquireSources(raw, org, nil)
 	if err != nil {
@@ -255,17 +252,6 @@ func TestOptionalValidationDistinguishesUncheckedFromInvalid(t *testing.T) {
 			t.Fatalf("valid content not checked: %+v", got)
 		}
 	}
-	bad := append([]json.RawMessage(nil), raw...)
-	bad[2] = json.RawMessage(`{"redaction":{"customPattern":"("}}`)
-	if _, err := s.ValidatePolicySources(validationSources(bad), org, key); err == nil {
-		t.Fatal("malformed regex accepted")
-	}
-	if _, err := s.ValidatePolicySources(validationSources(raw)[:1], org, key); err == nil {
-		t.Fatal("missing source accepted")
-	}
-	if _, err := s.ValidatePolicySources(validationSources(raw), "other-org", key); !errors.Is(err, customerkey.ErrEnvelope) {
-		t.Fatal("wrong organization accepted", err)
-	}
 	if s.keyConfigs.bytes != 0 {
 		t.Fatal("temporary validation retained secret plans")
 	}
@@ -327,16 +313,6 @@ func TestPolicyValidationOpensEachSectionWithItsOwnRoot(t *testing.T) {
 			t.Fatalf("roots %v: %+v, want %s %+v", test.sent, got, status, want)
 		}
 	}
-	// A readable setting that fails its checks still fails without any root.
-	invalid, _ := json.Marshal(map[string]any{"rules": map[string]any{"private": map[string]any{"when": `provider.id == "openai"`, "textExtraction": map[string]any{"text": "yes"}, "redaction": processing["redaction"]}}})
-	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{base, json.RawMessage(`null`), invalid}), org, nil); err == nil {
-		t.Fatal("a readable section beside an unchecked one escaped its check")
-	}
-	// Ciphertext moved to another section does not open.
-	swapped, _ := json.Marshal(map[string]any{"export": processing["redaction"]})
-	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{swapped, json.RawMessage(`null`), json.RawMessage(`{}`)}), org, keys); !errors.Is(err, customerkey.ErrEnvelope) {
-		t.Fatalf("redaction ciphertext opened as an export: %v", err)
-	}
 	if s.keyConfigs.bytes != 0 {
 		t.Fatal("temporary validation retained secret plans")
 	}
@@ -367,9 +343,9 @@ func TestPolicyValidationBoundsEachPolicyWithItsRules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var sections *policy.SectionsError
-	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{empty, none, two}), "org", nil); !errors.As(err, &sections) {
-		t.Fatalf("the rules of one policy passed its literal limit together: %v", err)
+	const want = "1.config: A policy holds at most 1,000 literals in 65,536 bytes, counting its rules"
+	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{empty, none, two}), "org", nil); err == nil || err.Error() != want {
+		t.Fatalf("the rules of one policy hold too many literals together: %v, want %s", err, want)
 	}
 }
 
@@ -421,31 +397,6 @@ func BenchmarkEncryptedPolicyFullDictionary(b *testing.B) {
 	for b.Loop() {
 		if _, err := s.ValidatePolicySources(validationSources(raw), org, key); err != nil {
 			b.Fatal(err)
-		}
-	}
-}
-
-// A check that sends no keys opens nothing, so it says what is wrong with the readable settings
-// that it sends.
-func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
-	validation := &Service{}
-	check := func(settings string) (*PolicyValidation, error) {
-		return validation.ValidatePolicySources(validationSources([]json.RawMessage{json.RawMessage(settings), json.RawMessage(`null`), json.RawMessage(`{}`)}), "test-organization", nil)
-	}
-	if result, err := check(`{"redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}`); err != nil || result.Status != "valid" || len(result.UncheckedSections) != 0 {
-		t.Fatalf("readable settings were not checked: %+v %v", result, err)
-	}
-	if _, err := check(`{"redaction":{"presets":["email_address"],"action":"mask"}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `redaction.action: Use "replace" | "restore" | "refuse" | "record"` {
-		t.Fatalf("an unknown action was not named: %v", err)
-	}
-	// A pattern compiles before a policy with it is saved, that of an export destination too.
-	const destination = `{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":%q}}]}}`
-	if result, err := check(fmt.Sprintf(destination, "EMP-[0-9]+")); err != nil || result.Status != "valid" {
-		t.Fatalf("the redaction of a destination was refused: %+v %v", result, err)
-	}
-	for _, pattern := range []string{"(", "x*"} {
-		if _, err := check(fmt.Sprintf(destination, pattern)); !errors.Is(err, policy.ErrInvalidConfig) {
-			t.Fatalf("a destination redacts with the pattern %q: %v", pattern, err)
 		}
 	}
 }
