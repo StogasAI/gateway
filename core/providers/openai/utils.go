@@ -119,7 +119,7 @@ func defaultSupportsToolSearch(provider schemas.ModelProvider, model string) boo
 
 // defaultSupportsAsyncTools: async tool calling is GPT-6 Astra and later.
 func defaultSupportsAsyncTools(model string) bool {
-	return strings.Contains(bareModelLower(model), "gpt-6")
+	return schemas.GPTSince(model, 6, 0) // Stogas
 }
 
 // defaultReasoningEffort is the name-based fallback for

@@ -307,8 +307,7 @@ func TestMessagesRefusalsTakeAnthropicsShape(t *testing.T) {
 }
 
 // Anthropic's SDKs add beta=true to the URL of a beta call and send anthropic-beta, which the
-// Messages route reads. Every other route refuses the query, and takes a request without the values
-// of the header (catalog.Betas).
+// Messages route reads (catalog.Betas). Every other route refuses the query and ignores the header.
 func TestMessagesRouteTakesBetaQueryAndHeader(t *testing.T) {
 	for _, test := range []struct {
 		uri    string

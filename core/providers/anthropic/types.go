@@ -1439,6 +1439,9 @@ type AnthropicContentBlock struct {
 	// a 400. Set on tool_use and tool_result only.
 	ToolsetName *string `json:"toolset_name,omitempty"`
 
+	// Status says on a tool_result whether its call goes on: "running", "completed" or "failed" (async tools).
+	Status *string `json:"status,omitempty"` // Stogas
+
 	// mcp_tool_listing: the server and its tools, in the shape of a Responses mcp_list_tools item.
 	MCPServerName *string                    `json:"mcp_server_name,omitempty"`
 	Tools         []schemas.ResponsesMCPTool `json:"tools,omitempty"`
@@ -1813,6 +1816,9 @@ const (
 	// Memory (client-side)
 	AnthropicToolTypeMemory20250818 AnthropicToolType = "memory_20250818"
 
+	// Wait (client-side), which Claude calls while the call of an async tool goes on
+	AnthropicToolTypeWait20261101 AnthropicToolType = "wait_20261101" // Stogas
+
 	// Tool search (client-side, for defer_loading)
 	AnthropicToolTypeToolSearchBM25          AnthropicToolType = "tool_search_tool_bm25"
 	AnthropicToolTypeToolSearchBM2520251119  AnthropicToolType = "tool_search_tool_bm25_20251119"
@@ -1922,6 +1928,7 @@ type AnthropicTool struct {
 	InputExamples       []AnthropicToolInputExample     `json:"input_examples,omitempty"`        // Beta: example inputs for the tool
 	EagerInputStreaming *bool                           `json:"eager_input_streaming,omitempty"` // Custom tools only; beta fine-grained-tool-streaming-2025-05-14
 	Configs             json.RawMessage                 `json:"configs,omitempty"`               // Stogas: client toolsets only: which members are on, as the client wrote it
+	MaxWaitSeconds      *int                            `json:"max_wait_seconds,omitempty"`      // Stogas: wait_20261101 only: the longest wait
 	AsWritten           json.RawMessage                 `json:"-"`                               // Stogas: see schemas/aswritten.go
 
 	*AnthropicToolComputerUse

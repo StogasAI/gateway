@@ -48,8 +48,12 @@ var baseCapabilities = schemas.ModelCapabilities{
 	// Core asks only the newest Claude models to review their own tool calls, and Claude Haiku 4.5 does it
 	// too (capture anthropic/safeguards).
 	SupportsSafeguards: new(true),
+	// Core would take the skills of a container away from Claude on Google Cloud, where Anthropic runs them too.
+	SupportsSkills: new(true),
 	// Audio in a Responses message goes only to a deployment that takes it.
 	SupportsResponsesAudioInput: new(true),
+	// A deployment whose model waits for each call's output gets no tool and no call marked async.
+	SupportsAsyncTools: new(true),
 	// A deployment without OpenAI's prompt cache marks gets neither the marks nor the options.
 	SupportsPromptCacheBreakpoint: new(true),
 	// Only a deployment that reasons gets reasoning controls, an effort of its own scale, and

@@ -1,0 +1,195 @@
+{
+	"shows": "Claude takes an image of an MCP tool back in the tool's result under mcp-client-2026-11-21 alone, and counts it as any other image of the conversation. Only tokens are counted, so the check costs nothing.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "a text",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Chart our revenue by quarter."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01ChartOfTheRevenue123",
+									"name": "chart",
+									"server_name": "reports",
+									"input": {}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01ChartOfTheRevenue123",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Revenue by quarter"
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Here it is."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which quarter was best?"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-11-21"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 80
+				}
+			}
+		},
+		{
+			"name": "an image",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Chart our revenue by quarter."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01ChartOfTheRevenue123",
+									"name": "chart",
+									"server_name": "reports",
+									"input": {}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01ChartOfTheRevenue123",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Revenue by quarter"
+										},
+										{
+											"type": "image",
+											"source": {
+												"type": "base64",
+												"media_type": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg=="
+											}
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Here it is."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which quarter was best?"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-11-21"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 110
+				}
+			}
+		},
+		{
+			"name": "an image, older",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Chart our revenue by quarter."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "mcp_tool_use",
+									"id": "mcptoolu_01ChartOfTheRevenue123",
+									"name": "chart",
+									"server_name": "reports",
+									"input": {}
+								},
+								{
+									"type": "mcp_tool_result",
+									"tool_use_id": "mcptoolu_01ChartOfTheRevenue123",
+									"is_error": false,
+									"content": [
+										{
+											"type": "text",
+											"text": "Revenue by quarter"
+										},
+										{
+											"type": "image",
+											"source": {
+												"type": "base64",
+												"media_type": "image/png",
+												"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg=="
+											}
+										}
+									]
+								},
+								{
+									"type": "text",
+									"text": "Here it is."
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Which quarter was best?"
+						}
+					]
+				},
+				"headers": {
+					"anthropic-beta": "mcp-client-2026-09-15"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.1.content.1.mcp_tool_result.content.1.type: Input should be 'text'"
+					},
+					"request_id": "req_011CiXftDYJESkCMZ5sMQ4y9"
+				}
+			}
+		}
+	]
+}

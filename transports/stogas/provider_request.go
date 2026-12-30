@@ -203,10 +203,10 @@ var claudeBetaOverrides = map[string]bool{
 }
 
 // prepareMessagesCall has core keep Claude's own reply to a Messages request, which the client gets
-// as Claude wrote it, and adds the anthropic-beta values that the request carries and the hosting
-// takes. Core checks them by the provider that it builds the body for, while a cloud's call runs
-// as a custom provider, whose values core does not check. Each pair writes its own headers, and
-// body preparation adds the values that the body needs.
+// as Claude wrote it, and adds the request's anthropic-beta values that the hosting gets. Core checks
+// them by the provider that it builds the body for, while a cloud's call runs as a custom provider,
+// whose values core does not check. Each pair writes its own headers, and body preparation adds the
+// values that the body needs.
 func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest) {
 	keepRawReply(ctx)
 	anthropicprovider.CarryRawEvents(ctx)
@@ -214,18 +214,29 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 	if resolution.Provider == catalog.ProviderAWS || resolution.Provider == catalog.ProviderGoogleCloud {
 		builder = cloudClaudeBuildConfig(resolution.Model, resolution.Deployment.Hosting, false).Provider
 	}
-	carried := anthropicprovider.FilterBetaHeadersForProvider(resolution.AnthropicBeta, builder, claudeBetaOverrides)
-	// Core knows the connector by its family of values, and names the older version for a server where the
-	// request names none. A hosting that runs only that one refuses the newer value.
-	listsMCPTools := resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing()
-	for _, value := range carried {
-		if value != catalog.ClaudeMCPToolListingVersion || listsMCPTools {
-			addAnthropicBeta(ctx, value)
-		}
-	}
-	for _, value := range resolution.UnvettedBetas() {
+	for _, value := range claudeBetas(resolution, builder) {
 		addAnthropicBeta(ctx, value)
 	}
+}
+
+// requestingBetas are the starts of the anthropic-beta values that ask Claude for something by themselves, or for one
+// version of it. Any other value announces a field of the body.
+var requestingBetas = []string{"compact-", "interleaved-thinking-", "mcp-client-", "redact-thinking-", "skills-", "thinking-display-titles-"}
+
+// claudeBetas lists the anthropic-beta values of a Messages request that the hosting gets. Where Anthropic runs Claude, it
+// gets them as the client sent them, as it asks of every gateway
+// (https://code.claude.com/docs/en/llm-gateway-protocol#forward-as-open-lists): it knows its own values, and an error
+// that names one makes Claude Code go on without it. Claude Code sends its whole set on every request, and a company that
+// runs Claude itself refuses a request over a value that it lacks. It therefore gets only the values that ask for
+// something, where core's table says that it takes them, and core adds the value of each field that the body holds.
+func claudeBetas(resolution *catalog.ResolvedRequest, builder schemas.ModelProvider) []string {
+	// Core knows the connector by its family of values, and names the older version for a server where the
+	// request names none. A hosting that runs only that one refuses the version that lists tools.
+	listsMCPTools := resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing()
+	return slices.DeleteFunc(anthropicprovider.FilterBetaHeadersForProvider(resolution.AnthropicBeta, builder, claudeBetaOverrides), func(value string) bool {
+		return value == catalog.ClaudeMCPToolListingVersion && !listsMCPTools ||
+			builder != schemas.Anthropic && !slices.ContainsFunc(requestingBetas, func(start string) bool { return strings.HasPrefix(value, start) })
+	})
 }
 
 // nameClaudeMCPVersion names the newer version of Claude's MCP connector where core would name the older

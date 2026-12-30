@@ -106,16 +106,15 @@ func TestUnknownFieldsAreNamedToTheClientAlone(t *testing.T) {
 		many = append(many, fmt.Sprintf(`"future_%04d":true`, cap(many)-1-index))
 	}
 	for name, test := range map[string]struct {
-		body          string
-		header, names []string
+		body  string
+		names []string
 	}{
 		"none": {},
 		"in every element of a list": {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","rank":1},{"type":"text","text":"b","rank":2}]},{"role":"user","content":"c","rank":3}]`,
 			names: []string{"messages.content.rank", "messages.rank"}},
 		"in an object that nobody knows": {body: `"future_field":{"limit":1,"other":[{"key":2}]}`, names: []string{"future_field"}},
 		"null":                           {body: `"future_field":null`},
-		"in a header and in the body":    {body: `"zeta":1,"alpha":true`, header: []string{"new-2026-12-27"}, names: []string{"alpha", "zeta", "anthropic-beta.new-2026-12-27"}},
-		"a long value of a header":       {header: []string{long}, names: []string{("anthropic-beta." + long)[:maxUnknownNameBytes] + "…"}},
+		"in one order":                   {body: `"zeta":1,"alpha":true`, names: []string{"alpha", "zeta"}},
 		"more than an error names":       {body: strings.Join(many, ","), names: strings.Fields("future_0000 future_0001 future_0002 future_0003 future_0004 future_0005 future_0006 future_0007")},
 		"the longest name":               {body: `"` + long + `":1`, names: []string{long}},
 		"longer names":                   {body: `"` + long + `b":1,"` + long + `c":1`, names: []string{long + "…"}},
@@ -127,7 +126,7 @@ func TestUnknownFieldsAreNamedToTheClientAlone(t *testing.T) {
 				test.body = strings.TrimPrefix(test.body+`,"messages":[{"role":"user","content":"hi"}]`, ",")
 			}
 			input := RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: requestBody("deployment:openai-gpt-5.6-sol", test.body),
-				UnknownBetas: test.header, AvailableCredentials: map[string][]int{"openai": {0}}}
+				AvailableCredentials: map[string][]int{"openai": {0}}}
 			resolved, err := ResolveRequest(input)
 			if err != nil {
 				t.Fatal(err)
@@ -175,7 +174,7 @@ func checkedFields(api string, raw map[string]json.RawMessage) ([]string, error)
 	if err == nil {
 		err = taken.native
 	}
-	return taken.lost(true, true), err
+	return taken.lost(true), err
 }
 
 // withoutAsWritten returns a request without what its tools hold beside the fields that the gateway knows, and lists that.
@@ -340,8 +339,6 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"audio":null,"function_call":{"name":"f","arguments":"{}"}}]`},
 		"messages.0.content.0.document.context: context is not supported; send it in a text block": {"/v1/messages",
 			`"max_tokens":16,"messages":[{"role":"user","content":[{"type":"document","context":"From 2024.","source":{"type":"text","media_type":"text/plain","data":"hi"}}]}]`},
-		"messages.0.content.0.tool_result.status: status is not supported; use is_error": {"/v1/messages",
-			`"max_tokens":16,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","status":"failed"}]}]`},
 	} {
 		if _, err := check(request[0], request[1]); err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want %s", request[0], err, want)

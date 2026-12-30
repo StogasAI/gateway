@@ -847,10 +847,15 @@ func openAIWebSearchCallID(id string) bool {
 // browser. Each call names the function, such as left_click, and its toolset, which the result repeats
 // (capture anthropic/memory-and-toolsets). Only a Messages request holds one, because no other
 // interface has a place for the toolset of a call.
+//
+// Claude calls the wait tool while a call of another tool still runs, whose result says so in its status and
+// comes again when the tool is done (capture anthropic/async-tools). Only a Messages request holds one, because
+// OpenAI marks the call instead (ServesAsyncTools).
 const (
 	AnthropicBashToolType        = "bash_20250124"
 	AnthropicTextEditorToolType  = "text_editor_20250728"
 	AnthropicMemoryToolType      = "memory_20250818"
+	AnthropicWaitToolType        = "wait_20261101"
 	AnthropicComputerToolsetType = "computer_toolset_20260801"
 	AnthropicBrowserToolsetType  = "browser_toolset_20260801"
 )
@@ -865,6 +870,8 @@ func AnthropicClientToolName(rawType string) (string, bool) {
 		return "str_replace_based_edit_tool", true
 	case AnthropicMemoryToolType:
 		return "memory", true
+	case AnthropicWaitToolType:
+		return "wait", true
 	case AnthropicComputerToolsetType:
 		return "computer", true
 	case AnthropicBrowserToolsetType:

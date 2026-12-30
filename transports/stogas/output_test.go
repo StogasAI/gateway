@@ -143,6 +143,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 	want := map[string]outputStart{
 		// Claude names the tool in the event that starts a call, and its first text or input comes
 		// later, after an empty one.
+		"anthropic/agent-skills: the container sent back":                                 {5, 6, 19},
 		"anthropic/bash-and-text-editor: a forced bash call, streamed":                    {1, 1, 1},
 		"anthropic/bash-and-text-editor: a forced text editor call, streamed":             {1, 1, 1},
 		"anthropic/eager-input-streaming: stream":                                         {1, 1, 1},
@@ -346,6 +347,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		// after the tool has run. The answer is the text, the image or the client's call that follows.
 		"openai/agent-messages: openai: a marked argument in a stream":      {2, 2, 2},
 		"openai/agent-messages: azure: a marked argument in a stream":       {2, 2, 2},
+		"openai/async-tools: a streamed call":                               {2, 2, 2},
 		"openai/code-interpreter: a streamed run":                           {2, 2, 24},
 		"azure/code-interpreter: a streamed run in the container by its ID": {2, 2, 65},
 		"azure/file-search: a streamed search":                              {2, 2, 9},

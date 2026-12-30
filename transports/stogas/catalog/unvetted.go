@@ -28,9 +28,6 @@ type unvetted struct {
 	// Only the provider that writes the interface gets them (ResolvedRequest.keepsToolFields), because the others take a
 	// new field later, and refuse it until then.
 	toolFields unknownFields
-	// betas are the anthropic-beta values that the gateway does not know. Anthropic gets them beside a tool that may need
-	// one (ResolvedRequest.UnvettedBetas).
-	betas []string
 	// native is the refusal of the first item, block, tool or other word that only the provider whose interface the
 	// request uses may know, for a request that no such deployment can serve. word is that word, and place its path.
 	// content says that it stands in the conversation, which goes to a model whole. Any other such word stays out where
@@ -71,17 +68,12 @@ func (u unvetted) forOthers(fields map[string]json.RawMessage) unvetted {
 	return u
 }
 
-// lost names what a deployment gets the request without: the fields that no provider gets, and those of tools and the
-// betas where it takes none.
-func (u *unvetted) lost(toolFields, betas bool) []string {
+// lost names what a deployment gets the request without: the fields that no provider gets, and those of tools where it
+// takes none.
+func (u *unvetted) lost(toolFields bool) []string {
 	names := slices.Clone(u.fields)
 	if toolFields {
 		names.add(u.toolFields...)
-	}
-	if betas {
-		for _, value := range u.betas {
-			names.add("anthropic-beta." + value)
-		}
 	}
 	return names
 }
@@ -141,16 +133,6 @@ func (r *ResolvedRequest) dropToolFields() {
 			delete(tool, asWrittenField)
 		}
 	}
-}
-
-// UnvettedBetas lists the anthropic-beta values that Anthropic gets although the gateway does not know them: those of a
-// request with a tool, or a field of one, that the gateway does not know either and that may need a value. Claude's other
-// hostings refuse a value that they do not have.
-func (r *ResolvedRequest) UnvettedBetas() []string {
-	if r == nil || r.Provider != schemas.Anthropic || !r.keepsToolFields() {
-		return nil
-	}
-	return r.params.unvetted.betas
 }
 
 // sendsUnknown reports whether the provider gets something of which nothing says where it sends the request's content: a

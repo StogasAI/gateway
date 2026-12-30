@@ -2720,6 +2720,9 @@ type ResponsesToolMessage struct {
 	// computer_toolset_20260801). Anthropic requires it on both halves of a
 	// call/result pair or neither, so it rides the call and the output alike.
 	ToolsetName *string `json:"toolset_name,omitempty"`
+	// ResultStatus says on a call's output whether the call goes on, as Anthropic's async tools write it: "running",
+	// "completed" or "failed". OpenAI marks the call instead (Async).
+	ResultStatus *string `json:"result_status,omitempty"` // Stogas
 	// ItemCaller and CreatedBy are shared by the shell and apply_patch items; they sit
 	// here because duplicate json keys across embedded structs are silently dropped.
 	ItemCaller  *ResponsesShellCaller `json:"caller,omitempty"`
@@ -4246,6 +4249,7 @@ type ResponsesTool struct {
 	EagerInputStreaming *bool                  `json:"eager_input_streaming,omitempty"` // Anthropic fine-grained-tool-streaming-2025-05-14
 	MaxCharacters       *int                   `json:"max_characters,omitempty"`        // Anthropic text_editor_20250728+: view size limit
 	Configs             json.RawMessage        `json:"configs,omitempty"`               // Stogas: Anthropic client toolsets: which members are on, as the client wrote it
+	MaxWaitSeconds      *int                   `json:"max_wait_seconds,omitempty"`      // Stogas: Anthropic wait_20261101: the longest wait
 	AsWritten           json.RawMessage        `json:"as_written,omitempty"`            // Stogas: see aswritten.go
 
 	*ResponsesToolFunction
@@ -4358,6 +4362,11 @@ func (t ResponsesTool) MarshalJSON() ([]byte, error) {
 	}
 	if t.Configs != nil { // Stogas
 		if data, err = sjson.SetRawBytes(data, "configs", t.Configs); err != nil {
+			return nil, err
+		}
+	}
+	if t.MaxWaitSeconds != nil { // Stogas
+		if data, err = sjson.SetBytes(data, "max_wait_seconds", *t.MaxWaitSeconds); err != nil {
 			return nil, err
 		}
 	}
@@ -4477,6 +4486,7 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 		"max_characters",        // 10
 		"configs",               // 11 — Stogas
 		"as_written",            // 12 — Stogas
+		"max_wait_seconds",      // 13 — Stogas
 	)
 
 	// Extract type field
@@ -4537,6 +4547,9 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 	}
 	if v := fields[12]; v.IsObject() { // Stogas
 		t.AsWritten = json.RawMessage(v.Raw)
+	}
+	if v := fields[13]; v.Type == gjson.Number { // Stogas
+		t.MaxWaitSeconds = new(int(v.Int()))
 	}
 
 	// Anthropic's tool-search meta-tool identifies its variant (regex vs bm25)

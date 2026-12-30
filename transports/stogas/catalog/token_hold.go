@@ -32,6 +32,11 @@ const (
 	// openai/hosted-shell, openai/code-interpreter, openai/computer-use, openai/file-search and
 	// openai/image-generation), and 974 for Anthropic's text editor.
 	inputHoldProviderToolTokens = 1500
+	// A skill that a container loads adds its name and its description, of at most 1,024 characters
+	// (https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview), which a request
+	// that names the skill does not show: 306 tokens for each of Anthropic's own (capture
+	// anthropic/agent-skills). The figure of the container's tool covers the instructions for skills.
+	inputHoldSkillTokens = 500
 	// A toolset declares dozens of functions in one entry: Claude's computer toolset added 4,236 tokens
 	// and its browser toolset 6,874 with every member on (capture anthropic/memory-and-toolsets).
 	inputHoldToolsetTokens = 8000
@@ -183,6 +188,7 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	collectMessageList(rawData["messages"], &stats)
 	collectResponsesInput(rawData["input"], &stats)
 	appendToolDefinitions(rawData["tools"], &stats)
+	stats.ToolPromptTokens += skillPromptTokens(rawData[containerField])
 	appendCompactJSONText(rawData["response_format"], &stats)
 	appendCompactJSONText(rawData["context_management"], &stats)
 	appendCompactJSONText(rawData["task_budget"], &stats)
@@ -488,7 +494,13 @@ func toolPromptTokens(raw json.RawMessage) int {
 	case AnthropicComputerToolsetType, AnthropicBrowserToolsetType:
 		return inputHoldToolsetTokens
 	}
-	return inputHoldProviderToolTokens
+	return inputHoldProviderToolTokens + skillPromptTokens(tool["environment"])
+}
+
+// skillPromptTokens is what the skills that a container loads add to the input.
+func skillPromptTokens(container json.RawMessage) int {
+	options, _ := rawObjectValue(container)
+	return inputHoldSkillTokens * rawArrayLen(options["skills"])
 }
 
 // appendNamespaceToolDefinitions counts each tool of a namespace as a tool with the namespace's

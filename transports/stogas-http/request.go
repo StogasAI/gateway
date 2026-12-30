@@ -323,8 +323,7 @@ func unsupportedInferenceHeader(ctx *requestContext) string {
 
 // internalHeader reports a header that looks like a control of the gateway and
 // is none. Other headers are ignored, as RFC 9110 section 5.1 asks, and none
-// reach a provider. The record of a request names the anthropic-beta values
-// that it went without (catalog.Betas).
+// reach a provider but the anthropic-beta of a Messages request (catalog.Betas).
 func internalHeader(name string) bool {
 	return strings.HasPrefix(name, "x-bf-") || strings.HasPrefix(name, "x-stogas-")
 }

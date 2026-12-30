@@ -124,13 +124,17 @@ func setAnthropicMCPResult(msg *schemas.ResponsesMessage, block AnthropicContent
 		}
 		output.ResponsesFunctionToolCallOutputBlocks = make([]schemas.ResponsesMessageContentBlock, 0, len(content.ContentBlocks))
 		for _, part := range content.ContentBlocks {
-			// Anthropic documents text alone here. A block of another kind keeps its type.
-			partType := textType
-			if part.Type != AnthropicContentBlockTypeText {
-				partType = schemas.ResponsesMessageContentBlockType(part.Type)
+			// Anthropic documents text and, from mcp-client-2026-11-21 on, images. A block of another
+			// kind keeps its type.
+			block := schemas.ResponsesMessageContentBlock{Type: textType, Text: part.Text, CacheControl: part.CacheControl}
+			switch part.Type {
+			case AnthropicContentBlockTypeText:
+			case AnthropicContentBlockTypeImage:
+				block = part.toBifrostResponsesImageBlock()
+			default:
+				block.Type = schemas.ResponsesMessageContentBlockType(part.Type)
 			}
-			output.ResponsesFunctionToolCallOutputBlocks = append(output.ResponsesFunctionToolCallOutputBlocks,
-				schemas.ResponsesMessageContentBlock{Type: partType, Text: part.Text, CacheControl: part.CacheControl})
+			output.ResponsesFunctionToolCallOutputBlocks = append(output.ResponsesFunctionToolCallOutputBlocks, block)
 		}
 	}
 	msg.ResponsesToolMessage.Output = output
@@ -223,8 +227,11 @@ func anthropicMCPResultBlock(msg *schemas.ResponsesMessage) *AnthropicContentBlo
 		block.Content.ContentBlocks = text(*tool.Output.ResponsesToolCallOutputStr)
 	default:
 		for _, part := range tool.Output.ResponsesFunctionToolCallOutputBlocks {
-			block.Content.ContentBlocks = append(block.Content.ContentBlocks,
-				AnthropicContentBlock{Type: AnthropicContentBlockTypeText, Text: part.Text, CacheControl: part.CacheControl})
+			result := AnthropicContentBlock{Type: AnthropicContentBlockTypeText, Text: part.Text, CacheControl: part.CacheControl}
+			if image := convertContentBlockToAnthropic(part); image != nil && image.Type == AnthropicContentBlockTypeImage {
+				result = *image
+			}
+			block.Content.ContentBlocks = append(block.Content.ContentBlocks, result)
 		}
 	}
 	return block

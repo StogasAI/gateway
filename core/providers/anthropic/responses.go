@@ -7619,6 +7619,8 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 					ResponsesToolMessage: &schemas.ResponsesToolMessage{
 						CallID:      block.ToolUseID,
 						ToolsetName: block.ToolsetName,
+
+						ResultStatus: block.Status, // Stogas
 					},
 				}
 				// Initialize the nested struct before any writes
@@ -8540,6 +8542,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 					ResponsesToolMessage: &schemas.ResponsesToolMessage{
 						CallID:      block.ToolUseID,
 						ToolsetName: block.ToolsetName,
+
+						ResultStatus: block.Status, // Stogas
 					},
 				}
 				// Initialize the nested struct before any writes
@@ -9195,6 +9199,7 @@ func convertBifrostFunctionCallOutputToAnthropicToolResultBlock(msg *schemas.Res
 			ToolUseID:    providerUtils.SanitizeAnthropicToolUseIDPtr(msg.ResponsesToolMessage.CallID),
 			CacheControl: msg.CacheControl,
 			ToolsetName:  msg.ResponsesToolMessage.ToolsetName,
+			Status:       msg.ResponsesToolMessage.ResultStatus, // Stogas
 		}
 
 		if msg.ResponsesToolMessage.Output != nil {
@@ -11213,6 +11218,8 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 	// Stogas: a client toolset goes as the client wrote it. A model that does not take it says so.
 	case schemas.ResponsesToolType(AnthropicToolTypeComputerToolset20260801), schemas.ResponsesToolType(AnthropicToolTypeBrowserToolset20260801):
 		return &AnthropicTool{Type: schemas.Ptr(AnthropicToolType(tool.Type)), Configs: tool.Configs}
+	case schemas.ResponsesToolType(AnthropicToolTypeWait20261101): // Stogas
+		return &AnthropicTool{Type: schemas.Ptr(AnthropicToolTypeWait20261101), Name: "wait", MaxWaitSeconds: tool.MaxWaitSeconds}
 	case schemas.ResponsesToolTypeAsWritten: // Stogas
 		return &AnthropicTool{}
 	// Stogas: OpenAI's first web search is Claude's search too. Upstream left it out.

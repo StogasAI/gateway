@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"bytes"
+	"encoding/json"
+	"slices"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -57,18 +59,23 @@ func (r *ResolvedRequest) ToolNameLimit() providerutils.ToolNameLimit {
 // hasToolGrammar reports whether one of a request's custom tools, or of those in a namespace, has a grammar, which holds
 // the tool's input to a form.
 func hasToolGrammar(tools []byte) bool {
-	if !bytes.Contains(tools, []byte("grammar")) {
+	return anyTool(tools, "grammar", func(tool map[string]json.RawMessage) bool {
+		custom, _ := rawjson.Object(tool["custom"])
+		return slices.ContainsFunc([][]byte{tool["format"], custom["format"]}, func(format []byte) bool {
+			object, _ := rawjson.Object(format)
+			return rawStringValue(object["type"]) == "grammar"
+		})
+	})
+}
+
+// anyTool reports whether has holds for one of a request's tools or of those in a namespace. Without word in them, it
+// holds for none.
+func anyTool(tools []byte, word string, has func(map[string]json.RawMessage) bool) bool {
+	if !bytes.Contains(tools, []byte(word)) {
 		return false
 	}
 	for _, entry := range rawjson.Items(tools) {
-		tool, _ := rawjson.Object(entry)
-		custom, _ := rawjson.Object(tool["custom"])
-		for _, format := range [][]byte{tool["format"], custom["format"]} {
-			if object, _ := rawjson.Object(format); rawStringValue(object["type"]) == "grammar" {
-				return true
-			}
-		}
-		if hasToolGrammar(tool["tools"]) {
+		if tool, _ := rawjson.Object(entry); has(tool) || anyTool(tool["tools"], word, has) {
 			return true
 		}
 	}

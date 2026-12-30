@@ -479,8 +479,8 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	}
 	r.keepCarriedPromptCacheOptions(r.pricing.RawBody)
 	r.keepCarriedContent()
-	if r.responses != nil && !r.Deployment.Capabilities.ProgrammaticToolCalling {
-		r.responses.Tools = withoutProgramFields(r.responses.Tools)
+	if r.responses != nil {
+		r.responses.Tools = r.lackedToolFields().leaveOut(r.responses.Tools)
 	}
 	if r.responses != nil && r.Bridged() {
 		// It caps the calls of tools that the provider runs, and a deployment that takes the cap on Chat Completions has
@@ -489,26 +489,49 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	}
 }
 
-// withoutProgramFields returns a request's tools without what only a program reads (HostedToolPrograms): the schema of
-// a function's output, which reaches no prompt without one, and the callers of a tool. Models that run no program refuse
-// a tool that one may call, although they may call it as well (capture openai/programmatic-tool-calling), and a tool that
-// only a program may call reaches none of them. The callers of Claude's web tools are Claude's own code.
-func withoutProgramFields(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
-	if len(tools) == 0 {
+// lackedToolFields are the fields of a client's tools that a model refuses.
+type lackedToolFields struct {
+	// programs are those that only a program reads (HostedToolPrograms): the schema of a function's output, which reaches
+	// no prompt without one, and the callers of a tool. Models that run no program refuse a tool that one may call,
+	// although they may call it as well (capture openai/programmatic-tool-calling), and a tool that only a program may
+	// call reaches none of them.
+	programs bool
+	// async marks a tool whose call the model does not wait for (captures openai/async-tools and azure/async-tools).
+	async bool
+}
+
+func (r *ResolvedRequest) lackedToolFields() lackedToolFields {
+	return lackedToolFields{programs: !r.Deployment.Capabilities.ProgrammaticToolCalling, async: !r.takesAsyncTools()}
+}
+
+// takesAsyncTools reports whether the model goes on before an async tool has its output. Any other model waits for the
+// output, as for any call.
+func (r *ResolvedRequest) takesAsyncTools() bool {
+	return r.takesResponsesControls() && openaiprovider.ServesAsyncTools(r.Deployment.ModelID)
+}
+
+// leaveOut returns a request's tools without the fields. The callers of Claude's web tools are Claude's own code.
+func (l lackedToolFields) leaveOut(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
+	if len(tools) == 0 || l == (lackedToolFields{}) {
 		return tools
 	}
 	kept := make([]schemas.ResponsesTool, len(tools))
 	for index, tool := range tools {
-		switch {
-		case tool.ResponsesToolNamespace != nil:
-			tool.ResponsesToolNamespace = &schemas.ResponsesToolNamespace{Tools: withoutProgramFields(tool.ResponsesToolNamespace.Tools)}
-		case tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil:
-			function := *tool.ResponsesToolFunction
-			function.OutputSchema = nil
-			tool.ResponsesToolFunction = &function
+		if tool.ResponsesToolNamespace != nil {
+			tool.ResponsesToolNamespace = &schemas.ResponsesToolNamespace{Tools: l.leaveOut(tool.ResponsesToolNamespace.Tools)}
 		}
-		if tool.Type != schemas.ResponsesToolTypeWebSearch && tool.Type != schemas.ResponsesToolTypeWebFetch {
-			tool.AllowedCallers = nil
+		if l.async {
+			tool.Async = nil
+		}
+		if l.programs {
+			if tool.ResponsesToolFunction != nil && tool.ResponsesToolFunction.OutputSchema != nil {
+				function := *tool.ResponsesToolFunction
+				function.OutputSchema = nil
+				tool.ResponsesToolFunction = &function
+			}
+			if tool.Type != schemas.ResponsesToolTypeWebSearch && tool.Type != schemas.ResponsesToolTypeWebFetch {
+				tool.AllowedCallers = nil
+			}
 		}
 		kept[index] = tool
 	}
@@ -574,7 +597,7 @@ func withoutChatPreferences(request *openaiprovider.OpenAIChatRequest) {
 // Completions.
 func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest) {
 	params := &request.ResponsesParameters
-	params.Truncation, params.MaxToolCalls, params.Tools = nil, nil, withoutProgramFields(params.Tools)
+	params.Truncation, params.MaxToolCalls, params.Tools = nil, nil, lackedToolFields{programs: true, async: true}.leaveOut(params.Tools)
 	if params.Reasoning != nil && params.Reasoning.Context != nil {
 		reasoning := *params.Reasoning
 		reasoning.Context = nil
@@ -641,8 +664,13 @@ func (r *ResolvedRequest) carryResponsesItem(item *schemas.ResponsesMessage, mar
 	if item.Content != nil {
 		r.carryResponsesBlocks(item.Content.ContentBlocks, marks)
 	}
-	if tool := item.ResponsesToolMessage; tool != nil && tool.Output != nil {
-		r.carryResponsesBlocks(tool.Output.ResponsesFunctionToolCallOutputBlocks, marks)
+	if tool := item.ResponsesToolMessage; tool != nil {
+		if !r.takesAsyncTools() {
+			tool.Async = nil
+		}
+		if tool.Output != nil {
+			r.carryResponsesBlocks(tool.Output.ResponsesFunctionToolCallOutputBlocks, marks)
+		}
 	}
 }
 

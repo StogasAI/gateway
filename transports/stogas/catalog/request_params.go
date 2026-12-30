@@ -22,11 +22,11 @@ type requestParams struct {
 	// unvetted is what the request holds that the gateway does not know.
 	unvetted unvetted
 	// missing names the request's tools that the deployments lack, and tuning the settings of its hosted tools that
-	// each wire has no place for (tuningLost). grammar reports a custom tool that holds its input to a form, and
-	// listing that the reply should list the tools of an MCP server (ClaudeMCPToolListingVersion).
-	missing          unknownFields
-	tuning           [toolWires]unknownFields
-	grammar, listing bool
+	// each wire has no place for (tuningLost). grammar reports a custom tool that holds its input to a form, and async a
+	// tool whose call the model need not wait for.
+	missing        unknownFields
+	tuning         [toolWires]unknownFields
+	grammar, async bool
 	// fields are the request's top-level fields as routing read them, on route, and limits the names of its output
 	// limit there. thinking is what a Messages request says beside its Responses form, which messages marks.
 	fields   map[string]json.RawMessage
@@ -101,7 +101,7 @@ func readRequestParams(raw map[string]json.RawMessage, route Route, input Reques
 	if input.standardOnly {
 		sent = append(sent, "service_tier")
 	}
-	if len(params.unvetted.lost(true, true)) > 0 {
+	if len(params.unvetted.lost(true)) > 0 {
 		sent = append(sent, policy.UnknownFields)
 	}
 	if len(missing) > 0 {
@@ -110,14 +110,9 @@ func readRequestParams(raw map[string]json.RawMessage, route Route, input Reques
 	params.grammar = hasToolGrammar(raw["tools"])
 	if route == RouteResponses {
 		params.tuning = tuningLost(raw["tools"])
+		params.async = anyTool(raw["tools"], "async", func(tool map[string]json.RawMessage) bool { return rawJSONTrue(tool["async"]) })
 	}
-	if slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion) {
-		for _, entry := range rawjson.Items(raw["tools"]) {
-			tool, _ := rawjson.Object(entry)
-			params.listing = params.listing || rawStringValue(tool["type"]) == string(schemas.ResponsesToolTypeMCP)
-		}
-	}
-	if params.grammar || params.listing || slices.ContainsFunc(params.tuning[:], func(lost unknownFields) bool { return len(lost) > 0 }) {
+	if params.grammar || params.async || slices.ContainsFunc(params.tuning[:], func(lost unknownFields) bool { return len(lost) > 0 }) {
 		sent = append(sent, policy.ToolSettings)
 	}
 	params.names = paramNames(raw, sent, input.messages)
@@ -279,7 +274,7 @@ func (r *ResolvedRequest) DroppedParams() []string {
 // unknownFields names the first of the fields that the deployment gets the request without because the gateway does not
 // know them.
 func (r *ResolvedRequest) unknownFields() []string {
-	return r.params.unvetted.lost(!r.keepsToolFields(), r.UnvettedBetas() == nil)
+	return r.params.unvetted.lost(!r.keepsToolFields())
 }
 
 // lostToolSettings names the settings of the request's tools that the deployment has no place for. A model that calls
@@ -293,8 +288,8 @@ func (r *ResolvedRequest) lostToolSettings() []string {
 			lost.add("tools.format")
 		}
 	}
-	if r.params.listing && !r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() {
-		lost.add("anthropic-beta." + ClaudeMCPToolListingVersion)
+	if r.params.async && !r.takesAsyncTools() {
+		lost.add("tools.async")
 	}
 	return lost
 }

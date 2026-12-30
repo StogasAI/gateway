@@ -265,29 +265,35 @@ func TestNewFieldsOfAToolGoToTheProviderThatWritesTheInterface(t *testing.T) {
 	}
 }
 
-// TestAnthropicGetsAnUnknownBetaWithWhatNeedsIt: a tool that the gateway does not know may need an anthropic-beta value
-// that it does not know either. Anthropic gets the value beside such a tool or a new field of one. Another hosting
-// refuses a value that it does not have, and no other request needs one.
-func TestAnthropicGetsAnUnknownBetaWithWhatNeedsIt(t *testing.T) {
+// TestAnthropicGetsTheBetasThatAClientSends: a client announces in anthropic-beta what its body may hold, and Claude Code
+// sends its whole set on every request. Where Anthropic runs Claude, it gets the values as the client sent them, a new one
+// and one that asks for something by itself included. Another company's Claude refuses a request over a value that it
+// lacks, so it gets only those that ask for something it has. No record says that a request went without a value, and a
+// policy that lets no parameter go lets the request through.
+func TestAnthropicGetsTheBetasThatAClientSends(t *testing.T) {
 	catalogtest.UseFallback(t)
-	const beta = "oracle-2027-01-01"
-	for tools, needs := range map[string]bool{
-		`{"type":"oracle_20270101","name":"oracle"}`:                    true,
-		`{"name":"look","input_schema":{"type":"object"},"priority":1}`: true,
-		`{"name":"look","input_schema":{"type":"object"}}`:              false,
-		`{"type":"bash_20250124","name":"bash"}`:                        false,
+	// What Claude Code 2.1.358 sends from a terminal in auto mode, its default, with a model named with [1m].
+	claudeCode := []string{"claude-code-20250219", "context-1m-2025-08-07", "interleaved-thinking-2025-05-14", "context-management-2025-06-27",
+		"per-turn-control-2026-07-01", "mid-conversation-tool-changes-2026-07-01", "thinking-token-count-2026-05-13", "advanced-tool-use-2025-11-20",
+		"effort-2025-11-24", "dangerous-tool-use-2026-09-03", "thinking-display-updates-2026-08-18", "afk-mode-2026-01-31"}
+	others := []string{"oracle-2027-01-01", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21"}
+	asked := append(slices.Clone(claudeCode), others...)
+	strict := organizationPolicy(t, `{"routing":{"dropParameters":false}}`)
+	for deployment, want := range map[string][]string{
+		"anthropic-claude-haiku-5-5":           asked,
+		"aws-claude-opus-4-5-anthropic-hosted": asked,
+		"azure-claude-haiku-5-5-v2":            {"interleaved-thinking-2025-05-14", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21"},
+		"aws-claude-sonnet-4-6":                {"interleaved-thinking-2025-05-14"},
+		"google-cloud-claude-sonnet-5-5":       {"interleaved-thinking-2025-05-14"},
 	} {
-		for _, deployment := range nativeMessages {
-			_, betas, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/messages", UnknownBetas: []string{beta},
-				Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` + tools + `]}`)})
-			if err != nil {
-				t.Errorf("%s with %s: %v", deployment, tools, err)
-				continue
-			}
-			gets := needs && deployment == nativeMessages[0]
-			if slices.Contains(betas, beta) != gets || slices.Contains(state.Resolution.DroppedFields(), "anthropic-beta."+beta) == gets {
-				t.Errorf("%s with %s gets the values %v, and the request goes without %v", deployment, tools, betas, state.Resolution.DroppedFields())
-			}
+		_, betas, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/messages", AnthropicBeta: asked, Policy: strict,
+			Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)})
+		if err != nil {
+			t.Errorf("%s: %v", deployment, err)
+			continue
+		}
+		if !slices.Equal(betas, want) || state.Resolution.DroppedFields() != nil {
+			t.Errorf("%s gets the values %v, want %v, and the request goes without %v", deployment, betas, want, state.Resolution.DroppedFields())
 		}
 	}
 }

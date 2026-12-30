@@ -296,6 +296,46 @@ func TestClaudeRunsCodeInTheContainerThatARequestNames(t *testing.T) {
 	}
 }
 
+// A Messages request lists skills in container, whose files Anthropic copies into the container of Claude's code and
+// whose descriptions Claude reads (capture anthropic/agent-skills). Claude gets the container as the client wrote it where
+// Anthropic runs it, and another company's Claude, which runs no code, gets neither the tool nor the container.
+func TestClaudeLoadsTheSkillsThatARequestNames(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const code, skills = "tools.code_execution_20260521", `{"id":"container_1","skills":[{"type":"anthropic","skill_id":"xlsx","version":"latest"},{"type":"custom","skill_id":"skill_1"}]}`
+	for deployment, taken := range map[string]bool{
+		"anthropic-claude-haiku-5-5": true, "aws-claude-opus-4-5-anthropic-hosted": true,
+		"azure-claude-haiku-5-5-v2": false, "aws-claude-sonnet-4-6": false, "google-cloud-claude-sonnet-5-5": false,
+	} {
+		sent, lost, err := servedRequest(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":64,"messages":[{"role":"user","content":"hi"}],`+
+			`"tools":[{"type":"code_execution_20260521","name":"code_execution"}],"container":`+skills+`}`)
+		if err != nil {
+			t.Fatalf("%s: %v", deployment, err)
+		}
+		container, tools := gjson.Get(sent, "container").Raw, gjson.Get(sent, "tools.#").Int()
+		if taken && (!sameJSON(t, []byte(container), []byte(skills)) || tools != 1 || lost != nil) ||
+			!taken && (container != "" || tools != 0 || !slices.Equal(lost, []string{code})) {
+			t.Errorf("%s gets %d tools and the container %q, and the request goes without %v", deployment, tools, container, lost)
+		}
+	}
+
+	// The hold covers what Claude read of the descriptions.
+	held, counted := map[string]int64{}, map[string]int64{}
+	for _, name := range []string{"no skill", "one skill", "all of Anthropic's skills"} {
+		recorded := exchange(t, providerCapture(t, "anthropic/agent-skills"), name)
+		var body map[string]json.RawMessage
+		decodeExactly(t, recorded.Request.Body, &body)
+		body["model"] = json.RawMessage(`"deployment:anthropic-claude-haiku-5-5"`)
+		state, err := recordedState(t, "/v1/messages", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[name], counted[name] = heldInputTokensOf(t, state), gjson.GetBytes(recorded.Response.Body, "usage.input_tokens").Int()
+		if counted[name] == 0 || held[name] < counted[name] || held[name]-held["no skill"] < counted[name]-counted["no skill"] {
+			t.Errorf("%s: held %d, Claude read %d", name, held[name], counted[name])
+		}
+	}
+}
+
 // A container's code that can reach the network sends content where the catalog knows nothing,
 // as a remote MCP server does: through an allowlist, from a container that the request names,
 // whose policy no request shows, or from a container of a call sent back while a container tool

@@ -752,16 +752,18 @@ func programItem(item *schemas.ResponsesMessage) bool {
 // gets them, and any other item as it is. Like readableResponsesItem it says whether the deployment gets the item and
 // whether that differs. Another account or model reads a program and what it wrote as notes (callAsText), and the
 // program's calls as its own, because GPT-5.4 reads no call that names a program (capture
-// openai/programmatic-tool-calling). It also refuses the output of a search that loaded a tool for programs.
+// openai/programmatic-tool-calling). A model also refuses the output of a search that loaded a tool with a field that it
+// lacks (lackedToolFields).
 func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, programs map[string]bool) (schemas.ResponsesMessage, bool, bool) {
-	call := item.ResponsesToolMessage
+	call, lacks := item.ResponsesToolMessage, r.lackedToolFields()
 	switch {
-	case !r.Deployment.Capabilities.ProgrammaticToolCalling && bytes.Contains(item.ToolSearchOutputTools, []byte(`"allowed_callers"`)):
+	case lacks.programs && bytes.Contains(item.ToolSearchOutputTools, []byte(`"allowed_callers"`)),
+		lacks.async && bytes.Contains(item.ToolSearchOutputTools, []byte(`"async"`)):
 		var loaded []schemas.ResponsesTool
 		if sonic.Unmarshal(item.ToolSearchOutputTools, &loaded) != nil {
 			break
 		}
-		if tools, err := sonic.Marshal(withoutProgramFields(loaded)); err == nil {
+		if tools, err := sonic.Marshal(lacks.leaveOut(loaded)); err == nil {
 			return item.WithSearchedTools(tools), true, true
 		}
 	case call == nil:

@@ -60,6 +60,9 @@ func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 		{`{"output":[` + ran + `,` + empty + `,` + generated + `]}`, `{"output":[` + shown + `,` + empty + `,` + described + `]}`},
 		{`{"type":"response.output_item.done","output_index":0,"item":` + ran + `}`, `{"type":"response.output_item.done","output_index":0,"item":` + shown + `}`},
 		{`{"type":"response.completed","response":{"output":[` + empty + `,` + ran + `]}}`, `{"type":"response.completed","response":{"output":[` + empty + `,` + shown + `]}}`},
+		{`{"type":"response.output_item.done","output_index":0,"item":{"type":"mcp_call","id":"mcp_1","output":[{"type":"output_text","text":"data:"},{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}}`,
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"mcp_call","id":"mcp_1","output":[{"type":"output_text","text":"data:"},{"type":"input_image","image_url":` + png + `}]}}`},
+		{`{"output":[{"type":"mcp_call","id":"mcp_1","output":"data:image/png;base64,aGVsbG8="}]}`, `{"output":[{"type":"mcp_call","id":"mcp_1","output":"data:image/png;base64,aGVsbG8="}]}`},
 		{`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`,
 			`{"choices":[{"index":0,"message":{"content":"\"images\" and \"audio\"","tool_calls":[{"function":{"name":"draw","arguments":"{\"images\":[\"aGVsbG8=\"]}"}}]}}]}`},
 	} {

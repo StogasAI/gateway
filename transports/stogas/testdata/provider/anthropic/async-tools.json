@@ -1,0 +1,1856 @@
+{
+	"shows": "Claude reads the result of a call that still runs: a tool_result with the status running keeps the call open, and a later user message returns another result for the same call. The request declares the tool wait_20261101, which Claude calls as any tool, with timeout_seconds. A running or later result without the tool, a status beside is_error, a later result with no reply between and a status of another word are each a 400. Claude Haiku 5.5, Sonnet 5 and Opus 4.8 and every later model take the tool. The token count checks each request, at no cost.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "a running result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 719
+				}
+			}
+		},
+		{
+			"name": "a running result without the wait tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: a request with a running or late result needs an entry for the wait tool. Add `{\"type\": \"wait_20261101\", \"name\": \"wait\"}` to `tools`."
+					},
+					"request_id": "req_011CiXbZvLUw7SN2WRRzLetq"
+				}
+			}
+		},
+		{
+			"name": "a later result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "The tests are running."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "227 passed, 1 failed: test_login",
+									"status": "completed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 828
+				}
+			}
+		},
+		{
+			"name": "a later result that failed",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "The tests are running."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "No tests.",
+									"status": "failed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 823
+				}
+			}
+		},
+		{
+			"name": "a later result without a status",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "The tests are running."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Done."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 816
+				}
+			}
+		},
+		{
+			"name": "a later result without the wait tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "The tests are running."
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "227 passed, 1 failed: test_login",
+									"status": "completed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: a request with a running or late result needs an entry for the wait tool. Add `{\"type\": \"wait_20261101\", \"name\": \"wait\"}` to `tools`."
+					},
+					"request_id": "req_011CiXbZw9MDtieuYycwLGUP"
+				}
+			}
+		},
+		{
+			"name": "a result with a status and is_error",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Done.",
+									"status": "completed",
+									"is_error": false
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2.content.0.tool_result: `status` and `is_error` cannot be sent together"
+					},
+					"request_id": "req_011CiXbZwJH3jCBPDM4zM4Ju"
+				}
+			}
+		},
+		{
+			"name": "a result with a status of another word",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Done.",
+									"status": "paused"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2.content.0.tool_result.status: Input should be 'running', 'completed' or 'failed'"
+					},
+					"request_id": "req_011CiXbZwYuTzxYhx7oNoeLS"
+				}
+			}
+		},
+		{
+			"name": "two results with no reply between them",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "227 passed, 1 failed: test_login",
+									"status": "completed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.2.content.1: each tool_use must have a single result. Found multiple `tool_result` blocks with id: toolu_01A09q90qw90lq917835lq9"
+					},
+					"request_id": "req_011CiXbZwjKVoauf8MB3vuiH"
+				}
+			}
+		},
+		{
+			"name": "a completed result without the wait tool",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "227 passed, 1 failed: test_login",
+									"status": "completed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 459
+				}
+			}
+		},
+		{
+			"name": "the wait tool under another name",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "sleep",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.1.wait_20261101.name: Input should be 'wait'"
+					},
+					"request_id": "req_011CiXbZx4fTBZhgVKjxiaWZ"
+				}
+			}
+		},
+		{
+			"name": "the wait tool without its longest wait",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 564
+				}
+			}
+		},
+		{
+			"name": "a wait of no seconds",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 0
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.1.wait_20261101.max_wait_seconds: Input should be between 1 and 86400 seconds"
+					},
+					"request_id": "req_011CiXbZxRVmwVniTHFf7ANy"
+				}
+			}
+		},
+		{
+			"name": "a wait of more than a day",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 86401
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools.1.wait_20261101.max_wait_seconds: Input should be between 1 and 86400 seconds"
+					},
+					"request_id": "req_011CiXbZxaRLF6AB4trqiDKW"
+				}
+			}
+		},
+		{
+			"name": "the wait tool alone",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 500
+				}
+			}
+		},
+		{
+			"name": "a call of the wait tool that still runs",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								},
+								{
+									"type": "text",
+									"text": "Meanwhile, say hi."
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": "The tests are running."
+						},
+						{
+							"role": "user",
+							"content": "Go on."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 748
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-4-6",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: 'claude-sonnet-4-6' does not support async tools. This request uses them: it has a `wait_20261101` tool, a `tool_result` with `status: \"running\"` or a later result of such a call. Use a model that supports async tools."
+					},
+					"request_id": "req_011CiXbZyAPwwJu9Xkd7Grdo"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-6",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: 'claude-opus-4-6' does not support async tools. This request uses them: it has a `wait_20261101` tool, a `tool_result` with `status: \"running\"` or a later result of such a call. Use a model that supports async tools."
+					},
+					"request_id": "req_011CiXbZyNJDSa3VripXNp2Y"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-7",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-7",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: 'claude-opus-4-7' does not support async tools. This request uses them: it has a `wait_20261101` tool, a `tool_result` with `status: \"running\"` or a later result of such a call. Use a model that supports async tools."
+					},
+					"request_id": "req_011CiXbZyZwzqtkAYoWkZrQz"
+				}
+			}
+		},
+		{
+			"name": "claude-haiku-4-5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-4-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "tools: 'claude-haiku-4-5-20251001' does not support async tools. This request uses them: it has a `wait_20261101` tool, a `tool_result` with `status: \"running\"` or a later result of such a call. Use a model that supports async tools."
+					},
+					"request_id": "req_011CiXbZyo6UEFD2d4aiaSn9"
+				}
+			}
+		},
+		{
+			"name": "claude-opus-4-8",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-4-8",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 583
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 647
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 581
+				}
+			}
+		},
+		{
+			"name": "claude-sonnet-5-6",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-sonnet-5-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 580
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-5",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 581
+				}
+			}
+		},
+		{
+			"name": "claude-opus-5-6",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-opus-5-6",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 580
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-1",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-1",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 581
+				}
+			}
+		},
+		{
+			"name": "claude-fable-5-2",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-fable-5-2",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 581
+				}
+			}
+		},
+		{
+			"name": "a wait",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					],
+					"tool_choice": {
+						"type": "tool",
+						"name": "wait"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXba29EbAYgqNNHj8t8s",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "tool_use",
+							"id": "toolu_017wB38Aqp1kH1ZKkG1pQ9sv",
+							"name": "wait",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					],
+					"container": null,
+					"stop_reason": "tool_use",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 843,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 11,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the late result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 200,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run the tests of the api package and tell me what failed."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_01A09q90qw90lq917835lq9",
+									"name": "run_tests",
+									"input": {
+										"package": "api"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "Started job 12. The tests still run.",
+									"status": "running"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_017wB38Aqp1kH1ZKkG1pQ9sv",
+									"name": "wait",
+									"input": {},
+									"caller": {
+										"type": "direct"
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_017wB38Aqp1kH1ZKkG1pQ9sv",
+									"content": "A result arrived."
+								},
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_01A09q90qw90lq917835lq9",
+									"content": "227 passed, 1 failed: test_login",
+									"status": "completed"
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"name": "run_tests",
+							"description": "Runs the test suite of one package. A run takes minutes.",
+							"input_schema": {
+								"type": "object",
+								"properties": {
+									"package": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"package"
+								]
+							}
+						},
+						{
+							"type": "wait_20261101",
+							"name": "wait",
+							"max_wait_seconds": 600
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXba4ytfBb2DhSGh9Cec",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSiQYKEAgkGAI4AUIIdGhpbmtpbmcSDHVVRnEdfcFvDCpu2BoME/mcJdssAp54dnUiIjAhlDvcryR8LehY9tlSgm/1l30KPAFCh78seDf7uuaU6vbATkfByQn33mEVADeejB4qpgVjcUUzYQ5lFTZmds915hwpxZERktecD+IhLuboy2KBKdZGLyYyEf+JyF6VK3fLaMRjcOWPri3T5dk6RGzEROWmN5X/nFqtDDAtCl8oxgIC8aPewwNAIlImn9mCqRxpzlZdUmlAT69MgNK3k0fWuwZzsGm6fQLvF058RBF+xdGUp4AzLHa7tBkz+/7sC+KGus70UBkswD0K+NZFYcf+sUFjMx86I5uGBbilsxaC4vXGwFhmMzjKODD2KxzNIaRFq4zUF6puV3EkfaOMWJEUaeWQtja5rz3CyEvhjhYIgGu1x08oJIdeHYdWUAV38grdGOsT3JSO9Zr3dHBBtCTyO4DdyYcrFmZto65j3Mb6m5tSlJsA0LI6zQr4L8kBiy4nftUreFbW67HcIccNiLttRPjdTa2bxVr6A+AGB4w6O2rgA0PDpo6UYPpeb74YmlZL109lKGwM4EIPXhK3tJdI/VO3NOmnlZqI4Y3X7ctJvwXzkQvb+f1aHCToPjZ8q3T9SJMcuYl6t1MUKjSTAC4xX7qEwtAvev5cIxRyfmNRaZlpS0xlIw5pSg0PYsyxdgbZNwc2R0PdIQKujbXwgwG9JojjVw9cKXeEZ8hil52ZOZu5NoUjBxV5aBgfuKQrq/Y7W+tTxavxHWAEqItJ4aDC+jU+wCuUupw43nQfS5CoUXcpuvWpy+hGJr3CpJmV1Guv6jIT99zhMQGNpqtsGFAJjUj0JQIVmqDjChWXCyitt4UZCxSAFn2ErrQ3r7FlrHQWczSnSI3Aoo738m6ytD3FDQXLQbw7pPP3T5DmBQYH0PMF/i9eEevWYOR1mbKqY/f1wsbZcIrlNxYykjwQVlqvetMNR40hl6O/tQ/HYBDD7dAvaLqU/iRxS8IAA2z7i2lUBCClBwBYh9YYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "The api test run finished with 227 passed and 1 failed. The failing test is `test_login`. The output doesn't include the assertion or traceback, so I don't know why it failed. I can rerun just that test or look at the test code if you want to dig in."
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 905,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 134,
+						"output_tokens_details": {
+							"thinking_tokens": 54
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

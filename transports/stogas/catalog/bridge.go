@@ -365,6 +365,8 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 			items[index] = schemas.ResponsesMessage{}
 		} else if call, typed := bridge.CallAsFunction(&items[index]); typed {
 			items[index] = call
+		} else if call := items[index].ResponsesToolMessage; call != nil {
+			call.Async = nil
 		}
 	}
 	withoutResponsesPreferences(&request)

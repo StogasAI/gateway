@@ -26,10 +26,10 @@ import (
 
 var updateGolden = flag.Bool("update", false, "rewrite the golden files that tests compare against")
 
-// claudeCodeRequest is a request that Claude Code 2.1.330, or 2.1.358 for per-turn-effort, sent to a
-// local endpoint that refuses the anthropic-beta values that the route refuses, as the last request of
-// a conversation that ran to its end, so each is one that Claude Code sends after its recovery. Claude
-// Code's own texts, the machine's paths and the account are replaced.
+// claudeCodeRequest is a request that Claude Code 2.1.330, or 2.1.358 for per-turn-effort and auto-mode,
+// sent to a local endpoint in a conversation that ran to its end. auto-mode comes from a session in a
+// terminal, where it is the default, and the others from runs with --print. Claude Code's own texts,
+// the machine's paths and the account are replaced.
 type claudeCodeRequest struct {
 	Name          string          `json:"name"`
 	AnthropicBeta string          `json:"anthropic_beta"`
@@ -180,7 +180,6 @@ func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID 
 func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string, *schemas.BifrostContext, *State) {
 	t.Helper()
 	var notes []string
-	betas, _ := catalog.Betas([]string{record.AnthropicBeta})
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(record.Body, &fields); err != nil {
 		t.Fatal(err)
@@ -190,7 +189,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: body, AnthropicBeta: betas})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: body, AnthropicBeta: catalog.Betas([]string{record.AnthropicBeta})})
 	if err != nil {
 		t.Fatalf("%s on %s: %v", record.Name, deploymentID, err)
 	}

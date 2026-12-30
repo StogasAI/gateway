@@ -1521,6 +1521,10 @@ func DeepCopyResponsesMessage(original ResponsesMessage) ResponsesMessage {
 			copy.ResponsesToolMessage.ToolsetName = new(*original.ResponsesToolMessage.ToolsetName)
 		}
 
+		if original.ResponsesToolMessage.ResultStatus != nil { // Stogas
+			copy.ResponsesToolMessage.ResultStatus = new(*original.ResponsesToolMessage.ResultStatus)
+		}
+
 		if original.ResponsesToolMessage.EncryptedFunctionArgs != nil {
 			copy.ResponsesToolMessage.EncryptedFunctionArgs = new(slices.Clone(*original.ResponsesToolMessage.EncryptedFunctionArgs))
 		}

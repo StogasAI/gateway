@@ -703,21 +703,21 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 		sent := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
 		for _, deploymentID := range claudeMCPDeployments {
 			hosting, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: item.name, AnthropicBeta: item.beta, Body: recorded.Request.Body}, deploymentID)
-			versions, lost := []string{catalog.ClaudeMCPToolListingVersion}, []string(nil)
+			versions, lost := []string{catalog.ClaudeMCPToolListingVersion}, state.Resolution.DroppedFields()
 			if !slices.Contains(claudeMCPListingDeployments, deploymentID) {
 				if strings.Contains(item.name, "pinned") {
-					if lost = []string{"tools.mcp"}; hosting["mcp_servers"] != nil || hosting["tools"] != nil || len(claudeMCPBetas(ctx)) > 0 || !slices.Equal(state.Resolution.DroppedFields(), lost) {
-						t.Errorf("%s on %s: %v goes without %v", item.name, deploymentID, hosting, state.Resolution.DroppedFields())
+					if hosting["mcp_servers"] != nil || hosting["tools"] != nil || len(claudeMCPBetas(ctx)) > 0 || !slices.Equal(lost, []string{"tools.mcp"}) {
+						t.Errorf("%s on %s: %v goes without %v", item.name, deploymentID, hosting, lost)
 					}
 					continue
 				}
-				versions, lost = []string{older}, []string{"anthropic-beta." + catalog.ClaudeMCPToolListingVersion}
+				versions = []string{older}
 			}
 			if differences := claudeMCPDifferences(sent, hosting); len(differences) > 0 {
 				t.Errorf("%s on %s:\n%s", item.name, deploymentID, strings.Join(differences, "\n"))
 			}
-			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, versions) || !slices.Equal(state.Resolution.DroppedFields(), lost) {
-				t.Errorf("%s on %s: MCP betas %v, want %v, without %v", item.name, deploymentID, betas, versions, state.Resolution.DroppedFields())
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, versions) || lost != nil {
+				t.Errorf("%s on %s: MCP betas %v, want %v, without %v", item.name, deploymentID, betas, versions, lost)
 			}
 		}
 	}
@@ -850,6 +850,49 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 	// A conversation without such a call names no version.
 	if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[`+look+`]}`); len(claudeMCPBetas(ctx)) != 0 {
 		t.Errorf("a request without MCP names %v", claudeMCPBetas(ctx))
+	}
+}
+
+// From mcp-client-2026-11-21 on, a tool of an MCP server returns images to Claude, and Claude takes them back under
+// that version alone (capture anthropic/mcp-tool-images). Every hosting of the connector gets an image as the client sent
+// it, under one version, and the hold and the policies count it as any image. An item of a reply holds it as a data URL.
+func TestClaudeGetsTheImagesOfMCPToolsBack(t *testing.T) {
+	const version = "mcp-client-2026-11-21"
+	capture := providerCapture(t, "anthropic/mcp-tool-images")
+	request := func(name string) json.RawMessage {
+		return json.RawMessage(strings.Replace(string(exchange(t, capture, name).Request.Body), "{", `{"max_tokens":64,`, 1))
+	}
+	for _, deploymentID := range claudeMCPDeployments {
+		hosting, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "an image", AnthropicBeta: version, Body: request("an image")}, deploymentID)
+		var differences []string
+		jsonDifferences("messages", claudeMCPAsTheGatewaySendsIt(t, request("an image"))["messages"], hosting["messages"], &differences)
+		if betas := claudeMCPBetas(ctx); len(differences) > 0 || !slices.Equal(betas, []string{version}) {
+			t.Errorf("%s: under %v, Claude gets other messages: %v", deploymentID, betas, differences)
+		}
+		_, _, _, text := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "a text", AnthropicBeta: version, Body: request("a text")}, deploymentID)
+		if held := heldInputTokensOf(t, state) - heldInputTokensOf(t, text); held < catalog.ImageHoldTokens {
+			t.Errorf("%s: the image holds %d tokens", deploymentID, held)
+		}
+	}
+	body := strings.Replace(string(request("an image")), `"claude-haiku-5-5"`, `"deployment:anthropic-claude-haiku-5-5"`, 1)
+	_, _, _, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/messages", Body: []byte(body), AnthropicBeta: []string{version},
+		Policy: organizationPolicy(t, `{"input":{"mediaTypes":{"allow":["image/jpeg"]}}}`)})
+	if public := catalog.PublicError(err); !strings.Contains(public.Message, "image/png") {
+		t.Errorf("a policy without PNG images lets the image through: %+v", public)
+	}
+
+	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+	_, state := heldInputTokens(t, `{"model":"deployment:anthropic-claude-haiku-5-5","input":"Chart our revenue.","tools":[{"type":"mcp","server_label":"reports","server_url":"https://mcp.example.com/mcp","require_approval":"never"}]}`)
+	var drawn providerExchange
+	drawn.Response.Body = json.RawMessage(`{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":10},"content":[` +
+		`{"type":"mcp_tool_use","id":"mcptoolu_1","name":"chart","server_name":"reports","input":{}},` +
+		`{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","is_error":false,"content":[{"type":"text","text":"Revenue"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}]}`)
+	reply, err := claudeMCPReply(t, ctx, state, drawn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output := gjson.Get(encodeJSON(t, reply), "0.output").Raw; !sameJSON(t, []byte(output), []byte(`[{"type":"output_text","text":"Revenue"},{"type":"input_image","image_url":"data:image/png;base64,AAAA"}]`)) {
+		t.Errorf("the call of the reply holds %s", output)
 	}
 }
 

@@ -280,13 +280,14 @@ type ItemParts struct {
 }
 
 // Parts names the member of a message or input item that holds the parts that can be attachments:
-// the content of a message of any role, the output of a Responses tool output and the screenshot of a
-// computer_call_output. It reports false for any other item, whose shape holds no attachment.
+// the content of a message of any role, the output of a Responses tool output, where an MCP server's
+// call to Claude holds images too, and the screenshot of a computer_call_output. It reports false for
+// any other item, whose shape holds no attachment.
 func Parts(item map[string]json.RawMessage, responses bool) (ItemParts, bool) {
 	if responses {
 		switch stringField(item, "type") {
 		case "", "message":
-		case "function_call_output", "custom_tool_call_output":
+		case "function_call_output", "custom_tool_call_output", "mcp_call":
 			return ItemParts{Key: "output", ToolResult: true}, true
 		case "computer_call_output":
 			return ItemParts{Key: "output", Single: true}, true

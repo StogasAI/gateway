@@ -1,0 +1,959 @@
+{
+	"shows": "A container that lists skills. Claude reads what each skill is for in the system prompt, which the usage counts, and finds its files in the container, whose reply names the skills with the versions that ran. A later request goes on in the container by its ID with the same list. Skills need the code execution tool, and Anthropic checks their names, their versions, their number and whose they are. No beta header is needed, and the older one is taken.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "no skill",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXdcxLMPYGoaS5Xo4mcv",
+					"type": "message",
+					"role": "assistant",
+					"content": [],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 2899,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "one skill",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXdczNtDAaoCfVusSMMW",
+					"type": "message",
+					"role": "assistant",
+					"content": [],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 3887,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "all of Anthropic's skills",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 1,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "pptx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "docx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "pdf",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXdd5QFgW92SyDivVjAW",
+					"type": "message",
+					"role": "assistant",
+					"content": [],
+					"container": null,
+					"stop_reason": "max_tokens",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 4806,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 1,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "no code execution",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "container: skills can only be used when a code execution tool is enabled"
+					},
+					"request_id": "req_011CiXddB26MWFfSajBVakRr"
+				}
+			}
+		},
+		{
+			"name": "an unknown skill of Anthropic",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "abacus",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Unknown Anthropic skill: abacus with version latest."
+					},
+					"request_id": "req_011CiXddBTtPgTo1B2v71fef"
+				}
+			}
+		},
+		{
+			"name": "a skill of another account's",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "custom",
+								"skill_id": "skill_01AbCdEfGhIjKlMnOpQrStUv"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Skill not found: skill_01AbCdEfGhIjKlMnOpQrStUv"
+					},
+					"request_id": "req_011CiXddBuBEgeCbi1xAC5Lh"
+				}
+			}
+		},
+		{
+			"name": "a version that does not exist",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "20200101"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "Unknown Anthropic skill: xlsx with version 20200101."
+					},
+					"request_id": "req_011CiXddCkmtQuc21cR2WGiX"
+				}
+			}
+		},
+		{
+			"name": "too many skills",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							},
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "container.ContainerParams.skills: List should have at most 20 items after validation, not 21"
+					},
+					"request_id": "req_011CiXddDBpYmmv67Da9wfV4"
+				}
+			}
+		},
+		{
+			"name": "an unknown kind of skill",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "team",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "container.ContainerParams.skills.0.type: Input should be 'anthropic' or 'custom'"
+					},
+					"request_id": "req_011CiXddDZtEm1RAzQRGeYwq"
+				}
+			}
+		},
+		{
+			"name": "a skill",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						}
+					],
+					"container": {
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiXddE6PQU5rrhtD952EM",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQSsgkKEAgkGAI4AUIIdGhpbmtpbmcSDM4wWR2hfrlFPU6zCxoMpWnfYdpSYdVK2LnLIjC5d88BEJpJouJpzzSDVGO7UlmUA9uNLwVeOUYy7TYFheF6GmIFsWGbNSDvSHSmYAcqzwjrTfghVSWizKcF0b76UKV0UnZ1ztMBw/cp6QRNINsiN4neBNK+FEmt5xiyyCZLrvNs9Cc0iHjlWVjyIEenh1EaHiB8SB8iKpaOjoOxsNa722zWPuboOt1V89MmdYisMBj6aQUmYMSoRTUXjTll6IRLxX619oNKMenP8Y76Da+WTQrGI5m6nxzxPBd9M5e5P3g7ZlFlhaUSGxyOqiLiuTir7PBXMsAAdYy+pac/f26pE+xbcLUfLUwlZs5QdCs8oUK631mwpCd8hsS2XMF72beA7kL+b2DutUE+mQx5IwlwjF7CRn0Yk3LyNqYN/tVc2dA/XL7EsqgPuJUlhpbXZcMNgnNthU5Y9EUeFrkpkM7dOvHcjzyQjyhdMj1264rjpjPK2X8yXbOZ4vxjjP9Z13XYxHhuSqi9sa77AbYEqxSEtuXevOcpaIGdKQ1osioO6qAfbFdwC/E8NlDrtK4NRRBnYY6+aRZqFys5C81ARcVlidTP9Z8doF+jtJJH0B4ksXeS+ULMuUcsTzMR1GhnhWfFx70zuDxS0nZ1uiafsKh/7ty5PiT7CJJt6VNZCz2I4wWk2b7zLVnMfMi/Wy1mrTrIipA6UojGfJV4KzmgwqSfFyiuzT2ae8FGnuP5xbsMhOaWB/BTl6zoKvZdyUzyceTUJvg9RORWMJbJFNqNf46syHolmjXCZ14hC+5xcIPlEFPB/meetI0yWlhDLyVS/FnWLywwPyTzH6ALxJcVAjhx8wj3Lo1GCPHkgpGMGAOlONIun8twcrUc2Z9O0fyAKz5yCCkioCdpcc0PLc1Nys4g3kEYE20qKZOHlabClMPwIbYPzqPvwXfe+BfCQO/FkgBXqaHA1CMtGyG9S3jP0oyFc2c5068BYszKEyFj/XSfHW8b/T2YvZEGnSxcu7DGHBQ++2KozIXMEt8fVg66cO8gzierbcmkDEDfKy+DQ9QKGTz1y9rwf1S2tXwS0VtO3Nnu9KLcvYgdO44mNE1TyJL7YLR7qip6fKJ/VK1NoufoDaa41cvwqgcoJ62OEpz9mj9qWJ37JrF5CHH7CEojLvsl0o+lBuWm3+cXvIM4BrEqL1gpNI5Q4UmJ7oLi8t4d96Zbmj4gPV2uzxwlofyJPMNZDSDMYqk4+6qLKtjc+05m+tM4DN3k9+CiEMsVGWec7a7SqlWW2EPHYQrMtDMtvkGe9SGNdm45UrjzVLNqAd0Gk0fTSAemrv/9k23uDRRcmkl3MNIJqQdQn9HjzB+5Qxg94y/WhPqSUQV/ddCN02wUOLKmSkGiETIawq6NS1j1dwDDHyqD5DYJAWNEi8WwvlMv5muUitHJCWrZafDwzcRk1CbBVZW2zCWlnwgpXjkWDRFVt7oekjF5cJ1blVCFQUsHe3lnqtHnnUBJS7jOcyIEJP50niWRLBlScR6v3Dgvh76bpFf0qBnQPZ5enKwONghg1FcfdJ26fsYeYU5ajfBbEBgB"
+						},
+						{
+							"type": "server_tool_use",
+							"id": "srvtoolu_012yDaUXV625wWNuXsfL4wZc",
+							"name": "bash_code_execution",
+							"input": {
+								"command": "head -n 2 /skills/xlsx/SKILL.md"
+							},
+							"caller": {
+								"type": "direct"
+							}
+						},
+						{
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_012yDaUXV625wWNuXsfL4wZc",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "---\nname: xlsx\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": []
+							}
+						},
+						{
+							"type": "text",
+							"text": "---\nname: xlsx"
+						}
+					],
+					"container": {
+						"id": "container_01EYdke6M9sjghm6iS4LEBfW",
+						"expires_at": "2026-12-30T09:56:56.520708Z",
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "20261204"
+							}
+						]
+					},
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 8043,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 255,
+						"output_tokens_details": {
+							"thinking_tokens": 173
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard",
+						"server_tool_use": {
+							"web_search_requests": 0,
+							"web_fetch_requests": 0
+						}
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "the container sent back",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 400,
+					"tools": [
+						{
+							"type": "code_execution_20260521",
+							"name": "code_execution"
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Run `head -n 2 /skills/xlsx/SKILL.md` and answer with its output alone."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "thinking",
+									"thinking": "",
+									"signature": "CAQSsgkKEAgkGAI4AUIIdGhpbmtpbmcSDM4wWR2hfrlFPU6zCxoMpWnfYdpSYdVK2LnLIjC5d88BEJpJouJpzzSDVGO7UlmUA9uNLwVeOUYy7TYFheF6GmIFsWGbNSDvSHSmYAcqzwjrTfghVSWizKcF0b76UKV0UnZ1ztMBw/cp6QRNINsiN4neBNK+FEmt5xiyyCZLrvNs9Cc0iHjlWVjyIEenh1EaHiB8SB8iKpaOjoOxsNa722zWPuboOt1V89MmdYisMBj6aQUmYMSoRTUXjTll6IRLxX619oNKMenP8Y76Da+WTQrGI5m6nxzxPBd9M5e5P3g7ZlFlhaUSGxyOqiLiuTir7PBXMsAAdYy+pac/f26pE+xbcLUfLUwlZs5QdCs8oUK631mwpCd8hsS2XMF72beA7kL+b2DutUE+mQx5IwlwjF7CRn0Yk3LyNqYN/tVc2dA/XL7EsqgPuJUlhpbXZcMNgnNthU5Y9EUeFrkpkM7dOvHcjzyQjyhdMj1264rjpjPK2X8yXbOZ4vxjjP9Z13XYxHhuSqi9sa77AbYEqxSEtuXevOcpaIGdKQ1osioO6qAfbFdwC/E8NlDrtK4NRRBnYY6+aRZqFys5C81ARcVlidTP9Z8doF+jtJJH0B4ksXeS+ULMuUcsTzMR1GhnhWfFx70zuDxS0nZ1uiafsKh/7ty5PiT7CJJt6VNZCz2I4wWk2b7zLVnMfMi/Wy1mrTrIipA6UojGfJV4KzmgwqSfFyiuzT2ae8FGnuP5xbsMhOaWB/BTl6zoKvZdyUzyceTUJvg9RORWMJbJFNqNf46syHolmjXCZ14hC+5xcIPlEFPB/meetI0yWlhDLyVS/FnWLywwPyTzH6ALxJcVAjhx8wj3Lo1GCPHkgpGMGAOlONIun8twcrUc2Z9O0fyAKz5yCCkioCdpcc0PLc1Nys4g3kEYE20qKZOHlabClMPwIbYPzqPvwXfe+BfCQO/FkgBXqaHA1CMtGyG9S3jP0oyFc2c5068BYszKEyFj/XSfHW8b/T2YvZEGnSxcu7DGHBQ++2KozIXMEt8fVg66cO8gzierbcmkDEDfKy+DQ9QKGTz1y9rwf1S2tXwS0VtO3Nnu9KLcvYgdO44mNE1TyJL7YLR7qip6fKJ/VK1NoufoDaa41cvwqgcoJ62OEpz9mj9qWJ37JrF5CHH7CEojLvsl0o+lBuWm3+cXvIM4BrEqL1gpNI5Q4UmJ7oLi8t4d96Zbmj4gPV2uzxwlofyJPMNZDSDMYqk4+6qLKtjc+05m+tM4DN3k9+CiEMsVGWec7a7SqlWW2EPHYQrMtDMtvkGe9SGNdm45UrjzVLNqAd0Gk0fTSAemrv/9k23uDRRcmkl3MNIJqQdQn9HjzB+5Qxg94y/WhPqSUQV/ddCN02wUOLKmSkGiETIawq6NS1j1dwDDHyqD5DYJAWNEi8WwvlMv5muUitHJCWrZafDwzcRk1CbBVZW2zCWlnwgpXjkWDRFVt7oekjF5cJ1blVCFQUsHe3lnqtHnnUBJS7jOcyIEJP50niWRLBlScR6v3Dgvh76bpFf0qBnQPZ5enKwONghg1FcfdJ26fsYeYU5ajfBbEBgB"
+								},
+								{
+									"type": "server_tool_use",
+									"id": "srvtoolu_012yDaUXV625wWNuXsfL4wZc",
+									"name": "bash_code_execution",
+									"input": {
+										"command": "head -n 2 /skills/xlsx/SKILL.md"
+									},
+									"caller": {
+										"type": "direct"
+									}
+								},
+								{
+									"type": "bash_code_execution_tool_result",
+									"tool_use_id": "srvtoolu_012yDaUXV625wWNuXsfL4wZc",
+									"content": {
+										"type": "bash_code_execution_result",
+										"stdout": "---\nname: xlsx\n",
+										"stderr": "",
+										"return_code": 0,
+										"content": []
+									}
+								},
+								{
+									"type": "text",
+									"text": "---\nname: xlsx"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "Again, please."
+						}
+					],
+					"container": {
+						"id": "container_01EYdke6M9sjghm6iS4LEBfW",
+						"skills": [
+							{
+								"type": "anthropic",
+								"skill_id": "xlsx",
+								"version": "latest"
+							}
+						]
+					},
+					"stream": true
+				},
+				"headers": {
+					"anthropic-beta": "code-execution-2025-08-25,skills-2025-10-02"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "message_start",
+						"message": {
+							"model": "claude-haiku-5-5",
+							"id": "msg_011CiXddNjJA7FaxVXfnEuqa",
+							"type": "message",
+							"role": "assistant",
+							"content": [],
+							"container": null,
+							"stop_reason": null,
+							"stop_sequence": null,
+							"stop_details": null,
+							"usage": {
+								"input_tokens": 4175,
+								"cache_creation_input_tokens": 0,
+								"cache_read_input_tokens": 0,
+								"cache_creation": {
+									"ephemeral_5m_input_tokens": 0,
+									"ephemeral_1h_input_tokens": 0
+								},
+								"output_tokens": 5,
+								"service_tier": "standard",
+								"inference_geo": "global",
+								"speed": "standard"
+							},
+							"diagnostics": null
+						}
+					},
+					{
+						"type": "content_block_start",
+						"index": 0,
+						"content_block": {
+							"type": "thinking",
+							"thinking": "",
+							"signature": ""
+						}
+					},
+					{
+						"type": "ping"
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "thinking_delta",
+							"thinking": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 0,
+						"delta": {
+							"type": "signature_delta",
+							"signature": "CAQS1AUKEAgkGAI4AUIIdGhpbmtpbmcSDKKR/SLJ1lZNL5jeCxoM8/ro1nylb3KdJAtPIjAmi5mRsdGb0afTNfJd3pRK71R1g/IsWXIIghRo8DQwvrXtP1Cgl15j8AK8KU9gB78q8QTnl8yTI3SRkvjexA9LuV+YZSLCLk3xyFdWtTewDz9baqljFRHdK4w6m70U9WqIXBxNTyHM2GOu8/29fciIsTP2XJ4Fa/rY1kRznWtKHvvf3QwzAxGoPrd/+hEX+xItxLpgPFXj3y/58VM9DMPcAFb3qCt8E3OOx10YsMNT3XuY9Ac09D1nBXsQBmDaDBKi85GFBzInGxqZDwV50h1NXnbmddlgTCsFuySRHZ8JaIGkyN4jscwuR8i8ld6Bx95VpT95sjQ/arRFsPTdSt33EMBM0vlciGE1LpYnmJKGQuDYBWwzCbPVKv8v4wGVWtoRbKpfGDrojEC8LUh4IbwmL9HWIlAk2HHw+o/t+xAFjKQuRdU15f5vhQHbPPIUUxq5tEnK8eXxaQQ93YBiC/1NZz8ASywZ9F06VISWne3SgymZfr/t2JQRn3CoMeYkaGn887b3DP5baAKew959r9g4Esnsc04QtgouI2COrsC+FFkvzlXjEwMm7ViYX5/ZequH0tpbRBMseUBl2zmVbWalOS4W8QwSEt5oPBCUvsvTaxDdqsTxoBIRaFvRxYh3OUNbhl5a9HEluI03Gt2UgmpnHrinibOAgKymuc+E452hnSbSHDBV5zX9ok4+sc83pNU0hGgKET/giDBFE21cPtDjh2cYzQCNaTj/chWZxxSh/uzwiHDJwdZF4g3VofgtoKPdpSEgPGYUv6ryM7AtyuSb+KvAUi+SbX7SZsUDfE98TQ/oIpSJLcNia9N0CALGtPNhd7AX5tv2oVP5VI0sP1gb0kTqQz+iwRfU9WeYZzWJxkeWh3Z8a2Wsi1zFglwQZ3P4Op9FGAE="
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 0
+					},
+					{
+						"type": "content_block_start",
+						"index": 1,
+						"content_block": {
+							"type": "server_tool_use",
+							"id": "srvtoolu_015Bb9WjVJAWCX4KzxnFspXd",
+							"name": "bash_code_execution",
+							"input": {},
+							"caller": {
+								"type": "direct"
+							}
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "{\"comma"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "nd\": \"h"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ead -n "
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "2 /skil"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "ls/xlsx"
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "/SKILL."
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 1,
+						"delta": {
+							"type": "input_json_delta",
+							"partial_json": "md\"}"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 1
+					},
+					{
+						"type": "content_block_start",
+						"index": 2,
+						"content_block": {
+							"type": "bash_code_execution_tool_result",
+							"tool_use_id": "srvtoolu_015Bb9WjVJAWCX4KzxnFspXd",
+							"content": {
+								"type": "bash_code_execution_result",
+								"stdout": "---\nname: xlsx\n",
+								"stderr": "",
+								"return_code": 0,
+								"content": []
+							}
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 2
+					},
+					{
+						"type": "content_block_start",
+						"index": 3,
+						"content_block": {
+							"type": "text",
+							"text": ""
+						}
+					},
+					{
+						"type": "content_block_delta",
+						"index": 3,
+						"delta": {
+							"type": "text_delta",
+							"text": "---\nname: xlsx"
+						}
+					},
+					{
+						"type": "content_block_stop",
+						"index": 3
+					},
+					{
+						"type": "message_delta",
+						"delta": {
+							"stop_reason": "end_turn",
+							"stop_sequence": null,
+							"stop_details": null,
+							"container": {
+								"id": "container_01EYdke6M9sjghm6iS4LEBfW",
+								"expires_at": "2026-12-30T09:56:57.985091Z",
+								"skills": [
+									{
+										"type": "anthropic",
+										"skill_id": "xlsx",
+										"version": "20261204"
+									}
+								]
+							}
+						},
+						"usage": {
+							"input_tokens": 8456,
+							"cache_creation_input_tokens": 0,
+							"cache_read_input_tokens": 0,
+							"output_tokens": 92,
+							"output_tokens_details": {
+								"thinking_tokens": 10
+							},
+							"server_tool_use": {
+								"web_search_requests": 0,
+								"web_fetch_requests": 0
+							}
+						}
+					},
+					{
+						"type": "message_stop"
+					}
+				]
+			}
+		}
+	]
+}

@@ -204,7 +204,7 @@ var (
 	toolSearchItem = each(stringValue, "type", "id", "status", "call_id", "execution")
 	itemFields     = leaves("type", "id", "status")
 	clientOutput   = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name"), fields{"output": responsesOutput})
-	clientCall     = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name", "namespace"))
+	clientCall     = itemFields.and(cacheControlFields, callerFields, leaves("call_id", "name", "namespace", "async"))
 
 	// responsesItems are the items of an input. Replies hold most of them, and a client sends them back.
 	responsesItems = map[string]fields{
@@ -280,8 +280,8 @@ var (
 	responsesNeeds  = map[string][]string{"function": {"name"}, "custom": {"name"}, "namespace": {"name"}, "allowed_tools": {"tools"}}
 	// Who may call a tool of the client's: the model and its programs, which only OpenAI's models write.
 	toolCallers        = fields{"allowed_callers": listShape{oneOf{callerModel, callerProgram}}}
-	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading"))
-	customToolFields   = namedTool.and(toolCallers, each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
+	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading", "async"))
+	customToolFields   = namedTool.and(toolCallers, each(boolValue, "defer_loading", "async"), fields{"format": leaves("type", "definition", "syntax")})
 	clientTool         = taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{"function": functionToolFields, "custom": customToolFields}}
 	containerFields    = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
 		fields{"domain_secrets": listShape{leaves("domain", "name", "value")}})})

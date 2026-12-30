@@ -219,7 +219,7 @@ func (c *Capture) erase(captured [][]byte) {
 // when it holds none. The gateway encodes body, which spells each type and member name plainly.
 func describeGeneratedFiles(body []byte) ([]byte, error) {
 	holds := func(part string) bool { return bytes.Contains(body, []byte(part)) }
-	if !holds(`"images"`) && !holds(`"audio"`) && !holds("image_generation_call") && !(holds("code_interpreter_call") && holds(`"data:`)) {
+	if !holds(`"images"`) && !holds(`"audio"`) && !holds("image_generation_call") && !(holds(`"data:`) && (holds("code_interpreter_call") || holds("mcp_call"))) {
 		return body, nil
 	}
 	fields, err := rawjson.Object(body)
@@ -257,13 +257,16 @@ func describeOutput(response map[string]json.RawMessage) (bool, error) {
 }
 
 // describeCallFiles describes the image of an image generation call, which a call that failed or that
-// max_tool_calls stopped has none of, and the images and files that a run of code wrote.
+// max_tool_calls stopped has none of, the images and files that a run of code wrote, and the images that a
+// tool of an MCP server returned to Claude.
 func describeCallFiles(item map[string]json.RawMessage) (bool, error) {
 	switch stringField(item, "type") {
 	case "image_generation_call":
 		return describeImage(item, "result")
 	case "code_interpreter_call":
 		return editEach(item, "outputs", describeDataURL)
+	case "mcp_call":
+		return editEach(item, "output", func(part map[string]json.RawMessage) (bool, error) { return describeImage(part, "image_url") })
 	}
 	return false, nil
 }

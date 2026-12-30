@@ -68,7 +68,7 @@ type ProviderState struct {
 	// a network policy that allows domains, or a container that the request names or sends back,
 	// which keeps the network policy that it was made with and that the gateway never sees.
 	Network string
-	// claude is the container of Anthropic's that the request names to go on with its files.
+	// claude is the container of Anthropic's that the request asks for.
 	claude claudeContainer
 	// Tunnel is the path of the first remote MCP server that the request names by tunnel_id.
 	// OpenAI reaches a server through a tunnel only for the organizations that its owner chose,
@@ -76,10 +76,39 @@ type ProviderState struct {
 	Tunnel string
 }
 
-// claudeContainer is a container that Claude's code ran in, with the place in the request that names it:
-// container in a Messages request, and the container of its code interpreter in a Responses request. No network
-// reaches such a container (https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool).
-type claudeContainer struct{ path, id string }
+// claudeContainer is the container in which Claude's code goes on, or into which Anthropic copies skills
+// (https://platform.claude.com/docs/en/build-with-claude/skills-guide). A Messages request names it in container, and a
+// Responses request in its code interpreter. No network reaches such a container.
+type claudeContainer struct {
+	// sent is the container as the client wrote it, which Anthropic gets.
+	sent json.RawMessage
+	// path is the place of the first thing that one account holds, an earlier container or a skill of its own, or empty.
+	path string
+}
+
+// readClaudeContainer reads the container of a Messages request, or none from one that names neither a container nor a
+// skill.
+func readClaudeContainer(sent json.RawMessage) claudeContainer {
+	container := claudeContainer{sent: sent}
+	options, _ := rawObjectValue(sent)
+	switch {
+	case rawStringValue(sent) != "":
+		container.path = containerField
+	case rawStringValue(options["id"]) != "":
+		container.path = containerField + ".id"
+	case rawArrayLen(options["skills"]) == 0:
+		return claudeContainer{}
+	default:
+		// Every account has Anthropic's own skills.
+		for index, entry := range rawjson.Items(options["skills"]) {
+			if skill, _ := rawObjectValue(entry); rawStringValue(skill["type"]) != "anthropic" {
+				container.path = fmt.Sprintf("%s.skills[%d]", containerField, index)
+				break
+			}
+		}
+	}
+	return container
+}
 
 // claudeContainerID starts the ID of each container of Anthropic's. OpenAI's start with cntr_.
 const claudeContainerID = "container_"
@@ -144,8 +173,8 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 				}
 				named, read := containerRead(tool, path)
 				state.read(read)
-				if id := rawStringValue(tool["container"]); state.claude.id == "" && strings.HasPrefix(id, claudeContainerID) {
-					state.claude = claudeContainer{named, id}
+				if id := rawStringValue(tool["container"]); state.claude.sent == nil && strings.HasPrefix(id, claudeContainerID) {
+					state.claude = claudeContainer{tool["container"], named}
 				}
 				if state.Network == "" {
 					state.Network = named
@@ -167,9 +196,9 @@ func readProviderState(route Route, raw map[string]json.RawMessage) ProviderStat
 			}
 		}
 		// Only a Messages request has a container beside its tools.
-		if id := rawStringValue(raw["container"]); id != "" {
-			state.claude = claudeContainer{"container", id}
-			if state.Container == "" {
+		if sent := raw[containerField]; rawJSONValueSet(sent) {
+			state.claude = readClaudeContainer(sent)
+			if state.Container == "" && state.claude.path != "" {
 				state.Fields = append(state.Fields, containerField)
 			}
 			state.read(state.claude.path)
@@ -312,8 +341,12 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 		return selections, nil, nil
 	}
 	field, needs := state.field(), " needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account."
-	if field == state.claude.path {
-		needs = " names a container of Anthropic's, which only a Claude model that Anthropic runs can use."
+	if field != "" && field == state.claude.path {
+		what := "a container of Anthropic's"
+		if strings.Contains(field, ".skills[") {
+			what = "a skill of an Anthropic account"
+		}
+		needs = " names " + what + ", which only a Claude model that Anthropic runs can use."
 	}
 	refusal := providerStateRefusal(field, field+needs)
 	kept := selections[:0]
@@ -379,8 +412,8 @@ func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Ro
 			return s, false
 		}
 	}
-	if s.claude.id != "" {
-		on.Fields, on.Reads, on.claude = []string{containerField}, s.claude.path, s.claude
+	if on.claude = s.claude; s.claude.path != "" {
+		on.Fields, on.Reads = []string{containerField}, s.claude.path
 	}
 	return on, true
 }
@@ -394,7 +427,9 @@ func providerStateRefusal(field, reason string) APIError {
 	switch {
 	case field == "store":
 		fix = "Omit store or set it to false."
-	case field == containerField:
+	case strings.HasPrefix(field, containerField+".skills["):
+		fix = "Remove the skill."
+	case strings.HasPrefix(field, containerField):
 		fix = "Omit it to run code in a new container."
 	case strings.HasPrefix(field, "tools[") && strings.HasSuffix(field, ".container"):
 		fix = `Set it to {"type":"auto"} to run code in a new container.`

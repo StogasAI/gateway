@@ -107,7 +107,7 @@ var (
 			"cache_control": messagesCacheControl, "caller": messagesCaller, "toolset_name": stringValue},
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
 			"cache_control": messagesCacheControl, "toolset_name": stringValue,
-			"status": refusedShape{message: "status is not supported; use is_error"},
+			"status": stringValue, // Whether the call still runs (AnthropicWaitToolType).
 			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: []string{"browser_state"}, shapes: map[string]fields{
 				"text":           messagesText,
 				"image":          messagesImage,
@@ -181,15 +181,15 @@ var (
 		"text_editor_code_execution", "tool_search_tool_bm25", "tool_search_tool_regex"}}
 	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools, shapes: messagesBlockShapes}
 	// Claude writes the calls of its MCP connector and their results in its own messages, and
-	// Anthropic refuses them in a user message (capture anthropic/mcp-connector). A result holds
-	// text alone.
+	// Anthropic refuses them in a user message (capture anthropic/mcp-connector).
 	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
 				"input": objectValue, "cache_control": messagesCacheControl},
 			"mcp_tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue, "cache_control": messagesCacheControl,
-				"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
-					"text": {"type": stringValue, "text": stringValue},
+				"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: map[string]fields{
+					"text":  {"type": stringValue, "text": stringValue},
+					"image": messagesImage, // From mcp-client-2026-11-21 on (capture anthropic/mcp-tool-images).
 				}}}},
 			// The tools that a server lists, which the connector writes from
 			// ClaudeMCPToolListingVersion on and takes back (capture anthropic/mcp-tool-listing).
@@ -226,6 +226,7 @@ var (
 			AnthropicBashToolType:             messagesClientTool,
 			AnthropicTextEditorToolType:       messagesClientTool.and(fields{"max_characters": integerValue}),
 			AnthropicMemoryToolType:           messagesClientTool,
+			AnthropicWaitToolType:             messagesToolSearch.and(fields{"max_wait_seconds": integerValue}),
 			AnthropicComputerToolsetType:      messagesToolset,
 			AnthropicBrowserToolsetType:       messagesToolset,
 			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
@@ -276,8 +277,9 @@ var (
 		"output_config": fields{"effort": messagesEffort, "task_budget": leaves("type", "total", "remaining"),
 			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
-		// The container of an earlier reply, in which the request's code goes on.
-		"container":     stringValue,
+		// The container of an earlier reply, in which the request's code goes on, by its ID, or an object that also
+		// lists the skills which the container loads.
+		"container":     textOrObject{object: fields{"id": stringValue, "skills": listShape{each(stringValue, "type", "skill_id", "version")}}},
 		"cache_control": messagesCacheControl,
 		"diagnostics":   fields{"previous_message_id": stringValue},
 		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
@@ -312,68 +314,16 @@ func rawJSONValueSet(raw json.RawMessage) bool {
 	return len(raw) > 0 && !rawJSONNull(raw)
 }
 
-// messagesBetas lists the anthropic-beta values that the Messages route takes, true for each that
-// goes on to the hostings that take it. A value that only announces a field sends nothing: core
-// sends each hosting the values that the fields of a request need, and Claude Code sends its whole
-// set on every request, whether or not the request holds the fields. The route takes each value
-// that core sends for a field that the route takes, as Anthropic's SDKs send it with that field.
-var messagesBetas = map[string]bool{
-	"context-management-2025-06-27":               false,
-	"advanced-tool-use-2025-11-20":                false,
-	"tool-search-tool-2025-10-19":                 false,
-	"fine-grained-tool-streaming-2025-05-14":      false,
-	"structured-outputs-2025-11-13":               false,
-	"effort-2025-11-24":                           false,
-	"task-budgets-2026-03-13":                     false,
-	"fast-mode-2026-02-01":                        false,
-	"extended-cache-ttl-2025-04-11":               false,
-	"files-api-2025-04-14":                        false,
-	"thinking-display-updates-2026-08-18":         false,
-	"mid-conversation-system-2026-04-07":          false,
-	"mid-conversation-output-config-2026-07-01":   false,
-	"mid-conversation-tool-changes-2026-07-01":    false,
-	"inline-tools-2026-09-15":                     false,
-	"mcp-client-2025-11-20":                       false,
-	"cache-diagnosis-2026-04-07":                  false,
-	"structured-outputs-2025-12-15":               false,
-	"mid-conversation-system-clear-at-2026-08-21": false,
-	// Claude Code's own value for the effort of one message, on every request to a model that takes one.
-	"per-turn-control-2026-07-01": false,
-	// The review of a reply's tool calls that Claude Code's auto mode asks for in safeguards.
-	"dangerous-tool-use-2026-09-03": false,
-	// The connector version that writes each server's tools in a reply and takes them back. Core
-	// sends the older value for a body with MCP servers unless the request carries this one.
-	ClaudeMCPToolListingVersion: true,
-	// Core sends it for the edit that compacts. With it, Anthropic also says of a summary that comes back
-	// without the edit that the edit is missing (capture anthropic/compaction-block).
-	"compact-2026-01-12": true,
-	// Thinking between tool calls on Claude older than 4.6, and the count of thinking tokens in
-	// usage. Neither changes a price.
-	"interleaved-thinking-2025-05-14": true,
-	"thinking-token-count-2026-05-13": true,
-	// Short titles of the thinking in place of its summary, which display "titles" asks for.
-	"thinking-display-titles-2026-12-01": true,
-	// Claude Code's own value, which only the Claude API takes.
-	"claude-code-20250219": true,
-}
-
-// Betas reads the anthropic-beta headers of a Messages request. It returns the values that go on to the hostings
-// that take them, and those that the gateway does not know (unvetted.betas), each once.
-func Betas(headers []string) (carried, unknown []string) {
+// Betas reads the values of a Messages request's anthropic-beta headers, each once.
+func Betas(headers []string) (values []string) {
 	for _, header := range headers {
 		for value := range strings.SplitSeq(header, ",") {
-			value = strings.TrimSpace(value)
-			carry, known := messagesBetas[value]
-			switch {
-			case value == "":
-			case !known && !slices.Contains(unknown, value):
-				unknown = append(unknown, value)
-			case carry && !slices.Contains(carried, value):
-				carried = append(carried, value)
+			if value = strings.TrimSpace(value); value != "" && !slices.Contains(values, value) {
+				values = append(values, value)
 			}
 		}
 	}
-	return carried, unknown
+	return values
 }
 
 func messagesError(path, message string) error {

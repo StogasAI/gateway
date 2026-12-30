@@ -219,10 +219,8 @@ type RequestInput struct {
 	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
-	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
-	// that take them, and UnknownBetas those that the gateway does not know (Betas).
+	// AnthropicBeta holds the anthropic-beta values of a Messages request (Betas).
 	AnthropicBeta []string
-	UnknownBetas  []string
 	// unvetted is what else the request holds that the gateway does not know.
 	unvetted unvetted
 	Body     []byte
@@ -405,8 +403,7 @@ type ResolvedRequest struct {
 	// write the client's thinking, effort and tools back into each hosting's body. ToBifrost gives
 	// it to each provider call.
 	messagesContext map[any]any
-	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
-	// that take them.
+	// AnthropicBeta holds the anthropic-beta values of a Messages request.
 	AnthropicBeta []string
 	// StandardOnly marks a Messages request that sends service_tier standard_only, which keeps
 	// Claude off a Priority Tier commitment of the account that a Standard request runs on first.
@@ -1596,7 +1593,6 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 			return nil, err
 		}
 	}
-	input.unvetted.betas = input.UnknownBetas
 	return planRoutes(input, route, rawData)
 }
 
@@ -1874,8 +1870,8 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 		})
 		resolution.providerState = variants.providerState.at(resolution.Provider, resolution.Deployment, resolution.Route)
-		if container := resolution.providerState.claude.id; container != "" {
-			resolution.SetExtraParam("container", container)
+		if container := resolution.providerState.claude.sent; container != nil {
+			resolution.SetExtraParam(containerField, container)
 		}
 		resolution.requestedTier = variants.tier
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)

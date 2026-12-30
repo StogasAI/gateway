@@ -14,25 +14,11 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// Claude Code sends its whole set of anthropic-beta values on every request, and Anthropic's SDKs
-// send the value of each field that needs one, such as fast-mode-2026-02-01 with speed. The Messages
-// route carries the values that change what a hosting does, once each. A request goes on without a
-// value that nobody knows, so that the next version of Claude Code works.
+// A client can send anthropic-beta once or several times, with one or several values in each.
 func TestBetas(t *testing.T) {
-	carried, unknown := Betas([]string{
-		"claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,advanced-tool-use-2025-11-20",
-		" effort-2025-11-24 , claude-code-20250219,thinking-token-count-2026-05-13",
-		"fast-mode-2026-02-01,compact-2026-01-12",
-		"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,dangerous-tool-use-2026-09-03",
-		"",
-	})
-	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13", "compact-2026-01-12"}
-	if unknown != nil || !reflect.DeepEqual(carried, want) {
-		t.Fatalf("carried = %v, unknown = %v, want %v", carried, unknown, want)
-	}
-	carried, unknown = Betas([]string{"claude-code-20250219,context-1m-2025-08-07", "context-1m-2025-08-07, what the user said"})
-	if !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"context-1m-2025-08-07", "what the user said"}) {
-		t.Fatalf("carried = %v, unknown = %v", carried, unknown)
+	values := Betas([]string{"claude-code-20250219,context-1m-2025-08-07", " effort-2025-11-24 , claude-code-20250219,,", ""})
+	if want := []string{"claude-code-20250219", "context-1m-2025-08-07", "effort-2025-11-24"}; !slices.Equal(values, want) {
+		t.Fatalf("values = %v, want %v", values, want)
 	}
 }
 
@@ -104,7 +90,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			checked++
 			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
 			if place, extra := strings.CutSuffix(want, ": Extra inputs are not permitted"); extra && err == nil {
-				names := taken.lost(true, true)
+				names := taken.lost(true)
 				if len(names) != 1 || !strings.HasSuffix("."+place, "."+names[0][strings.LastIndexByte(names[0], '.')+1:]) {
 					t.Errorf("%s: the request goes on without %v, want %s", recorded.Name, names, place)
 				}
@@ -180,9 +166,6 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 		{"an MCP result from the client",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"text","text":"x"}]}]}]}`,
 			"messages.0.content.0: Input tag 'mcp_tool_result' found using 'type' does not match any of the expected tags: "},
-		{"an MCP result with an image",
-			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`,
-			"messages.0.content.0.mcp_tool_result.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
 	} {
 		_, err := refusedMessages(t, test.body)
 		var refusal APIError
