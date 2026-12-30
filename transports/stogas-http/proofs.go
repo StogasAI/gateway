@@ -2,14 +2,12 @@ package stogashttp
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
@@ -44,10 +42,7 @@ func recordCommitments(state *stogas.State, output *proofhttp.Output) {
 		state.Export.Metadata(output.Export)
 	}
 	if state.FinalEvent != nil {
-		state.FinalEvent.ReceiptCommitments = &billing.ReceiptCommitments{
-			Request:  hex.EncodeToString(output.Commitments[0][:]),
-			Response: hex.EncodeToString(output.Commitments[1][:]),
-		}
+		state.FinalEvent.ReceiptCommitments = &output.Commitments
 	}
 }
 
@@ -186,7 +181,7 @@ func commitmentHeaders(ctx *schemas.BifrostContext) string {
 // receiptRequestDigest commits to the received request once, as RFC 8785 JSON without
 // its encryption keys. Keeping the digest lets the handler discard its input body before
 // waiting on the provider.
-func (ctx *requestContext) receiptRequestDigest() (*[64]byte, error) {
+func (ctx *requestContext) receiptRequestDigest() (verifier.ContentDigest, error) {
 	if ctx.requestDigest == nil {
 		if len(ctx.body) == 0 {
 			return nil, errors.New("receipt request content is empty")
@@ -195,7 +190,7 @@ func (ctx *requestContext) receiptRequestDigest() (*[64]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		ctx.requestDigest = (*[64]byte)(&digest)
+		ctx.requestDigest = digest
 	}
 	return ctx.requestDigest, nil
 }

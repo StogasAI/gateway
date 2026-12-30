@@ -214,7 +214,7 @@ func TestStoredRowsAndTheirExportsAreLeavesOfASignedBatch(t *testing.T) {
 
 	authorization, final := settlementRequest(t, service)
 	final.NodeID = testLogNode
-	final.ReceiptCommitments = &ReceiptCommitments{Request: strings.Repeat("ab", 32), Response: strings.Repeat("cd", 32)}
+	final.ReceiptCommitments = &ReceiptCommitments{Request: strings.Repeat("ab", 64), Response: strings.Repeat("cd", 64), Events: strings.Repeat("ef", 64)}
 	if err := service.FinalizeRequest(authorization, &final); err != nil {
 		t.Fatal(err)
 	}

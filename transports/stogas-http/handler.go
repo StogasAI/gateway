@@ -18,7 +18,7 @@ type requestContext struct {
 	request        *http.Request
 	writer         http.ResponseWriter
 	body           []byte
-	requestDigest  *[64]byte
+	requestDigest  []byte
 	memory         *requestMemoryLease
 	response       *publicResponse
 	credential     *apiCredential

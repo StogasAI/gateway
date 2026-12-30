@@ -99,7 +99,7 @@ func Select(event *billing.RequestEvent) Metadata {
 
 type Input struct {
 	// RequestDigest is the SHA-512 of the request body's RFC 8785 form.
-	RequestDigest *[64]byte
+	RequestDigest []byte
 	ResponseBody  []byte
 	Metadata      Metadata
 	// Receipt asks for a signed receipt. Without it the content is only committed, for the
@@ -111,12 +111,14 @@ type Input struct {
 
 // Receipt holds the gateway's signatures over salted commitments to the request and the
 // response, and over the canonical metadata bag. BootSHA512 resolves the hardware-bound
-// signer.
+// signer. EventsCommitment commits every event of a Responses stream, whose last event alone
+// holds the response.
 type Receipt struct {
 	Schema             string `json:"schema"`
 	BootSHA512         string `json:"boot_sha512"`
 	RequestCommitment  string `json:"request_commitment"`
 	ResponseCommitment string `json:"response_commitment"`
+	EventsCommitment   string `json:"events_commitment,omitempty"`
 	// Signature holds one signature by each of the boot's fast algorithms.
 	Signature json.RawMessage `json:"signature"`
 }

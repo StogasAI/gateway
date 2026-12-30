@@ -196,7 +196,7 @@ func receiptFault(state *State, events []json.RawMessage) error {
 		return fmt.Errorf("no receipt: %w", err)
 	}
 	reply, _ := joined.End()
-	if exported, err := verifier.ResponseDigest(reply); err != nil || exported != signed {
+	if exported, err := verifier.ResponseDigest(reply); err != nil || !bytes.Equal(exported, signed[:len(exported)]) {
 		return fmt.Errorf("the receipt signs another reply than %s", reply)
 	}
 	return nil

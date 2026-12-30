@@ -2331,8 +2331,8 @@ func streamReceipt(t *testing.T, body string) (data string, object []byte) {
 }
 
 // streamDigest reads a stream as it was sent, event by event as a client does, into the
-// digest of the response that its receipt signs.
-func streamDigest(t *testing.T, body string) *[64]byte {
+// digest of what its receipt signs.
+func streamDigest(t *testing.T, body string) []byte {
 	t.Helper()
 	content := verifier.NewStreamContent()
 	defer content.Close()
@@ -2348,7 +2348,7 @@ func streamDigest(t *testing.T, body string) *[64]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (*[64]byte)(&digest)
+	return digest
 }
 
 func TestWriteSSEStreamEmitsReceiptBeforeResponsesTerminalEvent(t *testing.T) {
@@ -2387,25 +2387,27 @@ func TestWriteSSEStreamEmitsReceiptBeforeResponsesTerminalEvent(t *testing.T) {
 
 	body := readResponseBodyStream(t, streamBodyReader)
 	signed, proofJSON := streamReceipt(t, body)
-	terminalIndex := strings.Index(body, "event: response.completed\n")
-	if terminalIndex < 0 || !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
+	if !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
 		t.Fatalf("expected the receipt on response.completed, got %q", body)
 	}
 	var proofObject proof.Object
 	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
 		t.Fatal(err)
 	}
-	var terminal struct {
-		Response json.RawMessage `json:"response"`
+	verifyResponsesReceipt(t, publicKey, proofObject, boot, ctx.body, body)
+}
+
+// verifyResponsesReceipt checks that a Responses stream's receipt signs the response in its last
+// event and every event, and no other stream.
+func verifyResponsesReceipt(t *testing.T, public reference.PublicKey, object proof.Object, boot [64]byte, request []byte, stream string) {
+	t.Helper()
+	requestDigest, digest := prooftest.Digest(request, "encryption_keys"), prooftest.ResponsesDigest(stream)
+	if !bytes.Equal(streamDigest(t, stream), digest) || !prooftest.VerifyDigests(public, object, boot, requestDigest, digest) {
+		t.Fatal("the receipt does not cover the response and the events of the stream")
 	}
-	data, _, _ := strings.Cut(strings.TrimPrefix(body[terminalIndex:], "event: response.completed\ndata: "), "\n")
-	if err := json.Unmarshal([]byte(data), &terminal); err != nil {
-		t.Fatal(err)
-	}
-	request := prooftest.Digest(ctx.body, "encryption_keys")
-	if !prooftest.VerifyDigests(publicKey, proofObject, boot, request, prooftest.Digest(terminal.Response)) ||
-		!prooftest.VerifyDigests(publicKey, proofObject, boot, request, streamDigest(t, body)) {
-		t.Fatal("Responses receipt did not cover the response of the terminal event")
+	changed := prooftest.ResponsesDigest(strings.Replace(stream, `"sequence_number":0`, `"sequence_number":7`, 1))
+	if !bytes.Equal(changed[:64], digest[:64]) || prooftest.VerifyDigests(public, object, boot, requestDigest, changed) {
+		t.Fatal("the receipt covers a changed event")
 	}
 }
 

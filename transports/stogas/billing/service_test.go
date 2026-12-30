@@ -601,7 +601,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Screening:       &plugins.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count},
 			Instructions:    &plugins.InstructionsMetrics{Bytes: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
-		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128)},
+		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128), Events: strings.Repeat("f", 128)},
 	}
 	for range MaxReportOnlyRefusals {
 		event.ReportOnlyRefusals = append(event.ReportOnlyRefusals, ReportOnlyRefusal{

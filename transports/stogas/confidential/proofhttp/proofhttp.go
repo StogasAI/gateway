@@ -9,6 +9,7 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 )
 
@@ -20,8 +21,8 @@ type Service struct {
 
 type Input = proof.Input
 type Output struct {
-	// Commitments commit the request and the response, in that order, for the request's record.
-	Commitments [2][64]byte
+	// Commitments commit the request and the response for the request's record.
+	Commitments billing.ReceiptCommitments
 	// JSON is the bag that the caller receives, salts included, or nil without a receipt.
 	JSON []byte
 	// Export is the bag for logs and exports, which never hold the salts.
@@ -61,14 +62,14 @@ func (s *Service) Build(ctx context.Context, input Input) (*Output, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if input.RequestDigest == nil || len(input.ResponseBody) == 0 {
+	if len(input.RequestDigest) == 0 || len(input.ResponseBody) == 0 {
 		return nil, errors.New("receipt content is empty")
 	}
 	response, err := verifier.ResponseDigest(input.ResponseBody)
 	if err != nil {
 		return nil, err
 	}
-	return s.output(input.Metadata, verifier.ContentDigest(*input.RequestDigest), response, input.Receipt, input.Salts)
+	return s.output(input.Metadata, input.RequestDigest, response, input.Receipt, input.Salts)
 }
 
 // output signs the receipt that the request asked for, or only commits its content under the
@@ -82,7 +83,13 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 		if err != nil {
 			return nil, err
 		}
-		return &Output{Commitments: commitments}, nil
+		output := &Output{Commitments: billing.ReceiptCommitments{
+			Request: hex.EncodeToString(commitments[0][:]), Response: hex.EncodeToString(commitments[1][:]),
+		}}
+		if len(commitments) > 2 {
+			output.Commitments.Events = hex.EncodeToString(commitments[2][:])
+		}
+		return output, nil
 	}
 	if s.nodeID == "" || !proof.ValidMetadata(metadata) {
 		return nil, errors.New("receipt metadata or identity is invalid")
@@ -104,14 +111,6 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 		return nil, err
 	}
 	object.Receipt = parts.Receipt
-	var commitments [2][64]byte
-	for index, encoded := range []string{parts.Receipt.RequestCommitment, parts.Receipt.ResponseCommitment} {
-		decoded, err := hex.DecodeString(encoded)
-		if err != nil || len(decoded) != len(commitments[index]) {
-			return nil, errors.New("receipt commitment is invalid")
-		}
-		copy(commitments[index][:], decoded)
-	}
 	export, err := json.Marshal(object)
 	if err != nil {
 		return nil, err
@@ -123,6 +122,9 @@ func (s *Service) output(metadata proof.Metadata, request, response verifier.Con
 	}
 	if len(encoded) > proof.MaxObjectBytes {
 		return nil, errors.New("response metadata exceeds its encoded size limit")
+	}
+	commitments := billing.ReceiptCommitments{
+		Request: parts.Receipt.RequestCommitment, Response: parts.Receipt.ResponseCommitment, Events: parts.Receipt.EventsCommitment,
 	}
 	return &Output{Commitments: commitments, JSON: encoded, Export: export, Object: object}, nil
 }
@@ -163,10 +165,10 @@ func (s *Service) NewStream(ctx context.Context, input Input) (*Stream, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if s.nodeID == "" || s.keys == nil || input.RequestDigest == nil {
+	if s.nodeID == "" || s.keys == nil || len(input.RequestDigest) == 0 {
 		return nil, errors.New("receipt context is incomplete")
 	}
-	return &Stream{request: verifier.ContentDigest(*input.RequestDigest), content: verifier.NewStreamContent(), metadata: input.Metadata, receipt: input.Receipt, salts: input.Salts}, nil
+	return &Stream{request: input.RequestDigest, content: verifier.NewStreamContent(), metadata: input.Metadata, receipt: input.Receipt, salts: input.Salts}, nil
 }
 
 // SentEvent reads one complete event as the caller receives it. A block of comments, such as

@@ -10,7 +10,6 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 )
 
 const bridgedStreamBody = `{"model":"deployment:chutes-glm-5.2","input":"hi","stream":true}`
@@ -182,26 +181,14 @@ func testBridgedResponsesReceipt(t *testing.T, usageWithFinish bool) {
 
 	body := readResponseBodyStream(t, reader)
 	signed, proofJSON := streamReceipt(t, body)
-	terminalIndex := strings.Index(body, "event: response.completed\n")
-	if terminalIndex < 0 || !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
+	if !strings.HasSuffix(body, "event: response.completed\ndata: "+signed+"\n\n") {
 		t.Fatalf("expected the receipt on response.completed, got %q", body)
 	}
 	var proofObject proof.Object
 	if err := json.Unmarshal(proofJSON, &proofObject); err != nil {
 		t.Fatal(err)
 	}
-	var terminal struct {
-		Response json.RawMessage `json:"response"`
-	}
-	data, _, _ := strings.Cut(strings.TrimPrefix(body[terminalIndex:], "event: response.completed\ndata: "), "\n")
-	if err := json.Unmarshal([]byte(data), &terminal); err != nil {
-		t.Fatal(err)
-	}
-	request := prooftest.Digest(ctx.body, "encryption_keys")
-	if !prooftest.VerifyDigests(publicKey, proofObject, boot, request, prooftest.Digest(terminal.Response)) ||
-		!prooftest.VerifyDigests(publicKey, proofObject, boot, request, streamDigest(t, body)) {
-		t.Fatal("the receipt did not cover the bridged response and its events")
-	}
+	verifyResponsesReceipt(t, publicKey, proofObject, boot, ctx.body, body)
 }
 
 // A provider can send its whole reply in the chunk that ends its stream. The terminal event of

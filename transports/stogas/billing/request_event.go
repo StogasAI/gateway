@@ -202,10 +202,12 @@ type LogPosition struct {
 	Index    uint32 `json:"index"`
 }
 
-// ReceiptCommitments are the lowercase hex commitments that a receipt signs.
+// ReceiptCommitments are the lowercase hex commitments that a receipt signs. Only a Responses
+// stream has one to its events, because its response is the last event's alone.
 type ReceiptCommitments struct {
 	Request  string `json:"request"`
 	Response string `json:"response"`
+	Events   string `json:"events,omitempty"`
 }
 
 // RequestParams records the parameters that control what the model generates,

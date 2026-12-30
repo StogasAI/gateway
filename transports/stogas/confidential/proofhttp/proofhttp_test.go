@@ -41,13 +41,13 @@ func receiptService(t *testing.T) (*Service, [64]byte, reference.PublicKey) {
 	return service, digest, boot.Public
 }
 
-func requestDigest(t *testing.T, body []byte) *[64]byte {
+func requestDigest(t *testing.T, body []byte) verifier.ContentDigest {
 	t.Helper()
 	digest, err := verifier.RequestDigest(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return (*[64]byte)(&digest)
+	return digest
 }
 
 func TestReceiptSignsContentAndFinalMetadata(t *testing.T) {
@@ -91,15 +91,16 @@ func TestProofKeySaltsCommitContentWithOrWithoutAReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := verifier.Commitments(&salts, verifier.ContentDigest(*requestDigest(t, request)), responseDigest)
-	if err != nil {
-		t.Fatal(err)
+	commitments, err := verifier.Commitments(&salts, requestDigest(t, request), responseDigest)
+	if err != nil || len(commitments) != 2 {
+		t.Fatalf("%d commitments: %v", len(commitments), err)
 	}
+	want := billing.ReceiptCommitments{Request: fmt.Sprintf("%x", commitments[0]), Response: fmt.Sprintf("%x", commitments[1])}
 	// Without a receipt, the request's record alone carries the commitments.
 	input := Input{RequestDigest: requestDigest(t, request), ResponseBody: response, Metadata: testMetadata(), Salts: &salts}
 	output, err := service.Build(context.Background(), input)
 	if err != nil || output.Commitments != want || output.JSON != nil || output.Export != nil {
-		t.Fatalf("commitments %x, receipt %s: %v", output.Commitments, output.JSON, err)
+		t.Fatalf("commitments %+v, receipt %s: %v", output.Commitments, output.JSON, err)
 	}
 	// With one, the receipt signs the same commitments and returns the salts that the key gives.
 	input.Receipt = true
@@ -112,6 +113,56 @@ func TestProofKeySaltsCommitContentWithOrWithoutAReceipt(t *testing.T) {
 	}
 	if _, err := service.Build(context.Background(), Input{RequestDigest: requestDigest(t, request), ResponseBody: response, Metadata: testMetadata()}); err == nil {
 		t.Fatal("committed content without a receipt or a proof key")
+	}
+}
+
+// The last event alone holds the response of a Responses stream, so the receipt and the record
+// commit every event of it as well.
+func TestResponsesStreamCommitsItsEvents(t *testing.T) {
+	service, boot, public := receiptService(t)
+	salts, err := verifier.ProofSalts("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "01a2624f-4401-720f-ad6e-f2c93855ba3f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := []byte(`{"stream":true}`)
+	events := []string{
+		"event: response.created\ndata: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_1\",\"status\":\"in_progress\"}}\n\n",
+		": keepalive\n\n",
+		"event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":1,\"delta\":\"Hi\"}\n\n",
+		"event: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp_1\",\"status\":\"completed\"}}\n\n",
+	}
+	var recorded [2]billing.ReceiptCommitments
+	for index, receipt := range []bool{true, false} {
+		stream, err := service.NewStream(t.Context(), Input{RequestDigest: requestDigest(t, request), Metadata: testMetadata(), Receipt: receipt, Salts: &salts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range events {
+			stream.SentEvent([]byte(event))
+		}
+		output, err := service.FinishStream(t.Context(), stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorded[index] = output.Commitments
+		if !receipt {
+			continue
+		}
+		last, err := TerminalEvent([]byte(events[3]), output.JSON)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := prooftest.ResponsesDigest(strings.Join(events[:3], "") + string(last))
+		if !prooftest.VerifyDigests(public, output.Object, boot, prooftest.Digest(request), digest) ||
+			output.Object.Receipt.EventsCommitment != output.Commitments.Events {
+			t.Fatalf("the receipt does not cover the stream: %+v", output.Object.Receipt)
+		}
+		if prooftest.VerifyDigests(public, output.Object, boot, prooftest.Digest(request), digest[:64]) {
+			t.Fatal("a check of the response alone passed for a check of the stream")
+		}
+	}
+	if recorded[0] != recorded[1] || len(recorded[1].Events) != 128 {
+		t.Fatalf("a receipt commits %+v, and a proof key alone %+v", recorded[0], recorded[1])
 	}
 }
 

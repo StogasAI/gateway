@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"io"
 	"math/big"
@@ -265,7 +266,8 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if runtime.Secrets.Ready() || runtime.Readiness().Ready {
 				t.Fatal("closed runtime retained serving state")
 			}
-			if _, err := keys.SignReceipt(digest, verifier.ContentDigest{}, verifier.ContentDigest{}, nil, []byte(`{}`)); err == nil {
+			content := make(verifier.ContentDigest, 64)
+			if _, err := keys.SignReceipt(digest, content, content, nil, []byte(`{}`)); !errors.Is(err, verifier.ErrClosed) {
 				t.Fatal("receipt signer retained after close")
 			}
 		})
