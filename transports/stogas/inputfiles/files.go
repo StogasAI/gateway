@@ -1,8 +1,8 @@
 // Package inputfiles inspects declared attachments without fetching remote
 // resources. Only opted-in files are expanded: text files, the XML of Office
 // files, and the pages of PDFs, which a separate program reads. Content
-// sniffing reads no more than a payload's first 512 bytes, and inline audio
-// gives its length from its headers.
+// sniffing reads no more than a payload's first 512 bytes, and an inline image
+// gives its size and inline audio its length from their headers.
 package inputfiles
 
 import (
@@ -40,22 +40,22 @@ type Stats struct {
 	Opaque string
 	// FileID names the first attachment that a provider account holds and the request names by its ID.
 	FileID string
-	// Images counts the opaque attachments that are images, but for the frames of a video, which Frames
-	// counts. AudioSeconds is the longest that the inline audio plays whose bytes state it, and Audio
-	// counts the other audio.
-	// Uncounted names the first opaque attachment that is neither, or is "": a model's author
-	// documents the most tokens that one image costs and providers count audio by its length,
-	// and no such number exists for a file.
-	Images       int
-	Frames       int
-	Audio        int
+	// Images measures each opaque attachment that is an image, in squares of ImageSquare pixels, with 0 for
+	// one whose size the request does not show: a URL, a file ID, or a format that is not read here.
+	Images []int
+	// AudioSeconds is the longest that the inline audio plays whose bytes state it.
 	AudioSeconds int
-	Uncounted    string
+	// Unmeasured counts the other opaque attachments, whose length the request does not show: documents,
+	// videos, and audio that states no length.
+	Unmeasured int
 	// Extracted counts the files that became prompt text, and ExtractionTime is what reading
 	// them took.
 	Extracted      int
 	ExtractionTime time.Duration
 }
+
+// Measured reports whether the request shows how long each attachment is.
+func (s Stats) Measured() bool { return s.Unmeasured == 0 && !slices.Contains(s.Images, 0) }
 
 // PartError refuses the attachment at Path, such as messages[0].content[1].
 type PartError struct {
@@ -536,7 +536,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 	if id != "" {
 		p.stats.IDs++
 		p.stats.FileID = cmp.Or(p.stats.FileID, path)
-		p.opaque(part, image, audio)
+		p.opaque(path, image, 0)
 		return nil, nil
 	}
 	if sourceURL != "" {
@@ -546,7 +546,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 			return nil, refuse("requires an HTTP(S) URL or base64 data URL")
 		}
 		p.stats.URLs++
-		p.opaque(part, image, audio)
+		p.opaque(path, image, 0)
 		return nil, nil
 	}
 	if document && data != "" {
@@ -567,8 +567,8 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 		}
 	}
 	// A bounded decoder validates and counts binary input without retaining a
-	// second decoded file. No image or media decoder runs here: audio gives its length from its
-	// headers alone.
+	// second decoded file. No image or media decoder runs here: an image gives its size and audio
+	// its length from their headers alone.
 	sink := io.Discard
 	if audio {
 		sink = &length
@@ -585,7 +585,11 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 		}
 		return nil, nil
 	}
-	p.opaque(part, image, audio)
+	size := 0
+	if image {
+		size = imageSquares(payload)
+	}
+	p.opaque(path, image, size)
 	if shown == "" {
 		return nil, nil
 	}
@@ -653,7 +657,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		// The provider decides whether and how it reads text in another encoding, which the
 		// gateway cannot count.
 		if !utf8Text(decoded) {
-			p.opaque(Part{Path: path}, false, false)
+			p.opaque(path, false, 0)
 		} else if p.Text != nil {
 			p.Text(string(decoded))
 		}
@@ -832,17 +836,13 @@ func textBlock(path string, block, file map[string]json.RawMessage, responses bo
 	return sonic.Marshal(replacement)
 }
 
-func (p *processor) opaque(part Part, image, audio bool) {
-	p.stats.Opaque = cmp.Or(p.stats.Opaque, part.Path)
-	switch {
-	case image && part.Video:
-		p.stats.Frames++
-	case image:
-		p.stats.Images++
-	case audio:
-		p.stats.Audio++
-	default:
-		p.stats.Uncounted = cmp.Or(p.stats.Uncounted, part.Path)
+// opaque counts an attachment that the gateway does not read, with the size of an image (imageSquares).
+func (p *processor) opaque(path string, image bool, size int) {
+	p.stats.Opaque = cmp.Or(p.stats.Opaque, path)
+	if image {
+		p.stats.Images = append(p.stats.Images, size)
+	} else {
+		p.stats.Unmeasured++
 	}
 }
 

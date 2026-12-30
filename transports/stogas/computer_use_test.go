@@ -248,7 +248,7 @@ func TestComputerRequestChecks(t *testing.T) {
 }
 
 // A screenshot that the client uploaded with its own key goes to OpenAI by its file ID, and holds
-// what one image of the model holds.
+// what an image of unknown size holds.
 func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	_, prepared := customerOpenAICredential(t)
 	body := `{"model":"provider:openai gpt-5.5","max_output_tokens":100,"tools":[{"type":"computer"}],"input":[{"role":"user","content":"Click the button."},` +
@@ -267,9 +267,8 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	input, full := heldInput(state), resolved.Deployment.MaxInputTokens
-	if input < 24085 || input >= full || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
-		t.Fatalf("held %d input tokens of %d for a screenshot: %+v", input, full, state.Hold)
+	if input := heldInput(state); input < catalog.ImageHoldTokens || input >= 2*catalog.ImageHoldTokens || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
+		t.Fatalf("held %d input tokens for a screenshot: %+v", input, state.Hold)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.RequestType)
@@ -287,8 +286,8 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 }
 
 // The tool adds 811 input tokens to what OpenAI counts, which the hold takes whatever tool_choice
-// says. A screenshot holds what one image of the model holds, which covers what OpenAI counted for
-// the recorded one.
+// says. A screenshot holds a token for each square of its pixels, which covers what OpenAI counted
+// for the recorded one.
 func TestComputerToolHold(t *testing.T) {
 	recorded, request := computerExchange(t, "a call")
 	_, bare := computerExchange(t, "without the tool")
@@ -311,7 +310,7 @@ func TestComputerToolHold(t *testing.T) {
 	if err := json.Unmarshal(screenshot.Response.Body, &usage); err != nil {
 		t.Fatal(err)
 	}
-	if full := int64(state.Resolution.Deployment.MaxInputTokens); held < usage.Usage.InputTokens || held < 24085 || held >= full {
-		t.Fatalf("held %d input tokens for a screenshot of %d, want an OpenAI image's 24,085 and what OpenAI counted, %d", held, full, usage.Usage.InputTokens)
+	if held < usage.Usage.InputTokens || !state.Resolution.ShowsItsInput() {
+		t.Fatalf("held %d input tokens with a screenshot, below what OpenAI counted, %d", held, usage.Usage.InputTokens)
 	}
 }

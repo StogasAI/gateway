@@ -34,8 +34,8 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < 24085 || estimate >= resolved.Deployment.MaxInputTokens {
-					t.Fatalf("image input hold = %d, want an OpenAI image's 24,085 below the whole input %d", estimate, resolved.Deployment.MaxInputTokens)
+				if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < catalog.ImageHoldTokens || estimate >= 2*catalog.ImageHoldTokens {
+					t.Fatalf("a request with one image holds %d input tokens, want about %d", estimate, catalog.ImageHoldTokens)
 				}
 				if text, _ := resolved.InputTextBytes(); text != 0 {
 					t.Fatalf("binary payload counted as %d text bytes", text)
@@ -220,8 +220,8 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if estimate, _ := resolved.EstimatedInputTokens(); estimate >= resolved.Deployment.MaxInputTokens {
-					t.Fatal("extracted text retained full-input hold")
+				if estimate, _ := resolved.EstimatedInputTokens(); estimate >= catalog.FileHoldTokens || !resolved.ShowsItsInput() {
+					t.Fatalf("extracted text holds %d input tokens, as a file would", estimate)
 				}
 				if resolved.InputFiles().InlineBytes != 5 || resolved.InputFiles().Opaque != "" {
 					t.Fatal("extracted file statistics incorrect")
@@ -248,13 +248,10 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 	}
 }
 
-func TestProviderFileIDReservesFullInputAndRejectsWithoutBYOK(t *testing.T) {
+func TestAProviderFileIDNeedsACustomersCredential(t *testing.T) {
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file-owned-by-someone-else"}]}]}`)})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if estimate, _ := resolved.EstimatedInputTokens(); estimate != resolved.Deployment.MaxInputTokens {
-		t.Fatalf("file ID hold = %d, want %d", estimate, resolved.Deployment.MaxInputTokens)
 	}
 	state := NewState(resolved, "sk-test")
 	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "BYOK") {
@@ -287,11 +284,11 @@ func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billin
 	return snapshot, prepared
 }
 
-// A file ID that the client uploaded with its own key reaches OpenAI. The gateway cannot count a
-// file, so it holds the whole input, and an image holds what one image of the model holds.
+// A file ID that the client uploaded with its own key reaches OpenAI, and holds what an image or a
+// file holds whose size the request does not show.
 func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 	_, prepared := customerOpenAICredential(t)
-	for _, kind := range []string{"input_file", "input_image"} {
+	for kind, tokens := range map[string]int{"input_file": catalog.FileHoldTokens, "input_image": catalog.ImageHoldTokens} {
 		t.Run(kind, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"` + kind + `","file_id":"file-customer-owned"}]}]}`)})
 			if err != nil {
@@ -307,9 +304,8 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 			if err := state.Adapter.EstimateHold(state); err != nil {
 				t.Fatal(err)
 			}
-			input, full := heldInput(state), resolved.Deployment.MaxInputTokens
-			if kind == "input_file" && input != full || kind == "input_image" && (input < 24085 || input >= full) || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
-				t.Fatalf("held %d input tokens of %d: %+v", input, full, state.Hold)
+			if input := heldInput(state); input < tokens || input >= tokens+1000 || state.Hold.EstimatedUpstreamCostUSD != strconv.Itoa(input+100) {
+				t.Fatalf("held %d input tokens, want about %d: %+v", input, tokens, state.Hold)
 			}
 			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 			ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolved.RequestType)
@@ -329,6 +325,9 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 }
 
 func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
+	// Files that fill the input limit of each deployment, however little the tools add.
+	report := `{"type":"input_file","file_url":"https://example.invalid/report.pdf"}`
+	reports := strings.Repeat(report+",", 24) + report
 	for _, model := range []string{"provider:anthropic deployment:anthropic-claude-opus-5-fast-us", "provider:azure deployment:azure-claude-opus-4-8-v2"} {
 		for _, tool := range []string{"web_search_20250305", "web_fetch_20250910"} {
 			for _, tc := range []struct {
@@ -343,7 +342,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 				{"cache with narrow cap", `,"max_tool_calls":2`, `,"cache_control":{"type":"ephemeral"}`, 2, 2},
 			} {
 				t.Run(model+"/"+tool+"/"+tc.name, func(t *testing.T) {
-					raw := `{"model":"` + model + `","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.invalid/report.pdf"}]}],"tools":[{"type":"` + tool + `","max_uses":` + strconv.Itoa(tc.perTool) + `} ]` + tc.cap + tc.cache + `}`
+					raw := `{"model":"` + model + `","max_output_tokens":100,"input":[{"role":"user","content":[` + reports + `]}],"tools":[{"type":"` + tool + `","max_uses":` + strconv.Itoa(tc.perTool) + `} ]` + tc.cap + tc.cache + `}`
 					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(raw)})
 					if err != nil {
 						t.Fatal(err)
@@ -365,8 +364,8 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 					if err := state.Adapter.EstimateHold(state); err != nil {
 						t.Fatal(err)
 					}
-					// An opaque file fills each pass's input limit, and a pass follows each call
-					// that the hold covers: the cap, or ten where it is above them or no cap.
+					// The files fill each pass's input limit, and a pass follows each call that
+					// the hold covers: the cap, or ten where it is above them or no cap.
 					full := resolved.Deployment.MaxInputTokens
 					held := min(10, tc.want)
 					if held < 1 {
@@ -540,10 +539,10 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The gateway reads a text file, as a file or as extracted text, and holds its tokens.
-			// Any other file holds the deployment's whole input.
+			// Any other file holds the figure of a file of unknown length.
 			estimate, _ := resolved.EstimatedInputTokens()
-			if opaque := resolved.InputFiles().Opaque != ""; opaque != (tc.payload == binary) || opaque != (estimate == resolved.Deployment.MaxInputTokens) {
-				t.Fatalf("opaque %v, hold %d of %d", opaque, estimate, resolved.Deployment.MaxInputTokens)
+			if opaque := resolved.InputFiles().Opaque != ""; opaque != (tc.payload == binary) || opaque != (estimate >= catalog.FileHoldTokens) {
+				t.Fatalf("opaque %v, hold %d", opaque, estimate)
 			}
 		})
 	}
@@ -620,8 +619,8 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 				t.Fatal(err)
 			}
 			estimate, _ := resolved.EstimatedInputTokens()
-			if opaque := resolved.InputFiles().Opaque != ""; opaque != tc.opaque || opaque != (estimate == resolved.Deployment.MaxInputTokens) {
-				t.Fatalf("opaque %v, hold %d of %d", opaque, estimate, resolved.Deployment.MaxInputTokens)
+			if opaque := resolved.InputFiles().Opaque != ""; opaque != tc.opaque || opaque != (estimate >= catalog.FileHoldTokens) {
+				t.Fatalf("opaque %v, hold %d", opaque, estimate)
 			}
 			state := NewState(resolved, "sk-test")
 			if err := ValidateRequest(state); err != nil {

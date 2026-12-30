@@ -195,7 +195,7 @@ var replyKeysWithoutValues = map[string]bool{
 	"finish_reason": true, "stop_reason": true, "context_compression": true, "version": true, "signature": true, "tool_use_id": true,
 	"severity": true, "phase": true, "encrypted_content": true, "encrypted_index": true, "call_id": true, "execution": true, "cyber": true,
 	"obfuscation": true, "media_type": true, "tool_choice": true, "file_id": true, "source_type": true, "payer": true, "effort": true,
-	"tool_id": true, "tool_name": true, "serving_pipereplica": true, "caller_id": true, "item_id": true, "namespace": true, "fingerprint": true,
+	"tool_id": true, "tool_name": true, "serving_pipereplica": true, "caller_id": true, "item_id": true, "namespace": true, "fingerprint": true, "system_fingerprint": true,
 	"toolset_name": true, "container_id": true, "background": true, "syntax": true, "vector_store_ids": true, "server_name": true, "required": true,
 	"search_context_size": true, "search_content_types": true, "file_ids": true, "prompt_cache_retention": true, "partial_image_b64": true,
 	"$id": true, "$ref": true,

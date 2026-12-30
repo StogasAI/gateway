@@ -60,34 +60,39 @@ func TestCostsAboveHoldsAreCountedByDeployment(t *testing.T) {
 }
 
 // A request whose own fields bound its cost settles within twice its hold, so one that passes that
-// by a cent or more names an estimate to fix. A provider's tool is bounded by no request, and a
-// difference under a cent is a provider's framing on a small request.
+// by a cent or more names an estimate to fix. No request bounds a provider's tool or a file that only
+// its link names, and a difference under a cent is a provider's framing on a small request.
 func TestCostsBeyondTheBoundOfAHoldAreCountedApart(t *testing.T) {
 	var table aboveHolds
 	start := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
-	record := func(id, held, billed string, minute int, hosted ...string) {
-		t.Helper()
-		hold, err := ParseUSD(held)
+	for minute, request := range []struct {
+		id, held, billed string
+		hosted           []string
+		unmeasured       bool
+	}{
+		{id: "twice", held: "1", billed: "2"},                                      // twice the hold is within the bound
+		{id: "small", held: "0.001", billed: "0.0109"},                             // ten times the hold, and under a cent above it
+		{id: "search", held: "0.1", billed: "0.9", hosted: []string{"web_search"}}, // a provider's tool
+		{id: "linked file", held: "0.1", billed: "0.9", unmeasured: true},          // a file of unknown length
+		{id: "first", held: "0.1", billed: "0.2101"},                               // over twice, by more than a cent
+		{id: "nothing held", held: "0", billed: "0.01"},                            // a hold of nothing, passed by a cent
+		{id: "later within", held: "1", billed: "1.5"},                             // within the bound, so the last one stays
+	} {
+		held, err := ParseUSD(request.held)
 		if err != nil {
 			t.Fatal(err)
 		}
-		cost, err := ParseUSD(billed)
+		billed, err := ParseUSD(request.billed)
 		if err != nil {
 			t.Fatal(err)
 		}
-		table.record(&Authorization{AuthorizedBilledCostUSD: hold, RequestID: id},
-			&RequestEvent{Interface: "chat", ProviderAttempts: []ProviderAttempt{{Deployment: "a"}}, RequestParams: RequestParams{HostedTools: hosted}},
-			cost, start.Add(time.Duration(minute)*time.Minute))
+		table.record(&Authorization{AuthorizedBilledCostUSD: held, RequestID: request.id, Unmeasured: request.unmeasured},
+			&RequestEvent{Interface: "chat", ProviderAttempts: []ProviderAttempt{{Deployment: "a"}}, RequestParams: RequestParams{HostedTools: request.hosted}},
+			billed, start.Add(time.Duration(minute)*time.Minute))
 	}
-	record("twice", "1", "2", 0)                    // twice the hold is within the bound
-	record("small", "0.001", "0.0109", 1)           // ten times the hold, and under a cent above it
-	record("search", "0.1", "0.9", 2, "web_search") // a provider's tool
-	record("first", "0.1", "0.2101", 3)             // over twice, by more than a cent
-	record("nothing held", "0", "0.01", 4)          // a hold of nothing, passed by a cent
-	record("later within", "1", "1.5", 5)           // a later request within the bound keeps the last one
 	got := table.snapshot()
-	if len(got) != 1 || got[0].Count != 6 || got[0].Beyond != 2 || got[0].LastBeyondRequestID != "nothing held" ||
-		got[0].LastBeyondAt == nil || !got[0].LastBeyondAt.Equal(start.Add(4*time.Minute)) || got[0].LastRequestID != "later within" {
+	if len(got) != 1 || got[0].Count != 7 || got[0].Beyond != 2 || got[0].LastBeyondRequestID != "nothing held" ||
+		got[0].LastBeyondAt == nil || !got[0].LastBeyondAt.Equal(start.Add(5*time.Minute)) || got[0].LastRequestID != "later within" {
 		t.Fatalf("counted %+v", got)
 	}
 }

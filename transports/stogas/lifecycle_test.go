@@ -3310,12 +3310,13 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	if state.Hold.EstimatedUpstreamCostUSD == "" || state.Hold.EstimatedUpstreamCostUSD == "0" {
 		t.Fatalf("expected non-zero hold after search meter, got %#v", state.Hold)
 	}
-	// The model reads pages up to its context, so the hold covers the whole input limit, and
-	// token limits reserve it.
-	if input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens); input == nil || input.Quantity != strconv.Itoa(resolution.Deployment.MaxInputTokens) {
-		t.Fatalf("input hold = %#v, want the deployment's %d input tokens", input, resolution.Deployment.MaxInputTokens)
+	// No request shows how much the model reads, so its pages hold what a file of unknown length holds,
+	// and token limits reserve it.
+	held := resolution.InputTokenLimit() + catalog.FileHoldTokens
+	if input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens); input == nil || input.Quantity != strconv.Itoa(held) {
+		t.Fatalf("input hold = %#v, want %d input tokens", input, held)
 	}
-	if want := (HeldTokens{Input: int64(resolution.Deployment.MaxInputTokens), Output: int64(resolution.HeldOutputTokens())}); state.Hold.ReservedTokens != want {
+	if want := (HeldTokens{Input: int64(held), Output: int64(resolution.HeldOutputTokens())}); state.Hold.ReservedTokens != want {
 		t.Fatalf("reserved tokens = %+v, want %+v", state.Hold.ReservedTokens, want)
 	}
 	// A live reply to a 17-word prompt at low context reported 16,467 prompt

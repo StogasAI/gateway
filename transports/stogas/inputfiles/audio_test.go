@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -165,12 +166,12 @@ func TestProcessCountsAudioByItsLength(t *testing.T) {
 		{
 			name:  "the same bytes in a file part of another type",
 			parts: `{"type":"file","file":{"file_data":"data:application/pdf;base64,` + wav + `"}}`,
-			want:  Stats{Count: 1, Opaque: "messages[0].content[0]", Uncounted: "messages[0].content[0]"},
+			want:  Stats{Count: 1, Unmeasured: 1, Opaque: "messages[0].content[0]"},
 		},
 		{
 			name:  "audio whose bytes state no length",
 			parts: `{"type":"input_audio","input_audio":{"data":"` + base64.StdEncoding.EncodeToString(ogg) + `","format":"ogg"}}`,
-			want:  Stats{Count: 1, Audio: 1, Opaque: "messages[0].content[0]"},
+			want:  Stats{Count: 1, Unmeasured: 1, Opaque: "messages[0].content[0]"},
 		},
 		{
 			name:      "a Responses audio part",
@@ -188,13 +189,13 @@ func TestProcessCountsAudioByItsLength(t *testing.T) {
 			name:      "a provider's audio file",
 			responses: true,
 			parts:     `{"type":"input_audio","file_id":"file-1"}`,
-			want:      Stats{Count: 1, IDs: 1, Audio: 1, Opaque: "input[0].content[0]", FileID: "input[0].content[0]"},
+			want:      Stats{Count: 1, IDs: 1, Unmeasured: 1, Opaque: "input[0].content[0]", FileID: "input[0].content[0]"},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stats := process(t, test.responses, test.parts)
 			stats.InlineBytes = 0
-			if stats != test.want {
+			if !reflect.DeepEqual(stats, test.want) {
 				t.Fatalf("stats are %+v, want %+v", stats, test.want)
 			}
 		})

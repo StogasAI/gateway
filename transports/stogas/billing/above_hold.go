@@ -18,10 +18,11 @@ const aboveHoldEntries = 32
 const aboveHoldLargestPercent = 100_000
 
 // A hold may run at most half below what a request's own fields allow (knowledge: billing,
-// authorization), so a request without a tool that the provider runs, whose calls and results
-// no request bounds, cannot cost more than twice its hold unless an estimate is wrong or a
-// provider changed what it bills. A difference under one cent, the smallest amount that a balance
-// shows, is a provider's hidden framing on a small request and names no fault.
+// authorization), so a request cannot cost more than twice its hold unless an estimate is wrong or a
+// provider changed what it bills. Two kinds of request have no such bound: one with a tool that the
+// provider runs, whose calls and results no request limits, and one whose hold took a standard figure
+// for a file of unknown length. A difference under one cent, the smallest amount that a balance shows,
+// is a provider's hidden framing on a small request and names no fault.
 const aboveHoldBoundPercent = 200
 
 var aboveHoldBoundFloor, _ = money.Parse("0.01")
@@ -87,7 +88,7 @@ func (a *aboveHolds) record(authorization *Authorization, event *RequestEvent, b
 	entry.Count++
 	entry.LargestPercent = max(entry.LargestPercent, percent)
 	entry.LastAt, entry.LastRequestID = now.UTC(), authorization.RequestID
-	if percent > aboveHoldBoundPercent && len(event.RequestParams.HostedTools) == 0 &&
+	if percent > aboveHoldBoundPercent && len(event.RequestParams.HostedTools) == 0 && !authorization.Unmeasured &&
 		new(money.USD).Sub(billed, held).Cmp(aboveHoldBoundFloor) >= 0 {
 		at := now.UTC()
 		entry.Beyond++

@@ -121,9 +121,9 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 				(handling.RetentionDays != nil || handling.ZeroDataRetention || handling.StorageLocation == "none") {
 				t.Fatalf("data handling %+v of a request that keeps its content", handling)
 			}
-			// The gateway never sees held content, so the hold covers the whole input.
-			if full := resolved.InputTokenLimit() == resolved.Deployment.MaxInputTokens; full != (state.Held != "") {
-				t.Fatalf("input hold %d of %d, held content %q", resolved.InputTokenLimit(), resolved.Deployment.MaxInputTokens, state.Held)
+			// The gateway never sees held content, so the hold takes the figure of a file of unknown length.
+			if unseen := resolved.InputTokenLimit() >= FileHoldTokens; unseen != (state.Held != "") || unseen == resolved.ShowsItsInput() {
+				t.Fatalf("input hold %d, held content %q, shows its input: %v", resolved.InputTokenLimit(), state.Held, resolved.ShowsItsInput())
 			}
 		})
 	}
@@ -293,8 +293,8 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 				t.Fatalf("provider state %+v, want a search of %s", state, tc.reads)
 			}
 			// The hold for what a search gives the model is that of the tool (geminiBuiltInToolHoldMeters).
-			if resolved.InputTokenLimit() == resolved.Deployment.MaxInputTokens {
-				t.Fatalf("the hold covers the whole input limit %d", resolved.InputTokenLimit())
+			if held := resolved.InputTokenLimit(); held >= FileHoldTokens || !resolved.ShowsItsInput() {
+				t.Fatalf("the request alone holds %d input tokens", held)
 			}
 		})
 	}

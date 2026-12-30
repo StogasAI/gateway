@@ -399,9 +399,9 @@ func openAIChatSearchModelHoldMeters(req openAIAdapterContext) []billing.MeterEs
 	var meters []billing.MeterEstimate
 	// GPT-5 Search API reports the pages it reads as prompt tokens at the model's
 	// input price: 16,467 for a 17-word prompt at low context (live, July 28, 2026).
-	// OpenAI states no limit on them but the model's context, so the hold covers
-	// the whole input limit. The preview search models read them free.
-	if contentTokens := req.Deployment.MaxInputTokens - req.InputTokenLimit; contentTokens > 0 && meterKey == catalog.MeterOpenAIChatCompletionSearchModelCalls {
+	// OpenAI states no limit on them but the model's context, so they hold what a file
+	// of unknown length holds. The preview search models read them free.
+	if contentTokens := min(catalog.FileHoldTokens, req.Deployment.MaxInputTokens-req.InputTokenLimit); contentTokens > 0 && meterKey == catalog.MeterOpenAIChatCompletionSearchModelCalls {
 		meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, contentTokens, true, billing.TokenRateHighest)
 	}
 	return billing.AppendCallMeterCostWithRate(meters, req.Deployment.Pricing, meterKey, chatSearchRate(req, meterKey), searchCallQuantity, true)

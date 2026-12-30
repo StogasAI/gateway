@@ -40,23 +40,21 @@ const (
 	// A toolset declares dozens of functions in one entry: Claude's computer toolset added 4,236 tokens
 	// and its browser toolset 6,874 with every member on (capture anthropic/memory-and-toolsets).
 	inputHoldToolsetTokens = 8000
-	// ImageHoldTokens is what one image holds. Claude holds at most 4,784 tokens for an image
-	// (https://platform.claude.com/docs/en/build-with-claude/vision) and Gemini 1,120 at the
-	// resolution that a request without one gets, and open models scale images to their own
-	// limits.
-	ImageHoldTokens = 8000
-	// OpenAI's images, by model and detail, run to 48,169 tokens for one image on gpt-4o-mini and
-	// 36,000 on gpt-6-astra at original detail
-	// (https://developers.openai.com/api/docs/guides/images-vision, December 2, 2026), so an
-	// OpenAI image holds half of 48,169: the least that keeps a hold at most half below the true
-	// cost, as billing allows.
-	openAIImageHoldTokens = 24085
-	// VideoFrameHoldTokens is what one frame of a video holds that the client or OpenAI read for the
-	// model. The model asks for the size of the frames that it needs, and OpenAI counts 404 tokens
-	// for one of 768 by 432 pixels
-	// (https://developers.openai.com/api/docs/guides/tools-video-understanding, December 30, 2026)
-	// and 2,448 at 1,920 by 1,080, by the same rule.
-	VideoFrameHoldTokens = 2500
+	// An image holds a token for each square of its pixels (inputfiles.ImageSquare), within these bounds, and
+	// ImageHoldTokens where the request does not show its size. Gemini counts 1,120 tokens for an image of any
+	// size (https://ai.google.dev/gemini-api/docs/media-resolution), so a small one holds at least half of that.
+	// Claude counts at most 4,784 (https://platform.claude.com/docs/en/build-with-claude/vision), and open models
+	// scale images to their own limits. OpenAI's models from GPT-5.6 on scale none, and take images of up to
+	// 36,000 tokens (https://developers.openai.com/api/docs/guides/images-vision, December 30, 2026).
+	leastImageHoldTokens  = 560
+	ImageHoldTokens       = 8000
+	openAIImageHoldTokens = 36000
+	// FileHoldTokens is what a file holds whose length the request does not show, such as a document behind a URL,
+	// and a conversation that the provider keeps. No number bounds one: ten PDFs of 2 to 492 pages came to 860 to
+	// 4,770 tokens a page on GPT-6 Luna, 2,370 to 4,130 on Claude Haiku 5.5 and 560 on Gemini 3.8 Flash, and to 0.01
+	// to 0.22 for each byte (December 30, 2026). So the figure covers about 20 pages for Claude, and settlement
+	// charges the rest. The model's whole input would refuse any such file under an ordinary limit.
+	FileHoldTokens = 50_000
 	// AudioHoldTokensPerSecond is what a second of audio holds. OpenAI counts 20 tokens for a
 	// second (https://developers.openai.com/api/docs/guides/audio, capture
 	// openai/audio-understanding) and Gemini 32
@@ -150,39 +148,42 @@ func requestTokenEstimator(rawData map[string]json.RawMessage, beside inputHoldS
 	}
 }
 
-// imageHoldTokens is what one image holds on a model of the author.
-func imageHoldTokens(author string) int {
+// imageHoldTokens is what one image of this size (inputfiles.Stats) holds on a model of the author. Without a size, it is
+// the most that an image costs there for the account that pays for whatever the file turns out to be.
+func imageHoldTokens(size int, author string, ours bool) int {
+	most := ImageHoldTokens
 	if author == "openai" {
-		return openAIImageHoldTokens
+		most = openAIImageHoldTokens
+	}
+	switch {
+	case size > 0:
+		return min(max(size, leastImageHoldTokens), most)
+	case ours:
+		return most
 	}
 	return ImageHoldTokens
 }
 
-// withMediaHold adds what images and audio cost to a text estimate, within the deployment's
-// input limit. Audio counts by its length: what the inline files state, or, when some part states
-// none, the longest audio that the provider takes in one request, and the deployment's whole
-// input where the catalog holds no such limit.
-func withMediaHold(text func(Deployment) (int, error), files inputfiles.Stats) func(Deployment) (int, error) {
-	return func(deployment Deployment) (int, error) {
-		estimate, err := text(deployment)
-		if err != nil {
-			return estimate, err
+// withMediaHold adds what the model reads of images, audio, files and the conversation that the provider keeps, if any,
+// to a text estimate, within the deployment's input limit. A customer's own account can pay more than it holds, as for
+// hosted tools, and our fee is all that is at risk. On our own accounts a file of unknown length holds the whole input.
+func withMediaHold(text func(Deployment) (int, error), files inputfiles.Stats, keptConversation bool) func(routingSelection) (int, error) {
+	unmeasured := files.Unmeasured
+	if keptConversation {
+		unmeasured++
+	}
+	return func(pair routingSelection) (int, error) {
+		estimate, err := text(*pair.deployment)
+		limit := pair.deployment.MaxInputTokens
+		if err != nil || pair.ours && unmeasured > 0 {
+			return limit, err
 		}
-		limit := deployment.MaxInputTokens
-		seconds := files.AudioSeconds
-		if files.Audio > 0 {
-			longest := deployment.snapshot.graph.Deployments[deployment.ID].Routes[deployment.RouteID].InputLimits.Audio.Seconds
-			if longest == nil {
-				return limit, nil
-			}
-			seconds = max(seconds, *longest)
+		estimate += files.AudioSeconds*AudioHoldTokensPerSecond + unmeasured*FileHoldTokens
+		for _, size := range files.Images {
+			estimate += imageHoldTokens(size, pair.deployment.AuthorID, pair.ours)
 		}
-		perImage := imageHoldTokens(deployment.AuthorID)
-		for _, part := range [3][2]int{{files.Images, perImage}, {files.Frames, VideoFrameHoldTokens}, {seconds, AudioHoldTokensPerSecond}} {
-			if limit > 0 && part[0] > (limit-estimate)/part[1] {
-				return limit, nil
-			}
-			estimate += part[0] * part[1]
+		if limit > 0 {
+			estimate = min(estimate, limit)
 		}
 		return estimate, nil
 	}

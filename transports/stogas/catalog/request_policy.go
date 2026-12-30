@@ -31,7 +31,7 @@ type requestBodyVariant struct {
 	fields     map[string]json.RawMessage
 	chat       *openaiprovider.OpenAIChatRequest
 	responses  *openaiprovider.OpenAIResponsesRequest
-	estimate   func(Deployment) (int, error)
+	estimate   func(routingSelection) (int, error)
 	summary    *redaction.Summary
 	// redaction and kept are those of a ResolvedRequest, and restored holds the values that the
 	// request's restoring redactions replaced, which its reply gets back.
@@ -1044,7 +1044,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		}
 		value, _ := p.variants.policyFor(candidate.Provider, choice.index)
 		value.Config = candidate.policy.Config
-		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index}
+		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index, ours: candidate.credentialKind == CredentialManaged}
 		resolved, capped, err := (*ResolvedRequest)(nil), []string(nil), error(nil)
 		if selection, capped, err = p.variants.params.under(value.Config.OutputCaps(), selection); err == nil {
 			p.variants.selections = []routingSelection{selection}
@@ -1394,15 +1394,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	if err := v.step(); err != nil {
 		return nil, err
 	}
-	// The gateway cannot count an opaque file or content that the provider holds, so the hold
-	// covers the deployment's whole input. An image counts at most what its model's author
-	// documents for one, and audio by its length.
-	switch {
-	case files.Uncounted != "" || v.providerState.Held != "":
-		variant.estimate = func(deployment Deployment) (int, error) { return deployment.MaxInputTokens, nil }
-	default:
-		variant.estimate = withMediaHold(requestTokenEstimator(fields, beside, v.route, v.selections), files)
-	}
+	variant.estimate = withMediaHold(requestTokenEstimator(fields, beside, v.route, v.selections), files, v.providerState.Held != "")
 	if v.route == RouteChat {
 		if variant.chat, err = typedChat(fields); err == nil && relabeled {
 			variant.chat.ChatParameters.Metadata = metadata

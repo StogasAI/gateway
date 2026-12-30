@@ -870,7 +870,8 @@ func TestClaudeGetsTheImagesOfMCPToolsBack(t *testing.T) {
 			t.Errorf("%s: under %v, Claude gets other messages: %v", deploymentID, betas, differences)
 		}
 		_, _, _, text := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "a text", AnthropicBeta: version, Body: request("a text")}, deploymentID)
-		if held := heldInputTokensOf(t, state) - heldInputTokensOf(t, text); held < catalog.ImageHoldTokens {
+		// The least that an image holds, because the server's is a small one.
+		if held := heldInputTokensOf(t, state) - heldInputTokensOf(t, text); held < 560 {
 			t.Errorf("%s: the image holds %d tokens", deploymentID, held)
 		}
 	}

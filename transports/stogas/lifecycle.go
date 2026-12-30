@@ -130,6 +130,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 		ProductKey:               hold.ProductKey,
 		EstimatedUpstreamCostUSD: hold.EstimatedUpstreamCostUSD,
 		EstimatedInputCostUSD:    inputCostUSD,
+		Unmeasured:               !state.Resolution.ShowsItsInput(),
 		Usage:                    usage,
 		Snapshot:                 keyConfig,
 		Prepared:                 state.PreparedCredential,

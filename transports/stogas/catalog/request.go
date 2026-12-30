@@ -1042,6 +1042,12 @@ func (r *ResolvedRequest) InputFiles() inputfiles.Stats {
 	return r.inputFiles
 }
 
+// ShowsItsInput reports whether the request shows all that the model reads. A file of unknown length
+// and a conversation that the provider keeps hold a standard figure instead, which one can pass.
+func (r *ResolvedRequest) ShowsItsInput() bool {
+	return r == nil || r.inputFiles.Measured() && r.providerState.Held == ""
+}
+
 func (r *ResolvedRequest) OutputTokenLimit() int {
 	if r == nil {
 		return 0
@@ -2021,7 +2027,7 @@ func resolveOpenAIRequest(
 	requestedOutputLimit func() *int,
 	extraParams requestWithSettableExtraParams,
 	selection routingSelection,
-	estimateTokens func(Deployment) (int, error),
+	estimateTokens func(routingSelection) (int, error),
 ) (*ResolvedRequest, error) {
 	provider := selection.provider
 	deployment := *selection.deployment
@@ -2049,7 +2055,7 @@ func resolveOpenAIRequest(
 		extraParams.SetExtraParams(filtered)
 	}
 	pricing := requestPricingContextForRaw(route, rawData)
-	inputTokenEstimate, err := estimateTokens(deployment)
+	inputTokenEstimate, err := estimateTokens(selection)
 	if err != nil {
 		return nil, err
 	}

@@ -115,6 +115,8 @@ type Authorization struct {
 	releaseFinalization     func()
 	holdID                  string
 	AuthorizedBilledCostUSD *money.USD
+	// Unmeasured is that of the hold's request.
+	Unmeasured bool
 	// ByokFeeBPS is the organization's BYOK fee in basis points as the hold keeps it: a request
 	// on a customer credential bills this share of its provider cost, which the settlement checks.
 	ByokFeeBPS         int64
@@ -457,9 +459,11 @@ type HoldRequest struct {
 	EstimatedUpstreamCostUSD string
 	// EstimatedInputCostUSD is the part of the estimate that input tokens cost.
 	EstimatedInputCostUSD string
-	Usage                 UsageReservation
-	Snapshot              *KeyConfigSnapshot
-	Prepared              *PreparedCredential
+	// Unmeasured says that the estimate took a standard figure for input that the request does not show.
+	Unmeasured bool
+	Usage      UsageReservation
+	Snapshot   *KeyConfigSnapshot
+	Prepared   *PreparedCredential
 	// ActiveLimits names the limits that count this pair because it matches them.
 	ActiveLimits    []policy.LimitMatch
 	EncryptionKeys  customerkey.Keys
@@ -692,7 +696,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		if row.ByokFeeBPS == nil || *row.ByokFeeBPS < 0 || *row.ByokFeeBPS > 10_000 {
 			return nil, fmt.Errorf("%w: authorization states no BYOK fee", ErrGatewayUnavailable)
 		}
-		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, ByokFeeBPS: int64(*row.ByokFeeBPS), CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
+		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, Unmeasured: request.Unmeasured, ByokFeeBPS: int64(*row.ByokFeeBPS), CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
 		if previous != nil {
 			authorization.releaseFinalization = previous.releaseFinalization
 			authorization.StartAt = previous.StartAt

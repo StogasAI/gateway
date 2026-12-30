@@ -60,8 +60,8 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate != resolved.Deployment.MaxInputTokens {
-			t.Fatalf("the hold is %d tokens, want the deployment's whole input, %d", estimate, resolved.Deployment.MaxInputTokens)
+		if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < catalog.FileHoldTokens || estimate >= catalog.FileHoldTokens+2000 {
+			t.Fatalf("the hold is %d tokens, want about %d for the PDF and the small image", estimate, catalog.FileHoldTokens)
 		}
 		if files := resolved.InputFiles(); files.Count != 2 {
 			t.Fatalf("the request counts %d files, want 2", files.Count)

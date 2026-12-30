@@ -377,12 +377,11 @@ func TestFilesTakeTheTypeOfTheirNameWhereTheyStateNone(t *testing.T) {
 	}
 }
 
-// An inline attachment counts as what its type says that a provider reads: an image in a file as an image,
-// and an image part that declares a video or a PDF as neither an image nor audio, of which nobody documents
-// the tokens.
+// An inline attachment counts as what its type says that a provider reads: an image in a file as an image, and an image
+// part that declares a video or a PDF as a file of unknown length.
 func TestAttachmentsCountAsWhatTheirTypeSays(t *testing.T) {
 	const at = "messages[0].content[0]"
-	image, other := Stats{Count: 1, Images: 1, Opaque: at}, Stats{Count: 1, Opaque: at, Uncounted: at}
+	image, other := Stats{Count: 1, Images: []int{0}, Opaque: at}, Stats{Count: 1, Unmeasured: 1, Opaque: at}
 	for _, tc := range []struct {
 		name, part string
 		want       Stats
@@ -394,14 +393,14 @@ func TestAttachmentsCountAsWhatTheirTypeSays(t *testing.T) {
 		{"an image in a file", `{"type":"file","file":{"file_data":"data:image/png;base64,AAAA"}}`, image},
 		{"an image that only its name tells", `{"type":"file","file":{"filename":"a.PNG","file_data":"AAAA"}}`, image},
 		{"a binary file whose name tells an image", `{"type":"file","file":{"filename":"a.webp","file_data":"data:application/octet-stream;base64,AAAA"}}`, image},
-		{"audio that only its name tells", `{"type":"file","file":{"filename":"a.ogg","file_data":"AAAA"}}`, Stats{Count: 1, Audio: 1, Opaque: at}},
+		{"audio that only its name tells", `{"type":"file","file":{"filename":"a.ogg","file_data":"AAAA"}}`, other},
 		{"a video in a file", `{"type":"file","file":{"file_data":"data:video/mp4;base64,AAAA"}}`, other},
 		{"a video that only its name tells", `{"type":"file","file":{"filename":"a.mp4","file_data":"AAAA"}}`, other},
 		{"a file whose type outranks its name", `{"type":"file","file":{"filename":"a.png","file_data":"data:application/pdf;base64,AAAA"}}`, other},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stats, err := Process(map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":[` + tc.part + `]}]`)}, false, Options{})
-			if stats.InlineBytes = 0; err != nil || stats != tc.want {
+			if stats.InlineBytes = 0; err != nil || !reflect.DeepEqual(stats, tc.want) {
 				t.Fatalf("stats are %+v, %v, want %+v", stats, err, tc.want)
 			}
 		})
@@ -446,7 +445,7 @@ func TestAnImageGoesOutUnderTheTypeThatItsBytesShow(t *testing.T) {
 					reserved = size
 					return nil
 				}})
-				if err != nil || stats.Count != 1 || stats.Images+stats.Frames != 1 {
+				if err != nil || stats.Count != 1 || len(stats.Images) != 1 {
 					t.Fatalf("stats are %+v, %v", stats, err)
 				}
 				if tc.want == "" {
@@ -558,7 +557,7 @@ func TestAVideoIsItsFramesAndItsAudio(t *testing.T) {
 	if !reflect.DeepEqual(seen, []string{"input[0].content[1] video/* of unknown type", "input[2].output.frames[0] image/jpeg", "input[2].output.frames[1] image/jpeg", "input[2].output.audio audio/wav"}) {
 		t.Fatalf("checked %v", seen)
 	}
-	if stats.Count != 4 || stats.IDs != 1 || stats.FileID != "input[0].content[1]" || stats.Uncounted != "input[0].content[1]" || stats.Frames != 2 || stats.Images != 0 || stats.AudioSeconds != 3 || string(fields["input"]) != body {
+	if stats.Count != 4 || stats.IDs != 1 || stats.FileID != "input[0].content[1]" || stats.Unmeasured != 1 || len(stats.Images) != 2 || stats.AudioSeconds != 3 || string(fields["input"]) != body {
 		t.Fatalf("stats %+v", stats)
 	}
 	// OpenAI returns raw samples of a video that state no rate, 24,000 a second. Each counts as one byte at least
@@ -568,9 +567,9 @@ func TestAVideoIsItsFramesAndItsAudio(t *testing.T) {
 	for item, want := range map[string]Stats{
 		`{"type":"video_read_call_output","call_id":"a","output":{"frames":[],"audio":{"start_seconds":0,"audio_url":` + source + `}}}`: {
 			Count: 1, InlineBytes: len(samples), Opaque: "input[0].output.audio", AudioSeconds: 2},
-		`{"role":"user","content":[{"type":"input_audio","audio_url":` + source + `}]}`: {Count: 1, InlineBytes: len(samples), Opaque: "input[0].content[0]", Audio: 1},
+		`{"role":"user","content":[{"type":"input_audio","audio_url":` + source + `}]}`: {Count: 1, InlineBytes: len(samples), Opaque: "input[0].content[0]", Unmeasured: 1},
 	} {
-		if stats, err := Process(map[string]json.RawMessage{"input": json.RawMessage("[" + item + "]")}, true, Options{}); err != nil || stats != want {
+		if stats, err := Process(map[string]json.RawMessage{"input": json.RawMessage("[" + item + "]")}, true, Options{}); err != nil || !reflect.DeepEqual(stats, want) {
 			t.Errorf("%.60s: %+v, %v", item, stats, err)
 		}
 	}

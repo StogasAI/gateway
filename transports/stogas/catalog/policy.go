@@ -21,6 +21,8 @@ type routingSelection struct {
 	deployment *Deployment
 	provider   schemas.ModelProvider
 	credential int
+	// ours says that the credential is Stogas's own.
+	ours bool
 	// params are the request's parameters as the pair's policies leave them (requestParams.under), and nil before
 	// the plan takes the pair.
 	params *requestParams

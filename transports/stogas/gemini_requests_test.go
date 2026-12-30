@@ -634,18 +634,19 @@ func TestGeminiGetsVideoParts(t *testing.T) {
 	}
 }
 
-// TestGeminiHoldsWhatAFileIs holds an image in a file as an image, and the model's whole input for a video,
-// in whichever part it comes, because nothing bounds the tokens of one.
+// TestGeminiHoldsWhatAFileIs holds an image in a file as an image, and a video as a file of unknown length,
+// in whichever part it comes.
 func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 	catalogtest.UseFallback(t)
-	held := func(parts string) (int, int) {
-		tokens, state := heldInputTokens(t, `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}`+parts+`]}]}`)
-		return int(tokens), state.Resolution.Deployment.MaxInputTokens
+	held := func(parts string) int {
+		tokens, _ := heldInputTokens(t, `{"model":"deployment:google-cloud-gemini-3.8-flash","input":[{"role":"user","content":[{"type":"input_text","text":"hi"}`+parts+`]}]}`)
+		return int(tokens)
 	}
-	text, whole := held("")
-	image, _ := held(`,{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}`)
-	if image < text+catalog.ImageHoldTokens || image >= whole {
-		t.Fatalf("an image holds %d of %d tokens, and the text %d", image, whole, text)
+	image := held(`,{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}`)
+	// The framing of a part is the same for both.
+	video := image - catalog.ImageHoldTokens + catalog.FileHoldTokens
+	if text := held(""); image < text+catalog.ImageHoldTokens || image >= text+2*catalog.ImageHoldTokens {
+		t.Fatalf("an image holds %d tokens, and the text %d", image, text)
 	}
 	for name, test := range map[string]struct {
 		part string
@@ -653,13 +654,13 @@ func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 	}{
 		"an image in a file":             {`{"type":"input_file","file_data":"data:image/png;base64,iVBORw0KGgo="}`, image},
 		"an image by its name":           {`{"type":"input_file","filename":"a.png","file_data":"iVBORw0KGgo="}`, image},
-		"a video in a file":              {`{"type":"input_file","file_data":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, whole},
-		"a video by its name":            {`{"type":"input_file","filename":"a.mp4","file_data":"AAAAEGZ0eXBtcDQyAAAAAA=="}`, whole},
-		"a video part":                   {`{"type":"input_video","video_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, whole},
-		"a linked video":                 {`{"type":"input_video","video_url":"https://www.youtube.com/watch?v=a"}`, whole},
-		"a video that an image declares": {`{"type":"input_image","image_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, whole},
+		"a video in a file":              {`{"type":"input_file","file_data":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
+		"a video by its name":            {`{"type":"input_file","filename":"a.mp4","file_data":"AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
+		"a video part":                   {`{"type":"input_video","video_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
+		"a linked video":                 {`{"type":"input_video","video_url":"https://www.youtube.com/watch?v=a"}`, video},
+		"a video that an image declares": {`{"type":"input_image","image_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
 	} {
-		if tokens, _ := held(`,` + test.part); tokens != test.want {
+		if tokens := held(`,` + test.part); tokens != test.want {
 			t.Errorf("%s holds %d tokens, want %d", name, tokens, test.want)
 		}
 	}
