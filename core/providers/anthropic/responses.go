@@ -7666,11 +7666,9 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 									ToolName: contentBlock.ToolName,
 								})
 							}
-						case AnthropicContentBlockTypeBrowserState: // Stogas
+						case AnthropicContentBlockTypeAsWritten: // Stogas
 							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
-								Type:         schemas.ResponsesInputMessageContentBlockTypeBrowserState,
-								Tabs:         contentBlock.Tabs,
-								StateChanges: contentBlock.StateChanges,
+								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten,
 							})
 						}
 					}
@@ -8487,6 +8485,7 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 							CallID:      block.ID,
 							Name:        block.Name,
 							ToolsetName: block.ToolsetName,
+							Caller:      codeCallerToBifrost(block.Caller), // Stogas
 						},
 					}
 					if isOutputMessage {
@@ -8588,11 +8587,9 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 									ToolName: contentBlock.ToolName,
 								})
 							}
-						case AnthropicContentBlockTypeBrowserState: // Stogas
+						case AnthropicContentBlockTypeAsWritten: // Stogas
 							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
-								Type:         schemas.ResponsesInputMessageContentBlockTypeBrowserState,
-								Tabs:         contentBlock.Tabs,
-								StateChanges: contentBlock.StateChanges,
+								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten,
 							})
 						}
 					}
@@ -8810,6 +8807,8 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 			if block.ToolUseID != nil && !attachAnthropicMCPResult(resultCalls(block), block, isOutputMessage) {
 				bifrostMessages = append(bifrostMessages, newAnthropicMCPResultOnlyCall(block, isOutputMessage))
 			}
+		case AnthropicContentBlockTypeAsWritten: // Stogas
+			bifrostMessages = append(bifrostMessages, asWrittenBlockToResponsesMessage(&block, role))
 		default:
 			// Handle other block types if needed
 		}
@@ -9159,6 +9158,7 @@ func convertBifrostFunctionCallToAnthropicToolUse(ctx *schemas.BifrostContext, m
 			toolUseBlock.Name = msg.ResponsesToolMessage.Name
 		}
 		toolUseBlock.ToolsetName = msg.ResponsesToolMessage.ToolsetName
+		toolUseBlock.Caller = codeCallerToAnthropic(msg.ResponsesToolMessage.Caller) // Stogas
 
 		// Parse arguments as JSON input
 		if msg.ResponsesToolMessage.Arguments != nil && *msg.ResponsesToolMessage.Arguments != "" {
@@ -11057,6 +11057,7 @@ func applyResponsesToolAnthropicFlags(at *AnthropicTool, rt *schemas.ResponsesTo
 	if rt.CacheControl != nil {
 		at.CacheControl = schemas.Ptr(*rt.CacheControl)
 	}
+	at.AsWritten = rt.AsWritten // Stogas
 }
 
 // declaredCodeExecutionVersion returns the code execution version the request declares
@@ -11212,6 +11213,8 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 	// Stogas: a client toolset goes as the client wrote it. A model that does not take it says so.
 	case schemas.ResponsesToolType(AnthropicToolTypeComputerToolset20260801), schemas.ResponsesToolType(AnthropicToolTypeBrowserToolset20260801):
 		return &AnthropicTool{Type: schemas.Ptr(AnthropicToolType(tool.Type)), Configs: tool.Configs}
+	case schemas.ResponsesToolTypeAsWritten: // Stogas
+		return &AnthropicTool{}
 	case schemas.ResponsesToolTypeWebSearch:
 		webSearchType := resolveWebSearchToolType(caps, tool, provider)
 		anthropicTool := &AnthropicTool{
@@ -11553,8 +11556,8 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 				ToolName: block.ToolName,
 			}
 		}
-	case schemas.ResponsesInputMessageContentBlockTypeBrowserState: // Stogas
-		return &AnthropicContentBlock{Type: AnthropicContentBlockTypeBrowserState, Tabs: block.Tabs, StateChanges: block.StateChanges}
+	case schemas.ResponsesMessageContentBlockTypeAsWritten: // Stogas
+		return &AnthropicContentBlock{Type: AnthropicContentBlockTypeAsWritten, AsWritten: block.AsWritten}
 	case schemas.ResponsesOutputMessageContentTypeReasoning:
 		if block.Text != nil {
 			return &AnthropicContentBlock{
@@ -11937,6 +11940,7 @@ func convertAnthropicCitationToAnnotation(citation AnthropicTextCitation, fullTe
 
 	case AnthropicCitationTypeSearchResultLocation:
 		// Search result location fields
+		annotation.Index = citation.SearchResultIndex // Stogas: which of the request's search results, which Claude requires back
 		annotation.StartBlockIndex = citation.StartBlockIndex
 		annotation.EndBlockIndex = citation.EndBlockIndex
 		annotation.Title = citation.Title
@@ -11992,6 +11996,7 @@ func convertAnnotationToAnthropicCitation(annotation schemas.ResponsesOutputMess
 
 	case string(AnthropicCitationTypeSearchResultLocation):
 		// Search result location
+		citation.SearchResultIndex = annotation.Index // Stogas
 		citation.StartBlockIndex = annotation.StartBlockIndex
 		citation.EndBlockIndex = annotation.EndBlockIndex
 		citation.Title = annotation.Title

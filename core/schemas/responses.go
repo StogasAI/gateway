@@ -1850,6 +1850,7 @@ func isRawPreservedItem(t string) bool {
 		t == string(ResponsesMessageTypeAdditionalTools) ||
 		t == string(ResponsesMessageTypeConfigurationUpdate) ||
 		isProgramItem(t) || // Stogas: see program.go.
+		isUnknownItem(t) || // Stogas: see aswritten.go.
 		isVideoReadItem(t) ||
 		isPersistentReasoningItem(t)
 }
@@ -1890,7 +1891,8 @@ func (m *ResponsesMessage) UnmarshalJSON(data []byte) error {
 	// non-preserved payload must not leave preserved bytes that MarshalJSON
 	// would then re-emit.
 	*m = ResponsesMessage{}
-	if t := gjson.GetBytes(data, "type").String(); isRawPreservedItem(t) {
+	kind := gjson.GetBytes(data, "type")
+	if t := kind.String(); kind.Type == gjson.String && isRawPreservedItem(t) { // Stogas: a type that is no text is an error
 		mt := ResponsesMessageType(t)
 		m.Type = &mt
 		// Surface the identity fields too, so converters can pair a tool_search_call with
@@ -2434,7 +2436,6 @@ const (
 	ResponsesInputMessageContentBlockTypeAudio         ResponsesMessageContentBlockType = "input_audio"
 	ResponsesInputMessageContentBlockTypeContainer     ResponsesMessageContentBlockType = "input_container" // Anthropic-only: file staged into the code-execution container input dir
 	ResponsesInputMessageContentBlockTypeToolReference ResponsesMessageContentBlockType = "tool_reference"  // Anthropic-only: deferred tool loaded by a client tool_result (custom tool search)
-	ResponsesInputMessageContentBlockTypeBrowserState  ResponsesMessageContentBlockType = "browser_state"   // Stogas: Anthropic-only: the tabs and downloads that a tool_result of the browser toolset reports
 
 	ResponsesOutputMessageContentTypeText      ResponsesMessageContentBlockType = "output_text"
 	ResponsesOutputMessageContentTypeRefusal   ResponsesMessageContentBlockType = "refusal"
@@ -2513,9 +2514,7 @@ type ResponsesMessageContentBlock struct {
 
 	ToolChange *ResponsesToolChangeTarget `json:"tool,omitempty"` // tool_addition / tool_removal: the tool named or defined
 
-	// Stogas: browser_state, as the client wrote it
-	Tabs         json.RawMessage `json:"tabs,omitempty"`
-	StateChanges json.RawMessage `json:"state_changes,omitempty"`
+	AsWritten json.RawMessage `json:"as_written,omitempty"` // Stogas: see aswritten.go
 
 	// Not in OpenAI's schemas, but sent by a few providers (Anthropic, Bedrock are some of them)
 	CacheControl *CacheControl `json:"cache_control,omitempty"`
@@ -4247,6 +4246,7 @@ type ResponsesTool struct {
 	EagerInputStreaming *bool                  `json:"eager_input_streaming,omitempty"` // Anthropic fine-grained-tool-streaming-2025-05-14
 	MaxCharacters       *int                   `json:"max_characters,omitempty"`        // Anthropic text_editor_20250728+: view size limit
 	Configs             json.RawMessage        `json:"configs,omitempty"`               // Stogas: Anthropic client toolsets: which members are on, as the client wrote it
+	AsWritten           json.RawMessage        `json:"as_written,omitempty"`            // Stogas: see aswritten.go
 
 	*ResponsesToolFunction
 	*ResponsesToolFileSearch
@@ -4284,6 +4284,9 @@ func mergeJSONFields(dst, src []byte) ([]byte, error) {
 // Uses sjson to build JSON bytes incrementally, ensuring deterministic key
 // ordering critical for prompt caching (OpenAI caches based on request prefix).
 func (t ResponsesTool) MarshalJSON() ([]byte, error) {
+	if t.Type == ResponsesToolTypeAsWritten { // Stogas
+		return t.AsWritten, nil
+	}
 	// Build JSON bytes with deterministic key order using sjson
 	data := []byte(`{}`)
 	var err error
@@ -4443,7 +4446,7 @@ func (t ResponsesTool) MarshalJSON() ([]byte, error) {
 		}
 	}
 
-	return data, nil
+	return WithAsWritten(data, t.AsWritten), nil // Stogas
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling for ResponsesTool
@@ -4473,6 +4476,7 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 		"async",                 // 9
 		"max_characters",        // 10
 		"configs",               // 11 — Stogas
+		"as_written",            // 12 — Stogas
 	)
 
 	// Extract type field
@@ -4530,6 +4534,9 @@ func (t *ResponsesTool) UnmarshalJSON(data []byte) error {
 	}
 	if v := fields[11]; v.IsObject() { // Stogas
 		t.Configs = json.RawMessage(v.Raw)
+	}
+	if v := fields[12]; v.IsObject() { // Stogas
+		t.AsWritten = json.RawMessage(v.Raw)
 	}
 
 	// Anthropic's tool-search meta-tool identifies its variant (regex vs bm25)

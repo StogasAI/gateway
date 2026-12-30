@@ -109,7 +109,8 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 
 const callerOfPrograms = `"programmatic"`
 
-// Claude's own caller, the code that it runs in its container, is no value of this API.
+// Claude's own caller, the code that it runs in its container, is no value of this API. Core has no place for it in a
+// request that it translates for Claude, and OpenAI says itself what it makes of the word.
 func TestAToolNamesNoCallerOfClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for _, tool := range []string{
@@ -117,27 +118,38 @@ func TestAToolNamesNoCallerOfClaude(t *testing.T) {
 		`{"type":"custom","name":"note","allowed_callers":["code_execution_20260120"]}`,
 		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_callers":["code_execution_20260120"]}`,
 	} {
-		for _, deployment := range []string{"anthropic-claude-haiku-5-5", "openai-gpt-6-luna"} {
-			_, err := recordedState(t, "/v1/responses", programsRequest(deployment, `[`+tool+`]`, `"hi"`))
-			if err == nil || !strings.HasPrefix(err.Error(), "Invalid value: 'code_execution_20260120'.") {
-				t.Errorf("%s on %s: error = %v", tool, deployment, err)
-			}
+		_, err := recordedState(t, "/v1/responses", programsRequest("anthropic-claude-haiku-5-5", `[`+tool+`]`, `"hi"`))
+		if err == nil || !strings.HasPrefix(err.Error(), "Invalid value: 'code_execution_20260120'.") {
+			t.Errorf("%s: error = %v", tool, err)
+		}
+		state, err := recordedState(t, "/v1/responses", programsRequest("openai-gpt-6-luna", `[`+tool+`]`, `"hi"`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+tool+`]`)) {
+			t.Errorf("OpenAI gets %s for %s", sent, tool)
 		}
 	}
 }
 
-// What the program tool may gain goes on without a setting that nobody knows, and a dry run names it.
-func TestAProgramToolGoesOnWithoutAnUnknownSetting(t *testing.T) {
+// OpenAI gets a setting that the program tool may gain, and Azure the tool without it, which a dry run says.
+func TestAProgramToolGoesOnWithAnUnknownSetting(t *testing.T) {
 	catalogtest.UseFallback(t)
-	state, err := recordedState(t, "/v1/responses", programsRequest("openai-gpt-6-luna", `[{"type":"programmatic_tool_calling","runtime":"v9"}]`, `"hi"`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if named := state.Resolution.UnknownFields(); !slices.Equal(named, []string{"tools.runtime"}) {
-		t.Errorf("the gateway names %v", named)
-	}
-	if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+programTool+`]`)) {
-		t.Errorf("sent %s", sent)
+	const newer = `{"type":"programmatic_tool_calling","runtime":"v9"}`
+	for deployment, want := range map[string]struct {
+		tool  string
+		names []string
+	}{"openai-gpt-6-luna": {newer, nil}, "azure-gpt-5.6-luna": {programTool, []string{"tools.runtime"}}} {
+		state, err := recordedState(t, "/v1/responses", programsRequest(deployment, `[`+newer+`]`, `"hi"`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if named := state.Resolution.UnknownFields(); !slices.Equal(named, want.names) {
+			t.Errorf("%s: the gateway names %v", deployment, named)
+		}
+		if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+want.tool+`]`)) {
+			t.Errorf("%s gets %s", deployment, sent)
+		}
 	}
 }
 

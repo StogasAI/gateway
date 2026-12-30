@@ -121,8 +121,8 @@ var preferences = map[string]preference{
 	"labels":            {lost: func(r *ResolvedRequest) bool { return !r.TakesLabels(r.customerAccount()) }},
 	// A model that calls only functions is told the grammar of a custom tool, without being held to it.
 	toolGrammar: {lost: func(r *ResolvedRequest) bool { return !r.takesCustomTools() }},
-	// No provider gets a field that the gateway does not know (unknownFields).
-	policy.UnknownFields: {lost: func(*ResolvedRequest) bool { return true }},
+	// A field that the gateway does not know reaches a provider only inside a tool (unvetted).
+	policy.UnknownFields: {lost: func(r *ResolvedRequest) bool { return len(r.UnknownFields()) > 0 }},
 }
 
 // takesTemperature reports whether the model samples at the temperature of a request. OpenAI's models refuse one

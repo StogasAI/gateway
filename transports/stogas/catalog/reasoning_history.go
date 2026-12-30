@@ -879,7 +879,7 @@ func emptyAssistantMessage(item *schemas.ResponsesMessage) bool {
 	for _, block := range item.Content.ContentBlocks {
 		if block.Text != nil && strings.TrimSpace(*block.Text) != "" ||
 			block.ResponsesOutputMessageContentRefusal != nil && strings.TrimSpace(block.Refusal) != "" ||
-			block.ResponsesOutputMessageContentCompaction != nil {
+			block.ResponsesOutputMessageContentCompaction != nil || block.AsWritten != nil {
 			return false
 		}
 	}

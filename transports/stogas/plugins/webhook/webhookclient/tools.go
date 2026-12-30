@@ -9,7 +9,9 @@ import (
 // receiver must not get. A remote MCP tool carries them so that the provider can reach its server:
 // it replaces the authorization and header values of each tool, and keeps only the origin of its
 // server URL, where servers also take tokens. It replaces the value of each domain secret of a
-// container's network policy too. Tools that it cannot read leave the request.
+// container's network policy too. What the gateway does not know of a tool (schemas.WithAsWritten) can be
+// a credential as well, so a receiver gets the type and the name of a tool of an unknown type, and any other
+// tool without its unknown fields. Tools that it cannot read leave the request.
 func OmitToolCredentials(request map[string]json.RawMessage) {
 	raw, ok := request["tools"]
 	if !ok {
@@ -31,6 +33,25 @@ func omitCredentials(raw json.RawMessage) (json.RawMessage, bool) {
 	omitted := json.RawMessage(`"[omitted]"`)
 	changed := false
 	for _, tool := range tools {
+		if value, ok := tool["as_written"]; ok {
+			var written struct {
+				Type json.RawMessage `json:"type"`
+			}
+			if json.Unmarshal(value, &written) != nil {
+				return nil, false
+			}
+			if string(tool["type"]) == `"as_written"` {
+				tool["type"] = written.Type
+			}
+			delete(tool, "as_written")
+			changed = true
+		}
+		if members, ok := tool["tools"]; ok {
+			if tool["tools"], ok = omitCredentials(members); !ok {
+				return nil, false
+			}
+			changed = true
+		}
 		if _, ok := tool["authorization"]; ok {
 			tool["authorization"] = omitted
 			changed = true

@@ -176,9 +176,9 @@ func (o *OfferedTools) addResponsesTools(tools []schemas.ResponsesTool, namespac
 		case tool.ResponsesToolMCP != nil:
 			o.add(string(tool.Type), "", tool.ServerLabel)
 		case tool.Name != nil:
-			o.add(string(tool.Type), namespace, *tool.Name)
+			o.add(tool.WrittenType(), namespace, *tool.Name)
 		default:
-			o.add(string(tool.Type), "", "")
+			o.add(tool.WrittenType(), "", "")
 		}
 	}
 }

@@ -164,6 +164,20 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 	return described, nil
 }
 
+// AsWritten returns the parts of a Responses request that core has no type for, which it carries in as_written, to what
+// the client wrote.
+func AsWritten(fields map[string]json.RawMessage) error {
+	if !bytes.Contains(fields["input"], []byte(`"as_written"`)) {
+		return nil
+	}
+	return replaceBlocks(fields, true, func(_ string, block map[string]json.RawMessage) (json.RawMessage, error) {
+		if stringField(block, "type") != "as_written" {
+			return nil, nil
+		}
+		return block["as_written"], nil
+	})
+}
+
 // DescribeInline describes an inline file, a data URL or base64 of the declared type, by its media
 // type and the size and SHA-512 of its decoded bytes.
 func DescribeInline(data, declared string) (json.RawMessage, error) {

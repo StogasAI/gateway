@@ -70,11 +70,12 @@ var (
 	listModes   = oneOf{"auto", "required"}
 
 	// included are the output fields that a Responses request can ask for beside the usual ones. Another value
-	// could ask for something that the gateway neither bills nor lets policies read.
-	included = oneOf{
+	// could ask for something that the gateway neither bills nor lets policies read, so only a customer's own
+	// account gets one (unvetted).
+	included = nativeWords{oneOf{
 		"code_interpreter_call.outputs", "computer_call_output.output.image_url", "file_search_call.results", "message.input_image.image_url",
 		schemas.ResponsesIncludeOutputTextLogProbs, "reasoning.encrypted_content", "web_search_call.action.sources", "web_search_call.results",
-	}
+	}}
 
 	approximateLocation = leaves("city", "country", "region", "timezone")
 	urlCitation         = leaves("type", "start_index", "end_index", "title", "url")
@@ -281,12 +282,12 @@ var (
 	toolCallers        = fields{"allowed_callers": listShape{oneOf{callerModel, callerProgram}}}
 	functionToolFields = namedTool.and(toolCallers, leaves("parameters", "strict", "output_schema"), each(boolValue, "defer_loading"))
 	customToolFields   = namedTool.and(toolCallers, each(boolValue, "defer_loading"), fields{"format": leaves("type", "definition", "syntax")})
-	namespaceTool      = namedTool.and(fields{"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type",
-		shapes: map[string]fields{"function": functionToolFields, "custom": customToolFields}}}})
-	containerFields = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
+	clientTool         = taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{"function": functionToolFields, "custom": customToolFields}}
+	containerFields    = leaves("type", "file_ids", "memory_limit").and(fields{"network_policy": leaves("type", "allowed_domains").and(
 		fields{"domain_secrets": listShape{leaves("domain", "name", "value")}})})
-	responsesLoadedTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: map[string]fields{
-		"function": functionToolFields, "custom": customToolFields, "namespace": namespaceTool}}}
+	// What a tool search loaded comes back in an item, which holds only what the gateway knows.
+	responsesLoadedTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: joinShapes(clientTool.shapes, map[string]fields{
+		"namespace": namedTool.and(fields{"tools": listShape{clientTool}})})}}
 	webSearch      = leaves("type").and(fields{"user_location": approximateLocation.and(leaves("type"))})
 	searchPreview  = webSearch.and(leaves("search_context_size"))
 	openAISearch   = searchPreview.and(leaves("external_web_access", "search_content_types"), fields{"filters": domainFilters, "image_settings": leaves("max_results", "caption")})
@@ -299,10 +300,10 @@ var (
 	claudeCode       = claudeToolSearch.and(fields{"container": containerFields})
 	claudeClientTool = claudeToolSearch.and(each(boolValue, "defer_loading"))
 
-	responsesToolShapes = map[string]fields{
+	responsesToolShapes = joinShapes(claudeVersions(claudeSearch, webFetchFields, claudeCode), map[string]fields{
 		"function":  functionToolFields.and(cacheControlFields),
 		"custom":    customToolFields.and(cacheControlFields),
-		"namespace": namespaceTool,
+		"namespace": namedTool.and(fields{"tools": listShape{toolShape{clientTool}}}),
 		"mcp": leaves("type", "server_label", "server_url", "connector_id", "tunnel_id", "server_description", "authorization", "headers").and(toolCallers, each(boolValue, "defer_loading"), fields{"allowed_tools": mcpFilter,
 			"require_approval": fields{"always": mcpFilter, "never": mcpFilter}}),
 		"tool_search":               leaves("type", "execution", "parameters").and(each(stringValue, "description")),
@@ -340,9 +341,8 @@ var (
 		string(ResponsesToolTypeEnterpriseWebSearch): leaves("type"),
 		string(ResponsesToolTypeGoogleMaps):          leaves("type"),
 		string(ResponsesToolTypeVertexAISearch):      leaves("type", "datastore", "engine", "filter", "max_results"),
-	}
-	responsesTools = listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes,
-		dated: map[string]fields{"web_search_": claudeSearch, "web_fetch_": webFetchFields, "code_execution_": claudeCode}}}
+	})
+	responsesTools = listShape{toolShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesToolShapes}}}
 	// A selector names a function, a custom tool or a namespace by its name, an MCP server by its label and any
 	// other tool by its type.
 	responsesSelectors = func() map[string]fields {
@@ -357,7 +357,6 @@ var (
 		return joinShapes(selectors, map[string]fields{"function": named, "custom": named, "namespace": named,
 			"mcp": leaves("type", "server_label", "name")})
 	}()
-	datedSelectors = map[string]fields{"web_search_": leaves("type"), "web_fetch_": leaves("type"), "code_execution_": leaves("type")}
 
 	responsesBody = leaves(
 		"model", "stream", "store", "metadata", "user", "safety_identifier", "service_tier", "instructions", "previous_response_id",
@@ -379,12 +378,12 @@ var (
 		"web_search_options":    refusedShape{message: "web_search_options is a Chat Completions field; use a web_search tool"},
 
 		"context_management": eitherShape{list: listShape{leaves("type", "compact_threshold")}, object: contextEdits},
-		"input": contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", shapes: responsesItems,
+		"input": contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", shapes: responsesItems, native: nativeItem,
 			needs: map[string][]string{"custom_tool_call_output": {"call_id"}, "mcp_approval_response": {"approve"}}}},
 		"tools": responsesTools,
-		"tool_choice": textOrObject{choiceWords, taggedShape{needs: responsesNeeds, tag: "type", dated: datedSelectors,
+		"tool_choice": textOrObject{choiceWords, taggedShape{needs: responsesNeeds, tag: "type", native: nativeItem,
 			shapes: joinShapes(responsesSelectors, map[string]fields{"allowed_tools": {"type": anyValue, "mode": listModes,
-				"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type", shapes: responsesSelectors, dated: datedSelectors}}}})}},
+				"tools": listShape{taggedShape{needs: responsesNeeds, tag: "type", native: nativeItem, shapes: responsesSelectors}}}})}},
 		"text":                 leaves("verbosity").and(fields{"format": responsesFormat}),
 		"reasoning":            leaves("effort", "max_tokens", "summary", "generate_summary", "mode", "context"),
 		"conversation":         leaves("id"),
@@ -397,6 +396,18 @@ var (
 		"plugins":              listShape{each(stringValue, "id").and(each(boolValue, "enabled"))},
 	})
 )
+
+// claudeVersions gives each version of Claude's web search, web fetch and code execution that the gateway knows the
+// shape of its tool.
+func claudeVersions(search, fetch, code fields) map[string]fields {
+	versions := map[string]fields{}
+	for tool, shape := range map[HostedTool]fields{HostedToolWebSearch: search, HostedToolWebFetch: fetch, HostedToolCodeInterpreter: code} {
+		for _, version := range ClaudeToolVersions[tool] {
+			versions[version] = shape
+		}
+	}
+	return versions
+}
 
 // textsOf is a list of texts that all have one type.
 func textsOf(tag string) shape {
@@ -445,31 +456,33 @@ func namesOf(object fields) map[string]bool {
 }
 
 // checkRequestFields refuses a request without a prompt, and the first place that its interface does not take, in
-// OpenAI's words. It leaves out the names that the interface does not know and returns their paths
-// (unknownFields), and leaves out the refused fields whose values ask for nothing. A Messages request has passed
-// messagesBody in Anthropic's.
-func checkRequestFields(rawData map[string]json.RawMessage, route Route) ([]string, error) {
+// OpenAI's words. It returns what no shape lists (unvetted), and leaves out the refused fields whose values ask for
+// nothing. A Messages request has passed messagesBody in Anthropic's.
+func checkRequestFields(rawData map[string]json.RawMessage, route Route) (unvetted, error) {
 	prompt := map[Route]string{RouteChat: "messages", RouteResponses: "input"}[route]
 	switch raw := rawData[prompt]; {
 	case !rawJSONValueSet(raw):
-		return nil, invalidInputItem(prompt, "Missing required parameter: '"+prompt+"'.")
+		return unvetted{}, invalidInputItem(prompt, "Missing required parameter: '"+prompt+"'.")
 	case rawJSONNullOrEmptyArray(raw):
-		return nil, invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
+		return unvetted{}, invalidInputItem(prompt, "Invalid '"+prompt+"': empty array. Expected an array with minimum length 1, but got an empty array instead.")
 	}
 	body := requestBodies[route]
-	unknown, found := body.take(rawData, false)
+	taken, strange, found := body.take(rawData, false)
 	if found != nil {
-		return nil, requestFieldError(found)
+		return unvetted{}, requestFieldError(found)
+	}
+	if strange != nil {
+		taken.word, taken.place, taken.native = strange.value, requestPlace(strange), ItemError(requestFieldError(strange))
 	}
 	maps.DeleteFunc(rawData, func(name string, _ json.RawMessage) bool {
 		_, refused := body[name].(refusedShape)
 		return refused
 	})
-	return unknown, nil
+	return taken, nil
 }
 
-// requestFieldError writes a misfit in the words of OpenAI's API.
-func requestFieldError(found *misfit) error {
+// requestPlace is the path of a misfit as OpenAI writes one, such as tools[0].type.
+func requestPlace(found *misfit) string {
 	var path strings.Builder
 	for _, step := range slices.Backward(found.path) {
 		switch {
@@ -483,7 +496,12 @@ func requestFieldError(found *misfit) error {
 			path.WriteString(step.name)
 		}
 	}
-	switch place := path.String(); found.problem {
+	return path.String()
+}
+
+// requestFieldError writes a misfit in the words of OpenAI's API.
+func requestFieldError(found *misfit) error {
+	switch place := requestPlace(found); found.problem {
 	case missingTag:
 		return invalidInputItem(place, "Missing required parameter: '"+place+"'.")
 	case unknownTag:

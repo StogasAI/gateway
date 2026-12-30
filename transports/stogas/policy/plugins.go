@@ -115,6 +115,35 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 	return first, found
 }
 
+// RequestCheck names the setting that must read everything that a request says, and locates the first
+// policy that holds it: what InputCheck names, or a plugins.screening whose service gets the request's
+// content. An encrypted screening counts whatever it holds.
+func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
+	if setting = c.InputCheck(); setting != "" {
+		first, found = c.InputCheckOrigin()
+		return setting, first, found
+	}
+	reads := func(plugins *Plugins) bool {
+		return plugins != nil && plugins.Screening != nil && slices.ContainsFunc(plugins.Screening.Services, func(service screeningconfig.Service) bool {
+			content, _ := service.SendsContent()
+			return content
+		})
+	}
+	first, found = c.firstPlugins(reads)
+	checks := found || slices.ContainsFunc(c.pluginParts(), reads)
+	if c != nil {
+		for _, plugins := range c.ActiveEncryptedPlugins {
+			if plugins.Units&permissionScreening != 0 && (!found || plugins.origin.before(first)) {
+				first, found, checks = plugins.origin, true, true
+			}
+		}
+	}
+	if !checks {
+		return "", first, false
+	}
+	return "plugins.screening", first, found
+}
+
 // RedactionOrigin locates the first policy whose readable plugins.redaction changes or refuses text
 // in one of parts.
 func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {

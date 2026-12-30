@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -54,9 +55,8 @@ type hostedToolUse struct {
 	// web_fetch_20260209, and Claude's kind of tool search, such as tool_search_tool_regex. A tool
 	// without one runs the basic version on Claude's wire, and a tool search without one BM25.
 	versions map[HostedTool]string
-	// newVersions lists those versions that ClaudeToolVersions does not list, such as one that
-	// Anthropic released after this build. No offer describes what such a version does.
-	newVersions []string
+	// altered reports a hosted tool with a field that the gateway does not know, which can change what the tool does.
+	altered bool
 	// mcpToolListing reports a Messages request that names the version of Claude's MCP connector
 	// that lists a server's tools, or that pins a toolset's tools, which only that version takes.
 	mcpToolListing bool
@@ -142,7 +142,11 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		list = append(list, ResponsesToolList(ResponsesLoadedTools(raw["input"]))...)
 		declared := make([]string, 0, len(list))
 		for _, entry := range list {
-			if kind := rawStringValue(entry.Tool["type"]); kind != "" {
+			tool := entry.Tool
+			if written, unknown := toolAsWritten(tool); unknown {
+				tool = written
+			}
+			if kind := rawStringValue(tool["type"]); kind != "" {
 				declared = append(declared, kind)
 			}
 		}
@@ -155,6 +159,10 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		result.hosted.waiting = sync.OnceValue(func() waitingCalls { return readWaitingCalls(raw["input"]) })
 		callsFirst := sync.OnceValue(func() []HostedTool { return result.hosted.waiting().first() })
 		for _, entry := range list {
+			if tool, unknown := toolAsWritten(entry.Tool); unknown {
+				result.addUnknownTool(tool)
+				continue
+			}
 			kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"]))
 			hosted, isHosted := HostedToolOf(entry.Tool)
 			if hosted == HostedToolToolSearch || hosted == HostedToolPrograms {
@@ -173,11 +181,9 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
+				result.hosted.altered = result.hosted.altered || rawJSONValueSet(entry.Tool[asWrittenField])
 				if rawType := rawStringValue(entry.Tool["type"]); ClaudeToolDate(rawType) != "" {
 					result.hosted.nameVersion(hosted, rawType)
-					if !slices.Contains(ClaudeToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {
-						result.hosted.newVersions = append(result.hosted.newVersions, rawType)
-					}
 				}
 				if types[kind] || hosted == HostedToolMCP || container || first {
 					result.hosted.enabled = addHostedTool(result.hosted.enabled, hosted)
@@ -234,6 +240,22 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 	facts.mcpTools = sortedNames(facts.mcpTools)
 	facts.mcpUnattended = sortedNames(facts.mcpUnattended)
 	return result
+}
+
+// addUnknownTool adds a tool of a type that the gateway does not know, whatever tool_choice says. It can run at the client,
+// so policies see it among the client's tools, by its name or else its type. A type that begins as one of a hosted tool,
+// such as a later version of Claude's web search, counts as that tool too.
+func (t *requestTools) addUnknownTool(tool map[string]json.RawMessage) {
+	add := func(hosted HostedTool) {
+		t.hosted.enabled, t.hosted.reached = addHostedTool(t.hosted.enabled, hosted), addHostedTool(t.hosted.reached, hosted)
+	}
+	if known, hosted := HostedToolOf(tool); hosted && hostedToolRank(known) >= 0 {
+		add(known)
+	}
+	if WebToolLetsCodeCall(tool) {
+		add(HostedToolCodeInterpreter)
+	}
+	t.facts.clientTools = append(t.facts.clientTools, cmp.Or(rawStringValue(tool["name"]), rawStringValue(tool["type"])))
 }
 
 // inlineSkill is the path of the first inline skill of a hosted shell among tools, or "".
@@ -339,11 +361,16 @@ func definedTool(block map[string]json.RawMessage) json.RawMessage {
 	return tool["definition"]
 }
 
-// addMCPServer adds an MCP tool's servers and the tools that it allows on them.
+// addMCPServer adds an MCP tool's servers and the tools that it allows on them. A field that the gateway does not know can
+// name another server, allow more tools or let their calls run, so the tool also counts as one without a name, which no
+// list of allowed servers holds.
 func (f *requestFacts) addMCPServer(tool map[string]json.RawMessage) {
-	names := mcpAllowedToolNames(tool["allowed_tools"])
+	names, servers := mcpAllowedToolNames(tool["allowed_tools"]), MCPServerNames(tool)
 	unattended := MCPRunsWithoutApproval(tool["require_approval"])
-	for _, server := range MCPServerNames(tool) {
+	if rawJSONValueSet(tool[asWrittenField]) {
+		names, servers, unattended = nil, append(servers, ""), true
+	}
+	for _, server := range servers {
 		f.mcpServers = append(f.mcpServers, server)
 		if unattended {
 			f.mcpUnattended = append(f.mcpUnattended, server)

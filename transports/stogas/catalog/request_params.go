@@ -19,8 +19,8 @@ import (
 type requestParams struct {
 	// names are the parameters that the request sends, in order (policy.RequestParams).
 	names []string
-	// unknown names the first of the fields that the gateway does not know (unknownFields).
-	unknown unknownFields
+	// unvetted is what the request holds that the gateway does not know.
+	unvetted unvetted
 	// fields are the request's top-level fields as routing read them, on route, and limits the names of its output
 	// limit there. thinking is what a Messages request says beside its Responses form, which messages marks.
 	fields   map[string]json.RawMessage
@@ -71,7 +71,7 @@ func saysNothing(field string, value json.RawMessage) bool {
 // readRequestParams reads a request's parameters from its fields, whose reasoning controls have one name
 // each. own names those of ownFields that the request sent.
 func readRequestParams(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestParams, error) {
-	params := &requestParams{unknown: input.UnknownFields, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
+	params := &requestParams{unvetted: input.unvetted, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
 		marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
 	if route == RouteChat {
 		params.limits = []string{"max_completion_tokens", "max_tokens"}
@@ -95,7 +95,7 @@ func readRequestParams(raw map[string]json.RawMessage, route Route, input Reques
 	if input.standardOnly {
 		sent = append(sent, "service_tier")
 	}
-	if len(params.unknown) > 0 {
+	if len(params.unvetted.lost(true, true)) > 0 {
 		sent = append(sent, policy.UnknownFields)
 	}
 	if hasToolGrammar(raw["tools"]) {
@@ -257,13 +257,13 @@ func (r *ResolvedRequest) DroppedParams() []string {
 	return r.dropped
 }
 
-// UnknownFields names the first of the fields that the deployment got the request without because the gateway does not
+// UnknownFields names the first of the fields that the deployment gets the request without because the gateway does not
 // know them. They are the client's own text, which goes back to the client alone and into no record.
 func (r *ResolvedRequest) UnknownFields() []string {
 	if r == nil || r.params == nil {
 		return nil
 	}
-	return r.params.unknown
+	return r.params.unvetted.lost(!r.keepsToolFields(), r.UnvettedBetas() == nil)
 }
 
 // CappedParams lists, in order, the parameters that a cap of the request's policies lowered (policy.Output):

@@ -188,7 +188,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		// A version newer than this build goes on with the customer's own credential, and like every
 		// version since February 2026 it lets code call the tool unless it says otherwise.
 		{name: "version that this build does not know", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
-			tools: []string{"code_interpreter", "web_fetch"}},
+			tools: []string{"code_interpreter", "unknown", "web_fetch"}},
 		{name: "model whose code calls no tools", deployment: "deployment:anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
 			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
 		{name: "model whose code calls no tools, called directly", deployment: "deployment:anthropic-claude-haiku-4-5",
@@ -202,8 +202,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 			fields:  `,"type":"web_fetch_20260318","allowed_callers":["direct"]`,
 			refusal: "No deployment for this request runs web_fetch_20260318."},
 		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "deployment:azure-claude-haiku-5-5-v2",
-			fields:  `,"type":"web_fetch_20270101","allowed_callers":["direct"]`,
-			refusal: "No deployment for this request runs web_fetch_20270101."},
+			fields: `,"type":"web_fetch_20270101","allowed_callers":["direct"]`, tools: []string{"unknown", "web_fetch"}},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			body := strings.Replace(tool(item.fields), "%s", item.deployment, 1)
@@ -243,8 +242,7 @@ func TestResponsesRouteTakesClaudeToolVersions(t *testing.T) {
 	for tool, want := range map[string]string{
 		`{"type":"web_search_20260318","response_inclusion":"excluded","allowed_callers":["direct"]}`: `{"type":"web_search_20260318","name":"web_search","response_inclusion":"excluded","allowed_callers":["direct"]}`,
 		`{"type":"web_fetch_20260309","use_cache":false}`:                                             `{"type":"web_fetch_20260309","name":"web_fetch","use_cache":false}`,
-		`{"type":"web_search"}`:                                              `{"type":"web_search_20250305","name":"web_search"}`,
-		`{"type":"web_search_20270101"}`:                                     `{"type":"web_search_20270101","name":"web_search"}`,
+		`{"type":"web_search"}`: `{"type":"web_search_20250305","name":"web_search"}`,
 		`{"type":"web_fetch","allowed_callers":["code_execution_20260120"]}`: `{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20260120"]}`,
 		`{"type":"code_interpreter","container":{"type":"auto"}}`:            `{"type":"code_execution_20250825","name":"code_execution"}`,
 		`{"type":"code_execution_20260521"}`:                                 `{"type":"code_execution_20260521","name":"code_execution"}`,

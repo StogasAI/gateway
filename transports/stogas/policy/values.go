@@ -251,7 +251,7 @@ var fieldDomains = map[string]fieldDomain{
 	"route.acceptedInterfaces":          interfaces,
 	"provider.id":                       catalogID,
 	"provider.headquarteredCountry":     country,
-	"request.hostedTools":               oneOf("web_search", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search"),
+	"request.hostedTools":               oneOf("web_search", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search", "unknown"),
 	"credential.accountOptions":         catalogID,
 	"credential.kind":                   oneOf("managed", "stored", "encrypted"),
 	"request.authentication":            oneOf(authentications...),

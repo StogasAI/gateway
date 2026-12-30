@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // PrepareProviderRequest applies the final provider-owned body policy, runs the
@@ -155,11 +156,18 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 }
 
 // droppedToolRefusal refuses the first tool of the types that core left out of the body, because the wire
-// has no place for them. The model would answer without it, and nothing in the reply would say so.
+// has no place for them. The model would answer without it, and nothing in the reply would say so. Core names
+// a tool of a namespace with the namespace before its type.
 func droppedToolRefusal(state *State, dropped []string) error {
 	for index, tool := range state.Resolution.RawTools() {
+		path := "tools[" + strconv.Itoa(index) + "]"
 		if slices.Contains(dropped, string(catalog.CanonicalResponsesToolType(rawString(tool["type"])))) {
-			return noPlace(state, "tools["+strconv.Itoa(index)+"].type")
+			return noPlace(state, path+".type")
+		}
+		for member, raw := range rawjson.Items(tool["tools"]) {
+			if nested, _ := rawObject(raw); slices.Contains(dropped, rawString(tool["name"])+"__"+rawString(nested["type"])) {
+				return noPlace(state, path+".tools["+strconv.Itoa(member)+"].type")
+			}
 		}
 	}
 	return noPlace(state, "tools")
@@ -214,6 +222,9 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 		if value != catalog.ClaudeMCPToolListingVersion || listsMCPTools {
 			addAnthropicBeta(ctx, value)
 		}
+	}
+	for _, value := range resolution.UnvettedBetas() {
+		addAnthropicBeta(ctx, value)
 	}
 }
 

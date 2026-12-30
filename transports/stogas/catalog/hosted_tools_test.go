@@ -708,8 +708,8 @@ func neverBetter(places *location.Places, worse, other DataHandling) bool {
 
 // A request that names a Claude web tool's version goes only where the hosting runs that version:
 // Microsoft's own hosting on Azure runs the basic version alone, so a later version goes to a
-// hosting that Anthropic runs, and a version newer than this build to one that runs the newest
-// version that the build knows.
+// hosting that Anthropic runs. A version that this build does not know goes to any of them, whose
+// provider answers for it.
 func TestClaudeToolVersionsChooseTheHosting(t *testing.T) {
 	loadTestCatalog(t)
 	resolve := func(model, version string) (*ResolvedRequest, error) {
@@ -721,49 +721,16 @@ func TestClaudeToolVersionsChooseTheHosting(t *testing.T) {
 	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
 		t.Fatalf("the basic version did not run on Microsoft's hosting: %v", err)
 	}
-	for _, version := range []string{"web_fetch_20260318", "web_fetch_20270101"} {
-		if _, err := resolve("deployment:azure-claude-haiku-5-5-v2", version); err == nil ||
-			PublicError(err).Message != "No deployment for this request runs "+version+". Remove the tool or choose another model." {
-			t.Fatalf("%s ran on Microsoft's hosting: %v", version, err)
-		}
-		// The model reaches three deployments on Azure, which tie in the routing order unless the
-		// version leaves the one that Anthropic hosts.
-		resolved, err := resolve("claude-haiku-5-5", version)
-		if err != nil || resolved.Deployment.ID != "azure-claude-haiku-5-5-v1-anthropic-hosted" {
-			t.Fatalf("%s did not run where Anthropic hosts the model: %v", version, err)
-		}
+	if _, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20260318"); err == nil ||
+		PublicError(err).Message != "No deployment for this request runs web_fetch_20260318. Remove the tool or choose another model." {
+		t.Fatalf("a later version ran on Microsoft's hosting: %v", err)
 	}
-}
-
-// A Claude web tool version that this build does not know goes on with a customer's own
-// credential, whose provider decides, and its data handling reads as unknown. Stogas's own
-// credentials run only the versions that the build knows, since Stogas pays for their calls.
-func TestNewClaudeToolVersionsNeedTheCustomersCredential(t *testing.T) {
-	snap := loadTestCatalog(t)
-	anthropic := map[string][]int{"anthropic": {0}}
-	for path, body := range map[string]string{
-		"/v1/responses": `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`,
-		"/v1/messages": `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
-			`"tools":[{"type":"web_search_20270101","name":"web_search"}]}`,
-	} {
-		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: path, AvailableCredentials: anthropic})
-		if err != nil {
-			t.Fatalf("%s: %v", path, err)
-		}
-		if handling := resolved.EffectiveDataHandling(); handling.ProcessingLocation != "unknown" || handling.ZeroDataRetention {
-			t.Fatalf("%s: data handling %+v", path, handling)
-		}
+	// The model reaches three deployments on Azure, which tie in the routing order unless the
+	// version leaves the one that Anthropic hosts.
+	if resolved, err := resolve("claude-haiku-5-5", "web_fetch_20260318"); err != nil || resolved.Deployment.ID != "azure-claude-haiku-5-5-v1-anthropic-hosted" {
+		t.Fatalf("a later version did not run where Anthropic hosts the model: %v", err)
 	}
-	snap.graph.Deployments["anthropic-claude-haiku-5-5"].StogasManaged = true
-	managed := func(schemas.ModelProvider, int) string { return CredentialManaged }
-	body := `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"web_search_20270101"}]}`
-	_, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses",
-		AvailableCredentials: anthropic, CredentialKind: managed})
-	if want := newVersionsRefusal([]string{"web_search_20270101"}); err == nil || PublicError(err).Message != want.Message {
-		t.Fatalf("Stogas's credentials ran a version that the build does not know: %v", err)
-	}
-	if _, err := ResolveRequest(RequestInput{Body: []byte(strings.Replace(body, "20270101", "20260209", 1)), Method: "POST",
-		Path: "/v1/responses", AvailableCredentials: anthropic, CredentialKind: managed}); err != nil {
-		t.Fatalf("Stogas's credentials refused a known version: %v", err)
+	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20270101"); err != nil || resolved.Deployment.Hosting != "microsoft" {
+		t.Fatalf("Microsoft's hosting does not get to answer for a version that nobody knows: %v", err)
 	}
 }

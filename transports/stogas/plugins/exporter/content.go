@@ -21,13 +21,14 @@ func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 	}
 	defer c.measure(time.Now())
 	body, err := inputfiles.Describe(body, responses)
+	if err == nil && responses {
+		webhookclient.OmitToolCredentials(body)
+		err = inputfiles.AsWritten(body)
+	}
 	if err != nil {
 		c.engine.failed.Add(uint64(len(c.destinations)))
 		c.Discard()
 		return
-	}
-	if responses {
-		webhookclient.OmitToolCredentials(body)
 	}
 	size := 2
 	for key, value := range body {

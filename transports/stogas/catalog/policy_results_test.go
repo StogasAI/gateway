@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -92,7 +93,9 @@ func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 				}), "")
 			}
 			add(with(func(r *ResolvedRequest) { r.providerState.Keeps = true }), "")
-			add(with(func(r *ResolvedRequest) { r.tools.newVersions = []string{"web_fetch_20990101"} }), "")
+			add(with(func(r *ResolvedRequest) {
+				r.params = &requestParams{unvetted: unvetted{native: errors.New("a tool that nobody knows")}}
+			}), "")
 		}
 	}
 	compared, differed := 0, map[string]bool{}

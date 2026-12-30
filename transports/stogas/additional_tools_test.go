@@ -107,10 +107,11 @@ func TestRefusalsCountTheClientsItems(t *testing.T) {
 // item that declares it, however the declarations merge.
 func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 	const (
-		openAI  = "provider:openai gpt-5.6-luna"
-		claude  = "deployment:anthropic-claude-sonnet-4-6"
-		hi      = `{"role":"user","content":"hi"}`
-		read    = `{"type":"function","name":"read"}`
+		openAI = "provider:openai gpt-5.6-luna"
+		claude = "deployment:anthropic-claude-sonnet-4-6"
+		hi     = `{"role":"user","content":"hi"}`
+		read   = `{"type":"function","name":"read"}`
+		// refused is a tool that Claude cannot get, because only OpenAI's interface has it.
 		refused = `{"type":"video_read"}`
 		// sized has a setting that Claude's search lacks, which is known once the declarations are one list.
 		sized = `{"type":"web_search","search_context_size":"high"}`
@@ -125,15 +126,15 @@ func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 		return `{"type":"namespace","name":"` + name + `","description":"Tools.","tools":[` + tools + `]}`
 	}
 	for _, test := range []struct{ name, model, tools, items, param string }{
-		{"the request's own", openAI, read + "," + refused, hi, "tools[1].type"},
-		{"the request's own beside a declared one", openAI, refused, declare(read) + hi, "tools[0].type"},
-		{"a declared one", openAI, "", declare(read+","+refused) + hi, "input[0].tools[1].type"},
-		{"a declared one after the request's", openAI, read, hi + "," + declare(`{"type":"function","name":"find"},`+refused) + hi, "input[1].tools[1].type"},
-		{"one of the second item", openAI, "", declare(read) + hi + "," + declare(refused) + hi, "input[2].tools[0].type"},
+		{"the request's own", claude, read + "," + refused, hi, "tools[1].type"},
+		{"the request's own beside a declared one", claude, refused, declare(read) + hi, "tools[0].type"},
+		{"a declared one", claude, "", declare(read+","+refused) + hi, "input[0].tools[1].type"},
+		{"a declared one after the request's", claude, read, hi + "," + declare(`{"type":"function","name":"find"},`+refused) + hi, "input[1].tools[1].type"},
+		{"one of the second item", claude, "", declare(read) + hi + "," + declare(refused) + hi, "input[2].tools[0].type"},
 		{"one that replaces another", openAI, "", declare(read) + hi + "," + declare(numbered) + hi, "input[2].tools[0].description"},
-		{"a member of a namespace", openAI, "", declare(namespace("crm", read+","+refused)) + hi, "input[0].tools[0].tools[1].type"},
-		{"a member of the request's namespace", openAI, namespace("crm", read+","+refused), declare(read) + hi, "tools[0].tools[1].type"},
-		{"a member that a later item adds", openAI, namespace("crm", read), declare(namespace("crm", refused)) + hi, "input[0].tools[0].tools[0].type"},
+		{"a member of a namespace", claude, "", declare(namespace("crm", read+","+refused)) + hi, "input[0].tools[0].tools[1].type"},
+		{"a member of the request's namespace", claude, namespace("crm", read+","+refused), declare(read) + hi, "tools[0].tools[1].type"},
+		{"a member that a later item adds", claude, namespace("crm", read), declare(namespace("crm", refused)) + hi, "input[0].tools[0].tools[0].type"},
 		{"a member that replaces another", openAI, namespace("crm", read), declare(namespace("mail", read)+","+namespace("crm", numbered)) + hi, "input[0].tools[1].tools[0].description"},
 		{"a function of the functions namespace that replaces the request's", openAI, read, declare(namespace("functions", numbered)) + hi, "input[0].tools[0].tools[0].description"},
 		{"a namespace itself", openAI, "", declare(read+`,{"type":"namespace","name":"crm","description":7,"tools":[`+read+`]}`) + hi, "input[0].tools[1].description"},

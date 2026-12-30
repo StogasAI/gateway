@@ -237,12 +237,21 @@ func mcpListedServers(rawInput json.RawMessage) map[string]bool {
 // from the request, without its credentials. An MCP tool reads as OpenAI writes it: <redacted> for
 // its authorization and for each header value, and its server_url as sent (capture
 // openai/mcp-approval-replay). Each domain secret of a container's network policy reads
-// <redacted> too.
+// <redacted> too. What the gateway does not know of a tool can be a credential as well, so the reply leaves it out.
 func redactResponsesToolCredentials(tools []schemas.ResponsesTool) []schemas.ResponsesTool {
 	const redacted = "<redacted>"
 	for index := range tools {
 		tool := &tools[index]
+		kind := tool.WrittenType()
+		tool.AsWritten = nil
 		switch {
+		case tool.ResponsesToolNamespace != nil:
+			redactResponsesToolCredentials(tool.ResponsesToolNamespace.Tools)
+		case tool.Type == schemas.ResponsesToolTypeAsWritten:
+			tool.AsWritten, _ = sonic.Marshal(struct {
+				Type string  `json:"type"`
+				Name *string `json:"name,omitempty"`
+			}{kind, tool.Name})
 		case tool.Type == schemas.ResponsesToolTypeMCP && tool.ResponsesToolMCP != nil:
 			server := tool.ResponsesToolMCP
 			if server.Authorization != nil {
@@ -276,10 +285,18 @@ func redactResponsesToolCredentials(tools []schemas.ResponsesTool) []schemas.Res
 // ToolSecrets returns the credentials that a request's tools hold, which echoes, exports and
 // error messages omit: each authorization and header value of an MCP tool, the user information,
 // path and query of its server URL, where servers also take tokens, and each domain secret of a
-// container's network policy.
+// container's network policy. It looks for them in what the gateway does not know of a tool too.
 func ToolSecrets(tools []map[string]json.RawMessage) []string {
 	var secrets []string
 	for _, tool := range tools {
+		if written, ok := rawObject(tool["as_written"]); ok {
+			secrets = append(secrets, ToolSecrets([]map[string]json.RawMessage{written})...)
+		}
+		for _, raw := range rawjson.Items(tool["tools"]) {
+			if member, ok := rawObject(raw); ok {
+				secrets = append(secrets, ToolSecrets([]map[string]json.RawMessage{member})...)
+			}
+		}
 		for _, options := range []json.RawMessage{tool["container"], tool["environment"]} {
 			policy, _ := rawObject(options)
 			policy, _ = rawObject(policy["network_policy"])
@@ -291,9 +308,6 @@ func ToolSecrets(tools []map[string]json.RawMessage) []string {
 					secrets = append(secrets, secret.Value)
 				}
 			}
-		}
-		if rawString(tool["type"]) != string(schemas.ResponsesToolTypeMCP) {
-			continue
 		}
 		secrets = append(secrets, rawString(tool["authorization"]))
 		var headers map[string]string

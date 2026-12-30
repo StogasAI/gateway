@@ -128,9 +128,11 @@ func settingsSent(body gjson.Result, deployment catalog.Deployment) (limit int, 
 }
 
 // TestAToolLosesOnlyWhatNobodyKnows sends tools with an option that no such tool has, one of them at the place of an
-// option that another tool has. OpenAI gets the rest of the tool as the client wrote it, and a dry run names the
-// option. An approval that nobody knows leaves an MCP server asking before each call.
+// option that another tool has. OpenAI, which writes the interface, gets the tool as the client wrote it. Azure gets the
+// rest of the tool, and a dry run names the option. An approval that nobody knows leaves an MCP server asking before each
+// call there.
 func TestAToolLosesOnlyWhatNobodyKnows(t *testing.T) {
+	catalogtest.UseFallback(t)
 	for name, test := range map[string]struct{ sent, wire, dropped string }{
 		"another search's filter": {`{"type":"web_search_preview","search_context_size":"low","filters":{"allowed_domains":["example.com"]}}`,
 			`{"type":"web_search_preview","search_context_size":"low"}`, "tools.filters"},
@@ -142,10 +144,17 @@ func TestAToolLosesOnlyWhatNobodyKnows(t *testing.T) {
 			`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":null}`, "tools.require_approval.maybe"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			state := customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+test.sent+`]}`)
-			sent := gjson.GetBytes(fileSearchProviderBody(t, state), "tools").Raw
-			if !sameJSON(t, []byte(sent), []byte("["+test.wire+"]")) || !slices.Equal(state.Resolution.UnknownFields(), []string{test.dropped}) {
-				t.Fatalf("OpenAI gets %s without %v", sent, state.Resolution.UnknownFields())
+			for deployment, want := range map[string]struct {
+				tool  string
+				names []string
+			}{"openai-gpt-5.5-2026-04-23": {test.sent, nil}, "azure-gpt-5.6-sol": {test.wire, []string{test.dropped}}} {
+				body, _, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi","tools":[` + test.sent + `]}`)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if sent := body.Get("tools").Raw; !sameJSON(t, []byte(sent), []byte("["+want.tool+"]")) || !slices.Equal(state.Resolution.UnknownFields(), want.names) {
+					t.Errorf("%s gets %s without %v", deployment, sent, state.Resolution.UnknownFields())
+				}
 			}
 		})
 	}

@@ -204,7 +204,7 @@ func checkPlaces(state *State) error {
 		}
 		if settings, own := carried[hosted]; own {
 			for _, name := range slices.Sorted(maps.Keys(tool)) {
-				if rawJSONValueSet(tool[name]) && !slices.Contains([]string{"type", "name", "cache_control"}, name) && !slices.Contains(settings, name) {
+				if rawJSONValueSet(tool[name]) && !slices.Contains([]string{"type", "name", "cache_control", "as_written"}, name) && !slices.Contains(settings, name) {
 					return noPlace(state, path+"."+name)
 				}
 			}

@@ -37,6 +37,9 @@ const (
 	HostedToolEnterpriseWebSearch HostedTool = "enterprise_web_search"
 	HostedToolGoogleMaps          HostedTool = "google_maps"
 	HostedToolVertexAISearch      HostedTool = "vertex_ai_search"
+	// HostedToolUnknown stands in policies and records for a tool of a type that the gateway does not know, which only a
+	// customer's own credential sends (unvetted). No route offers it.
+	HostedToolUnknown HostedTool = "unknown"
 	// HostedToolToolSearch searches the request's own tools for those that it defers, and
 	// HostedToolPrograms runs programs that the model writes to call them, without a network or a
 	// container. Both read nothing else, send nothing to anyone and cost only their tokens. So the
@@ -57,7 +60,7 @@ const (
 // HostedTools lists every hosted tool in canonical order.
 var HostedTools = []HostedTool{
 	HostedToolWebSearch, HostedToolWebFetch, HostedToolMCP, HostedToolFileSearch, HostedToolCodeInterpreter, HostedToolShell,
-	HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch,
+	HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch, HostedToolUnknown,
 }
 
 func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool) }
@@ -131,9 +134,8 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 //
 // A container that can reach the network (ProviderState.Network) can send content to the domains
 // that it allows, third parties that the request or the container names, so the request reads as
-// sending content where no fact holds, as a remote MCP tool does. So does one of Claude's tools at a
-// version that this build does not know, which no offer describes. unknown says that the request
-// reaches such a network or version.
+// sending content where no fact holds, as a remote MCP tool does. So does a tool that the gateway does
+// not know, which no offer describes. unknown says that the request reaches such a network or tool.
 func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, stores, unknown bool) DataHandling {
 	handling := d.DataHandling
 	var applied []AccountOption
@@ -296,7 +298,7 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 // validateLocations checks the tools' locations.
 func validateHostedTools(owner string, wire toolWire, webSearch []string, route compiledDeploymentRoute, deployment Pricing) error {
 	for tool, offer := range route.HostedTools {
-		if hostedToolRank(tool) < 0 {
+		if hostedToolRank(tool) < 0 || tool == HostedToolUnknown {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
 		}
 		if err := validateOfferVersions(tool, wire, offer.Versions); err != nil {
@@ -369,8 +371,7 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 // validateOfferVersions checks the versions that an offer lists. Claude's web search, web fetch and
 // code execution list those that the route runs, oldest first, from the basic version, Claude's MCP
 // connector lists its connector versions the same way, and every other offer lists none. A catalog can
-// list a version that this release does not know, which then runs with a customer's own credential
-// alone (newVersionsRefusal).
+// list a version that this release does not know, which goes as a tool of an unknown type (unvetted).
 func validateOfferVersions(tool HostedTool, wire toolWire, versions []string) error {
 	if wire == toolWireClaude && tool == HostedToolMCP {
 		if len(versions) == 0 || versions[0] != ClaudeMCPConnectorVersions[0] {
@@ -533,9 +534,7 @@ func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *
 }
 
 // missingHostedTools names each hosted tool of a request that the deployment does not run: a tool
-// that its route lacks, or the version of one of Claude's that its offer does not list. A
-// version newer than this release runs where the offer lists the newest version that the release
-// knows, since a hosting that runs Anthropic's latest versions is the one that runs a newer one.
+// that its route lacks, or the version of one of Claude's that its offer does not list.
 func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hostedToolUse) []string {
 	var missing []string
 	for _, tool := range use.listed {
@@ -554,7 +553,6 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 			}
 			continue
 		}
-		known := ClaudeToolVersions[tool]
 		switch {
 		case !offered:
 			missing = append(missing, string(tool))
@@ -562,8 +560,7 @@ func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hoste
 		// takes neither a listing nor a pinned list.
 		case tool == HostedToolMCP && use.mcpToolListing && len(offer.Versions) > 0 && !offer.RunsMCPToolListing():
 			missing = append(missing, ClaudeMCPToolListingVersion)
-		case named && !slices.Contains(offer.Versions, version) &&
-			!(!slices.Contains(known, version) && slices.Contains(offer.Versions, known[len(known)-1])):
+		case named && !slices.Contains(offer.Versions, version):
 			missing = append(missing, version)
 		}
 	}
@@ -601,23 +598,6 @@ func searchedModels(graph compiledGraph) map[string]bool {
 		}
 	}
 	return searched
-}
-
-// newVersionsRefusal is the error for a request that names a version of one of Claude's tools which
-// this build does not know and that only Stogas's own credentials could serve. Stogas pays for their
-// calls, so they run only the versions that ClaudeToolVersions lists, whose prices and data
-// handling the catalog states.
-func newVersionsRefusal(versions []string) APIError {
-	var known []string
-	for _, tool := range HostedTools {
-		if listed := ClaudeToolVersions[tool]; len(listed) > 0 {
-			known = append(append(known, string(tool)), listed...)
-		}
-	}
-	return APIError{
-		Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools",
-		Message: strings.Join(versions, ", ") + " runs only with your own provider credential. Add one, or name one of " + strings.Join(known, ", ") + ".",
-	}
 }
 
 // hostedToolsUnavailable is the error for a request whose hosted tools no candidate runs, or,
@@ -659,6 +639,9 @@ func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 		return HostedToolCodeInterpreter, true
 	case schemas.ResponsesToolTypeShell:
 		environment, _ := rawObjectValue(tool["environment"])
+		if written, _ := rawObjectValue(tool[asWrittenField]); written["environment"] != nil {
+			environment, _ = rawObjectValue(written["environment"])
+		}
 		if kind := rawStringValue(environment["type"]); kind != "" && kind != "local" {
 			return HostedToolShell, true
 		}
@@ -702,9 +685,9 @@ func (o HostedToolOffer) RunsMCPToolListing() bool {
 }
 
 // ClaudeToolVersions lists the versions of Claude's web search, web fetch and code execution that the
-// gateway sends, oldest first. The first is the basic version, which the unversioned name gets. A request
-// never runs another version than the one it names, and one that the list lacks runs only with a
-// customer's credential (newVersionsRefusal). Reviewed 2026-12-29:
+// gateway knows, oldest first. The first is the basic version, which the unversioned name gets. A request
+// never runs another version than the one it names, and one that the list lacks is a tool of an unknown
+// type (unvetted). Reviewed 2026-12-29:
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool#:~:text=Three%20versions%20of%20the%20web%20search%20tool%20are%20available,
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool#:~:text=The%20latest%20web%20fetch%20tool%20version,web_fetch_20260318
 // and https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool

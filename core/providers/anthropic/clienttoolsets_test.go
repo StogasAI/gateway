@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -63,7 +64,7 @@ func TestABrowsersStateGoesBack(t *testing.T) {
 	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Bedrock} {
 		t.Run(string(provider), func(t *testing.T) {
 			var request AnthropicMessageRequest
-			if err := json.Unmarshal([]byte(body), &request); err != nil {
+			if err := json.Unmarshal([]byte(browserState.ReplaceAllString(body, `{"type":"as_written","as_written":$0}`)), &request); err != nil {
 				t.Fatal(err)
 			}
 			request.Model = string(provider) + "/" + request.Model
@@ -92,6 +93,9 @@ func TestABrowsersStateGoesBack(t *testing.T) {
 		})
 	}
 }
+
+// browserState finds the blocks that core has no fields for.
+var browserState = regexp.MustCompile(`(?s)\{"type":"browser_state".*?\](?:,\s*"state_changes":\[[^\]]*\])?\}`)
 
 func sameJSON(t *testing.T, got, want string) {
 	t.Helper()

@@ -179,7 +179,8 @@ func (r *ResolvedRequest) claudeLost(id string) bool {
 func (r *ResolvedRequest) claudeGets(tool HostedTool) bool {
 	choice, _ := rawObjectValue(r.RawBody()["tool_choice"])
 	if ReadAllowedTools(choice) == nil {
-		return slices.Contains(r.tools.listed, tool)
+		// A later version of the tool, which the gateway does not know, is not among the listed ones.
+		return slices.Contains(r.tools.listed, tool) || slices.Contains(r.tools.enabled, tool)
 	}
 	allowed := EffectiveToolTypes(r.RawBody(), r.ToolTypes())
 	return slices.ContainsFunc(r.RawTools(), func(declared map[string]json.RawMessage) bool {

@@ -210,10 +210,6 @@ func TestComputerRequestChecks(t *testing.T) {
 	model := func(body, model string) string { return strings.Replace(body, "provider:openai gpt-5.5", model, 1) }
 	for _, test := range []struct{ name, body, want string }{
 		{"the computer tool", request(`{"type":"computer"}`, ""), ""},
-		{"the retired preview tool", request(`{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}`, ""),
-			"Invalid value: 'computer_use_preview'."},
-		{"Anthropic's computer tool", request(`{"type":"computer_20251124","name":"computer","display_width_px":1024,"display_height_px":768}`, ""),
-			"Invalid value: 'computer_20251124'."},
 		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "deployment:anthropic-claude-sonnet-4-6"), "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
 		{"the computer tool among allowed tools", withChoice(`{"type":"allowed_tools","mode":"required","tools":[{"type":"computer"}]}`), ""},

@@ -113,9 +113,12 @@ func namesIn(s shape, in string, value any, found map[string]bool) {
 			list = []any{value}
 		}
 		namesIn(listShape{s.taggedShape}, in, list, found)
+	case toolShape:
+		namesIn(s.taggedShape, in, value, found)
+	case nativeWords:
+		namesIn(s.oneOf, in, value, found)
 	case taggedShape:
 		shapes := joinShapes(s.shapes)
-		maps.Copy(shapes, s.dated)
 		if s.open != nil {
 			shapes["*"] = s.open
 		}
@@ -124,12 +127,12 @@ func namesIn(s shape, in string, value any, found map[string]bool) {
 			tag = s.untagged
 		}
 		if _, known := shapes[tag]; !known {
-			if tag = strings.TrimSuffix(tag, ClaudeToolDate(tag)); shapes[tag] == nil {
-				tag = "*"
-			}
+			tag = "*"
 		}
 		for name, shape := range shapes {
 			if every || object != nil && name == tag {
+				// The versions of one of Claude's tools share its fields.
+				name = strings.TrimSuffix(strings.TrimSuffix(name, ClaudeToolDate(name)), "_")
 				namesIn(shape, name, value, found)
 			}
 		}

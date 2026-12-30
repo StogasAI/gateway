@@ -220,11 +220,12 @@ type RequestInput struct {
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
-	// that take them, and UnknownFields names the first of what the request holds that the gateway does
-	// not know and goes on without (Betas, unknownFields).
+	// that take them, and UnknownBetas those that the gateway does not know (Betas).
 	AnthropicBeta []string
-	UnknownFields []string
-	Body          []byte
+	UnknownBetas  []string
+	// unvetted is what else the request holds that the gateway does not know.
+	unvetted unvetted
+	Body     []byte
 	// Fields, when supplied, must come from DecodeRequestBody for this Body. The Messages route
 	// replaces both with the request's Responses form.
 	Fields map[string]json.RawMessage
@@ -436,6 +437,8 @@ type ResolvedRequest struct {
 	accountOptions []string
 	// credentialKind is the kind of the pair's credential (RequestInput.CredentialKind).
 	credentialKind string
+	// checked reports that a policy must read all that the request says (policy.Config.RequestCheck).
+	checked bool
 	// providerState is what the request keeps or reads in its provider account.
 	providerState ProviderState
 	// requestedTier is the tier that the request's service_tier names, or empty when the request
@@ -560,7 +563,7 @@ type contentUse struct {
 
 func (r *ResolvedRequest) contentUse() contentUse {
 	return contentUse{tools: r.tools.reached, keeps: r.keeps(), inferenceKeeps: r.providerState.Keeps,
-		unknown: r.providerState.Network != "" && r.tools.codeRuns || len(r.tools.newVersions) > 0}
+		unknown: r.providerState.Network != "" && r.tools.codeRuns || r.sendsUnknown()}
 }
 
 // key returns the use as one string, which is empty for most requests.
@@ -593,7 +596,7 @@ func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataH
 		}
 	}
 	keeps := r.providerState.Keeps || r.providerState.Container != "" && (code || r.tools.filled)
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code || len(r.tools.newVersions) > 0)
+	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code || r.sendsUnknown())
 }
 
 // RequestedTier is the tier that the request's service_tier names, or "" when the request leaves
@@ -742,8 +745,7 @@ func (input RequestInput) inResponsesForm() (RequestInput, error) {
 	if err != nil {
 		return input, err
 	}
-	unknown, _ := values[unknownFieldsKey{}].([]string)
-	input.UnknownFields = slices.Concat(input.UnknownFields, unknown)
+	input.unvetted, _ = values[unvettedKey{}].(unvetted)
 	input.standardOnly = rawStringValue(input.Fields["service_tier"]) == "standard_only"
 	// Nothing reads the client's form again, so the plan keeps one copy of the request.
 	input.Body, input.Fields = nil, responses
@@ -1568,12 +1570,12 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 		}
 	}
 	if !input.messages {
-		unknown, err := checkRequestFields(rawData, route)
-		if err != nil {
+		var err error
+		if input.unvetted, err = checkRequestFields(rawData, route); err != nil {
 			return nil, err
 		}
-		input.UnknownFields = slices.Concat(input.UnknownFields, unknown)
 	}
+	input.unvetted.betas = input.UnknownBetas
 	return planRoutes(input, route, rawData)
 }
 
@@ -1684,6 +1686,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
+	selections, withoutNative, err := filterNative(selections, input.unvetted, route, input.messages, input.trace)
+	if err != nil {
+		return nil, err
+	}
 	// A hosted tool that only some providers run decides before the provider state that it reads,
 	// such as file search's vector stores, so that a refusal names the tool.
 	tools := readRequestTools(route, rawData)
@@ -1692,6 +1698,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			Message: "A tool or MCP server name is longer than " + strconv.Itoa(MaxRequestNameBytes) + " bytes"}
 	}
 	tools.hosted.mcpToolListing = tools.hosted.mcpToolListing || slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion)
+	// Nothing says what the provider runs for what the gateway does not know, so policies see a hosted tool.
+	if input.unvetted.native != nil {
+		tools.hosted.enabled, tools.hosted.reached = addHostedTool(tools.hosted.enabled, HostedToolUnknown), addHostedTool(tools.hosted.reached, HostedToolUnknown)
+	}
 	selections, withoutTools, err := filterHostedTools(selections, tools.hosted, input.trace)
 	if err != nil {
 		return nil, err
@@ -1731,7 +1741,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
 		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates, params: params,
-		ruledOut: slices.Concat(withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
+		ruledOut: slices.Concat(withoutNative, withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
 	}
 	return planRequest(input, route, requested.Terms(), providerPreference, variants)
 }
@@ -2247,7 +2257,11 @@ func (c *requestPricingContext) listToolTypes() {
 	}
 	// The model calls a namespace's tools, not the namespace.
 	for _, entry := range ResponsesToolList(slices.Concat(c.RawTools, c.LoadedTools)) {
-		if kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"])); kind != "" {
+		tool := entry.Tool
+		if written, unknown := toolAsWritten(tool); unknown {
+			tool = written
+		}
+		if kind := CanonicalResponsesToolType(rawStringValue(tool["type"])); kind != "" {
 			c.ToolTypes = append(c.ToolTypes, string(kind))
 		}
 	}

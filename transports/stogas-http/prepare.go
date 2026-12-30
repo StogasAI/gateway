@@ -104,7 +104,7 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 	}
 	var header catalog.RequestInput
 	if isMessagesRequest(ctx.request) {
-		header.AnthropicBeta, header.UnknownFields = catalog.Betas(ctx.request.Header.Values("anthropic-beta"))
+		header.AnthropicBeta, header.UnknownBetas = catalog.Betas(ctx.request.Header.Values("anthropic-beta"))
 	}
 	run, refused := s.planRun(ctx, credential, header, startedAt)
 	if refused != nil && s.settingsChanged(ctx, credential, refused) {
@@ -214,7 +214,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, header c
 		Body:                 ctx.body,
 		Fields:               fields,
 		AnthropicBeta:        header.AnthropicBeta,
-		UnknownFields:        header.UnknownFields,
+		UnknownBetas:         header.UnknownBetas,
 		Method:               ctx.request.Method,
 		Path:                 ctx.request.URL.Path,
 		Arrival:              arrival,

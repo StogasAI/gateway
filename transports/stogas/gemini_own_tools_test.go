@@ -94,7 +94,7 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 		"remote MCP":                 {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
 		"a container by ID":          {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
 		"a container's size":         {`{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`, "", `tools[0].container takes no settings for this model; set it to {"type":"auto"}`},
-		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "No deployment for this request runs code_execution_20250522."},
+		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "Invalid value: 'code_execution_20250522'."},
 		"a cap on tool calls":        {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
 		"both searches":              {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
 		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "Missing required parameter: 'tool_choice.tools'."},

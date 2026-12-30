@@ -459,6 +459,40 @@ func TestContainerDomainSecretsStayOut(t *testing.T) {
 	}
 }
 
+// TestWhatNobodyKnowsOfAToolStaysOut: a field or a tool that the gateway does not know can hold a credential. The
+// reply's copy of the tools leaves it out and says which tools there were, errors omit the fields in which tools
+// carry one, and OpenAI gets all of it.
+func TestWhatNobodyKnowsOfAToolStaysOut(t *testing.T) {
+	state := customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+
+		`{"type":"mcp_2027_01_01","server_label":"s","authorization":"token-secret","headers":{"X-Key":"header-secret"},"key":"new-secret"},`+
+		`{"type":"web_search","headers":{"X-Key":"search-secret"}},{"type":"function","name":"look","parameters":{"type":"object","properties":{}},"key":"field-secret"},`+
+		`{"type":"namespace","name":"crm","description":"The CRM.","tools":[{"type":"clock","name":"tick","authorization":"nested-secret"}]}]}`)
+	secrets := ToolSecrets(state.Resolution.RawTools())
+	for _, secret := range []string{"token-secret", "header-secret", "search-secret", "nested-secret"} {
+		if !slices.Contains(secrets, secret) {
+			t.Errorf("an error can hold %s", secret)
+		}
+	}
+	reply := &schemas.BifrostResponsesResponse{}
+	if err := echoRequest(state, reply); err != nil {
+		t.Fatal(err)
+	}
+	echo, err := json.Marshal(reply.Tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools := gjson.ParseBytes(echo); strings.Contains(string(echo), "secret") || tools.Get("#.type").Raw != `["mcp_2027_01_01","web_search","function","namespace"]` ||
+		tools.Get("2.name").String() != "look" || tools.Get("3.tools").Raw != `[{"type":"clock","name":"tick"}]` {
+		t.Errorf("the reply's tools are %s", echo)
+	}
+	sent := string(fileSearchProviderBody(t, state))
+	for _, secret := range []string{"token-secret", "header-secret", "new-secret", "search-secret", "field-secret", "nested-secret"} {
+		if !strings.Contains(sent, secret) {
+			t.Errorf("OpenAI gets no %s", secret)
+		}
+	}
+}
+
 // A container's file citation reaches only OpenAI's own Responses API, as a file search's does.
 func TestContainerFileCitationsReachOnlyOpenAI(t *testing.T) {
 	const citation = `{"type":"container_file_citation","container_id":"cntr_1","file_id":"cfile_1","filename":"chart.png","start_index":77,"end_index":104}`

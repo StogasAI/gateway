@@ -1705,6 +1705,9 @@ func assistantOutputTextAsInputText(message schemas.ResponsesMessage) schemas.Re
 
 // isOpenAISupportedToolType reports whether a tool type is forwarded to OpenAI-compatible providers.
 func isOpenAISupportedToolType(t schemas.ResponsesToolType, provider schemas.ModelProvider, caps schemas.ModelCaps) bool {
+	if t == schemas.ResponsesToolTypeAsWritten { // Stogas
+		return true
+	}
 	if provider == schemas.Vertex {
 		return vertexServesToolType(t, caps)
 	}

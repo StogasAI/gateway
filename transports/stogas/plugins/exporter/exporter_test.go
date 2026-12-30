@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -991,6 +992,30 @@ func TestHeldExportFollowsTheSample(t *testing.T) {
 	e.Close()
 	if d := e.Diagnostics(); !slices.Equal(paths, []string{"/rejections " + inside}) || d.Delivered != 1 || d.Failed != 0 || d.MemoryDropped != 0 || d.ReservedBytes != 0 {
 		t.Fatalf("deliveries = %v, diagnostics = %+v", paths, d)
+	}
+}
+
+// TestCapturedInputReadsAsTheClientWroteIt exports a request with a tool and with blocks that nobody knows. A block is
+// what the client wrote. Of the tool the export has the type and the name, because the rest can hold a credential.
+func TestCapturedInputReadsAsTheClientWroteIt(t *testing.T) {
+	e := New(context.Background(), testOptions(true, 16<<20))
+	defer e.Close()
+	c := e.Start(testConfig("https://example.com/webhook"), "id", "", Trace{})
+	defer c.Discard()
+	c.Input(map[string]json.RawMessage{
+		"input": json.RawMessage(`[{"role":"user","content":[{"type":"as_written","as_written":{"type":"search_result","source":"s","rank":[2,1]}},{"type":"input_text","text":"hi"}]},` +
+			`{"type":"function_call_output","call_id":"call_1","output":[{"type":"as_written","as_written":{"type":"browser_state","tabs":[]}}]},{"type":"clock_call","at":1}]`),
+		"tools": json.RawMessage(`[{"type":"as_written","name":"oracle","as_written":{"type":"oracle_1","name":"oracle","key":"secret"}}]`),
+	}, true)
+	want := `{"input":[{"role":"user","content":[{"type":"search_result","source":"s","rank":[2,1]},{"type":"input_text","text":"hi"}]},` +
+		`{"type":"function_call_output","call_id":"call_1","output":[{"type":"browser_state","tabs":[]}]},{"type":"clock_call","at":1}],` +
+		`"tools":[{"type":"oracle_1","name":"oracle"}]}`
+	var captured, wanted any
+	if err := errors.Join(json.Unmarshal(c.request, &captured), json.Unmarshal([]byte(want), &wanted)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(captured, wanted) {
+		t.Fatalf("the export has %s, want %s", c.request, want)
 	}
 }
 

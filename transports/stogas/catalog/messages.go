@@ -80,15 +80,9 @@ var (
 			"tool_removal": {"type": stringValue, "cache_control": messagesCacheControl,
 				"tool": taggedShape{tag: "type", shapes: messagesToolReferences}},
 		}}
-	// Claude names who made each tool call, which the client sends back with its message. The route
-	// takes no tool that code execution calls, so Claude makes every call itself.
-	messagesCaller = taggedShape{tag: "type", shapes: map[string]fields{"direct": {"type": stringValue}}}
-	// Code execution can call a web search or web fetch that lets it (WebToolLetsCodeCall), and
-	// the call names the run that made it.
-	messagesHostedCaller = taggedShape{tag: "type", shapes: map[string]fields{
-		"direct":         {"type": stringValue},
-		ClaudeCodeCaller: {"type": stringValue, "tool_id": stringValue},
-	}}
+	// Claude names who made each tool call, which the client sends back with its message: Claude itself, or
+	// the run of its code that a tool lets call it (WebToolLetsCodeCall, or allowed_callers of a function).
+	messagesCaller      = fields{"type": stringValue, "tool_id": stringValue}
 	messagesLoadedTool  = fields{"type": stringValue, "tool_name": stringValue}
 	messagesDownload    = fields{"type": stringValue, "download_id": stringValue, "url": stringValue}
 	messagesBlockShapes = map[string]fields{
@@ -99,6 +93,9 @@ var (
 				"content_block_location": messagesDocumentCitation.and(fields{"start_block_index": integerValue, "end_block_index": integerValue}),
 				"web_search_result_location": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_index": stringValue, "cited_text": stringValue},
+				// Of a search_result block of the client's, which goes to Claude as written.
+				"search_result_location": {"type": stringValue, "source": stringValue, "title": stringValue, "cited_text": stringValue,
+					"search_result_index": integerValue, "start_block_index": integerValue, "end_block_index": integerValue},
 			}}}},
 		"image":             messagesImage,
 		"document":          messagesDocument,
@@ -111,7 +108,7 @@ var (
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
 			"cache_control": messagesCacheControl, "toolset_name": stringValue,
 			"status": refusedShape{message: "status is not supported; use is_error"},
-			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: map[string]fields{
+			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: []string{"browser_state"}, shapes: map[string]fields{
 				"text":           messagesText,
 				"image":          messagesImage,
 				"document":       messagesDocument,
@@ -134,16 +131,16 @@ var (
 				"tool_search_tool_result_error": {"type": stringValue, "error_code": stringValue, "error_message": stringValue},
 			}}},
 		"server_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
-			"cache_control": messagesCacheControl, "caller": messagesHostedCaller},
+			"cache_control": messagesCacheControl, "caller": messagesCaller},
 		"web_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
-			"caller": messagesHostedCaller,
+			"caller": messagesCaller,
 			"content": contentShape{single: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
 				"web_search_result": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_content": stringValue, "page_age": stringValue},
 				"web_search_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}}},
 		"web_fetch_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
-			"caller": messagesHostedCaller,
+			"caller": messagesCaller,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"web_fetch_result": {"type": stringValue, "url": stringValue, "retrieved_at": stringValue,
 					"content": messagesDocument},
@@ -179,11 +176,14 @@ var (
 	// Core's conversion leaves out a block that lacks one of these, which Anthropic requires.
 	messagesBlockNeeds = map[string][]string{"image": {"source"}, "document": {"source"}, "thinking": {"signature"},
 		"redacted_thinking": {"data"}, "tool_use": {"id", "name"}, "tool_result": {"tool_use_id"}}
-	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, shapes: messagesBlockShapes}
+	// The tools of Claude's own that a server_tool_use can call.
+	messagesServerTools = map[string]oneOf{"server_tool_use": {"web_search", "web_fetch", "code_execution", "bash_code_execution",
+		"text_editor_code_execution", "tool_search_tool_bm25", "tool_search_tool_regex"}}
+	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools, shapes: messagesBlockShapes}
 	// Claude writes the calls of its MCP connector and their results in its own messages, and
 	// Anthropic refuses them in a user message (capture anthropic/mcp-connector). A result holds
 	// text alone.
-	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds,
+	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
 				"input": objectValue, "cache_control": messagesCacheControl},
@@ -216,8 +216,8 @@ var (
 	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl}
 	messagesClientTool = messagesToolSearch.and(fields{"defer_loading": boolValue, "input_examples": listShape{objectValue}})
 	messagesToolset    = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": mapShape{messagesMCPToolConfig}}
-	messagesTools      = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
-		shapes: map[string]fields{
+	messagesTools      = listShape{toolShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
+		shapes: joinShapes(claudeVersions(messagesWebSearchTool, messagesWebFetchTool, messagesToolSearch), map[string]fields{
 			"custom":                          messagesFunction,
 			"tool_search_tool_bm25":           messagesToolSearch,
 			"tool_search_tool_bm25_20251119":  messagesToolSearch,
@@ -230,7 +230,7 @@ var (
 			AnthropicBrowserToolsetType:       messagesToolset,
 			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
 				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
-		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool, "code_execution_": messagesToolSearch}}}
+		})}}}
 	claudeAmount = leaves("type", "value")
 	// Another kind of edit could cost what no hold covers, as a compaction does. The Responses route takes the
 	// edits too, beside the compaction of OpenAI, a list.
@@ -358,24 +358,22 @@ var messagesBetas = map[string]bool{
 }
 
 // Betas reads the anthropic-beta headers of a Messages request. It returns the values that go on to the hostings
-// that take them, and names those that the gateway does not know, which the request goes on without as it does
-// without an unknown field (unknownFields).
+// that take them, and those that the gateway does not know (unvetted.betas), each once.
 func Betas(headers []string) (carried, unknown []string) {
-	var names unknownFields
 	for _, header := range headers {
 		for value := range strings.SplitSeq(header, ",") {
 			value = strings.TrimSpace(value)
 			carry, known := messagesBetas[value]
 			switch {
 			case value == "":
-			case !known:
-				names.add("anthropic-beta." + value)
+			case !known && !slices.Contains(unknown, value):
+				unknown = append(unknown, value)
 			case carry && !slices.Contains(carried, value):
 				carried = append(carried, value)
 			}
 		}
 	}
-	return carried, names
+	return carried, unknown
 }
 
 func messagesError(path, message string) error {
@@ -386,17 +384,20 @@ func messagesError(path, message string) error {
 }
 
 // checkMessagesFields refuses the first value of a Messages request that its shape does not allow, in the
-// words of Anthropic's API. It leaves out the fields that the route does not know and returns their paths
-// (unknownFields).
-func checkMessagesFields(body map[string]json.RawMessage) ([]string, error) {
-	unknown, found := messagesBody.take(body, true)
-	if found == nil {
-		return unknown, nil
+// words of Anthropic's API. It returns what no shape lists (unvetted).
+func checkMessagesFields(body map[string]json.RawMessage) (unvetted, error) {
+	taken, strange, found := messagesBody.take(body, true)
+	if found != nil {
+		return unvetted{}, messagesFieldError(found)
 	}
-	return nil, messagesFieldError(found)
+	if strange != nil {
+		taken.word, taken.place, taken.native = strange.value, strings.Join(messagesPlace(strange), "."), ItemError(messagesFieldError(strange))
+	}
+	return taken, nil
 }
 
-func messagesFieldError(found *misfit) error {
+// messagesPlace is the path of a misfit as Anthropic writes one, such as tools.0.type.
+func messagesPlace(found *misfit) []string {
 	steps := make([]string, 0, len(found.path))
 	for _, step := range slices.Backward(found.path) {
 		if step.name == "" {
@@ -404,6 +405,11 @@ func messagesFieldError(found *misfit) error {
 		}
 		steps = append(steps, step.name)
 	}
+	return steps
+}
+
+func messagesFieldError(found *misfit) error {
+	steps := messagesPlace(found)
 	path := strings.Join(steps, ".")
 	switch found.problem {
 	case missingTag:
@@ -482,7 +488,7 @@ func (r *ResolvedRequest) carryMessageEfforts(request *openaiprovider.OpenAIResp
 }
 
 type (
-	unknownFieldsKey  struct{}
+	unvettedKey       struct{}
 	messagesPlacesKey struct{}
 )
 
@@ -538,7 +544,7 @@ func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schem
 // conversion keeps on its context to write the client's own thinking, effort and tools back into each
 // hosting's body. They hold nothing of the client's body.
 func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.RawMessage, map[any]any, error) {
-	unknown, err := checkMessagesFields(fields)
+	unvetted, err := checkMessagesFields(fields)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -612,7 +618,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		return nil, nil, err
 	}
 	responses["input"] = input
-	ctx.SetValue(unknownFieldsKey{}, unknown)
+	ctx.SetValue(unvettedKey{}, unvetted)
 	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, converted.Input))
 	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages))
 	ctx.SetValue(messagesReasoningKey{}, messagesReasoningOf(request, converted.Input))
@@ -819,7 +825,8 @@ func messagesMCPTool(toolset map[string]json.RawMessage, server anthropicprovide
 		}
 		tool[name] = encoded
 	}
-	for from, to := range map[string]string{"default_config": "default_config", "configs": "tool_configs", "cache_control": "cache_control", "tools": "pinned_tools"} {
+	for from, to := range map[string]string{"default_config": "default_config", "configs": "tool_configs", "cache_control": "cache_control", "tools": "pinned_tools",
+		asWrittenField: asWrittenField} {
 		if value, ok := toolset[from]; ok {
 			tool[to] = value
 		}

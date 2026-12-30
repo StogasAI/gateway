@@ -462,10 +462,10 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	// Provider state lives in a customer's provider account, so Stogas's credentials leave a
 	// request that keeps or reads it, and stateManaged records that one did.
 	stateManaged := false
-	// Stogas pays for the calls of a hosted tool on its own credentials, so they run only the
-	// versions of Claude's web tools that this build knows. A customer's own credential sends a newer
-	// one and its provider decides. versionsManaged records that a pair left for one.
-	versionsManaged := false
+	// Stogas pays for what a request runs on its own credentials, so they leave one with a tool that the gateway does
+	// not know, whose price it does not know either. A customer's own credential sends the tool and its provider
+	// decides. unknownManaged records that a pair left for one.
+	unknownManaged := false
 	// keep records why a pair left. A pair whose deployment cannot read an attachment counts as
 	// one that cannot read it, since waiting or another policy cannot change that. Otherwise the
 	// input's preference keeps one error, as in take.
@@ -619,9 +619,9 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				stateManaged = true
 				continue
 			}
-			if len(variants.tools.newVersions) > 0 && !byok {
-				versionsManaged = true
-				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedHostedTool, Tools: variants.tools.newVersions})
+			if input.unvetted.native != nil && !byok {
+				unknownManaged = true
+				trace.removePair(selection, index, nil, RemovedCandidate{Reason: RemovedHostedTool, Tools: []string{input.unvetted.word}})
 				continue
 			}
 			value, err := variants.policyFor(selection.provider, index)
@@ -774,6 +774,13 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 					continue
 				}
 			}
+			// Nothing that must read the whole request reads what the gateway does not know.
+			if input.unvetted.native != nil {
+				if check, origin, found := value.Config.RequestCheck(); check != "" {
+					keep(selection, refusalBy(ItemError(input.unvetted.uncheckable(check)), value.refusedBy(origin, found)))
+					continue
+				}
+			}
 			// A deny period removes only a pair that could otherwise serve the request, so a client
 			// that waits for it to end is not refused for another reason afterwards.
 			if refusal, refused := value.ScheduleRefusal(input.now); refused {
@@ -830,7 +837,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		return nil, firstErr
 	}
 	if len(candidates.filtered) == 0 && len(lacking.names) > 0 {
-		lacking.unknown = variants.params.unknown
+		lacking.unknown = variants.params.unvetted.lost(true, true)
 		return nil, lacking.refusal()
 	}
 	if len(candidates.filtered) == 0 && len(attachmentPairs) > 0 {
@@ -842,8 +849,8 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	if len(candidates.filtered) == 0 && stateManaged {
 		return nil, variants.providerState.ManagedRefusal()
 	}
-	if len(candidates.filtered) == 0 && versionsManaged {
-		return nil, newVersionsRefusal(variants.tools.newVersions)
+	if len(candidates.filtered) == 0 && unknownManaged {
+		return nil, input.unvetted.managedRefusal()
 	}
 	if fileID != nil {
 		if err := fileIDAccounts(*fileID, candidates.filtered, credentials); err != nil {
@@ -1044,7 +1051,8 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		}
 		if err == nil {
 			resolved.plan, resolved.params, resolved.capped = p, selection.params, capped
-			resolved.credentialKind, resolved.accountOptions = candidate.credentialKind, candidate.accountOptions
+			resolved.credentialKind, resolved.accountOptions, resolved.checked = candidate.credentialKind, candidate.accountOptions, checksRequest(value.Config)
+			resolved.dropToolFields()
 			resolved.dropped = resolved.droppedParams()
 			return resolved, nil
 		}

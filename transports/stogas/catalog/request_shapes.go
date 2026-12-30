@@ -13,10 +13,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// shape lists the names that one place of a request may hold. No provider gets a name that no shape lists,
-// because it could charge for it or keep data that nobody decided on. The request goes on without the name
-// (unknownFields). A shape says nothing about values. What they may be, which of them a
-// request needs and what a model does with them is for the provider to say, in its own error.
+// shape lists the names that one place of a request may hold. A request goes on without a name that no shape lists,
+// unless it stands in a tool that the client's own provider account runs (unvetted). A shape says nothing about values.
+// What they may be, which of them a request needs and what a model does with them is for the provider to say, in its
+// own error.
 type shape interface {
 	// misfit returns the first place where a value differs from the shape, or nil. A member that is null is
 	// not set.
@@ -28,8 +28,20 @@ type pass struct {
 	// kinds also holds objects and lists to their JSON kind. Without it, a value of another kind passes: it
 	// holds no name, and the typed decoding names it.
 	kinds bool
-	// unknown is set where the request holds a name that no shape lists, which it goes on without.
-	unknown *bool
+	// rewrite is set where the request holds something that it goes on without, or that core has no type for.
+	rewrite *bool
+	// tool says that the value is part of a tool, and native goes over the words that only the provider whose
+	// interface this is may know (misfit.native).
+	tool, native bool
+}
+
+// strange is the misfit of a word that no shape lists.
+func (p pass) strange(found *misfit, native bool) *misfit {
+	found.native, found.value = native || p.tool, shortened(found.value)
+	if found.native && p.native {
+		return nil
+	}
+	return found
 }
 
 // misfit is a place where a request differs from its shape. Each interface writes it in the words of its own
@@ -44,6 +56,9 @@ type misfit struct {
 	tagged taggedShape
 	// supported are the values of which none is there.
 	supported []string
+	// native says that the provider whose interface the request uses may know the word: any word of a tool, the type
+	// of an item, a block or a chosen tool, and a field to include in the reply.
+	native bool
 }
 
 type misfitProblem uint8
@@ -135,16 +150,23 @@ func (s valueShape) misfit(raw json.RawMessage, _ pass) *misfit {
 // of a reply.
 type oneOf []string
 
-func (s oneOf) misfit(raw json.RawMessage, _ pass) *misfit {
+func (s oneOf) misfit(raw json.RawMessage, pass pass) *misfit { return s.find(raw, pass, false) }
+
+func (s oneOf) find(raw json.RawMessage, pass pass, native bool) *misfit {
 	value, text := rawjson.String(raw)
 	switch {
 	case !text:
 		return &misfit{problem: otherKind, value: "a valid string"}
 	case !slices.Contains(s, value):
-		return &misfit{problem: unknownTag, value: value, supported: s}
+		return pass.strange(&misfit{problem: unknownTag, value: value, supported: s}, native)
 	}
 	return nil
 }
+
+// nativeWords is a text like oneOf's, of which the provider whose interface the request uses may know more.
+type nativeWords struct{ oneOf }
+
+func (s nativeWords) misfit(raw json.RawMessage, pass pass) *misfit { return s.find(raw, pass, true) }
 
 // returnedReasoning is encrypted reasoning that a reply gave the client. The gateway alone can tell that it was
 // altered on the way back, and no provider would get it.
@@ -232,7 +254,7 @@ func (f fields) member(name string, value json.RawMessage, pass pass) *misfit {
 	case known:
 		return member.misfit(value, pass).in(misfitStep{name: name})
 	case f != nil:
-		*pass.unknown = true
+		*pass.rewrite = true
 	}
 	return nil
 }
@@ -309,7 +331,7 @@ func (s mapShape) misfit(raw json.RawMessage, pass pass) *misfit {
 			continue
 		}
 		if found := s.value.misfit(value, pass); found != nil {
-			return found.in(misfitStep{name: name})
+			return found.in(misfitStep{name: shortened(name)})
 		}
 	}
 	return nil
@@ -324,20 +346,39 @@ type taggedShape struct {
 	// schema of a format, or the call that a result answers. Core or the provider would answer as if the client
 	// had left the object out.
 	needs map[string][]string
-	// open is the shape of an object with any other tag, which is refused where open is empty.
+	// open is the shape of an object with any other tag.
 	open fields
+	// native says how an object with another tag goes on where the provider whose interface the request uses may
+	// know it. Without either, such an object is refused.
+	native nativeForm
+	// named lists the names of the objects of a tag that have names of their own, such as Claude's tools in a
+	// server_tool_use. Another name is another tag.
+	named map[string]oneOf
+	// untyped are the tags whose objects core has no type for (nativeBlock).
+	untyped []string
 	// untagged names the shape of an object without the tag, or is empty where the tag is required.
 	untagged string
 	// plain marks an object that Anthropic's errors name without its tag (misfitStep.tag).
 	plain bool
-	// dated holds the shape of Claude's web tools, whose tag names their version after a prefix such as
-	// web_search_. A version that this build does not know goes on with a customer's own credential
-	// (hostedToolUse.newVersions).
-	dated map[string]fields
 }
+
+// nativeForm is how an object with a tag that no shape lists goes to the provider whose interface the request uses.
+type nativeForm uint8
+
+const (
+	// notNative refuses the object.
+	notNative nativeForm = iota
+	// nativeItem leaves it as it is, because core keeps the bytes of an item, and only the type of a chosen tool.
+	nativeItem
+	// nativeBlock puts it into the as_written of a block, which core writes as the client did.
+	nativeBlock
+)
 
 func (s taggedShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	name, object, found := s.choose(raw, pass)
+	if slices.Contains(s.untyped, name) {
+		*pass.rewrite = true
+	}
 	if object == nil {
 		return found
 	}
@@ -362,8 +403,11 @@ func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *mi
 		}
 		return "", nil, anotherKind(pass.kinds, "an object")
 	}
-	name, tagged := s.untagged, false
+	name, own, tagged := s.untagged, "", false
 	for member, value := range rawjson.Fields(raw) {
+		if member == "name" {
+			own, _ = rawjson.String(value)
+		}
 		if member != s.tag || rawJSONNull(value) {
 			continue
 		}
@@ -380,16 +424,25 @@ func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *mi
 		return "", nil, (&misfit{problem: missingTag}).in(misfitStep{name: s.tag})
 	}
 	object, known := s.shapes[name]
-	if date := ClaudeToolDate(name); !known && date != "" {
-		object, known = s.dated[strings.TrimSuffix(name, date)]
+	names, supported, step := s.named[name], slices.Collect(maps.Keys(s.shapes)), s.tag
+	if known && names != nil && own != "" && !slices.Contains(names, own) {
+		known, name, supported, step = false, own, names, "name"
 	}
 	switch {
 	case known:
 		return name, object, nil
 	case s.open == nil:
-		return "", nil, (&misfit{problem: unknownTag, value: name, tagged: s, supported: slices.Sorted(maps.Keys(s.shapes))}).in(misfitStep{name: s.tag})
+		return "", nil, pass.strange(&misfit{problem: unknownTag, value: name, tagged: s, supported: slices.Sorted(slices.Values(supported))}, s.native != notNative).in(misfitStep{name: step})
 	}
 	return name, s.open, nil
+}
+
+// toolShape is a tool. Any word in it may be one that the provider whose interface the request uses knows.
+type toolShape struct{ taggedShape }
+
+func (s toolShape) misfit(raw json.RawMessage, pass pass) *misfit {
+	pass.tool = true
+	return s.taggedShape.misfit(raw, pass)
 }
 
 // lacks returns the first step of a path of members that an object does not have. The typed decoding names a

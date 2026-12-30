@@ -574,7 +574,9 @@ func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPrefer
 	if setting == nil && !preference.RequireParameters {
 		return nil, nil
 	}
-	dropped := r.droppedParams()
+	under := *r
+	under.checked = checksRequest(config)
+	dropped := under.droppedParams()
 	if names = setting.Refuses(dropped); len(names) > 0 {
 		if found, ok := config.DropParametersOrigin(names); ok {
 			origin = &found

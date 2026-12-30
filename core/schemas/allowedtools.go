@@ -96,7 +96,7 @@ func NarrowResponsesAllowedTools(params *ResponsesParameters) {
 	var kept []ResponsesTool
 	for _, tool := range params.Tools {
 		// A namespace can have the name of a function outside it.
-		if types[tool.Type] || tool.Name != nil && names[*tool.Name] && tool.Type != ResponsesToolTypeNamespace ||
+		if types[ResponsesToolType(tool.WrittenType())] || tool.Name != nil && names[*tool.Name] && tool.Type != ResponsesToolTypeNamespace ||
 			tool.ResponsesToolMCP != nil && servers[tool.ResponsesToolMCP.ServerLabel] {
 			kept = append(kept, tool)
 		}

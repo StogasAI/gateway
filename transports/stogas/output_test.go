@@ -607,7 +607,7 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		ResponsesInputMessageContentBlockFile Audio AudioURL AudioFormat ResponsesOutputMessageContentText
 		ResponsesOutputMessageContentRenderedContent ResponsesOutputMessageContentFallback ToolChange
 		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent VideoID Execution
-		Tabs StateChanges`)
+		AsWritten`)
 	// The texts of a reasoning event are reasoning, whatever else it holds.
 	for _, reasoning := range []schemas.ResponsesStreamResponseType{
 		schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded, schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,

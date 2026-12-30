@@ -31,7 +31,7 @@ func TestBetas(t *testing.T) {
 		t.Fatalf("carried = %v, unknown = %v, want %v", carried, unknown, want)
 	}
 	carried, unknown = Betas([]string{"claude-code-20250219,context-1m-2025-08-07", "context-1m-2025-08-07, what the user said"})
-	if !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"anthropic-beta.context-1m-2025-08-07", "anthropic-beta.what the user said"}) {
+	if !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"context-1m-2025-08-07", "what the user said"}) {
 		t.Fatalf("carried = %v, unknown = %v", carried, unknown)
 	}
 }
@@ -78,8 +78,8 @@ type recordedMessage struct {
 
 // A Messages body that Anthropic's API refuses gets Anthropic's words, which name the field, so
 // that Claude Code can tell which capability to leave out. The list of the types that a field
-// takes is the route's own, which is shorter than Anthropic's. Only a field that the gateway does not know goes
-// another way: the request goes on without it.
+// takes is the route's own, which is shorter than Anthropic's. A request goes on without a field that the gateway does
+// not know.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	// The route sends these on: routing refuses a tool that no deployment runs, a message's effort can become
 	// the request's, and system messages before the conversation become its system prompt. Anthropic itself
@@ -94,7 +94,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	checked, without := 0, 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
 		for _, recorded := range recordedMessages(t, id) {
-			_, values, err := messagesToResponses(messagesFields(t, string(recorded.Request.Body)))
+			taken, err := refusedMessages(t, string(recorded.Request.Body))
 			if recorded.Response.Status == http.StatusOK || slices.Contains(later, recorded.Name) {
 				if err != nil {
 					t.Errorf("%s: %v", recorded.Name, err)
@@ -104,7 +104,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			checked++
 			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
 			if place, extra := strings.CutSuffix(want, ": Extra inputs are not permitted"); extra && err == nil {
-				names, _ := values[unknownFieldsKey{}].([]string)
+				names := taken.lost(true, true)
 				if len(names) != 1 || !strings.HasSuffix("."+place, "."+names[0][strings.LastIndexByte(names[0], '.')+1:]) {
 					t.Errorf("%s: the request goes on without %v, want %s", recorded.Name, names, place)
 				}
@@ -126,6 +126,18 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	if checked < 70 || without < 10 {
 		t.Errorf("checked %d refusals, %d of which named a field that the gateway leaves out", checked, without)
 	}
+}
+
+// refusedMessages returns what the route finds in a Messages body beside its shapes, and its refusal. That of a tool or a
+// block that only a customer's own provider account gets is the one of a request that no such account can serve.
+func refusedMessages(t *testing.T, body string) (unvetted, error) {
+	t.Helper()
+	_, values, err := messagesToResponses(messagesFields(t, body))
+	taken, _ := values[unvettedKey{}].(unvetted)
+	if err == nil {
+		err = taken.native
+	}
+	return taken, err
 }
 
 // The route refuses in Anthropic's form what Anthropic takes and the gateway does not.
@@ -172,7 +184,7 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 			`{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}]}`,
 			"messages.0.content.0.mcp_tool_result.content.0: Input tag 'image' found using 'type' does not match any of the expected tags: "},
 	} {
-		_, _, err := messagesToResponses(messagesFields(t, test.body))
+		_, err := refusedMessages(t, test.body)
 		var refusal APIError
 		if !errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest || !strings.HasPrefix(refusal.Message, test.want) {
 			t.Errorf("%s: %v, want %q", test.name, err, test.want)

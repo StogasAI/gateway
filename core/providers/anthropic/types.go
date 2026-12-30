@@ -1303,7 +1303,7 @@ func (mc AnthropicContent) MarshalJSON() ([]byte, error) {
 		return data, err
 	}
 	if mc.ContentBlocks != nil {
-		return providerUtils.MarshalSorted(mc.ContentBlocks)
+		return marshalContentBlocks(mc.ContentBlocks) // Stogas
 	}
 	// If both are nil, return empty array instead of null.
 	// Anthropic's API requires content to be an array, not null.
@@ -1359,7 +1359,7 @@ const (
 	AnthropicContentBlockTypeToolSearchToolSearchResult        AnthropicContentBlockType = "tool_search_tool_search_result" // content object of a tool_search_tool_result
 	AnthropicContentBlockTypeToolSearchToolResultError         AnthropicContentBlockType = "tool_search_tool_result_error"  // content object of a search that failed
 	AnthropicContentBlockTypeToolReference                     AnthropicContentBlockType = "tool_reference"
-	AnthropicContentBlockTypeBrowserState                      AnthropicContentBlockType = "browser_state" // Stogas: in a tool_result of the browser toolset
+	AnthropicContentBlockTypeAsWritten                         AnthropicContentBlockType = "as_written" // Stogas: see schemas/aswritten.go
 	AnthropicContentBlockTypeContainerUpload                   AnthropicContentBlockType = "container_upload"
 	AnthropicContentBlockTypeAdvisorToolResult                 AnthropicContentBlockType = "advisor_tool_result"
 	AnthropicContentBlockTypeMCPToolUse                        AnthropicContentBlockType = "mcp_tool_use"
@@ -1478,9 +1478,7 @@ type AnthropicContentBlock struct {
 	// tool_reference block — tool_name field on the block itself
 	ToolName *string `json:"tool_name,omitempty"`
 
-	// Stogas: browser_state block, as the client wrote it
-	Tabs         json.RawMessage `json:"tabs,omitempty"`
-	StateChanges json.RawMessage `json:"state_changes,omitempty"`
+	AsWritten json.RawMessage `json:"as_written,omitempty"` // Stogas: see schemas/aswritten.go
 
 	// container_upload block + web_fetch_result inner file_id reference
 	FileID *string `json:"file_id,omitempty"`
@@ -1924,6 +1922,7 @@ type AnthropicTool struct {
 	InputExamples       []AnthropicToolInputExample     `json:"input_examples,omitempty"`        // Beta: example inputs for the tool
 	EagerInputStreaming *bool                           `json:"eager_input_streaming,omitempty"` // Custom tools only; beta fine-grained-tool-streaming-2025-05-14
 	Configs             json.RawMessage                 `json:"configs,omitempty"`               // Stogas: client toolsets only: which members are on, as the client wrote it
+	AsWritten           json.RawMessage                 `json:"-"`                               // Stogas: see schemas/aswritten.go
 
 	*AnthropicToolComputerUse
 	*AnthropicToolWebSearch
@@ -1938,6 +1937,9 @@ type AnthropicTool struct {
 // MarshalJSON implements custom JSON marshaling for AnthropicTool.
 // When MCPToolset is set, serializes as an mcp_toolset tool instead of a regular tool.
 func (t AnthropicTool) MarshalJSON() ([]byte, error) {
+	if t.AsWritten != nil { // Stogas
+		return t.marshalAsWritten()
+	}
 	if t.MCPToolset != nil {
 		return providerUtils.MarshalSorted(t.MCPToolset)
 	}

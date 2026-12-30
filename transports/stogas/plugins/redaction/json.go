@@ -1081,7 +1081,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeyAction
 	case "sources":
 		return jsonKeySources
-	case "attributes":
+	case "attributes", "as_written":
 		return jsonKeyAttributes
 	case "outputs", "results", "error", "web_fetch_document":
 		return jsonKeyCallResult
