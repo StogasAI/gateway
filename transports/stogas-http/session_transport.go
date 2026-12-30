@@ -137,7 +137,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		writer := newSessionResponse(ctx.writer, incoming.State)
 		ctx.writer = writer
-		if err := writer.acknowledge(); err != nil {
+		if conn != nil && conn.relayed && writer.accept() != nil {
 			panic(http.ErrAbortHandler)
 		}
 		metadata, err := parseSessionMetadata(encoded)
@@ -157,7 +157,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			for name, value := range metadata.Headers {
 				inner.Header.Set(name, value)
 			}
-			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(incoming), -1, nil
+			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(&sessionUpload{incoming, writer}), -1, nil
 			ctx.encrypted = incoming.State
 			ctx.request = inner
 			next(ctx)
@@ -292,17 +292,37 @@ func validSessionHeaderValue(value string) bool {
 	return true
 }
 
+// sessionUpload acknowledges a request once all of it has come, and not before: nginx, as other
+// proxies, sends no more of a request once its answer has begun.
+type sessionUpload struct {
+	io.Reader
+	answer *sessionResponse
+}
+
+func (u *sessionUpload) Read(data []byte) (int, error) {
+	n, err := u.Reader.Read(data)
+	if err == io.EOF && !u.answer.acknowledged {
+		if failed := u.answer.acknowledge(); failed != nil {
+			return n, failed
+		}
+	}
+	return n, err
+}
+
 type sessionResponse struct {
-	outer   http.ResponseWriter
-	stream  *channel.Outgoing
-	header  http.Header
-	status  int
-	started bool
-	refused bool
-	err     error
+	outer        http.ResponseWriter
+	stream       *channel.Outgoing
+	header       http.Header
+	status       int
+	acknowledged bool // a record has gone out
+	started      bool // the metadata has too
+	refused      bool
+	err          error
 }
 
 func newSessionResponse(outer http.ResponseWriter, request *channel.ServerRequest) *sessionResponse {
+	outer.Header().Set("Content-Type", sessionContentType)
+	outer.Header().Set("Cache-Control", "no-store")
 	return &sessionResponse{outer: outer, stream: channel.NewOutgoing(request, outer), header: make(http.Header)}
 }
 func (w *sessionResponse) Header() http.Header         { return w.header }
@@ -311,19 +331,21 @@ func (w *sessionResponse) WriteHeader(status int) {
 	if w.status == 0 {
 		w.status = status
 		if outer, ok := w.outer.(*publicResponse); ok && status >= http.StatusBadRequest {
-			outer.dropUpload()
+			outer.passUpload()
 		}
 	}
 }
 
-// A receipt authenticates the request start without committing its inner HTTP
-// status. HTTP/1 must allow the client to finish uploading after this flush.
+// accept tells the gateway that passes the request on that it has begun, and who pays. That one
+// tells its client nothing before the first record.
+func (w *sessionResponse) accept() error {
+	return w.flushRecord(func() error { return nil })
+}
+
+// acknowledge authenticates the answer without committing its inner status, which can take as long
+// as the model does.
 func (w *sessionResponse) acknowledge() error {
-	if err := http.NewResponseController(w.outer).EnableFullDuplex(); err != nil {
-		return err
-	}
-	w.outer.Header().Set("Content-Type", sessionContentType)
-	w.outer.Header().Set("Cache-Control", "no-store")
+	w.acknowledged = true
 	return w.flushRecord(w.stream.Keepalive)
 }
 
@@ -331,7 +353,7 @@ func (w *sessionResponse) start() error {
 	if w.err != nil || w.started {
 		return w.err
 	}
-	w.started = true
+	w.acknowledged, w.started = true, true
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}

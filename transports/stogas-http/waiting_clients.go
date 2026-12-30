@@ -51,6 +51,7 @@ type publicResponse struct {
 	writing   time.Time     // since when, if it does; guarded by waiting.mu
 	upload    int           // index in waiting.uploads or -1; guarded by waiting.mu
 	body      io.Closer     // of the request, if it has one
+	size      int64         // of body, or -1 if the client does not say
 	uploaded  atomic.Bool   // once all of it is read
 	received  atomic.Int64
 	paid      atomic.Bool // or held
@@ -89,7 +90,7 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 		response := &publicResponse{ResponseWriter: ctx.writer, control: http.NewResponseController(ctx.writer), waiting: &s.waitingClients, memory: s.memory, ctx: ctx, upload: -1}
 		ctx.writer, ctx.response = response, response
 		if ctx.request.Body != http.NoBody {
-			response.body = ctx.request.Body
+			response.body, response.size = ctx.request.Body, ctx.request.ContentLength
 			ctx.request.Body = &publicBody{ReadCloser: ctx.request.Body, response: response}
 			if ctx.request.Method != http.MethodPost {
 				response.dropUpload() // which no handler reads
@@ -165,19 +166,23 @@ func (s *Server) markPaid(ctx *requestContext, organization string) {
 // uploading is whether some of the request may still come.
 func (r *publicResponse) uploading() bool { return r.body != nil && !r.uploaded.Load() }
 
-// WriteHeader sends an error without waiting for what is left of the upload,
-// because nobody reads it after that.
 func (r *publicResponse) WriteHeader(status int) {
-	if r.uploading() && status >= http.StatusBadRequest {
-		if r.ctx.request.ProtoMajor < 2 {
-			_ = r.control.EnableFullDuplex()
-			if r.ctx.request.ContentLength-r.received.Load() > maxUnreadUpload {
-				r.Header().Set("Connection", "close")
-			}
-		}
-		r.dropUpload()
+	if status >= http.StatusBadRequest {
+		r.passUpload()
 	}
 	r.ResponseWriter.WriteHeader(status)
+}
+
+// passUpload lets an error go out without waiting for what is left of the upload, because nobody
+// reads it after that.
+func (r *publicResponse) passUpload() {
+	if r.uploading() && r.ctx.request.ProtoMajor < 2 {
+		_ = r.control.EnableFullDuplex()
+		if r.size-r.received.Load() > maxUnreadUpload {
+			r.Header().Set("Connection", "close")
+		}
+	}
+	r.dropUpload()
 }
 
 // dropUpload frees what has come of an upload that nobody will read. Over HTTP/2

@@ -326,6 +326,10 @@ func TestAnotherGatewayPassesEachPartOnAtOnce(t *testing.T) {
 			records, reply := session.client.Request(0), session.client.Reply(0)
 			start := append([]byte("STGS\x01\x03"), session.client.ID[:]...)
 			start = append(append(start, make([]byte, 8)...), records.Seal(byte(channel.Metadata), relayedMetadata)...)
+			seal := func(part byte) []byte {
+				return records.Seal(byte(channel.Data), bytes.Repeat([]byte{part}, channel.MaxRecordPlaintext))
+			}
+			start = append(start, seal(0)...)
 			go func() { _, _ = output.Write(start) }()
 			response := session.send(t, fleet.gateways[1].client("192.0.2.10:1", http2), input)
 			defer response.Body.Close()
@@ -341,14 +345,19 @@ func TestAnotherGatewayPassesEachPartOnAtOnce(t *testing.T) {
 					}
 				}
 			}
-			owner, other := work(fleet.gateways[0]), work(fleet.gateways[1])
-			for part := range byte(parts) {
-				if _, err := output.Write(records.Seal(byte(channel.Data), bytes.Repeat([]byte{part}, channel.MaxRecordPlaintext))); err != nil {
-					t.Fatal(err)
-				}
+			answered := func(part byte) {
+				t.Helper()
 				if kind, content := next(); kind != channel.Data || !bytes.Equal(content, []byte{part}) {
 					t.Fatalf("part %d: %v %v", part, kind, content)
 				}
+			}
+			answered(0)
+			owner, other := work(fleet.gateways[0]), work(fleet.gateways[1])
+			for part := range byte(parts) {
+				if _, err := output.Write(seal(part)); err != nil {
+					t.Fatal(err)
+				}
+				answered(part)
 			}
 			// The other gateway reads what the owner reads, and the client also waits for its turn to have
 			// each piece passed on.
@@ -364,6 +373,65 @@ func TestAnotherGatewayPassesEachPartOnAtOnce(t *testing.T) {
 				t.Fatalf("the reply goes on with %v", kind)
 			}
 		})
+	}
+}
+
+// nginx, as other proxies, passes no more of an upload on once its answer has begun, so a client gets
+// nothing before. After that it learns at once that the request has arrived, however long the model
+// takes, and its status can still be any.
+func TestAnAnswerBeginsOnceTheUploadHasEnded(t *testing.T) {
+	body := bytes.Repeat([]byte("encrypted upload"), 40_000)
+	for _, http2 := range []bool{false, true} {
+		for asked := range 2 {
+			t.Run(fmt.Sprintf("HTTP2=%t, relayed=%t", http2, asked == 1), func(t *testing.T) {
+				t.Parallel()
+				respond := make(chan struct{}, 2)
+				fleet := newRelayFleet(t, func(_ *relayGateway, ctx *requestContext) {
+					if came, err := io.ReadAll(ctx.request.Body); err != nil || !bytes.Equal(came, body) {
+						t.Errorf("the owner reads %d bytes of %d: %v", len(came), len(body), err)
+					}
+					<-respond
+					ctx.writer.Header().Set("Retry-After", "7")
+					ctx.writer.WriteHeader(http.StatusTooManyRequests)
+					_, _ = ctx.writer.Write([]byte("a later refusal"))
+				}, "owner", "other")
+				gateway := fleet.gateways[asked]
+				session, client := fleet.gateways[0].open("192.0.2.10:1"), gateway.client("192.0.2.10:1", http2)
+				before := gateway.publicConnections.accepted.Load()
+				for range 2 {
+					wire, reply := session.request(relayedMetadata, body)
+					output, answer := session.upload(t, client)
+					if _, err := output.Write(wire[:len(wire)-1]); err != nil {
+						t.Fatal(err)
+					}
+					select {
+					case <-answer:
+						t.Fatal("the answer began before the upload had ended")
+					case <-time.After(100 * time.Millisecond):
+					}
+					if _, err := output.Write(wire[len(wire)-1:]); err != nil {
+						t.Fatal(err)
+					}
+					_ = output.Close()
+					response := <-answer
+					if response == nil {
+						t.Fatal("the request got no answer")
+					}
+					if kind, content, err := reply.Read(response.Body); err != nil || channel.Kind(kind) != channel.Padding || len(content) != 0 {
+						t.Fatalf("the answer began with %v of %d bytes: %v", kind, len(content), err)
+					}
+					respond <- struct{}{}
+					metadata, content := readSessionResponse(t, response, reply)
+					if metadata.Status != http.StatusTooManyRequests || metadata.Headers["Retry-After"] != "7" || string(content) != "a later refusal" {
+						t.Fatalf("the answer became %+v %q", metadata, content)
+					}
+				}
+				if opened := gateway.publicConnections.accepted.Load() - before; opened != 1 {
+					t.Fatalf("the client needed %d connections", opened)
+				}
+				fleet.rests(t, client)
+			})
+		}
 	}
 }
 
@@ -588,6 +656,19 @@ func (s *relayedSession) begin(t *testing.T, client *http.Client) (response *htt
 	return s.send(t, client, input), s.client.Reply(number), output
 }
 
+// upload sends a request that the test writes itself. Its answer comes once that begins, or nil if
+// the request fails.
+func (s *relayedSession) upload(t *testing.T, client *http.Client) (*io.PipeWriter, <-chan *http.Response) {
+	input, output := io.Pipe()
+	t.Cleanup(func() { _ = output.Close() })
+	answer := make(chan *http.Response, 1)
+	go func() {
+		response, _ := sendSession(t.Context(), client, relayURL, input, s.owner)
+		answer <- response
+	}()
+	return output, answer
+}
+
 // An answer does not wait for an upload that nobody reads. The client's connection goes on if the rest
 // of the upload comes soon.
 func TestARelayedAnswerDoesNotWaitForTheUpload(t *testing.T) {
@@ -794,6 +875,7 @@ func TestARelayCountsWhereItWaits(t *testing.T) {
 	work := make(chan struct{})
 	fleet := newRelayFleet(t, func(_ *relayGateway, ctx *requestContext) {
 		writer := boundedResponse(ctx, noPadding)
+		_, _ = io.Copy(io.Discard, ctx.request.Body)
 		<-work
 		for range 1024 {
 			if _, err := writer.Write(make([]byte, channel.MaxRecordPlaintext)); err != nil {
@@ -862,6 +944,48 @@ func TestTheOwnerNamesWhoPaysToOtherGatewaysOnly(t *testing.T) {
 			t.Error("the owner names who pays to a client, or not to a gateway")
 		}
 	}
+}
+
+// The gateway in between counts an upload as a customer's while it still comes, or a flood of
+// strangers could end it.
+func TestTheOwnerNamesWhoPaysBeforeTheUploadEnds(t *testing.T) {
+	fleet := newRelayFleet(t, func(gateway *relayGateway, ctx *requestContext) {
+		_, _ = io.Copy(io.Discard, ctx.request.Body)
+		gateway.markPaid(ctx, "customer")
+		ctx.writer.WriteHeader(http.StatusNoContent)
+	}, "owner", "other")
+	owner, other := fleet.gateways[0], fleet.gateways[1]
+	session, client := owner.open("192.0.2.10:1"), owner.client("192.0.2.10:1", true)
+	if status := session.ask(t, client); status != http.StatusNoContent {
+		t.Fatal(status)
+	}
+	client.CloseIdleConnections()
+	client = other.client("192.0.2.20:1", true)
+	wire, reply := session.request(relayedMetadata, make([]byte, 100_000))
+	output, answer := session.upload(t, client)
+	if _, err := output.Write(wire[:len(wire)-1]); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the other gateway knows the customer", func() bool {
+		return other.turns.Known(ingress.At(netip.MustParseAddr("192.0.2.20"))).Customer()
+	})
+	select {
+	case <-answer:
+		t.Fatal("the client learned of it before its upload had ended")
+	case <-time.After(20 * time.Millisecond):
+	}
+	if _, err := output.Write(wire[len(wire)-1:]); err != nil {
+		t.Fatal(err)
+	}
+	_ = output.Close()
+	response := <-answer
+	if response == nil {
+		t.Fatal("the request got no answer")
+	}
+	if metadata, _ := readSessionResponse(t, response, reply); metadata.Status != http.StatusNoContent {
+		t.Fatal(metadata.Status)
+	}
+	fleet.rests(t, client)
 }
 
 // Without memory for another connection, or without the database, the client may try again soon.
@@ -1035,8 +1159,9 @@ func TestMemoryPressureEndsStalledRelays(t *testing.T) {
 	for _, stalls := range []string{"reading", "sending"} {
 		t.Run(stalls, func(t *testing.T) {
 			t.Parallel()
-			ended := make(chan error, 1)
+			begun, ended := make(chan struct{}), make(chan error, 1)
 			fleet := newRelayFleet(t, func(_ *relayGateway, ctx *requestContext) {
+				close(begun)
 				if stalls == "sending" {
 					_, err := io.Copy(io.Discard, ctx.request.Body)
 					ended <- err
@@ -1051,13 +1176,24 @@ func TestMemoryPressureEndsStalledRelays(t *testing.T) {
 			}, "owner", "other")
 			owner, other := fleet.gateways[0], fleet.gateways[1]
 			session, client := owner.open("192.0.2.10:1"), other.client("192.0.2.10:1", true)
-			response, _, _ := session.begin(t, client)
-			defer response.Body.Close()
-			reclaim := other.waitingClients.reclaimWrite
-			if stalls == "sending" {
-				reclaim = other.waitingClients.reclaimUpload
+			wire, _ := session.request(relayedMetadata, nil)
+			output, answer := session.upload(t, client)
+			if _, err := output.Write(wire[:len(wire)-1]); err != nil {
+				t.Fatal(err)
+			}
+			<-begun
+			reclaim := other.waitingClients.reclaimUpload
+			if stalls == "reading" {
+				response := <-answer
+				defer response.Body.Close()
+				reclaim = other.waitingClients.reclaimWrite
 			}
 			eventually(t, "memory pressure ends the request", func() bool { return reclaim() != 0 })
+			if stalls == "sending" {
+				if response := <-answer; response != nil && response.StatusCode != http.StatusServiceUnavailable {
+					t.Error("a request that did not come gets ", response.Status)
+				}
+			}
 			select {
 			case err := <-ended:
 				if err == nil {
