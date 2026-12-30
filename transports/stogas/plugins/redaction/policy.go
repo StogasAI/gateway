@@ -14,14 +14,17 @@ const (
 	maxCustomPatterns       = 16
 	maxCustomPatternBytes   = 512
 	maxCustomInstructions   = 4_096
+	maxPlaceholderName      = 32
 )
+
+var placeholderName = regexp.MustCompile(`^[A-Z]+(_[A-Z]+)*$`)
 
 // ErrInvalidPolicy matches every error of a redaction that does not compile. The error's text is the reason
 // alone, and never quotes what the redaction looks for.
 var ErrInvalidPolicy = errors.New("invalid PII redaction policy")
 
-// CustomPattern replaces each nonempty match with <CUSTOM_PII>. Expressions
-// use Go's RE2 syntax, which does not support exponential backtracking.
+// CustomPattern replaces each nonempty match with a placeholder (Options.Placeholder).
+// Expressions use Go's RE2 syntax, which does not support exponential backtracking.
 type CustomPattern struct {
 	Expression string
 }
@@ -114,6 +117,11 @@ type Options struct {
 	Patterns       []Pattern
 	CustomPatterns []CustomPattern
 	Literals       []Literal
+	// Placeholder names what the custom patterns and the literals find, such as EMPLOYEE_ID, which
+	// becomes <EMPLOYEE_ID>. Without a name it becomes <CUSTOM_PII>.
+	Placeholder string
+	// Exceptions names the values that these detectors find and leave as they are.
+	Exceptions Exceptions
 	// Parts are the parts that the detectors read, or every request part
 	// when zero.
 	Parts Parts
@@ -122,6 +130,14 @@ type Options struct {
 	// Settings names the settings behind these options, which a refusal gives back
 	// (RefusedError.Settings).
 	Settings [64]byte
+}
+
+// Exceptions are values that a redaction leaves as they are, such as a company's own support address.
+// Each covers a value only as a whole: a pattern for the addresses of one domain, however greedy,
+// never reaches the address beside them.
+type Exceptions struct {
+	CustomPatterns []CustomPattern
+	Literals       []Literal
 }
 
 // Policy is immutable after compilation and can be shared by concurrent
@@ -133,6 +149,9 @@ type Policy struct {
 	// literals are the lexicons of the policies that combined, each scanned
 	// by the matcher of the policy that holds it.
 	literals []*literalMatcher
+	// exceptions finds the values that stay as they are. A combination has none of its own: those of
+	// each policy hold for what that policy finds.
+	exceptions *Policy
 	// parts and action say where the detectors apply and what a match does.
 	// A combination of policies that differ in either holds cells instead,
 	// and its own detectors are then the union of them all.
@@ -319,7 +338,14 @@ var (
 // the caller's slices; the resulting policy retains only the entity mask and
 // compiled matchers.
 func CompilePolicy(options Options) (*Policy, error) {
-	literals, err := compileLiterals(options.Literals)
+	if err := ValidatePlaceholder(options.Placeholder); err != nil {
+		return nil, err
+	}
+	name := placeholder(entityCustom)
+	if options.Placeholder != "" {
+		name = "<" + options.Placeholder + ">"
+	}
+	literals, err := compileLiterals(options.Literals, name)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +358,14 @@ func CompilePolicy(options Options) (*Policy, error) {
 		enabled |= entities
 	}
 
-	custom, err := compileCustomPatterns(options.CustomPatterns)
+	custom, err := compileCustomPatterns(options.CustomPatterns, name)
+	if err == nil {
+		err = refusePlaceholders(options.CustomPatterns, []string{name})
+	}
+	if err != nil {
+		return nil, err
+	}
+	exceptions, err := compileExceptions(options.Exceptions)
 	if err != nil {
 		return nil, err
 	}
@@ -366,8 +399,29 @@ func CompilePolicy(options Options) (*Policy, error) {
 	}
 	return &Policy{
 		entities: enabled, custom: custom, minimumBytes: minimumBytes, literals: matchers, parts: parts, action: action,
-		settings: options.Settings,
+		exceptions: exceptions, settings: options.Settings,
 	}, nil
+}
+
+// compileExceptions returns the matcher of the exceptions, or nil when there are none. Their patterns read
+// only values that a detector found, so one that can match a placeholder is as good as any other.
+func compileExceptions(exceptions Exceptions) (*Policy, error) {
+	if len(exceptions.CustomPatterns)+len(exceptions.Literals) == 0 {
+		return nil, nil
+	}
+	policy := &Policy{minimumBytes: 1}
+	var err error
+	if policy.custom, err = compileCustomPatterns(exceptions.CustomPatterns, ""); err != nil {
+		return nil, err
+	}
+	literals, err := compileLiterals(exceptions.Literals, "")
+	if err != nil {
+		return nil, err
+	}
+	if literals != nil {
+		policy.literals = []*literalMatcher{literals}
+	}
+	return policy, nil
 }
 
 // MemoryBytes conservatively accounts for retained matcher allocations, not
@@ -383,7 +437,7 @@ func (p *Policy) MemoryBytes() int64 {
 	for _, matcher := range p.literals {
 		bytes += matcher.bytes
 	}
-	return bytes
+	return bytes + p.exceptions.MemoryBytes()
 }
 
 func entitiesForPattern(pattern Pattern) (entityMask, bool) {
@@ -431,14 +485,46 @@ func entitiesForPattern(pattern Pattern) (entityMask, bool) {
 
 // ValidateCustomPatterns uses the same compiler as request execution without
 // constructing a literal matcher. Policy editors use it before saving rules.
-func ValidateCustomPatterns(patterns []CustomPattern) error {
-	_, err := compileCustomPatterns(patterns)
-	return err
+// The patterns of redactions and those of their exceptions share one bound, and no
+// pattern of a redaction matches one of the names that they give placeholders.
+func ValidateCustomPatterns(patterns, exceptions []CustomPattern, names []string) error {
+	if _, err := compileCustomPatterns(slices.Concat(patterns, exceptions), ""); err != nil {
+		return err
+	}
+	named := make([]string, 0, len(names))
+	for _, name := range names {
+		named = append(named, "<"+name+">")
+	}
+	return refusePlaceholders(patterns, named)
 }
 
-func compileCustomPatterns(patterns []CustomPattern) ([]*customMatcher, error) {
+// ValidatePlaceholder refuses a name that no placeholder can have. A name has no digits, because a
+// restored value gets a number after its name.
+func ValidatePlaceholder(name string) error {
+	if name != "" && (len(name) > maxPlaceholderName || !placeholderName.MatchString(name)) {
+		return policyError(`a placeholder has up to %d capital letters, with "_" between words, such as EMPLOYEE_ID`, maxPlaceholderName)
+	}
+	return nil
+}
+
+// refusePlaceholders refuses a pattern that compiled and can match a placeholder: a built-in one, or
+// one that a policy names.
+func refusePlaceholders(patterns []CustomPattern, named []string) error {
+	for _, pattern := range patterns {
+		matcher, err := regexp.Compile(pattern.Expression)
+		if err != nil {
+			return policyError("a custom pattern does not compile")
+		}
+		if touched := touchedPlaceholder(matcher, named); touched != "" {
+			return policyError("a custom pattern can match a placeholder such as %s", touched)
+		}
+	}
+	return nil
+}
+
+func compileCustomPatterns(patterns []CustomPattern, placeholder string) ([]*customMatcher, error) {
 	if len(patterns) > maxCustomPatterns {
-		return nil, policyError("a policy has at most %d custom patterns", maxCustomPatterns)
+		return nil, policyError("a policy has at most %d custom patterns, counting its rules", maxCustomPatterns)
 	}
 	seen := make(map[string]struct{}, len(patterns))
 	compiled := make([]*customMatcher, 0, len(patterns))
@@ -475,17 +561,9 @@ func compileCustomPatterns(patterns []CustomPattern) ([]*customMatcher, error) {
 		}
 		totalInstructions += len(program.Inst)
 		if totalInstructions > maxCustomInstructions {
-			return nil, policyError("the custom patterns are too complex")
+			return nil, policyError("the custom patterns of a policy and its rules are too complex")
 		}
-		matcher, err := regexp.Compile(expression)
-		if err != nil {
-			return nil, policyError("a custom pattern does not compile")
-		}
-		matcher.Longest()
-		if customPatternTouchesPlaceholder(matcher) {
-			return nil, policyError("a custom pattern can match a placeholder such as <EMAIL_ADDRESS>")
-		}
-		compiled = append(compiled, newCustomMatcher(expression, program))
+		compiled = append(compiled, newCustomMatcher(expression, placeholder, program))
 	}
 	return compiled, nil
 }
@@ -639,15 +717,9 @@ func (p *Policy) each() []*Policy {
 	return p.members
 }
 
-// finders returns the settings of the policies in p whose own detectors found a match.
-func (p *Policy) finders(found match) [][64]byte {
-	var settings [][64]byte
-	for _, member := range p.each() {
-		if p.finds(member, found) {
-			settings = append(settings, member.settings)
-		}
-	}
-	return settings
+// excepts reports whether a policy in p leaves any value as it is.
+func (p *Policy) excepts() bool {
+	return slices.ContainsFunc(p.each(), func(member *Policy) bool { return member.exceptions != nil })
 }
 
 // finds reports whether a member of p has the detector of p that found the match.
@@ -656,7 +728,9 @@ func (p *Policy) finds(member *Policy, found match) bool {
 	case at < 0:
 		return member.entities.has(found.entity)
 	case at < len(p.custom):
-		return slices.ContainsFunc(member.custom, func(own *customMatcher) bool { return own.expression == p.custom[at].expression })
+		return slices.ContainsFunc(member.custom, func(own *customMatcher) bool {
+			return own.expression == p.custom[at].expression && own.placeholder == p.custom[at].placeholder
+		})
 	default:
 		return slices.Contains(member.literals, p.literals[at-len(p.custom)])
 	}
@@ -665,7 +739,7 @@ func (p *Policy) finds(member *Policy, found match) bool {
 // unionOf returns the detectors of every policy together.
 func unionOf(policies []*Policy) *Policy {
 	out := &Policy{minimumBytes: maxInt()}
-	seenCustom := map[string]bool{}
+	seenCustom := map[[2]string]bool{}
 	seenMatcher := map[*literalMatcher]bool{}
 	for _, p := range policies {
 		if p == nil {
@@ -675,8 +749,8 @@ func unionOf(policies []*Policy) *Policy {
 		out.entities |= p.entities
 		out.minimumBytes = min(out.minimumBytes, p.minimumBytes)
 		for _, custom := range p.custom {
-			if !seenCustom[custom.expression] {
-				seenCustom[custom.expression] = true
+			if key := [2]string{custom.expression, custom.placeholder}; !seenCustom[key] {
+				seenCustom[key] = true
 				out.custom = append(out.custom, custom)
 			}
 		}

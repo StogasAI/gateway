@@ -480,8 +480,9 @@ func inspectionReference(entry InspectionSource) map[string]any {
 	return value
 }
 
-// inspectedPlugins are the plugins that a request's policies combine to. Redactions combine by
-// the parts they read and what a match does, so the view lists one redaction for each.
+// inspectedPlugins are the plugins that a request's policies combine to. Redactions combine by the
+// parts they read, what a match does, its placeholder and the values they leave, so the view lists one
+// redaction for each.
 type inspectedPlugins struct {
 	*Plugins
 	Redactions []*redactionconfig.Config `json:"redactions,omitempty"`
@@ -509,10 +510,16 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 		if own == nil {
 			continue
 		}
-		key := strings.Join(own.Parts, ",") + "/" + own.Action
+		// A placeholder and an exception hold for what their own redaction finds, so only redactions with
+		// the same ones combine.
+		exceptions, err := json.Marshal(own.Exceptions)
+		if err != nil {
+			return nil, err
+		}
+		key := strings.Join(own.Parts, ",") + "/" + own.Action + "/" + own.Placeholder + "/" + string(exceptions)
 		combined, found := unions[key]
 		if !found {
-			combined = union{&redactionconfig.Config{Parts: own.Parts, Action: own.Action}, map[string]bool{}, map[string]bool{}}
+			combined = union{&redactionconfig.Config{Parts: own.Parts, Action: own.Action, Placeholder: own.Placeholder, Exceptions: own.Exceptions}, map[string]bool{}, map[string]bool{}}
 			unions[key] = combined
 		}
 		for _, preset := range own.Presets {

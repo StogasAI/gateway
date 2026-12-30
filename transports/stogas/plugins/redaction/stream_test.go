@@ -386,7 +386,10 @@ func FuzzReplyTextEqualsWholeText(f *testing.F) {
 func TestEveryTestTextIsFinalNoEarlierThanItsMatches(t *testing.T) {
 	t.Parallel()
 	texts := testTexts(t)
-	policies := map[string]*Policy{"all": mustCompilePolicy(t, streamedOptions())}
+	// About half of the values that the texts hold start with one of these.
+	excepting := streamedOptions()
+	excepting.Exceptions = exceptPatterns(`(?is)[a-m0-4+].*`)
+	policies := map[string]*Policy{"all": mustCompilePolicy(t, streamedOptions()), "exceptions": mustCompilePolicy(t, excepting)}
 	for _, preset := range supportedPatterns {
 		policies[string(preset)] = mustCompilePolicy(t, Options{Patterns: []Pattern{preset}})
 	}

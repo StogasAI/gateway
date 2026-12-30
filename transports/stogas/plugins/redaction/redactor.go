@@ -122,6 +122,22 @@ type match struct {
 	// detector is what found the match in the scanned policy: 0 for a built-in detector, or the
 	// position of a custom pattern, from 1 on, or of a list of terms after the patterns.
 	detector uint16
+	// custom is the placeholder that the policy names for its patterns and terms.
+	custom string
+}
+
+// placeholder is what stands in the place of the match.
+func (m match) placeholder() string {
+	if m.entity == entityCustom {
+		return m.custom
+	}
+	return placeholder(m.entity)
+}
+
+// become makes the match what other is, in its own place.
+func (m *match) become(other match) {
+	other.start, other.end = m.start, m.end
+	*m = other
 }
 
 // matchList holds the matches of one text. err is why it takes no more: the request has no work or
@@ -130,8 +146,9 @@ type matchList struct {
 	redactor *Redactor
 	all      []match
 	err      error
-	// detector is what the matches that are added next come from (match.detector).
+	// detector and custom are those of the matches that are added next.
 	detector uint16
+	custom   string
 	// growing marks the text of a stream, which has not ended. No match that its next pieces can add,
 	// change or remove starts before open, so each detector reports what it cannot decide yet.
 	growing bool
@@ -154,7 +171,7 @@ func (l *matchList) add(start, end int, entity Entity, priority uint8) {
 			return
 		}
 	}
-	l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority, detector: l.detector})
+	l.all = append(l.all, match{start: start, end: end, entity: entity, priority: priority, detector: l.detector, custom: l.custom})
 }
 
 // shift moves the matches from first on, which were found in a part of the text that starts at offset.
@@ -179,18 +196,18 @@ type Summary struct {
 // never the value. Field is the request field of an identifier (RedactIdentifiers), or empty for
 // text.
 type RefusedError struct {
-	Entity Entity
-	Field  string
+	placeholder string
+	Field       string
 	// Settings names each redaction that has the detector that found the value (Options.Settings).
 	Settings [][64]byte
 }
 
 func (e *RefusedError) Error() string {
-	return "text holds a value that a redaction refuses: " + placeholder(e.Entity)
+	return "text holds a value that a redaction refuses: " + e.placeholder
 }
 
 // Placeholder names the kind of value that the redaction refused, as its placeholder.
-func (e *RefusedError) Placeholder() string { return placeholder(e.Entity) }
+func (e *RefusedError) Placeholder() string { return e.placeholder }
 
 // Redactor is local to one request or one response. It retains counts and elapsed duration,
 // and never hashes or offsets. The values that restoring redactions replaced stay in it, and
@@ -471,7 +488,7 @@ func growth(matches []match) int {
 	const number = len("_4294967295")
 	bytes := 0
 	for _, found := range matches {
-		bytes += len(placeholder(found.entity)) - (found.end - found.start)
+		bytes += len(found.placeholder()) - (found.end - found.start)
 		if found.restore {
 			bytes += number
 		}
@@ -487,13 +504,14 @@ const maxNameCharacters = 64
 func matchesOfName(name []byte, matches []match) []match {
 	const number = len("_100000")
 	length := utf8.RuneCount(name)
-	whole := match{end: len(name), entity: matches[0].entity, restore: true}
+	whole := matches[0]
+	whole.start, whole.end, whole.restore = 0, len(name), true
 	for _, found := range matches {
-		length += len(placeholder(found.entity)) - len("<>") - utf8.RuneCount(name[found.start:found.end])
+		length += len(found.placeholder()) - len("<>") - utf8.RuneCount(name[found.start:found.end])
 		if found.restore {
 			length += number
 		} else if whole.restore {
-			whole.entity, whole.restore = found.entity, false
+			whole.become(found)
 		}
 	}
 	if length <= maxNameCharacters {
@@ -522,7 +540,11 @@ func (r *Redactor) find(source []byte) ([]match, error) {
 	if refused, err := r.scan(refusing, text); err != nil {
 		return nil, err
 	} else if len(refused) > 0 {
-		return nil, &RefusedError{Entity: refused[0].entity, Settings: refusing.finders(refused[0])}
+		settings, err := r.finders(refusing, source, refused[0])
+		if err != nil {
+			return nil, err
+		}
+		return nil, &RefusedError{placeholder: refused[0].placeholder(), Settings: settings}
 	}
 	matches, err := r.scan(r.policy.at(r.part, ActionReplace), text)
 	if err != nil {
@@ -554,10 +576,10 @@ func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]by
 			continue
 		}
 		r.items++
-		name := placeholder(found.entity)
+		name := found.placeholder()
 		if found.restore {
 			var err error
-			if name, err = r.numbered(found.entity, text[from:to]); err != nil {
+			if name, err = r.numbered(name, text[from:to]); err != nil {
 				return nil, err
 			}
 		} else if r.bare {
@@ -591,8 +613,65 @@ func saturatingAdd(total, more uint32) uint32 {
 	return total + more
 }
 
-// scan returns the matches of one set of detectors in text, merged where they overlap.
+// scan returns the matches of one set of detectors in text, without those that every policy which
+// found them leaves as they are, and merged where they overlap.
 func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
+	found, err := r.detect(policy, source)
+	if err == nil && len(found) > 0 && policy.excepts() {
+		found, err = r.withoutExceptions(policy, source.bytes, found)
+	}
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return normalizeMatches(found), nil
+}
+
+// withoutExceptions drops the matches that every policy which found them leaves as they are.
+func (r *Redactor) withoutExceptions(policy *Policy, text []byte, found []match) ([]match, error) {
+	kept := found[:0]
+	for _, candidate := range found {
+		finders, err := r.finders(policy, text, candidate)
+		if err != nil {
+			return nil, err
+		}
+		if len(finders) > 0 {
+			kept = append(kept, candidate)
+		}
+	}
+	return kept, nil
+}
+
+// finders returns the settings of the policies in p whose own detectors found a match and that do not
+// leave its value as it is.
+func (r *Redactor) finders(p *Policy, text []byte, found match) (settings [][64]byte, err error) {
+	for _, member := range p.each() {
+		if !p.finds(member, found) {
+			continue
+		}
+		if left, err := r.leaves(member, text[found.start:found.end]); err != nil {
+			return nil, err
+		} else if !left {
+			settings = append(settings, member.settings)
+		}
+	}
+	return settings, nil
+}
+
+// leaves reports whether an exception of the policy covers a whole value.
+func (r *Redactor) leaves(policy *Policy, value []byte) (bool, error) {
+	if policy.exceptions == nil {
+		return false, nil
+	}
+	// The value is a text of its own, also in a document, and what its scan took is free again after it.
+	view, scratch := r.view, r.scratch
+	r.view = nil
+	defer func() { r.view, r.scratch = view, scratch }()
+	covering, err := r.detect(policy.exceptions, &scanText{bytes: value, open: len(value)})
+	return slices.ContainsFunc(covering, func(part match) bool { return part.start == 0 && part.end == len(value) }), err
+}
+
+// detect returns what one set of detectors finds in text, in no order.
+func (r *Redactor) detect(policy *Policy, source *scanText) ([]match, error) {
 	text := source.bytes
 	if policy == nil || len(text) < policy.minimumBytes {
 		source.open = 0
@@ -606,7 +685,7 @@ func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
 	// Each requirement scans the original text. A combined alternation would
 	// hide overlapping matches from another scope before interval merging.
 	for i, expression := range policy.custom {
-		found.detector = uint16(1 + i)
+		found.detector, found.custom = uint16(1+i), expression.placeholder
 		var err error
 		if r.view != nil && !expression.readsQuotes {
 			err = r.scanCustomValues(found, expression)
@@ -630,7 +709,7 @@ func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
 		longestRun = longestASCIIWordRun(source.terms.text, neededRun)
 	}
 	for i, matcher := range policy.literals {
-		found.detector = uint16(1 + len(policy.custom) + i)
+		found.detector, found.custom = uint16(1+len(policy.custom)+i), matcher.placeholder
 		if matcher.minWordRun > longestRun && !source.growing {
 			continue
 		}
@@ -638,10 +717,7 @@ func (r *Redactor) scan(policy *Policy, source *scanText) ([]match, error) {
 			return nil, err
 		}
 	}
-	if len(found.all) == 0 {
-		return nil, nil
-	}
-	return normalizeMatches(found.all), nil
+	return found.all, nil
 }
 
 // mergeRestorable joins the matches that restoring detectors found into those that replacing
@@ -668,7 +744,7 @@ func mergeRestorable(replaced, restorable []match) []match {
 		current := &out[len(out)-1]
 		current.end = max(current.end, candidate.end)
 		if current.restore && !candidate.restore {
-			current.entity, current.priority, current.restore = candidate.entity, candidate.priority, false
+			current.become(candidate)
 		}
 	}
 	return out
@@ -751,7 +827,7 @@ func normalizeMatches(matches []match) []match {
 			current.end = candidate.end
 		}
 		if candidate.priority > current.priority {
-			current.entity, current.priority, current.detector = candidate.entity, candidate.priority, candidate.detector
+			current.become(candidate)
 		}
 	}
 	return out

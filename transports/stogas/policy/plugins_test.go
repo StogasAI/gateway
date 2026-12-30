@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 )
 
 func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
@@ -337,14 +338,27 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		`SECRET{1001}`: "a custom pattern has invalid syntax: invalid repeat count",
 		`(SECRET)*`:    "a custom pattern can match empty text",
 		`<SECRET|.+`:   "a custom pattern can match a placeholder such as <EMAIL_ADDRESS>",
+		`PROJECT_\w+`:  "a custom pattern can match a placeholder such as <PROJECT_CODE>",
 	} {
-		redaction, _ := json.Marshal(map[string]string{"customPattern": pattern})
+		setting, _ := json.Marshal(map[string]string{"customPattern": pattern, "placeholder": "PROJECT_CODE"})
 		for place, source := range places {
-			raw := fmt.Sprintf(source, redaction)
+			raw := fmt.Sprintf(source, setting)
 			for name, compile := range compile {
 				err := compile(raw)
 				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != want) {
 					t.Errorf("%s in %s of a %s policy: %v, want %q", pattern, place, name, err, want)
+				}
+			}
+		}
+	}
+	// The pattern of an exception reads only values that were found, so it may match a placeholder.
+	for pattern, want := range map[string]string{`[A-Z_]+`: "", `<SECRET|.+`: "", `SECRET-(`: "a custom pattern has invalid syntax: missing closing )", `.*`: "a custom pattern can match empty text"} {
+		setting, _ := json.Marshal(map[string]any{"presets": []string{"api_keys_and_secrets"}, "exceptions": map[string]string{"customPattern": pattern}})
+		for place, source := range places {
+			for name, compile := range compile {
+				err := compile(fmt.Sprintf(source, setting))
+				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != want) {
+					t.Errorf("exception %s in %s of a %s policy: %v, want %q", pattern, place, name, err, want)
 				}
 			}
 		}
@@ -379,6 +393,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":["email_address"],"parts":["response","request"]}`:                               `{"presets":["email_address"],"parts":["request","response"]}`,
 		`{"presets":["email_address"],"parts":["response","user","system"],"action":"refuse"}`:       `{"presets":["email_address"],"parts":["system","user","response"],"action":"refuse"}`,
 		`{"customPattern":"x+","parts":["tool_results"],"action":"restore"}`:                         `{"customPatterns":["x+"],"presets":[],"parts":["tool_results"],"action":"restore"}`,
+		`{"customPattern":"x+","placeholder":"EMPLOYEE_ID","action":"restore"}`:                      `{"customPatterns":["x+"],"presets":[],"action":"restore","placeholder":"EMPLOYEE_ID"}`,
 	} {
 		compiled, err := compileSourcePlugins([]byte(`{"redaction":` + source + `}`))
 		if err != nil {
@@ -398,6 +413,8 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":["email_address"],"action":"restore","parts":["request","response"]}`,
 		`{"parts":["user"]}`,
 		`{"action":"refuse"}`,
+		`{"presets":["email_address"],"placeholder":"MAIL"}`,
+		`{"customPattern":"x+","placeholder":"ID_1"}`,
 	} {
 		if _, err := compileSourcePlugins([]byte(`{"redaction":` + source + `}`)); err == nil {
 			t.Errorf("%s compiled", source)
@@ -432,6 +449,102 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}]}`
 	if string(got) != want {
 		t.Fatalf("effective plugins\n got %s\nwant %s", got, want)
+	}
+}
+
+// A placeholder and the exceptions of a redaction hold for what it finds itself. So a value stays only when
+// every policy whose redaction finds it leaves it, and the combined policy shows redactions apart that differ
+// in either.
+func TestAPlaceholderAndExceptionsStayWithTheirRedaction(t *testing.T) {
+	const support = `"exceptions":{"literals":[{"values":["support@contoso.com"]}]}`
+	const text = "support@contoso.com and ana@contoso.com, +44 20 7946 0958"
+	for _, tc := range []struct {
+		name, organization, key string
+		redacted, shown         string
+	}{
+		{"one policy", `{"presets":["email_address"],` + support + `}`, `{"presets":["phone_number"]}`,
+			"support@contoso.com and <EMAIL_ADDRESS>, <PHONE_NUMBER>",
+			`[{"presets":["phone_number"]},{"presets":["email_address"],"exceptions":{"literals":[{"text":"support@contoso.com","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}]`},
+		{"a key that leaves what its organization does not", `{"presets":["email_address"]}`, `{"presets":["email_address"],` + support + `}`,
+			"<EMAIL_ADDRESS> and <EMAIL_ADDRESS>, +44 20 7946 0958",
+			`[{"presets":["email_address"]},{"presets":["email_address"],"exceptions":{"literals":[{"text":"support@contoso.com","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}]`},
+		{"another name", `{"presets":["email_address"],"customPattern":"ana","placeholder":"PERSON"}`, `{"customPattern":"support"}`,
+			"<EMAIL_ADDRESS> and <EMAIL_ADDRESS>, +44 20 7946 0958",
+			`[{"customPatterns":["support"],"presets":[]},{"customPatterns":["ana"],"presets":["email_address"],"placeholder":"PERSON"}]`},
+		{"one name", `{"customPattern":"ana@","placeholder":"PERSON"}`, `{"literals":[{"values":["support"]}],"placeholder":"PERSON"}`,
+			"<PERSON>@contoso.com and <PERSON>contoso.com, +44 20 7946 0958",
+			`[{"customPatterns":["ana@"],"presets":[],"literals":[{"text":"support","ignoreCase":false,"wholeWord":true,"fuzzy":false}],"placeholder":"PERSON"}]`},
+		{"the same exceptions", `{"presets":["email_address"],` + support + `}`, `{"presets":["phone_number","email_address"],` + support + `}`,
+			"support@contoso.com and <EMAIL_ADDRESS>, <PHONE_NUMBER>",
+			`[{"presets":["email_address","phone_number"],"exceptions":{"literals":[{"text":"support@contoso.com","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}]`},
+	} {
+		combined, err := ComposeSources([]ScopedSource{
+			{Scope: OrganizationScope, Value: ruleSource(t, `{"plugins":{"redaction":`+tc.organization+`}}`)},
+			{Scope: KeyScope, Value: ruleSource(t, `{"plugins":{"redaction":`+tc.key+`}}`)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := combined.Activate(ruleValues{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		matcher, err := CompileRedaction(active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"` + text + `"}]`)}
+		if err := redaction.NewWithPolicy(matcher).RedactRequestFields(fields, redaction.SurfaceChat, nil); err != nil {
+			t.Fatal(err)
+		}
+		var messages []struct{ Content string }
+		if err := json.Unmarshal(fields["messages"], &messages); err != nil || messages[0].Content != tc.redacted {
+			t.Errorf("%s: %s, want %s", tc.name, messages[0].Content, tc.redacted)
+		}
+		inspected, err := inspectionPlugins(active.PluginSources)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := json.Marshal(inspected.Redactions); string(got) != tc.shown {
+			t.Errorf("%s shows\n got %s\nwant %s", tc.name, got, tc.shown)
+		}
+	}
+}
+
+// A sealed value can stand as deep as the exceptions of a destination's redaction do, and its purpose names
+// the members down to it.
+func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
+	root := make([]byte, 32)
+	keys := sealTestKeys(t, map[string][]byte{"root": root})
+	seal := func(purpose, plaintext string) string { return sealTest(t, root, "org", purpose, plaintext) }
+	const own, destination = "plugins/redaction/exceptions", "plugins/export/destinations/redaction/exceptions"
+	for name, source := range map[string]string{
+		"the exceptions": `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":` + seal(own, `{"customPattern":".+@contoso[.]com"}`) + `}}}`,
+		"a pattern":      `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":{"customPattern":` + seal(own+"/customPattern", `".+@contoso[.]com"`) + `}}}}`,
+		"one value":      `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":["ana@contoso.com",` + seal(own+"/literals/values", `"bo@contoso.com"`) + `]}]}}}}`,
+		"a value of a destination": `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":[` +
+			seal(destination+"/literals/values", `"ana@contoso.com"`) + `]}]}}}]}}}`,
+	} {
+		document, err := ParseSourceDocument([]byte(source))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		opened, err := document.Open("org", keys)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		redactions, err := opened.Config.Plugins.redactions()
+		if err != nil || len(redactions) != 1 || redactions[0].Exceptions == nil {
+			t.Fatalf("%s: %+v %v", name, redactions, err)
+		}
+		compiled, err := redactions[0].Compile()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fields := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"ana@contoso.com eve@fabrikam.com"}]`)}
+		if err := redaction.NewWithPolicy(compiled).RedactRequestFields(fields, redaction.SurfaceChat, nil); err != nil || !strings.Contains(string(fields["messages"]), `"ana@contoso.com <EMAIL_ADDRESS>"`) {
+			t.Errorf("%s: %s %v", name, fields["messages"], err)
+		}
 	}
 }
 

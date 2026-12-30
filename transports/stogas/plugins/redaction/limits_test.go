@@ -148,6 +148,9 @@ func TestWorkBudget(t *testing.T) {
 		stops        bool
 	}{
 		{"a list of addresses", "10.0.0.1 ", 1, []Options{{Patterns: []Pattern{PatternIPAddress}}}, false},
+		{"a list of addresses that all stay", "10.0.0.1 ", 0, []Options{{Patterns: []Pattern{PatternIPAddress}, Exceptions: Exceptions{
+			CustomPatterns: []CustomPattern{{Expression: `192\.168(\.\d+){2}`}, {Expression: `10(\.\d+){3}`}}, Literals: []Literal{{Text: "127.0.0.1"}},
+		}}}, false},
 		{"a term of one letter", "the sea is near here ", 5, []Options{letter("e")}, false},
 		{"a pattern of one letter", "the sea is near here ", 5, []Options{{CustomPatterns: []CustomPattern{{Expression: "e"}}}}, false},
 		{"a term of every second character", "e ", 1, []Options{letter("e")}, false},

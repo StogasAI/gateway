@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
@@ -246,12 +247,13 @@ func (e *SectionsError) Unwrap() error { return e.err }
 // finite: exportconfig.MaxDestinations destinations, screeningconfig.MaxServices
 // services, redaction.MaxLiterals literal rules in
 // redaction.MaxLiteralTotalBytes, and the custom patterns that one redaction
-// policy compiles, counting the redactions of its destinations. Each section
-// passed the same bounds alone.
+// policy compiles, counting the exceptions of its redactions and the redactions
+// of its destinations. Each section passed the same bounds alone.
 func CheckSections(sections []*Plugins) error {
 	seen := make(map[*Plugins]bool, len(sections))
 	var literals []redaction.Literal
-	patterns := map[string]bool{}
+	patterns, exceptions := map[string]bool{}, map[string]bool{}
+	var placeholders []string
 	for _, plugins := range sections {
 		if plugins == nil || seen[plugins] {
 			continue
@@ -263,8 +265,17 @@ func CheckSections(sections []*Plugins) error {
 		}
 		for _, selected := range redactions {
 			literals = append(literals, selected.Literals...)
+			if selected.Placeholder != "" {
+				placeholders = append(placeholders, selected.Placeholder)
+			}
 			for _, pattern := range selected.CustomPatterns {
 				patterns[pattern] = true
+			}
+			if excepted := selected.Exceptions; excepted != nil {
+				literals = append(literals, excepted.Literals...)
+				for _, pattern := range excepted.CustomPatterns {
+					exceptions[pattern] = true
+				}
 			}
 		}
 	}
@@ -286,13 +297,12 @@ func CheckSections(sections []*Plugins) error {
 		return &SectionsError{err: configError("a policy holds at most %d redaction literals in %d bytes, counting its rules", redaction.MaxLiterals, redaction.MaxLiteralTotalBytes)}
 	}
 	// One pattern compiled with its own section.
-	if len(patterns) > 1 {
-		custom := make([]redaction.CustomPattern, 0, len(patterns))
-		for pattern := range patterns {
-			custom = append(custom, redaction.CustomPattern{Expression: pattern})
+	if len(patterns)+len(exceptions)+len(placeholders) > 1 {
+		custom := func(patterns map[string]bool) []redaction.CustomPattern {
+			return redactionconfig.CustomPatterns(slices.Collect(maps.Keys(patterns)))
 		}
-		if redaction.ValidateCustomPatterns(custom) != nil {
-			return &SectionsError{err: configError("the custom patterns of a policy and its rules exceed the count or complexity of one policy")}
+		if err := redaction.ValidateCustomPatterns(custom(patterns), custom(exceptions), placeholders); err != nil {
+			return &SectionsError{err: configError("%v", err)}
 		}
 	}
 	return nil
@@ -319,7 +329,8 @@ func (p *Plugins) redactions() (redactions []*redactionconfig.Config, err error)
 	return redactions, nil
 }
 
-// checkPatterns compiles the custom patterns of the section and of its export destinations.
+// checkPatterns compiles the custom patterns of the section and of its export destinations, with those of
+// their exceptions.
 func (p *Plugins) checkPatterns() error {
 	if p == nil {
 		return nil
@@ -328,13 +339,18 @@ func (p *Plugins) checkPatterns() error {
 	if err != nil {
 		return configError("%v", err)
 	}
-	var patterns []redaction.CustomPattern
+	var patterns, exceptions []redaction.CustomPattern
+	var placeholders []string
 	for _, selected := range redactions {
-		for _, pattern := range selected.CustomPatterns {
-			patterns = append(patterns, redaction.CustomPattern{Expression: pattern})
+		patterns = append(patterns, redactionconfig.CustomPatterns(selected.CustomPatterns)...)
+		if selected.Placeholder != "" {
+			placeholders = append(placeholders, selected.Placeholder)
+		}
+		if selected.Exceptions != nil {
+			exceptions = append(exceptions, redactionconfig.CustomPatterns(selected.Exceptions.CustomPatterns)...)
 		}
 	}
-	if err := redaction.ValidateCustomPatterns(patterns); err != nil {
+	if err := redaction.ValidateCustomPatterns(patterns, exceptions, placeholders); err != nil {
 		return configError("%v", err)
 	}
 	return nil

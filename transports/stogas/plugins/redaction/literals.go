@@ -83,6 +83,8 @@ type literalTerm struct {
 // and retained memory are linear in the bounded seed text. All overlaps remain
 // visible. Candidate verification, including rejected candidates, is metered.
 type literalMatcher struct {
+	placeholder string
+
 	nodes []literalNode
 	root  [256]int
 	terms []literalTerm
@@ -98,14 +100,14 @@ func wordRune(r rune) bool {
 }
 func wholeWord(rule Literal) bool { return rule.WholeWord == nil || *rule.WholeWord }
 
-func compileLiterals(rules []Literal) (*literalMatcher, error) {
+func compileLiterals(rules []Literal, placeholder string) (*literalMatcher, error) {
 	if err := ValidateLiterals(rules); err != nil {
 		return nil, err
 	}
 	if len(rules) == 0 {
 		return nil, nil
 	}
-	m := &literalMatcher{nodes: []literalNode{{}}, minWordRun: MaxLiteralBytes}
+	m := &literalMatcher{placeholder: placeholder, nodes: []literalNode{{}}, minWordRun: MaxLiteralBytes}
 	for _, rule := range rules {
 		term := literalTerm{folded: foldedForms.ofTerm(rule.Text), ignoreCase: rule.IgnoreCase, wholeWord: wholeWord(rule), fuzzy: rule.Fuzzy}
 		if !rule.IgnoreCase {

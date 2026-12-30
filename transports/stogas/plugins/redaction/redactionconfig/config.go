@@ -73,11 +73,19 @@ type Detectors struct {
 	Presets       []string       `json:"presets,omitempty"`
 	CustomPattern *string        `json:"customPattern,omitempty"`
 	Literals      []LiteralGroup `json:"literals,omitempty"`
+	Placeholder   *string        `json:"placeholder,omitempty"`
+	Exceptions    *Exceptions    `json:"exceptions,omitempty"`
 
 	once    sync.Once
 	config  *Config
 	err     error
 	matcher func() (*redaction.Policy, error)
+}
+
+// Exceptions are the values that a redaction finds and leaves as they are, as a policy writes them.
+type Exceptions struct {
+	CustomPattern *string        `json:"customPattern,omitempty"`
+	Literals      []LiteralGroup `json:"literals,omitempty"`
 }
 
 // LiteralGroup is a list of terms that match alike.
@@ -97,9 +105,17 @@ type Config struct {
 	Literals       []redaction.Literal `json:"literals,omitempty"`
 	Parts          []string            `json:"parts,omitempty"`
 	Action         string              `json:"action,omitempty"`
+	Placeholder    string              `json:"placeholder,omitempty"`
+	Exceptions     *Excepted           `json:"exceptions,omitempty"`
 
 	digestOnce sync.Once
 	digest     [64]byte
+}
+
+// Excepted are the exceptions of a redaction in one spelling.
+type Excepted struct {
+	CustomPatterns []string            `json:"customPatterns,omitempty"`
+	Literals       []redaction.Literal `json:"literals,omitempty"`
 }
 
 // Config returns the redaction in its one spelling.
@@ -109,18 +125,19 @@ func (s *Source) Config() (*Config, error) {
 	}
 	config := &Config{Presets: append([]string{}, s.Presets...)}
 	slices.Sort(config.Presets)
-	if s.CustomPattern != nil {
-		config.CustomPatterns = []string{*s.CustomPattern}
+	var err error
+	if config.CustomPatterns, config.Literals, err = matchers(s.CustomPattern, s.Literals); err != nil {
+		return nil, err
 	}
-	if s.Literals != nil && len(s.Literals) == 0 {
-		return nil, errors.New("invalid literal groups")
-	}
-	for _, group := range s.Literals {
-		if len(group.Values) == 0 || len(config.Literals)+len(group.Values) > redaction.MaxLiterals {
-			return nil, errors.New("literal groups require 1–1,000 values in total")
+	if s.Placeholder != nil {
+		if config.Placeholder = *s.Placeholder; config.Placeholder == "" || len(config.CustomPatterns)+len(config.Literals) == 0 {
+			return nil, errors.New("a redaction placeholder names what a custom pattern or literals find")
 		}
-		for _, text := range group.Values {
-			config.Literals = append(config.Literals, redaction.Literal{Text: text, IgnoreCase: group.IgnoreCase, WholeWord: group.WholeWord, Fuzzy: group.Fuzzy})
+	}
+	if s.Exceptions != nil {
+		config.Exceptions = &Excepted{}
+		if config.Exceptions.CustomPatterns, config.Exceptions.Literals, err = matchers(s.Exceptions.CustomPattern, s.Exceptions.Literals); err != nil {
+			return nil, err
 		}
 	}
 	if s.Parts != nil && len(s.Parts) == 0 {
@@ -140,7 +157,29 @@ func (s *Source) Config() (*Config, error) {
 	if len(config.Literals) > 0 {
 		config.Literals = redaction.NormalizeLiterals(config.Literals)
 	}
+	if excepted := config.Exceptions; excepted != nil && len(excepted.Literals) > 0 {
+		excepted.Literals = redaction.NormalizeLiterals(excepted.Literals)
+	}
 	return config, nil
+}
+
+// matchers returns the pattern and the terms that a redaction or its exceptions name.
+func matchers(pattern *string, groups []LiteralGroup) (patterns []string, literals []redaction.Literal, err error) {
+	if pattern != nil {
+		patterns = []string{*pattern}
+	}
+	if groups != nil && len(groups) == 0 {
+		return nil, nil, errors.New("invalid literal groups")
+	}
+	for _, group := range groups {
+		if len(group.Values) == 0 || len(literals)+len(group.Values) > redaction.MaxLiterals {
+			return nil, nil, errors.New("literal groups require 1–1,000 values in total")
+		}
+		for _, text := range group.Values {
+			literals = append(literals, redaction.Literal{Text: text, IgnoreCase: group.IgnoreCase, WholeWord: group.WholeWord, Fuzzy: group.Fuzzy})
+		}
+	}
+	return patterns, literals, nil
 }
 
 // partsOf reads the parts that a redaction names. It refuses a part that is unknown or named twice, and a
@@ -213,21 +252,36 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("duplicate redaction preset %q", name)
 		}
 	}
-	for i, pattern := range c.CustomPatterns {
-		if pattern == "" || len(pattern) > MaxCustomPatternBytes || slices.Contains(c.CustomPatterns[:i], pattern) {
-			return fmt.Errorf("a custom pattern has 1 to %d bytes", MaxCustomPatternBytes)
-		}
-	}
-	if err := redaction.ValidateLiterals(c.Literals); err != nil {
+	if err := validateMatchers(c.CustomPatterns, c.Literals); err != nil {
 		return err
+	}
+	if err := redaction.ValidatePlaceholder(c.Placeholder); err != nil {
+		return err
+	}
+	if excepted := c.Exceptions; excepted != nil {
+		if len(excepted.CustomPatterns) == 0 && len(excepted.Literals) == 0 {
+			return errors.New("redaction exceptions need a custom pattern or literals")
+		}
+		if err := validateMatchers(excepted.CustomPatterns, excepted.Literals); err != nil {
+			return err
+		}
 	}
 	if _, _, err := c.scope(); err != nil {
 		return err
 	}
-	if (len(c.Parts) > 0 || c.Action != "") && c.empty() {
-		return errors.New("redaction parts and action need a preset, a custom pattern or literals")
+	if (len(c.Parts) > 0 || c.Action != "" || c.Exceptions != nil) && c.empty() {
+		return errors.New("redaction parts, action and exceptions need a preset, a custom pattern or literals")
 	}
 	return nil
+}
+
+func validateMatchers(patterns []string, literals []redaction.Literal) error {
+	for i, pattern := range patterns {
+		if pattern == "" || len(pattern) > MaxCustomPatternBytes || slices.Contains(patterns[:i], pattern) {
+			return fmt.Errorf("a custom pattern has 1 to %d bytes", MaxCustomPatternBytes)
+		}
+	}
+	return redaction.ValidateLiterals(literals)
 }
 
 // Changes reports whether the redaction has a detector that replaces, restores or refuses matches in one
@@ -261,14 +315,23 @@ func (c *Config) Compile() (*redaction.Policy, error) {
 	if err != nil {
 		return nil, err
 	}
-	options := redaction.Options{Parts: parts, Action: action, Literals: c.Literals, Settings: c.Digest()}
+	options := redaction.Options{Parts: parts, Action: action, Literals: c.Literals, Placeholder: c.Placeholder, Settings: c.Digest()}
 	for _, preset := range c.Presets {
 		options.Patterns = append(options.Patterns, redaction.Pattern(preset))
 	}
-	for _, expression := range c.CustomPatterns {
-		options.CustomPatterns = append(options.CustomPatterns, redaction.CustomPattern{Expression: expression})
+	options.CustomPatterns = CustomPatterns(c.CustomPatterns)
+	if excepted := c.Exceptions; excepted != nil {
+		options.Exceptions = redaction.Exceptions{CustomPatterns: CustomPatterns(excepted.CustomPatterns), Literals: excepted.Literals}
 	}
 	return redaction.CompilePolicy(options)
+}
+
+// CustomPatterns returns expressions as a matcher takes them.
+func CustomPatterns(expressions []string) (patterns []redaction.CustomPattern) {
+	for _, expression := range expressions {
+		patterns = append(patterns, redaction.CustomPattern{Expression: expression})
+	}
+	return patterns
 }
 
 // ForRecords returns the redaction that the detectors are for the records of an export destination.
@@ -279,7 +342,7 @@ func (d *Detectors) ForRecords() (*Config, error) {
 			return
 		}
 		d.config, d.err = (&Source{
-			Detectors: Detectors{Presets: d.Presets, CustomPattern: d.CustomPattern, Literals: d.Literals},
+			Detectors: Detectors{Presets: d.Presets, CustomPattern: d.CustomPattern, Literals: d.Literals, Placeholder: d.Placeholder, Exceptions: d.Exceptions},
 			Parts:     []string{"request", "response"},
 		}).Config()
 	})
@@ -307,5 +370,5 @@ func (d *Detectors) Matcher() (*redaction.Policy, error) {
 
 // Sharing returns the detectors with a matcher that equal ones share.
 func (d *Detectors) Sharing(matcher func() (*redaction.Policy, error)) *Detectors {
-	return &Detectors{Presets: d.Presets, CustomPattern: d.CustomPattern, Literals: d.Literals, matcher: matcher}
+	return &Detectors{Presets: d.Presets, CustomPattern: d.CustomPattern, Literals: d.Literals, Placeholder: d.Placeholder, Exceptions: d.Exceptions, matcher: matcher}
 }

@@ -227,7 +227,7 @@ func (t *ReplyText) Take(end int, reserve func(int) error) (string, error) {
 		if found.start >= end {
 			break
 		}
-		out = append(append(out, t.text[position:found.start]...), placeholder(found.entity)...)
+		out = append(append(out, t.text[position:found.start]...), found.placeholder()...)
 		position = found.end
 		replaced++
 	}

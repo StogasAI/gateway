@@ -183,7 +183,7 @@ func TestAReplyLeavesAnotherConversationsPlaceholders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	own := redactor.Restorer().placeholders[restoredValue{EntityEmail, "dev@corp.io"}]
+	own := redactor.Restorer().placeholders[restoredValue{placeholder(EntityEmail), "dev@corp.io"}]
 	text, _, err := streamedText(t, NewReply(policy, redactor.Restorer()), piecesOf("Wrote to <EMAIL_ADDRESS_1> and "+own+".", 7), TextKind{})
 	if err != nil || text != "Wrote to <EMAIL_ADDRESS_1> and dev@corp.io." {
 		t.Errorf("reply = %q, %v", text, err)

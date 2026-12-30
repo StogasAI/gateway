@@ -41,6 +41,14 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 			`{"literals":[{"values":["Aurora"],"wholeWord":true},{"values":["Kestrel"],"ignoreCase":false}]}`,
 			`{"literals":[{"values":["Aurora","Kestrel"],"fuzzy":false}]}`,
 		}, `{"presets":[],"literals":[{"text":"Aurora","ignoreCase":false,"wholeWord":true,"fuzzy":false},{"text":"Kestrel","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}`},
+		{"exceptions", []string{
+			`{"presets":["email_address"],"exceptions":{"customPattern":".+@contoso[.]com","literals":[{"values":["b@x.io","a@x.io"]}]}}`,
+			`{"exceptions":{"literals":[{"values":["a@x.io"],"wholeWord":true},{"values":["b@x.io"]}],"customPattern":".+@contoso[.]com"},"presets":["email_address"],"action":"replace"}`,
+		}, `{"presets":["email_address"],"exceptions":{"customPatterns":[".+@contoso[.]com"],"literals":[{"text":"a@x.io","ignoreCase":false,"wholeWord":true,"fuzzy":false},{"text":"b@x.io","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}`},
+		{"placeholder", []string{
+			`{"customPattern":"x+","placeholder":"EMPLOYEE_ID"}`,
+			`{"placeholder":"EMPLOYEE_ID","customPattern":"x+","action":"replace"}`,
+		}, `{"customPatterns":["x+"],"presets":[],"placeholder":"EMPLOYEE_ID"}`},
 		{"nothing", []string{`{}`}, `{"presets":[]}`},
 	} {
 		var digest [64]byte
@@ -66,9 +74,14 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 		`{"presets":["email_address"],"action":"restore"}`,
 		`{"presets":["email_address"],"parts":["response"]}`,
 		`{"presets":["email_address"],"customPattern":"x+"}`,
+		`{"presets":["email_address"],"customPattern":"x+","placeholder":"EMPLOYEE_ID"}`,
+		`{"presets":["email_address"],"customPattern":"x+","placeholder":"STAFF"}`,
 		`{"literals":[{"values":["Aurora"]}]}`,
 		`{"literals":[{"values":["Aurora"],"ignoreCase":true}]}`,
 		`{"literals":[{"values":["Aurora"],"wholeWord":false}]}`,
+		`{"presets":["email_address"],"exceptions":{"customPattern":"x+"}}`,
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":["Aurora"]}]}}`,
+		`{"presets":["email_address"],"exceptions":{"customPattern":"x+","literals":[{"values":["Aurora"]}]}}`,
 	} {
 		config, err := read[Source](t, source).Config()
 		if err != nil {
@@ -97,8 +110,17 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 		`{"presets":["email_address"],"parts":["request","user"]}`:                             `redaction part "user" is named twice`,
 		`{"presets":["email_address"],"action":"hide"}`:                                        `unknown redaction action "hide"`,
 		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:      "a redaction that restores values reads only request parts",
-		`{"action":"refuse"}`: "redaction parts and action need a preset, a custom pattern or literals",
-		`{"parts":["user"]}`:  "redaction parts and action need a preset, a custom pattern or literals",
+		`{"customPattern":"x+","placeholder":""}`:                                              "a redaction placeholder names what a custom pattern or literals find",
+		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                  "a redaction placeholder names what a custom pattern or literals find",
+		`{"customPattern":"x+","placeholder":"employee"}`:                                      `a placeholder has up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
+		`{"action":"refuse"}`:                                                                          "redaction parts, action and exceptions need a preset, a custom pattern or literals",
+		`{"parts":["user"]}`:                                                                           "redaction parts, action and exceptions need a preset, a custom pattern or literals",
+		`{"exceptions":{"customPattern":"x+"}}`:                                                        "redaction parts, action and exceptions need a preset, a custom pattern or literals",
+		`{"presets":["email_address"],"exceptions":{}}`:                                                "redaction exceptions need a custom pattern or literals",
+		`{"presets":["email_address"],"exceptions":{"customPattern":""}}`:                              "a custom pattern has 1 to 512 bytes",
+		`{"presets":["email_address"],"exceptions":{"literals":[]}}`:                                   "invalid literal groups",
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`:                   "literal text requires a visible character",
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[]}],"customPattern":"x+"}}`: "literal groups require 1–1,000 values in total",
 	} {
 		config, err := read[Source](t, source).Config()
 		if err == nil || err.Error() != want || config != nil {
@@ -145,7 +167,7 @@ func TestWhatARedactionChangesAndRefuses(t *testing.T) {
 // The detectors of an export destination read the request and the response of a record and replace what they
 // find, whatever the policies' own redactions do.
 func TestTheRedactionOfRecordsReadsAndReplacesEverything(t *testing.T) {
-	const source = `{"presets":["phone_number","email_address"],"literals":[{"values":["Aurora"]}],"customPattern":"EMP-[0-9]+"}`
+	const source = `{"presets":["phone_number","email_address"],"literals":[{"values":["Aurora"]}],"customPattern":"EMP-[0-9]+","placeholder":"SUBJECT","exceptions":{"literals":[{"values":["EMP-0"]}]}}`
 	detectors := read[Detectors](t, source)
 	config, err := detectors.ForRecords()
 	if err != nil {
@@ -161,14 +183,15 @@ func TestTheRedactionOfRecordsReadsAndReplacesEverything(t *testing.T) {
 	if again, _ := detectors.ForRecords(); again != config {
 		t.Fatal("the redaction of the records was made twice")
 	}
-	if raw, _ := json.Marshal(detectors); string(raw) != `{"presets":["phone_number","email_address"],"customPattern":"EMP-[0-9]+","literals":[{"values":["Aurora"]}]}` {
+	if raw, _ := json.Marshal(detectors); string(raw) != `{"presets":["phone_number","email_address"],"customPattern":"EMP-[0-9]+","literals":[{"values":["Aurora"]}],"placeholder":"SUBJECT","exceptions":{"literals":[{"values":["EMP-0"]}]}}` {
 		t.Fatalf("a policy reads back as %s", raw)
 	}
 	for raw, want := range map[string]string{
-		`{}`:                    "the redaction of a destination needs a preset, a custom pattern or literals",
-		`{"presets":[]}`:        "redaction presets require at least one preset",
-		`{"literals":[]}`:       "invalid literal groups",
-		`{"presets":["email"]}`: `unknown redaction preset "email"`,
+		`{}`:                                    "the redaction of a destination needs a preset, a custom pattern or literals",
+		`{"exceptions":{"customPattern":"x+"}}`: "the redaction of a destination needs a preset, a custom pattern or literals",
+		`{"presets":[]}`:                        "redaction presets require at least one preset",
+		`{"literals":[]}`:                       "invalid literal groups",
+		`{"presets":["email"]}`:                 `unknown redaction preset "email"`,
 	} {
 		broken := read[Detectors](t, raw)
 		if _, err := broken.ForRecords(); err == nil || err.Error() != want {
@@ -182,7 +205,7 @@ func TestTheRedactionOfRecordsReadsAndReplacesEverything(t *testing.T) {
 
 // A gateway shares one matcher among equal redactions. Detectors that share none build their own.
 func TestDetectorsUseTheMatcherThatTheyShare(t *testing.T) {
-	detectors := read[Detectors](t, `{"presets":["email_address"]}`)
+	detectors := read[Detectors](t, `{"presets":["email_address"],"exceptions":{"literals":[{"values":["a@x.io"]}]}}`)
 	own, err := detectors.Matcher()
 	if err != nil || !own.Enabled() {
 		t.Fatalf("own matcher: %v", err)

@@ -30,12 +30,11 @@ type Restorer struct {
 	placeholders map[restoredValue]string
 	// values are the values by the name of their placeholder, such as EMAIL_ADDRESS_1.
 	values map[string]restorable
-	// counts are the values of each kind that got a number after Redactor.numbersAfter.
-	counts [entityCustom + 1]uint32
-	// bare has the kinds of the values that stood in the name of a message, whose placeholders have
-	// no angle brackets there (Redactor.bare). A model can repeat such a name in its reply.
-	bare    [entityCustom + 1]bool
-	anyBare bool
+	// counts are the values of each placeholder that got a number after Redactor.numbersAfter.
+	counts map[string]uint32
+	// bare has the placeholders of the values that stood in the name of a message, which have no angle
+	// brackets there (Redactor.bare). A model can repeat such a name in its reply.
+	bare map[string]bool
 	// escapes is set when a value holds a quote, a backslash or a control character, which JSON
 	// escapes.
 	escapes bool
@@ -52,8 +51,8 @@ func (r *Restorer) Bytes() int {
 }
 
 type restoredValue struct {
-	entity Entity
-	value  string
+	placeholder string
+	value       string
 }
 
 type restorable struct {
@@ -103,18 +102,20 @@ func (r *Redactor) numberApart(ciphertext []byte) {
 	_, _ = hash.Write(ciphertext)
 	r.numbersAfter = ownNumbers + hash.Sum32()%otherNumbers
 	if r.restorer != nil {
-		clear(r.restorer.counts[:])
+		clear(r.restorer.counts)
 	}
 }
 
-// numbered returns the placeholder of a value, giving the value the next number of its kind
-// when the request has not held it before.
-func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
+// numbered returns the numbered placeholder of a value, giving the value the next number of its
+// placeholder when the request has not held it before.
+func (r *Redactor) numbered(base string, value []byte) (string, error) {
 	if r.restorer == nil {
-		r.restorer = &Restorer{placeholders: map[restoredValue]string{}, values: map[string]restorable{}}
+		r.restorer = &Restorer{
+			placeholders: map[restoredValue]string{}, values: map[string]restorable{}, counts: map[string]uint32{}, bare: map[string]bool{},
+		}
 	}
 	restorer := r.restorer
-	numbered, known := restorer.placeholders[restoredValue{entity, string(value)}]
+	numbered, known := restorer.placeholders[restoredValue{base, string(value)}]
 	if !known {
 		// The value is kept beside the request text that held it.
 		size := len(value) + restoredValueBytes
@@ -122,14 +123,13 @@ func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 			return "", err
 		}
 		restorer.bytes += size
-		base := placeholder(entity)
 		// The numbers that follow two ciphertexts can meet.
 		for taken := true; taken; _, taken = restorer.values[numbered[1:len(numbered)-1]] {
-			restorer.counts[entity]++
-			numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(r.numbersAfter+restorer.counts[entity]), 10) + ">"
+			restorer.counts[base]++
+			numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(r.numbersAfter+restorer.counts[base]), 10) + ">"
 		}
 		kept := string(value)
-		restorer.placeholders[restoredValue{entity, kept}] = numbered
+		restorer.placeholders[restoredValue{base, kept}] = numbered
 		restorer.values[numbered[1:len(numbered)-1]] = restorable{value: kept}
 		restorer.escapes = restorer.escapes || len(encodeJSONString(value)) > len(`""`)+len(value)
 	}
@@ -140,7 +140,7 @@ func (r *Redactor) numbered(entity Entity, value []byte) (string, error) {
 	if kept := restorer.values[name]; !kept.bare {
 		kept.bare = true
 		restorer.values[name] = kept
-		restorer.bare[entity], restorer.anyBare = true, true
+		restorer.bare[base] = true
 	}
 	return name, nil
 }
@@ -163,7 +163,7 @@ func (r *Redactor) restorePiece(text []byte, from int, inJSON bool) ([]byte, uin
 	// out holds text[from:copied] with its values back.
 	copied := from
 	for position := from; position < len(text); position++ {
-		if !v.anyBare {
+		if len(v.bare) == 0 {
 			// Every placeholder starts with a bracket, or in JSON with its escape.
 			starts := "<"
 			if inJSON {
@@ -257,7 +257,7 @@ func (v *Restorer) read(text []byte, start int, inJSON bool) (end int, value str
 		return 0, "", false, true
 	}
 	bare := name == start
-	if bare && (!v.anyBare || start > 0 && isIdentifierByte(text[start-1])) {
+	if bare && (len(v.bare) == 0 || start > 0 && isIdentifierByte(text[start-1])) {
 		return 0, "", false, false
 	}
 	end = name
@@ -285,11 +285,7 @@ func (v *Restorer) startsBare(name []byte) bool {
 	if len(name) == 0 {
 		return false
 	}
-	for entity, bare := range v.bare {
-		if !bare {
-			continue
-		}
-		base := placeholder(Entity(entity))
+	for base := range v.bare {
 		number, longer := strings.CutPrefix(string(name), base[1:len(base)-1])
 		if !longer && strings.HasPrefix(base[1:], string(name)) ||
 			longer && (number == "" || number[0] == '_' && strings.Trim(number[1:], "0123456789") == "") {

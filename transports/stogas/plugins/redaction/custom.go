@@ -13,7 +13,7 @@ import (
 // customMatcher runs a custom pattern's compiled program itself, so that the
 // request's work meter counts the instructions that a scan runs.
 type customMatcher struct {
-	expression string
+	expression, placeholder string
 	*meteredregexp.Program
 	prefix      []byte
 	firstASCII  [utf8.RuneSelf]bool
@@ -25,8 +25,8 @@ type customMatcher struct {
 	memoryBytes int64
 }
 
-func newCustomMatcher(expression string, program *syntax.Prog) *customMatcher {
-	matcher := &customMatcher{expression: expression, Program: meteredregexp.NewProgram(program), firstWeight: 1}
+func newCustomMatcher(expression, placeholder string, program *syntax.Prog) *customMatcher {
+	matcher := &customMatcher{expression: expression, placeholder: placeholder, Program: meteredregexp.NewProgram(program), firstWeight: 1}
 	prefix, _ := program.Prefix()
 	matcher.prefix = []byte(prefix)
 	matcher.memoryBytes = 512 + int64(len(expression)) + int64(len(matcher.prefix)) + int64(len(program.Inst))*48
@@ -253,20 +253,26 @@ func partialPrefix(text, prefix []byte) int {
 	return 0
 }
 
-func customPatternTouchesPlaceholder(expression *regexp.Regexp) bool {
+// touchedPlaceholder returns a placeholder that the expression can match, of the built-in ones and
+// those that a policy names, or nothing.
+func touchedPlaceholder(expression *regexp.Regexp, named []string) string {
 	corpus := make([]byte, 0, 4_096)
 	for entity := EntityEmail; entity <= lastBuiltInEntity; entity++ {
 		value := placeholder(entity)
 		if expression.MatchString(value) {
-			return true
+			return value
 		}
 		corpus = append(corpus, value...)
 	}
-	for _, value := range []string{placeholder(entityCustom), placeholder(entityCustom), "<REDACTED>"} {
+	custom := placeholder(entityCustom)
+	for _, value := range append([]string{custom, custom, "<REDACTED>"}, named...) {
 		if expression.MatchString(value) {
-			return true
+			return value
 		}
 		corpus = append(corpus, value...)
 	}
-	return expression.Match(corpus)
+	if expression.Match(corpus) {
+		return placeholder(EntityEmail)
+	}
+	return ""
 }

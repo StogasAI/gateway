@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"testing"
 
@@ -149,8 +150,8 @@ func TestExportDestinationsBoundEachPolicy(t *testing.T) {
 	}
 }
 
-// The redaction of each destination compiles a matcher of its own, so what they look for counts with
-// everything else that one policy redacts.
+// The redaction of each destination compiles a matcher of its own, as the exceptions of a redaction do, so
+// what they look for counts with everything else that one policy redacts.
 func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 	literals := func(prefix string, count int) map[string]any {
 		values := make([]string, count)
@@ -179,6 +180,11 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		}
 		return named
 	}
+	excepting := func(redaction any, exceptions map[string]any) map[string]any {
+		own := maps.Clone(redaction.(map[string]any))
+		own["exceptions"] = exceptions
+		return own
+	}
 	both := export(literals("a", 600))
 	both["redaction"] = literals("b", 600)
 	var redacting []map[string]any
@@ -186,7 +192,7 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		redacting = append(redacting, map[string]any{"redaction": own})
 	}
 	const tooManyLiterals = "a policy holds at most 1000 redaction literals in 65536 bytes, counting its rules"
-	const tooManyPatterns = "the custom patterns of a policy and its rules exceed the count or complexity of one policy"
+	const tooManyPatterns = "a policy has at most 16 custom patterns, counting its rules"
 	for _, tc := range []struct {
 		name   string
 		source map[string]any
@@ -201,6 +207,16 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		{"one pattern in every rule", map[string]any{"rules": rules(export(patterns("a", 1)...), export(patterns("a", 1)...))}, ""},
 		{"too many patterns", map[string]any{"plugins": export(patterns("a", 8)...), "rules": rules(redacting...)}, tooManyPatterns},
 		{"as many as one policy compiles", map[string]any{"plugins": export(patterns("a", 8)...), "rules": rules(redacting[1:]...)}, ""},
+		{"as many with exceptions", map[string]any{"plugins": map[string]any{"redaction": excepting(literals("a", 600), literals("b", 400))}}, ""},
+		{"too many with exceptions", map[string]any{"plugins": map[string]any{"redaction": excepting(literals("a", 600), literals("b", 401))}}, tooManyLiterals},
+		{"too many with the exceptions of a destination", map[string]any{"plugins": export(literals("a", 300), excepting(literals("c", 1), literals("b", 700)))}, tooManyLiterals},
+		{"a pattern and an exception", map[string]any{"plugins": map[string]any{"redaction": excepting(patterns("a", 1)[0], patterns("a", 1)[0].(map[string]any))}}, ""},
+		{"a pattern that matches a rule's placeholder", map[string]any{"plugins": map[string]any{"redaction": map[string]any{"customPattern": "PROJECT_[A-Z]+"}}, "rules": rules(map[string]any{
+			"redaction": map[string]any{"customPattern": "P-[0-9]+", "placeholder": "PROJECT_CODE"},
+		})}, "a custom pattern can match a placeholder such as <PROJECT_CODE>"},
+		{"too many patterns with an exception", map[string]any{"plugins": export(patterns("a", 8)...), "rules": rules(append(redacting[2:], map[string]any{
+			"redaction": excepting(redacting[1]["redaction"], patterns("c", 1)[0].(map[string]any)),
+		})...)}, tooManyPatterns},
 	} {
 		raw, err := json.Marshal(tc.source)
 		if err != nil {
