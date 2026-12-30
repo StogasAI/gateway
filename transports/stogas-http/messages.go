@@ -68,7 +68,8 @@ func anthropicErrorType(status int) string {
 }
 
 // anthropicError is an error in Anthropic's shape. The error keeps the gateway's own fields, such
-// as its code and the provider that failed, and takes the type that Anthropic gives the status.
+// as its code and the provider that failed, and takes the type that Anthropic gives the status. The
+// code also stands in details.error_code, where Anthropic names its own and Claude Code reads them.
 func anthropicError(status int, payload map[string]any, requestID string) map[string]any {
 	detail := map[string]any{"type": anthropicErrorType(status)}
 	if source, ok := payload["error"].(map[string]any); ok {
@@ -77,6 +78,7 @@ func anthropicError(status int, payload map[string]any, requestID string) map[st
 				detail[name] = value
 			}
 		}
+		detail["details"] = map[string]any{"error_code": source["code"]}
 	}
 	converted := map[string]any{"type": "error", "error": detail}
 	if requestID != "" {

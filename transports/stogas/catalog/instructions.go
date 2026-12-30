@@ -15,6 +15,11 @@ import (
 // emptyLine stands between two texts of a system prompt.
 const emptyLine = "\n\n"
 
+// claudeCodeAttribution opens the block with which Claude Code starts its system prompt to name itself. The Claude API
+// takes it out of the prompt only from the first place. Behind another block the model reads it, and because it differs
+// in each conversation, the rest of the system prompt is then never read from the cache.
+const claudeCodeAttribution = "x-anthropic-billing-header:"
+
 // addInstructions puts the text of a request's policies in front of its system prompt. On Responses that is the
 // field instructions, which core puts before the input on every wire. On Chat Completions it is the system message
 // that opens the conversation, because the chat templates of some open models refuse a second one, and so it is for a
@@ -23,11 +28,6 @@ func addInstructions(fields map[string]json.RawMessage, route Route, bridged boo
 	list, part := "messages", "text"
 	if route == RouteResponses {
 		list, part = "input", "input_text"
-	}
-	content, opens := openingSystemMessage(fields[list])
-	if own, _ := rawjson.String(fields["instructions"]); route == RouteResponses && (own != "" || !opens || !bridged) {
-		fields["instructions"], err = sonic.Marshal(above(text, own))
-		return err
 	}
 	type textPart struct {
 		Type string `json:"type"`
@@ -38,8 +38,20 @@ func addInstructions(fields map[string]json.RawMessage, route Route, bridged boo
 		Content string `json:"content"`
 	}
 	var added []byte
+	content, opens := openingSystemMessage(fields[list])
+	attribution := gjson.GetBytes(content, "0")
+	attributed := opens && strings.HasPrefix(attribution.Get("text").Str, claudeCodeAttribution)
+	if own, _ := rawjson.String(fields["instructions"]); route == RouteResponses && !attributed && (own != "" || !opens || !bridged) {
+		fields["instructions"], err = sonic.Marshal(above(text, own))
+		return err
+	}
 	own, isText := rawjson.String(content)
 	switch {
+	case attributed:
+		if added, err = sonic.Marshal(textPart{part, text}); err == nil {
+			end := attribution.Index + len(attribution.Raw)
+			added = slices.Concat(content[:end], []byte{','}, added, content[end:])
+		}
 	case !opens:
 		if added, err = sonic.Marshal(message{"system", text}); err == nil {
 			fields[list] = prepended(fields[list], added)

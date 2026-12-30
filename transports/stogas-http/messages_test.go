@@ -3,9 +3,9 @@ package stogashttp
 import (
 	"bytes"
 	"encoding/json"
-	"maps"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -234,8 +234,11 @@ func TestMessagesStreamEndsWithAnthropicErrorEvent(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(last, "\n\n")), &payload); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"type": "overloaded_error", "message": "Overloaded", "code": "upstream_capacity_unavailable", "provider": "anthropic"}
-	if payload.Type != "error" || !maps.Equal(payload.Error, want) || payload.RequestID != messagesRequestID {
+	want := map[string]any{
+		"type": "overloaded_error", "message": "Overloaded", "code": "upstream_capacity_unavailable", "provider": "anthropic",
+		"details": map[string]any{"error_code": "upstream_capacity_unavailable"},
+	}
+	if payload.Type != "error" || !reflect.DeepEqual(payload.Error, want) || payload.RequestID != messagesRequestID {
 		t.Fatalf("error event = %+v", payload)
 	}
 }
@@ -303,6 +306,20 @@ func TestMessagesRefusalsTakeAnthropicsShape(t *testing.T) {
 		if _, present := detail["param"]; present {
 			t.Fatalf("%s: body %s", test.path, response.Body)
 		}
+	}
+}
+
+// A code of Anthropic's own reaches the client where Anthropic wrote it, because Claude Code reads
+// some, such as the one that ends its auto mode, from details.error_code.
+func TestMessagesErrorsKeepAnthropicsCode(t *testing.T) {
+	const message, code = "This organization can no longer send these requests.", "auto_mode_gateway_check_retired"
+	failure := providerAnswered(http.StatusBadRequest, nil, `{"type":"error","error":{"type":"invalid_request_error","message":"`+message+
+		`","details":{"error_visibility":"user_facing","error_code":"`+code+`"}},"request_id":"req_1"}`)
+	want := map[string]any{"type": "error", "request_id": messagesRequestID, "error": map[string]any{
+		"type": "invalid_request_error", "message": message, "code": code, "details": map[string]any{"error_code": code}, "provider": "anthropic",
+	}}
+	if got := failurePayload(messagesState(schemas.ResponsesRequest), failure); !reflect.DeepEqual(got, want) {
+		t.Fatalf("error = %v\nwant %v", got, want)
 	}
 }
 

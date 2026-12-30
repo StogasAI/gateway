@@ -11,8 +11,9 @@ import (
 )
 
 // TestPoliciesPutTheirInstructionsFirst sends requests with and without a system prompt to a deployment of each wire
-// under a policy that adds instructions. They stand in front of the client's own system prompt, and a deployment on
-// Chat Completions gets one system message, because the chat templates of some open models refuse a second.
+// under a policy that adds instructions. They stand in front of the client's own system prompt, behind only the block
+// in which Claude Code names itself. A deployment on Chat Completions gets one system message, because the chat
+// templates of some open models refuse a second.
 func TestPoliciesPutTheirInstructionsFirst(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -55,6 +56,11 @@ func TestPoliciesPutTheirInstructionsFirst(t *testing.T) {
 		"a system prompt on Messages":  {messages, claude, `"max_tokens":100,"system":"Be brief.","messages":[` + hi + `]`, map[string]string{"system.#.text": `["Be careful.","Be brief."]`}},
 		"system blocks with a cache mark": {messages, claude, `"max_tokens":100,"system":[{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral"}}],"messages":[` + hi + `]`,
 			map[string]string{"system.#.text": `["Be careful.","Be brief."]`, "system.1.cache_control": `{"type":"ephemeral"}`}},
+		"Claude Code's attribution, which stays first": {messages, claude,
+			`"max_tokens":100,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.358.c55; cc_entrypoint=cli;"},{"type":"text","text":"Be brief.","cache_control":{"type":"ephemeral"}}],"messages":[` + hi + `]`,
+			map[string]string{"system.#.text": `["x-anthropic-billing-header: cc_version=2.1.358.c55; cc_entrypoint=cli;","Be careful.","Be brief."]`, "system.2.cache_control": `{"type":"ephemeral"}`}},
+		"Claude Code's attribution alone": {messages, claude, `"max_tokens":100,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.358.c55; cc_entrypoint=cli;"}],"messages":[` + hi + `]`,
+			map[string]string{"system.#.text": `["x-anthropic-billing-header: cc_version=2.1.358.c55; cc_entrypoint=cli;","Be careful."]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := map[string]json.RawMessage{}

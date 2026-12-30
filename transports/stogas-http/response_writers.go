@@ -89,7 +89,7 @@ func (s *Server) writeRefusal(ctx *requestContext, statusCode int, payload any, 
 	switch {
 	case err == nil:
 	case messages:
-		data = []byte(`{"type":"error","error":{"type":"api_error","message":"We could not complete the response.","code":"internal_error"}}`)
+		data = []byte(`{"type":"error","error":{"type":"api_error","message":"We could not complete the response.","code":"internal_error","details":{"error_code":"internal_error"}}}`)
 	default:
 		data = []byte(`{"error":{"message":"We could not complete the response.","type":"internal_error","code":"internal_error","param":null}}`)
 	}
