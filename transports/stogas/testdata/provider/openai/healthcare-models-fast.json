@@ -1,0 +1,879 @@
+{
+	"shows": "OpenAI runs its healthcare versions of GPT-6 Astra, Luna, GPT-6.1 Sol, Terra, GPT-6.2 Astra, Sol and GPT-6.3 Astra at Fast, and the reply names the tier that ran.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "gpt-6-luna-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0048994caf1b4518016b34cee9568487d2b41d565dfb7a7cd0",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": null,
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-luna-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0048994caf1b4518016b34cee9edcc87d2affad9bfbd55c3f6",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-terra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-terra-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e034f06133842b6016b34cee9476487d2b693ea4f214c20ca",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6.1-terra-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0e034f06133842b6016b34ceea1b9887d29129031dbbc20c31",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6-astra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-astra-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_07abe91d8698e622016b34cee9469c87d2a98f2e778b5b4310",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6-astra-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_07abe91d8698e622016b34ceea579c87d2a606639f1f67614a",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 14
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-astra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-astra-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0c92af67d60c6c03016b34cee9454487d2b21284c831b60ef6",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6.2-astra-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0c92af67d60c6c03016b34ceea54f887d28b943893ab12015e",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.1-sol-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.1-sol-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_08f338c5595a2566016b34cee947cc87d29fbbbabe46fcfaa9",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6.1-sol-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_08f338c5595a2566016b34ceea6e7c87d2a462a82258d0c32b",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.2-sol-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.2-sol-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0ad2820460441f1e016b34cee958ec87d299686f298fb6269c",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6.2-sol-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0ad2820460441f1e016b34ceea92bc87d2a870cab09cf6baac",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK"
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 5,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 14
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "gpt-6.3-astra-healthcare",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6.3-astra-healthcare",
+					"service_tier": "fast",
+					"input": "Say OK.",
+					"max_output_tokens": 64,
+					"reasoning": {
+						"effort": "low"
+					},
+					"store": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0e66b38328a25688016b34cee9359887d2a35636741085716b",
+					"object": "response",
+					"created_at": 1798622953,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"billing": {
+						"payer": "developer"
+					},
+					"completed_at": 1798622954,
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 64,
+					"max_tool_calls": null,
+					"model": "gpt-6.3-astra-healthcare",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0e66b38328a25688016b34ceeab0cc87d285a06c292821e369",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "low",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": null,
+					"service_tier": "fast",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 1,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		}
+	]
+}

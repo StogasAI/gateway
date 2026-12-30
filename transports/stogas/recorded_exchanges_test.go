@@ -182,6 +182,7 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"aws/chat-completions-request-fields", `chat request \.web_search_options\.\S+: <nil>, not .*`, "the provider takes the field and ignores it, so the record names it"},
 	{"openai/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/service-tiers", `responses request \.service_tier: default, not (ultra)?fast`, "Fast and Ultrafast are preferences, which a Standard deployment goes without"},
+	{"openai/healthcare-models-fast", `responses request \.service_tier: default, not fast`, "Fast is a preference, which a Standard deployment goes without"},
 	{"azure/image-generation", `responses refusal On Azure, the model of an image_generation tool must name your deployment of an image model\.`, "a client names the deployment in the tool, and Azure in a header (TestAzureGetsTheImageDeploymentInAHeader)"},
 	{"azure/hosted-tool-models", `responses request \.tools: 0 entries, not 1`, "a tool that names no deployment cannot run there, so the record names it"},
 	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
