@@ -3,6 +3,7 @@ package anthropic
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -569,8 +570,9 @@ func TestToAnthropicResponsesStreamResponse_TrailingRedactedThinkingAfterText(t 
 				Type:        schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta,
 				OutputIndex: pair[0].OutputIndex, ItemID: pair[0].ItemID, Delta: schemas.Ptr("visible summary"),
 			}
+			// The payload is whole at the item's end (reasoningGoesOn).
 			return seq(msg, []*schemas.BifrostResponsesStreamResponse{pair[0], summary, pair[1]}, end(schemas.ResponsesStreamResponseTypeCompleted))
-		}, []AnthropicContentBlockType{txt, redacted, AnthropicContentBlockTypeThinking}},
+		}, []AnthropicContentBlockType{txt, AnthropicContentBlockTypeThinking, redacted}},
 		{"ping keeps a trailing signature pending", func() []*schemas.BifrostResponsesStreamResponse {
 			return seq(text("msg"), signature("rs"), end(schemas.ResponsesStreamResponseTypePing), end(schemas.ResponsesStreamResponseTypeCompleted))
 		}, []AnthropicContentBlockType{txt}},
@@ -615,7 +617,7 @@ func TestToAnthropicResponsesStreamResponse_TrailingRedactedThinkingAfterText(t 
 					t.Fatalf("%s: missing summary frames", tc.name)
 				}
 				last := frames[len(frames)-1]
-				if last == nil || last.Index == nil || *last.Index != len(tc.want)-1 || last.Delta == nil ||
+				if last == nil || last.Index == nil || *last.Index != slices.Index(tc.want, AnthropicContentBlockTypeThinking) || last.Delta == nil ||
 					last.Delta.Type != AnthropicStreamDeltaTypeThinking || last.Delta.Thinking == nil || *last.Delta.Thinking != *ev.Delta {
 					t.Fatalf("%s: expected summary text on the new thinking block, got %+v", tc.name, last)
 				}

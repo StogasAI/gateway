@@ -109,7 +109,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 // route that takes it so.
 func validateDeploymentRoutes(graph compiledGraph, deploymentID string, deployment *compiledDeployment) (string, error) {
 	providerID := ""
-	interfaces := make(map[string]bool)
+	interfaces := make(map[Route]bool)
 	for _, routeID := range sortedRouteIDs(deployment) {
 		route, ok := graph.Routes[routeID]
 		if !ok {
@@ -119,26 +119,20 @@ func validateDeploymentRoutes(graph compiledGraph, deploymentID string, deployme
 			return "", fmt.Errorf("deployment %s spans multiple providers", deploymentID)
 		}
 		providerID = route.ProviderID
-		for _, name := range ownInterfaces(routeID, route) {
-			if interfaces[name] {
-				return "", fmt.Errorf("deployment %s serves %s on more than one route", deploymentID, name)
+		for _, own := range []Route{RouteChat, RouteResponses} {
+			if providerRoutes[routeID].translates(own) {
+				continue
 			}
-			interfaces[name] = true
+			if interfaces[own] {
+				return "", fmt.Errorf("deployment %s serves %s on more than one route", deploymentID, own.Interface())
+			}
+			interfaces[own] = true
 		}
 	}
 	if providerID == "" {
 		return "", fmt.Errorf("deployment %s has no route", deploymentID)
 	}
 	return providerID, nil
-}
-
-// ownInterfaces returns the interfaces that a route accepts without the translation between Chat
-// Completions and Responses.
-func ownInterfaces(routeID string, route compiledRoute) []string {
-	return slices.DeleteFunc(slices.Clone(route.AcceptedInterfaces), func(name string) bool {
-		accepted, _ := RouteForInterface(name)
-		return providerRoutes[routeID].translates(accepted)
-	})
 }
 
 func sortedRouteIDs(deployment *compiledDeployment) []string {

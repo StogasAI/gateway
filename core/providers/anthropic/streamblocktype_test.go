@@ -342,9 +342,13 @@ func TestAnthropicStreamEgress_ReasoningBlockTypeMatrix(t *testing.T) {
 			want:      AnthropicContentBlockTypeThinking,
 		},
 		{
-			name:      "payload only is atomic and opens redacted_thinking",
-			encrypted: streamTestEncrypted,
+			name:      "Claude's payload only is atomic and opens redacted_thinking",
+			encrypted: schemas.LabelClaudeReasoningToken(schemas.ReasoningTokenKindRedacted, streamTestEncrypted),
 			want:      AnthropicContentBlockTypeRedactedThinking,
+		},
+		{
+			name:      "OpenAI's payload only waits for the item's text or its end",
+			encrypted: streamTestEncrypted,
 		},
 		{
 			name:    "summary only opens thinking",
@@ -352,8 +356,7 @@ func TestAnthropicStreamEgress_ReasoningBlockTypeMatrix(t *testing.T) {
 			want:    AnthropicContentBlockTypeThinking,
 		},
 		{
-			name: "empty reasoning opens thinking because deltas may still arrive",
-			want: AnthropicContentBlockTypeThinking,
+			name: "empty reasoning waits too, because deltas or a payload may still arrive",
 		},
 	}
 
@@ -500,9 +503,13 @@ func TestAnthropicStreamEgress_MisclassifiedReasoningUsesSameBlockRule(t *testin
 			want:      AnthropicContentBlockTypeThinking,
 		},
 		{
-			name:      "payload only is atomic and opens redacted_thinking",
-			encrypted: streamTestEncrypted,
+			name:      "Claude's payload only is atomic and opens redacted_thinking",
+			encrypted: schemas.LabelClaudeReasoningToken(schemas.ReasoningTokenKindRedacted, streamTestEncrypted),
 			want:      AnthropicContentBlockTypeRedactedThinking,
+		},
+		{
+			name:      "OpenAI's payload only waits for the item's text or its end",
+			encrypted: streamTestEncrypted,
 		},
 		{
 			name:    "summary only opens thinking",

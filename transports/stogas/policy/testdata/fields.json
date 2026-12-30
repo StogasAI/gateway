@@ -150,7 +150,6 @@
 	"request.systemMessages": "boolean",
 	"request.time": "timestamp",
 	"request.transport": "string",
-	"route.acceptedInterfaces": "string_list",
 	"route.id": "string",
 	"route.interface": "string",
 	"route.postQuantumTls": "boolean",

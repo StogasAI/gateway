@@ -11,8 +11,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// Route is a client API that the gateway serves. RouteMessages is Anthropic's Messages API, which
-// the gateway serves for Claude: it plans and checks a Messages request in its Responses form
+// Route is a client API that the gateway serves for every deployment. RouteMessages is Anthropic's
+// Messages API, whose requests the gateway plans and checks in their Responses form
 // (ResolvedRequest.Messages).
 type Route string
 
@@ -80,7 +80,7 @@ func (r Route) Interface() string {
 	return strings.ReplaceAll(string(r), "-", "_")
 }
 
-// RouteForInterface reads an interface as policies and route.acceptedInterfaces spell it.
+// RouteForInterface reads an interface as policies and request logs spell it.
 func RouteForInterface(name string) (Route, bool) {
 	for _, route := range []Route{RouteChat, RouteResponses, RouteMessages} {
 		if route.Interface() == name {
@@ -522,9 +522,10 @@ type compiledProvider struct {
 type compiledRoute struct {
 	// Readers show these. A route's capabilities, modalities and hosted tools are defaults and
 	// offers that each deployment's route already holds.
-	Capabilities shown `json:"capabilities"`
-	Batch        shown `json:"batch"`
-	HostedTools  shown `json:"hostedTools"`
+	AcceptedInterfaces shown `json:"acceptedInterfaces"`
+	Capabilities       shown `json:"capabilities"`
+	Batch              shown `json:"batch"`
+	HostedTools        shown `json:"hostedTools"`
 	// Endpoint is the URL that every account calls for the route. The gateway calls the hosts
 	// in its own code, so a catalog cannot send requests elsewhere.
 	Endpoint        shown `json:"endpoint"`
@@ -538,11 +539,9 @@ type compiledRoute struct {
 
 	ID              string          `json:"-"`
 	DocumentFormats DocumentFormats `json:"documentFormats"`
-	// Interface is the provider's API at the route, and AcceptedInterfaces are the client APIs
-	// whose requests the gateway takes on it.
-	Interface          string   `json:"interface"`
-	AcceptedInterfaces []string `json:"acceptedInterfaces"`
-	ProviderID         string   `json:"providerId"`
+	// Interface is the provider's API at the route.
+	Interface  string `json:"interface"`
+	ProviderID string `json:"providerId"`
 	// PostQuantumTLS is the key exchange that the catalog requires of the route's connections
 	// (Deployment.PostQuantumTLS). No list in the gateway repeats it: each provider call takes
 	// the rule of its own route, so a policy that filters on the fact reads what the gateway

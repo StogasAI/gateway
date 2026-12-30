@@ -11,13 +11,14 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// A route's acceptedInterfaces is a promise to clients, policies and the website. Each route of
-// the catalog takes a plain request on every interface that it lists, for a model that it serves,
-// and the provider gets a body of the route's own API.
-func TestEveryRouteServesEachInterfaceItAccepts(t *testing.T) {
+// servedInterfaces are the APIs that clients call, each of which every route serves.
+var servedInterfaces = []string{"chat_completions", "responses", "messages"}
+
+// Each route of the catalog takes a plain request on every client interface, for a model that it
+// serves, and the provider gets a body of the route's own API.
+func TestEveryRouteServesEachInterface(t *testing.T) {
 	var routes map[string]struct {
-		Interface          string   `json:"interface"`
-		AcceptedInterfaces []string `json:"acceptedInterfaces"`
+		Interface string `json:"interface"`
 	}
 	if err := json.Unmarshal(activeCatalogRecords(t, "routes"), &routes); err != nil {
 		t.Fatal(err)
@@ -42,7 +43,7 @@ func TestEveryRouteServesEachInterfaceItAccepts(t *testing.T) {
 	}
 	for _, routeID := range slices.Sorted(mapKeys(routes)) {
 		route := routes[routeID]
-		for _, accepted := range route.AcceptedInterfaces {
+		for _, accepted := range servedInterfaces {
 			t.Run(routeID+"/"+accepted, func(t *testing.T) {
 				served := 0
 				var refusal error

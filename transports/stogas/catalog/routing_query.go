@@ -108,20 +108,6 @@ func (q routingQuery) tiers(mode string) []string {
 	return slices.DeleteFunc(slices.Clone(tierOrder), func(tier string) bool { return !reached[tier] })
 }
 
-// interfaceRefusal is the error for a request that neither a variant nor a policy explains. Chat
-// Completions and Responses reach the same deployments, and Messages only those of its own
-// interface, so a Messages request can select what only the other two serve.
-func (q routingQuery) interfaceRefusal() error {
-	refusal := ErrModelUnavailable
-	if q.route == RouteMessages {
-		q.route = RouteResponses
-		if len(q.tiers(q.variant.mode)) > 0 {
-			refusal.Message = "Your key can use the model only through Chat Completions and Responses, and not through Messages."
-		}
-	}
-	return refusal
-}
-
 // routedOut names the policies whose lists and filters leave out deployments that the query
 // would reach without them.
 func (q routingQuery) routedOut() []billing.RefusedBy {
@@ -139,8 +125,7 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 // selections returns the deployments that the query reaches (candidates) and that its policy does
 // not leave out whatever credential calls them (screen), in the order of their IDs and then of
 // their routes, since stable ties must not depend on Go map iteration or catalog serialization. It
-// returns none when the variant, a credential, the interface or the policy leaves none, and the
-// caller names which.
+// returns none when the variant, a credential or the policy leaves none, and the caller names which.
 func (q routingQuery) selections() ([]routingSelection, error) {
 	screened := q.screen()
 	selections := make([]routingSelection, 0)
@@ -168,16 +153,14 @@ func (q routingQuery) selections() ([]routingSelection, error) {
 	return selections, nil
 }
 
-// candidates yields each deployment that the query's selection reaches on its interface at its
-// variant, through the route that serves it, whatever the policy says. A named deployment keeps its
+// candidates yields each deployment that the query's selection reaches at its variant, through the
+// route that serves its interface, whatever the policy says. A named deployment keeps its
 // own tier and reasoning mode unless the request sets one; other selections use the Standard tier,
 // or the request's, which each route serves at the first of its servingTiers that it offers for the
 // model. A deployment joins on one route (servedElsewhere).
 //
-// A trace names providers without a credential or the interface and, for a selection that names a
-// model, group or deployment, providers that serve it only at another tier or reasoning mode. A
-// selection without a name leaves out providers without the interface, since every provider would
-// show.
+// A trace names providers without a credential and, for a selection that names a model, group or
+// deployment, providers that serve it only at another tier or reasoning mode.
 func (q routingQuery) candidates() iter.Seq[policy.Path] {
 	return func(yield func(policy.Path) bool) {
 		s, sel, want, trace := q.state, q.selection, q.variant, q.trace
@@ -187,7 +170,8 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 		above := sel
 		above[policy.DeploymentKind] = ""
 		tiers, mode := servingTiers(cmp.Or(want.tier, TierStandard)), want.upstreamMode()
-		skipped := providerSkips{trace: trace}
+		// uncredentialed holds the providers that serve the selection and have no credential.
+		uncredentialed := map[schemas.ModelProvider]bool{}
 		// otherVariant holds the providers that serve the selection only at another variant, and
 		// whether they serve it in the requested mode.
 		otherVariant := map[schemas.ModelProvider]bool{}
@@ -201,9 +185,8 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 					continue
 				}
 				provider := schemas.ModelProvider(routeNode.ProviderID)
-				supported := routeBridges(routeNode, q.route) || routeSupportsInterface(routeNode, q.route)
 				credentialed := q.credentials == nil || len(q.credentials[routeNode.ProviderID]) > 0
-				if trace == nil && (!supported || !credentialed) || trace != nil && !supported && !named {
+				if trace == nil && !credentialed {
 					continue
 				}
 				// best is the position in tiers of the tier that the route runs the model at.
@@ -227,17 +210,16 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 						inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
 					}
 					if !inMode || !atTier {
-						if supported && credentialed {
+						if credentialed {
 							otherVariant[provider] = otherVariant[provider] || inMode
 						}
 						continue
 					}
-					if !supported || !credentialed {
-						skipped.add(provider, supported)
+					if !credentialed {
+						uncredentialed[provider] = true
 						break
 					}
 					served[provider] = true
-					skipped.served(provider)
 					path.Selection[policy.DeploymentKind] = id
 					if !yield(path) {
 						return
@@ -245,7 +227,9 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 				}
 			}
 		}
-		skipped.record()
+		for _, provider := range slices.Sorted(maps.Keys(uncredentialed)) {
+			trace.removeProvider(provider, RemovedNoCredential)
+		}
 		if trace == nil || !named {
 			return
 		}

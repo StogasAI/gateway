@@ -36,7 +36,8 @@ var formsByName = []struct{ parts, models, why string }{
 	{"/v1/responses .reasoning.context", "gpt-*", "GPT-5.4 and later read the reasoning of all turns"},
 	{"/v1/chat/completions .tools[].parameters.anyOf|/v1/chat/completions .tools[].parameters.oneOf|" +
 		"/v1/chat/completions .tools[].parameters.properties|/v1/chat/completions .tools[].parameters.required|" +
-		"/v1/responses .tools[].parameters.anyOf|/v1/responses .tools[].parameters.properties", "gpt-*",
+		"/v1/responses .tools[].parameters.anyOf|/v1/responses .tools[].parameters.properties|" +
+		"/v1/messages .tools[].parameters.anyOf|/v1/messages .tools[].parameters.properties", "gpt-*",
 		"OpenAI's Responses reads a choice at the root of a schema since GPT-5, and other servers hide such a tool's arguments from the model"},
 }
 

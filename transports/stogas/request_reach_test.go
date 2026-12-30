@@ -431,6 +431,10 @@ var changedFields = map[string][]changedField{
 		{openAIFields + "|" + responsesFields, "settings.reasoning_summary",
 			"the reply shows no reasoning unless a request asks for a summary"},
 	},
+	"sent although it is named as dropped": {
+		{geminiFields, "settings.reasoning_summary",
+			"Gemini shows no summary to a request for progress updates, which it has not"},
+	},
 	"lost as another type": {
 		{claudeWithMCP, "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
 			"the provider wrote the error, and its form is open"},

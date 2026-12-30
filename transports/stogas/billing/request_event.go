@@ -121,8 +121,7 @@ type RequestEvent struct {
 	// or is empty.
 	Authentication     string `json:"authentication"`
 	WorkloadIdentityID string `json:"workload_identity_id"`
-	// Interface is the API that the client called, spelled as route.acceptedInterfaces and
-	// policies spell it.
+	// Interface is the API that the client called, as policies spell it.
 	Interface string `json:"interface"`
 	// Stream is true when the request body asked for a stream.
 	Stream                  bool              `json:"stream"`

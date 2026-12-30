@@ -182,19 +182,19 @@ func (r *ResolvedRequest) losesReasoningSwitch() bool {
 }
 
 // losesReasoningSummary reports whether the reply shows the reasoning in another way than the request's summary or
-// display asks. Responses has no word for Claude's updates. Of the deployments on Chat Completions, only Gemini has a
-// display to choose. The others return their reasoning whole, and OpenAI's models return none, as does a model that
-// does not reason.
+// display asks. Only Claude has updates and titles of its thinking. Of the deployments on Chat Completions, only
+// Gemini has a display to choose. The others return their reasoning whole, and OpenAI's models return none, as does a
+// model that does not reason.
 func (r *ResolvedRequest) losesReasoningSummary() bool {
-	asked := rawStringValue(r.params.value("reasoning_summary"))
+	asked := cmp.Or(r.params.thinking.display, rawStringValue(r.params.value("reasoning_summary")))
 	none := asked == "none" || asked == "omitted"
 	switch {
 	case !reasons(r):
 		return !none
-	case r.UsesClaudeWire() || r.RunsGeminiModel():
+	case r.UsesClaudeWire():
 		return false
-	case r.WireRoute() == RouteResponses:
-		return asked == "updates"
+	case r.RunsGeminiModel() || r.WireRoute() == RouteResponses:
+		return asked == "updates" || asked == "titles"
 	}
 	return !none || !r.RunsOpenAIModel()
 }
@@ -702,7 +702,7 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 // anthropic/citations-without-their-source), so a Messages request alone keeps those.
 func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
 	switch {
-	case r.Messages:
+	case r.RelaysClaude():
 		return true
 	case r.UsesClaudeWire():
 		return citation.EncryptedIndex != nil

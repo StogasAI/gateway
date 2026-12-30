@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"reflect"
@@ -28,7 +29,7 @@ const (
 // messagesState is the state of a Messages request that Claude serves as messagesModel.
 func messagesState(requestType schemas.RequestType) *stogas.State {
 	resolution := &catalog.ResolvedRequest{Route: catalog.RouteResponses, RequestType: requestType, Provider: schemas.Anthropic, Messages: true}
-	resolution.Deployment.ModelID = messagesModel
+	resolution.Deployment.RouteID, resolution.Deployment.ModelID = "anthropic-messages", messagesModel
 	state := stogas.NewState(resolution, "")
 	state.RequestID = messagesRequestID
 	return state
@@ -267,6 +268,148 @@ func TestMessagesReplyIsClaudesJSON(t *testing.T) {
 	reply.ResponsesResponse.ExtraFields.RawResponse = nil
 	if _, failure := unaryReplyPayload(messagesState(schemas.ResponsesRequest), nil, reply); failure == nil {
 		t.Fatal("a reply without Claude's JSON passed")
+	}
+}
+
+// openModelMessages is a Messages request that a deployment behind Chat Completions serves.
+const openModelMessages = `{"model":"deployment:chutes-glm-5.2","max_tokens":64,"messages":[{"role":"user","content":"hi"}]%s}`
+
+// A Messages client of another model reads the reply's stream as Claude's events, with the served
+// model and nothing of the interface that the provider answered on. The receipt comes right before
+// message_stop, and signs the message that the events assemble to.
+func TestMessagesStreamOfAnotherModel(t *testing.T) {
+	service, publicKey, boot := testProofService(t)
+	ctx := newTestRequest(t)
+	testRequestBody(ctx, fmt.Sprintf(openModelMessages, `,"stream":true`))
+	state := bridgedTestState(t, "/v1/messages", string(ctx.body))
+	state.RequestID, state.NodeID = messagesRequestID, strings.Repeat("6", 64)
+	state.FinalEvent = servedEvent(messagesRequestID)
+	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	bifrostCtx.SetValue(stogasMetadataKey, true)
+	stream := make(chan *schemas.BifrostStreamChunk)
+	reader := startTestStream(&Server{proofs: service}, ctx, bifrostCtx, state, stream, cancel, nil)
+	defer reader.Close()
+	go sendBridgedChunks(stream, state, false)
+	body := readResponseBodyStream(t, reader)
+
+	const none = `"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}`
+	want := []string{
+		`{"type":"message_start","message":{"id":"chatcmpl-bridged","type":"message","role":"assistant","model":"glm-5.2","content":[],` +
+			`"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0,` + none + `}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Short."}}`,
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}`,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hello"}}`,
+		`{"type":"content_block_stop","index":1}`,
+		`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":3,"output_tokens":4,` + none + `}}`,
+		`{"type":"message_stop"}`,
+	}
+	events := parseSSEEvents(t, body)
+	if len(events) != len(want) {
+		t.Fatalf("%d events, want %d: %s", len(events), len(want), body)
+	}
+	for index, event := range events {
+		delete(event.data, "stogas")
+		var wanted map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(want[index]), &wanted); err != nil {
+			t.Fatal(err)
+		}
+		if event.name != string(bytes.Trim(event.data["type"], `"`)) || !sameJSON(t, event.data, wanted) {
+			t.Errorf("event %d %s = %s\nwant %s", index, event.name, event.data, want[index])
+		}
+	}
+
+	signed, object := streamReceipt(t, body)
+	if !strings.HasPrefix(signed, `{"type":"message_stop","stogas":{`) || !strings.HasSuffix(body, "event: message_stop\ndata: "+signed+"\n\n") {
+		t.Fatalf("want the receipt on message_stop, got %q", body)
+	}
+	var receipt proof.Object
+	if err := json.Unmarshal(object, &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if !prooftest.VerifyDigests(publicKey, receipt, boot, prooftest.Digest(ctx.body, "encryption_keys"), streamDigest(t, body)) {
+		t.Fatalf("the receipt does not sign the assembled message: %q", body)
+	}
+}
+
+// sameJSON reports whether two values have the same JSON, whatever the order of its members.
+func sameJSON(t *testing.T, got, want any) bool {
+	t.Helper()
+	var read [2]any
+	for index, value := range []any{got, want} {
+		encoded, err := json.Marshal(value)
+		if err != nil || json.Unmarshal(encoded, &read[index]) != nil {
+			t.Fatalf("%v is no JSON", value)
+		}
+	}
+	return reflect.DeepEqual(read[0], read[1])
+}
+
+// The stream of another model that fails after its start ends with Anthropic's error event.
+func TestMessagesStreamOfAnotherModelEndsWithAnthropicsErrorEvent(t *testing.T) {
+	state := bridgedTestState(t, "/v1/messages", fmt.Sprintf(openModelMessages, `,"stream":true`))
+	state.RequestID = messagesRequestID
+	bifrostCtx, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	stream := make(chan *schemas.BifrostStreamChunk)
+	reader := startTestStream(&Server{}, newTestRequest(t), bifrostCtx, state, stream, cancel, nil)
+	defer reader.Close()
+	go func() {
+		stream <- &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{
+			ID: "chatcmpl-bridged", Object: "chat.completion.chunk", Model: state.Resolution.Model,
+			Choices: []schemas.BifrostResponseChoice{{ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{
+				Delta: &schemas.ChatStreamResponseChoiceDelta{Content: new("Hel")},
+			}}},
+		}}
+		stream <- &schemas.BifrostStreamChunk{BifrostError: testBifrostError(http.StatusServiceUnavailable, "The engine died.", "InternalServerError", "")}
+		close(stream)
+	}()
+	events := parseSSEEvents(t, readResponseBodyStream(t, reader))
+	var names []string
+	for _, event := range events {
+		names = append(names, event.name)
+	}
+	if got, want := strings.Join(names, " "), "message_start content_block_start content_block_delta error"; got != want {
+		t.Fatalf("events = %s, want %s", got, want)
+	}
+	last := events[len(events)-1].data
+	var failure map[string]any
+	if err := json.Unmarshal(last["error"], &failure); err != nil {
+		t.Fatal(err)
+	}
+	if string(last["request_id"]) != `"`+messagesRequestID+`"` || failure["type"] != "api_error" || failure["message"] != "The engine died." {
+		t.Fatalf("error event = %s", last)
+	}
+}
+
+// A Messages client that asks for no stream reads another model's reply as one of Claude's messages.
+func TestMessagesReplyOfAnotherModel(t *testing.T) {
+	state := bridgedTestState(t, "/v1/messages", fmt.Sprintf(openModelMessages, ``))
+	response := &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+		ID: "chatcmpl-1", Object: "chat.completion", Created: 1_700_000_000, Model: state.Resolution.Model,
+		Choices: []schemas.BifrostResponseChoice{{
+			FinishReason: new("stop"),
+			ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+				Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new("Hello")},
+				ChatAssistantMessage: &schemas.ChatAssistantMessage{Reasoning: new("Short.")},
+			}},
+		}},
+		Usage: &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 4, TotalTokens: 7},
+	}}
+	reply, _, failure := ingestProviderResult(nil, schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), state, response, nil)
+	if failure != nil {
+		t.Fatal(failure.Error.Message)
+	}
+	payload, failure := unaryReplyPayload(state, nil, reply)
+	if failure != nil {
+		t.Fatal(failure.Error.Message)
+	}
+	const want = `{"id":"chatcmpl-1","type":"message","role":"assistant","model":"glm-5.2",` +
+		`"content":[{"type":"thinking","thinking":"Short.","signature":""},{"type":"text","text":"Hello"}],` +
+		`"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":4,` +
+		`"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}`
+	if !sameJSON(t, json.RawMessage(payload), json.RawMessage(want)) {
+		t.Fatalf("reply = %s\nwant %s", payload, want)
 	}
 }
 

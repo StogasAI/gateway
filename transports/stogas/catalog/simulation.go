@@ -12,8 +12,6 @@ import (
 
 // Removal reasons name the routing step that removed a candidate.
 const (
-	// The provider serves the model only through another interface.
-	RemovedInterface = "interface"
 	// The key has no credential for the provider.
 	RemovedNoCredential = "no_credential"
 	// The provider does not run the model in the requested reasoning mode.
@@ -282,52 +280,4 @@ func (t *routingTrace) removePair(selection routingSelection, index int, entry R
 	}
 	entry.Provider, entry.Deployment, entry.Model, entry.Credential = selection.provider, selection.deployment.ID, selection.deployment.ModelID, &index
 	t.remove(entry)
-}
-
-// providerSkips names providers whose routes serve the requested model or
-// group only where a request cannot use them: without a credential, or on
-// another interface. A provider that any route serves is not named.
-type providerSkips struct {
-	trace   *routingTrace
-	reasons map[schemas.ModelProvider]string
-	kept    map[schemas.ModelProvider]bool
-}
-
-// add records a route that serves the model. A missing credential outranks
-// another interface, since a credential would let a supported route serve.
-func (p *providerSkips) add(provider schemas.ModelProvider, supported bool) {
-	if p.trace == nil {
-		return
-	}
-	if p.reasons == nil {
-		p.reasons = make(map[schemas.ModelProvider]string)
-	}
-	if supported {
-		p.reasons[provider] = RemovedNoCredential
-	} else if p.reasons[provider] == "" {
-		p.reasons[provider] = RemovedInterface
-	}
-}
-
-func (p *providerSkips) served(provider schemas.ModelProvider) {
-	if p.trace == nil {
-		return
-	}
-	if p.kept == nil {
-		p.kept = make(map[schemas.ModelProvider]bool)
-	}
-	p.kept[provider] = true
-}
-
-func (p *providerSkips) record() {
-	providers := make([]schemas.ModelProvider, 0, len(p.reasons))
-	for provider := range p.reasons {
-		if !p.kept[provider] {
-			providers = append(providers, provider)
-		}
-	}
-	slices.Sort(providers)
-	for _, provider := range providers {
-		p.trace.removeProvider(provider, p.reasons[provider])
-	}
 }

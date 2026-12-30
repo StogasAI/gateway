@@ -134,18 +134,11 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	if !resolution.Bridged() || resolution.Deployment.RouteID != "azure-chat-completions" || resolution.WireRequestType() != schemas.ChatCompletionRequest {
 		t.Fatalf("named Chat Completions route resolved to %s on %s", resolution.Deployment.ID, resolution.Deployment.RouteID)
 	}
-	// The test catalog's Chat Completions route of OpenAI takes Chat Completions alone, so its
-	// search model takes no Responses request.
-	if _, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5-search-api-2025-10-14","input":"hi"}`),
-	}); err == nil {
-		t.Fatal("a route that lists Chat Completions alone took a Responses request")
-	}
 }
 
-// OpenAI serves its search models on Chat Completions alone, and the catalog lists Responses on
-// that route, so a Responses request reaches one through the translation, and its hold covers the
-// search that every call of the model bills. A model with a Responses route keeps it.
+// OpenAI serves its search models on Chat Completions alone, so a Responses request reaches one
+// through the translation, and its hold covers the search that every call of the model bills. A
+// model with a Responses route keeps it.
 func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 	catalogtest.UseFallback(t)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{

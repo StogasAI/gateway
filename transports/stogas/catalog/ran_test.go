@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -64,13 +63,7 @@ func TestAReplyFindsEveryDeploymentOfItsRoute(t *testing.T) {
 		return d.Hosting + " " + d.Upstream.ModelFormat + " " + d.Upstream.DeploymentType + " " + d.Upstream.ReasoningMode + " " + geo
 	}
 	for _, route := range snap.graph.Routes {
-		if !slices.Contains(route.AcceptedInterfaces, string(RouteResponses)) && !slices.Contains(route.AcceptedInterfaces, string(RouteChat)) {
-			continue
-		}
 		interfaceRoute := RouteResponses
-		if !slices.Contains(route.AcceptedInterfaces, string(RouteResponses)) {
-			interfaceRoute = RouteChat
-		}
 		groups := map[string][]Deployment{}
 		for id := range snap.graph.Deployments {
 			if deployment, ok := snap.deploymentFromCompiledAt(id, route, now); ok {

@@ -24,7 +24,8 @@ import (
 // that takes the client's interface itself gets it, unless the model field names its route for the
 // other interface or the request is a Chat Completions request that needs Responses, such as one
 // with tools or reasoning history (chatThroughResponses). The API of a route says which interface it
-// serves through the translation (providerRoute.translates), once the catalog lists that interface.
+// serves through the translation (providerRoute.translates). A Messages request takes the way of its
+// Responses form.
 
 // bridgeWire is the interface on which a bridged deployment takes the requests on an interface.
 var bridgeWire = map[Route]Route{RouteChat: RouteResponses, RouteResponses: RouteChat}
@@ -32,18 +33,6 @@ var bridgeWire = map[Route]Route{RouteChat: RouteResponses, RouteResponses: Rout
 // chatReasoningFields are the reasoning controls of a Chat Completions body, which the reasoning
 // checks normalize for each deployment before the translation reads them.
 var chatReasoningFields = []string{"reasoning", "reasoning_display", "reasoning_effort", "reasoning_max_tokens"}
-
-// routeBridges reports whether a route serves requests on route only through the translation.
-func routeBridges(node compiledRoute, route Route) bool {
-	return routeServes(node, route) &&
-		providerRoutes[node.ID].translates(route)
-}
-
-// routeServes reports whether a route serves requests on route, itself or through the
-// translation.
-func routeServes(node compiledRoute, route Route) bool {
-	return slices.Contains(node.AcceptedInterfaces, route.Interface())
-}
 
 // bridges reports whether the deployment serves requests on route only through the translation.
 func (d Deployment) bridges(route Route) bool { return providerRoutes[d.RouteID].translates(route) }
@@ -533,11 +522,10 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 // any policy, so that a policy only removes deployments and never changes the interface on which
 // the gateway calls one.
 func (q routingQuery) servedElsewhere(visited compiledRoute, id string, deployment *compiledDeployment) bool {
-	bridging := routeBridges(visited, q.route)
+	bridging := providerRoutes[visited.ID].translates(q.route)
 	for routeID := range deployment.Routes {
 		node, ok := q.state.graph.Routes[routeID]
-		if !ok || routeBridges(node, q.route) == bridging || !routeBridges(node, q.route) && !routeSupportsInterface(node, q.route) ||
-			!servesAt(deployment, node, q.now) {
+		if !ok || providerRoutes[routeID].translates(q.route) == bridging || !servesAt(deployment, node, q.now) {
 			continue
 		}
 		if path := q.state.path(id, node); !q.selection.Selects(&path) {

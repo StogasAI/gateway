@@ -2429,9 +2429,8 @@ func TestSnapshotValidationRejectsRoutesWithoutCompiledTransportContracts(t *tes
 	graph := whole["graph"].(map[string]any)
 	routes := graph["routes"].(map[string]any)
 	routes["openai-uncompiled"] = map[string]any{
-		"interface":          "responses",
-		"acceptedInterfaces": []any{"responses"},
-		"providerId":         "openai",
+		"interface":  "responses",
+		"providerId": "openai",
 	}
 	broken, err := json.Marshal(whole)
 	if err != nil {
@@ -2443,44 +2442,18 @@ func TestSnapshotValidationRejectsRoutesWithoutCompiledTransportContracts(t *tes
 	}
 }
 
-// A gateway serves an interface before catalogs list it, so a route translates one only once its
-// catalog lists it, and that catalog must say that the route converts it.
-func TestRoutesTranslateTheInterfacesThatTheirCatalogLists(t *testing.T) {
-	load := func(change func(route map[string]any)) (*snapshot, error) {
-		var whole map[string]any
-		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
-			t.Fatal(err)
-		}
-		change(whole["graph"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any))
-		changed, err := json.Marshal(whole)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return snapshotFromCatalogBytes(changed)
+// The gateway calls each route's API in its own code, so a catalog that names another one for a route is refused.
+func TestSnapshotValidationRejectsAnotherAPIOfARoute(t *testing.T) {
+	var whole map[string]any
+	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
+		t.Fatal(err)
 	}
-
-	listed, err := load(func(map[string]any) {})
+	whole["graph"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)["interface"] = "responses"
+	changed, err := json.Marshal(whole)
 	if err != nil {
 		t.Fatal(err)
 	}
-	route := listed.graph.Routes["chutes-chat-completions-tee"]
-	if !routeBridges(route, RouteResponses) || routeSupportsInterface(route, RouteResponses) ||
-		!routeSupportsInterface(route, RouteChat) || routeBridges(route, RouteChat) {
-		t.Fatalf("a Chat Completions route that accepts Responses does not translate it: %+v", route.AcceptedInterfaces)
-	}
-
-	unlisted, err := load(func(route map[string]any) {
-		route["acceptedInterfaces"] = []any{"chat_completions"}
-	})
-	if err != nil {
-		t.Fatalf("catalog whose route lists fewer interfaces was refused: %v", err)
-	}
-	if route := unlisted.graph.Routes["chutes-chat-completions-tee"]; routeServes(route, RouteResponses) {
-		t.Fatal("a route serves an interface that its catalog does not list")
-	}
-
-	if _, err := load(func(route map[string]any) { route["interface"] = "responses" }); err == nil ||
-		!strings.Contains(err.Error(), "is not a compiled gateway transport contract") {
+	if _, err := snapshotFromCatalogBytes(changed); err == nil || !strings.Contains(err.Error(), "is not a compiled gateway transport contract") {
 		t.Fatalf("catalog that names another API for a route than the gateway calls was accepted: %v", err)
 	}
 }

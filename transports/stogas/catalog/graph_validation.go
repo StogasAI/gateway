@@ -185,10 +185,7 @@ func validateCompiledRoutes(graph compiledGraph) error {
 
 func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRoute) error {
 	served, ok := providerRoutes[routeID]
-	if !ok ||
-		route.ProviderID != string(served.provider) ||
-		route.Interface != served.api ||
-		!listsAcceptedInterfaces(route.AcceptedInterfaces, served.accepts()) {
+	if !ok || route.ProviderID != string(served.provider) || route.Interface != served.api {
 		return fmt.Errorf("route %s is not a compiled gateway transport contract", routeID)
 	}
 	if _, ok := graph.Providers[route.ProviderID]; !ok {
@@ -201,18 +198,6 @@ func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRo
 		return fmt.Errorf("route %s has an invalid retirementDate", routeID)
 	}
 	return nil
-}
-
-// listsAcceptedInterfaces reports whether a route lists only interfaces that the gateway accepts
-// on it, each once. A route can list fewer, so that a gateway serves an interface before catalogs
-// list it.
-func listsAcceptedInterfaces(listed, served []string) bool {
-	for index, name := range listed {
-		if !slices.Contains(served, name) || slices.Contains(listed[:index], name) {
-			return false
-		}
-	}
-	return len(listed) > 0
 }
 
 // validateCompanies checks that a graph names only the catalog's companies: each author and

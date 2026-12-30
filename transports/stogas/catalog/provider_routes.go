@@ -20,8 +20,8 @@ const (
 // providerRoute is an API of a provider that the gateway calls.
 type providerRoute struct {
 	provider schemas.ModelProvider
-	// api is the format of the route's requests, which decides the client interfaces that it can serve and how its
-	// deployments name hosted tools.
+	// api is the format of the route's requests, which decides which client interfaces it serves through a translation
+	// and how its deployments name hosted tools.
 	api string
 	// core names core's provider for the route where it is not the provider itself. Core runs one format for each
 	// provider, so a cloud has one for each format besides Claude's, while billing, routing and the adapter keep the
@@ -49,7 +49,7 @@ var providerRoutes = map[string]providerRoute{
 	"chutes-chat-completions":           {provider: ProviderChutes, api: apiChatCompletions},
 	"chutes-chat-completions-tee":       {provider: ProviderChutes, api: apiChatCompletions},
 	"google-ai-studio-generate-content": {provider: ProviderGoogleAIStudio, api: apiGenerateContent},
-	// OpenAI's Responses API refuses the search models, so this route serves those on both interfaces.
+	// OpenAI's Responses API refuses the search models, so this route serves those on every interface.
 	"openai-chat-completions": {provider: schemas.OpenAI, api: apiChatCompletions},
 	"openai-responses":        {provider: schemas.OpenAI, api: apiResponses},
 
@@ -88,17 +88,10 @@ var providerRoutes = map[string]providerRoute{
 // coreProvider is core's provider that runs the route's requests.
 func (r providerRoute) coreProvider() schemas.ModelProvider { return cmp.Or(r.core, r.provider) }
 
-// accepts lists the client interfaces that the route can serve. Core writes each of them for Claude's Messages API.
-// Every other API serves Chat Completions and Responses, one of them through the translation (bridge.go).
-func (r providerRoute) accepts() []string {
-	if r.api == apiMessages {
-		return []string{"chat_completions", "responses", "messages"}
-	}
-	return []string{"chat_completions", "responses"}
-}
-
 // translates reports whether the route serves requests on a client interface only through the translation between Chat
-// Completions and Responses. Gemini's own API gets a Responses request as core writes it from a Chat Completions one.
+// Completions and Responses (bridge.go). Every route serves every client interface: core writes each one for Claude's
+// Messages API, and a Messages request is planned in its Responses form. Gemini's own API gets a Responses request as
+// core writes it from a Chat Completions one.
 func (r providerRoute) translates(route Route) bool {
 	switch r.api {
 	case apiChatCompletions, apiGenerateContent:

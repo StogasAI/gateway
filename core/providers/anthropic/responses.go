@@ -576,6 +576,11 @@ func upgradeLateSummaryToThinkingBlock(
 	// content_block_stop at output_item.done, resolve to it instead of the closed one.
 	newIdx := state.allocBlockIndex(key)
 
+	return append(events, thinkingBlockStart(ctx, bifrostResp, newIdx)), newIdx
+}
+
+// thinkingBlockStart opens the thinking block of a reasoning item at its first delta.
+func thinkingBlockStart(ctx *schemas.BifrostContext, bifrostResp *schemas.BifrostResponsesStreamResponse, index *int) *AnthropicStreamEvent {
 	// Same signature seeding as the thinking branch at output_item.added: when the id
 	// is being smuggled through the signature, the reopened block carries it too, so a
 	// client replaying this turn folds the thinking half back together with the
@@ -584,17 +589,31 @@ func upgradeLateSummaryToThinkingBlock(
 	if streamEmbedsReasoningItemID(ctx, bifrostResp.ExtraFields) {
 		signature = providerUtils.EmbedReasoningItemID(bifrostResp.ItemID, "")
 	}
-	events = append(events, &AnthropicStreamEvent{
+	return &AnthropicStreamEvent{
 		Type:  AnthropicStreamEventTypeContentBlockStart,
-		Index: newIdx,
+		Index: index,
 		ContentBlock: &AnthropicContentBlock{
 			Type:      AnthropicContentBlockTypeThinking,
 			Thinking:  schemas.Ptr(""),
 			Signature: &signature,
 		},
-	})
+	}
+}
 
-	return events, newIdx
+// reasoningGoesOn reports a reasoning item whose block waits. Stogas: an item can start with nothing, and OpenAI writes
+// the start of the encrypted reasoning on output_item.added and all of it on output_item.done, so a block that opened
+// with the first would send the model back a part of what it thought. The block opens with the item's first text, or
+// holds the payload at its end. Claude's own redacted thinking is whole from the start.
+func reasoningGoesOn(item *schemas.ResponsesMessage) bool {
+	encrypted, hasSummary := reasoningPayloadAndSummary(item)
+	if !isReasoningItem(item) || hasSummary {
+		return false
+	}
+	if encrypted == "" {
+		return true
+	}
+	_, _, claude := schemas.ClaudeReasoningToken(*item.ResponsesReasoning.EncryptedContent)
+	return !claude
 }
 
 // reasoningPayloadAndSummary reports a reasoning item's encrypted payload (empty
@@ -660,6 +679,21 @@ func blockAcceptsDeltaType(blockType AnthropicContentBlockType, deltaType Anthro
 	default:
 		return true
 	}
+}
+
+// hasAnthropicStreamBlock reports whether an output item becomes a block of a Messages reply. A list of an MCP server's
+// tools does not, nor does an item of a tool that only another provider's interface has.
+func hasAnthropicStreamBlock(item *schemas.ResponsesMessage) bool {
+	if item == nil || item.Type == nil || isVerbatimToolSearchItem(item) {
+		return true
+	}
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeMessage, schemas.ResponsesMessageTypeReasoning, schemas.ResponsesMessageTypeFunctionCall,
+		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeComputerCall, schemas.ResponsesMessageTypeWebSearchCall,
+		schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeAdvisorCall:
+		return true
+	}
+	return false
 }
 
 // reverseStreamItemKey derives a stable per-item key for content-block index
@@ -3840,7 +3874,14 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 		if isVerbatimToolSearchItem(bifrostResp.Item) {
 			return nil
 		}
+		// Stogas: an item that Claude has no block for opens none, as it leaves nothing at its end.
+		if !hasAnthropicStreamBlock(bifrostResp.Item) {
+			return nil
+		}
 		addedState := getOrCreateAnthropicToResponsesStreamState(ctx)
+		if !addedState.passthrough && reasoningGoesOn(bifrostResp.Item) {
+			return nil
+		}
 		blockIdx := addedState.allocBlockIndex(reverseStreamItemKey(bifrostResp))
 
 		// A computer call's actions only arrive on output_item.done, and a batched call
@@ -4154,13 +4195,14 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 	case schemas.ResponsesStreamResponseTypeContentPartAdded:
 		return nil
 
-	case schemas.ResponsesStreamResponseTypeOutputTextDelta:
+	// Stogas: a refusal is text of the reply, as in a whole one.
+	case schemas.ResponsesStreamResponseTypeOutputTextDelta, schemas.ResponsesStreamResponseTypeRefusalDelta:
 		streamResp.Type = AnthropicStreamEventTypeContentBlockDelta
 		streamResp.Index = getOrCreateAnthropicToResponsesStreamState(ctx).blockIndexFor(reverseStreamItemKey(bifrostResp))
-		if bifrostResp.Delta != nil {
+		if text := cmp.Or(bifrostResp.Delta, bifrostResp.Refusal); text != nil {
 			streamResp.Delta = &AnthropicStreamDelta{
 				Type: AnthropicStreamDeltaTypeText,
-				Text: bifrostResp.Delta,
+				Text: text,
 			}
 		}
 
@@ -4215,6 +4257,12 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 	case schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, schemas.ResponsesStreamResponseTypeReasoningTextDelta:
 		state := getOrCreateAnthropicToResponsesStreamState(ctx)
 		key := reverseStreamItemKey(bifrostResp)
+		// Stogas: the first text of an item that waited for it opens its block (reasoningGoesOn).
+		if _, open := state.blockIndexByItem[key]; !open {
+			start := thinkingBlockStart(ctx, bifrostResp, state.allocBlockIndex(key))
+			state.setBlockType(*start.Index, AnthropicContentBlockTypeThinking)
+			return append([]*AnthropicStreamEvent{start}, toAnthropicResponsesStreamEvents(ctx, bifrostResp)...)
+		}
 		idx := state.blockIndexFor(key)
 
 		// A delta arriving for a block opened as redacted_thinking means the item had
@@ -4266,6 +4314,9 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 		return nil
 
 	case schemas.ResponsesStreamResponseTypeOutputItemDone:
+		if !hasAnthropicStreamBlock(bifrostResp.Item) {
+			return nil
+		}
 		getOrCreateAnthropicToResponsesStreamState(ctx).clearEmittedTextProgress(reverseStreamItemKey(bifrostResp))
 		if isVerbatimToolSearchItem(bifrostResp.Item) {
 			return openAIToolSearchItemStreamEvents(ctx, bifrostResp)
@@ -4562,16 +4613,18 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 			// on the start frame, which is why it never receives deltas.
 			state := getOrCreateAnthropicToResponsesStreamState(ctx)
 			key := reverseStreamItemKey(bifrostResp)
-			idx := state.blockIndexFor(key)
-			events := []*AnthropicStreamEvent{{
-				Type:  AnthropicStreamEventTypeContentBlockStop,
-				Index: idx,
-			}}
+			// Stogas: an item that showed no reasoning is its payload alone (reasoningGoesOn).
+			index, open := state.blockIndexByItem[key]
+			idx := &index
+			var events []*AnthropicStreamEvent
+			if open {
+				events = append(events, &AnthropicStreamEvent{Type: AnthropicStreamEventTypeContentBlockStop, Index: idx})
+			}
 
 			encrypted, _ := reasoningPayloadAndSummary(bifrostResp.Item)
 			signatureSent := state.reasoningSignaturesByItem[key]
 			delete(state.reasoningSignaturesByItem, key)
-			openedAsThinking := idx != nil && state.blockType(*idx) == AnthropicContentBlockTypeThinking
+			openedAsThinking := !open || state.blockType(index) == AnthropicContentBlockTypeThinking
 			// An item upgraded mid-stream (upgradeLateSummaryToThinkingBlock) also reads
 			// as "opened as thinking" here, because its key now points at the reopened
 			// block -- but its payload already went out in `data` on the redacted block
@@ -4600,10 +4653,29 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 			return events
 		} else if bifrostResp.Item != nil &&
 			bifrostResp.Item.Type != nil &&
-			(*bifrostResp.Item.Type == schemas.ResponsesMessageTypeFunctionCall ||
-				*bifrostResp.Item.Type == schemas.ResponsesMessageTypeMCPCall) {
+			*bifrostResp.Item.Type == schemas.ResponsesMessageTypeMCPCall {
 
-			// Function call or MCP call complete - just emit content_block_stop
+			// Stogas: the call closes and its result follows in a block of its own, as in a whole reply.
+			state := getOrCreateAnthropicToResponsesStreamState(ctx)
+			events := []*AnthropicStreamEvent{{
+				Type:  AnthropicStreamEventTypeContentBlockStop,
+				Index: state.blockIndexFor(reverseStreamItemKey(bifrostResp)),
+			}}
+			if bifrostResp.Item.ResponsesToolMessage != nil {
+				if result := anthropicMCPResultBlock(bifrostResp.Item); result != nil {
+					index := state.allocBlockIndex("")
+					events = append(events,
+						&AnthropicStreamEvent{Type: AnthropicStreamEventTypeContentBlockStart, Index: index, ContentBlock: result},
+						&AnthropicStreamEvent{Type: AnthropicStreamEventTypeContentBlockStop, Index: index},
+					)
+				}
+			}
+			return events
+		} else if bifrostResp.Item != nil &&
+			bifrostResp.Item.Type != nil &&
+			*bifrostResp.Item.Type == schemas.ResponsesMessageTypeFunctionCall {
+
+			// Function call complete - just emit content_block_stop
 			streamResp.Type = AnthropicStreamEventTypeContentBlockStop
 			streamResp.Index = getOrCreateAnthropicToResponsesStreamState(ctx).blockIndexFor(reverseStreamItemKey(bifrostResp))
 		} else {
@@ -4678,8 +4750,7 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 		anthropicContentDeltaEvent := &AnthropicStreamEvent{
 			Type: AnthropicStreamEventTypeMessageDelta,
 			Delta: &AnthropicStreamDelta{
-				StopReason:   schemas.Ptr(AnthropicStopReasonEndTurn),
-				StopSequence: schemas.Ptr(""),
+				StopReason: schemas.Ptr(AnthropicStopReasonEndTurn), // Stogas: stop_sequence is null, as Anthropic sends it.
 			},
 		}
 		// Convert usage from Bifrost to Anthropic
@@ -4745,22 +4816,10 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 			}
 		}
 
-	case schemas.ResponsesStreamResponseTypeMCPCallCompleted:
-		// MCP call completed - emit content_block_stop
-		streamResp.Type = AnthropicStreamEventTypeContentBlockStop
-		streamResp.Index = getOrCreateAnthropicToResponsesStreamState(ctx).blockIndexFor(reverseStreamItemKey(bifrostResp))
-
-	case schemas.ResponsesStreamResponseTypeMCPCallFailed:
-		// MCP call failed - emit error event
-		streamResp.Type = AnthropicStreamEventTypeError
-		errorMsg := "MCP call failed"
-		if bifrostResp.Message != nil {
-			errorMsg = *bifrostResp.Message
-		}
-		streamResp.Error = &AnthropicStreamError{
-			Type:    "error",
-			Message: errorMsg,
-		}
+	case schemas.ResponsesStreamResponseTypeMCPCallCompleted, schemas.ResponsesStreamResponseTypeMCPCallFailed:
+		// Stogas: the end of the item closes the block and holds the result, also of a call that failed.
+		// The model goes on after one, so an error event would end a reply that its provider finishes.
+		return nil
 
 	case "message_delta":
 		// Check if integration type in ctx is anthropic
@@ -6228,6 +6287,17 @@ func convertAnthropicMessagesToBifrostMessages(ctx *schemas.BifrostContext, anth
 	return bifrostMessages
 }
 
+// trailingSignature reports whether the last blocks of a reply show no reasoning and follow a text.
+func trailingSignature(messages []AnthropicMessage, last []AnthropicContentBlock) bool {
+	shows := func(block AnthropicContentBlock) bool { return block.Type != AnthropicContentBlockTypeRedactedThinking }
+	says := func(text *string) bool { return text != nil && *text != "" }
+	return !slices.ContainsFunc(last, shows) && slices.ContainsFunc(messages, func(message AnthropicMessage) bool {
+		return says(message.Content.ContentStr) || slices.ContainsFunc(message.Content.ContentBlocks, func(block AnthropicContentBlock) bool {
+			return block.Type == AnthropicContentBlockTypeText && says(block.Text)
+		})
+	})
+}
+
 // ConvertBifrostMessagesToAnthropicMessages converts an array of Bifrost ResponsesMessage to Anthropic message format
 // This is the main conversion method from Bifrost to Anthropic - handles all message types and returns messages + system content.
 // provider and model are used to gate mid-conversation system message support (Anthropic + Opus 4.8+ only).
@@ -6818,7 +6888,12 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 
 		case schemas.ResponsesMessageTypeMCPListTools:
 			// The connector's list of a server's tools goes back in the assistant message where
-			// Claude's reply held it, which keeps the connector from asking the server again.
+			// Claude's reply held it, which keeps the connector from asking the server again. A reply
+			// of another model leaves its list out, because only clients that name a newer version of
+			// the connector know the block.
+			if !isRequestMessage {
+				continue
+			}
 			flushPendingToolResults()
 			if listing := convertBifrostMCPListToolsToAnthropicBlock(&msg); listing != nil {
 				if currentAssistantMessage == nil {
@@ -7095,15 +7170,17 @@ func convertBifrostMessagesToAnthropicMessages(ctx *schemas.BifrostContext, bifr
 	// Flush any remaining pending tool calls (with tracking)
 	flushPendingToolCallsWithTracking()
 
+	// Stogas: a final turn that holds only thinking goes to Claude too, and a reply that ends in reasoning, as one
+	// that its output limit cut, keeps it. A signature alone after the text stays out, as in a stream
+	// (holdTrailingSignature).
+	if len(pendingReasoningContentBlocks) > 0 && (native || !isRequestMessage && !trailingSignature(anthropicMessages, pendingReasoningContentBlocks)) {
+		anthropicMessages = append(anthropicMessages, AnthropicMessage{
+			Role:    AnthropicMessageRoleAssistant,
+			Content: AnthropicContent{ContentBlocks: pendingReasoningContentBlocks},
+		})
+		markClientTurn()
+	}
 	if native {
-		// Stogas: a final turn that holds only thinking goes to Claude too.
-		if len(pendingReasoningContentBlocks) > 0 {
-			anthropicMessages = append(anthropicMessages, AnthropicMessage{
-				Role:    AnthropicMessageRoleAssistant,
-				Content: AnthropicContent{ContentBlocks: pendingReasoningContentBlocks},
-			})
-			markClientTurn()
-		}
 		anthropicMessages = joinConsecutiveTurns(anthropicMessages, clientTurns)
 	}
 	if midConvSystemSupported {

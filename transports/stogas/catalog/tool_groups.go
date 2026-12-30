@@ -128,7 +128,7 @@ func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *requestPla
 	if err != nil {
 		return nil, err
 	}
-	tools.hosted.addFeatures(fields, params.thinking.titles, variants.attachments)
+	tools.hosted.addFeatures(fields, params.thinking.display == "titles", variants.attachments)
 	selections, removed, err = filterRequestParameters(selections, fields, route, input.messages, gap, params)
 	if err := kept(removed, err); err != nil {
 		return nil, err

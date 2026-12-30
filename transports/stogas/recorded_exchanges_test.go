@@ -422,8 +422,10 @@ func clientReply(api string, call geminiCall) any {
 	switch {
 	case api == "/v1/chat/completions":
 		return call.reply.ChatResponse
-	case api == "/v1/messages":
+	case api == "/v1/messages" && call.state.Resolution.RelaysClaude():
 		return call.reply.ResponsesResponse.ExtraFields.RawResponse
+	case api == "/v1/messages":
+		return ClaudeReply(call.state, call.reply.ResponsesResponse)
 	}
 	return call.reply.ResponsesResponse
 }

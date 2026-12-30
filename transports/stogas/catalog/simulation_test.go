@@ -71,8 +71,6 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		message string
 	}{
 		{name: "every pair beyond the fallbacks", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}}, pairs: 6, reached: 3},
-		{name: "another interface", route: RouteResponses, model: "deployment:openai-gpt-5-search-api-2025-10-14", credentials: map[string][]int{"openai": {0}},
-			removed: []string{"interface openai"}, code: "model_unavailable"},
 		// Deployments without Responses take Responses requests through Chat Completions.
 		{name: "Chat Completions for Responses", route: RouteResponses, model: "gpt-oss-120b", credentials: map[string][]int{"azure": {0}},
 			pairs: 8, reached: 3},
@@ -83,7 +81,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		{name: "a routes list without the Responses route", route: RouteResponses, model: "deployment:azure-gpt-5.6-sol", credentials: map[string][]int{"azure": {0}},
 			base:    compose(`{}`, `{"routing":{"nodes":{"allow":["route:azure-chat-completions"]}}}`),
 			removed: []string{"lists azure/azure-gpt-5.6-sol @1"}, code: "model_unavailable"},
-		{name: "a missing credential outranks another interface", model: "gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
+		{name: "a provider without a credential", model: "gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, pairs: 1, reached: 1},
 		{name: "exact deployment without a credential", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
 			removed: []string{"no_credential azure"}, code: "model_unavailable"},

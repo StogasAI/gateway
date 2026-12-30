@@ -409,17 +409,17 @@ func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBl
 	}
 }
 
-// carryMessageEfforts gives the deployment the efforts that system messages of a Messages request set for
-// the turns after them: the nearest that it has, or, where it takes none on a message, the one in effect for
-// the reply as the effort of the request.
-func (r *ResolvedRequest) carryMessageEfforts(request *openaiprovider.OpenAIResponsesRequest) error {
+// carryMessagesReasoning gives the deployment the reasoning controls of a Messages request. The efforts that its
+// system messages set for the turns after them become the nearest that the deployment has, or, where it takes none on
+// a message, the one in effect for the reply becomes the effort of the request.
+func (r *ResolvedRequest) carryMessagesReasoning(request *openaiprovider.OpenAIResponsesRequest, own messagesReasoning) error {
 	input := request.Input.OpenAIResponsesRequestInputArray
-	if !schemas.HasPerMessageOutputConfig(input) {
-		return nil
-	}
 	if !r.Deployment.takesMessageEffort() {
 		hoisted := (&schemas.BifrostResponsesRequest{Input: input, Params: &request.ResponsesParameters}).HoistPerMessageEffort()
 		request.Input.OpenAIResponsesRequestInputArray, request.Reasoning = hoisted.Input, hoisted.Params.Reasoning
+		if !r.UsesClaudeWire() {
+			request.Reasoning = own.control(request.Reasoning, r.Deployment)
+		}
 		return nil
 	}
 	for index := range input {
@@ -531,14 +531,21 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 			return nil, nil, messagesError("thinking.enabled.budget_tokens", "Input should be greater than or equal to 1024")
 		}
 	}
-	// The route serves Claude alone, so core converts every request as Claude's, whatever the
-	// selector names: it keeps signed thinking in the place where the client sent it.
+	// Core converts the request as one for Claude, whichever models can serve it, so it keeps signed thinking in the
+	// place where the client sent it.
 	request.Model = "claude"
 	for m := range request.Messages {
 		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	converted := request.ToBifrostResponsesRequest(ctx)
+	for index := range converted.Input {
+		item := &converted.Input[index]
+		if item.Type == nil || *item.Type == schemas.ResponsesMessageTypeMessage || *item.Type == schemas.ResponsesMessageTypeFunctionCall {
+			// Core makes one up, so that one request would never have the same body twice. No provider needs it.
+			item.ID = nil
+		}
+	}
 	responses := make(map[string]json.RawMessage, len(fields))
 	for _, name := range messagesPassedFields {
 		if raw := fields[name]; rawJSONValueSet(raw) {
@@ -601,6 +608,20 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		}
 	}
 	return responses, ctx.GetUserValues(), nil
+}
+
+// RelaysClaude reports a request whose client gets Claude's reply as Claude wrote it: a Messages request that Claude
+// serves. The reply of any other model is converted into Claude's form.
+func (r *ResolvedRequest) RelaysClaude() bool { return r.Messages && r.UsesClaudeWire() }
+
+// MessagesReplyContext holds what core kept of a Messages request for the conversion of its reply, such as the name of
+// the client's own tool search.
+func (r *ResolvedRequest) MessagesReplyContext() *schemas.BifrostContext {
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	for key, value := range r.messagesContext {
+		ctx.SetValue(key, value)
+	}
+	return ctx
 }
 
 // messagesToolChoice writes a tool_choice into the Responses form: any as required, a named tool as

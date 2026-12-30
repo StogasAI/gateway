@@ -185,6 +185,8 @@ type geminiCall struct {
 	// reply is a whole reply and chunks are a stream's, on the interface that the client called.
 	reply  *schemas.BifrostResponse
 	chunks []*schemas.BifrostStreamChunk
+	// ended is the reply that the last event of a provider's Responses stream holds.
+	ended *schemas.BifrostResponsesResponse
 	// failure is Google's error, before or inside a stream.
 	failure *schemas.BifrostError
 }
@@ -318,6 +320,9 @@ func runCall(t *testing.T, state *State, answer http.HandlerFunc) (geminiCall, e
 		if chunk.BifrostError != nil {
 			call.failure = chunk.BifrostError
 			return nil
+		}
+		if event := chunk.BifrostResponsesStreamResponse; event != nil && event.Response != nil {
+			call.ended = event.Response
 		}
 		if bridged == nil {
 			call.chunks = append(call.chunks, chunk)

@@ -48,7 +48,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	}
 	ctx.ClearValue(schemas.BifrostContextKeyDroppedUnsupportedTools)
 	resolution.NameModel(ctx)
-	if resolution.Messages {
+	if resolution.RelaysClaude() {
 		prepareMessagesCall(ctx, resolution)
 	}
 
@@ -93,8 +93,8 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 				return err
 			}
 		}
-		// A Messages client reads Claude's own events, whose names nothing changes back.
-		if !resolution.Messages {
+		// Claude's own events reach a Messages client as they are, so nothing would change a name back.
+		if !resolution.RelaysClaude() {
 			responses = providerutils.AliasResponsesToolNames(responses, resolution.ToolNameLimit())
 		}
 		request.ResponsesRequest = responses

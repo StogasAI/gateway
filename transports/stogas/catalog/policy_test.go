@@ -462,8 +462,8 @@ func TestRoutingPolicyCanSelectACompatibleDeploymentVariant(t *testing.T) {
 	}
 }
 
-// A route lists every interface that it serves, so a policy that wants the provider to take the
-// client's interface itself names the ones that the gateway converts.
+// Every route serves every interface, so a policy that wants the provider to take the client's
+// interface itself compares it with the route's own.
 func TestRoutingPolicyCanRefuseConvertedInterfaces(t *testing.T) {
 	loadTestCatalog(t)
 	resolve := func(query string) (*ResolvedRequest, error) {
@@ -476,9 +476,9 @@ func TestRoutingPolicyCanRefuseConvertedInterfaces(t *testing.T) {
 			Policy: config,
 		})
 	}
-	converted, err := resolve(`request.interface in route.acceptedInterfaces`)
+	converted, err := resolve(`request.interface == 'responses'`)
 	if err != nil || !converted.Bridged() {
-		t.Fatalf("a route that lists Responses did not serve it by conversion: %v", err)
+		t.Fatalf("a Chat Completions route did not serve Responses by conversion: %v", err)
 	}
 	if _, err := resolve(`request.interface == route.interface`); !errors.Is(err, ErrModelUnavailable) {
 		t.Fatalf("a policy that requires the provider's own API reached a route that converts: %v", err)

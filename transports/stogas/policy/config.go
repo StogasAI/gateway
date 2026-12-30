@@ -1018,8 +1018,7 @@ var exactFieldTypes = map[string]string{
 	"request.mcpTools": "string_list", "request.model": "string_list", "request.params": "string_list",
 	"request.reasoningEffort": "string", "request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp", "request.transport": "string",
-	"route.acceptedInterfaces": "string_list", "route.interface": "string", "route.postQuantumTls": "boolean",
-	"route.providerId": "string", "route.id": "string",
+	"route.interface": "string", "route.postQuantumTls": "boolean", "route.providerId": "string", "route.id": "string",
 }
 
 func init() {

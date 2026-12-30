@@ -1611,8 +1611,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 		} `json:"upstream"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"acceptedInterfaces"`
-		ProviderID string   `json:"providerId"`
+		ProviderID string `json:"providerId"`
 	}
 	type wirePayload struct {
 		AnthropicVersion    string `json:"anthropic_version"`
@@ -1693,7 +1692,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 			case gpt:
 				coreProvider = catalog.CoreProviderGoogleCloudOpenAIResponses
 			}
-			for _, interfaceName := range route.Interfaces {
+			for _, interfaceName := range servedInterfaces {
 				var (
 					path  string
 					route catalog.Route
@@ -1966,8 +1965,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 		Routes map[string]json.RawMessage `json:"routes"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"acceptedInterfaces"`
-		ProviderID string   `json:"providerId"`
+		ProviderID string `json:"providerId"`
 	}
 
 	deployments := map[string]matrixDeployment{}
@@ -1987,7 +1985,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 			if provider != schemas.Anthropic && routeID != "azure-anthropic-messages" {
 				continue
 			}
-			for _, interfaceName := range route.Interfaces {
+			for _, interfaceName := range servedInterfaces {
 				catalogRoute := catalog.RouteResponses
 				switch interfaceName {
 				case "chat_completions":

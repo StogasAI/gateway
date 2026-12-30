@@ -14,11 +14,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
-// limitRoute is what the test reads of a route in the embedded catalog: the provider's API there
-// and the client APIs that it takes.
+// limitRoute is what the test reads of a route in the embedded catalog: the provider's API there.
 type limitRoute struct {
-	Interface          string   `json:"interface"`
-	AcceptedInterfaces []string `json:"acceptedInterfaces"`
+	Interface string `json:"interface"`
 }
 
 // limitDeployment is what the test reads of a deployment in the embedded catalog.
@@ -104,20 +102,8 @@ func TestEveryDeploymentTakesEveryOutputLimit(t *testing.T) {
 	served := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(deployments)) {
 		deployment := deployments[id]
-		var accepted []string
-		for _, route := range deployment.Routes {
-			for _, name := range route.AcceptedInterfaces {
-				if !slices.Contains(accepted, name) {
-					accepted = append(accepted, name)
-				}
-			}
-		}
-		slices.Sort(accepted)
-		for _, name := range accepted {
-			request, known := paths[name]
-			if !known {
-				t.Fatalf("%s accepts the interface %q, which the test does not send", id, name)
-			}
+		for _, name := range servedInterfaces {
+			request := paths[name]
 			maximum := deployment.MaxOutputTokens
 			body := func(limit string) string { return fmt.Sprintf(request.body, id, request.field, limit) }
 			// The deployment is reachable when a request at its maximum resolves: a request that

@@ -2,9 +2,11 @@ package stogas
 
 import (
 	"github.com/maximhq/bifrost/core/bridge"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/tidwall/sjson"
 )
 
 // A bridged request reaches its deployment on the other one of Chat Completions and Responses,
@@ -15,6 +17,10 @@ import (
 //
 // The translation to Chat Completions writes the tools of a namespace and custom tools as functions, so a converted
 // call to one becomes a call of the client's own tool first.
+//
+// A client of Anthropic's Messages API gets the reply of another model than Claude in Claude's form, which core makes of
+// the Responses reply. A stream then holds what a stream of Claude holds, each of Claude's events raw on a chunk of its
+// own, so that a redaction, an export and a receipt read one form.
 
 // BridgedResponse returns the reply that the client of a unary request gets: for a bridged
 // request, the provider's reply on the client's interface, and otherwise the reply itself.
@@ -49,8 +55,12 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 	return &schemas.BifrostResponse{ResponsesResponse: converted}, nil
 }
 
-// BridgedStream converts the stream of a bridged request's provider into the stream of the
-// interface that its client called.
+// ClaudeReply is a whole reply of another model than Claude as a Messages client gets it.
+func ClaudeReply(state *State, reply *schemas.BifrostResponsesResponse) *anthropicprovider.AnthropicMessageResponse {
+	return anthropicprovider.ToAnthropicResponsesResponse(state.Resolution.MessagesReplyContext(), reply)
+}
+
+// BridgedStream converts the stream of a request's provider into the stream of the interface that its client called.
 type BridgedStream struct {
 	// reply reads the provider's stream, and converted what the client gets of it.
 	reply, converted *replyReader
@@ -65,19 +75,27 @@ type BridgedStream struct {
 	terminal *schemas.BifrostResponsesStreamResponse
 	// toChat converts a Responses stream for a Chat Completions client.
 	toChat bridge.ChatStream
-	ended  bool
+	// toClaude holds what core remembers of a stream that it converts for a Messages client, and is nil for any other.
+	toClaude *schemas.BifrostContext
+	ended    bool
 }
 
-// NewBridgedStream returns the converter of a bridged request's stream, or nil for any other
-// request.
+// NewBridgedStream returns the converter of a request's stream, or nil for a client that gets the provider's own.
 func NewBridgedStream(state *State) *BridgedStream {
-	if !state.Resolution.Bridged() {
+	stream := &BridgedStream{reply: state.reply}
+	if state.Resolution.Messages && !state.Resolution.RelaysClaude() {
+		stream.toClaude = state.Resolution.MessagesReplyContext()
+	}
+	if state.Resolution.Bridged() {
+		stream.converted = state.reply.converted()
+		stream.restore = providerutils.WrapResponsesToolRestorePostHookRunner(
+			func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
+				return result, err
+			}, state.Resolution.ClientTools())
+	} else if stream.toClaude == nil {
 		return nil
 	}
-	return &BridgedStream{reply: state.reply, converted: state.reply.converted(), restore: providerutils.WrapResponsesToolRestorePostHookRunner(
-		func(_ *schemas.BifrostContext, result *schemas.BifrostResponse, err *schemas.BifrostError) (*schemas.BifrostResponse, *schemas.BifrostError) {
-			return result, err
-		}, state.Resolution.ClientTools())}
+	return stream
 }
 
 // Convert returns the chunks of the client's stream that a chunk of the provider's stream, which
@@ -90,7 +108,43 @@ func (s *BridgedStream) Convert(chunk *schemas.BifrostStreamChunk) ([]*schemas.B
 	if s.reply.resolution.Route == catalog.RouteChat {
 		return s.chatChunks(chunk.BifrostResponsesStreamResponse)
 	}
-	return s.responsesEvents(chunk.BifrostChatResponse)
+	events := []*schemas.BifrostStreamChunk{chunk}
+	if s.reply.resolution.Bridged() {
+		var err error
+		if events, err = s.responsesEvents(chunk.BifrostChatResponse); err != nil {
+			return nil, err
+		}
+	}
+	if s.toClaude == nil {
+		return events, nil
+	}
+	return s.claudeEvents(events)
+}
+
+// claudeEvents returns the events of Claude's that Responses events become, each raw on a chunk of its own.
+func (s *BridgedStream) claudeEvents(events []*schemas.BifrostStreamChunk) ([]*schemas.BifrostStreamChunk, error) {
+	chunks := make([]*schemas.BifrostStreamChunk, 0, len(events))
+	for _, event := range events {
+		if event.BifrostResponsesStreamResponse == nil {
+			return nil, ErrProviderResponseMalformed
+		}
+		for _, claude := range anthropicprovider.ToAnthropicResponsesStreamResponse(s.toClaude, event.BifrostResponsesStreamResponse) {
+			raw, err := schemas.Marshal(claude)
+			if err == nil && claude.Type == anthropicprovider.AnthropicStreamEventTypeContentBlockDelta {
+				// Core writes the null stop_sequence of a message's delta on each piece of a block too. Anthropic
+				// doesn't, and the message that a receipt signs has no place for it.
+				raw, err = sjson.DeleteBytes(raw, "delta.stop_sequence")
+			}
+			if err != nil {
+				return nil, err
+			}
+			s.ended = s.ended || claude.Type == anthropicprovider.AnthropicStreamEventTypeMessageStop
+			chunk := &schemas.BifrostResponsesStreamResponse{Type: event.BifrostResponsesStreamResponse.Type}
+			chunk.ExtraFields.RawResponse = string(raw)
+			chunks = append(chunks, &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: chunk})
+		}
+	}
+	return chunks, nil
 }
 
 // chatChunks returns the Chat Completions chunks of a Responses event. A chunk that carries nothing

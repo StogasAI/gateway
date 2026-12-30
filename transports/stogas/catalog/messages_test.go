@@ -408,17 +408,10 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	}
 }
 
-// A Messages request reaches only the deployments of its own interface. One that selects what only
-// the other interfaces serve says so, unless the key could not use it there either, and one that
-// the policies leave no Standard deployment names speed, which selects the tier on Messages.
+// A Messages request that the policies leave no Standard deployment names speed, which selects the tier on Messages.
 func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	loadTestCatalog(t)
-	const others = "Your key can use the model only through Chat Completions and Responses, and not through Messages."
 	for _, test := range []struct{ model, routing, want string }{
-		{"provider:openai", ``, others},
-		{"gpt-5.6-sol", ``, others},
-		{"gpt-5.6-sol", `,"nodes":{"allow":["provider:azure"]}`, others},
-		{"gpt-5.6-sol", `,"nodes":{"allow":["author:anthropic"]}`, ErrModelUnavailable.Message},
 		{"provider:anthropic", `,"nodes":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
 		{"provider:anthropic", `,"nodes":{"allow":["author:openai"]}`,
 			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},

@@ -255,7 +255,6 @@ var fieldDomains = map[string]fieldDomain{
 	"route.id":                          catalogID,
 	"route.providerId":                  catalogID,
 	"route.interface":                   providerInterfaces,
-	"route.acceptedInterfaces":          interfaces,
 	"provider.id":                       catalogID,
 	"provider.headquarteredCountry":     country,
 	"request.hostedTools":               oneOf("web_search", "web_search_cached", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search", "unknown"),

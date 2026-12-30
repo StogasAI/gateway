@@ -150,10 +150,11 @@ func AllClientHeadersValue() string {
 	return allClientHeadersValue
 }
 
+// routes lists the routes on which a provider takes requests on an interface without the translation.
 func (s *snapshot) routes(provider schemas.ModelProvider, route Route) []compiledRoute {
 	routes := []compiledRoute{}
 	for _, routeNode := range s.graph.Routes {
-		if routeNode.ProviderID == string(provider) && routeSupportsInterface(routeNode, route) {
+		if routeNode.ProviderID == string(provider) && !providerRoutes[routeNode.ID].translates(route) {
 			routes = append(routes, routeNode)
 		}
 	}
@@ -279,10 +280,4 @@ func headerPriority(priority map[string]int, name string) int {
 		return value
 	}
 	return 100
-}
-
-// routeSupportsInterface reports whether a route takes requests on route itself, without the
-// translation between Chat Completions and Responses.
-func routeSupportsInterface(catalogRoute compiledRoute, route Route) bool {
-	return routeServes(catalogRoute, route) && !routeBridges(catalogRoute, route)
 }

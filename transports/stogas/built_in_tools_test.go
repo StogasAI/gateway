@@ -120,7 +120,7 @@ var (
 		{"memory_20250818", `{"type":"memory_20250818","name":"memory"}`, `{"type":"tool","name":"memory"}`, onWire("messages")},
 		{"nap_20270101", `{"type":"nap_20270101","name":"nap"}`, `{"type":"tool","name":"nap"}`, onWire("messages")},
 		{"text_editor_20250728", `{"type":"text_editor_20250728","name":"str_replace_based_edit_tool"}`, `{"type":"tool","name":"str_replace_based_edit_tool"}`, onWire("messages")},
-		{"tool_search_tool_bm25_20251119", `{"type":"tool_search_tool_bm25_20251119","name":"tool_search_tool_bm25"}`, ``, onWire("messages")},
+		{"tool_search", `{"type":"tool_search_tool_bm25_20251119","name":"tool_search_tool_bm25"}`, ``, func(route catalogRoute) bool { return route.wire == "messages" || searchesTools(route) }},
 	}
 )
 

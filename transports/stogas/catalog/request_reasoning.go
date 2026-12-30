@@ -408,9 +408,10 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 type messagesReasoning struct {
 	// names are the parameters that the request sends (policy.RequestParams).
 	names []string
-	// thinks reports thinking that the request turns on, off thinking that it turns off, and titles thinking of which
-	// the reply shows titles.
-	thinks, off, titles bool
+	// thinks reports thinking that the request turns on, and off thinking that it turns off.
+	thinks, off bool
+	// display is how the request wants its thinking shown, in Anthropic's word, or "".
+	display string
 	// effort is the effort that a system message sets for the reply, or "", and written the one that the request
 	// itself sets, which Claude also writes with where its thinking is off.
 	effort, written string
@@ -435,7 +436,7 @@ func messagesReasoningOf(request *anthropicprovider.AnthropicMessageRequest, inp
 		}
 		if thinking.Display != nil {
 			own.names = append(own.names, "reasoning_summary")
-			own.titles = *thinking.Display == "titles"
+			own.display = *thinking.Display
 		}
 		own.off = thinking.Type == "disabled"
 		own.thinks = !own.off
@@ -444,6 +445,32 @@ func messagesReasoningOf(request *anthropicprovider.AnthropicMessageRequest, inp
 		own.effort = effort
 	}
 	return own
+}
+
+// control is the reasoning control of a Messages request, from the one in its Responses form, as a deployment on
+// another wire than Claude's takes it. Claude takes an effort beside a thinking budget, and thinking that is on without
+// either. The deployment gets the one of the two that it has, and a model that would not reason by itself gets the
+// effort high for the second, at which most of Claude's models think by default.
+func (m messagesReasoning) control(reasoning *schemas.ResponsesParametersReasoning, deployment Deployment) *schemas.ResponsesParametersReasoning {
+	var control schemas.ResponsesParametersReasoning
+	if reasoning != nil {
+		control = *reasoning
+	}
+	switch effort, budget := control.Effort != nil, control.MaxTokens != nil; {
+	case effort && budget && deployment.ReasoningMaxTokens != nil:
+		control.Effort = nil
+	case effort && budget:
+		control.MaxTokens = nil
+	case !effort && !budget && m.thinks && !deployment.ReasonsByDefault():
+		control.Effort = new("high")
+	}
+	switch m.display {
+	case "summarized":
+		control.Summary = new("auto")
+	case "titles", "updates":
+		control.Summary = new("updates") // Neither shows a summary, and only Claude has them.
+	}
+	return &control
 }
 
 // requestReasoning returns the request's reasoning control as each deployment gets it under its output token
@@ -483,6 +510,10 @@ func requestReasoning(raw map[string]json.RawMessage, route Route, messages bool
 		return nil, nil
 	}
 	return func(deployment Deployment, outputLimit int) (normalizedReasoning, error) {
+		reasoning := reasoning
+		if messages && !deployment.UsesClaudeWire() {
+			reasoning = own.control(reasoning, deployment)
+		}
 		switch {
 		case deployment.bridges(RouteResponses):
 			// Translate gives the deployment the controls as Chat Completions take them.

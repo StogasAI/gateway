@@ -47,7 +47,7 @@ func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *s
 	reply = stogas.HealReply(state, reply, replyGrowth(memory))
 	var err error
 	if state.Resolution.Messages {
-		encoded, err = messagesReply(reply.ResponsesResponse, state.ServedModel())
+		encoded, err = messagesReply(state, reply.ResponsesResponse)
 	} else {
 		encoded, err = marshalPayload(unaryResponsePayload(reply, state.ServedModel()))
 	}

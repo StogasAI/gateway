@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -10,21 +11,26 @@ import (
 	"strings"
 	"testing"
 
+	verifier "github.com/StogasAI/stogas/go"
 	"github.com/tidwall/gjson"
 
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // TestRecordedRepliesReachTheOtherInterfaces answers a question on one interface with each recorded reply that a
 // provider wrote for another one. The client gets every text, the reasoning, each call with its arguments, and the
-// reason why the reply ended, whole and streamed. TestRecordedExchangesPassThrough does the same for the interface that
-// a reply was written for.
+// reason why the reply ended, whole and streamed. A Messages client also gets the events of a stream in the order in
+// which Claude sends them, a receipt can sign the message that they make, and it is the message of the whole reply.
+// TestRecordedExchangesPassThrough does the same for the interface that a reply was written for.
 func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 	const weather = `"name":"get_weather","parameters":{"type":"object","properties":{}}`
 	questions := map[string]string{
 		// OpenAI's reasoning models get a request with a function on Responses.
 		"/v1/chat/completions": `{"messages":[{"role":"user","content":"Hi"}],"tools":[{"type":"function","function":{` + weather + `}}]}`,
 		"/v1/responses":        `{"input":"Hi"}`,
+		"/v1/messages":         `{"max_tokens":1024,"messages":[{"role":"user","content":"Hi"}]}`,
 	}
 	replayed := map[string]int{}
 	replay := func(t *testing.T, serves func(id string) bool) {
@@ -41,8 +47,14 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 					continue
 				}
 				deployment := deployments[strings.TrimSuffix(recorded.Provider, "-claude")+" "+recorded.model(t)]
+				// streamed is the message that a stream makes, and whole a function that converts the reply at its end.
+				var streamed json.RawMessage
+				var whole func(*schemas.BifrostResponsesResponse) json.RawMessage
+				var ended *schemas.BifrostResponsesResponse
 				for api, question := range questions {
-					if api == wrote || deployment == "" {
+					// A Messages request can name none of the tools that make such calls.
+					if api == wrote || deployment == "" || api == "/v1/messages" && callsNotOnMessages.Match(
+						append(slices.Clone(recorded.Response.Body), bytes.Join(rawEvents(recorded.Response.Events), nil)...)) {
 						continue
 					}
 					var request map[string]json.RawMessage
@@ -54,8 +66,7 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 						request["stream"] = json.RawMessage("true")
 					}
 					state, err := recordedState(t, api, request)
-					if err != nil || state.Resolution.UsesClaudeWire() != (wrote == "/v1/messages") ||
-						wrote != "/v1/messages" && !state.Resolution.Bridged() {
+					if err != nil || wireInterface(state) != wrote {
 						continue
 					}
 					replayed[wrote+" on "+api]++
@@ -71,14 +82,44 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 						body = json.RawMessage(encodeJSON(t, clientReply(api, call)))
 					}
 					for _, chunk := range call.chunks {
-						if api == "/v1/responses" {
+						switch api {
+						case "/v1/responses":
 							events = append(events, json.RawMessage(encodeJSON(t, chunk.BifrostResponsesStreamResponse)))
-						} else {
+						case "/v1/messages":
+							events = append(events, json.RawMessage(chunk.BifrostResponsesStreamResponse.ExtraFields.RawResponse.(string)))
+						default:
 							events = append(events, json.RawMessage(encodeJSON(t, chunk.BifrostChatResponse)))
 						}
 					}
+					if api == "/v1/messages" && body == nil {
+						if fault := messagesStreamFault(events); fault != "" {
+							t.Errorf("%s, %s, on %s: %s", id, name, api, fault)
+						}
+						if err := signable(events); err != nil {
+							t.Errorf("%s, %s, on %s has no receipt: %v", id, name, api, err)
+						}
+						streamed = assembledMessage(t, events)
+						if call.ended != nil {
+							ended = call.ended
+						}
+						whole = func(reply *schemas.BifrostResponsesResponse) json.RawMessage {
+							return messageParts(t, json.RawMessage(encodeJSON(t, ClaudeReply(state, reply))))
+						}
+					}
+					if api == "/v1/responses" && body == nil {
+						ended = call.responses(t)
+					}
+					// Azure's Mistral models can end a reply with an error, for which Claude has no word.
+					if api == "/v1/messages" && strings.HasSuffix(want, "end: ") {
+						want += endings["end_turn"]
+					}
 					if got := wordsOf(api, body, events); got != want {
 						t.Errorf("%s, %s, on %s reads\n%s\nnot\n%s", id, name, api, got, want)
+					}
+				}
+				if whole != nil && ended != nil {
+					if want := whole(ended); string(streamed) != string(want) {
+						t.Errorf("%s, %s: the stream makes\n%s\nand the whole reply\n%s", id, name, streamed, want)
 					}
 				}
 			}
@@ -95,11 +136,176 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 	for way, count := range map[string]int{
 		"/v1/messages on /v1/chat/completions": 250, "/v1/messages on /v1/responses": 250,
 		"/v1/chat/completions on /v1/responses": 1700, "/v1/responses on /v1/chat/completions": 650,
+		"/v1/chat/completions on /v1/messages": 1700, "/v1/responses on /v1/messages": 650,
 	} {
 		if replayed[way] < count {
 			t.Errorf("only %d recorded replies of %s", replayed[way], way)
 		}
 	}
+}
+
+// callsNotOnMessages matches the calls of tools that only OpenAI's interfaces have.
+var callsNotOnMessages = regexp.MustCompile(`"type": ?"(custom_tool_call|file_search_call|image_generation_call|shell_call|computer_call)"|"namespace": ?"`)
+
+func rawEvents(events []json.RawMessage) [][]byte {
+	raw := make([][]byte, len(events))
+	for index, event := range events {
+		raw[index] = event
+	}
+	return raw
+}
+
+// signable reports whether a receipt can sign the message that the events of a Messages stream assemble to.
+func signable(events []json.RawMessage) error {
+	content := verifier.NewStreamContent()
+	defer content.Close()
+	for _, event := range events {
+		if err := content.Push(fmt.Appendf(nil, "event: %s\ndata: %s\n\n", gjson.GetBytes(event, "type").Str, event)); err != nil {
+			return fmt.Errorf("%w: %s", err, event)
+		}
+	}
+	_, err := content.Digest()
+	return err
+}
+
+// assembledMessage joins the events of a Messages stream as Anthropic's SDKs do.
+func assembledMessage(t *testing.T, events []json.RawMessage) json.RawMessage {
+	t.Helper()
+	message := map[string]any{"stop_reason": nil, "stop_sequence": nil}
+	content := []map[string]any{}
+	partial := ""
+	for _, raw := range events {
+		var event struct {
+			Type         string         `json:"type"`
+			ContentBlock map[string]any `json:"content_block"`
+			Delta        map[string]any `json:"delta"`
+			Usage        map[string]any `json:"usage"`
+		}
+		decodeExactly(t, raw, &event)
+		switch event.Type {
+		case "content_block_start":
+			content, partial = append(content, event.ContentBlock), ""
+		case "content_block_delta":
+			block := content[len(content)-1]
+			for _, name := range []string{"text", "thinking"} {
+				if more, ok := event.Delta[name].(string); ok {
+					earlier, _ := block[name].(string)
+					block[name] = earlier + more
+				}
+			}
+			if signature, ok := event.Delta["signature"]; ok {
+				block["signature"] = signature
+			}
+			if citation, ok := event.Delta["citation"]; ok {
+				earlier, _ := block["citations"].([]any)
+				block["citations"] = append(earlier, citation)
+			}
+			more, _ := event.Delta["partial_json"].(string)
+			partial += more
+		case "content_block_stop":
+			if partial != "" {
+				var input any
+				if json.Unmarshal([]byte(partial), &input) != nil {
+					input = map[string]any{"INVALID_JSON": partial}
+				}
+				content[len(content)-1]["input"] = input
+			}
+		case "message_delta":
+			message["stop_reason"], message["stop_sequence"], message["usage"] = event.Delta["stop_reason"], event.Delta["stop_sequence"], event.Usage
+		}
+	}
+	message["content"] = content
+	return messageParts(t, json.RawMessage(encodeJSON(t, message)))
+}
+
+// messageParts is what a client reads of a message: its content, why it ended and its usage. Only a whole message
+// names the tier that served it at its end.
+func messageParts(t *testing.T, message json.RawMessage) json.RawMessage {
+	t.Helper()
+	var parts struct {
+		Content      any            `json:"content"`
+		StopReason   any            `json:"stop_reason"`
+		StopSequence any            `json:"stop_sequence"`
+		Usage        map[string]any `json:"usage"`
+	}
+	if err := json.Unmarshal(message, &parts); err != nil {
+		t.Fatal(err)
+	}
+	delete(parts.Usage, "service_tier")
+	// OpenAI encrypts a reply's reasoning anew for the event that holds the whole reply.
+	return encryptedReasoning.ReplaceAll(json.RawMessage(encodeJSON(t, parts)), []byte("$1"))
+}
+
+var encryptedReasoning = regexp.MustCompile(`("data":"openai:[^:]+:)[\w=-]+`)
+
+// wireInterface is the path of the interface that a request reaches its provider on.
+func wireInterface(state *State) string {
+	switch {
+	case state.Resolution.UsesClaudeWire():
+		return "/v1/messages"
+	case state.Resolution.WireRoute() == catalog.RouteChat:
+		return "/v1/chat/completions"
+	}
+	return "/v1/responses"
+}
+
+// messagesStreamFault names what is wrong in the order or the form of the events of a Messages stream, or is empty. The
+// message starts once. Each block opens at the next index with a type, takes only deltas of its kind and closes before
+// the next one opens. The reason for the end comes with the usage, and message_stop is last. Anthropic's SDKs and Claude
+// Code fail on a stream that breaks one of these rules.
+func messagesStreamFault(events []json.RawMessage) string {
+	deltas := map[string]string{"text_delta": "text", "citations_delta": "text", "thinking_delta": "thinking", "signature_delta": "thinking"}
+	next, open, stage := int64(0), "", "message_start"
+	for at, raw := range events {
+		event := gjson.ParseBytes(raw)
+		kind := event.Get("type").Str
+		fault := func(what string) string { return fmt.Sprintf("event %d, %s: %s", at, raw, what) }
+		switch kind {
+		case "message_start":
+			if stage != "message_start" || event.Get("message.usage.input_tokens").Type != gjson.Number || event.Get("message.id").Str == "" ||
+				!event.Get("message.content").IsArray() || event.Get("message.role").Str != "assistant" {
+				return fault("a message starts once, with its ID, role, content and usage")
+			}
+			stage = "blocks"
+		case "content_block_start":
+			block := event.Get("content_block")
+			if stage != "blocks" || open != "" || event.Get("index").Int() != next || !event.Get("index").Exists() || block.Get("type").Str == "" {
+				return fault("a block opens after the last one closed, at the next index, with a type")
+			}
+			if open = block.Get("type").Str; open == "tool_use" && (block.Get("id").Str == "" || block.Get("name").Str == "" || !block.Get("input").IsObject()) {
+				return fault("a call has an ID, a name and an input")
+			}
+		case "content_block_delta":
+			delta := event.Get("delta.type").Str
+			if fits := deltas[delta]; open == "" || event.Get("index").Int() != next || fits != "" && fits != open ||
+				delta == "input_json_delta" && !strings.HasSuffix(open, "tool_use") || fits == "" && delta != "input_json_delta" {
+				return fault("a delta fits the block that is open")
+			}
+		case "content_block_stop":
+			if open == "" || event.Get("index").Int() != next {
+				return fault("only an open block closes")
+			}
+			open = ""
+			next++
+		case "message_delta":
+			if stage != "blocks" || open != "" || event.Get("delta.stop_reason").Str == "" || event.Get("usage.output_tokens").Type != gjson.Number {
+				return fault("the reason for the end comes with the usage after the last block closed")
+			}
+			stage = "message_stop"
+		case "message_stop":
+			if stage != "message_stop" || at != len(events)-1 {
+				return fault("the message stops last")
+			}
+			stage = "stopped"
+		case "ping":
+		default:
+			return fault("Claude has no such event")
+		}
+	}
+	if stage != "stopped" {
+		return "the stream has no end"
+	}
+	return ""
 }
 
 // wordsOf reads what a reply says, whole or streamed, in the words of its interface: its text without the space around
@@ -111,8 +317,14 @@ func wordsOf(api string, body json.RawMessage, events []json.RawMessage) string 
 		if arguments == "" {
 			arguments = "{}"
 		}
-		if parsed := gjson.Parse(arguments); parsed.IsObject() {
-			arguments = parsed.Get("@ugly").Raw
+		// A whole Messages reply holds an input that is no JSON as Anthropic writes one.
+		if invalid := gjson.Get(arguments, "INVALID_JSON"); invalid.Exists() {
+			arguments = invalid.Str
+		}
+		var parsed map[string]any
+		if json.Unmarshal([]byte(arguments), &parsed) == nil {
+			exact, _ := json.Marshal(parsed)
+			arguments = string(exact)
 		}
 		calls = append(calls, name+arguments)
 	}
@@ -188,6 +400,10 @@ func wordsOf(api string, body json.RawMessage, events []json.RawMessage) string 
 			case "thinking":
 				reasoning += block.Get("thinking").Str
 			case "tool_use":
+				// The model called OpenAI's own tool search.
+				if block.Get("name").Str == "tool_search" {
+					continue
+				}
 				input := inputs[int64(index)]
 				if events == nil {
 					input = block.Get("input").Raw

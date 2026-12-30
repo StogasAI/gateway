@@ -184,8 +184,8 @@ func (v variant) upstreamMode() string {
 }
 
 // tierField is the request field that selects the tier: speed on Messages, as Anthropic names it.
-func tierField(route Route) string {
-	if route == RouteMessages {
+func tierField(messages bool) string {
+	if messages {
 		return "speed"
 	}
 	return "service_tier"

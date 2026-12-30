@@ -1470,8 +1470,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 		Routes map[string]json.RawMessage `json:"routes"`
 	}
 	type matrixRoute struct {
-		Interfaces []string `json:"acceptedInterfaces"`
-		ProviderID string   `json:"providerId"`
+		ProviderID string `json:"providerId"`
 	}
 	deployments := map[string]matrixDeployment{}
 	routes := map[string]matrixRoute{}
@@ -1491,7 +1490,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 		for _, routeID := range slices.Sorted(maps.Keys(deployments[deploymentID].Routes)) {
 			routeSpec := routes[routeID]
 			provider := schemas.ModelProvider(routeSpec.ProviderID)
-			for _, interfaceName := range routeSpec.Interfaces {
+			for _, interfaceName := range servedInterfaces {
 				var (
 					path  string
 					route catalog.Route

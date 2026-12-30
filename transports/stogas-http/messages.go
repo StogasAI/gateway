@@ -14,9 +14,10 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-// A Messages request gets Claude's own reply: the provider's JSON or events, with the served
-// model in place of the provider's name for it, and errors in Anthropic's shape. The reply checks,
-// settlement and records read core's Responses form of the same reply.
+// A Messages request that Claude serves gets Claude's own reply: the provider's JSON or events, with
+// the served model in place of the provider's name for it. The reply of any other model comes in the
+// same form, which package stogas makes of core's Responses form (stogas.ClaudeReply). Errors take
+// Anthropic's shape. The reply checks, settlement and records read the Responses form of a reply.
 
 var errMissingClaudeReply = errors.New("the provider call returned no reply in Claude's format")
 
@@ -104,10 +105,16 @@ func rawProviderJSON(raw any) ([]byte, bool) {
 	return data, len(data) > 0
 }
 
-// messagesReply is Claude's reply to a Messages request that is no stream.
-func messagesReply(reply *schemas.BifrostResponsesResponse, model string) ([]byte, error) {
+// messagesReply is the reply to a Messages request that is no stream.
+func messagesReply(state *stogas.State, reply *schemas.BifrostResponsesResponse) ([]byte, error) {
 	if reply == nil {
 		return nil, errMissingClaudeReply
+	}
+	model := state.ServedModel()
+	if !state.Resolution.RelaysClaude() {
+		message := stogas.ClaudeReply(state, reply)
+		message.Model = model
+		return sonic.Marshal(message)
 	}
 	raw, ok := rawProviderJSON(reply.ExtraFields.RawResponse)
 	if !ok {
@@ -119,8 +126,8 @@ func messagesReply(reply *schemas.BifrostResponsesResponse, model string) ([]byt
 	return sjson.SetBytes(raw, "model", model)
 }
 
-// messagesStreamEvent is the Claude event that a chunk of a Messages stream carries. Core puts
-// each of Claude's events on one chunk, so a chunk without one gives the client nothing.
+// messagesStreamEvent is the Claude event that a chunk of a Messages stream carries. Each of Claude's
+// events stands on one chunk, so a chunk without one gives the client nothing.
 func messagesStreamEvent(chunk *schemas.BifrostResponsesStreamResponse, model string) (streamEvent, bool) {
 	raw, ok := chunk.ExtraFields.RawResponse.(string)
 	if !ok || raw == "" {

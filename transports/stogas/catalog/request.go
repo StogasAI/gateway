@@ -194,17 +194,12 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if route == RouteChat {
 		throughResponses = input.state.chatThroughResponses(rawData, input.now, attachments, bridgeGap)
 	}
-	// A Messages request routes to the deployments whose routes list its own interface.
-	selectionRoute := route
-	if input.messages {
-		selectionRoute = RouteMessages
-	}
 	requested, err := input.state.parseModelSelection(model)
 	if err != nil {
 		return nil, err
 	}
 	query := routingQuery{
-		now: input.now, state: input.state, route: selectionRoute, selection: requested, variant: asked, throughResponses: throughResponses,
+		now: input.now, state: input.state, route: route, selection: requested, variant: asked, throughResponses: throughResponses,
 		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
 	}
 	selections, err := query.selections()
@@ -212,10 +207,10 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		return nil, err
 	}
 	if len(selections) == 0 {
-		// The variant, a credential, the interface or the key's allowed nodes left no deployment. Try
-		// the model's other variants to find which field to name, then name the policies whose lists
-		// removed the deployments, or the interfaces that would serve.
-		err := asked.unavailable(tierField(selectionRoute), query.tiers)
+		// The variant, a credential or the key's allowed nodes left no deployment. Try the model's
+		// other variants to find which field to name, then name the policies whose lists removed the
+		// deployments.
+		err := asked.unavailable(tierField(input.messages), query.tiers)
 		routedOut := query.routedOut()
 		switch {
 		case !errors.Is(err, ErrModelUnavailable):
@@ -223,7 +218,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		case len(routedOut) > 0:
 			return nil, routingRefusal(routedOut)
 		}
-		return nil, query.interfaceRefusal()
+		return nil, ErrModelUnavailable
 	}
 	selections, err = filterProviderSelections(input.state, selections, providerPreference, input.trace)
 	if err != nil {
@@ -341,15 +336,13 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 			selection,
 			variant.estimate,
 		)
+		if err == nil && input.messages {
+			err = resolution.carryMessagesReasoning(&request, selection.params.thinking)
+		}
 		// A bridged request takes Chat Completions' reasoning controls, which Translate applies
 		// once the request's checks have passed.
 		if err == nil && !resolution.Bridged() {
-			if input.messages {
-				err = resolution.carryMessageEfforts(&request)
-			}
-			if err == nil {
-				err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, input.messages, resolution.Deployment, resolution.outputTokenLimit)
-			}
+			err = normalizeResponsesReasoning(request.ResponsesParameters.Reasoning, input.messages, resolution.Deployment, resolution.outputTokenLimit)
 		}
 		if err == nil && variants.updates != nil {
 			err = variants.updates.place(resolution, &request, variant.stay)
@@ -495,9 +488,6 @@ func resolveOpenAIRequest(
 	provider := selection.provider
 	deployment := *selection.deployment
 	if deployment.snapshot == nil {
-		return nil, ErrRouteUnavailable
-	}
-	if node, ok := deployment.snapshot.graph.Routes[deployment.RouteID]; !ok || !routeServes(node, route) {
 		return nil, ErrRouteUnavailable
 	}
 	*modelField = deployment.Upstream.Model
