@@ -620,6 +620,7 @@ func TestASlowStartMakesWayForTheNextPair(t *testing.T) {
 			if ended := outcome.Raised(result.failure) == stogas.ErrSlowStart; ended != test.ends || time.Since(started) != took {
 				t.Errorf("%s: after %s it ended as %+v", test.name, time.Since(started), result.failure)
 			}
+			synctest.Wait()
 			if late := server.pairWaits.waiting[run.pair.waits.start()].failures; late != test.late {
 				t.Errorf("%s: %d late starts", test.name, late)
 			}
