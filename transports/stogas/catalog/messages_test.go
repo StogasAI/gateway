@@ -152,10 +152,9 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 		{"a block that it does not read",
 			`{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"container_upload","file_id":"f"}]}]}`,
 			"messages.0.content.0: Input tag 'container_upload' found using 'type' does not match any of the expected tags: "},
-		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"computer_20251124","name":"computer"}]}`,
-			"tools.0: Input tag 'computer_20251124' found using 'type' does not match any of the expected tags: "},
-		{"an advisor without its model", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"advisor_20260301","name":"advisor"}]}`,
-			"tools.0.advisor_20260301.model: Field required"},
+		// Claude Code sends the request again without the tool when an error names its tag so.
+		{"a tool that it does not offer", `{"model":"m","max_tokens":1,` + message + `,"tools":[{"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"}]}`,
+			"tools.0: Input tag 'advisor_20260301' found using 'type' does not match any of the expected tags: "},
 		{"no output token limit", `{"model":"m",` + message + `}`, "max_tokens: Field required"},
 		{"no message", `{"model":"m","max_tokens":1,"messages":[]}`, "messages: at least one message is required"},
 		// Core's conversion would leave these out.

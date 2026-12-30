@@ -560,17 +560,11 @@ type contentUse struct {
 	keeps, inferenceKeeps bool
 	// unknown reports whether the content can reach a place that no record describes.
 	unknown bool
-	// advisor is the deployment of the request's advisor, whose rules hold for the content too.
-	advisor string
 }
 
 func (r *ResolvedRequest) contentUse() contentUse {
-	use := contentUse{tools: r.tools.reached, keeps: r.keeps(), inferenceKeeps: r.providerState.Keeps,
+	return contentUse{tools: r.tools.reached, keeps: r.keeps(), inferenceKeeps: r.providerState.Keeps,
 		unknown: r.providerState.Network != "" && r.tools.codeRuns || len(r.tools.newVersions) > 0}
-	if r.Deployment.Advisor != nil {
-		use.advisor = r.Deployment.Advisor.ID
-	}
-	return use
 }
 
 // key returns the use as one string, which is empty for most requests.
@@ -1419,8 +1413,6 @@ func (r *ResolvedRequest) CapHostedToolUses(most int, toolTypes ...schemas.Respo
 				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
 			}
 			tool.ResponsesToolWebFetch.MaxUses = lowered(tool.ResponsesToolWebFetch.MaxUses)
-		case schemas.ResponsesToolTypeAdvisor:
-			tool.ResponsesToolAdvisor.MaxUses = lowered(tool.ResponsesToolAdvisor.MaxUses)
 		}
 	}
 	for _, tool := range r.pricing.RawTools {
@@ -1429,22 +1421,6 @@ func (r *ResolvedRequest) CapHostedToolUses(most int, toolTypes ...schemas.Respo
 		}
 		if uses, set := rawIntValue(tool["max_uses"]); !set || uses > most {
 			tool["max_uses"] = json.RawMessage(strconv.Itoa(most))
-		}
-	}
-}
-
-// nameAdvisor gives the request's advisor the name that the provider has for its model, because a request can
-// name the model as the catalog does.
-func (r *ResolvedRequest) nameAdvisor() {
-	advisor := r.Deployment.Advisor
-	if advisor == nil {
-		return
-	}
-	for i := range r.responses.ResponsesParameters.Tools {
-		if tool := &r.responses.ResponsesParameters.Tools[i]; tool.ResponsesToolAdvisor != nil {
-			named := *tool.ResponsesToolAdvisor
-			named.Model = advisor.Upstream.Model
-			tool.ResponsesToolAdvisor = &named
 		}
 	}
 }
@@ -1907,7 +1883,6 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses, resolution.settingItems = &request, variants.settingItems
 		resolution.keepClaudeToolVersions()
-		resolution.nameAdvisor()
 		resolution.tools = variants.tools
 		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
 			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)

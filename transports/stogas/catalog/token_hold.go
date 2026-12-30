@@ -281,7 +281,7 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 	case "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "tool_call", "tool_result",
 		"shell_call", "shell_call_output", "apply_patch_call", "apply_patch_call_output", "computer_call", "computer_call_output",
 		"web_search_call", "web_fetch_call", "file_search_call", "tool_search_call", "tool_search_output",
-		"code_interpreter_call", "image_generation_call", "advisor_call", "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response",
+		"code_interpreter_call", "image_generation_call", "mcp_list_tools", "mcp_call", "mcp_approval_request", "mcp_approval_response",
 		"program", "program_output":
 		stats.ToolEvents++
 	}

@@ -70,7 +70,3 @@ routes:
         retentionDays: 30
         zeroDataRetention: false
         certifications: [soc2-type2, iso-27001, iso-42001]
-    - tool: advisor
-      notes: The tokens that the advisor reads and writes are billed at the prices of its own model.
-      dataHandling:
-        certifications: [soc2-type2, iso-27001, iso-42001]

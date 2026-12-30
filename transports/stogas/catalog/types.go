@@ -185,8 +185,6 @@ type Deployment struct {
 	// HostedTools are the tools that the route runs for the deployment. Each can only make
 	// DataHandling worse, for requests that let the model call it.
 	HostedTools map[HostedTool]HostedToolOffer
-	// Advisor is the deployment that runs the model of the request's advisor (HostedToolAdvisor), or nil.
-	Advisor *Deployment
 	// AccountOptions are the options of the provider that reach the deployment on its route.
 	// One that a credential holds sets its facts over DataHandling.
 	AccountOptions []AccountOption

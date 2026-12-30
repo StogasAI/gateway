@@ -229,27 +229,21 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 			}
 			configs = append(configs, config)
 		}
-		for provider, other := range map[string]string{"openai": "anthropic", "anthropic": "openai"} {
+		for _, provider := range []string{"openai", "anthropic"} {
 			for _, iface := range []string{"chat_completions", "responses"} {
-				at := func(provider string) Values {
-					return ruleValues{"provider.id": {Type: "string", String: provider}, "request.interface": {Type: "string", String: iface}}
-				}
+				values := ruleValues{"provider.id": {Type: "string", String: provider}, "request.interface": {Type: "string", String: iface}}
 				for order, config := range configs {
-					// A second deployment that reads the request changes none of these settings, because
-					// each follows the deployment that serves it or covers the whole request.
-					for _, others := range [][]Values{nil, {at(other)}} {
-						active, err := config.Activate(at(provider), others...)
-						if err != nil {
-							t.Fatalf("trial %d: activate: %v", trial, err)
+					active, err := config.Activate(values)
+					if err != nil {
+						t.Fatalf("trial %d: activate: %v", trial, err)
+					}
+					for unit := range scalarUnits {
+						want, set := referenceScalar(parts, unit, provider, iface)
+						if !set {
+							want = builtIn[scalarUnits[unit].field]
 						}
-						for unit := range scalarUnits {
-							want, set := referenceScalar(parts, unit, provider, iface)
-							if !set {
-								want = builtIn[scalarUnits[unit].field]
-							}
-							if got, _ := activeScalar(t, active, unit); got != want {
-								t.Fatalf("trial %d, order %d, %s/%s beside %d others: %s = %d, want %d", trial, order, provider, iface, len(others), scalarUnits[unit].field, got, want)
-							}
+						if got, _ := activeScalar(t, active, unit); got != want {
+							t.Fatalf("trial %d, order %d, %s/%s: %s = %d, want %d", trial, order, provider, iface, scalarUnits[unit].field, got, want)
 						}
 					}
 				}
@@ -263,11 +257,9 @@ func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 // and the table must agree with what composition enforces.
 func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 	type declared struct {
-		// "candidate" and "deployment" settings may follow a rule that reads the
-		// candidate. The first hold for every request that a matching deployment
-		// reads, also as the advisor of another; the second only where it serves
-		// the request. "request" settings cover every candidate; "saved" ones
-		// only saved policies may set.
+		// "candidate" settings may follow a rule that reads the candidate;
+		// "request" settings cover every candidate; "saved" ones only saved
+		// policies may set.
 		scope string
 		// Every policy's value must stay true of the result. A "restriction"
 		// bounds what a request may do, so every bound holds and the narrowest
@@ -287,8 +279,8 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"access.workloadIssuers":        {"candidate", "restriction", "allowed issuers intersect and denied issuers join"},
 		"input.asciiOnly":               {"candidate", "restriction", "any true requires ASCII"},
 		"input.mediaTypes":              {"candidate", "restriction", "allowed types intersect and denied types join"},
-		"output.maxTokens":              {"deployment", "restriction", "minimum"},
-		"output.maxReasoningEffort":     {"deployment", "restriction", "the lowest effort"},
+		"output.maxTokens":              {"candidate", "restriction", "minimum"},
+		"output.maxReasoningEffort":     {"candidate", "restriction", "the lowest effort"},
 		"plugins.instructions":          {"candidate", "step", "every text, the broadest policy's first"},
 		"plugins.pacing":                {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},
@@ -299,13 +291,13 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"plugins.textExtraction.pdf":    {"candidate", "step", "the strongest mode: always, then auto, then off"},
 		"plugins.export":                {"candidate", "step", "union of destinations"},
 		"plugins.screening":             {"candidate", "step", "union of services, which must all allow"},
-		"plugins.promptCaching":         {"deployment", "step", "the strongest mode: 12h, then 1h, then 5m, then off"},
+		"plugins.promptCaching":         {"candidate", "step", "the strongest mode: 12h, then 1h, then 5m, then off"},
 		"plugins.classification":        {"candidate", "step", "union of classifiers"},
-		"routing.filter":                {"deployment", "restriction", "every filter must match"},
-		"routing.nodes":                 {"deployment", "restriction", "every policy's allow list applies and deny lists join"},
-		"routing.retries":               {"deployment", "restriction", "minimum"},
+		"routing.filter":                {"candidate", "restriction", "every filter must match"},
+		"routing.nodes":                 {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
+		"routing.retries":               {"candidate", "restriction", "minimum"},
 		"routing.missingEncryptionKeys": {"candidate", "restriction", "refuse when any policy sets it"},
-		"timeouts.outputIdleSeconds":    {"deployment", "restriction", "minimum"},
+		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},
 		"routing.sort":                  {"request", "order", "every ordering: required from the broadest, then defaults from the closest"},
 		"routing.affinity":              {"request", "order", "one value: broadest required, else closest default"},
 		"routing.fallbacks":             {"request", "restriction", "minimum"},
@@ -313,7 +305,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"timeouts.totalSeconds":         {"request", "restriction", "minimum"},
 		"delegation":                    {"saved", "restriction", "permissions intersect"},
 	}
-	var covered, requestWide, savedOnly, served Permission
+	var covered, requestWide, savedOnly Permission
 	for section, setting := range settings {
 		bit, ok := permissionSections[section]
 		if !ok || bit == 0 || bit&(bit-1) != 0 {
@@ -328,8 +320,6 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 			requestWide |= bit
 		case "saved":
 			savedOnly |= bit
-		case "deployment":
-			served |= bit
 		case "candidate":
 		default:
 			t.Fatalf("%s has no scope", section)
@@ -353,9 +343,6 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 	}
 	if requestWide != requestWidePermissions {
 		t.Fatalf("request-wide settings %b differ from what composition enforces, %b", requestWide, requestWidePermissions)
-	}
-	if served != deploymentSettings {
-		t.Fatalf("settings of the serving deployment %b differ from what activation withholds, %b", served, deploymentSettings)
 	}
 	if savedOnly != allPermissions&^requestPermissions {
 		t.Fatalf("saved-only settings %b differ from what requests may not set, %b", savedOnly, allPermissions&^requestPermissions)

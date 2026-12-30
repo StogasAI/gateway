@@ -201,9 +201,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/server-tool-results: two web fetches run, streamed":      {2, 10, 10},
 		"anthropic/server-tool-results: cut web search sent back, streamed": {2, never, never},
 		"anthropic/own-tool-search: the search run, streamed":               {2, 8, 8},
-		"anthropic/advisor: the advice that opens the next reply, streamed": {2, 4, 4},
 		// Thinking that the reply leaves out is its signature alone, which counts once its block ends.
-		"anthropic/advisor: advice streamed from the United States": {5, 6, 6},
 		"anthropic/prompt-cache-lifetimes: read again streamed":     {5, never, never},
 		"anthropic/own-tool-search: a regex search, streamed":       {5, 6, 6},
 		"anthropic/own-tool-search: two searches at once, streamed": {5, 6, 6},

@@ -273,8 +273,8 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 		s.logToolCall(key, call)
 		return
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeAdvisorCall,
-		schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeProgram:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall,
+		schemas.ResponsesMessageTypeProgram:
 	default:
 		return
 	}
@@ -310,8 +310,7 @@ func claudeCallBlocks(state *State, item *schemas.ResponsesMessage) (call, resul
 	}
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall,
-		schemas.ResponsesMessageTypeAdvisorCall:
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall:
 		if item.Status != nil && *item.Status == "incomplete" {
 			return true, false
 		}
@@ -335,8 +334,6 @@ func calledHostedTool(item *schemas.ResponsesMessage) (catalog.HostedTool, bool)
 		return catalog.HostedToolCodeInterpreter, true
 	case schemas.ResponsesMessageTypeImageGenerationCall:
 		return catalog.HostedToolImageGeneration, true
-	case schemas.ResponsesMessageTypeAdvisorCall:
-		return catalog.HostedToolAdvisor, true
 	case schemas.ResponsesMessageTypeShellCall:
 		return catalog.HostedToolShell, hostedShellCall(item)
 	}

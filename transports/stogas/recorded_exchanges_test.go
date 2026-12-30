@@ -145,7 +145,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"azure/prompt-cache-key-other-models", `chat request \.prompt_cache_key: <nil>, not .*`, "Azure refuses the key on models without a prompt cache"},
 	{"azure/prompt-cache-diagnostics", `responses request \.prompt_cache_options\.comparison_response_id: <nil>, not .*`, "Azure compares nothing"},
 	{"openai/prompt-cache-prewarm", `responses request \.prompt_cache_options\.prewarm: <nil>, not false`, "a prewarm that is off is the default"},
-	{"anthropic/advisor", `messages request \.stream: <nil>, not false`, "a reply that does not stream is the default"},
 	{"anthropic/tool-choice", `messages request \.tool_choice\.type: <nil>, not (auto|none)`, "a choice without tools chooses nothing"},
 	{"anthropic/tool-choice", `messages request \.tool_choice\.disable_parallel_tool_use: <nil>, not false`, "calls side by side are the default"},
 	{"", `responses request( adds)? \.(text\.format|tools\[\])\.strict: false.*`, "OpenAI reads a null strict as false"},
@@ -185,7 +184,6 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"azure/", `responses refusal tools\[\]\.model must name your Azure deployment of an image model`, "a client names the deployment in the tool, and Azure in a header (TestAzureGetsTheImageDeploymentInAHeader)"},
 	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
-	{"anthropic/advisor", `messages refusal inference_geo is not supported; .*`, "a client names a region by the deployment in it"},
 	{"anthropic/code-execution", `messages refusal tool_choice\.type is not supported .*`, "Claude answers a choice of its code execution with a call that nobody runs"},
 
 	// Replies.

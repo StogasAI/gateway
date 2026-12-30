@@ -2956,11 +2956,6 @@ func addMissingBetaHeadersToContext(ctx *schemas.BifrostContext, req *AnthropicM
 			headers = appendUniqueHeader(headers, mcpBeta)
 		}
 	}
-	// Stogas: Claude takes an earlier call of the advisor only under the tool's beta, also in a request
-	// without the tool.
-	if requestHoldsAdvisorCall(req) && (!hasProvider || caps.SupportsAdvisorTool(features.AdvisorTool)) {
-		headers = appendUniqueHeader(headers, AnthropicAdvisorBetaHeader)
-	}
 	// Check for interleaved thinking (required for older Claude 4 models with thinking enabled)
 	if req.Thinking != nil && req.Thinking.Type == "enabled" {
 		if !hasProvider || caps.SupportsInterleavedThinking(features.InterleavedThinking) {

@@ -1193,8 +1193,7 @@ func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 // Each request records the tools that it offered, once each in its order: functions of a namespace
 // under their own names and the namespace's, as their calls name them even where a provider takes
 // them flattened, so a function of a namespace stays apart from a top-level one of the same name,
-// an MCP server under its label, an advisor under its model, and the tools that Claude's client runs
-// under their dated types.
+// an MCP server under its label, and Claude's own tools under their dated types.
 func TestRequestRecordsOfferedTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const allowedTools = `{"type":"function","name":"lookup","parameters":{"type":"object"}},{"type":"function","name":"save","parameters":{"type":"object"}}],` +
@@ -1236,13 +1235,6 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 			`{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
 				`{"name":"lookup","input_schema":{"type":"object"}},` + anthropicEditorTool + `]}`,
 			[]billing.Tool{{Type: "function", Name: "lookup"}, {Type: "text_editor_20250728", Name: "str_replace_based_edit_tool"}}},
-		{"messages with an advisor", "/v1/messages",
-			`{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"tools":[` +
-				`{"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"}]}`,
-			[]billing.Tool{{Type: "advisor", Name: "claude-opus-5-5"}}},
-		{"responses with an advisor", "/v1/responses",
-			`{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[{"type":"advisor","model":"claude-opus-5-5"}]}`,
-			[]billing.Tool{{Type: "advisor", Name: "claude-opus-5-5"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := preparedForRecord(t, tc.path, tc.body)

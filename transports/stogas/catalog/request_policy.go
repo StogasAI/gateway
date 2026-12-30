@@ -288,24 +288,21 @@ func (p *credentialPool) holding(holders []billing.CredentialHolder, deployment 
 }
 
 // candidateFacts are what policies read about a pair besides its deployment: its credential's kind
-// and account options, with those that apply to the deployment of the request's advisor, and the
-// place where the credential's target keeps data.
-type candidateFacts struct{ kind, options, advisorOptions, storage string }
+// and account options, and the place where the credential's target keeps data.
+type candidateFacts struct{ kind, options, storage string }
 
 // key returns the facts as one string, which is the kind alone for most credentials.
 func (f candidateFacts) key() string {
-	if f == (candidateFacts{kind: f.kind}) {
+	if f.options == "" && f.storage == "" {
 		return f.kind
 	}
-	return strings.Join([]string{f.kind, f.options, f.advisorOptions, f.storage}, "\x00")
+	return f.kind + "\x00" + f.options + "\x00" + f.storage
 }
 
 // factsCandidate is a deployment under one set of these facts, with the values that policies read.
 type factsCandidate struct {
 	request ResolvedRequest
 	values  *resolvedPolicyValues
-	// advisor holds the values of the deployment of the request's advisor, or nil.
-	advisor *resolvedPolicyValues
 	// retained counts its candidates. A sort ranks credentials only by these facts, so those that
 	// share them are tried in assignment order, and later ones cannot fit within the request's
 	// pairs once they are full.
@@ -486,8 +483,6 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	// request names the policies whose routing lists or filters removed a pair,
 	// and the simulator names each cause.
 	targetRemoved, accessRemoved, targetPassed := false, false, false
-	// advisorRemoved says that a credential reaches a deployment and not that of the request's advisor.
-	advisorRemoved := false
 	// A deployment that its provider serves only to approved accounts leaves the credentials whose
 	// accounts hold none of the options that it requires. missingOptions names those options for
 	// a request that no credential is left for.
@@ -600,15 +595,6 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				continue
 			}
 			storage, options := reach.storage, reach.options
-			// The provider runs the advisor's model with the same credential.
-			var advice credentialReach
-			if advisor := selection.deployment.Advisor; advisor != nil {
-				if advice = input.credentialReach(selection.provider, index, kind, *advisor); advice.removed != "" {
-					advisorRemoved = true
-					trace.removePair(selection, index, nil, RemovedCandidate{Reason: advice.removed, Options: advice.missing, Tools: []string{variants.tools.advisorName()}})
-					continue
-				}
-			}
 			targetPassed = true
 			if len(readers) > 0 {
 				pair := template
@@ -648,7 +634,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				continue
 			}
 			original := value.Config
-			key := pairGroup{original, candidateFacts{kind, optionsKey(options), optionsKey(advice.options), storage}}
+			key := pairGroup{original, candidateFacts{kind, optionsKey(options), storage}}
 			group, found := groups[key]
 			facts := byFacts[key.facts]
 			if !found && facts != nil && facts.retained == maxPairs {
@@ -660,15 +646,6 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				facts.request.credentialKind, facts.request.accountOptions = kind, options
 				if storage != "" {
 					facts.request.Deployment.DataHandling.StorageLocation = storage
-				}
-				if advisor := facts.request.Deployment.Advisor; advisor != nil {
-					advising := facts.request
-					advising.Deployment, advising.accountOptions = *advisor, advice.options
-					if storage != "" {
-						advising.Deployment.DataHandling.StorageLocation = storage
-					}
-					facts.request.Deployment.Advisor = &advising.Deployment
-					facts.advisor = newResolvedPolicyValues(&advising, key.facts.key())
 				}
 				facts.values = newResolvedPolicyValues(&facts.request, key.facts.key())
 				byFacts[key.facts] = facts
@@ -715,72 +692,51 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			// An undecided condition or a deny period from a matched rule
 			// excludes only this candidate, as an unmatched filter does.
 			pair := &PlannedPair{Provider: selection.provider, Credential: index}
-			// activate returns the policy with the rules that match a deployment, or false where the
-			// policy leaves that deployment out. others are further deployments that read the request
-			// (policy.Config.Activate). A trace names the tools whose own deployment it is.
-			activate := func(value RequestPolicy, values *resolvedPolicyValues, others []policy.Values, tools ...string) (RequestPolicy, bool, error) {
-				listed := func() bool {
-					if values.admits(value.Config) {
-						return true
-					}
-					origin := values.listsOrigin(value.Config)
-					routed(value, origin)
-					if trace != nil {
-						trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin, Tools: tools})
-					}
-					return false
+			listed := func(value RequestPolicy) bool {
+				if values.admits(value.Config) {
+					return true
 				}
-				// Rules only narrow a policy's lists, so a candidate that the
-				// lists leave out stays out whatever its rules match, and their
-				// conditions need not run for it.
-				if !listed() {
-					return value, false, nil
+				origin := values.listsOrigin(value.Config)
+				routed(value, origin)
+				if trace != nil {
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
 				}
-				saved, err := value, error(nil)
-				value.Config, err = value.Config.Activate(values, others...)
-				if errors.Is(err, policy.ErrUnknownCondition) {
-					keep(selection, policyEvaluationError(err, saved, pair))
-					if unknown := (*policy.UnknownConditionError)(nil); trace != nil && errors.As(err, &unknown) {
-						trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedCondition, Origin: &unknown.Origin, Expression: unknown.Condition, Tools: tools})
-					}
-					return value, false, nil
+				return false
+			}
+			// Rules only narrow a policy's lists, so a candidate that the
+			// lists leave out stays out whatever its rules match, and their
+			// conditions need not run for it.
+			if !listed(value) {
+				continue
+			}
+			saved := value
+			value.Config, err = value.Config.Activate(values)
+			if errors.Is(err, policy.ErrUnknownCondition) {
+				keep(selection, policyEvaluationError(err, saved, pair))
+				if unknown := (*policy.UnknownConditionError)(nil); trace != nil && errors.As(err, &unknown) {
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedCondition, Origin: &unknown.Origin, Expression: unknown.Condition})
 				}
-				if err != nil {
-					return value, false, policyEvaluationError(err, saved, pair)
-				}
-				if !listed() {
-					return value, false, nil
-				}
-				failed, known, err := policyFilterFailure(value, values, pair)
-				if err != nil || failed < 0 {
-					return value, err == nil, err
-				}
+				continue
+			}
+			if err != nil {
+				return nil, policyEvaluationError(err, saved, pair)
+			}
+			if !listed(value) {
+				continue
+			}
+			failed, known, err := policyFilterFailure(value, values, pair)
+			if err != nil {
+				return nil, err
+			}
+			if failed >= 0 {
 				var origin *policy.Origin
 				if found, ok := value.Config.FilterOrigin(failed); ok {
 					origin = &found
 				}
 				routed(value, origin)
 				if trace != nil {
-					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedFilter, Expression: value.Config.Routing.Query.Filters[failed].Source, Unknown: !known, Origin: origin, Tools: tools})
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedFilter, Expression: value.Config.Routing.Query.Filters[failed].Source, Unknown: !known, Origin: origin})
 				}
-				return value, false, nil
-			}
-			// The model of an advisor reads the request too, so the policy has to admit its deployment,
-			// and the rules and limits that match it hold for the request.
-			var others []policy.Values
-			if facts.advisor != nil {
-				if _, admitted, err := activate(value, facts.advisor, nil, variants.tools.advisorName()); err != nil {
-					return nil, err
-				} else if !admitted {
-					continue
-				}
-				others = []policy.Values{facts.advisor}
-			}
-			value, admitted, err := activate(value, values, others)
-			if err != nil {
-				return nil, err
-			}
-			if !admitted {
 				continue
 			}
 			// A simulation sends no messages, so no pair leaves here without a record.
@@ -832,11 +788,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				if reportBudget == nil {
 					reportBudget = policy.NewCELBudget()
 				}
-				deployments := []*resolvedPolicyValues{values}
-				if facts.advisor != nil {
-					deployments = []*resolvedPolicyValues{facts.advisor, values}
-				}
-				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, deployments, reportBudget, input)
+				candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, values, reportBudget, input)
 			}
 			group.candidate = &candidate
 			if skips(selection, index, value) {
@@ -902,9 +854,6 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		}
 	}
 	variants.attachments = nil
-	if len(candidates.filtered) == 0 && advisorRemoved && !targetPassed {
-		return nil, hostedToolsUnavailable([]string{variants.tools.advisorName()}, true)
-	}
 	if len(candidates.filtered) == 0 && len(missingOptions) > 0 && !targetPassed {
 		refusal := ErrByokAccountOption
 		refusal.Message = fmt.Sprintf(refusal.Message, strings.Join(missingOptions, " or "))

@@ -149,13 +149,6 @@ var (
 					"content": messagesDocument},
 				"web_fetch_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}},
-		// The advice of another model, encrypted or as text (capture anthropic/advisor).
-		"advisor_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
-			"content": taggedShape{tag: "type", shapes: map[string]fields{
-				"advisor_result":            {"type": stringValue, "text": stringValue, "stop_reason": stringValue},
-				"advisor_redacted_result":   {"type": stringValue, "encrypted_content": stringValue, "stop_reason": stringValue},
-				"advisor_tool_result_error": {"type": stringValue, "error_code": stringValue},
-			}}},
 		// The results of code execution (captures anthropic/code-execution and
 		// anthropic/web-dynamic-filtering). Anthropic encrypts the output of code that read search
 		// results.
@@ -223,7 +216,7 @@ var (
 	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl}
 	messagesClientTool = messagesToolSearch.and(fields{"defer_loading": boolValue, "input_examples": listShape{objectValue}})
 	messagesToolset    = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": mapShape{messagesMCPToolConfig}}
-	messagesTools      = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}, anthropicAdvisorToolType: {"model"}},
+	messagesTools      = listShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
 		shapes: map[string]fields{
 			"custom":                          messagesFunction,
 			"tool_search_tool_bm25":           messagesToolSearch,
@@ -235,8 +228,6 @@ var (
 			AnthropicMemoryToolType:           messagesClientTool,
 			AnthropicComputerToolsetType:      messagesToolset,
 			AnthropicBrowserToolsetType:       messagesToolset,
-			anthropicAdvisorToolType: messagesToolSearch.and(fields{"model": stringValue, "max_uses": integerValue, "max_tokens": integerValue,
-				"caching": messagesCacheControl, "defer_loading": boolValue}),
 			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
 				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
 		}, dated: map[string]fields{"web_search_": messagesWebSearchTool, "web_fetch_": messagesWebFetchTool, "code_execution_": messagesToolSearch}}}
@@ -350,7 +341,6 @@ var messagesBetas = map[string]bool{
 	"per-turn-control-2026-07-01": false,
 	// The review of a reply's tool calls that Claude Code's auto mode asks for in safeguards.
 	"dangerous-tool-use-2026-09-03": false,
-	"advisor-tool-2026-03-01":       false,
 	// The connector version that writes each server's tools in a reply and takes them back. Core
 	// sends the older value for a body with MCP servers unless the request carries this one.
 	ClaudeMCPToolListingVersion: true,

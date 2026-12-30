@@ -57,8 +57,6 @@ type hostedToolUse struct {
 	// newVersions lists those versions that ClaudeToolVersions does not list, such as one that
 	// Anthropic released after this build. No offer describes what such a version does.
 	newVersions []string
-	// advisor is the model that the request's advisor names (HostedToolAdvisor).
-	advisor string
 	// mcpToolListing reports a Messages request that names the version of Claude's MCP connector
 	// that lists a server's tools, or that pins a toolset's tools, which only that version takes.
 	mcpToolListing bool
@@ -80,19 +78,12 @@ func (u hostedToolUse) names() []string {
 		if version, named := u.versions[tool]; named {
 			names[i] = version
 		}
-		switch {
-		case tool == HostedToolMCP && u.mcpToolListing:
+		if tool == HostedToolMCP && u.mcpToolListing {
 			names[i] = ClaudeMCPToolListingVersion
-		case tool == HostedToolAdvisor:
-			names[i] = u.advisorName()
 		}
 	}
 	return names
 }
-
-// advisorName is the request's advisor as a refusal names it, with its model, because a route runs the advisor
-// with the models that it serves.
-func (u hostedToolUse) advisorName() string { return string(HostedToolAdvisor) + " with " + u.advisor }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
 // candidate of a request shares them.
@@ -182,9 +173,6 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
-				if hosted == HostedToolAdvisor {
-					result.hosted.advisor = rawStringValue(entry.Tool["model"])
-				}
 				if rawType := rawStringValue(entry.Tool["type"]); ClaudeToolDate(rawType) != "" {
 					result.hosted.nameVersion(hosted, rawType)
 					if !slices.Contains(ClaudeToolVersions[hosted], rawType) && !slices.Contains(result.hosted.newVersions, rawType) {

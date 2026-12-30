@@ -1072,7 +1072,7 @@ func classifyJSONKey(key []byte) jsonKeyKind {
 		return jsonKeySignature
 	case "encrypted_content":
 		return jsonKeyEncryptedContent
-	case "encrypted_index", "encrypted_function_args", "advisor_encrypted_content", "code_execution_encrypted_stdout",
+	case "encrypted_index", "encrypted_function_args", "code_execution_encrypted_stdout",
 		"thought_signature", "thoughtSignature", "b64_json", "partial_image_b64", "obfuscation", "fingerprint":
 		return jsonKeyOpaque
 	case "summary":

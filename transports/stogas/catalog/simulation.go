@@ -69,9 +69,8 @@ type RemovedCandidate struct {
 	Code       string
 	Message    string
 	Labels     []string
-	// Tools also names the request's advisor where its model's deployment is what the reason is about.
-	Tools   []string
-	Options []string
+	Tools      []string
+	Options    []string
 }
 
 // SimulatedPair is one deployment and credential in routing order.

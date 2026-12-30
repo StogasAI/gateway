@@ -76,14 +76,8 @@ func calculateUpstreamCost(state *State, billed Signals, extraMeters []catalog.M
 	pricing := catalog.Pricing{}
 	var meters []catalog.MeterEstimate
 	if state.Resolution != nil {
-		deployment := ExecutionDeployment(state)
-		pricing = effectivePricingForDeployment(deployment)
+		pricing = effectivePricingForState(state)
 		meters = appendUsageCost(meters, pricing, billed)
-		if usage, ok := billed.(*StandardSignals); ok && usage != nil && deployment.Advisor != nil {
-			for _, pass := range usage.Advisor {
-				meters = append(meters, advisorMeters(appendUsageCost(nil, effectivePricingForDeployment(*deployment.Advisor), pass))...)
-			}
-		}
 	}
 	meters = append(meters, extraMeters...)
 	meters, upstreamCostUSD, err := canonicalizeMeters(meters, pricing)
@@ -325,29 +319,9 @@ func effectivePricingForState(state *State) catalog.Pricing {
 	return effectivePricingForDeployment(ExecutionDeployment(state))
 }
 
-// advisorMeterPrefix begins the names of the token meters of a request's advisor (catalog.HostedToolAdvisor),
-// whose tokens bill at the prices of its own model's deployment.
-const advisorMeterPrefix = "advisor_"
-
-// advisorMeters gives meters of the advisor's own prices the names that tell them from the request's.
-func advisorMeters(meters []catalog.MeterEstimate) []catalog.MeterEstimate {
-	for i := range meters {
-		meters[i].MeterKey = advisorMeterPrefix + meters[i].MeterKey
-	}
-	return meters
-}
-
 // effectivePricingForDeployment is the price list that every hold and charge has to match.
 func effectivePricingForDeployment(deployment catalog.Deployment) catalog.Pricing {
-	pricing := billing.WithReasoningTokenFallback(clonePricing(deployment.Pricing))
-	if deployment.Advisor != nil {
-		for meterKey, rates := range effectivePricingForDeployment(*deployment.Advisor) {
-			if isInputTokenMeter(meterKey) || isOutputTokenMeter(meterKey) {
-				pricing[advisorMeterPrefix+meterKey] = rates
-			}
-		}
-	}
-	return pricing
+	return billing.WithReasoningTokenFallback(clonePricing(deployment.Pricing))
 }
 
 // Authorization uses the deployment selected by the request. Paid execution
@@ -428,13 +402,13 @@ func heldTokens(meters []catalog.MeterEstimate) HeldTokens {
 	return held
 }
 
-// heldInputCostUSD is the part of a hold's cost that its input tokens cost, those that an advisor
-// reads included. Everything else that the hold prices, output tokens and hosted tool calls, is
-// output cost, so the two parts add up to the hold.
+// heldInputCostUSD is the part of a hold's cost that its input tokens cost. Everything else that
+// the hold prices, output tokens and hosted tool calls, is output cost, so the two parts add up
+// to the hold.
 func heldInputCostUSD(meters []catalog.MeterEstimate) (string, error) {
 	total := new(money.USD)
 	for _, meter := range meters {
-		if !isInputTokenMeter(strings.TrimPrefix(meter.MeterKey, advisorMeterPrefix)) {
+		if !isInputTokenMeter(meter.MeterKey) {
 			continue
 		}
 		amount, err := billing.ParseUSD(meter.AmountUSD)

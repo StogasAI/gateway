@@ -132,48 +132,29 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 	return rules, nil
 }
 
-// How a rule or a limit matches the deployments that a request uses: none of them, the one that
-// serves the request, or only another whose model reads it too.
-const (
-	matchesNone byte = iota
-	matchesOwn
-	matchesOther
-)
-
-// deploymentSettings follow the deployment that a rule matches: whether a request may go there, and
-// how the model there runs it. A rule's other settings say who may send a request, what it may hold
-// and what happens to its content, so they hold for every request that the deployment reads.
-const deploymentSettings = permissionNodes | permissionFilter | permissionRetries | permissionOutputIdleTimeout | permissionPromptCaching | outputUnits
-
 // Activate resolves one candidate's rules and limits before redaction or token counting.
 // Each policy's budget is shared with its filters and sorting through Values. The
 // returned configuration belongs to this request; cached sources stay immutable.
-//
-// others are further deployments whose models read the request, as an advisor's does. A limit that
-// matches one of them counts the request, and a rule that matches only such a deployment holds
-// without its deploymentSettings. Otherwise a request would escape both by reaching the model as
-// an advisor.
-func (c *Config) Activate(values Values, others ...Values) (*Config, error) {
+func (c *Config) Activate(values Values) (*Config, error) {
 	if c == nil || !c.conditional {
 		return c, nil
 	}
 	matched := make([]byte, 0, 64)
 	match := func(when *CELExpression, origin Origin) error {
-		how := matchesOwn
 		if when != nil {
-			matches, err := when.decide(values, origin)
-			for i := 0; !matches && err == nil && i < len(others); i++ {
-				how = matchesOther
-				matches, err = when.decide(others[i], origin)
-			}
+			known, matches, _, err := when.Evaluate(values)
 			if err != nil {
 				return err
 			}
+			if !known {
+				return &UnknownConditionError{Origin: origin, Condition: when.Source}
+			}
 			if !matches {
-				how = matchesNone
+				matched = append(matched, 0)
+				return nil
 			}
 		}
-		matched = append(matched, how)
+		matched = append(matched, 1)
 		return nil
 	}
 	for index, entry := range c.sources {
@@ -208,26 +189,17 @@ func (c *Config) Activate(values Values, others ...Values) (*Config, error) {
 	return active, nil
 }
 
-// decide evaluates the condition of the rule or the limit at origin for one deployment.
-func (e *CELExpression) decide(values Values, origin Origin) (matches bool, err error) {
-	known, matches, _, err := e.Evaluate(values)
-	if err == nil && !known {
-		err = &UnknownConditionError{Origin: origin, Condition: e.Source}
-	}
-	return matches, err
-}
-
-// activate combines the chain with its matched rules. matched says how each rule and limit matches,
-// in the chain's order and without the report-only rules.
+// activate combines the chain with its matched rules. matched holds 1 for each rule and limit that
+// matched and 0 for each other one, in the chain's order and without the report-only rules.
 func (c *Config) activate(matched []byte) (*Config, error) {
 	active := append([]ScopedSource{}, c.sources...)
 	var limits []LimitMatch
 	var opaque []EncryptedPlugins
 	var reports []ReportOnlyRule
-	next := func() byte {
-		how := matched[0]
+	next := func() bool {
+		holds := matched[0] == 1
 		matched = matched[1:]
-		return how
+		return holds
 	}
 	for index, entry := range c.sources {
 		for _, rule := range entry.Value.Rules {
@@ -235,21 +207,16 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 				reports = append(reports, ReportOnlyRule{Origin: Origin{Source: index, Rule: rule.Name}, When: rule.When, Config: rule.Value.Config})
 				continue
 			}
-			how := next()
-			if how == matchesNone {
+			if !next() {
 				continue
 			}
 			part := *rule.Value
 			part.defaultSettings = rule.Default
 			part.encryptedPlugins = rule.Encrypted
-			if how == matchesOther {
-				part.withheld = deploymentSettings
-				part.settings &^= deploymentSettings
-			}
 			active = append(active, ScopedSource{Scope: entry.Scope, Value: &part, rule: rule.Name, policy: index})
 		}
 		for _, limit := range entry.Value.Limits {
-			if next() != matchesNone {
+			if next() {
 				limits = append(limits, LimitMatch{Source: index, Name: limit.Name})
 			}
 		}

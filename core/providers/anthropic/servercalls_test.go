@@ -3,7 +3,6 @@ package anthropic
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -31,9 +30,6 @@ const (
 	toolsFound   = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[{"type":"tool_reference","tool_name":"kubectl"}]}}`
 	toolsNone    = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_search_result","tool_references":[]}}`
 	toolsError   = `{"type":"tool_search_tool_result","tool_use_id":"srvtoolu_01tools","content":{"type":"tool_search_tool_result_error","error_code":"invalid_tool_input","error_message":"The pattern is not valid."}}`
-	advisorCall  = `{"type":"server_tool_use","id":"srvtoolu_01advice","name":"advisor","input":{},"caller":{"type":"direct"}}`
-	advice       = `{"type":"advisor_tool_result","tool_use_id":"srvtoolu_01advice","content":{"type":"advisor_redacted_result","encrypted_content":"enc","stop_reason":"end_turn"}}`
-	adviceError  = `{"type":"advisor_tool_result","tool_use_id":"srvtoolu_01advice","content":{"type":"advisor_tool_result_error","error_code":"overloaded"}}`
 	mcpCall      = `{"type":"mcp_tool_use","id":"mcptoolu_01","name":"ask","server_name":"wiki","input":{"q":"pods"}}`
 	mcpResult    = `{"type":"mcp_tool_result","tool_use_id":"mcptoolu_01","is_error":false,"content":[{"type":"text","text":"Answer."}]}`
 	cutSearch    = `{"type":"server_tool_use","id":"srvtoolu_01search","name":"web_search","input":{}}`
@@ -124,17 +120,14 @@ func TestServerCallsBecomeItems(t *testing.T) {
 			"web_fetch_call completed, web_search_call completed, message completed"},
 		"calls that fail": {"end_turn", []string{fetchCall, searchCall, fetchError, searchError, finalText},
 			"web_fetch_call failed, web_search_call failed, message completed"},
-		"calls left unrun": {"tool_use", []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, advisorCall, mcpCall},
-			"function_call completed, web_fetch_call in_progress call, web_search_call in_progress call, code_interpreter_call in_progress call, tool_search_call in_progress call, advisor_call in_progress call, mcp_call in_progress call"},
+		"calls left unrun": {"tool_use", []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, mcpCall},
+			"function_call completed, web_fetch_call in_progress call, web_search_call in_progress call, code_interpreter_call in_progress call, tool_search_call in_progress call, mcp_call in_progress call"},
 		"a paused turn": {"pause_turn", []string{fetchCall, searchCall, fetchResult},
 			"web_fetch_call completed, web_search_call in_progress call"},
-		"late results": {"end_turn", []string{fetchResult, searchResult, codeResult, toolsFound, advice, mcpResult, finalText},
-			"web_fetch_call completed result, web_search_call completed result, code_interpreter_call completed result, tool_search_call completed result, advisor_call completed result, mcp_call completed result, message completed"},
-		"late results that failed": {"end_turn", []string{fetchError, searchError, toolsError, adviceError, finalText},
-			"web_fetch_call failed result, web_search_call failed result, tool_search_call failed result, advisor_call failed result, message completed"},
-		"advice between two others": {"end_turn", []string{searchCall, advisorCall, searchResult, advice, finalText},
-			"web_search_call completed, advisor_call completed, message completed"},
-		"advice that failed": {"end_turn", []string{advisorCall, adviceError, finalText}, "advisor_call failed, message completed"},
+		"late results": {"end_turn", []string{fetchResult, searchResult, codeResult, toolsFound, mcpResult, finalText},
+			"web_fetch_call completed result, web_search_call completed result, code_interpreter_call completed result, tool_search_call completed result, mcp_call completed result, message completed"},
+		"late results that failed": {"end_turn", []string{fetchError, searchError, toolsError, finalText},
+			"web_fetch_call failed result, web_search_call failed result, tool_search_call failed result, message completed"},
 		"a tool search between two others": {"end_turn", []string{searchCall, toolSearch, searchResult, toolsFound, finalText},
 			"web_search_call completed, tool_search_call completed, message completed"},
 		"a tool search that failed":        {"end_turn", []string{toolSearch, toolsError, finalText}, "tool_search_call failed, message completed"},
@@ -205,10 +198,8 @@ func TestServerCallsKeepTheirPlaceInARequest(t *testing.T) {
 	}{
 		"two calls at once":           {thanks, []string{fetchCall, searchCall, fetchResult, searchResult, finalText}},
 		"each result after its call":  {thanks, []string{fetchCall, fetchResult, searchCall, searchError, finalText}},
-		"calls left unrun":            {clientResult, []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, advisorCall, mcpCall}},
-		"late results":                {thanks, []string{fetchError, searchResult, codeResult, toolsFound, advice, mcpResult, finalText}},
-		"advice":                      {thanks, []string{advisorCall, advice, clientCall}},
-		"advice that failed":          {thanks, []string{advisorCall, adviceError, finalText}},
+		"calls left unrun":            {clientResult, []string{clientCall, fetchCall, searchCall, codeCall, toolSearch, mcpCall}},
+		"late results":                {thanks, []string{fetchError, searchResult, codeResult, toolsFound, mcpResult, finalText}},
 		"tool searches":               {thanks, []string{searchCall, toolSearch, searchResult, toolsFound, clientCall}},
 		"a tool search that failed":   {thanks, []string{toolSearch, toolsError, finalText}},
 		"one that found no tool":      {thanks, []string{toolSearch, toolsNone, finalText}},
@@ -306,7 +297,7 @@ func TestAToolSelectorNamesClaudesTool(t *testing.T) {
 		"web_search": "web_search", "web_search_20250305": "web_search", "web_search_20260209": "web_search",
 		"web_fetch": "web_fetch", "web_fetch_20250910": "web_fetch",
 		"tool_search_tool_regex": "tool_search_tool_regex", "tool_search_tool_bm25_20251119": "tool_search_tool_bm25",
-		"tool_search": "tool_search_tool_bm25", "advisor": "advisor", "advisor_20260301": "advisor",
+		"tool_search": "tool_search_tool_bm25",
 	} {
 		got := convertResponsesToolChoiceToAnthropic(&schemas.ResponsesToolChoice{
 			ResponsesToolChoiceStruct: &schemas.ResponsesToolChoiceStruct{Type: schemas.ResponsesToolChoiceType(selector)},
@@ -314,33 +305,6 @@ func TestAToolSelectorNamesClaudesTool(t *testing.T) {
 		if got == nil || got.Type != "tool" || got.Name != want {
 			t.Errorf("%s: Claude gets %+v, want the tool %s", selector, got, want)
 		}
-	}
-}
-
-// Claude takes an earlier call of the advisor, or its result, only under the tool's beta, also in a request that no
-// longer lists the tool (capture anthropic/advisor).
-func TestAHistoryWithAdviceNamesTheAdvisorsBeta(t *testing.T) {
-	call := AnthropicContentBlock{Type: AnthropicContentBlockTypeServerToolUse, ID: schemas.Ptr("srvtoolu_1"), Name: schemas.Ptr("advisor")}
-	result := AnthropicContentBlock{Type: AnthropicContentBlockTypeAdvisorToolResult, ToolUseID: schemas.Ptr("srvtoolu_1")}
-	search := AnthropicContentBlock{Type: AnthropicContentBlockTypeServerToolUse, ID: schemas.Ptr("srvtoolu_2"), Name: schemas.Ptr("web_search")}
-	for _, test := range []struct {
-		name   string
-		blocks []AnthropicContentBlock
-		want   bool
-	}{
-		{"a call that waits", []AnthropicContentBlock{call}, true},
-		{"a result that opened a reply", []AnthropicContentBlock{result}, true},
-		{"another tool's call", []AnthropicContentBlock{search}, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-			AddMissingBetaHeadersToContext(ctx, &AnthropicMessageRequest{Model: "claude-haiku-5-5",
-				Messages: []AnthropicMessage{{Role: AnthropicMessageRoleAssistant, Content: AnthropicContent{ContentBlocks: test.blocks}}}}, schemas.Anthropic)
-			headers, _ := ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string)
-			if got := slices.Contains(headers[AnthropicBetaHeader], AnthropicAdvisorBetaHeader); got != test.want {
-				t.Errorf("the betas are %v", headers[AnthropicBetaHeader])
-			}
-		})
 	}
 }
 

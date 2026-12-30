@@ -6,8 +6,6 @@ deployments:
     serviceTier: fast
     inferenceGeo: us
   requiredAccountOptions: [claude-opus-5-fast-access]
-  hostedTools:
-    advisor: false
   pricing:
     input_tokens:
       per_mill_tokens: '11'

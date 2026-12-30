@@ -363,15 +363,6 @@ func TestSnapshotValidationRejectsHostedToolsThatTheRouteCannotRun(t *testing.T)
 				tools(route)["image_generation"] = map[string]any{"dataHandling": map[string]any{}}
 			},
 			"offers image generation on Claude's wire, which has none"},
-		{"an advisor on OpenAI's wire", "openai-gpt-5.5-2026-04-23", "openai-responses",
-			func(route map[string]any) {
-				tools(route)["advisor"] = map[string]any{"dataHandling": map[string]any{}}
-			},
-			"offers an advisor on OpenAI's wire, which has none"},
-		{"a price on an advisor", "anthropic-claude-fable-5-1", "anthropic-messages",
-			func(route map[string]any) {
-				pricing(route, "advisor")["anthropic_web_search_calls"] = pricing(route, "web_search")["anthropic_web_search_calls"]
-			}, "prices advisor on a meter that it does not bill"},
 		{"a price on image generation", "openai-gpt-5.5-2026-04-23", "openai-responses",
 			func(route map[string]any) {
 				tools(route)["image_generation"] = map[string]any{"dataHandling": map[string]any{},

@@ -50,8 +50,8 @@ func conditionsOn(path string, candidates []*resolvedPolicyValues, values int) [
 
 // Requests share what an expression gave for the records of the catalog. So whatever a request or
 // its credential changes about a deployment must be part of what names a held result: the kind and
-// options of the credential, where its resource stores data, and the tools, advisor and state that
-// the request uses. A result under a name that misses one of them would decide for another request.
+// options of the credential, where its resource stores data, and the tools and state that the
+// request uses. A result under a name that misses one of them would decide for another request.
 func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 	snap := useFallback(t)
 	var candidates []*resolvedPolicyValues
@@ -59,19 +59,13 @@ func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 		if storage != "" {
 			request.Deployment.DataHandling.StorageLocation = storage
 		}
-		facts := candidateFacts{kind: request.credentialKind, options: optionsKey(request.accountOptions), storage: storage}
+		facts := candidateFacts{request.credentialKind, optionsKey(request.accountOptions), storage}
 		candidates = append(candidates, newResolvedPolicyValues(&request, facts.key()))
-		// The options can be those of an advisor's deployment, where the request's own has none.
-		if facts.options != "" {
-			facts.options, facts.advisorOptions = "", facts.options
-			candidates = append(candidates, newResolvedPolicyValues(&request, facts.key()))
-		}
 	}
 	onRoute := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(snap.graph.Deployments)) {
 		for _, routeID := range sortedRouteIDs(snap.graph.Deployments[id]) {
-			// Claude Haiku 5.5 can have an advisor whose data handling differs from its own.
-			if onRoute[routeID]++; onRoute[routeID] > 4 && id != "anthropic-claude-haiku-5-5" {
+			if onRoute[routeID]++; onRoute[routeID] > 4 {
 				continue
 			}
 			deployment, _ := snap.deploymentFromCompiledAt(id, snap.graph.Routes[routeID], time.Time{})
@@ -96,15 +90,6 @@ func TestHeldResultsFollowEveryFactOfACandidate(t *testing.T) {
 					r.tools.reached, r.tools.codeRuns = []HostedTool{tool}, true
 					r.providerState.Container, r.providerState.Network = "tools[0]", "tools[0]"
 				}), "")
-			}
-			// With zero data retention Anthropic keeps nothing of Haiku, and still 30 days of Fable.
-			for _, model := range []string{"claude-fable-5-1", "claude-haiku-5-5"} {
-				if advisor := deployment.advisor(model); advisor != nil {
-					add(with(func(r *ResolvedRequest) {
-						r.accountOptions = []string{"zero-data-retention"}
-						r.tools.reached, r.Deployment.Advisor = []HostedTool{HostedToolAdvisor}, advisor
-					}), "")
-				}
 			}
 			add(with(func(r *ResolvedRequest) { r.providerState.Keeps = true }), "")
 			add(with(func(r *ResolvedRequest) { r.tools.newVersions = []string{"web_fetch_20990101"} }), "")
