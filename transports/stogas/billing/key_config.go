@@ -403,11 +403,19 @@ func (s *Service) fetchKeyConfig(
 	return snapshot, snapshot.failure
 }
 
+// unsupportedPolicy is the error of a saved policy that does not compile or combine. It is no
+// longer an ErrInvalidConfig, which answers the caller for content of their own.
+func unsupportedPolicy(err error) error {
+	if errors.Is(err, policy.ErrInvalidConfig) {
+		return fmt.Errorf("%w: %v", ErrPolicyUnsupported, err)
+	}
+	return err
+}
+
 // composeKeyConfig compiles a key's policies and checks its credentials. The
-// caller releases the snapshot's source references. An invalid combination
-// fails every request of the key until someone changes a policy, so it is not
-// reported as an unavailable gateway, and it returns a snapshot that records
-// the failure along with the error.
+// caller releases the snapshot's source references. A policy that this release
+// does not support fails every request of the key until the policy changes, so
+// the error then comes with a snapshot that records it.
 func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encryptionKeys customerkey.Keys) (*KeyConfigSnapshot, error) {
 	if len(row.Sources) < 2 || len(row.Sources) > policy.MaxSources || row.CredentialsGeneration == nil || *row.CredentialsGeneration < 1 {
 		return nil, ErrGatewayUnavailable
@@ -435,7 +443,7 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 	// Routing sources never open encrypted content, so the failure is the same for every request
 	// of the key. It keeps the sources that compiled, so that the organization's other keys, which
 	// share its policy, do not compile them again.
-	if errors.Is(err, policy.ErrInvalidConfig) {
+	if err = unsupportedPolicy(err); errors.Is(err, ErrPolicyUnsupported) {
 		refs := make([]*sharedPolicySource, len(row.Sources))
 		copy(refs, sources)
 		return &KeyConfigSnapshot{

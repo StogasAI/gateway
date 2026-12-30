@@ -299,6 +299,25 @@ func TestCredentialSourcePoolRestoresEverySourceOfAFullOrganization(t *testing.T
 	}
 }
 
+// A release that no longer reads a field fails the requests on a credential whose policy sets it,
+// and the key's other credentials keep serving.
+func TestCredentialPolicyThatTheReleaseDoesNotSupport(t *testing.T) {
+	var cache keyConfigCache
+	defer cache.close()
+	snapshot := credentialPolicySnapshot(t, &cache, "org", json.RawMessage(`null`), map[string][]json.RawMessage{
+		"openai": {json.RawMessage(`{"removedField":true}`), json.RawMessage(`{"input":{"removedField":true}}`), json.RawMessage(`{"input":{"asciiOnly":true}}`)},
+	})
+	for index := range 2 {
+		_, err := snapshot.PolicyForCredential("openai", index, nil, time.Now())
+		if !errors.Is(err, ErrPolicyUnsupported) || errors.Is(err, policy.ErrInvalidConfig) || ErrorStatus(err) != 503 {
+			t.Errorf("credential %d: %v", index, err)
+		}
+	}
+	if value, err := snapshot.PolicyForCredential("openai", 2, nil, time.Now()); err != nil || !value.Config.Input.ASCIIOnly {
+		t.Errorf("a credential with a policy that compiles: %v", err)
+	}
+}
+
 func TestDifferentCredentialIdentitiesShareOnePolicyDocument(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()

@@ -724,13 +724,14 @@ func TestFailedChainAnswersFromCacheAndSharesItsCompiledSources(t *testing.T) {
 		{Scope: policy.KeyScope, ID: "first", Revision: 1, Source: json.RawMessage(`{"removedField":true}`)},
 	}}
 	failed, err := s.composeKeyConfig(row, policySourcePins{}, nil)
-	if !errors.Is(err, policy.ErrInvalidConfig) || failed == nil || len(failed.sourceRefs) != 2 || failed.sourceRefs[0] == nil || failed.sourceRefs[1] != nil {
+	// The caller did not write the policy, so the failure is not theirs.
+	if !errors.Is(err, ErrPolicyUnsupported) || errors.Is(err, policy.ErrInvalidConfig) || failed == nil || len(failed.sourceRefs) != 2 || failed.sourceRefs[0] == nil || failed.sourceRefs[1] != nil {
 		t.Fatalf("failed chain: %v", err)
 	}
 	s.keyConfigs.put("api:first", failed, time.Now())
 	s.keyConfigs.releaseSources(failed.sourceRefs)
 	// Without a database, a lookup that missed the cache would fail as unavailable.
-	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims, false, waitHere); !snapshot.SameSettings(failed) || !errors.Is(err, policy.ErrInvalidConfig) {
+	if snapshot, err := s.cachedOrFetchKeyConfig(context.Background(), "api:first", nil, nil, "first", nil, claims, false, waitHere); !snapshot.SameSettings(failed) || !errors.Is(err, ErrPolicyUnsupported) {
 		t.Fatalf("retry was not answered from the cache: %v", err)
 	}
 	sibling := *claims

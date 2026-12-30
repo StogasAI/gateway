@@ -100,6 +100,9 @@ var (
 	ErrByokKeyUnregistered = &RequestError{"byok_key_unregistered", "Register the key that encrypted this credential as an organization encryption key. Requests skip the credential until then.", 400}
 	ErrDashboardKeyDenied  = &RequestError{"dashboard_key_denied", "API key is not available to this dashboard session", 403}
 	ErrGatewayUnavailable  = &RequestError{"gateway_unavailable", "The gateway is temporarily unavailable. Retry the request later.", 503}
+	// A saved policy compiled when it was saved, so only a gateway release that lost part of the
+	// language refuses it. Another gateway can still run the release before.
+	ErrPolicyUnsupported = &RequestError{"policy_unsupported", "This gateway cannot read a saved policy of the API key. Retry the request later.", 503}
 
 	// The dashboard shows members their organization's restriction, but never why.
 	ErrOrganizationRestricted = &RequestError{"organization_restricted", "The organization is restricted. Its API requests are refused until the restriction is lifted.", 403}
@@ -174,6 +177,7 @@ func NormalizeStogasErrorCode(code string, status int) string {
 		"authentication_denied", "workload_issuer_denied",
 		"policy_chain_mismatch",
 		"policy_not_accepted",
+		"policy_unsupported",
 		"model_ambiguous", "model_retired", "model_unavailable", "output_timeout", "parameter_limit_exceeded", "permission_denied",
 		"provider_not_allowed", "provider_state_unsupported", "provider_unavailable", "rate_limit_exceeded", "redaction_refused",
 		"reasoning_mode_unavailable", "request_body_timeout", "request_timeout", "request_too_large", "response_encoding_failed",

@@ -732,11 +732,11 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	}
 	document, err := stored.parse()
 	if err != nil {
-		return nil, err
+		return nil, unsupportedPolicy(err)
 	}
 	source, err := c.acquireSourceDocument(document, record.Source, s.Claims.OrganizationID, nil, true)
 	if err != nil {
-		return nil, err
+		return nil, unsupportedPolicy(err)
 	}
 	defer c.releaseSources([]*sharedPolicySource{source})
 	versions := make(PolicyVersions, 0, len(*s.Versions)+1)
@@ -756,7 +756,7 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	digest := policy.ChainDigest(values)
 	config, err := c.composeSources(values, digest)
 	if err != nil {
-		return nil, err
+		return nil, unsupportedPolicy(err)
 	}
 	compiled = &PolicySnapshot{Versions: &versions, Logged: loggedVersions(versions, refs), Config: config, EncryptionKeys: s.EncryptionKeys, Digest: digest, sourceRefs: refs, cacheBytes: config.CompositionBytes()}
 	c.mu.Lock()
