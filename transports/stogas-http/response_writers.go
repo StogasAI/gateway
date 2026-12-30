@@ -18,6 +18,10 @@ func (s *Server) writeFailure(ctx *requestContext, state *stogas.State, failure 
 	s.writeErrorResponse(ctx, failureResponse(state, failure))
 }
 
+// writeJSON sends an answer of the gateway's own, which holds nothing of a prompt or a reply. An
+// encrypted session carries it compressed to a client that accepts gzip, because a list can name
+// thousands of deployments, and its records hide the exact size. Elsewhere only spaces after the
+// JSON do, which compression would undo.
 func (s *Server) writeJSON(ctx *requestContext, statusCode int, payload any) {
 	data, err := marshalPayload(payload)
 	if err != nil {
@@ -26,6 +30,10 @@ func (s *Server) writeJSON(ctx *requestContext, statusCode int, payload any) {
 	}
 	if _, borrowed := payload.([]byte); !borrowed {
 		defer clear(data)
+	}
+	if ctx.encrypted != nil && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
+		ctx.writer.Header().Set("Content-Encoding", "gzip")
+		data = catalog.Compress(data)
 	}
 	s.writeResponse(ctx, statusCode, data)
 }

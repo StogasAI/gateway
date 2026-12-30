@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"runtime"
@@ -142,6 +143,46 @@ func benchmarkCatalogLoad(b *testing.B, release testRelease) {
 	runtime.KeepAlive(root)
 	runtime.KeepAlive(files)
 	runtime.KeepAlive(loaded)
+}
+
+// BenchmarkCatalogScaleAnswers measures what a gateway answers from a large catalog, as text and
+// compressed: its root, the model list, and the deployments that a key can use whose credentials
+// reach everything. The time is that of the last one.
+func BenchmarkCatalogScaleAnswers(b *testing.B) {
+	for _, count := range []int{1000, 10000, 100000} {
+		root, files := scaleRelease(b, count).files(b)
+		loaded, err := snapshotFromFiles(root, files, Identity{}, time.Now())
+		if err != nil {
+			b.Fatal(err)
+		}
+		prior := active.Load()
+		b.Cleanup(func() { active.Store(prior) })
+		active.Store(loaded)
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			b.ReportAllocs()
+			var options, compressed []byte
+			for b.Loop() {
+				served, ok := ServedDeployments(&RequestInput{}, time.Now())
+				if !ok || len(served) < count/2 {
+					b.Fatalf("the key can use %d of %d deployments", len(served), count)
+				}
+				if options, err = json.Marshal(served); err != nil {
+					b.Fatal(err)
+				}
+				compressed = Compress(options)
+			}
+			models, ok := PublicModels()
+			if !ok {
+				b.Fatal("the catalog lists no models")
+			}
+			for name, size := range map[string][2]int{
+				"root": {len(root), len(Compress(root))}, "models": {models.Size(), len(models.Gzip())}, "options": {len(options), len(compressed)},
+			} {
+				b.ReportMetric(float64(size[0]), name+"_bytes")
+				b.ReportMetric(float64(size[1]), name+"_gzip_bytes")
+			}
+		})
+	}
 }
 
 // BenchmarkSelection finds the deployments that a model field names in catalogs where most

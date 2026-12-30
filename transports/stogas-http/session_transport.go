@@ -337,7 +337,7 @@ func (w *sessionResponse) start() error {
 	}
 	headers := make(map[string]string)
 	// The request ID names the request for its record, its proof and support.
-	for _, name := range []string{"Content-Type", "Cache-Control", "Retry-After", "X-Should-Retry", "X-Request-ID", "Request-Id"} {
+	for _, name := range []string{"Content-Type", "Content-Encoding", "Cache-Control", "Retry-After", "X-Should-Retry", "X-Request-ID", "Request-Id"} {
 		if value := w.header.Get(name); value != "" {
 			headers[name] = value
 		}

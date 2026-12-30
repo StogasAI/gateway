@@ -2,11 +2,9 @@ package stogashttp
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -77,9 +75,9 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 	}
 }
 
-// Each public document goes out compressed to a client that accepts gzip, as text to any other and
-// in an encrypted session, whose client never learns of an encoding, and not at all to a client that
-// holds its current version.
+// Each public document goes out compressed to a client that accepts gzip, as text to any other, and
+// not at all to a client that holds its current version. An encrypted session does the same but
+// carries no tag, so its client always gets the document.
 func TestPublicDocumentsAreCompressedAndRevalidated(t *testing.T) {
 	server := &Server{}
 	for path, handler := range map[string]requestHandler{"/v1/catalog": server.catalog, "/v1/models": server.models} {
@@ -101,13 +99,7 @@ func TestPublicDocumentsAreCompressedAndRevalidated(t *testing.T) {
 				t.Fatalf("%s for %q: %d bytes with %v", path, accepts, len(body), response.Header())
 			}
 			if compressed {
-				reader, err := gzip.NewReader(bytes.NewReader(body))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if body, err = io.ReadAll(reader); err != nil {
-					t.Fatal(err)
-				}
+				body = unzipped(t, body)
 			}
 			if !bytes.Equal(body, text) {
 				t.Fatalf("%s for %q differs from its text", path, accepts)
@@ -122,11 +114,18 @@ func TestPublicDocumentsAreCompressedAndRevalidated(t *testing.T) {
 				t.Fatalf("%s with If-None-Match %s = %d with %d bytes", path, names, response.Code, response.Body.Len())
 			}
 		}
-		encrypted := catalogRequest(t, path, map[string]string{"Accept-Encoding": "gzip", "If-None-Match": tag})
-		encrypted.encrypted = new(channel.ServerRequest)
-		handler(encrypted)
-		if response := testResponse(encrypted); response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), text) {
-			t.Fatalf("%s in an encrypted session = %d without its text", path, response.Code)
+		for accepts, compressed := range map[string]bool{"gzip": true, "": false} {
+			encrypted := catalogRequest(t, path, map[string]string{"Accept-Encoding": accepts, "If-None-Match": tag})
+			encrypted.encrypted = new(channel.ServerRequest)
+			handler(encrypted)
+			response := testResponse(encrypted)
+			body := response.Body.Bytes()
+			if compressed {
+				body = unzipped(t, body)
+			}
+			if response.Code != http.StatusOK || (response.Header().Get("Content-Encoding") == "gzip") != compressed || !bytes.Equal(body, text) {
+				t.Fatalf("%s in an encrypted session for %q = %d with %v", path, accepts, response.Code, response.Header())
+			}
 		}
 	}
 }

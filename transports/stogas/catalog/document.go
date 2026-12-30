@@ -20,6 +20,11 @@ type Document struct {
 var compressors = sync.Pool{New: func() any { return gzip.NewWriter(nil) }}
 
 func newDocument(text []byte) Document {
+	return Document{compressed: Compress(text), size: len(text), tag: hexDigest(text)}
+}
+
+// Compress returns the text compressed with gzip.
+func Compress(text []byte) []byte {
 	var compressed bytes.Buffer
 	compressor := compressors.Get().(*gzip.Writer)
 	defer compressors.Put(compressor)
@@ -27,7 +32,7 @@ func newDocument(text []byte) Document {
 	// Writing to a buffer never fails.
 	_, _ = compressor.Write(text)
 	_ = compressor.Close()
-	return Document{compressed: bytes.Clone(compressed.Bytes()), size: len(text), tag: hexDigest(text)}
+	return bytes.Clone(compressed.Bytes())
 }
 
 // fileDocuments are the files of a release as it serves them, by SHA-512 in hex. The active

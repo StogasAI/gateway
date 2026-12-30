@@ -186,8 +186,8 @@ func (s *Server) models(ctx *requestContext) {
 }
 
 // writeDocument sends a public document, compressed to a client that accepts gzip, or tells a
-// client that holds its current version so. An encrypted session carries no header that names
-// either, so its client gets the text.
+// client that holds its current version so. An encrypted session carries no entity tag, so its
+// client always gets the document.
 func (s *Server) writeDocument(ctx *requestContext, document catalog.Document) {
 	header := ctx.writer.Header()
 	// The tag names the text, which the compressed form only carries, so it is a weak one.
@@ -199,7 +199,7 @@ func (s *Server) writeDocument(ctx *requestContext, document catalog.Document) {
 		return
 	}
 	header.Set("Content-Type", "application/json")
-	if ctx.encrypted == nil && acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
+	if acceptsGzip(ctx.request.Header.Values("Accept-Encoding")) {
 		header.Set("Content-Encoding", "gzip")
 		header.Set("Content-Length", strconv.Itoa(len(document.Gzip())))
 		_, _ = boundedResponse(ctx, noPadding).Write(document.Gzip())

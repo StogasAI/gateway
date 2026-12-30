@@ -797,6 +797,40 @@ func TestSessionHTTPCarriesCatalogReadsWithoutContent(t *testing.T) {
 	}
 }
 
+// A session carries the gateway's own answers compressed to a client that accepts gzip, so a list of
+// thousands of deployments stays small. Outside a session such an answer keeps the spaces that hide
+// its size.
+func TestSessionHTTPCarriesLongAnswersCompressed(t *testing.T) {
+	list := make([]string, 10_000)
+	for i := range list {
+		list[i] = fmt.Sprintf("aws-anthropic-claude-sonnet-%d-us-east-%d", i, i%4)
+	}
+	text, err := json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newSessionHTTPFixture(t, func(ctx *requestContext) { (&Server{}).writeJSON(ctx, http.StatusOK, list) }, true)
+	for accepts, compressed := range map[string]bool{`"Accept-Encoding":"gzip, deflate"`: true, `"accept-encoding":"br"`: false, ``: false} {
+		wire, decoder := f.request([]byte(`{"method":"POST","path":"/v1/key/options","headers":{`+accepts+`}}`), []byte("{}"))
+		metadata, body := readSessionResponse(t, f.post(t, wire, true), decoder)
+		if (metadata.Headers["Content-Encoding"] == "gzip") != compressed || (len(body) < len(text)/5) != compressed {
+			t.Fatalf("%q: %d bytes for %d with %v", accepts, len(body), len(text), metadata.Headers)
+		}
+		if compressed {
+			body = unzipped(t, body)
+		}
+		if !bytes.Equal(body, text) {
+			t.Fatalf("%q: the answer is not the list", accepts)
+		}
+	}
+	outside := newTestRequest(t)
+	outside.request.Header.Set("Accept-Encoding", "gzip")
+	(&Server{}).writeJSON(outside, http.StatusOK, list)
+	if response := testResponse(outside); response.Header().Get("Content-Encoding") != "" || !bytes.Equal(bytes.TrimRight(response.Body.Bytes(), " "), text) {
+		t.Fatalf("outside a session: %v", response.Header())
+	}
+}
+
 func TestSessionHTTPTransportMemoryOutlivesApplicationFinalization(t *testing.T) {
 	var server *Server
 	f := newSessionHTTPFixture(t, func(ctx *requestContext) {

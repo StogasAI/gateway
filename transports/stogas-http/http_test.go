@@ -2988,6 +2988,20 @@ func requireSSEErrorPayload(t *testing.T, body string) map[string]any {
 	return nil
 }
 
+// unzipped is the text of a reply that came compressed.
+func unzipped(t *testing.T, body []byte) []byte {
+	t.Helper()
+	reader, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
+
 func gzipBody(t *testing.T, body string) []byte {
 	t.Helper()
 
