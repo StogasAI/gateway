@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
@@ -71,6 +73,61 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 		server.catalogPart(ctx)
 		if testResponse(ctx).Code != http.StatusNotFound {
 			t.Fatalf("%s = %d, want 404", path, testResponse(ctx).Code)
+		}
+	}
+}
+
+// One model answers for each name of the list with its entry there, and for any other name that a request
+// can send. An encoded slash or space in the path is one of the name.
+func TestAModelIsFoundByAnyNameThatARequestCanSend(t *testing.T) {
+	server := &Server{}
+	if err := server.routes(); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) (int, string) {
+		ctx := catalogRequest(t, path, nil)
+		server.server.Handler.ServeHTTP(ctx.writer, ctx.request)
+		return testResponse(ctx).Code, strings.TrimRight(testResponse(ctx).Body.String(), " ")
+	}
+	var listed struct{ Data []json.RawMessage }
+	if status, list := get("/v1/models"); json.Unmarshal([]byte(list), &listed) != nil || len(listed.Data) < 100 {
+		t.Fatalf("the list = %d with %d models", status, len(listed.Data))
+	}
+	for _, entry := range listed.Data {
+		var model struct{ ID string }
+		if err := json.Unmarshal(entry, &model); err != nil {
+			t.Fatal(err)
+		}
+		if status, body := get("/v1/models/" + url.PathEscape(model.ID)); status != http.StatusOK || body != string(entry) {
+			t.Errorf("%s = %d %s, want %s", model.ID, status, body, entry)
+		}
+	}
+	for name, want := range map[string]struct{ id, code, message string }{
+		"openai/gpt-5.6-sol":             {id: "openai/gpt-5.6-sol"},
+		"openai%2Fgpt-5.6-sol":           {id: "openai/gpt-5.6-sol"},
+		"provider%3Aazure%20GPT_5.6_Sol": {id: "provider:azure GPT_5.6_Sol"},
+		"AUTO":                           {id: "AUTO"},
+		"gpt-9":                          {code: "model_not_found", message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
+		"provider:openai claude-opus-5":  {code: "model_not_found", message: "Stogas does not serve the requested model. Choose another model."},
+		"claude":                         {code: "invalid_request", message: "claude is a group, not a model. Write group:claude."},
+		"%FF":                            {code: "model_not_found", message: "The catalog has no model \uFFFD. GET /v1/models lists the IDs."},
+	} {
+		status, body := get("/v1/models/" + name)
+		var answer struct {
+			ID, Object string
+			Error      struct{ Type, Code, Message, Param string }
+		}
+		if err := json.Unmarshal([]byte(body), &answer); err != nil || !utf8.ValidString(body) {
+			t.Fatalf("%s = %q, %v", name, body, err)
+		}
+		if want.id != "" && (status != http.StatusOK || answer.ID != want.id || answer.Object != "model") ||
+			want.id == "" && (status != http.StatusNotFound || answer.Error != struct{ Type, Code, Message, Param string }{"invalid_request_error", want.code, want.message, "model"}) {
+			t.Errorf("%s = %d %s, want %+v", name, status, body, want)
+		}
+	}
+	for _, path := range []string{"/v1/models/", "/v1/models/%20"} {
+		if status, body := get(path); status != http.StatusNotFound || !strings.Contains(body, `"Route not found: `+path+`"`) {
+			t.Errorf("%s = %d %s", path, status, body)
 		}
 	}
 }

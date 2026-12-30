@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1394,6 +1395,13 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		// gpt-5.5 is OpenAI's alias of its snapshot, and the group needs group:.
 		{body: `{"model":"gpt-5.5","input":"hello"}`, credentials: openAI, deployment: "openai-gpt-5.5-2026-04-23"},
 		{body: `{"model":"group:gpt-6","input":"hello"}`, credentials: openAI, deployment: "openai-gpt-6.1-sol"},
+		// GPT-6.1 Sol's version for healthcare is newer, so an order by date alone takes it.
+		{
+			body:        `{"model":"group:gpt-6","input":"hello"}`,
+			credentials: openAI,
+			policy:      `{"routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"deployment.id"}]}}`,
+			deployment:  "openai-gpt-6.1-sol-healthcare",
+		},
 		{body: `{"model":"provider:openai group:gpt-6","input":"hello"}`, credentials: openAI, deployment: "openai-gpt-6.1-sol"},
 		{body: `{"model":"group:gpt-6","input":"hello","service_tier":"flex"}`, credentials: openAI, deployment: "openai-gpt-6.1-sol-flex"},
 		{body: `{"model":"provider:anthropic group:gpt-6","input":"hello"}`, code: ErrModelUnavailable.Code},
@@ -1457,16 +1465,9 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		}
 	}
 
-	listed, newest := map[string]bool{}, int64(0)
-	var auto PublicModel
+	listed := map[string]bool{}
 	for _, model := range activeState().publicModels(time.Now()).Data {
-		listed[model.ID], newest = true, max(newest, model.Created)
-		if model.ID == "auto" {
-			auto = model
-		}
-	}
-	if auto != (PublicModel{ID: "auto", Object: "model", Created: newest, OwnedBy: "stogas"}) {
-		t.Fatalf("/v1/models lists auto as %+v, want the date of the newest model, %d", auto, newest)
+		listed[model.ID] = true
 	}
 	// Every group with an available deployment is listed as group:<id>, even one whose newest
 	// models share a release date, since policies choose, and one whose deployments all require an
@@ -1483,6 +1484,106 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		if listed[selector] != want {
 			t.Fatalf("/v1/models lists %s: %t, want %t", selector, listed[selector], want)
 		}
+	}
+}
+
+// A model has the smallest limits of the deployments that a request with nothing but its name can reach. A Fast one,
+// which only a request for the tier or its own name reaches, does not count. What one of them reads, the model takes,
+// and its efforts are those that it tells apart. A group and auto stand for their newest model, the first by ID among
+// several.
+func TestTheModelListStatesWhatARequestCanCountOn(t *testing.T) {
+	snap, listed := loadTestCatalog(t), map[string]PublicModel{}
+	for _, model := range snap.publicModels(time.Now()).Data {
+		listed[model.ID] = model
+	}
+	for name, want := range map[string]struct {
+		context, output int
+		input           []string
+		efforts         []string // nil for a model that does not reason
+	}{
+		"gpt-5.5":                                   {922_000, 128_000, []string{"file", "image", "text"}, []string{"none", "low", "medium", "high", "xhigh"}},
+		"deployment:openai-gpt-5.5-2026-04-23":      {1_050_000, 128_000, []string{"file", "image", "text"}, []string{"none", "low", "medium", "high", "xhigh"}},
+		"deployment:openai-gpt-5.5-2026-04-23-fast": {272_000, 128_000, []string{"file", "image", "text"}, []string{"none", "low", "medium", "high", "xhigh"}},
+		// Two deployments differ in the output that they write.
+		"glm-5.2": {1_048_576, 65_535, []string{"text"}, []string{"none", "high", "max"}},
+		// It takes a budget, which each effort is another share of.
+		"claude-haiku-4-5": {200_000, 64_000, []string{"file", "image", "text"}, []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}},
+		// It always reasons.
+		"claude-fable-5": {1_000_000, 128_000, []string{"file", "image", "text"}, []string{"low", "medium", "high", "xhigh", "max"}},
+		// It always reasons and has no setting for how much.
+		"deployment:chutes-ergo":                   {1_048_576, 131_072, []string{"text"}, []string{}},
+		"deployment:azure-mistral-large-2512-v1":   {262_144, 262_144, []string{"image", "text"}, nil},
+		"deployment:google-cloud-gemini-3.5-flash": {1_048_576, 65_536, []string{"audio", "file", "image", "text", "video"}, []string{"minimal", "low", "medium", "high"}},
+	} {
+		model := listed[name]
+		var efforts []string
+		if model.Reasoning != nil {
+			efforts = model.Reasoning.SupportedEfforts
+		}
+		if model.ContextLength != want.context || model.MaxOutputTokens != want.output || !slices.Equal(model.Architecture.InputModalities, want.input) ||
+			!slices.Equal(model.Architecture.OutputModalities, []string{"text"}) || !slices.Equal(efforts, want.efforts) || (model.Reasoning == nil) != (want.efforts == nil) {
+			t.Errorf("%s = %+v with the efforts %v, want %+v", name, model, efforts, want)
+		}
+	}
+
+	// A group shows its newest model. One that needs a provider's approval, or that was made from another, shows only
+	// where the group has no other.
+	open := map[string]bool{}
+	for _, deployment := range snap.graph.Deployments {
+		open[deployment.ModelID] = open[deployment.ModelID] || len(deployment.RequiredAccountOptions) == 0
+	}
+	newest, ranks := map[string]PublicModel{}, map[string][]int64{}
+	for _, modelID := range slices.Sorted(maps.Keys(snap.graph.Models)) {
+		model, serves := listed[modelID]
+		if !serves {
+			continue
+		}
+		rank := []int64{0, 0, model.Created}
+		if open[modelID] {
+			rank[0] = 1
+		}
+		if len(snap.graph.Models[modelID].BaseModelIDs) == 0 {
+			rank[1] = 1
+		}
+		names := []string{"auto"}
+		for _, groupID := range snap.graph.Models[modelID].GroupIDs {
+			names = append(names, "group:"+groupID)
+		}
+		for _, name := range names {
+			if slices.Compare(ranks[name], rank) < 0 {
+				newest[name], ranks[name] = model, rank
+			}
+		}
+	}
+	for name, want := range newest {
+		if want.ID = name; name == "auto" {
+			want.OwnedBy = "stogas"
+		}
+		if !reflect.DeepEqual(listed[name], want) {
+			t.Errorf("%s is listed as %+v, want %+v", name, listed[name], want)
+		}
+	}
+	if len(newest) < 20 {
+		t.Fatalf("the test catalog has only %d groups", len(newest))
+	}
+}
+
+// A model that no longer serves is not found, for the reason that a request for it would hear, and a gateway without a
+// catalog does not say that a model is missing.
+func TestAModelThatServesNothingIsNotFound(t *testing.T) {
+	useFallback(t)
+	for name, want := range map[string]APIError{
+		"claude-opus-4-1": {Code: "model_retired", Message: "The requested model retired on 2026-08-05. Choose another model."},
+		"gpt-9":           {Code: "model_not_found", Message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
+	} {
+		want.StatusCode, want.Type, want.Param = http.StatusNotFound, ErrorTypeInvalidRequest, "model"
+		if model, err := DescribeModel(name); err != error(want) {
+			t.Errorf("%q = %+v, %#v, want %#v", name, model, err, want)
+		}
+	}
+	active.Store(nil)
+	if model, err := DescribeModel("gpt-5.5"); err != error(ErrCatalogUnavailable) {
+		t.Errorf("without a catalog = %+v, %#v", model, err)
 	}
 }
 

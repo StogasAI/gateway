@@ -230,10 +230,10 @@ func emptySessionBody(body io.Reader) bool {
 }
 
 // isCatalogReadPath reports whether a GET of the path reads the public catalog: the root, one part
-// by its SHA-512 or the model list. A session carries these so that a client that reaches the
-// gateway only through E2EE reads them from the verified gateway too.
+// by its SHA-512, the model list or one model. A session carries these so that a client that reaches
+// the gateway only through E2EE reads them from the verified gateway too.
 func isCatalogReadPath(path string) bool {
-	if path == "/v1/catalog" || path == "/v1/models" {
+	if path == "/v1/catalog" || path == "/v1/models" || isModelPath(path) {
 		return true
 	}
 	digest, ok := strings.CutPrefix(path, catalogPartsPath)
@@ -264,6 +264,12 @@ func parseSessionMetadata(encoded []byte) (sessionRequestMetadata, error) {
 	switch {
 	case metadata.Method == http.MethodPost && isGatewayRequestPath(metadata.Path):
 	case metadata.Method == http.MethodGet && isCatalogReadPath(metadata.Path):
+		// Only a model's name can hold characters that a path carries encoded.
+		path, err := url.PathUnescape(metadata.Path)
+		if err != nil {
+			return metadata, channel.ErrRecord
+		}
+		metadata.Path = path
 	case metadata.Method == http.MethodDelete && metadata.Path == sessionPath:
 	default:
 		return metadata, channel.ErrRecord

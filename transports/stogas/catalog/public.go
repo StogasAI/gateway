@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"maps"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -15,11 +17,37 @@ type PublicModelsResponse struct {
 	Data   []PublicModel `json:"data"`
 }
 
+// PublicModel describes a name that the model field takes by the model that it names, with the fields
+// that OpenRouter gave a list of models and coding agents read. A name of several models has the facts
+// of the newest (compareNewest), because policies, not the list, decide which model serves a request.
 type PublicModel struct {
-	ID      string `json:"id"`
-	Object  string `json:"object"`
+	ID     string `json:"id"`
+	Object string `json:"object"`
+	// Created is the day of the model's release as a Unix time, and 0 for a model without a date, for
+	// which OpenAI's format has no other value.
 	Created int64  `json:"created"`
 	OwnedBy string `json:"owned_by"`
+	// The limits are the smallest among the model's deployments that a request with nothing but the
+	// name can reach, so an agent that counts with them never sends too much.
+	ContextLength   int `json:"context_length"`
+	MaxOutputTokens int `json:"max_output_tokens"`
+	// Architecture holds what one of these deployments takes, because a request goes to one that takes
+	// what it holds.
+	Architecture PublicModalities `json:"architecture"`
+	// Reasoning is nil for a model that does not reason.
+	Reasoning *PublicReasoning `json:"reasoning,omitempty"`
+}
+
+type PublicModalities struct {
+	// InputModalities has file for documents.
+	InputModalities  []string `json:"input_modalities"`
+	OutputModalities []string `json:"output_modalities"`
+}
+
+type PublicReasoning struct {
+	// SupportedEfforts are the efforts that the model tells apart, with none where it can answer
+	// without reasoning. A request can ask for any other, which runs as the nearest of these.
+	SupportedEfforts []string `json:"supported_efforts"`
 }
 
 // ActiveCatalog is the active release's root as readers fetch it: the release's digest and
@@ -68,51 +96,122 @@ func PublicModels() (Document, bool) {
 	return list.document, true
 }
 
-// publicModels lists the model fields that reach an available deployment: models by ID and alias,
-// groups and deployments as terms such as group:claude, and auto, because many clients offer only
-// what is listed. Each entry shows the release date and author of the model it names, and 0 for a
-// model without a date, which OpenAI's format has no other value for. A group and auto show their
-// newest model's date, because policies, not the list, decide which model serves a request.
+// publicModels lists the names that reach a deployment now: models by ID and alias, groups and
+// deployments as terms such as group:claude, and auto, because many clients offer only what is listed.
 func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
-	modelIDsBySelector := make(map[string]string)
-	available := make(map[string]bool)
-	// newest maps auto and the term of each group to their newest model, the first by ID on a tie.
-	newest := make(map[string]string)
-	for deploymentID, deployment := range s.graph.Deployments {
-		if !deploymentAvailableAt(deployment, now) {
-			continue
+	names := map[string]policy.Selection{policy.AutoModel: {}}
+	for name, modelID := range s.modelSelectors {
+		names[name] = policy.Selection{policy.ModelKind: modelID}
+		for _, groupID := range s.graph.Models[modelID].GroupIDs {
+			names[recordKey("group", groupID)] = policy.Selection{policy.GroupKind: groupID}
 		}
-		modelIDsBySelector[recordKey("deployment", deploymentID)] = deployment.ModelID
-		available[deployment.ModelID] = true
-		model := s.graph.Models[deployment.ModelID]
-		released := model.created()
-		selectors := []string{policy.AutoModel}
-		for _, groupID := range model.GroupIDs {
-			selectors = append(selectors, recordKey("group", groupID))
+	}
+	for deploymentID := range s.graph.Deployments {
+		names[recordKey("deployment", deploymentID)] = policy.Selection{policy.DeploymentKind: deploymentID}
+	}
+	models := make([]PublicModel, 0, len(names))
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		if model, ok := s.publicModel(name, names[name], now); ok {
+			models = append(models, model)
 		}
-		for _, selector := range selectors {
-			other, listed := newest[selector]
-			if before := s.graph.Models[other].created(); !listed || before < released || before == released && deployment.ModelID < other {
-				newest[selector] = deployment.ModelID
+	}
+	return PublicModelsResponse{Object: "list", Data: models}
+}
+
+// DescribeModel describes any name that the model field takes, those that PublicModels lists included. A
+// name that reaches nothing is not found, as on OpenAI, for the reason that a request would hear.
+func DescribeModel(name string) (PublicModel, error) {
+	now := time.Now()
+	state := stateAt(now)
+	selection, err := state.parseModelSelection(name)
+	if err == nil {
+		if model, ok := state.publicModel(name, selection, now); ok {
+			return model, nil
+		}
+		err = cmp.Or(state.unservedSelection(selection, now), error(modelUnsupported()))
+	}
+	missing := PublicError(err)
+	if missing.StatusCode == http.StatusBadRequest {
+		missing.StatusCode = http.StatusNotFound
+	}
+	if missing.Code == ErrModelUnavailable.Code {
+		missing.Code = "model_not_found"
+	}
+	return PublicModel{}, missing
+}
+
+// publicModel describes a name that stands for a selection, and reports whether a request with nothing
+// but the name reaches a deployment. A deployment that needs a provider's approval, which few accounts
+// have, counts only for a name that has no other.
+func (s *snapshot) publicModel(name string, selection policy.Selection, now time.Time) (PublicModel, bool) {
+	var (
+		deployments []*compiledDeployment
+		approval    int
+	)
+	for path := range (routingQuery{state: s, selection: selection, now: now}).candidates() {
+		deployment := s.graph.Deployments[path.Selection[policy.DeploymentKind]]
+		needed, order := min(len(deployment.RequiredAccountOptions), 1), -1
+		if len(deployments) > 0 {
+			order = cmp.Or(cmp.Compare(needed, approval), s.compareNewest(deployment.ModelID, deployments[0].ModelID))
+		}
+		if order < 0 {
+			deployments, approval = nil, needed
+		}
+		if order <= 0 {
+			deployments = append(deployments, deployment)
+		}
+	}
+	if len(deployments) == 0 {
+		return PublicModel{}, false
+	}
+	model := s.graph.Models[deployments[0].ModelID]
+	described := PublicModel{
+		ID: name, Object: "model", Created: model.created(), OwnedBy: model.AuthorID,
+		ContextLength: deployments[0].ContextWindowTokens, MaxOutputTokens: deployments[0].MaxOutputTokens,
+	}
+	if selection == (policy.Selection{}) {
+		described.OwnedBy = "stogas"
+	}
+	input, output := map[string]bool{}, map[string]bool{}
+	for _, deployment := range deployments {
+		described.ContextLength = min(described.ContextLength, deployment.ContextWindowTokens)
+		described.MaxOutputTokens = min(described.MaxOutputTokens, deployment.MaxOutputTokens)
+		for _, modality := range deployment.OutputModalities {
+			output[modality] = true
+		}
+		for _, route := range deployment.Routes {
+			for _, modality := range route.InputModalities {
+				input[modality] = true
+			}
+			if len(route.DocumentFormats.MediaTypes) > 0 {
+				input["file"] = true
 			}
 		}
 	}
-	for selector, modelID := range s.modelSelectors {
-		if available[modelID] {
-			modelIDsBySelector[selector] = modelID
+	described.Architecture = PublicModalities{InputModalities: slices.Sorted(maps.Keys(input)), OutputModalities: slices.Sorted(maps.Keys(output))}
+	if model.Reasoning != "unsupported" {
+		efforts := model.ReasoningEfforts
+		if len(efforts) == 0 && model.ReasoningMaxTokens != nil {
+			efforts = policy.ReasoningEfforts // Each is another share of the budget (reasoningBudget).
 		}
-	}
-	maps.Copy(modelIDsBySelector, newest)
-	models := make([]PublicModel, 0, len(modelIDsBySelector))
-	for _, id := range slices.Sorted(maps.Keys(modelIDsBySelector)) {
-		model := s.graph.Models[modelIDsBySelector[id]]
-		owner := model.AuthorID
-		if id == policy.AutoModel {
-			owner = "stogas"
+		if model.Reasoning == "optional" {
+			efforts = append([]string{"none"}, efforts...)
 		}
-		models = append(models, PublicModel{ID: id, Object: "model", Created: model.created(), OwnedBy: owner})
+		described.Reasoning = &PublicReasoning{SupportedEfforts: efforts}
 	}
-	return PublicModelsResponse{Object: "list", Data: models}
+	return described, true
+}
+
+// compareNewest orders two models as the default order of a new organization's policy does. One that was
+// made from no other comes first, because authors publish special versions of a model after it, then the
+// newest, then the first by ID.
+func (s *snapshot) compareNewest(a, b string) int {
+	left, right := s.graph.Models[a], s.graph.Models[b]
+	return cmp.Or(
+		cmp.Compare(min(len(left.BaseModelIDs), 1), min(len(right.BaseModelIDs), 1)),
+		cmp.Compare(right.created(), left.created()),
+		cmp.Compare(a, b),
+	)
 }
 
 // created is the Unix time of the model's release date, or 0 without one.

@@ -178,6 +178,25 @@ func (s *Server) models(ctx *requestContext) {
 	s.writeDocument(ctx, models)
 }
 
+// modelPath comes before a name that the model field takes, which can hold a slash.
+const modelPath = "/v1/models/"
+
+func isModelPath(path string) bool {
+	name, ok := strings.CutPrefix(path, modelPath)
+	return ok && strings.TrimSpace(name) != ""
+}
+
+func (s *Server) model(ctx *requestContext) {
+	// A decoded path can hold bytes that are no text, and the error quotes the name.
+	name := strings.ToValidUTF8(strings.TrimPrefix(ctx.request.URL.Path, modelPath), "\uFFFD")
+	model, err := catalog.DescribeModel(name)
+	if err != nil {
+		s.writeCatalogError(ctx, err)
+		return
+	}
+	s.writeJSON(ctx, http.StatusOK, model)
+}
+
 // writeDocument sends a public document, compressed to a client that accepts gzip, or tells a
 // client that holds its current version so. An encrypted session carries no entity tag, so its
 // client always gets the document.
@@ -550,7 +569,7 @@ func requestTimeoutError() *schemas.BifrostError { return outcome.Raise(errReque
 
 func (s *Server) notFound(ctx *requestContext) {
 	s.writeError(ctx, http.StatusNotFound, map[string]any{
-		"error": map[string]any{"message": "Route not found: " + ctx.request.URL.Path, "type": "invalid_request_error"},
+		"error": map[string]any{"message": "Route not found: " + ctx.request.URL.EscapedPath(), "type": "invalid_request_error"},
 	})
 }
 

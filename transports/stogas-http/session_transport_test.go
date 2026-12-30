@@ -658,6 +658,9 @@ func TestSessionHTTPMetadataAndOuterRoutingCannotGrantAuthority(t *testing.T) {
 		`{"method":"GET","path":"/v1/responses","headers":{}}`,
 		`{"method":"POST","path":"/v1/catalog","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog?x=1","headers":{}}`,
+		`{"method":"GET","path":"/v1/models/","headers":{}}`,
+		`{"method":"GET","path":"/v1/models/%zz","headers":{}}`,
+		`{"method":"POST","path":"/v1/models/gpt-5.5","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog/parts/","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("A", 128) + `","headers":{}}`,
 		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 126) + `/x","headers":{}}`,
@@ -690,7 +693,7 @@ func TestSessionHTTPCarriesCatalogReadsWithoutContent(t *testing.T) {
 		ctx.writer.WriteHeader(204)
 	}, true)
 	part := "/v1/catalog/parts/" + strings.Repeat("0a", 64)
-	for _, path := range []string{"/v1/catalog", part, "/v1/models"} {
+	for _, path := range []string{"/v1/catalog", part, "/v1/models", "/v1/models/group:claude", "/v1/models/provider%3Aazure%20openai%2Fgpt-5.5"} {
 		metadata := []byte(`{"method":"GET","path":"` + path + `","headers":{}}`)
 		wire, decoder := f.request(metadata, nil)
 		if result, _ := readSessionResponse(t, f.post(t, wire, true), decoder); result.Status != 204 {
@@ -701,7 +704,7 @@ func TestSessionHTTPCarriesCatalogReadsWithoutContent(t *testing.T) {
 			t.Fatalf("GET %s with content answered %d", path, result.Status)
 		}
 	}
-	if want := []string{"GET /v1/catalog", "GET " + part, "GET /v1/models"}; !slices.Equal(paths, want) {
+	if want := []string{"GET /v1/catalog", "GET " + part, "GET /v1/models", "GET /v1/models/group:claude", "GET /v1/models/provider:azure openai/gpt-5.5"}; !slices.Equal(paths, want) {
 		t.Fatalf("application saw %v", paths)
 	}
 }

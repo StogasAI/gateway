@@ -230,6 +230,8 @@ func (s *Server) routes() error {
 			s.catalogPart(ctx)
 		case ctx.request.Method == http.MethodGet && ctx.request.URL.Path == "/v1/models":
 			s.models(ctx)
+		case ctx.request.Method == http.MethodGet && isModelPath(ctx.request.URL.Path):
+			s.model(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == policyValidationPath:
 			s.validatePolicy(ctx)
 		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == policySimulationPath:
