@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/awsname"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/location"
@@ -37,156 +36,6 @@ const (
 	catalogSizeLimit  = 256 * 1024 * 1024
 	maxAliasesPerNode = 8
 )
-
-// compiledRouteContracts pins each route that the gateway serves: its provider, the provider's API
-// there, the client APIs that the gateway accepts on it, and those among them that it serves only
-// through the translation between Chat Completions and Responses (bridge.go). Core converts the
-// rest to the provider's API. OpenAI's Chat Completions route translates Responses for the search
-// models, which OpenAI's Responses API refuses.
-var compiledRouteContracts = map[string]struct {
-	providerID string
-	api        string
-	accepted   []string
-	translated []string
-}{
-	"anthropic-messages": {
-		providerID: "anthropic",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"azure-anthropic-messages": {
-		providerID: "azure",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"azure-chat-completions": {
-		providerID: "azure",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"azure-responses": {
-		providerID: "azure",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"aws-bedrock-mantle-messages": {
-		providerID: "aws",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"aws-bedrock-mantle-chat-completions": {
-		providerID: "aws",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"aws-bedrock-mantle-responses": {
-		providerID: "aws",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"aws-bedrock-mantle-openai-responses": {
-		providerID: "aws",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"aws-bedrock-runtime-messages": {
-		providerID: "aws",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"aws-bedrock-runtime-chat-completions": {
-		providerID: "aws",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"aws-bedrock-runtime-responses": {
-		providerID: "aws",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"aws-bedrock-runtime-openai-responses": {
-		providerID: "aws",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"aws-claude-platform-messages": {
-		providerID: "aws",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"chutes-chat-completions-tee": {
-		providerID: "chutes",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"chutes-chat-completions": {
-		providerID: "chutes",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	routeGoogleAIStudioGenerateContent: {
-		providerID: "google-ai-studio",
-		api:        "generate_content",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"google-cloud-agent-platform-chat-completions": {
-		providerID: "google-cloud",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"google-cloud-agent-platform-generate-content": {
-		providerID: "google-cloud",
-		api:        "generate_content",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"google-cloud-agent-platform-messages": {
-		providerID: "google-cloud",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"google-cloud-agent-platform-meta-responses": {
-		providerID: "google-cloud",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"google-cloud-agent-platform-openai-responses": {
-		providerID: "google-cloud",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-	"google-cloud-anthropic-managed-messages": {
-		providerID: "google-cloud",
-		api:        "messages",
-		accepted:   []string{"chat_completions", "responses", "messages"},
-	},
-	"openai-chat-completions": {
-		providerID: "openai",
-		api:        "chat_completions",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"responses"},
-	},
-	"openai-responses": {
-		providerID: "openai",
-		api:        "responses",
-		accepted:   []string{"chat_completions", "responses"},
-		translated: []string{"chat_completions"},
-	},
-}
 
 const (
 	meterAnthropicWebSearchCalls = "anthropic_web_search_calls"
@@ -1257,11 +1106,11 @@ func validateCompiledRoutes(graph compiledGraph) error {
 }
 
 func validateCompiledRoute(graph compiledGraph, routeID string, route compiledRoute) error {
-	contract, allowed := compiledRouteContracts[routeID]
-	if !allowed ||
-		route.ProviderID != contract.providerID ||
-		route.Interface != contract.api ||
-		!listsAcceptedInterfaces(route.AcceptedInterfaces, contract.accepted) {
+	served, ok := providerRoutes[routeID]
+	if !ok ||
+		route.ProviderID != string(served.provider) ||
+		route.Interface != served.api ||
+		!listsAcceptedInterfaces(route.AcceptedInterfaces, served.accepts()) {
 		return fmt.Errorf("route %s is not a compiled gateway transport contract", routeID)
 	}
 	if _, ok := graph.Providers[route.ProviderID]; !ok {
@@ -1357,14 +1206,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 		if err := validateDeploymentPricing(owner, providerID, claudeRoute(routeID), route, checks); err != nil {
 			return err
 		}
-		wire := toolWireOpenAI
-		switch {
-		case claudeRoute(routeID):
-			wire = toolWireClaude
-		case compiledRouteContracts[routeID].api == "generate_content":
-			wire = toolWireGemini
-		}
-		if err := validateHostedTools(owner, providerID, wire, route, deployment); err != nil {
+		if err := validateHostedTools(owner, providerID, providerRoutes[routeID].tools(), route, deployment); err != nil {
 			return err
 		}
 		if err := validateReasoningEfforts(owner, route.ReasoningEfforts); err != nil {
@@ -1412,9 +1254,9 @@ func validateDeploymentRoutes(graph compiledGraph, deploymentID string, deployme
 // ownInterfaces returns the interfaces that a route accepts without the translation between Chat
 // Completions and Responses.
 func ownInterfaces(routeID string, route compiledRoute) []string {
-	translated := compiledRouteContracts[routeID].translated
 	return slices.DeleteFunc(slices.Clone(route.AcceptedInterfaces), func(name string) bool {
-		return slices.Contains(translated, name)
+		accepted, _ := RouteForInterface(name)
+		return providerRoutes[routeID].translates(accepted)
 	})
 }
 
@@ -1437,7 +1279,7 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 		return fmt.Errorf("deployment %s has an invalid list of companies that requests are shared with", deploymentID)
 	}
 	for routeID := range deployment.Routes {
-		if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, routeID)[selector.ServiceTier]; !offered {
+		if _, offered := offeredTiers(providerRoutes[routeID], selector.ModelFormat)[selector.ServiceTier]; !offered {
 			return fmt.Errorf("deployment %s has a service tier that route %s does not offer", deploymentID, routeID)
 		}
 	}
@@ -1494,7 +1336,7 @@ func validateChutesUpstreamSelector(deploymentID, company string, deployment *co
 }
 
 // claudeRoute reports whether a route takes Claude, over Anthropic's Messages API.
-func claudeRoute(routeID string) bool { return compiledRouteContracts[routeID].api == "messages" }
+func claudeRoute(routeID string) bool { return providerRoutes[routeID].api == apiMessages }
 
 func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDeployment) error {
 	selector := deployment.Upstream
@@ -1509,30 +1351,6 @@ func validateAzureUpstreamSelector(deploymentID string, deployment *compiledDepl
 		}
 	}
 	return nil
-}
-
-// cloudRoutes are the routes of AWS and Google Cloud, with whether Anthropic runs the model there,
-// behind the cloud's sign-in and billing, in place of the cloud's own company, and whether the
-// route serves Claude, over Anthropic's Messages API, or other models: Gemini in its own format on
-// Google Cloud, and the rest in OpenAI's, on Chat Completions or, for OpenAI's GPT models on both
-// clouds, Meta's Muse models on Google Cloud, and Grok and Gemma on Bedrock, on Responses. Each
-// product has its own endpoint and sign-in.
-var cloudRoutes = map[string]struct{ anthropicRuns, claude bool }{
-	"aws-bedrock-mantle-chat-completions":          {anthropicRuns: false, claude: false},
-	"aws-bedrock-mantle-messages":                  {anthropicRuns: false, claude: true},
-	"aws-bedrock-mantle-openai-responses":          {anthropicRuns: false, claude: false},
-	"aws-bedrock-mantle-responses":                 {anthropicRuns: false, claude: false},
-	"aws-bedrock-runtime-chat-completions":         {anthropicRuns: false, claude: false},
-	"aws-bedrock-runtime-messages":                 {anthropicRuns: false, claude: true},
-	"aws-bedrock-runtime-openai-responses":         {anthropicRuns: false, claude: false},
-	"aws-bedrock-runtime-responses":                {anthropicRuns: false, claude: false},
-	"aws-claude-platform-messages":                 {anthropicRuns: true, claude: true},
-	"google-cloud-agent-platform-chat-completions": {anthropicRuns: false, claude: false},
-	"google-cloud-agent-platform-generate-content": {anthropicRuns: false, claude: false},
-	"google-cloud-agent-platform-messages":         {anthropicRuns: false, claude: true},
-	"google-cloud-agent-platform-meta-responses":   {anthropicRuns: false, claude: false},
-	"google-cloud-agent-platform-openai-responses": {anthropicRuns: false, claude: false},
-	"google-cloud-anthropic-managed-messages":      {anthropicRuns: true, claude: true},
 }
 
 // bedrockProfilePattern matches the ID of a Bedrock inference profile, which names its geography
@@ -1573,9 +1391,9 @@ func validateCloudSelector(deploymentID, providerID, company string, claude bool
 		}
 	}
 	for routeID := range deployment.Routes {
-		route, ok := cloudRoutes[routeID]
-		if !ok || route.anthropicRuns != (hosting == CompanyAnthropic) || route.claude != claude ||
-			bedrockRoutes[routeID].mantle && profile != "" {
+		route := providerRoutes[routeID]
+		if string(route.provider) != providerID || route.byAnthropic != (hosting == CompanyAnthropic) || claudeRoute(routeID) != claude ||
+			route.mantle && profile != "" {
 			return fmt.Errorf("deployment %s cannot use route %s", deploymentID, routeID)
 		}
 	}

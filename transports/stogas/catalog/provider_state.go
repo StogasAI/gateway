@@ -399,7 +399,7 @@ func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Ro
 	}
 	_, runsCode := d.HostedTools[HostedToolCodeInterpreter]
 	gemini := d.runsGemini()
-	if !gemini && !(runsCode && d.UsesClaudeWire(provider)) {
+	if !gemini && !(runsCode && d.UsesClaudeWire()) {
 		return s, false
 	}
 	on := ProviderState{Tunnel: s.Tunnel}

@@ -269,7 +269,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wire, bifrostErr := prepareOpenAIResponsesBody(ctx, request.ResponsesRequest, false)
+			wire, bifrostErr := prepareOpenAIResponsesBody(ctx, "", request.ResponsesRequest, false)
 			if bifrostErr != nil {
 				t.Fatal(bifrostErr.Error)
 			}

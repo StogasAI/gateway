@@ -93,11 +93,11 @@ func (u *unvetted) uncheckable(setting string) error {
 
 // takesNative reports whether the deployment gets a request over the interface that the client called, so that what only
 // its provider may know can go as the client wrote it.
-func (d Deployment) takesNative(provider schemas.ModelProvider, route Route, messages bool) bool {
+func (d Deployment) takesNative(route Route, messages bool) bool {
 	if messages {
-		return d.UsesClaudeWire(provider)
+		return d.UsesClaudeWire()
 	}
-	return d.speaksOpenAIResponses(provider, route) && !d.runsGemini()
+	return d.speaksOpenAIResponses(route)
 }
 
 // keepsToolFields reports whether the provider gets the fields that the gateway does not know in the tools that it does.
@@ -105,7 +105,7 @@ func (d Deployment) takesNative(provider schemas.ModelProvider, route Route, mes
 // only in a request with something else that goes as written. A policy that checks all that a request says cannot check
 // such a field, so none goes.
 func (r *ResolvedRequest) keepsToolFields() bool {
-	if r.params == nil || r.checked || !r.customerAccount() || !r.Deployment.takesNative(r.Provider, r.Route, r.Messages) {
+	if r.params == nil || r.checked || !r.customerAccount() || !r.Deployment.takesNative(r.Route, r.Messages) {
 		return false
 	}
 	author := schemas.OpenAI

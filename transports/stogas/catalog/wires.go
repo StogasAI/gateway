@@ -1,44 +1,26 @@
 package catalog
 
 import (
+	"cmp"
+
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// CoreProvider is the core provider that runs the request: Provider, or for a cloud route that
-// serves models other than Claude in another format, the core provider of that format on the cloud,
-// which has the name of its route on Google Cloud.
+// CoreProvider is core's provider that runs the request.
 func (r *ResolvedRequest) CoreProvider() schemas.ModelProvider {
-	return coreProvider(r.Provider, r.Deployment.RouteID)
+	return cmp.Or(providerRoutes[r.Deployment.RouteID].core, r.Provider)
 }
 
-func coreProvider(provider schemas.ModelProvider, routeID string) schemas.ModelProvider {
-	if route, ok := bedrockRoutes[routeID]; ok {
-		return route.core
-	}
-	switch core := schemas.ModelProvider(routeID); core {
-	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
-		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
-		return core
-	}
-	return provider
-}
-
-// ResponsesBase returns the provider of core whose adapter writes the Responses requests of a core provider: the cloud
-// itself for the routes of a cloud that take OpenAI's format, or the provider.
-func ResponsesBase(provider schemas.ModelProvider) schemas.ModelProvider {
-	switch provider {
-	case CoreProviderGoogleCloudOpenAIResponses:
-		return schemas.Vertex
-	case CoreProviderAWSResponses, CoreProviderAWSOpenAIResponses:
-		return schemas.BedrockMantle
-	}
-	return provider
+// CoreCloud is the name by which core knows the cloud whose rules for the deployment's API its requests follow, or "" for
+// the rules of the API's own company.
+func (r *ResolvedRequest) CoreCloud() schemas.ModelProvider {
+	return providerRoutes[r.Deployment.RouteID].cloud
 }
 
 // UsesClaudeWire reports whether the deployment takes Anthropic's Messages API, whatever the request's own
 // interface is.
 func (r *ResolvedRequest) UsesClaudeWire() bool {
-	return r != nil && r.Deployment.UsesClaudeWire(r.Provider)
+	return r != nil && r.Deployment.UsesClaudeWire()
 }
 
 // RunsOpenAIModel reports whether the deployment runs one of OpenAI's own models: on OpenAI, on
@@ -66,6 +48,13 @@ func (r *ResolvedRequest) RunsGeminiModel() bool {
 	return r.Deployment.runsGemini()
 }
 
+// RunsOpenModelServer reports whether the deployment's Chat Completions API is that of an open model's own server, which
+// takes fields beside OpenAI's: the reasoning switch of the model's chat template, and repetition_penalty, the one extra
+// field that the catalog takes from a client there.
+func (r *ResolvedRequest) RunsOpenModelServer() bool {
+	return r.Provider == ProviderChutes || r.CoreProvider() == CoreProviderGoogleCloudChatCompletions
+}
+
 // RunsMetaModel reports whether the deployment runs one of Meta's Muse models, which take Meta's
 // Responses API.
 func (r *ResolvedRequest) RunsMetaModel() bool {
@@ -91,6 +80,4 @@ func (r *ResolvedRequest) takesPromptCacheKey() bool {
 
 // runsGemini reports whether the deployment runs Gemini, on Google Cloud or on Google AI Studio,
 // whose generateContent runs Google Search, URL context and code execution.
-func (d Deployment) runsGemini() bool {
-	return d.RouteID == string(CoreProviderGoogleCloudGenerateContent) || d.RouteID == routeGoogleAIStudioGenerateContent
-}
+func (d Deployment) runsGemini() bool { return providerRoutes[d.RouteID].api == apiGenerateContent }

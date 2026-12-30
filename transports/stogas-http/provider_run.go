@@ -161,7 +161,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 			}
 		}
 		if export := r.server.exports.Start(pair.exports, r.keyConfig.Claims.OrganizationID, state.RequestID, state.SessionID, exporter.Trace{
-			Model: resolution.Deployment.ModelID, Provider: string(catalog.CatalogProvider(resolution.Provider)),
+			Model: resolution.Deployment.ModelID, Provider: string(resolution.Provider),
 			TraceID: state.Trace.TraceID, ParentSpanID: state.Trace.ParentSpanID, TraceFlags: state.Trace.Flags, TraceState: state.Trace.State,
 		}); export != nil {
 			state.Export = export.Redacted(state.ExportRedaction()).Timed(resolution.PluginClock())

@@ -264,7 +264,7 @@ func (r *ResolvedRequest) ciphertextFormat() ReasoningFormat {
 // there (OwnCiphertext).
 func (r *ResolvedRequest) BindCiphertext(content string) string {
 	if r == nil || r.accountTag == "" || content == "" || boundReasoning(content) ||
-		!r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
+		!r.Deployment.speaksOpenAIResponses(r.Route) {
 		return content
 	}
 	format := r.ciphertextFormat()
@@ -276,7 +276,7 @@ func (r *ResolvedRequest) BindCiphertext(content string) string {
 // the conversation that a compaction replaced, or without an agent's message, as it can without
 // reasoning.
 func (r *ResolvedRequest) OwnCiphertext(content string) (string, bool) {
-	if r == nil || r.accountTag == "" || !r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
+	if r == nil || r.accountTag == "" || !r.Deployment.speaksOpenAIResponses(r.Route) {
 		return "", false
 	}
 	format := r.ciphertextFormat()

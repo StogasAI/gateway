@@ -411,7 +411,7 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = selection.deployment.NoPlace("logit_bias")
 		}
-		openAIResponses := selection.deployment.speaksOpenAIResponses(selection.provider, route)
+		openAIResponses := selection.deployment.speaksOpenAIResponses(route)
 		if err == nil && program && !(openAIResponses && selection.provider == schemas.OpenAI) {
 			err = selection.deployment.NoPlace("access_programs")
 		}
@@ -501,7 +501,7 @@ func resolveOpenAIRequest(
 		return nil, ErrRouteUnavailable
 	}
 	*modelField = deployment.Upstream.Model
-	*serviceTier = upstreamServiceTier(provider, deployment)
+	*serviceTier = upstreamServiceTier(deployment)
 	if applyRequestAliases != nil {
 		applyRequestAliases()
 	}

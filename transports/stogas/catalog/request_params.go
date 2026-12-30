@@ -280,7 +280,7 @@ func (r *ResolvedRequest) unknownFields() []string {
 // lostToolSettings names the settings of the request's tools that the deployment has no place for. A model that calls
 // only functions is told the grammar of a custom tool, without being held to it.
 func (r *ResolvedRequest) lostToolSettings() []string {
-	lost := slices.Clone(r.params.tuning[r.Deployment.toolWire(r.Provider)])
+	lost := slices.Clone(r.params.tuning[r.Deployment.toolWire()])
 	if r.params.grammar && !r.takesCustomTools() {
 		if r.Route == RouteChat {
 			lost.add("tools.custom.format")

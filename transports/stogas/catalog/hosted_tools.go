@@ -90,20 +90,12 @@ const (
 )
 
 // toolWire is the format in which the deployment names its hosted tools.
-func (d *Deployment) toolWire(provider schemas.ModelProvider) toolWire {
-	switch {
-	case d.UsesClaudeWire(provider):
-		return toolWireClaude
-	case d.runsGemini():
-		return toolWireGemini
-	}
-	return toolWireOpenAI
-}
+func (d *Deployment) toolWire() toolWire { return providerRoutes[d.RouteID].tools() }
 
 // runsPrograms reports whether the model writes programs with OpenAI's tool (HostedToolPrograms). Claude's programs are
 // the code of its code execution, which a tool names among its callers (ClaudeCodeCaller).
-func (d *Deployment) runsPrograms(provider schemas.ModelProvider) bool {
-	return d.Capabilities.ProgrammaticToolCalling && d.toolWire(provider) == toolWireOpenAI
+func (d *Deployment) runsPrograms() bool {
+	return d.Capabilities.ProgrammaticToolCalling && d.toolWire() == toolWireOpenAI
 }
 
 func (w toolWire) String() string {

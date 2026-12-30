@@ -23,9 +23,8 @@ import (
 // the deployment's route names the interface on which the gateway called the provider. A deployment
 // that takes the client's interface itself gets it, unless the model field names its route for the
 // other interface or the request is a Chat Completions request that needs Responses, such as one
-// with tools or reasoning history (chatThroughResponses). compiledRouteContracts names the
-// interfaces that each route serves through the translation, and a route translates one once the
-// catalog lists it.
+// with tools or reasoning history (chatThroughResponses). The API of a route says which interface it
+// serves through the translation (providerRoute.translates), once the catalog lists that interface.
 
 // bridgeWire is the interface on which a bridged deployment takes the requests on an interface.
 var bridgeWire = map[Route]Route{RouteChat: RouteResponses, RouteResponses: RouteChat}
@@ -37,7 +36,7 @@ var chatReasoningFields = []string{"reasoning", "reasoning_display", "reasoning_
 // routeBridges reports whether a route serves requests on route only through the translation.
 func routeBridges(node compiledRoute, route Route) bool {
 	return routeServes(node, route) &&
-		slices.Contains(compiledRouteContracts[node.ID].translated, route.Interface())
+		providerRoutes[node.ID].translates(route)
 }
 
 // routeServes reports whether a route serves requests on route, itself or through the
@@ -47,13 +46,7 @@ func routeServes(node compiledRoute, route Route) bool {
 }
 
 // bridges reports whether the deployment serves requests on route only through the translation.
-func (d Deployment) bridges(route Route) bool {
-	if d.snapshot == nil {
-		return false
-	}
-	node, ok := d.snapshot.graph.Routes[d.RouteID]
-	return ok && routeBridges(node, route)
-}
+func (d Deployment) bridges(route Route) bool { return providerRoutes[d.RouteID].translates(route) }
 
 // WireRoute is the interface on which the gateway calls the deployment for a request on route.
 func (d Deployment) WireRoute(route Route) Route {
@@ -186,7 +179,7 @@ func (r *ResolvedRequest) translateToChat() error {
 	}
 	request.SetExtraParams(extraParams)
 	request.Model = r.Model
-	request.ChatParameters.ServiceTier = upstreamServiceTier(r.Provider, r.Deployment)
+	request.ChatParameters.ServiceTier = upstreamServiceTier(r.Deployment)
 	if err := normalizeChatReasoning(request.ChatParameters.Reasoning, r.Deployment, r.outputTokenLimit); err != nil {
 		return err
 	}
@@ -226,12 +219,12 @@ func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResp
 // tool can have (capture google-cloud/responses-tools). Bedrock documents only function tools for
 // the models on its Responses API, and keeps some namespaces, such as web, for itself.
 func (r *ResolvedRequest) FlattensNamespaces() bool {
-	return r != nil && r.Deployment.flattensNamespaces(r.Provider)
+	return r != nil && r.Deployment.flattensNamespaces()
 }
 
-func (d *Deployment) flattensNamespaces(provider schemas.ModelProvider) bool {
-	core := coreProvider(provider, d.RouteID)
-	return d.UsesClaudeWire(provider) || core == CoreProviderGoogleCloudMetaResponses || core == CoreProviderAWSResponses
+func (d *Deployment) flattensNamespaces() bool {
+	core := providerRoutes[d.RouteID].core
+	return d.UsesClaudeWire() || core == CoreProviderGoogleCloudMetaResponses || core == CoreProviderAWSResponses
 }
 
 func namespaceToolsError(bifrostErr *schemas.BifrostError) error {
@@ -287,7 +280,7 @@ func (r *ResolvedRequest) translateToResponses() error {
 	}
 	request.SetExtraParams(extraParams)
 	request.Model = r.Model
-	request.ResponsesParameters.ServiceTier = upstreamServiceTier(r.Provider, r.Deployment)
+	request.ResponsesParameters.ServiceTier = upstreamServiceTier(r.Deployment)
 	r.chat, r.responses, r.wireBody = nil, request, fields
 	return nil
 }

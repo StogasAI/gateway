@@ -1,8 +1,9 @@
 package stogas
 
-import (
-	"github.com/maximhq/bifrost/core/schemas"
-)
+// ChutesAdapter serves the open models that Chutes runs, which have no tool that a provider bills.
+type ChutesAdapter struct {
+	DefaultAdapter
+}
 
 func (a ChutesAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
@@ -10,9 +11,4 @@ func (a ChutesAdapter) SanitizeRequest(state *State) error {
 	}
 	state.Resolution.SendReasoningOffAsSwitch(true)
 	return nil
-}
-
-func prepareChutesChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
-	return prepareOpenAIChatBody(ctx, request, streaming)
 }

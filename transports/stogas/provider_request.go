@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -70,7 +71,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 		// Core gives the reply's calls the client's tools back through the maps that the request carries
 		// (providers.Call, providers.Stream).
 		request.ChatRequest = providerutils.AliasChatToolNames(chat, resolution.ToolNameLimit())
-		body, bifrostErr = prepareChatProviderBody(ctx, resolution, request.ChatRequest, request.RequestType == schemas.ChatCompletionStreamRequest)
+		body, bifrostErr = chatProviderBody(ctx, resolution, request.ChatRequest, request.RequestType == schemas.ChatCompletionStreamRequest)
 	case request.ResponsesRequest != nil && request.ChatRequest == nil:
 		responses := request.ResponsesRequest
 		if !isResponsesRequestType(request.RequestType) || responses.Provider != resolution.CoreProvider() || responses.Model != resolution.Model {
@@ -101,7 +102,7 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 			nameClaudeMCPVersion(ctx, resolution, responses)
 		}
 		nameAzureImageDeployment(ctx, resolution, responses)
-		body, bifrostErr = prepareResponsesProviderBody(ctx, resolution, responses, request.RequestType == schemas.ResponsesStreamRequest)
+		body, bifrostErr = responsesProviderBody(ctx, resolution, responses, request.RequestType == schemas.ResponsesStreamRequest)
 		sent = billing.ResponsesRequestParams(resolution.SettingsInEffect(responses))
 		offered.Record(&sent)
 	default:
@@ -207,11 +208,7 @@ var claudeBetaOverrides = map[string]bool{
 func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest) {
 	keepRawReply(ctx)
 	anthropicprovider.CarryRawEvents(ctx)
-	builder := resolution.CoreProvider()
-	if resolution.Provider == catalog.ProviderAWS || resolution.Provider == catalog.ProviderGoogleCloud {
-		builder = cloudClaudeBuildConfig(resolution.Model, resolution.Deployment.Hosting, false).Provider
-	}
-	for _, value := range claudeBetas(resolution, builder) {
+	for _, value := range claudeBetas(resolution) {
 		addAnthropicBeta(ctx, value)
 	}
 }
@@ -226,13 +223,14 @@ var requestingBetas = []string{"compact-", "interleaved-thinking-", "mcp-client-
 // that names one makes Claude Code go on without it. Claude Code sends its whole set on every request, and a company that
 // runs Claude itself refuses a request over a value that it lacks. It therefore gets only the values that ask for
 // something, where core's table says that it takes them, and core adds the value of each field that the body holds.
-func claudeBetas(resolution *catalog.ResolvedRequest, builder schemas.ModelProvider) []string {
+func claudeBetas(resolution *catalog.ResolvedRequest) []string {
+	host := claudeHost(resolution)
 	// Core knows the connector by its family of values, and names the older version for a server where the
 	// request names none. A hosting that runs only that one refuses the version that lists tools.
 	listsMCPTools := resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing()
-	return slices.DeleteFunc(anthropicprovider.FilterBetaHeadersForProvider(resolution.AnthropicBeta, builder, claudeBetaOverrides), func(value string) bool {
+	return slices.DeleteFunc(anthropicprovider.FilterBetaHeadersForProvider(resolution.AnthropicBeta, host, claudeBetaOverrides), func(value string) bool {
 		return value == catalog.ClaudeMCPToolListingVersion && !listsMCPTools ||
-			builder != schemas.Anthropic && !slices.ContainsFunc(requestingBetas, func(start string) bool { return strings.HasPrefix(value, start) })
+			host != schemas.Anthropic && !slices.ContainsFunc(requestingBetas, func(start string) bool { return strings.HasPrefix(value, start) })
 	})
 }
 
@@ -401,13 +399,19 @@ func editExtraHeaders(ctx *schemas.BifrostContext, edit func(headers map[string]
 	ctx.SetValue(schemas.BifrostContextKeyExtraHeaders, headers)
 }
 
-func prepareChatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	if resolution.UsesClaudeWire() {
+// chatProviderBody writes a Chat Completions request in the format that its deployment takes.
+func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
+	switch {
+	case resolution.UsesClaudeWire():
 		claude := *request
 		claude.Params = claudeChatParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
-		request = &claude
+		return anthropicprovider.BuildAnthropicChatRequestBody(ctx, &claude, claudeBodyConfig(ctx, resolution, streaming))
+	case resolution.RunsGeminiModel():
+		return prepareGeminiChatBody(ctx, resolution, request)
+	case resolution.RunsOpenModelServer():
+		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 	}
-	return chatProviderBody(ctx, resolution, request, streaming)
+	return prepareOpenAIChatBody(ctx, request, streaming)
 }
 
 // claudeChatParameters asks for a summary of the thinking that Claude does by itself, unless the client
@@ -439,81 +443,19 @@ func claudeResponsesParameters(params schemas.ResponsesParameters, thinks bool) 
 	return &params
 }
 
-func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	switch request.Provider {
-	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
-		setCloudClaudeBase(ctx)
-		return anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
-	case schemas.OpenAI, catalog.CoreProviderAWSChatCompletions:
-		return prepareOpenAIChatBody(ctx, request, streaming)
-	case catalog.CoreProviderGoogleCloudChatCompletions:
-		// The request's extra fields reach the model's server: the chat template's reasoning switch
-		// and repetition_penalty, the one extra field that the catalog takes from a client there.
-		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
-		return prepareOpenAIChatBody(ctx, request, streaming)
-	case catalog.CoreProviderGoogleCloudGenerateContent, catalog.ProviderGoogleAIStudio:
-		return prepareGeminiChatBody(ctx, resolution, request)
-	case schemas.Azure:
-		if resolution.UsesClaudeWire() {
-			setCloudClaudeBase(ctx)
-			return anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
-				Provider:               schemas.Azure,
-				Model:                  request.Model,
-				IsStreaming:            streaming,
-				NativeStructuredOutput: true,
-			})
-		}
-		return prepareOpenAIChatBody(ctx, request, streaming)
-	case schemas.Anthropic:
-		return anthropicprovider.BuildAnthropicChatRequestBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
-			Provider:    schemas.Anthropic,
-			IsStreaming: streaming,
-		})
-	case catalog.ProviderChutes:
-		return prepareChutesChatBody(ctx, request, streaming)
-	default:
-		return nil, providerutils.NewUnsupportedOperationError(requestTypeForChat(streaming), request.Provider)
-	}
-}
-
-func prepareResponsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	if !resolution.UsesClaudeWire() || resolution.Messages {
-		return responsesProviderBody(ctx, resolution, request, streaming)
-	}
-	claude := *request
-	claude.Params = claudeResponsesParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
-	return responsesProviderBody(ctx, resolution, &claude, streaming)
-}
-
+// responsesProviderBody writes a Responses request in the format that its deployment takes.
 func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	switch request.Provider {
-	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
-		setCloudClaudeBase(ctx)
-		return prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
-	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses:
-		return prepareOpenAIResponsesBody(ctx, request, streaming)
-	case catalog.CoreProviderGoogleCloudOpenAIResponses, catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
-		return prepareResponsesBodyAs(ctx, catalog.ResponsesBase(request.Provider), request, streaming)
-	case schemas.Azure:
-		if resolution.UsesClaudeWire() {
-			setCloudClaudeBase(ctx)
-			return prepareAnthropicResponsesBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
-				Provider:               schemas.Azure,
-				Model:                  request.Model,
-				IsStreaming:            streaming,
-				ValidateTools:          true,
-				NativeStructuredOutput: true,
-			})
-		}
-		return prepareOpenAIResponsesBody(ctx, request, streaming)
-	case schemas.Anthropic:
-		return prepareAnthropicResponsesBody(ctx, request, anthropicprovider.AnthropicRequestBuildConfig{
-			Provider:    schemas.Anthropic,
-			IsStreaming: streaming,
-		})
-	default:
-		return nil, providerutils.NewUnsupportedOperationError(requestTypeForResponses(streaming), request.Provider)
+	if !resolution.UsesClaudeWire() {
+		return prepareOpenAIResponsesBody(ctx, resolution.CoreCloud(), request, streaming)
 	}
+	if !resolution.Messages {
+		claude := *request
+		claude.Params = claudeResponsesParameters(*request.Params, resolution.Deployment.ReasonsByDefault())
+		request = &claude
+	}
+	config := claudeBodyConfig(ctx, resolution, streaming)
+	config.ValidateTools = resolution.Provider == schemas.Azure
+	return prepareAnthropicResponsesBody(ctx, request, config)
 }
 
 // prepareAnthropicResponsesBody sends a web search or web fetch that names no
@@ -544,28 +486,25 @@ func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas
 	return anthropicprovider.BuildAnthropicResponsesRequestBody(ctx, request, config)
 }
 
-// setCloudClaudeBase names Anthropic as the provider behind AWS, Azure and Google Cloud while core
-// builds their body. Core reads Claude's capabilities by that provider, such as system messages after
-// the conversation starts, which it would otherwise turn into user text.
-func setCloudClaudeBase(ctx *schemas.BifrostContext) {
-	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.Anthropic)
+// claudeHost is the name by which core knows whoever runs Claude for a deployment.
+func claudeHost(resolution *catalog.ResolvedRequest) schemas.ModelProvider {
+	return cmp.Or(resolution.CoreCloud(), schemas.Anthropic)
 }
 
-// cloudClaudeBuildConfig shapes the Messages body for whoever runs Claude on AWS
-// or Google Cloud. Bedrock's runtime takes the body that core sends Bedrock
-// Mantle: the inference profile as the model, versions as headers. Vertex AI
-// takes the model in the URL and its own anthropic_version. Anthropic takes its
-// own API's body. The gateway rejects URL sources for the clouds first, so
-// core never fetches one to inline it. Each takes an output schema and strict tools as Anthropic
-// does, where core would otherwise send the schema as a tool that Claude must call.
-func cloudClaudeBuildConfig(model, hosting string, streaming bool) anthropicprovider.AnthropicRequestBuildConfig {
-	config := anthropicprovider.AnthropicRequestBuildConfig{Provider: schemas.Anthropic, IsStreaming: streaming, NativeStructuredOutput: true}
-	switch hosting {
-	case hostingAmazon:
-		config.Provider, config.Model = schemas.BedrockMantle, model
-	case hostingGoogle:
-		config.Provider, config.Model = schemas.Vertex, model
+// claudeBodyConfig shapes the Messages body for whoever runs the deployment. Bedrock's runtime takes the body that
+// core sends Bedrock Mantle: the inference profile as the model, versions as headers. Vertex AI takes the model in the
+// URL and its own anthropic_version. Anthropic takes its own API's body, also behind a cloud. The gateway rejects URL
+// sources for the clouds first, so core never fetches one to inline it. Each cloud takes an output schema and strict
+// tools as Anthropic does, where core would otherwise send the schema as a tool that Claude must call.
+func claudeBodyConfig(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, streaming bool) anthropicprovider.AnthropicRequestBuildConfig {
+	config := anthropicprovider.AnthropicRequestBuildConfig{Provider: claudeHost(resolution), IsStreaming: streaming}
+	if resolution.Provider == schemas.Anthropic {
+		return config
 	}
+	// Core reads Claude's capabilities by the provider behind the cloud, such as system messages after the
+	// conversation starts, which it would otherwise turn into user text.
+	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, schemas.Anthropic)
+	config.NativeStructuredOutput = true
 	return config
 }
 
@@ -590,7 +529,14 @@ func prepareOpenAIChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 	})
 }
 
-func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
+// prepareOpenAIResponsesBody writes the body for OpenAI's Responses format, for a model on a cloud by core's rules for
+// that cloud, if it has some.
+func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, cloud schemas.ModelProvider, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
+	if cloud != "" {
+		ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, cloud)
+		// As in prepareOpenAIChatBody.
+		defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
+	}
 	return providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*openaiprovider.OpenAIResponsesRequest, error) {
 		wire := openaiprovider.ToOpenAIResponsesRequest(ctx, request)
 		if wire != nil && streaming {
@@ -598,27 +544,4 @@ func prepareOpenAIResponsesBody(ctx *schemas.BifrostContext, request *schemas.Bi
 		}
 		return wire, nil
 	})
-}
-
-// prepareResponsesBodyAs writes the body for OpenAI's models on a cloud, or for others behind the same API, by
-// core's rules for that cloud, which core knows as base.
-func prepareResponsesBodyAs(ctx *schemas.BifrostContext, base schemas.ModelProvider, request *schemas.BifrostResponsesRequest, streaming bool) ([]byte, *schemas.BifrostError) {
-	ctx.SetValue(schemas.BifrostContextKeyBaseProviderType, base)
-	// As in prepareOpenAIChatBody.
-	defer ctx.ClearValue(schemas.BifrostContextKeyBaseProviderType)
-	return prepareOpenAIResponsesBody(ctx, request, streaming)
-}
-
-func requestTypeForChat(streaming bool) schemas.RequestType {
-	if streaming {
-		return schemas.ChatCompletionStreamRequest
-	}
-	return schemas.ChatCompletionRequest
-}
-
-func requestTypeForResponses(streaming bool) schemas.RequestType {
-	if streaming {
-		return schemas.ResponsesStreamRequest
-	}
-	return schemas.ResponsesRequest
 }

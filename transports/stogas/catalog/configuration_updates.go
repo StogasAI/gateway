@@ -360,7 +360,7 @@ func (u *configurationUpdates) stay(selection routingSelection, raw map[string]j
 	}
 	deployment, stay := *selection.deployment, u.changed
 	switch {
-	case deployment.servesOpenAIModel(selection.provider, RouteResponses):
+	case deployment.servesOpenAIModel(RouteResponses):
 		if !deployment.Capabilities.ExplicitPromptCaching || len(deployment.ReasoningEfforts) == 0 ||
 			deployment.Upstream.ReasoningMode != "" || rawStringValue(raw["truncation"]) == "auto" {
 			return updatedSettings{}
@@ -371,7 +371,7 @@ func (u *configurationUpdates) stay(selection routingSelection, raw map[string]j
 				kind := rawStringValue(object["type"])
 				return kind != "text" && kind != "json_schema"
 			})
-	case deployment.UsesClaudeWire(selection.provider) && deployment.takesMessageEffort():
+	case deployment.UsesClaudeWire() && deployment.takesMessageEffort():
 		if u.ownEffort != nil && *u.ownEffort == "none" && deployment.Reasoning == "optional" {
 			return updatedSettings{}
 		}

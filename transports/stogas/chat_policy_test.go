@@ -1664,7 +1664,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 		for _, routeID := range slices.Sorted(maps.Keys(source.Routes)) {
 			route := routes[routeID]
 			provider := schemas.ModelProvider(route.ProviderID)
-			cloudClaude := (provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud) && catalog.Deployment{RouteID: routeID}.UsesClaudeWire(provider)
+			cloudClaude := (provider == catalog.ProviderAWS || provider == catalog.ProviderGoogleCloud) && catalog.Deployment{RouteID: routeID}.UsesClaudeWire()
 			usesAnthropicWire := provider == schemas.Anthropic || routeID == "azure-anthropic-messages" || cloudClaude
 			openModel := routeID == string(catalog.CoreProviderGoogleCloudChatCompletions)
 			meta := routeID == string(catalog.CoreProviderGoogleCloudMetaResponses)
@@ -1803,12 +1803,12 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 						switch {
 						case cloudClaude && wireInterface == "chat_completions":
 							var bifrostErr *schemas.BifrostError
-							if wireBytes, bifrostErr = prepareChatProviderBody(ctx, resolution, request.ChatRequest, false); bifrostErr != nil {
+							if wireBytes, bifrostErr = chatProviderBody(ctx, resolution, request.ChatRequest, false); bifrostErr != nil {
 								t.Fatalf("prepare cloud Claude chat body: %v", bifrostErr)
 							}
 						case cloudClaude && wireInterface != "chat_completions":
 							var bifrostErr *schemas.BifrostError
-							if wireBytes, bifrostErr = prepareResponsesProviderBody(ctx, resolution, request.ResponsesRequest, false); bifrostErr != nil {
+							if wireBytes, bifrostErr = responsesProviderBody(ctx, resolution, request.ResponsesRequest, false); bifrostErr != nil {
 								t.Fatalf("prepare cloud Claude Responses body: %v", bifrostErr)
 							}
 						case usesAnthropicWire && wireInterface == "chat_completions":
@@ -1845,7 +1845,7 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							}
 						case provider == catalog.ProviderChutes && wireInterface == "chat_completions":
 							var bifrostErr *schemas.BifrostError
-							wireBytes, bifrostErr = prepareChutesChatBody(ctx, request.ChatRequest, false)
+							wireBytes, bifrostErr = chatProviderBody(ctx, resolution, request.ChatRequest, false)
 							if bifrostErr != nil {
 								t.Fatalf("prepare Chutes provider body: %v", bifrostErr)
 							}

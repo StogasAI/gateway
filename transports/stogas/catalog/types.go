@@ -52,40 +52,14 @@ const (
 	// to OpenAI's Responses API on Agent Platform.
 	CoreProviderGoogleCloudOpenAIResponses schemas.ModelProvider = "google-cloud-agent-platform-openai-responses"
 
-	// routeGoogleAIStudioGenerateContent is the route to the Gemini Developer API's generateContent.
-	routeGoogleAIStudioGenerateContent = "google-ai-studio-generate-content"
-
 	canonicalAuthHeader = "authorization"
 )
-
-// CatalogProvider is the catalog provider that a core provider runs requests for.
-func CatalogProvider(core schemas.ModelProvider) schemas.ModelProvider {
-	switch core {
-	case CoreProviderAWSChatCompletions, CoreProviderAWSResponses, CoreProviderAWSOpenAIResponses:
-		return ProviderAWS
-	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions, CoreProviderGoogleCloudMetaResponses,
-		CoreProviderGoogleCloudOpenAIResponses:
-		return ProviderGoogleCloud
-	}
-	return core
-}
 
 // UsesClaudeWire reports whether the provider serves the deployment over Anthropic's Messages API,
 // which bills cache writes by duration and takes a manual thinking budget. Azure, AWS and Google Cloud
 // serve Claude over it. Azure and AWS serve other models in OpenAI's format, and Google Cloud
 // serves Gemini in its own and the other models in OpenAI's.
-func (d Deployment) UsesClaudeWire(provider schemas.ModelProvider) bool {
-	switch provider {
-	case schemas.Anthropic:
-		return true
-	case schemas.Azure:
-		return d.Upstream.ModelFormat == "Anthropic"
-	case ProviderAWS, ProviderGoogleCloud:
-		// Every other format has a core provider of its own there.
-		return coreProvider(provider, d.RouteID) == provider
-	}
-	return false
-}
+func (d Deployment) UsesClaudeWire() bool { return providerRoutes[d.RouteID].api == apiMessages }
 
 // takesMessageEffort reports whether a Claude deployment takes the effort that a system message sets for
 // the turns after it. Where Amazon runs Claude, fewer models take one.

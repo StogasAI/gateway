@@ -1900,19 +1900,19 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 		{name: "ordinary empty terminal still uses reported usage", response: chat(&stop, nil), wantCost: "13"},
 	}
 
-	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure} {
+	for provider, route := range map[schemas.ModelProvider]string{schemas.Anthropic: "anthropic-messages", schemas.Azure: "azure-anthropic-messages"} {
 		for _, tt := range tests {
 			t.Run(string(provider)+"/"+tt.name, func(t *testing.T) {
 				state := testState(&State{
 					Resolution: &catalog.ResolvedRequest{
 						Provider:   provider,
-						Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", Upstream: catalog.Upstream{ModelFormat: "Anthropic"}, Pricing: pricing},
+						Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", RouteID: route, Pricing: pricing},
 					},
 					Signals:       &StandardSignals{Prompt: 10, Completion: 3, Reasoning: tt.reasoning},
 					Response:      tt.response,
 					FirstOutputAt: tt.output,
 				})
-				if err := AdapterFor(provider).CalculateUpstreamCost(state); err != nil {
+				if err := adapterFor(state.Resolution).CalculateUpstreamCost(state); err != nil {
 					t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 				}
 				if state.UpstreamCostUSD != tt.wantCost {

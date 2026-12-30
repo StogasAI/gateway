@@ -20,7 +20,7 @@ func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
-	if state.Resolution.CoreProvider() == catalog.CoreProviderGoogleCloudChatCompletions {
+	if state.Resolution.RunsOpenModelServer() {
 		state.Resolution.SendReasoningOffAsSwitch(false)
 	} else {
 		state.Resolution.SendReasoningSwitchAsEffort()

@@ -314,7 +314,7 @@ func (r *ResolvedRequest) takesReasoningContext() bool {
 // OpenAI's format that caches explicitly takes them, Kimi on AWS included (capture
 // aws/chat-completions-prompt-caching), and Claude takes its own cache_control instead.
 func (r *ResolvedRequest) marksPromptCache() bool {
-	return !r.Deployment.UsesClaudeWire(r.Provider) && r.Deployment.Capabilities.ExplicitPromptCaching
+	return !r.Deployment.UsesClaudeWire() && r.Deployment.Capabilities.ExplicitPromptCaching
 }
 
 // takesPromptCacheOptions reports whether the deployment takes the request's prompt_cache_options:
@@ -373,7 +373,7 @@ type takenCacheMarks struct{ cacheControl, breakpoint bool }
 // its default five minutes. Every other deployment gets no marks.
 func (r *ResolvedRequest) takenCacheMarks() takenCacheMarks {
 	switch {
-	case r.Deployment.UsesClaudeWire(r.Provider):
+	case r.Deployment.UsesClaudeWire():
 		return takenCacheMarks{cacheControl: true, breakpoint: !r.marksWithCacheControl()}
 	case r.marksPromptCache():
 		return takenCacheMarks{breakpoint: true, cacheControl: !r.contentMarked(func(_ *schemas.CacheControl, breakpoint *schemas.PromptCacheBreakpoint) bool {
@@ -501,7 +501,7 @@ type lackedToolFields struct {
 }
 
 func (r *ResolvedRequest) lackedToolFields() lackedToolFields {
-	return lackedToolFields{programs: !r.Deployment.runsPrograms(r.Provider), async: !r.takesAsyncTools()}
+	return lackedToolFields{programs: !r.Deployment.runsPrograms(), async: !r.takesAsyncTools()}
 }
 
 // takesAsyncTools reports whether the deployment takes OpenAI's mark of an async tool, with which the model goes on

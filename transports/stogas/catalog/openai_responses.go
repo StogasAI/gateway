@@ -15,15 +15,15 @@ import (
 
 // speaksOpenAIResponses reports whether the deployment gets a request on route over OpenAI's Responses API,
 // as the client wrote it.
-func (d Deployment) speaksOpenAIResponses(provider schemas.ModelProvider, route Route) bool {
-	return route == RouteResponses && !d.bridges(route) && !d.UsesClaudeWire(provider)
+func (d Deployment) speaksOpenAIResponses(route Route) bool {
+	return route == RouteResponses && providerRoutes[d.RouteID].api == apiResponses
 }
 
 // servesOpenAIModel reports whether the deployment runs one of OpenAI's models on the Responses API of
 // OpenAI or Azure. Azure runs the models of other authors on that API too.
-func (d Deployment) servesOpenAIModel(provider schemas.ModelProvider, route Route) bool {
-	return d.speaksOpenAIResponses(provider, route) &&
-		(provider == schemas.OpenAI || provider == schemas.Azure && d.Upstream.ModelFormat == "OpenAI")
+func (d Deployment) servesOpenAIModel(route Route) bool {
+	provider := providerRoutes[d.RouteID].provider
+	return d.speaksOpenAIResponses(route) && (provider == schemas.OpenAI || provider == schemas.Azure && d.Upstream.ModelFormat == "OpenAI")
 }
 
 // onlyOnOpenAIResponses returns the path of the first part of a Responses request that no other interface

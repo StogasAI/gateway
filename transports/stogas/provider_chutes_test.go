@@ -120,9 +120,9 @@ func TestChutesChatWireStreamingForcesUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToBifrost returned error: %v", err)
 	}
-	encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, true)
+	encoded, bifrostErr := chatProviderBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state.Resolution, request.ChatRequest, true)
 	if bifrostErr != nil {
-		t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+		t.Fatalf("chatProviderBody returned error: %v", bifrostErr)
 	}
 	var body struct {
 		Stream        bool `json:"stream"`
@@ -199,9 +199,9 @@ func assertChutesSendsNoOutputLimit(t *testing.T, state *State) {
 	if err != nil {
 		t.Fatalf("ToBifrost returned error: %v", err)
 	}
-	encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, false)
+	encoded, bifrostErr := chatProviderBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state.Resolution, request.ChatRequest, false)
 	if bifrostErr != nil {
-		t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+		t.Fatalf("chatProviderBody returned error: %v", bifrostErr)
 	}
 	var body map[string]json.RawMessage
 	if err := sonic.Unmarshal(encoded, &body); err != nil {
@@ -232,9 +232,9 @@ func TestChutesOutputLimitGoesOutAsMaxCompletionTokens(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ToBifrost returned error: %v", err)
 			}
-			encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, false)
+			encoded, bifrostErr := chatProviderBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state.Resolution, request.ChatRequest, false)
 			if bifrostErr != nil {
-				t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+				t.Fatalf("chatProviderBody returned error: %v", bifrostErr)
 			}
 			var body map[string]json.RawMessage
 			if err := sonic.Unmarshal(encoded, &body); err != nil {
@@ -422,13 +422,9 @@ func assertChutesReasoningWire(t *testing.T, tests []chutesReasoningWireCase) {
 			if err != nil {
 				t.Fatalf("ToBifrost returned error: %v", err)
 			}
-			encoded, bifrostErr := prepareChutesChatBody(
-				schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
-				request.ChatRequest,
-				false,
-			)
+			encoded, bifrostErr := chatProviderBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state.Resolution, request.ChatRequest, false)
 			if bifrostErr != nil {
-				t.Fatalf("prepareChutesChatBody returned error: %v", bifrostErr)
+				t.Fatalf("chatProviderBody returned error: %v", bifrostErr)
 			}
 			var body map[string]json.RawMessage
 			if err := sonic.Unmarshal(encoded, &body); err != nil {
@@ -482,7 +478,7 @@ func TestChutesBinaryReasoningEnabledControl(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		encoded, bifrostErr := prepareChutesChatBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), request.ChatRequest, false)
+		encoded, bifrostErr := chatProviderBody(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state.Resolution, request.ChatRequest, false)
 		if bifrostErr != nil {
 			t.Fatal(bifrostErr)
 		}

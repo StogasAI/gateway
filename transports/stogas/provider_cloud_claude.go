@@ -5,69 +5,26 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// CloudAdapter serves AWS and Google Cloud: Claude takes Anthropic's Messages API there, which
-// CloudClaudeAdapter serves, Gemini takes its own API on Google Cloud, and other models take
-// OpenAI's format.
-type CloudAdapter struct {
-	DefaultAdapter
-}
-
-func (a CloudAdapter) format(state *State) Adapter {
-	switch {
-	case state.Resolution.UsesClaudeWire():
-		return CloudClaudeAdapter{AnthropicAdapter(a)}
-	case state.Resolution.RunsGeminiModel():
-		return GeminiAdapter{OpenAIAdapter(a)}
-	}
-	return OpenAIFormatAdapter{OpenAIAdapter(a)}
-}
-
-func (a CloudAdapter) SanitizeRequest(state *State) error {
-	return a.format(state).SanitizeRequest(state)
-}
-
-func (a CloudAdapter) EstimateHold(state *State) error {
-	return a.format(state).EstimateHold(state)
-}
-
-func (a CloudAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	return a.format(state).IngestChunk(state, chunk)
-}
-
-func (a CloudAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
-	return a.format(state).IngestResponse(state, resp, bifrostErr)
-}
-
-func (a CloudAdapter) CalculateUpstreamCost(state *State) error {
-	return a.format(state).CalculateUpstreamCost(state)
-}
-
-// CloudClaudeAdapter serves Claude on AWS and Google Cloud. Every hosting takes
-// the Messages API, so Anthropic's holds and refusal billing apply.
+// CloudClaudeAdapter serves Claude on Azure, AWS and Google Cloud. Each takes the Messages API, so Anthropic's holds and
+// refusal billing apply, and a priced feature, such as Claude's web search, is billed there too.
 type CloudClaudeAdapter struct {
 	AnthropicAdapter
 }
 
-// cloudRunsClaude reports whether AWS or Google runs the model itself rather
-// than Anthropic.
-func cloudRunsClaude(state *State) bool {
-	return catalog.CloudRunsModel(state.Resolution.Provider, state.Resolution.Deployment)
-}
-
-// SanitizeRequest sends speed only for Fast, which Google Cloud offers and AWS
-// does not, so other requests keep the default the clouds share.
-// Where the cloud runs Claude, the profile or endpoint fixes the geography;
+// SanitizeRequest sends speed only for Fast and only to Google Cloud: AWS does not offer it, and Azure sells Fast as a
+// model of its own, which refuses the field. Where a cloud runs Claude, the profile or endpoint fixes the geography;
 // Anthropic takes inference_geo as on its own API.
 func (a CloudClaudeAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
 	state.Resolution.ApplyProviderSamplingParameters()
-	if state.Resolution.Deployment.Upstream.ServiceTier == catalog.TierFast {
+	deployment := state.Resolution.Deployment
+	if deployment.Upstream.ServiceTier == catalog.TierFast && state.Resolution.Provider != schemas.Azure {
 		state.Resolution.SetSpeed("fast")
 	}
-	if !cloudRunsClaude(state) {
-		switch geo := state.Resolution.Deployment.Upstream.InferenceGeo; geo {
+	if deployment.Hosting == hostingAnthropic {
+		switch geo := deployment.Upstream.InferenceGeo; geo {
 		case "us", "global":
 			state.Resolution.SetExtraParam("inference_geo", geo)
 		}

@@ -64,48 +64,37 @@ func googleAIStudioBaseURL(config Config) string {
 	return strings.TrimRight(cmp.Or(config.GoogleAIStudioBaseURL, "https://generativelanguage.googleapis.com"), "/")
 }
 
-// newProviders builds each provider that a route of the catalog names, on core's implementation of
-// the API that the route speaks. AWS and Google Cloud have one for each API that they serve.
+// newProviders builds each of core's providers that a route of the catalog names. Chutes has none
+// without the key of Stogas's own account.
 func newProviders(config Config, chutes *chutese2ee.Transport) (providers, error) {
 	transport := &providerTransport{newProviderClients(nil, confidentialProduction(config), config.AllowPrivateProviderNetwork)}
-	built := providers{}
-	for _, route := range []struct {
-		name, api schemas.ModelProvider
-		baseURL   string
-	}{
-		{schemas.OpenAI, schemas.OpenAI, config.OpenAIBaseURL},
-		{schemas.Anthropic, schemas.Anthropic, config.AnthropicBaseURL},
+	baseURLs := map[schemas.ModelProvider]string{
+		schemas.OpenAI:    config.OpenAIBaseURL,
+		schemas.Anthropic: config.AnthropicBaseURL,
 		// Azure's URL starts with the endpoint that each credential names.
-		{schemas.Azure, schemas.Azure, ""},
-		{catalog.ProviderGoogleAIStudio, schemas.Gemini, googleAIStudioBaseURL(config) + "/v1beta"},
-		{catalog.ProviderAWS, schemas.Anthropic, noBaseURL},
-		{catalog.CoreProviderAWSChatCompletions, schemas.OpenAI, noBaseURL},
-		{catalog.CoreProviderAWSResponses, schemas.OpenAI, noBaseURL},
-		{catalog.CoreProviderAWSOpenAIResponses, schemas.OpenAI, noBaseURL},
-		{catalog.ProviderGoogleCloud, schemas.Anthropic, noBaseURL},
-		{catalog.CoreProviderGoogleCloudGenerateContent, schemas.Gemini, noBaseURL},
-		{catalog.CoreProviderGoogleCloudChatCompletions, schemas.OpenAI, noBaseURL},
-		{catalog.CoreProviderGoogleCloudMetaResponses, schemas.OpenAI, noBaseURL},
-		{catalog.CoreProviderGoogleCloudOpenAIResponses, schemas.OpenAI, noBaseURL},
-	} {
-		implementation, err := newCoreProvider(route.name, route.api, route.baseURL, transport)
+		schemas.Azure:                  "",
+		catalog.ProviderGoogleAIStudio: googleAIStudioBaseURL(config) + "/v1beta",
+		catalog.ProviderChutes:         cmp.Or(config.ChutesBaseURL, defaultChutesBaseURL),
+	}
+	built := providers{}
+	for name, api := range catalog.CoreProviders() {
+		baseURL, own := baseURLs[name]
+		if !own {
+			baseURL = noBaseURL
+		}
+		account, calls := schemas.Key{}, fasthttp.RoundTripper(transport)
+		if name == catalog.ProviderChutes {
+			if config.ChutesAPIKey == "" {
+				continue
+			}
+			account.Value, calls = literalSecret(config.ChutesAPIKey), &chutesTransport{encrypted: chutes, standard: transport}
+		}
+		implementation, err := newCoreProvider(name, api, baseURL, calls)
 		if err != nil {
 			return nil, err
 		}
-		built[route.name] = provider{coreProvider: implementation}
+		built[name] = provider{implementation, account}
 	}
-	if config.ChutesAPIKey == "" {
-		return built, nil
-	}
-	baseURL := config.ChutesBaseURL
-	if baseURL == "" {
-		baseURL = defaultChutesBaseURL
-	}
-	implementation, err := newCoreProvider(catalog.ProviderChutes, schemas.OpenAI, baseURL, &chutesTransport{encrypted: chutes, standard: transport})
-	if err != nil {
-		return nil, err
-	}
-	built[catalog.ProviderChutes] = provider{implementation, schemas.Key{Value: literalSecret(config.ChutesAPIKey)}}
 	return built, nil
 }
 

@@ -595,7 +595,7 @@ func TestPreparedProviderBodySurvivesCredentialInstallationAndDispatchBuilder(t 
 	if err := applyUpstreamCredentials(ctx, state, nil, cloudSignIns{}); err != nil {
 		t.Fatalf("ApplyUpstreamCredentials returned error: %v", err)
 	}
-	dispatched, bifrostErr := prepareChatProviderBody(ctx, state.Resolution, request.ChatRequest, false)
+	dispatched, bifrostErr := chatProviderBody(ctx, state.Resolution, request.ChatRequest, false)
 	if bifrostErr != nil {
 		t.Fatalf("dispatch builder returned error: %v", bifrostErr)
 	}
@@ -727,8 +727,7 @@ func TestPrepareProviderRequestSendsBasicWebToolsToAzureHostedClaude(t *testing.
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, request.RequestType)
 	state := providerRequestTestState(schemas.Azure, deploymentName, request.RequestType, 128000)
-	state.Resolution.Deployment.ModelID, state.Resolution.Deployment.Upstream.ModelFormat = "claude-opus-5", "Anthropic"
-	state.Resolution.Deployment.Hosting = "microsoft"
+	state.Resolution.Deployment.ModelID, state.Resolution.Deployment.RouteID = "claude-opus-5", "azure-anthropic-messages"
 
 	if err := PrepareProviderRequest(ctx, state, request); err != nil {
 		t.Fatalf("PrepareProviderRequest returned error: %v", err)
@@ -1071,12 +1070,17 @@ func preparedProviderBody(t *testing.T, ctx *schemas.BifrostContext) []byte {
 }
 
 func providerRequestTestState(provider schemas.ModelProvider, model string, requestType schemas.RequestType, maxOutputTokens int) *State {
-	deployment := catalog.Deployment{MaxOutputTokens: maxOutputTokens}
-	if provider == schemas.Azure {
+	deployment := catalog.Deployment{MaxOutputTokens: maxOutputTokens, RouteID: string(provider) + "-chat-completions"}
+	switch claude := schemas.IsAnthropicModel(model); {
+	case provider == schemas.Anthropic:
+		deployment.RouteID = "anthropic-messages"
+	case provider == schemas.Azure && claude:
+		deployment.RouteID = "azure-anthropic-messages"
+	case isResponsesRequestType(requestType):
+		deployment.RouteID = string(provider) + "-responses"
+	}
+	if provider == schemas.Azure && deployment.RouteID != "azure-anthropic-messages" {
 		deployment.Upstream.ModelFormat = "OpenAI"
-		if schemas.IsAnthropicModel(model) {
-			deployment.Upstream.ModelFormat = "Anthropic"
-		}
 	}
 	return testState(&State{
 		Resolution: &catalog.ResolvedRequest{

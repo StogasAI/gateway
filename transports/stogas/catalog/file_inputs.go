@@ -112,7 +112,7 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 			}
 		}
 	}
-	claude := deployment.UsesClaudeWire(provider)
+	claude := deployment.UsesClaudeWire()
 	gemini := deployment.runsGemini()
 	if attachment.Instructions && (claude || gemini) {
 		return attachmentRefusal(attachment.Path, " attachments in system messages are not supported by "+subject)
@@ -264,7 +264,7 @@ func textFileDeclaration(provider schemas.ModelProvider, deployment Deployment, 
 		return "", false
 	}
 	mediaType, _, _ := inputfiles.ParseInline(attachment.Data, attachment.FileType)
-	return textDeclaration(deployment.UsesClaudeWire(provider), deployment.DocumentFormats, mediaType,
+	return textDeclaration(deployment.UsesClaudeWire(), deployment.DocumentFormats, mediaType,
 		strings.ToLower(filepath.Ext(attachment.Filename)), strings.HasPrefix(attachment.Data, "data:"))
 }
 
@@ -368,7 +368,7 @@ func cloudFetchesURLs(deployment Deployment) bool {
 	if deployment.runsGemini() {
 		return slices.Contains(deployment.InputModalities, "audio") && slices.Contains(deployment.InputModalities, "video")
 	}
-	return schemas.ModelProvider(deployment.RouteID) == CoreProviderGoogleCloudMetaResponses
+	return providerRoutes[deployment.RouteID].core == CoreProviderGoogleCloudMetaResponses
 }
 
 // aiStudioFiles is the address of the Files API of Google AI Studio. The URI of a file there is this

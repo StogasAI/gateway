@@ -77,7 +77,7 @@ func (p *requestParams) under(caps *policy.Output, pair routingSelection) (routi
 // the names of what it lowered with the limit that holds then.
 func (p *requestParams) capTokens(most *int, pair routingSelection) (capped []string, limit int, err error) {
 	limit, err = effectiveOutputTokenLimit(p.outputLimit, pair.deployment.MaxOutputTokens)
-	if limit == 0 && !pair.deployment.UsesClaudeWire(pair.provider) {
+	if limit == 0 && !pair.deployment.UsesClaudeWire() {
 		// Another provider reads a limit of 0 as none, or refuses it (HeldOutputTokens).
 		limit = pair.deployment.MaxOutputTokens
 	}

@@ -8,47 +8,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// format is the adapter of the format that the deployment takes: Anthropic's for Claude, OpenAI's
-// for the other models. Azure runs each step as that adapter does, so a priced feature that the
-// format bills, such as Claude's web search, is billed on Azure too. Azure differs only where its
-// methods below say so.
-func (a AzureAdapter) format(state *State) Adapter {
-	if state.Resolution.UsesClaudeWire() {
-		return AnthropicAdapter(a)
-	}
-	return OpenAIFormatAdapter{OpenAIAdapter(a)}
-}
-
-// SanitizeRequest sends Claude neither speed nor inference_geo, which Anthropic's adapter sets for
-// Anthropic's own API.
-func (a AzureAdapter) SanitizeRequest(state *State) error {
-	if !state.Resolution.UsesClaudeWire() {
-		return a.format(state).SanitizeRequest(state)
-	}
-	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
-		return err
-	}
-	state.Resolution.ApplyProviderSamplingParameters()
-	applyAnthropicResponsesToolCap(state)
-	return nil
-}
-
-func (a AzureAdapter) EstimateHold(state *State) error {
-	return a.format(state).EstimateHold(state)
-}
-
-func (a AzureAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	return a.format(state).IngestChunk(state, chunk)
-}
-
-func (a AzureAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
-	return a.format(state).IngestResponse(state, resp, bifrostErr)
-}
-
-func (a AzureAdapter) CalculateUpstreamCost(state *State) error {
-	return a.format(state).CalculateUpstreamCost(state)
-}
-
 // azureImageDeploymentHeader names the customer's own deployment of an image model, on which Azure runs image
 // generation (https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses).
 const azureImageDeploymentHeader = "x-ms-oai-image-generation-deployment"

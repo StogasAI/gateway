@@ -29,9 +29,8 @@ func TestChatTextMaterialSeparatesReasoningAndToolArguments(t *testing.T) {
 	if _, exists := meters[billing.MeterInputTextBytes]; exists {
 		t.Fatal("output must not invent input material")
 	}
-	for _, provider := range []schemas.ModelProvider{schemas.Anthropic, schemas.Azure} {
-		state.Resolution.Provider = provider
-		state.Resolution.Deployment.Upstream.ModelFormat = "Anthropic"
+	for provider, route := range map[schemas.ModelProvider]string{schemas.Anthropic: "anthropic-messages", schemas.Azure: "azure-anthropic-messages"} {
+		state.Resolution.Provider, state.Resolution.Deployment.RouteID = provider, route
 		if _, known := countedReasoning(state); known {
 			t.Fatalf("%s native thinking summary counted as complete reasoning", provider)
 		}

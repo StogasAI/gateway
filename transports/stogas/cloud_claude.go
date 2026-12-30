@@ -336,7 +336,10 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 	if !slices.Contains(hostings, deployment.Hosting) || !cloudTargetServes(provider, target, deployment) {
 		return cloudRequest{}, billing.ErrByokTarget
 	}
-	upstream := deployment.Upstream
+	path, ok := deployment.CloudPath(streaming)
+	if !ok {
+		return cloudRequest{}, billing.ErrByokTarget
+	}
 	switch provider {
 	case catalog.ProviderAWS:
 		credential, err := parseAWSByokCredential(secret)
@@ -344,22 +347,19 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			return cloudRequest{}, billing.ErrByok
 		}
 		request := cloudRequest{headers: map[string]string{}}
-		var region, service string
+		var region, address, service string
 		switch deployment.Hosting {
 		case hostingAmazon:
-			var ok bool
 			region, _ = callRegion(provider, target, deployment)
-			if request.url, service, ok = deployment.BedrockEndpoint(region); !ok {
-				return cloudRequest{}, billing.ErrByokTarget
-			}
+			address, service = deployment.BedrockEndpoint(region)
 		case hostingAnthropic:
-			region = credential.WorkspaceRegion
-			request.url = "https://aws-external-anthropic." + region + ".api.aws/v1/messages"
+			region, service = credential.WorkspaceRegion, "aws-external-anthropic"
+			address = "https://" + service + "." + region + ".api.aws"
 			request.headers["anthropic-workspace-id"] = credential.WorkspaceID
-			service = "aws-external-anthropic"
 		default:
 			return cloudRequest{}, billing.ErrByokTarget
 		}
+		request.url = address + path
 		// Both offerings take an API key as a bearer token; Bedrock also takes
 		// x-api-key, but AWS documents the bearer form for every Bedrock API.
 		switch {
@@ -384,48 +384,15 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 		request := cloudRequest{headers: map[string]string{}}
 		switch deployment.Hosting {
 		case hostingGoogle:
-			host, ok := vertexHost(upstream.InferenceGeo)
+			location := deployment.Upstream.InferenceGeo
+			host, ok := vertexHost(location)
 			if !ok {
 				return cloudRequest{}, billing.ErrByokTarget
 			}
-			location := "https://" + host + "/v1/projects/" + credential.ProjectID + "/locations/" + upstream.InferenceGeo
-			// Agent Platform serves open models on one Chat Completions endpoint, which takes the
-			// publisher and model in the body.
-			if deployment.RouteID == string(catalog.CoreProviderGoogleCloudChatCompletions) {
-				if !vertexOpenModelPattern.MatchString(upstream.Model) {
-					return cloudRequest{}, billing.ErrByokTarget
-				}
-				request.url = location + "/endpoints/openapi/chat/completions"
-				break
-			}
-			if !vertexModelPattern.MatchString(upstream.Model) {
-				return cloudRequest{}, billing.ErrByokTarget
-			}
-			// Meta's Muse models take Meta's Responses API under the publisher's path, with the
-			// model in the body.
-			if deployment.RouteID == string(catalog.CoreProviderGoogleCloudMetaResponses) {
-				request.url = location + "/publishers/meta/v1/responses"
-				break
-			}
-			// OpenAI's GPT models take OpenAI's Responses API in the same way.
-			if deployment.RouteID == string(catalog.CoreProviderGoogleCloudOpenAIResponses) {
-				request.url = location + "/publishers/openai/v1/responses"
-				break
-			}
-			// Agent Platform takes Claude's Messages body raw and Gemini's generateContent body.
-			publisher, method := "google", ":generateContent"
-			switch {
-			case deployment.UsesClaudeWire(provider) && streaming:
-				publisher, method = "anthropic", ":streamRawPredict"
-			case deployment.UsesClaudeWire(provider):
-				publisher, method = "anthropic", ":rawPredict"
-			case streaming:
-				method = ":streamGenerateContent?alt=sse"
-			}
-			request.url = location + "/publishers/" + publisher + "/models/" + upstream.Model + method
+			request.url = "https://" + host + "/v1/projects/" + credential.ProjectID + "/locations/" + location + path
 		case hostingAnthropic:
 			request.url = "https://claude.googleapis.com/v1/projects/" + credential.ProjectID + "/locations/global/workspaces/" +
-				credential.WorkspaceID + "/invoke/v1/messages"
+				credential.WorkspaceID + path
 		default:
 			return cloudRequest{}, billing.ErrByokTarget
 		}
@@ -439,13 +406,6 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 	}
 	return cloudRequest{}, billing.ErrByok
 }
-
-// vertexModelPattern keeps a catalog model name to one URL path segment.
-var vertexModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.@-]{0,127}$`)
-
-// vertexOpenModelPattern is an open model's publisher and model, as Agent Platform's Chat
-// Completions API names it, such as openai/gpt-oss-120b-maas.
-var vertexOpenModelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}/[a-z0-9][a-z0-9.@-]{0,127}$`)
 
 // sigV4SignIn signs the exact body of a call when it is sent, so AWS never sees a signature that is
 // too old. It signs only the host, the date and a role's session token, which the gateway and AWS

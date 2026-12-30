@@ -63,16 +63,16 @@ var geminiTierHeaderValues = map[string]string{TierFlex: "flex", TierFast: "prio
 var bedrockOpenAITiers = map[string]schemas.BifrostServiceTier{TierStandard: "", TierUltrafast: "ultrafast"}
 
 // offeredTiers are the tiers that a deployment on the route can run at.
-func offeredTiers(provider schemas.ModelProvider, modelFormat, routeID string) map[string]schemas.BifrostServiceTier {
+func offeredTiers(route providerRoute, modelFormat string) map[string]schemas.BifrostServiceTier {
 	switch {
-	case provider == schemas.Azure && modelFormat == "Anthropic" || provider == ProviderGoogleCloud && cloudRoutes[routeID].claude:
+	case route.api == apiMessages && (route.provider == schemas.Azure || route.provider == ProviderGoogleCloud):
 		return claudeOutsideAnthropic
-	case schemas.ModelProvider(routeID) == CoreProviderGoogleCloudGenerateContent:
+	case route.core == CoreProviderGoogleCloudGenerateContent:
 		return geminiTiers
-	case coreProvider(provider, routeID) == CoreProviderAWSOpenAIResponses:
+	case route.core == CoreProviderAWSOpenAIResponses:
 		return bedrockOpenAITiers
 	}
-	if tiers, ok := providerServiceTiers[provider]; ok && (provider != schemas.Azure || modelFormat == "OpenAI") {
+	if tiers, ok := providerServiceTiers[route.provider]; ok && (route.provider != schemas.Azure || modelFormat == "OpenAI") {
 		return tiers
 	}
 	return standardOnly
@@ -83,7 +83,7 @@ func offeredTiers(provider schemas.ModelProvider, modelFormat, routeID string) m
 // a project's Provisioned Throughput serves the request first, as it serves a Standard one.
 func GeminiTierHeader(deployment Deployment) (string, string) {
 	if value := geminiTierHeaderValues[deployment.Upstream.ServiceTier]; value != "" &&
-		schemas.ModelProvider(deployment.RouteID) == CoreProviderGoogleCloudGenerateContent {
+		providerRoutes[deployment.RouteID].core == CoreProviderGoogleCloudGenerateContent {
 		return "X-Vertex-AI-LLM-Shared-Request-Type", value
 	}
 	return "", ""
@@ -120,10 +120,9 @@ func FallsBackToStandard(tier string) bool {
 // OpenAI's models on Bedrock report service_tier as they do on OpenAI.
 // Providers without tiers can report nothing that Stogas bills.
 func ReportedTier(provider schemas.ModelProvider, deployment Deployment, serviceTier *schemas.BifrostServiceTier, speed *string) string {
-	if provider == schemas.Anthropic || provider == schemas.Azure && deployment.Upstream.ModelFormat == "Anthropic" ||
-		provider == ProviderGoogleCloud && cloudRoutes[deployment.RouteID].claude {
+	if provider != ProviderAWS && deployment.UsesClaudeWire() {
 		serviceTier = (*schemas.BifrostServiceTier)(speed)
-	} else if _, tiered := providerServiceTiers[provider]; !tiered && !deployment.runsGemini() && coreProvider(provider, deployment.RouteID) != CoreProviderAWSOpenAIResponses {
+	} else if _, tiered := providerServiceTiers[provider]; !tiered && !deployment.runsGemini() && providerRoutes[deployment.RouteID].core != CoreProviderAWSOpenAIResponses {
 		return ""
 	}
 	if serviceTier == nil {
@@ -148,8 +147,8 @@ func ReservedCapacity(provider schemas.ModelProvider, deployment Deployment, ser
 	return false
 }
 
-func upstreamServiceTier(provider schemas.ModelProvider, deployment Deployment) *schemas.BifrostServiceTier {
-	value := offeredTiers(provider, deployment.Upstream.ModelFormat, deployment.RouteID)[deployment.Upstream.ServiceTier]
+func upstreamServiceTier(deployment Deployment) *schemas.BifrostServiceTier {
+	value := offeredTiers(providerRoutes[deployment.RouteID], deployment.Upstream.ModelFormat)[deployment.Upstream.ServiceTier]
 	if value == "" {
 		return nil
 	}

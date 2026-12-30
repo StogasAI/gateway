@@ -126,7 +126,7 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string) *State {
 
 // NewPair is the pair that resolution chose, of which nothing is prepared yet.
 func NewPair(resolution *catalog.ResolvedRequest) Pair {
-	pair := Pair{Resolution: resolution, Adapter: AdapterFor(resolution.Provider), reply: newReplyReader(resolution)}
+	pair := Pair{Resolution: resolution, Adapter: adapterFor(resolution), reply: newReplyReader(resolution)}
 	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}

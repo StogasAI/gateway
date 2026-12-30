@@ -21,35 +21,26 @@ type OpenAIAdapter struct {
 	DefaultAdapter
 }
 
-type AzureAdapter struct {
-	DefaultAdapter
-}
-
 type AnthropicAdapter struct {
 	DefaultAdapter
 }
 
-type ChutesAdapter struct {
-	DefaultAdapter
-}
-
-func AdapterFor(provider schemas.ModelProvider) Adapter {
-	switch provider {
-	case schemas.OpenAI:
+// adapterFor is the adapter of the format that the pair's deployment takes, which is a provider's own where the provider
+// treats the format in another way.
+func adapterFor(resolution *catalog.ResolvedRequest) Adapter {
+	switch {
+	case resolution.Provider == schemas.OpenAI:
 		return OpenAIAdapter{}
-	case schemas.Azure:
-		return AzureAdapter{}
-	case schemas.Anthropic:
+	case resolution.Provider == schemas.Anthropic:
 		return AnthropicAdapter{}
-	case catalog.ProviderChutes:
+	case resolution.Provider == catalog.ProviderChutes:
 		return ChutesAdapter{}
-	case catalog.ProviderAWS, catalog.ProviderGoogleCloud:
-		return CloudAdapter{}
-	case catalog.ProviderGoogleAIStudio:
+	case resolution.UsesClaudeWire():
+		return CloudClaudeAdapter{}
+	case resolution.RunsGeminiModel():
 		return GeminiAdapter{}
-	default:
-		return DefaultAdapter{}
 	}
+	return OpenAIFormatAdapter{}
 }
 
 func (DefaultAdapter) SanitizeRequest(state *State) error {

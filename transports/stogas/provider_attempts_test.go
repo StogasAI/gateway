@@ -40,7 +40,7 @@ func TestUpstreamRecordReadsEachProvidersHeaders(t *testing.T) {
 		}
 		resolution := &catalog.ResolvedRequest{Provider: test.provider}
 		if test.headers["request-id"] == "req_3" {
-			resolution.Deployment.Upstream.ModelFormat = "Anthropic"
+			resolution.Deployment.RouteID = "azure-anthropic-messages"
 		}
 		if got := readUpstreamRecord(ctx, resolution, reply); !reflect.DeepEqual(got, test.want) {
 			t.Errorf("%s %v: record = %#v, want %#v", test.provider, test.headers, got, test.want)

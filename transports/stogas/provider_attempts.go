@@ -274,7 +274,7 @@ func providerRequestIDHeaders(provider schemas.ModelProvider) []string {
 // Azure reply can repeat the deployment's name, which the customer chose, except Claude's, which is
 // Anthropic's own reply and names the model whatever the deployment is called, without the header.
 func replyNamesModel(resolution *catalog.ResolvedRequest) bool {
-	return resolution.Provider != schemas.Azure || resolution.Deployment.Upstream.ModelFormat == "Anthropic"
+	return resolution.Provider != schemas.Azure || resolution.UsesClaudeWire()
 }
 
 // replyModel is the model that a reply names.

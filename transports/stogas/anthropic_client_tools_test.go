@@ -107,7 +107,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wire, bifrostErr := prepareResponsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
+				wire, bifrostErr := responsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
 				if bifrostErr != nil {
 					t.Fatal(bifrostErr.Error)
 				}

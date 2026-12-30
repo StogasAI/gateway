@@ -54,20 +54,20 @@ const chatSearchOptions = "web_search_options"
 
 // takesTool reports whether the deployment gets a tool with these needs as the client wrote it.
 func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, route Route, messages bool) bool {
-	wire := d.toolWire(provider)
-	if !need.wires[wire] || need.programs && !d.runsPrograms(provider) || need.native() && !d.takesNative(provider, route, messages) {
+	wire := d.toolWire()
+	if !need.wires[wire] || need.programs && !d.runsPrograms() || need.native() && !d.takesNative(route, messages) {
 		return false
 	}
 	switch need.kind {
 	case schemas.ResponsesToolTypeAsWritten:
-		return !need.nested || !d.flattensNamespaces(provider) // Only a function has a flat name.
+		return !need.nested || !d.flattensNamespaces() // Only a function has a flat name.
 	case chatSearchOptions:
 		return ChatSearchMeter(d.Pricing) != "" && !d.bridges(route)
 	case schemas.ResponsesToolTypeFunction:
 		// Anthropic's own client tools.
 		return wire == toolWireClaude && (!need.waits || d.Capabilities.AsyncTools)
 	case schemas.ResponsesToolTypeProgrammaticToolCalling:
-		return d.runsPrograms(provider)
+		return d.runsPrograms()
 	case schemas.ResponsesToolTypeToolSearch:
 		return d.Capabilities.ToolSearch && (need.hosted == "" || runsToolSearch(provider, wire == toolWireClaude))
 	case schemas.ResponsesToolTypeVideoRead:
@@ -75,8 +75,9 @@ func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, ro
 	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
 		if need.hosted == "" {
 			// OpenAI's models call them as they call a function.
-			return d.speaksOpenAIResponses(provider, route) && d.Capabilities.FunctionCalling &&
-				openaiprovider.ServesToolType(need.kind, ResponsesBase(coreProvider(provider, d.RouteID)), d.ModelID)
+			at := providerRoutes[d.RouteID]
+			return d.speaksOpenAIResponses(route) && d.Capabilities.FunctionCalling &&
+				openaiprovider.ServesToolType(need.kind, cmp.Or(at.cloud, at.coreProvider()), d.ModelID)
 		}
 	}
 	offer, offered := d.HostedTools[need.hosted]

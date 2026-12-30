@@ -131,7 +131,7 @@ func (r *ResolvedRequest) readableAgentMessage(item schemas.ResponsesMessage) (s
 	case encrypted:
 		item.Content = &schemas.ResponsesMessageContent{ContentBlocks: parts}
 		return item, true
-	case r.Deployment.servesOpenAIModel(r.Provider, r.Route):
+	case r.Deployment.servesOpenAIModel(r.Route):
 		return item, false
 	}
 	return schemas.ResponsesMessage{
@@ -164,7 +164,7 @@ func EncryptedParameters(tool map[string]json.RawMessage) []string {
 func (r *ResolvedRequest) BindArguments(arguments string, parameters []string) (bound string, encrypted []string) {
 	encrypted = []string{}
 	if r == nil || len(parameters) == 0 || !gjson.Valid(arguments) ||
-		!r.Deployment.speaksOpenAIResponses(r.Provider, r.Route) {
+		!r.Deployment.speaksOpenAIResponses(r.Route) {
 		return arguments, encrypted
 	}
 	var out strings.Builder

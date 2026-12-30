@@ -948,9 +948,9 @@ func TestCloudClaudeKeepsStrictToolsOnEveryHosting(t *testing.T) {
 				var wire []byte
 				var bifrostErr *schemas.BifrostError
 				if request.ChatRequest != nil {
-					wire, bifrostErr = prepareChatProviderBody(ctx, state.Resolution, request.ChatRequest, streaming)
+					wire, bifrostErr = chatProviderBody(ctx, state.Resolution, request.ChatRequest, streaming)
 				} else {
-					wire, bifrostErr = prepareResponsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
+					wire, bifrostErr = responsesProviderBody(ctx, state.Resolution, request.ResponsesRequest, streaming)
 				}
 				if bifrostErr != nil {
 					t.Fatalf("%s %s: %v", path, deployment, bifrostErr.Error)

@@ -39,7 +39,7 @@ func programDigest(item *schemas.ResponsesMessage) string {
 // program goes on with it on any of its models that runs programs, where the request declares the tool (capture
 // openai/programmatic-tool-calling).
 func (r *ResolvedRequest) ownPrograms(input []schemas.ResponsesMessage) map[string]bool {
-	if !r.Deployment.runsPrograms(r.Provider) || !slices.Contains(r.tools.listed, HostedToolPrograms) {
+	if !r.Deployment.runsPrograms() || !slices.Contains(r.tools.listed, HostedToolPrograms) {
 		return nil
 	}
 	var own map[string]bool

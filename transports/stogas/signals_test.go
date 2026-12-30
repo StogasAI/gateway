@@ -485,10 +485,10 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 	providers := []struct {
 		name     string
 		provider schemas.ModelProvider
-		format   string
+		route    string
 	}{
-		{name: "direct Anthropic", provider: schemas.Anthropic},
-		{name: "Azure Claude", provider: schemas.Azure, format: "Anthropic"},
+		{name: "direct Anthropic", provider: schemas.Anthropic, route: "anthropic-messages"},
+		{name: "Azure Claude", provider: schemas.Azure, route: "azure-anthropic-messages"},
 	}
 	cases := []struct {
 		name         string
@@ -522,8 +522,8 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 					Resolution: &catalog.ResolvedRequest{
 						Provider: provider.provider,
 						Deployment: catalog.Deployment{
-							Pricing:  pricing,
-							Upstream: catalog.Upstream{ModelFormat: provider.format},
+							RouteID: provider.route,
+							Pricing: pricing,
 						},
 					},
 				})
@@ -536,7 +536,7 @@ func TestAnthropicWireCacheWriteTTLReconciliation(t *testing.T) {
 				}
 				response := validUnaryChatProviderResponse()
 				response.Usage = usage
-				adapter := AdapterFor(provider.provider)
+				adapter := adapterFor(state.Resolution)
 				if err := adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil); err != nil {
 					t.Fatalf("IngestResponse returned error: %v", err)
 				}
@@ -574,7 +574,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 	tests := []struct {
 		name        string
 		provider    schemas.ModelProvider
-		format      string
+		route       string
 		first       *schemas.ChatPromptTokensDetails
 		second      *schemas.ChatPromptTokensDetails
 		wantRead    int
@@ -613,7 +613,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 		{
 			name:     "Anthropic unspecified write becomes authoritative TTL split",
 			provider: schemas.Azure,
-			format:   "Anthropic",
+			route:    "azure-anthropic-messages",
 			first:    &schemas.ChatPromptTokensDetails{CachedWriteTokens: 10},
 			second: &schemas.ChatPromptTokensDetails{
 				CachedWriteTokens: 10,
@@ -678,7 +678,7 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 			state := testState(&State{
 				Resolution: &catalog.ResolvedRequest{
 					Provider:   test.provider,
-					Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: test.format}},
+					Deployment: catalog.Deployment{RouteID: test.route},
 				},
 			})
 			setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
@@ -702,14 +702,14 @@ func TestCumulativeCacheSnapshotsDoNotDoubleCountReclassification(t *testing.T) 
 func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T) {
 	providers := []struct {
 		provider          schemas.ModelProvider
-		format            string
+		route             string
 		unspecifiedIsFive bool
 	}{
-		{provider: schemas.OpenAI},
-		{provider: schemas.Anthropic, unspecifiedIsFive: true},
-		{provider: schemas.Azure, format: "OpenAI"},
-		{provider: schemas.Azure, format: "Anthropic", unspecifiedIsFive: true},
-		{provider: catalog.ProviderChutes},
+		{provider: schemas.OpenAI, route: "openai-chat-completions"},
+		{provider: schemas.Anthropic, route: "anthropic-messages", unspecifiedIsFive: true},
+		{provider: schemas.Azure, route: "azure-chat-completions"},
+		{provider: schemas.Azure, route: "azure-anthropic-messages", unspecifiedIsFive: true},
+		{provider: catalog.ProviderChutes, route: "chutes-chat-completions-tee"},
 	}
 	values := []int{-1, 0, 1, 2}
 	prompts := []int{-1, 0, 1, 2, 3, 4}
@@ -739,7 +739,7 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 										state := testState(&State{
 											Resolution: &catalog.ResolvedRequest{
 												Provider:   provider.provider,
-												Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
+												Deployment: catalog.Deployment{RouteID: provider.route},
 											},
 										})
 										setSignalsFromUsage(state, &schemas.BifrostLLMUsage{
@@ -751,10 +751,10 @@ func TestCacheUsageNormalizationExhaustsSupportedProviderStateSpace(t *testing.T
 										got, _ := state.Signals.(*StandardSignals)
 										if want == nil {
 											if got != nil {
-												t.Fatalf("provider=%s format=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want nil", provider.provider, provider.format, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got)
+												t.Fatalf("provider=%s route=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want nil", provider.provider, provider.route, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got)
 											}
 										} else if got == nil || got.Prompt != want.Prompt || !sameCachePartition(*got, *want) {
-											t.Fatalf("provider=%s format=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want %#v", provider.provider, provider.format, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got, want)
+											t.Fatalf("provider=%s route=%q prompt=%d read=%d write=%d 5m=%d 1h=%d 30m=%d 12h=%d details=%t: got %#v, want %#v", provider.provider, provider.route, prompt, read, write, write5m, write1h, write30m, write12h, withTTLDetails, got, want)
 										}
 										cases++
 									}
@@ -838,19 +838,19 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 	f.Fuzz(func(t *testing.T, prompt int, completion int, total int, reasoning int, read int, write int, write5m int, write1h int, write30m int, write12h int, providerIndex uint8, withTTL bool, withHold bool, hold int) {
 		providers := []struct {
 			provider schemas.ModelProvider
-			format   string
+			route    string
 		}{
-			{provider: schemas.OpenAI},
-			{provider: schemas.Anthropic},
-			{provider: schemas.Azure, format: "OpenAI"},
-			{provider: schemas.Azure, format: "Anthropic"},
-			{provider: catalog.ProviderChutes},
+			{provider: schemas.OpenAI, route: "openai-chat-completions"},
+			{provider: schemas.Anthropic, route: "anthropic-messages"},
+			{provider: schemas.Azure, route: "azure-chat-completions"},
+			{provider: schemas.Azure, route: "azure-anthropic-messages"},
+			{provider: catalog.ProviderChutes, route: "chutes-chat-completions-tee"},
 		}
 		provider := providers[int(providerIndex)%len(providers)]
 		state := testState(&State{
 			Resolution: &catalog.ResolvedRequest{
 				Provider:   provider.provider,
-				Deployment: catalog.Deployment{Upstream: catalog.Upstream{ModelFormat: provider.format}},
+				Deployment: catalog.Deployment{RouteID: provider.route},
 			},
 		})
 		if withHold {
@@ -919,19 +919,19 @@ func FuzzProviderUsageNormalization(f *testing.F) {
 // account reserved under a name that OpenAI gives to Fast, and providers without tiers can report anything.
 func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 	for name, test := range map[string]struct {
-		provider                            schemas.ModelProvider
-		format, hosting, route, chose, tier string
-		speed                               string
-		ran                                 string
+		provider                    schemas.ModelProvider
+		hosting, route, chose, tier string
+		speed                       string
+		ran                         string
 	}{
 		"OpenAI Fast at Standard":              {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "default", ran: catalog.TierStandard},
 		"OpenAI Fast at Fast":                  {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "priority", ran: catalog.TierFast},
 		"OpenAI Fast by its newer name":        {provider: schemas.OpenAI, chose: catalog.TierFast, tier: "fast", ran: catalog.TierFast},
 		"Azure Fast at Standard":               {provider: schemas.Azure, chose: catalog.TierFast, tier: "default", ran: catalog.TierStandard},
-		"Claude Fast at Standard":              {provider: schemas.Anthropic, chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
-		"Claude on reserved capacity":          {provider: schemas.Anthropic, tier: "priority"},
-		"Claude on Azure Fast at Standard":     {provider: schemas.Azure, format: "Anthropic", chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
-		"Claude on Azure on reserved capacity": {provider: schemas.Azure, format: "Anthropic", tier: "priority"},
+		"Claude Fast at Standard":              {provider: schemas.Anthropic, route: "anthropic-messages", chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
+		"Claude on reserved capacity":          {provider: schemas.Anthropic, route: "anthropic-messages", tier: "priority"},
+		"Claude on Azure Fast at Standard":     {provider: schemas.Azure, route: "azure-anthropic-messages", chose: catalog.TierFast, speed: "standard", ran: catalog.TierStandard},
+		"Claude on Azure on reserved capacity": {provider: schemas.Azure, route: "azure-anthropic-messages", tier: "priority"},
 		"Claude on Google Cloud at Fast":       {provider: catalog.ProviderGoogleCloud, hosting: "google", route: "google-cloud-agent-platform-messages", chose: catalog.TierFast, speed: "fast", ran: catalog.TierFast},
 		"an open model on Google Cloud":        {provider: catalog.ProviderGoogleCloud, hosting: "google", route: "google-cloud-agent-platform-chat-completions", speed: "fast"},
 		"a tier that nobody knows":             {provider: schemas.OpenAI, tier: "scale"},
@@ -942,7 +942,7 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 			test.chose = catalog.TierStandard
 		}
 		state := testState(&State{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
-			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose, ModelFormat: test.format},
+			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose},
 		}}})
 		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed, nil)
 		if state.ActualTier != test.ran {
