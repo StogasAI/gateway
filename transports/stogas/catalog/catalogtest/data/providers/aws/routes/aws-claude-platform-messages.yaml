@@ -40,14 +40,14 @@ documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
 hostedTools:
-  - tool: web_search
+  web_search:
     versions: [web_search_20250305, web_search_20260209, web_search_20260318]
     pricing:
       anthropic_web_search_calls:
         per_1k_calls: '10'
     dataHandling:
       processingLocation: unknown
-  - tool: web_fetch
+  web_fetch:
     versions: [web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318]
     dataHandling:
       processingLocation: unknown
@@ -55,9 +55,9 @@ hostedTools:
       retentionDays: null
       zeroDataRetention: false
       sharedWith: [unknown]
-  - tool: mcp
+  mcp:
     versions: [mcp-client-2025-11-20]
-  - tool: code_interpreter
+  code_interpreter:
     versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
     dataHandling:
       processingLocation: unknown

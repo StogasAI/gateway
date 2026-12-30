@@ -228,7 +228,7 @@ documentFormats:
 # file search and code interpreter keep OpenAI's data residency, and its guide does not list hosted
 # shells.
 hostedTools:
-  - tool: web_search
+  web_search:
     pricing:
       openai_responses_web_search_calls:
         per_1k_calls: '10'
@@ -237,18 +237,18 @@ hostedTools:
       openai_responses_web_search_preview_non_reasoning_calls:
         per_1k_calls: '25'
     dataHandling: {}
-  - tool: mcp
-  - tool: file_search
+  mcp: {}
+  file_search:
     pricing:
       openai_responses_file_search_calls:
         per_1k_calls: '2.5'
     dataHandling: {}
-  - tool: code_interpreter
-  - tool: shell
+  code_interpreter: {}
+  shell:
     dataHandling:
       processingLocation: unknown
       storageLocation: unknown
-  - tool: image_generation
+  image_generation:
     dataHandling:
       processingLocation: unknown
       storageLocation: unknown

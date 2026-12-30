@@ -31,12 +31,12 @@ documentFormats:
   extensions: [.pdf]
   mediaTypes: [application/pdf]
 hostedTools:
-  - tool: mcp
-  - tool: file_search
+  mcp: {}
+  file_search:
     pricing:
       openai_responses_file_search_calls:
         per_1k_calls: '2.5'
-  - tool: code_interpreter
-  - tool: image_generation
+  code_interpreter: {}
+  image_generation:
     dataHandling:
       processingLocation: unknown
