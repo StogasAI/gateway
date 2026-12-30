@@ -1,6 +1,9 @@
 package stogas
 
 import (
+	"crypto/sha512"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
@@ -46,8 +49,10 @@ type Config struct {
 	Confidential                ConfidentialConfig
 	DatabaseSchema              string
 	DatabaseURL                 string
-	DiagnosticsClientSPKISHA512 string
-	DrainClientSPKISHA512       string
+	// DiagnosticsClientKey and DrainClientKey are the SHA-512 of the public keys that may read this
+	// gateway's state and stop it. Only released secrets set them, never the host.
+	DiagnosticsClientKey [sha512.Size]byte
+	DrainClientKey       [sha512.Size]byte
 	// EvidenceOrigin serves a local gateway the files that a deployed gateway downloads from its
 	// environment's evidence origins, such as the network lists.
 	EvidenceOrigin string
@@ -292,16 +297,16 @@ func ApplyConfidentialRuntimeSecrets(config *Config, secrets ConfidentialSecretL
 		return fmt.Errorf("confidential secret store is required")
 	}
 	if config.Confidential.Environment != "local" {
-		secret, ok := secrets.Get("DIAGNOSTICS_CLIENT_SPKI_SHA512")
-		if !ok || validateHashHex("DIAGNOSTICS_CLIENT_SPKI_SHA512", string(secret.Value)) != nil {
-			return fmt.Errorf("confidential diagnostics client SPKI pin is required")
+		var err error
+		if config.DiagnosticsClientKey, err = releasedKeyHash(secrets, "DIAGNOSTICS_CLIENT_SPKI_SHA512"); err != nil {
+			return err
 		}
-		config.DiagnosticsClientSPKISHA512 = string(secret.Value)
-		secret, ok = secrets.Get("DRAIN_CLIENT_SPKI_SHA512")
-		if !ok || validateHashHex("DRAIN_CLIENT_SPKI_SHA512", string(secret.Value)) != nil || string(secret.Value) == config.DiagnosticsClientSPKISHA512 {
-			return fmt.Errorf("a distinct confidential drain client SPKI pin is required")
+		if config.DrainClientKey, err = releasedKeyHash(secrets, "DRAIN_CLIENT_SPKI_SHA512"); err != nil {
+			return err
 		}
-		config.DrainClientSPKISHA512 = string(secret.Value)
+		if config.DrainClientKey == config.DiagnosticsClientKey {
+			return errors.New("a distinct confidential drain client key is required")
+		}
 	}
 
 	for _, name := range confidentialRuntimeSecretNames {
@@ -396,14 +401,11 @@ func (c ConfidentialConfig) WithRuntimeDefaults() ConfidentialConfig {
 	return c
 }
 
-func validateHashHex(name string, value string) error {
-	if len(value) != 128 {
-		return fmt.Errorf("%s must be 64-byte lowercase hex", name)
+func releasedKeyHash(secrets ConfidentialSecretLookup, name string) ([sha512.Size]byte, error) {
+	secret, _ := secrets.Get(name)
+	hash, err := hex.DecodeString(string(secret.Value))
+	if err != nil || len(hash) != sha512.Size {
+		return [sha512.Size]byte{}, fmt.Errorf("confidential secret %s must be the SHA-512 of a public key", name)
 	}
-	for _, ch := range value {
-		if (ch < '0' || ch > '9') && (ch < 'a' || ch > 'f') {
-			return fmt.Errorf("%s must be 64-byte lowercase hex", name)
-		}
-	}
-	return nil
+	return [sha512.Size]byte(hash), nil
 }

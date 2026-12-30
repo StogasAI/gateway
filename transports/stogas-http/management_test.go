@@ -3,10 +3,8 @@ package stogashttp
 import (
 	"bytes"
 	"context"
-	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,22 +19,14 @@ import (
 )
 
 func TestPrivateDrainRequiresActuatorAndExactGuest(t *testing.T) {
-	now := time.Now()
-	observer := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth)
-	actuator := diagnosticsTestCertificate(t, nil, now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth)
-	pin := func(cert tls.Certificate) string {
-		digest := sha512.Sum512(cert.Leaf.RawSubjectPublicKeyInfo)
-		return hex.EncodeToString(digest[:])
-	}
+	observer, observerKey := clientCertificate(t, nil)
+	actuator, actuatorKey := clientCertificate(t, nil)
 	nodeID := ref.SNPNodeID([32]byte{9})
-	s := &Server{config: stogas.Config{DiagnosticsClientSPKISHA512: pin(observer), DrainClientSPKISHA512: pin(actuator)}, secure: &confidentialruntime.Runtime{}, sessionNodeID: nodeID, requests: newRequestDrain()}
+	s := &Server{config: stogas.Config{DiagnosticsClientKey: observerKey, DrainClientKey: actuatorKey}, secure: &confidentialruntime.Runtime{}, sessionNodeID: nodeID, requests: newRequestDrain()}
 	if err := s.routes(); err != nil {
 		t.Fatal(err)
 	}
-	config, err := s.diagnosticsTLSConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
+	config := s.diagnosticsTLSConfig()
 	fixture := httptest.NewTLSServer(http.NotFoundHandler())
 	config.GetCertificate, config.Certificates = nil, fixture.TLS.Certificates
 	roots := x509.NewCertPool()

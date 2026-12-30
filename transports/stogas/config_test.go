@@ -153,8 +153,8 @@ func TestApplyConfidentialRuntimeSecretsInstallsReleasedRuntimeSecrets(t *testin
 	if config.ChutesAPIKey != "released-chutes" {
 		t.Fatalf("the managed Chutes key did not refresh from released secrets: %#v", config)
 	}
-	if config.DiagnosticsClientSPKISHA512 != strings.Repeat("d", 128) {
-		t.Fatal("diagnostics client pin was not installed from the confidential release")
+	if config.DiagnosticsClientKey[0] != 0xdd || config.DrainClientKey[0] != 0xee {
+		t.Fatal("the keys of the private clients were not installed from the confidential release")
 	}
 }
 
@@ -174,20 +174,20 @@ func TestApplyConfidentialRuntimeSecretsFailsClosedForMissingRuntimeSecret(t *te
 	}
 }
 
-func TestApplyConfidentialRuntimeSecretsRequiresReleasedDiagnosticsPin(t *testing.T) {
-	for _, pin := range []string{"", "host-selected-pin", strings.Repeat("d", 127)} {
-		config := Config{DiagnosticsClientSPKISHA512: strings.Repeat("a", 128), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
-		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA512": pin}); err == nil || !strings.Contains(err.Error(), "diagnostics client SPKI pin") {
-			t.Fatal("missing or invalid released pin accepted a host-configured identity")
-		}
-	}
-}
-
-func TestApplyConfidentialRuntimeSecretsRequiresDistinctDrainIdentity(t *testing.T) {
-	for _, pin := range []string{"", "invalid", strings.Repeat("d", 128)} {
-		config := Config{DrainClientSPKISHA512: strings.Repeat("a", 128), Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
-		if err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128), "DRAIN_CLIENT_SPKI_SHA512": pin}); err == nil || !strings.Contains(err.Error(), "distinct confidential drain") {
-			t.Fatal("invalid or shared drain identity accepted", err)
+func TestApplyConfidentialRuntimeSecretsRequiresTwoReleasedClientKeys(t *testing.T) {
+	observer, actuator := strings.Repeat("d", 128), strings.Repeat("e", 128)
+	for name, pins := range map[string][2]string{
+		"no diagnostics key":      {"", actuator},
+		"invalid diagnostics key": {"host-selected-pin", actuator},
+		"short diagnostics key":   {observer[:126], actuator},
+		"no drain key":            {observer, ""},
+		"invalid drain key":       {observer, "invalid"},
+		"one key for both":        {observer, observer},
+	} {
+		config := Config{Confidential: ConfidentialConfig{Environment: "staging", ControlURL: "https://control.example/api/fleet"}}
+		err := ApplyConfidentialRuntimeSecrets(&config, fakeSecretLookup{"DIAGNOSTICS_CLIENT_SPKI_SHA512": pins[0], "DRAIN_CLIENT_SPKI_SHA512": pins[1]})
+		if err == nil || strings.Contains(err.Error(), "API_KEY_PEPPER") {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }

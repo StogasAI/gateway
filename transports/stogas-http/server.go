@@ -312,17 +312,14 @@ func (s *Server) Start() error {
 	readinessListener = netutil.LimitListener(readinessListener, readinessConcurrency)
 	var diagnosticsListener net.Listener
 	if s.serveConfidentialTLS() {
-		config, tlsErr := s.diagnosticsTLSConfig()
-		if tlsErr == nil {
-			diagnosticsListener, tlsErr = listenConfig.Listen(context.Background(), "tcp", net.JoinHostPort(s.config.Host, privateDiagnosticsPort))
-		}
-		if tlsErr != nil {
+		diagnosticsListener, err = listenConfig.Listen(context.Background(), "tcp", net.JoinHostPort(s.config.Host, privateDiagnosticsPort))
+		if err != nil {
 			_ = listener.Close()
 			_ = readinessListener.Close()
 			s.shutdown()
-			return fmt.Errorf("listen for private diagnostics: %w", tlsErr)
+			return fmt.Errorf("listen for private diagnostics: %w", err)
 		}
-		diagnosticsListener = tls.NewListener(netutil.LimitListener(diagnosticsListener, readinessConcurrency), config)
+		diagnosticsListener = tls.NewListener(netutil.LimitListener(diagnosticsListener, readinessConcurrency), s.diagnosticsTLSConfig())
 	}
 
 	type serveResult struct {
