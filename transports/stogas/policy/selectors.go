@@ -22,9 +22,9 @@ import (
 // group:claude for the deployments of every Claude model at any provider. Each term narrows what
 // the selector names, each kind appears once, and a selector names at most one model, group or
 // deployment. Each kind has a namespace of its own, so an ID may name records of several: gpt-5.6
-// names GPT-5.6 Sol, as at OpenAI, and group:gpt-5.6 every GPT-5.6 model. Kinds and IDs ignore
-// case, and a dot or an underscore in an ID matches a hyphen, so claude-opus-4.5 names
-// claude-opus-4-5; the catalog keeps the IDs of each kind distinct under that rule.
+// names GPT-5.6 Sol, as at OpenAI, and group:gpt-5.6 every GPT-5.6 model. Case makes no
+// difference, nor do the separators and the order of the words in an ID, so claude-4.5-opus names
+// claude-opus-4-5; the catalog keeps the names of each kind distinct under that rule.
 
 // SelectionKinds are the kinds of record that a term names, in the order in which request.model
 // lists them.

@@ -49,7 +49,8 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	}
 	slices.SortFunc(pairs, byID)
 
-	// spelled returns a name of a record: its ID or an alias, with any separators and in any case.
+	// spelled returns a name of a record: its ID or an alias, with its words in any order, with any
+	// separators and in any case.
 	spelled := func(kind, id string) string {
 		names := []string{id}
 		switch kind {
@@ -60,12 +61,19 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		case "provider":
 			names = append(names, snap.graph.Providers[id].Aliases...)
 		}
-		name := strings.Map(func(r rune) rune {
-			if strings.ContainsRune("._-", r) {
-				return rune("._-"[random.IntN(3)])
+		// Each word goes to a place of its own, and the numbers stay in their order.
+		var parts []string
+		for part := range strings.FieldsFuncSeq(names[random.IntN(len(names))], func(r rune) bool { return strings.ContainsRune("._-", r) }) {
+			at := len(parts)
+			if !strings.ContainsAny(part, "0123456789") {
+				at = random.IntN(len(parts) + 1)
 			}
-			return r
-		}, names[random.IntN(len(names))])
+			parts = slices.Insert(parts, at, part)
+		}
+		name := parts[0]
+		for _, part := range parts[1:] {
+			name += string("._-"[random.IntN(3)]) + part
+		}
 		if chance(4) {
 			name = strings.ToUpper(name)
 		}

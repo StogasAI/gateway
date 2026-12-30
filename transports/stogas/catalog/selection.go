@@ -15,21 +15,41 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// normalizedID is the form in which a selector matches a catalog ID.
-func normalizedID(id string) string {
-	return strings.Map(func(r rune) rune {
+// nameKey is the form in which a name finds a catalog record. Only its letters, its digits and the
+// order of its numbers count: case makes no difference, nor do dots, underscores and hyphens, the
+// order of the words, or a hyphen between a word and its number. So Claude_4.5_Opus and
+// claude-opus4.5 find claude-opus-4-5, and gpt-4.5 never finds gpt-5.4. The catalog's build
+// refuses two records of a kind with names of one form, which it writes as this does.
+func nameKey(name string) string {
+	isDigit := func(char byte) bool { return '0' <= char && char <= '9' }
+	separated := make([]byte, 0, len(name)+8)
+	afterLetter := false
+	for _, char := range []byte(name) {
 		switch {
-		case r == '.' || r == '_':
-			return '-'
-		case 'A' <= r && r <= 'Z':
-			return r + ('a' - 'A')
+		case char == '.' || char == '_':
+			char = '-'
+		case 'A' <= char && char <= 'Z':
+			char += 'a' - 'A'
+		case afterLetter && isDigit(char):
+			separated = append(separated, '-')
 		}
-		return r
-	}, id)
+		afterLetter = 'a' <= char && char <= 'z'
+		separated = append(separated, char)
+	}
+	var words, numbers []string
+	for part := range strings.SplitSeq(string(separated), "-") {
+		if part != "" && isDigit(part[0]) {
+			numbers = append(numbers, part)
+		} else {
+			words = append(words, part)
+		}
+	}
+	slices.Sort(words)
+	return strings.Join(append(words, numbers...), "-")
 }
 
-// selectorIndex finds catalog IDs by their normalized form. Dated states share their base's
-// index, since they keep every ID and alias.
+// selectorIndex finds catalog IDs by their nameKey. Dated states share their base's index, since
+// they keep every ID and alias.
 type selectorIndex struct {
 	// ids holds the ID of the record of a kind that each name stands for, which is its ID or an
 	// alias. Beside policy.SelectionKinds it has the providers' account options as accountOption,
@@ -65,7 +85,7 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 			index.ids[kind] = make(map[string]string)
 		}
 		for _, name := range append(aliases, id) {
-			index.ids[kind][normalizedID(name)] = id
+			index.ids[kind][nameKey(name)] = id
 		}
 	}
 	for id, author := range graph.Authors {
@@ -113,16 +133,18 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 
 // recordID returns the ID of the record of kind that a name stands for.
 func (index *selectorIndex) recordID(kind, name string) (string, bool) {
-	id, ok := index.ids[kind][normalizedID(name)]
+	id, ok := index.ids[kind][nameKey(name)]
 	return id, ok
 }
 
-func normalizedRetired[Value any](retired map[string]Value) map[string]Value {
-	normalized := make(map[string]Value, len(retired))
-	for selector, date := range retired {
-		normalized[normalizedID(selector)] = date
+// byNameKey returns what named holds for each recordKey, under the nameKey of the record's name.
+func byNameKey[Value any](named map[string]Value) map[string]Value {
+	keyed := make(map[string]Value, len(named))
+	for key, value := range named {
+		kind, name, _ := strings.Cut(key, ":")
+		keyed[recordKey(kind, nameKey(name))] = value
 	}
-	return normalized
+	return keyed
 }
 
 func invalidModel(format string, args ...any) APIError {
@@ -228,7 +250,7 @@ func (index *selectorIndex) goneByAuthor(term policy.Term, author string) error 
 // gone returns the error for the name of a record of a kind that has retired or that Stogas does
 // not serve, and nil for any other.
 func (index *selectorIndex) gone(kind, name string) error {
-	key := recordKey(kind, normalizedID(name))
+	key := recordKey(kind, nameKey(name))
 	if date, retired := index.retired[key]; retired {
 		return modelRetired(date)
 	}

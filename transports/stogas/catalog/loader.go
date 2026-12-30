@@ -937,8 +937,8 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 		base.schedule = append(base.schedule, datedState{start: entry.Start, state: state})
 		before = state
 	}
-	base.index.retired = normalizedRetired(catalog.Retired)
-	base.index.unsupported = normalizedRetired(catalog.Unsupported)
+	base.index.retired = byNameKey(catalog.Retired)
+	base.index.unsupported = byNameKey(catalog.Unsupported)
 	base.index.paths = catalog.Paths
 	return base, nil
 }
@@ -1169,8 +1169,8 @@ func validateCompiledGraph(graph compiledGraph, checks *valueChecks) error {
 	return validateCompiledDeployments(graph, checks)
 }
 
-// namespace holds the record of one kind that each name belongs to, by the form in which the model
-// field matches names. Names that differ only by case, dots or underscores must be of one record.
+// namespace holds the record of one kind that each name belongs to, by its nameKey. Names that
+// match must be of one record.
 type namespace map[string]string
 
 func (n namespace) add(kind, id string, aliases []string) error {
@@ -1181,11 +1181,11 @@ func (n namespace) add(kind, id string, aliases []string) error {
 		if name == "" || strings.ContainsAny(name, "/: \t\r\n") {
 			return fmt.Errorf("%s name %q is not canonical", kind, name)
 		}
-		normalized := normalizedID(name)
-		if owner, held := n[normalized]; held && owner != id {
+		key := nameKey(name)
+		if owner, held := n[key]; held && owner != id {
 			return fmt.Errorf("%s name %s is shared by %s and %s", kind, name, owner, id)
 		}
-		n[normalized] = id
+		n[key] = id
 	}
 	return nil
 }

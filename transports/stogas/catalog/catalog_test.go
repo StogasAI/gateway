@@ -621,11 +621,11 @@ func TestModelFieldTerms(t *testing.T) {
 			t.Errorf("%s: providers %v, want %v", field, got, want)
 		}
 	}
-	// A dot or an underscore matches a hyphen, so the dotted ID and the deployment ID with a dot
-	// name the same nodes as the aliases: Anthropic's dated ID and the version-first spelling.
+	// Separators and the order of the words make no difference, and Anthropic's dated ID is an alias.
 	for _, field := range []string{
 		"claude-haiku-4-5", "claude-haiku-4.5", "anthropic/claude-haiku-4.5", "deployment:anthropic-claude-haiku-4.5",
-		"claude-haiku-4-5-20251001", "claude-4.5-haiku", "model:Claude_4.5_Haiku",
+		"claude-haiku-4-5-20251001", "claude-4.5-haiku", "model:Claude_4.5_Haiku", "claude-haiku4.5",
+		"anthropic/claude-4.5-haiku-20251001", "deployment:claude-haiku-4.5-anthropic",
 	} {
 		deployment, ok := testDeploymentForRoute(schemas.Anthropic, field, RouteChat)
 		if !ok || deployment.ID != "anthropic-claude-haiku-4-5" || deployment.Upstream.Model != "claude-haiku-4-5-20251001" {
@@ -676,7 +676,7 @@ func TestModelFieldTerms(t *testing.T) {
 		}
 	}
 	// A term with the author also names a model that has retired without the end of its ID.
-	snap.index.retired["model:glm-4-9-uncensored-dealignai"] = "2026-01-15"
+	snap.index.retired[recordKey("model", nameKey("glm-4.9-uncensored-dealignai"))] = "2026-01-15"
 	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); err != modelRetired("2026-01-15") {
 		t.Errorf("a retired model by its author and name: %v", err)
 	}
@@ -1440,12 +1440,42 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 	// as itself as well.
 	for selector, want := range map[string]bool{
 		"gpt-5.5": true, "group:gpt-5.5": true, "group:gpt-6": true, "gpt-6": false, "gpt-5.6": true,
-		"group:gpt-5.6": true, "group:claude-mythos": true, "claude-4.5-haiku": true,
+		"group:gpt-5.6": true, "group:claude-mythos": true, "claude-haiku-4-5-20251001": true,
+		// A spelling of an ID needs no entry of its own.
+		"claude-4.5-haiku": false,
 		// A deployment is listed in the one form that the model field takes.
 		"deployment:openai-gpt-5.6-sol": true, "openai-gpt-5.6-sol": false,
 	} {
 		if listed[selector] != want {
 			t.Fatalf("/v1/models lists %s: %t, want %t", selector, listed[selector], want)
+		}
+	}
+}
+
+// testdata/names.json says which names are one and which are two. The rule stands twice, here and in
+// the catalog's own build, whose tests of the same table keep the two alike.
+func TestNamesMatchAsTheTableSays(t *testing.T) {
+	raw, err := os.ReadFile("testdata/names.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Same      [][]string
+		Different [][2]string
+	}
+	if err := json.Unmarshal(raw, &table); err != nil || len(table.Same) == 0 || len(table.Different) == 0 {
+		t.Fatalf("read the table: %v", err)
+	}
+	for _, names := range table.Same {
+		for _, name := range names[1:] {
+			if nameKey(name) != nameKey(names[0]) {
+				t.Errorf("%s and %s are two names: %s, %s", names[0], name, nameKey(names[0]), nameKey(name))
+			}
+		}
+	}
+	for _, names := range table.Different {
+		if nameKey(names[0]) == nameKey(names[1]) {
+			t.Errorf("%s and %s are one name: %s", names[0], names[1], nameKey(names[0]))
 		}
 	}
 }
@@ -2053,9 +2083,8 @@ func TestSnapshotValidationBoundsExplicitAliases(t *testing.T) {
 	}
 }
 
-// One spelling names one record of a kind: IDs and aliases that match under the model field's
-// normalization must be of one record, while a model's own dot alias stays allowed, and so does a
-// name that a record of another kind has.
+// Each name finds one record of a kind, so IDs and aliases that match must be of one record. A model
+// may have its own name in another spelling, and a name that a record of another kind has.
 func TestSnapshotValidationRefusesNamesOfTwoRecords(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -2065,6 +2094,9 @@ func TestSnapshotValidationRefusesNamesOfTwoRecords(t *testing.T) {
 	}{
 		{"a model alias spells another model", func(graph map[string]any) {
 			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-opus-4.8"}
+		}, []string{"claude-haiku-4-5", "claude-opus-4-8"}},
+		{"a model alias has the words of another model in another order", func(graph map[string]any) {
+			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"opus4.8-claude"}
 		}, []string{"claude-haiku-4-5", "claude-opus-4-8"}},
 		{"a model alias spells auto, which names no model", func(graph map[string]any) {
 			graph["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"Auto"}
@@ -2098,7 +2130,7 @@ func TestSnapshotValidationRefusesNamesOfTwoRecords(t *testing.T) {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	whole["graph"].(map[string]any)["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-haiku-4.5", "claude-opus", "openai_gpt-5.6-sol"}
+	whole["graph"].(map[string]any)["models"].(map[string]any)["claude-haiku-4-5"].(map[string]any)["aliases"] = []any{"claude-4.5-haiku", "claude-opus", "openai_gpt-5.6-sol"}
 	own, err := json.Marshal(whole)
 	if err != nil {
 		t.Fatal(err)

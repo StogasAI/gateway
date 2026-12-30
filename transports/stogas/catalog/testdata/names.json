@@ -1,0 +1,22 @@
+{
+	"same": [
+		["claude-opus-4-5", "Claude_Opus_4.5", "claude-4.5-opus", "opus-4.5-claude", "CLAUDE-OPUS4.5"],
+		["qwen3-32b", "qwen-3-32b", "Qwen3_32B", "QWEN.3.32B"],
+		["gpt-5.5-2026-04-23", "GPT5.5-2026_04_23", "5.5-gpt-2026-04-23"],
+		["gemma-4-26b-a4b-it", "gemma-it-4-26b-a4b", "Gemma-4-26B-A4B-IT"],
+		["zero-data-retention", "data_retention.zero"]
+	],
+	"different": [
+		["gpt-5.4", "gpt-4.5"],
+		["gpt-5.5", "gpt-55"],
+		["mixtral-8x7b", "mixtral-7x8b"],
+		["o4-mini", "4o-mini"],
+		["gemma-4-31b", "gemma-4-31-b"],
+		["claude-opus-4-5", "claude-opus-4"],
+		["claude-opus-4-5", "opus-4-5"],
+		["gpt-oss-120b", "gptoss-120b"],
+		["gpt-5", "gpt-5-gpt"],
+		["gpt-5.6-sol", "gpt 5.6 sol"],
+		["gpt-5.6-sol", "gpt-5.6-sol@latest"]
+	]
+}

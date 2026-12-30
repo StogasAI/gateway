@@ -390,7 +390,7 @@ func TestPoliciesNameRecordsAsTheModelFieldDoes(t *testing.T) {
 	for raw, want := range map[string]schemas.ModelProvider{
 		`{"routing":{"sort":[{"order":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                                                                 schemas.OpenAI,
 		`{"routing":{"nodes":{"allow":["provider:open-ai"]}}}`:                                                                                         schemas.OpenAI,
-		`{"routing":{"nodes":{"deny":["GPT_5.6_Sol provider:open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                           schemas.Azure,
+		`{"routing":{"nodes":{"deny":["Sol_GPT5.6 provider:open-ai"]},"sort":[{"by":"deployment.id","direction":"desc"}]}}`:                            schemas.Azure,
 		`{"routing":{"nodes":{"allow":["Open_AI/gpt-5-6-sol"]},"filter":"provider.id == 'open-ai'"}}`:                                                  schemas.OpenAI,
 		`{"routing":{"filter":"'model:gpt-5-6-sol' in request.model && provider.id != 'open-ai'","sort":[{"by":"deployment.id","direction":"desc"}]}}`: schemas.Azure,
 		`{"routing":{"nodes":{"allow":["Group:gpt_5.6"]},"sort":[{"order":["provider:open-ai"]},{"by":"deployment.id"}]}}`:                             schemas.OpenAI,
