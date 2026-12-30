@@ -479,7 +479,7 @@ func TestStreamsReachTheClientPaddedAndEndWithTheirLastEvent(t *testing.T) {
 			reader.sendEvent(ctx, sseStreamEvent{data: []byte("event: message_stop\ndata: {}\n\n"), last: true})
 		}, "event: message_stop\ndata: {}"},
 		"error": {func(reader *sseStreamReader, ctx context.Context) {
-			reader.sendErrorEvent(ctx, "error", []byte("{}"))
+			reader.sendError(ctx, []byte("event: error\ndata: {}\n\n"), nil)
 		}, "event: error\ndata: {}"},
 	} {
 		for _, interval := range []int{0, 20} {

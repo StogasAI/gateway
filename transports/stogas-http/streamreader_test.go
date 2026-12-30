@@ -174,23 +174,31 @@ func TestSSERejectedFramesAndLateDeliveryAreCleared(t *testing.T) {
 	}
 }
 
-func TestSSECapacityFallbackPreservesErrorFrame(t *testing.T) {
-	for _, cancelled := range []bool{false, true} {
-		admission := &requestMemoryAdmission{budget: 1}
-		reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory))
-		ctx, cancel := context.WithCancel(t.Context())
-		if cancelled {
+// A stream ends with its error even when no memory is left for it. What follows the error can be
+// large, so only then it stays out.
+func TestAnErrorReachesTheClientWithoutMemory(t *testing.T) {
+	first, rest := "event: error\ndata: {}\n\n", "event: response.failed\ndata: {}\n\n"
+	for budget, want := range map[int64]string{1: first, 1 << 20: first + rest} {
+		for _, cancelled := range []bool{false, true} {
+			admission := &requestMemoryAdmission{budget: budget}
+			reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory))
+			ctx, cancel := context.WithCancel(t.Context())
+			if cancelled {
+				cancel()
+			}
+			frames := [][]byte{[]byte(first), []byte(rest)}
+			if !reader.sendError(ctx, frames[0], frames[1]) {
+				t.Fatal("the error was not sent")
+			}
+			reader.done()
+			got := readResponseBodyStream(t, reader)
 			cancel()
-		}
-		body := []byte(`{"error":"private detail"}`)
-		if !reader.sendErrorEvent(ctx, "", body) {
-			t.Fatal("bounded error fallback was rejected")
-		}
-		reader.done()
-		got := readResponseBodyStream(t, reader)
-		cancel()
-		if got != string(frameSSEEvent("", body)) || admission.reserved.Load() != 0 {
-			t.Fatal("capacity fallback changed the error or retained its reservation")
+			if got != want || admission.reserved.Load() != 0 {
+				t.Fatalf("with a budget of %d the client read %q, and %d bytes stay reserved", budget, got, admission.reserved.Load())
+			}
+			if !bytes.Equal(frames[0], make([]byte, len(first))) || !bytes.Equal(frames[1], make([]byte, len(rest))) {
+				t.Fatal("the error stays in memory")
+			}
 		}
 	}
 }

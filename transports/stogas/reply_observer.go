@@ -515,6 +515,16 @@ func echoRequest(state *State, response *schemas.BifrostResponsesResponse) error
 	return nil
 }
 
+// FailedResponse is the response of a Responses stream that fails: its error, and what every reply repeats of
+// the request. It holds no output, because the client has what had arrived.
+func FailedResponse(state *State, failure schemas.ResponsesResponseError) (*schemas.BifrostResponsesResponse, error) {
+	if state.Resolution.Bridged() {
+		state = convertedState(state)
+	}
+	response := &schemas.BifrostResponsesResponse{Status: new(schemas.ResponsesResponseStatusFailed), Error: &failure}
+	return response, echoRequest(state, response)
+}
+
 // ProviderStreamTerminal reports the end of a reply that states its usage. The HTTP transport can stop reading
 // there: what a provider sends after it changes neither the reply nor its price.
 func ProviderStreamTerminal(state *State) bool {

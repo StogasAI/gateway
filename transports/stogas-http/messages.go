@@ -93,15 +93,6 @@ func clientErrorPayload(state *stogas.State, status int, payload map[string]any)
 	return anthropicError(status, payload, state.RequestID)
 }
 
-// streamErrorEvent names the event of a stream's error: Anthropic's error event on a Messages
-// stream, and none on the others.
-func streamErrorEvent(state *stogas.State) string {
-	if usesMessages(state) {
-		return "error"
-	}
-	return ""
-}
-
 // rawProviderJSON reads the provider's own JSON that core keeps with a reply.
 func rawProviderJSON(raw any) ([]byte, bool) {
 	var data []byte

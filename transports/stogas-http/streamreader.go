@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"context"
 	"io"
+	"slices"
 	"sync"
 	"time"
 )
@@ -108,22 +109,26 @@ func (r *sseStreamReader) closed() <-chan struct{} {
 	return r.closeCh
 }
 
-// sendErrorEvent sends an error, which ends the stream.
-func (r *sseStreamReader) sendErrorEvent(ctx context.Context, eventType string, data []byte) bool {
-	event := sseStreamEvent{data: frameSSEEvent(eventType, data), last: true}
-	// Keep one bounded gateway error deliverable when data admission is full.
-	// The one-item reader queue still bounds this control frame.
+// sendError sends the events that end a stream with an error. When data admission is full it still
+// delivers the first alone, which is small, and the reader's one-item queue bounds how many wait.
+func (r *sseStreamReader) sendError(ctx context.Context, first, rest []byte) bool {
+	defer clear(first)
+	defer clear(rest)
+	if len(first) == 0 {
+		return false
+	}
+	whole, small := sseStreamEvent{data: slices.Concat(first, rest), last: true}, sseStreamEvent{data: slices.Clone(first), last: true}
+	var sent, capacityExceeded bool
 	if ctx.Err() != nil {
-		sent, capacityExceeded := r.trySend(event)
-		if !sent && capacityExceeded {
-			sent = r.trySendUnreserved(event)
+		if sent, capacityExceeded = r.trySend(whole); capacityExceeded {
+			clear(whole.data)
+			return r.trySendUnreserved(small)
 		}
-		return sent
+	} else if sent, capacityExceeded = r.sendEvent(ctx, whole); capacityExceeded {
+		clear(whole.data)
+		return r.sendUnreserved(ctx, small)
 	}
-	sent, capacityExceeded := r.sendEvent(ctx, event)
-	if !sent && capacityExceeded {
-		sent = r.sendUnreserved(ctx, event)
-	}
+	clear(small.data)
 	return sent
 }
 

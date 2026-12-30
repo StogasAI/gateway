@@ -2819,8 +2819,7 @@ func TestWriteSSEStreamStopsAtRequestLifetime(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("request lifetime did not stop the stream")
 	}
-	payload := requireSSEErrorPayload(t, body)
-	if payload["type"] != schemas.RequestTimedOut {
+	if payload := readFailedStream(t, body).error.Error; payload["type"] != schemas.RequestTimedOut {
 		t.Fatalf("expected request_timed_out stream error, got %#v in %q", payload, body)
 	}
 	if state.BifrostError == nil || state.BifrostError.Error == nil || state.BifrostError.Error.Code == nil || *state.BifrostError.Error.Code != "request_timeout" {

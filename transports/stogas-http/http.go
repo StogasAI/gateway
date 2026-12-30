@@ -573,6 +573,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	replyChecked := false
 	var held []heldChunk
 	heldBytes := 0
+	// opened is the response that a Responses stream has told its client of.
+	var opened openedResponse
 	completedAsync = true
 
 	go func() {
@@ -624,13 +626,9 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		ingestOnly := false
 		sendClientError := func(bifrostErr *schemas.BifrostError) {
 			bifrostErr = providerResponseMemoryError(memory, state, bifrostErr)
-			if !clientConnected {
-				return
-			}
-			encoded, err := marshalPayload(failurePayload(state, bifrostErr))
-			if err == nil {
-				_ = reader.sendErrorEvent(request, streamErrorEvent(state), encoded)
-				clear(encoded)
+			if clientConnected {
+				first, rest := streamErrorFrames(state, opened, failureResponse(state, bifrostErr))
+				_ = reader.sendError(request, first, rest)
 			}
 		}
 		// Export events keep provider output and the failure that ended it.
@@ -638,13 +636,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// event records them.
 		sendStreamError := func(bifrostErr *schemas.BifrostError) {
 			wait.stop()
-			if state.Export.Active() {
-				encoded, err := marshalPayload(failurePayload(state, providerResponseMemoryError(memory, state, bifrostErr)))
-				if err == nil {
-					state.Export.Event(encoded)
-					clear(encoded)
-				}
-			}
+			exportStreamError(state, opened, failureResponse(state, providerResponseMemoryError(memory, state, bifrostErr)))
 			if wait.timedOut() && clientConnected {
 				bifrostErr = requestTimeoutError()
 				retainResponseFailure(state, bifrostErr)
@@ -654,18 +646,14 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		// A run that no provider served ends with the failure that it reports.
 		sendRunFailure := func(response errorResponse) {
 			wait.stop()
-			encoded, marshalErr := marshalPayload(clientErrorPayload(state, response.status, response.payload))
-			if marshalErr != nil {
-				return
-			}
-			defer clear(encoded)
-			state.Export.Event(encoded)
+			exportStreamError(state, opened, response)
 			if wait.timedOut() && clientConnected {
 				failure := requestTimeoutError()
 				retainResponseFailure(state, failure)
 				sendClientError(failure)
 			} else if clientConnected {
-				_ = reader.sendErrorEvent(request, streamErrorEvent(state), encoded)
+				first, rest := streamErrorFrames(state, opened, response)
+				_ = reader.sendError(request, first, rest)
 			}
 		}
 		finishRequestTimeout := func() {
@@ -871,6 +859,7 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 				}
 				keepalive.Reset(responseKeepaliveInterval)
 				delivered = true
+				opened.told(event.responses)
 			}
 			state.ObserveStreamOutput(provider, delivered)
 			if terminal {
