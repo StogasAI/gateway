@@ -43,6 +43,24 @@ func TestTrustedRootsLeaveOutRootsWithDistrustDates(t *testing.T) {
 	}
 }
 
+func TestNameServersComeFromTheLease(t *testing.T) {
+	directory := t.TempDir()
+	leased, path := filepath.Join(directory, "pnp"), filepath.Join(directory, "resolv.conf")
+	const lease = "#PROTO: DHCP\nnameserver 192.0.2.1\nnameserver 192.0.2.2\nbootserver 192.0.2.3\n"
+	if err := os.WriteFile(leased, []byte(lease), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeResolvers(leased, path); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != lease+"options timeout:1 attempts:3\n" {
+		t.Fatalf("resolv.conf = %q, %v", got, err)
+	}
+	if err := writeResolvers(filepath.Join(directory, "none"), path); err == nil {
+		t.Fatal("a missing lease was accepted")
+	}
+}
+
 // madt builds an ACPI MADT from its interrupt controller structures.
 func madt(structures ...[]byte) []byte {
 	table := make([]byte, 44)

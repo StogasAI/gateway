@@ -32,6 +32,10 @@ const (
 	gatewayPath     = "/stogas/gateway.init"
 	// The clock daemon reads the standard bundle path.
 	trustedRootsPath = "/etc/ssl/certs/ca-certificates.crt"
+	// Kernel DHCP writes the resolver settings here before this process starts,
+	// so one image works in every subnet.
+	leasedResolversPath = "/proc/net/pnp"
+	resolversPath       = "/etc/resolv.conf"
 )
 
 type initReasonCode string
@@ -49,6 +53,7 @@ const (
 	initMountFailed              initReasonCode = "mount_failed"
 	initMountProcFailed          initReasonCode = "mount_proc_failed"
 	initMountSysFailed           initReasonCode = "mount_sys_failed"
+	initResolversFailed          initReasonCode = "resolvers_write_failed"
 	initTrustedRootsFailed       initReasonCode = "trusted_roots_write_failed"
 	initUnsupportedConfigKey     initReasonCode = "unsupported_configuration_key"
 	initUpstreamConnectionFailed initReasonCode = "upstream_connection_failed"
@@ -78,6 +83,9 @@ func main() {
 	mount(os.Stderr, "sysfs", "/sys", "sysfs")
 	mount(os.Stderr, "devtmpfs", "/dev", "devtmpfs")
 
+	if err := writeResolvers(leasedResolversPath, resolversPath); err != nil {
+		writeInitEvent(os.Stderr, "guest_init_warning", "warn", initResolversFailed)
+	}
 	loadEnv(os.Stderr, envFWCfgPath, forwardConfigKeys)
 	if localEnvironment(os.Getenv("STOGAS_ENVIRONMENT")) {
 		loadEnv(os.Stderr, envFallbackPath, nil)
@@ -186,6 +194,19 @@ func writeTrustedRoots(path string) error {
 		return err
 	}
 	return os.WriteFile(path, roots, 0o444)
+}
+
+// writeResolvers gives every program the name servers of the kernel's DHCP lease
+// and asks each for one second at most. The default of five delays every new
+// connection by as much while the first server is down. One that works answers in
+// a fraction of a second. If it takes longer, the next try finds what it has
+// learned by then.
+func writeResolvers(leased, path string) error {
+	settings, err := os.ReadFile(leased)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(settings, "options timeout:1 attempts:3\n"...), 0o444)
 }
 
 func mount(output io.Writer, source, target, fstype string) {

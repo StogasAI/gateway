@@ -176,9 +176,6 @@
             (for-each (lambda (directory)
                         (mkdir-p (string-append rootfs directory)))
                       '("/etc/ntpd-rs" "/stogas"))
-            ;; Kernel DHCP writes the resolver settings to /proc/net/pnp
-            ;; before init starts, so one image works in every subnet.
-            (symlink "/proc/net/pnp" (string-append rootfs "/etc/resolv.conf"))
             (copy-file ntp-config (string-append rootfs "/etc/ntpd-rs/ntp.toml"))
             (copy-file #$(file-append stogas-ntpd-rs "/bin/ntp-daemon")
                        (string-append rootfs "/stogas/ntp-daemon"))
