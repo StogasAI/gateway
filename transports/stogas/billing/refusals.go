@@ -1,10 +1,15 @@
 package billing
 
 import (
-	"strings"
+	"crypto/sha512"
+	"encoding/json"
+	"errors"
+	"math/big"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/money"
 )
 
 // retryAfterError tells the caller when a refusal ends. RetryAfter survives
@@ -21,10 +26,10 @@ func (e *retryAfterError) Unwrap() error             { return e.error }
 func (e *retryAfterError) RetryAfter() time.Duration { return e.delay }
 
 const (
-	// After PostgreSQL refuses a credential's request, this gateway refuses the
-	// credential's next requests from memory for this long. The pause stays the
-	// same however often PostgreSQL refuses, so a client that retries keeps the
-	// full rate that its limits allow.
+	// This gateway repeats a refusal of PostgreSQL for this long to the requests
+	// that PostgreSQL would refuse as well. The pause stays the same however
+	// often PostgreSQL refuses, so a client that retries keeps the full rate that
+	// its limits allow.
 	refusalHoldBack = 25 * time.Millisecond
 	// A secret that PostgreSQL refused, because its key was deleted, left its
 	// folder or got a new secret, keeps its valid signature. This gateway refuses
@@ -33,32 +38,12 @@ const (
 	refusedAPIKeyDuration = time.Minute
 )
 
-// keyRefusals are the database refusals that every request of an API key gets,
-// whatever it asks: its organization's restriction, an oversized configuration,
-// and a disabled or expired scope other than a credential's, which every pair
-// shares (PairRefused). Memory repeats them during the hold-back, so a client
-// never reads one as a rate limit to retry. A balance, a limit or a credential
-// can refuse one request and pass another.
-var keyRefusals = func() map[string]*RequestError {
-	refusals := map[string]*RequestError{
-		ErrOrganizationRestricted.Code: ErrOrganizationRestricted,
-		ErrAPIKeyConfigSize.Code:       ErrAPIKeyConfigSize,
-	}
-	for code, refusal := range policyResultErrors {
-		if !strings.HasPrefix(code, "credential_") && (strings.HasSuffix(code, "_disabled") || strings.HasSuffix(code, "_expired")) {
-			refusals[code] = refusal
-		}
-	}
-	return refusals
-}()
-
-// callerAdmissionKey names the credential that refusals apply to: the verified
-// API key secret, or the dashboard actor's session. Sibling keys, a key's
-// replaced secret and other sessions never share it; aggregate organization
-// admission is separate.
-func callerAdmissionKey(claims *APIKeyClaims, token *TokenCredential) string {
+// callerKey names who sends a request and the API key that it uses, as the
+// cache of the key's settings does. Sibling keys, a key's replaced secret, other
+// sessions and a session's other keys never share it.
+func callerKey(claims *APIKeyClaims, token *TokenCredential) string {
 	if token != nil {
-		return tokenAdmissionKey(token)
+		return tokenConfigCacheKey(token)
 	}
 	if claims != nil {
 		return claims.admissionKey
@@ -66,30 +51,75 @@ func callerAdmissionKey(claims *APIKeyClaims, token *TokenCredential) string {
 	return ""
 }
 
-// RecordRefusal remembers a verified credential's request that PostgreSQL
-// refused. The transport reports a request once, after its last pair, and
-// only if no pair was admitted, so a refusal that another pair passes holds
-// nothing back. Other rejections cost no database call and hold nothing back.
-func (s *Service) RecordRefusal(claims *APIKeyClaims, token *TokenCredential, code string) {
-	if s == nil || !refusalCodes[code] {
-		return
+// rememberCaller repeats PostgreSQL's refusal to every request of a caller, as
+// PostgreSQL does. The organization is restricted or over its request rate, the
+// key or a resource that it belongs to is disabled or expired, or the secret is
+// no longer the key's.
+func (s *Service) rememberCaller(caller string, err error) {
+	duration := refusalHoldBack
+	if errors.Is(err, ErrInvalidAPIKey) || errors.Is(err, ErrAPIKeyOldSecret) {
+		duration = refusedAPIKeyDuration
 	}
-	key := callerAdmissionKey(claims, token)
-	// An API key or a workload's token names one key, so that key's refusals repeat. A dashboard
-	// session can select other keys, so its hold-back stays generic.
-	if key != "" && (token == nil || token.WorkloadIdentityID != "") {
-		for _, refusal := range []*RequestError{ErrInvalidAPIKey, ErrAPIKeyOldSecret} {
-			if code == refusal.Code {
-				s.refusals.record(key, refusal, refusedAPIKeyDuration, time.Now())
-				return
-			}
-		}
-		if refusal := keyRefusals[code]; refusal != nil {
-			s.refusals.record(key, refusal, refusalHoldBack, time.Now())
-			return
+	s.refusals.record(caller, nil, err, duration, time.Now())
+}
+
+// judged is PostgreSQL's answer to an authorization. A refusal that another
+// deployment and credential pair can pass, such as a limit's or the balance's,
+// is repeated only to requests like the refused one that ask for as much.
+func (s *Service) judged(p *pendingAuthorization, row authorizeRow) authorizationOutcome {
+	err := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach))
+	if databaseRefusals[row.Result] != nil {
+		if PairRefused(err) {
+			s.refusals.record(p.kind, p.asks, err, refusalHoldBack, time.Now())
+		} else {
+			s.rememberCaller(p.caller, err)
 		}
 	}
-	s.refusals.record(key, nil, refusalHoldBack, time.Now())
+	return authorizationOutcome{row: row, refusal: err, sent: true}
+}
+
+// kind names the requests that PostgreSQL judges alike when they ask for the
+// same amounts: those with the same caller, settings, credential, target and
+// limits.
+func (a *authorizationArguments) kind() (string, error) {
+	alike := *a
+	alike.RequestID, alike.HoldID, alike.ProductKey, alike.HoldParamsHash = "", "", "", ""
+	alike.ExpiresAt, alike.AuthorizeBefore, alike.ActiveUntil = time.Time{}, time.Time{}, time.Time{}
+	alike.EstimatedUpstreamCostUSD, alike.EstimatedInputCostUSD, alike.InputTextBytes = "", "", 0
+	alike.ReservedInputTokens, alike.ReservedOutputTokens, alike.ReservedReasoningTokens = 0, 0, 0
+	encoded, err := json.Marshal(&alike)
+	digest := sha512.Sum512(encoded)
+	return string(digest[:]), err
+}
+
+// amounts are what a request asks for, in a fixed order. Where a limit or the
+// balance has no room for some amounts, it has none for larger ones.
+type amounts [7]*big.Int
+
+func (a *authorizationArguments) amounts() (*amounts, error) {
+	cost, err := ParseUSD(a.EstimatedUpstreamCostUSD)
+	if err != nil {
+		return nil, err
+	}
+	inputCost, err := ParseUSD(a.EstimatedInputCostUSD)
+	if err != nil {
+		return nil, err
+	}
+	return &amounts{
+		cost.ScaledInt(), inputCost.ScaledInt(), new(money.USD).Sub(cost, inputCost).ScaledInt(),
+		big.NewInt(a.ReservedInputTokens), big.NewInt(a.ReservedOutputTokens), big.NewInt(a.ReservedReasoningTokens),
+		big.NewInt(a.InputTextBytes),
+	}, nil
+}
+
+// within reports whether other is at least as much in every amount.
+func (a *amounts) within(other *amounts) bool {
+	for i := range a {
+		if a[i].Cmp(other[i]) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // unknownKeyResult is PostgreSQL's answer for a key ID that it does not hold,
@@ -102,15 +132,15 @@ const unknownKeyResult = "unknown_key"
 // the signed log, where each would add a signed head and a stored batch.
 func (s *Service) noteUnknownKey(result, keyID string) {
 	if result == unknownKeyResult {
-		s.unknownKeys.record(keyID, ErrInvalidAPIKey, refusedAPIKeyDuration, time.Now())
+		s.unknownKeys.record(keyID, nil, ErrInvalidAPIKey, refusedAPIKeyDuration, time.Now())
 	}
 }
 
 type refusal struct {
 	until time.Time
-	// err is the refusal that memory repeats, or nil for the generic hold-back,
-	// since other refusals can depend on the request.
-	err *RequestError
+	err   error
+	// asked is what the refused request asked for, or nil when no request passes.
+	asked *amounts
 }
 
 type refusalShard struct {
@@ -124,7 +154,9 @@ type refusalCache struct {
 	shards  [localAdmissionShards]refusalShard
 }
 
-func (c *refusalCache) get(key string, now time.Time) error {
+// get returns the current refusal under key of a request that asked for no more
+// than asks, which is nil where refusals hold for every request.
+func (c *refusalCache) get(key string, asks *amounts, now time.Time) error {
 	if key == "" {
 		return nil
 	}
@@ -133,19 +165,20 @@ func (c *refusalCache) get(key string, now time.Time) error {
 	shard.mu.Lock()
 	entry := shard.entries[key]
 	shard.mu.Unlock()
-	if !now.Before(entry.until) {
+	if !entry.answers(asks, now) {
 		return nil
 	}
 	c.hits.Add(1)
-	if entry.err != nil {
-		return entry.err
-	}
-	return &retryAfterError{ErrRateLimit, entry.until.Sub(now)}
+	return entry.err
 }
 
-// record keeps a current refusal until it ends, so requests that memory or a
-// concurrent statement refused cannot extend it.
-func (c *refusalCache) record(key string, err *RequestError, duration time.Duration, now time.Time) {
+func (r refusal) answers(asks *amounts, now time.Time) bool {
+	return now.Before(r.until) && (r.asked == nil || r.asked.within(asks))
+}
+
+// record keeps a current refusal that already answers the request until it ends,
+// so requests that a concurrent statement refused cannot extend it.
+func (c *refusalCache) record(key string, asked *amounts, err error, duration time.Duration, now time.Time) {
 	if key == "" {
 		return
 	}
@@ -153,17 +186,14 @@ func (c *refusalCache) record(key string, err *RequestError, duration time.Durat
 	shard.mu.Lock()
 	defer shard.mu.Unlock()
 	entry, exists := shard.entries[key]
-	if exists && now.Before(entry.until) {
+	if exists && entry.answers(asked, now) {
 		return
 	}
 	if shard.entries == nil {
 		shard.entries = make(map[string]refusal)
 	}
-	if !exists && len(shard.entries) >= localAdmissionEntriesPerShard {
-		for other := range shard.entries {
-			delete(shard.entries, other)
-			break
-		}
+	if !exists {
+		evictLocalAdmissionEntry(shard.entries)
 	}
-	shard.entries[key] = refusal{now.Add(duration), err}
+	shard.entries[key] = refusal{now.Add(duration), err, asked}
 }

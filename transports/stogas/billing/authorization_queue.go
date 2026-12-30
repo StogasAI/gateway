@@ -87,9 +87,10 @@ type pendingAuthorization struct {
 	arguments authorizationArguments
 	// previous is the hold that a move replaces.
 	previous *string
-	// A refusal that memory records for this credential while it waits holds
-	// it back too.
-	admissionKey string
+	// caller, kind and asks find the refusals of PostgreSQL that answer it too,
+	// also those that come while it waits.
+	caller, kind string
+	asks         *amounts
 	waitUntil    time.Time
 	done         chan authorizationOutcome
 	// The queue's lock guards these. A move, and an authorization of a batch
@@ -100,7 +101,8 @@ type pendingAuthorization struct {
 }
 
 type authorizationOutcome struct {
-	row     authorizeRow
+	row authorizeRow
+	// refusal is PostgreSQL's, or without a row the one that memory repeats.
 	refusal error
 	err     error
 	// sent reports that err came after the statement reached PostgreSQL.
@@ -323,19 +325,23 @@ func (s *Service) runOrganization(queue *organizationQueue) {
 	}
 }
 
-// withoutRefusals answers the first authorizations whose credential memory
-// refused while they waited, and returns the rest.
+// withoutRefusals answers the authorizations that PostgreSQL just refused in
+// another request, and returns the rest. A move releases its previous hold, so
+// it can pass where a new request cannot.
 func (s *Service) withoutRefusals(batch []*pendingAuthorization) []*pendingAuthorization {
 	now := time.Now()
 	return slices.DeleteFunc(batch, func(p *pendingAuthorization) bool {
 		if p.previous != nil {
 			return false
 		}
-		if err := s.refusals.get(p.admissionKey, now); err != nil {
-			p.done <- authorizationOutcome{refusal: err}
-			return true
+		err := s.refusals.get(p.caller, nil, now)
+		if err == nil {
+			err = s.refusals.get(p.kind, p.asks, now)
 		}
-		return false
+		if err != nil {
+			p.done <- authorizationOutcome{refusal: err}
+		}
+		return err != nil
 	})
 }
 
@@ -385,7 +391,7 @@ func (s *Service) runAuthorizations(conn *pgxpool.Conn, batch []*pendingAuthoriz
 	}
 	for i, p := range batch {
 		if rows[i].Result != "organization_busy" {
-			p.done <- authorizationOutcome{row: rows[i], sent: true}
+			p.done <- s.judged(p, rows[i])
 		}
 	}
 	return retry, false

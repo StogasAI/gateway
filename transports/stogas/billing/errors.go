@@ -139,7 +139,7 @@ var policyResultErrors = func() map[string]*RequestError {
 }()
 
 // databaseRefusals maps PostgreSQL's refusals of a caller's request to their
-// public errors, and refusalCodes holds those errors' codes.
+// public errors.
 var databaseRefusals = func() map[string]*RequestError {
 	refusals := map[string]*RequestError{
 		"invalid_key": ErrInvalidAPIKey, unknownKeyResult: ErrInvalidAPIKey, "key_secret_replaced": ErrAPIKeyOldSecret,
@@ -151,14 +151,6 @@ var databaseRefusals = func() map[string]*RequestError {
 	}
 	maps.Copy(refusals, policyResultErrors)
 	return refusals
-}()
-
-var refusalCodes = func() map[string]bool {
-	codes := make(map[string]bool, len(databaseRefusals))
-	for _, refusal := range databaseRefusals {
-		codes[refusal.Code] = true
-	}
-	return codes
 }()
 
 // NormalizeStogasErrorCode bounds public history to identifiers owned by the

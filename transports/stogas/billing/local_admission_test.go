@@ -32,7 +32,7 @@ func BenchmarkAPIKeyAdmission(b *testing.B) {
 			case "invalid-mac":
 				s.apiKeyPepper = "different-pepper"
 			case "blocked-caller":
-				s.refusals.record(claims.admissionKey, nil, time.Hour, time.Now())
+				s.refusals.record(callerKey(claims, nil), nil, ErrInvalidAPIKey, time.Hour, time.Now())
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -291,13 +291,13 @@ func TestRefusedKeySpendsNoLocalAllowance(t *testing.T) {
 			t.Fatal(err)
 		}
 		// PostgreSQL found that the key has a new secret.
-		service.RecordRefusal(claims, nil, ErrAPIKeyOldSecret.Code)
+		service.rememberCaller(callerKey(claims, nil), ErrAPIKeyOldSecret)
 		spent := service.credentialRequests.attempts.Load() + service.organizationRequests.attempts.Load()
 		for range int(organizationRequestLimit(defaultPlatformRequestsPerSecond).burst) + 1 {
 			if _, err := service.ParseAPIKey(raw); !errors.Is(err, ErrAPIKeyOldSecret) {
 				t.Fatalf("refused secret got %v", err)
 			}
-			service.RecordRefusal(claims, nil, ErrAPIKeyOldSecret.Code)
+			service.rememberCaller(callerKey(claims, nil), ErrAPIKeyOldSecret)
 		}
 		if service.credentialRequests.attempts.Load()+service.organizationRequests.attempts.Load() != spent {
 			t.Fatal("a refused secret spent a local allowance")
@@ -589,8 +589,8 @@ func TestParseAPIKeyRejectsFailuresBeforeDatabaseAndBodyWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.RecordRefusal(claims, nil, ErrInsufficientBalance.Code)
-	if _, err := service.ParseAPIKey(raw); !errors.Is(err, ErrRateLimit) {
+	service.rememberCaller(callerKey(claims, nil), ErrOrganizationRestricted)
+	if _, err := service.ParseAPIKey(raw); err != ErrOrganizationRestricted {
 		t.Fatalf("failure did not block early: %v", err)
 	}
 }

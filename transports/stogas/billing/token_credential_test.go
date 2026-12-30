@@ -285,13 +285,6 @@ func TestDashboardAdmissionUsesSignedPrincipalInsteadOfKeyPrefix(t *testing.T) {
 	if retryAfter := requests.allow(secondAdmissionKey, now, credentialRequestLimit(defaultPlatformRequestsPerSecond)); retryAfter <= 0 {
 		t.Fatal("rotated key prefix received a fresh request burst")
 	}
-
-	var refusals refusalCache
-	refusals.record(firstAdmissionKey, nil, refusalHoldBack, now)
-	if refusals.get(secondAdmissionKey, now) == nil {
-		t.Fatal("rotated key prefix bypassed the refusal")
-	}
-
 }
 
 // A workload's token names its key and identity in its signed claims, and lasts at most an hour.

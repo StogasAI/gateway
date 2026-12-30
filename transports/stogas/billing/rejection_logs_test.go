@@ -214,7 +214,7 @@ func TestRejectionsOfKeysThatPostgreSQLDoesNotHoldAreNotRecorded(t *testing.T) {
 		t.Fatalf("diagnostics: %+v", got)
 	}
 	// PostgreSQL answers for the key again when memory stops repeating its refusal.
-	if service.unknownKeys.get(unknown.Claims.KeyID, time.Now().Add(refusedAPIKeyDuration)) != nil {
+	if service.unknownKeys.get(unknown.Claims.KeyID, nil, time.Now().Add(refusedAPIKeyDuration)) != nil {
 		t.Fatal("a key stayed unknown after its refusal ended")
 	}
 }

@@ -26,7 +26,7 @@ func TestBillingRefusalsTellClientsWhenToRetry(t *testing.T) {
 		err         error
 		want        []string
 	}{
-		{"hold-back", "", retryableBillingTestError{25 * time.Millisecond}, []string{"1", "2"}},
+		{"short wait", "", retryableBillingTestError{25 * time.Millisecond}, []string{"1", "2"}},
 		{"one second", "", retryableBillingTestError{time.Second}, []string{"1", "2"}},
 		{"just over a second", "", retryableBillingTestError{time.Second + time.Nanosecond}, []string{"2", "3"}},
 		{"under a minute", "", retryableBillingTestError{59 * time.Second}, []string{"59", "60"}},

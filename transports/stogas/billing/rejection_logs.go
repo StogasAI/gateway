@@ -201,7 +201,7 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 		return false, nil
 	}
 	// PostgreSQL holds no such key, so settlement would store nothing.
-	if s.unknownKeys.get(input.Claims.KeyID, time.Now()) != nil {
+	if s.unknownKeys.get(input.Claims.KeyID, nil, time.Now()) != nil {
 		return false, nil
 	}
 	input.Code = NormalizeStogasErrorCode(input.Code, input.StatusCode)

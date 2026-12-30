@@ -402,7 +402,7 @@ func (s *Service) ParseAPIKey(rawAPIKey string) (*APIKeyClaims, error) {
 		return nil, ErrInvalidAPIKey
 	}
 	now := time.Now()
-	if err := s.refusals.get(claims.admissionKey, now); err != nil {
+	if err := s.refusals.get(callerKey(claims, nil), nil, now); err != nil {
 		return claims, err
 	}
 	if err := s.admitCredential(claims.admissionKey, claims.OrganizationID, now); err != nil {
@@ -419,19 +419,19 @@ func (s *Service) ParseTokenCredential(raw string, turn Turn) (*TokenCredential,
 	if err != nil {
 		return nil, err
 	}
-	cacheKey := tokenAdmissionKey(credential)
+	caller := callerKey(nil, credential)
 	now := time.Now()
-	if snapshot, ok := s.keyConfigs.get(tokenConfigCacheKey(credential), now); ok {
+	if snapshot, ok := s.keyConfigs.get(caller, now); ok {
 		credential.Claims = snapshot.Claims
 	}
-	if err := s.refusals.get(cacheKey, now); err != nil {
+	if err := s.refusals.get(caller, nil, now); err != nil {
 		return credential, err
 	}
 	organizationID := ""
 	if credential.Claims != nil {
 		organizationID = credential.Claims.OrganizationID
 	}
-	return credential, s.admitCredential(cacheKey, organizationID, now)
+	return credential, s.admitCredential(tokenAdmissionKey(credential), organizationID, now)
 }
 
 // UsageReservation records quantities once before authorization. Text remains
@@ -600,9 +600,9 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 			InputTextBytes:           usage.InputTextBytes,
 			NodeID:                   nullableString(s.nodeID),
 		},
-		admissionKey: callerAdmissionKey(claims, token),
-		waitUntil:    authorizeBefore.Add(-authorizeStatementReserve),
-		done:         make(chan authorizationOutcome, 1),
+		caller:    callerKey(claims, token),
+		waitUntil: authorizeBefore.Add(-authorizeStatementReserve),
+		done:      make(chan authorizationOutcome, 1),
 	}
 	arguments := &pending.arguments
 	if upstreamTargetJSON != "" {
@@ -622,12 +622,15 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		pending.previous = &previous.holdID
 		pending.alone = true
 	}
+	if pending.kind, err = arguments.kind(); err != nil {
+		return nil, ErrGatewayUnavailable
+	}
+	if pending.asks, err = arguments.amounts(); err != nil {
+		return nil, fmt.Errorf("estimated cost: %w", err)
+	}
 	waitCtx, cancelWait := context.WithDeadline(ctx, pending.waitUntil)
 	outcome := s.authorizeInOrder(waitCtx, snapshot.Claims.OrganizationID, pending)
 	cancelWait()
-	if outcome.refusal != nil {
-		return nil, outcome.refusal
-	}
 	if outcome.err != nil {
 		// A statement that never left the gateway cannot have created a hold, so
 		// it needs no close. An exhausted pool or an unreachable database then
@@ -654,11 +657,11 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	s.organizationRates.learn(snapshot.Claims.OrganizationID, row.RequestsPerSecond)
 
 	s.noteUnknownKey(row.Result, snapshot.Claims.KeyID)
-	if resultErr := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach)); resultErr != nil {
+	if outcome.refusal != nil {
 		if !row.ConfigCurrent && derefString(row.KeyID) == snapshot.Claims.KeyID {
 			s.confirmKeyConfig(apiKeyHash, token, snapshot, false, started)
 		}
-		return nil, resultErr
+		return nil, outcome.refusal
 	}
 
 	switch row.Result {

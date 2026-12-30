@@ -4,17 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // PostgreSQL refuses every request here. A client slower than the hold-back
-// reaches PostgreSQL every time and sees its real refusal; a runaway client
-// reaches it once per hold-back, however long it keeps going.
+// reaches PostgreSQL every time; a runaway client reaches it once per hold-back,
+// however long it keeps going. Both always see PostgreSQL's refusal.
 func TestRefusalHoldBackUnderContinuousTraffic(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -31,15 +35,14 @@ func TestRefusalHoldBackUnderContinuousTraffic(t *testing.T) {
 			reached := 0
 			for i := range tc.rate * 10 {
 				now := start.Add(time.Duration(i) * time.Second / time.Duration(tc.rate))
-				if err := refusals.get("api:secret", now); err != nil {
-					var retry *retryAfterError
-					if !errors.As(err, &retry) || !errors.Is(err, ErrRateLimit) || retry.RetryAfter() <= 0 || retry.RetryAfter() > refusalHoldBack {
+				if err := refusals.get("api:secret", nil, now); err != nil {
+					if err != ErrOrganizationRestricted {
 						t.Fatalf("hold-back = %v", err)
 					}
 					continue
 				}
 				reached++
-				refusals.record("api:secret", nil, refusalHoldBack, now)
+				refusals.record("api:secret", nil, ErrOrganizationRestricted, refusalHoldBack, now)
 			}
 			if reached != tc.reached {
 				t.Fatalf("PostgreSQL saw %d requests, want %d", reached, tc.reached)
@@ -48,54 +51,157 @@ func TestRefusalHoldBackUnderContinuousTraffic(t *testing.T) {
 	}
 }
 
-func TestOnlyDatabaseRefusalsHoldBack(t *testing.T) {
-	claims := &APIKeyClaims{admissionKey: "api:secret"}
-	for _, code := range []string{
-		"invalid_request", "request_too_large", "model_unavailable", "encryption_key_required",
-		"rate_limit_exceeded", "gateway_capacity_exceeded", "gateway_unavailable",
-		"key_configuration_changed", "provider_unavailable", "upstream_rate_limit_error", "request_timeout", "internal_error",
-	} {
-		s := &Service{}
-		s.RecordRefusal(claims, nil, code)
-		if err := s.refusals.get(claims.admissionKey, time.Now()); err != nil {
-			t.Errorf("%s held the secret back: %v", code, err)
+// Memory answers a request only with a refusal that PostgreSQL would give it
+// too, in PostgreSQL's words. A limit that a large request exceeds can have room
+// for a small one, and another credential or model can cost less, but a disabled
+// key refuses them all.
+func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
+	const everyRequest, requestsAlike, nothing = "every request of the caller", "requests alike", "nothing"
+	workload := &TokenCredential{KeyID: recordedKeyID, WorkloadIdentityID: recordedWorkloadID}
+	claims := &APIKeyClaims{KeyID: recordedKeyID, admissionKey: "api:secret"}
+	pending := func(t *testing.T, caller string, change func(*authorizationArguments)) *pendingAuthorization {
+		t.Helper()
+		arguments := *recordedAuthorizations(t)["managed"]
+		if change != nil {
+			change(&arguments)
+		}
+		p := &pendingAuthorization{arguments: arguments, caller: caller, done: make(chan authorizationOutcome, 1)}
+		var err error
+		if p.kind, err = arguments.kind(); err != nil {
+			t.Fatal(err)
+		}
+		if p.asks, err = arguments.amounts(); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	later := func(a *authorizationArguments) {
+		a.RequestID, a.HoldID = recordedHoldID, recordedRequestID
+		a.ExpiresAt, a.AuthorizeBefore, a.ActiveUntil = a.ExpiresAt.Add(time.Second), a.AuthorizeBefore.Add(time.Second), a.ActiveUntil.Add(time.Second)
+	}
+	// Each asks for more in one amount or for less in one, or asks something else.
+	next := map[string]struct {
+		change func(*authorizationArguments)
+		// alike reports that a limit or the balance refuses the request as well.
+		alike bool
+	}{
+		"the same request":  {later, true},
+		"another product":   {func(a *authorizationArguments) { a.ProductKey, a.HoldParamsHash = "gpt-6-luna", "other" }, true},
+		"a costlier output": {func(a *authorizationArguments) { a.EstimatedUpstreamCostUSD = "0.02" }, true},
+		"more output":       {func(a *authorizationArguments) { a.ReservedOutputTokens++ }, true},
+		"more of everything": {func(a *authorizationArguments) {
+			a.EstimatedUpstreamCostUSD, a.EstimatedInputCostUSD = "1", "0.5"
+			a.ReservedInputTokens, a.ReservedOutputTokens, a.ReservedReasoningTokens, a.InputTextBytes = 9000, 9000, 9000, 9000
+		}, true},
+		"a cheaper output":       {func(a *authorizationArguments) { a.EstimatedUpstreamCostUSD = "0.009" }, false},
+		"a cheaper input":        {func(a *authorizationArguments) { a.EstimatedInputCostUSD = "0.003" }, false},
+		"a costlier input alone": {func(a *authorizationArguments) { a.EstimatedInputCostUSD = "0.005" }, false},
+		"less input":             {func(a *authorizationArguments) { a.ReservedInputTokens-- }, false},
+		"less output":            {func(a *authorizationArguments) { a.ReservedOutputTokens-- }, false},
+		"less reasoning":         {func(a *authorizationArguments) { a.ReservedReasoningTokens-- }, false},
+		"less text":              {func(a *authorizationArguments) { a.InputTextBytes-- }, false},
+		"another provider":       {func(a *authorizationArguments) { a.ProviderKey = "openai" }, false},
+		"another credential":     {func(a *authorizationArguments) { a.CachedByok = json.RawMessage(`{"mode":"stored","byokId":"other"}`) }, false},
+		"another target":         {func(a *authorizationArguments) { a.UpstreamTarget = json.RawMessage(`{"model":"other"}`) }, false},
+		"another limit":          {func(a *authorizationArguments) { a.ActiveLimits = map[string][]string{recordedPolicyID: {"daily"}} }, false},
+		"newer settings":         {func(a *authorizationArguments) { a.CredentialsGeneration++ }, false},
+	}
+	answers := map[string]string{
+		"ok": nothing, "organization_busy": nothing, "config_stale": nothing, "params_mismatch": nothing,
+		"authorization_closed": nothing, "expired": nothing, "hold_not_found": nothing, "encryption_key_required": nothing,
+		"invalid_amount": nothing,
+		"invalid_key":    everyRequest, unknownKeyResult: everyRequest, "key_secret_replaced": everyRequest,
+		"organization_restricted": everyRequest, "platform_rate_limited": everyRequest,
+		"key_configuration_too_large": everyRequest, "dashboard_forbidden": everyRequest,
+		"insufficient_balance": requestsAlike, "byok_disabled": requestsAlike, "byok_required": requestsAlike,
+		"byok_target_unavailable": requestsAlike, "byok_not_allowed": requestsAlike,
+	}
+	for result := range policyResultErrors {
+		answers[result] = requestsAlike
+		if (strings.HasSuffix(result, "_disabled") || strings.HasSuffix(result, "_expired")) && !strings.HasPrefix(result, "credential_") {
+			answers[result] = everyRequest
 		}
 	}
-	for _, code := range []string{
-		"insufficient_balance", "key_rate_limited", "organization_spend_limit", "member_token_limit",
-		"key_concurrency_limit", "credential_disabled", "byok_unavailable", "dashboard_key_denied",
-	} {
-		s := &Service{}
-		s.RecordRefusal(claims, nil, code)
-		if err := s.refusals.get(claims.admissionKey, time.Now()); !errors.Is(err, ErrRateLimit) {
-			t.Errorf("%s did not hold the secret back: %v", code, err)
+	for result := range databaseRefusals {
+		if answers[result] == "" {
+			t.Errorf("no case says which requests get %q from memory", result)
 		}
+	}
+	wait, another := int64(1500), "another"
+	for result, answered := range answers {
+		t.Run(result, func(t *testing.T) {
+			for _, caller := range []string{callerKey(claims, nil), callerKey(nil, workload)} {
+				service := &Service{}
+				refusal := service.judged(pending(t, caller, nil), authorizeRow{Result: result, WaitMS: &wait}).refusal
+				ask := func(p *pendingAuthorization) error {
+					if len(service.withoutRefusals([]*pendingAuthorization{p})) > 0 {
+						return nil
+					}
+					return (<-p.done).refusal
+				}
+				for name, request := range next {
+					want := error(nil)
+					if answered == everyRequest || answered == requestsAlike && request.alike {
+						want = refusal
+					}
+					if got := ask(pending(t, caller, request.change)); got != want {
+						t.Errorf("%s got %v, want %v", name, got, want)
+					}
+				}
+				if got := ask(pending(t, "api:another", func(a *authorizationArguments) { a.HashedKey = &another })); got != nil {
+					t.Errorf("another caller got %v", got)
+				}
+				move := pending(t, caller, later)
+				move.previous = &another
+				if got := ask(move); got != nil {
+					t.Errorf("a move got %v", got)
+				}
+				// Only the refusals of every request stop one before its body is read.
+				if got := service.refusals.get(caller, nil, time.Now()); (got != nil) != (answered == everyRequest) {
+					t.Errorf("the check of the caller found %v", got)
+				}
+				held := refusalHoldBack
+				if errors.Is(refusal, ErrInvalidAPIKey) || errors.Is(refusal, ErrAPIKeyOldSecret) {
+					held = refusedAPIKeyDuration
+				}
+				p := pending(t, caller, nil)
+				for _, key := range []string{p.caller, p.kind} {
+					if got := service.refusals.get(key, p.asks, time.Now().Add(held)); got != nil {
+						t.Errorf("%v outlasted the hold-back", got)
+					}
+				}
+			}
+		})
 	}
 }
 
-// A refusal that every request of an API key gets comes back from memory as
-// itself until the hold-back ends, so a client never retries it as a rate
-// limit. A dashboard session can select other keys, so it waits generically.
-func TestKeyRefusalsRepeatDuringTheHoldBack(t *testing.T) {
-	claims := &APIKeyClaims{admissionKey: "api:secret"}
-	dashboard := &TokenCredential{ActorUserID: "actor", SessionID: "session"}
-	for _, want := range []*RequestError{
-		ErrOrganizationRestricted, ErrAPIKeyDisabled, ErrAPIKeyExpired, policyResultErrors["folder_disabled"],
-		policyResultErrors["organization_disabled"], policyResultErrors["member_expired"], ErrAPIKeyConfigSize,
-	} {
-		s := &Service{}
-		now := time.Now()
-		s.RecordRefusal(claims, nil, want.Code)
-		var retry *retryAfterError
-		if err := s.refusals.get(claims.admissionKey, now); !errors.Is(err, want) || errors.As(err, &retry) {
-			t.Errorf("%s came back as %v", want.Code, err)
+// The smallest refused request answers the most others, so it replaces a larger
+// one. A refusal that memory already gives never extends itself.
+func TestMemoryKeepsTheSmallestRefusal(t *testing.T) {
+	var refusals refusalCache
+	now := time.Unix(1_700_000_000, 0)
+	asks := func(tokens int64) *amounts {
+		arguments := authorizationArguments{EstimatedUpstreamCostUSD: "0", EstimatedInputCostUSD: "0", ReservedInputTokens: tokens}
+		amounts, err := arguments.amounts()
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err := s.refusals.get(claims.admissionKey, now.Add(time.Second)); err != nil {
-			t.Errorf("%s outlasted the hold-back: %v", want.Code, err)
-		}
-		s.RecordRefusal(claims, dashboard, want.Code)
-		if err := s.refusals.get(tokenAdmissionKey(dashboard), now); !errors.Is(err, ErrRateLimit) {
-			t.Errorf("%s did not hold the dashboard session back: %v", want.Code, err)
+		return amounts
+	}
+	large, small, equal := errors.New("large"), errors.New("small"), errors.New("equal")
+	refusals.record("kind", asks(1000), large, refusalHoldBack, now)
+	refusals.record("kind", asks(2000), equal, refusalHoldBack, now.Add(refusalHoldBack/2))
+	if got := refusals.get("kind", asks(2000), now.Add(refusalHoldBack-1)); got != large {
+		t.Fatalf("a larger request got %v", got)
+	}
+	if got := refusals.get("kind", asks(2000), now.Add(refusalHoldBack)); got != nil {
+		t.Fatalf("a repeated refusal outlasted the first: %v", got)
+	}
+	refusals.record("kind", asks(1000), large, refusalHoldBack, now)
+	refusals.record("kind", asks(10), small, refusalHoldBack, now.Add(refusalHoldBack/2))
+	for tokens, want := range map[int64]error{9: nil, 10: small, 500: small, 1000: small} {
+		if got := refusals.get("kind", asks(tokens), now.Add(refusalHoldBack)); got != want {
+			t.Fatalf("a request for %d tokens got %v, want %v", tokens, got, want)
 		}
 	}
 }
@@ -125,7 +231,8 @@ func TestDatabaseLimitRefusalsTellClientsWhenTheyEnd(t *testing.T) {
 
 // Rotation keeps the key ID, and the replaced secret still passes the MAC
 // check. Its refusal must not reach the current secret, sibling keys or
-// dashboard sessions, and dashboard refusals must not hold back API secrets.
+// dashboard sessions, and a session's refusal for one key must not reach its
+// other keys or API secrets.
 func TestRefusalsIsolateSecretsAndDashboardSessions(t *testing.T) {
 	const secret = "test-api-key-pepper"
 	org := "019de516-7df8-71d6-80e4-3c62090d4e94"
@@ -142,7 +249,7 @@ func TestRefusalsIsolateSecretsAndDashboardSessions(t *testing.T) {
 	if err != nil || currentClaims.KeyID != replacedClaims.KeyID {
 		t.Fatalf("reissued secret: %v", err)
 	}
-	service.RecordRefusal(replacedClaims, nil, ErrAPIKeyOldSecret.Code)
+	service.rememberCaller(callerKey(replacedClaims, nil), ErrAPIKeyOldSecret)
 	if _, err := service.ParseAPIKey(replaced); !errors.Is(err, ErrAPIKeyOldSecret) {
 		t.Fatalf("replaced secret was not refused: %v", err)
 	}
@@ -152,63 +259,85 @@ func TestRefusalsIsolateSecretsAndDashboardSessions(t *testing.T) {
 		}
 	}
 	dashboard := &TokenCredential{ActorUserID: "actor", SessionID: "session", KeyID: currentClaims.KeyID}
-	if service.refusals.get(tokenAdmissionKey(dashboard), time.Now()) != nil {
+	if service.refusals.get(callerKey(currentClaims, dashboard), nil, time.Now()) != nil {
 		t.Fatal("a replaced secret held back a dashboard session")
 	}
 	// Dashboard requests carry the selected key's claims.
-	service.RecordRefusal(currentClaims, dashboard, ErrDashboardKeyDenied.Code)
-	if err := service.refusals.get(tokenAdmissionKey(dashboard), time.Now()); !errors.Is(err, ErrRateLimit) {
-		t.Fatalf("dashboard session was not held back: %v", err)
+	service.rememberCaller(callerKey(currentClaims, dashboard), ErrDashboardKeyDenied)
+	if err := service.refusals.get(callerKey(currentClaims, dashboard), nil, time.Now()); err != ErrDashboardKeyDenied {
+		t.Fatalf("dashboard session got %v", err)
+	}
+	other := *dashboard
+	other.KeyID = "another key"
+	if err := service.refusals.get(callerKey(currentClaims, &other), nil, time.Now()); err != nil {
+		t.Fatalf("the session's other key got %v", err)
 	}
 	if _, err := service.ParseAPIKey(current); err != nil {
 		t.Fatalf("dashboard refusal held back the API secret: %v", err)
 	}
 }
 
-// A refusal recorded while a request waited in its organization's queue holds
-// that request back before it asks PostgreSQL. A move of an admitted request
-// still asks.
-func TestRefusalHoldsBackRequestsWaitingInTheirQueue(t *testing.T) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	go acceptPostgres(listener, nil)
-	pool, err := pgxpool.New(context.Background(), "postgres://unused:unused@"+listener.Addr().String()+"/unused?sslmode=disable&connect_timeout=1&pool_max_conns=1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	var cache keyConfigCache
-	snapshot := credentialPolicySnapshot(t, &cache, "org", json.RawMessage(`null`), nil)
-	service := &Service{db: &GatewayDB{pool: pool}, authorizeHoldQuery: "select 1", closeRequestQuery: "select 1"}
-	defer service.Close()
-	claims := *snapshot.Claims
-	claims.admissionKey = "api:secret"
-	authorize := func(previous *Authorization) error {
-		prepared, err := service.PrepareCredential(snapshot, "chutes", 0, nil)
-		if err != nil {
-			return err
-		}
-		_, err = service.authorizeResolvedRequest(context.Background(), "hash", &claims, HoldRequest{RequestID: "request", ProviderKey: "chutes", ProductKey: "product", EstimatedUpstreamCostUSD: "0.01", Snapshot: snapshot, Prepared: prepared, RequestLifetime: time.Minute, Previous: previous})
-		return err
-	}
-	// The queue waits for the only connection.
-	conn, err := pool.Acquire(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	waiting := make(chan error, 1)
-	go func() { waiting <- authorize(nil) }()
-	waitFor(t, func() bool { return service.authorizations.inFlight.Load() == 1 })
-	service.refusals.record(claims.admissionKey, nil, time.Hour, time.Now())
-	conn.Release()
-	if err := <-waiting; !errors.Is(err, ErrRateLimit) {
-		t.Fatalf("waiting request got %v", err)
-	}
-	if err := authorize(&Authorization{holdID: "hold"}); !errors.Is(err, ErrGatewayUnavailable) {
-		t.Fatalf("move got %v, want the unanswered statement", err)
+// A refusal answers the requests that wait behind it in their organization's
+// queue, before the next statement asks PostgreSQL for the others: a limit's
+// answers those that ask for as much, and the platform rate's all of them. A move
+// of an admitted request always asks.
+func TestRefusalAnswersRequestsWaitingInTheirQueue(t *testing.T) {
+	for result, asked := range map[string][][]string{
+		"key_spend_limit":       {{"refused"}, {"smaller"}, {"move"}},
+		"platform_rate_limited": {{"refused"}, {"move"}},
+	} {
+		t.Run(result, func(t *testing.T) {
+			first, released := make(chan struct{}), make(chan struct{})
+			var statements [][]string
+			service := scriptedService(t, 1, func(statement fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse) {
+				// The queue runs one statement at a time.
+				if statements = append(statements, statement.products); len(statements) == 1 {
+					close(first)
+					<-released
+				}
+				return slices.Repeat([]fakeRow{{result: result, waitMS: int64(len(statements)), refused: RefusedBy{Policy: PolicyName{policy.KeyScope, "key"}, Limit: "daily"}}}, len(statement.products)), nil
+			})
+			var cache keyConfigCache
+			snapshot := credentialPolicySnapshot(t, &cache, "org", json.RawMessage(`null`), nil)
+			claims := *snapshot.Claims
+			claims.admissionKey = "api:secret"
+			errs := map[string]error{}
+			var mu sync.Mutex
+			var authorizations sync.WaitGroup
+			authorize := func(product, cost string, previous *Authorization) {
+				prepared, err := service.PrepareCredential(snapshot, "chutes", 0, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				authorizations.Go(func() {
+					_, err := service.authorizeResolvedRequest(context.Background(), "hash", &claims, HoldRequest{RequestID: "request", ProviderKey: "chutes", ProductKey: product, EstimatedUpstreamCostUSD: cost, Snapshot: snapshot, Prepared: prepared, RequestLifetime: time.Minute, Previous: previous})
+					mu.Lock()
+					defer mu.Unlock()
+					errs[product] = err
+				})
+			}
+			authorize("refused", "0.01", nil)
+			<-first
+			for index, request := range []struct {
+				product, cost string
+				previous      *Authorization
+			}{{"equal", "0.01", nil}, {"larger", "0.02", nil}, {"smaller", "0.009", nil}, {"move", "0.01", &Authorization{holdID: "019de515-eabf-7c0e-89bd-400629a79580"}}} {
+				authorize(request.product, request.cost, request.previous)
+				waitFor(t, func() bool { return service.organizationQueues.waits.Load() == uint64(index+1) })
+			}
+			close(released)
+			authorizations.Wait()
+			if !slices.EqualFunc(statements, asked, slices.Equal) {
+				t.Fatalf("PostgreSQL was asked for %v, want %v", statements, asked)
+			}
+			// The rest got the very refusal of the first statement.
+			for product, err := range errs {
+				own := slices.ContainsFunc(asked[1:], func(products []string) bool { return slices.Contains(products, product) })
+				if err == nil || (err == errs["refused"]) == own {
+					t.Errorf("%s got %v", product, err)
+				}
+			}
+		})
 	}
 }
 
@@ -216,7 +345,7 @@ func TestRefusalsAreBounded(t *testing.T) {
 	var refusals refusalCache
 	now := time.Unix(1_700_000_000, 0)
 	for index := range localAdmissionShards * localAdmissionEntriesPerShard * 2 {
-		refusals.record(strconv.Itoa(index), nil, time.Minute, now)
+		refusals.record(strconv.Itoa(index), nil, ErrInvalidAPIKey, time.Minute, now)
 	}
 	for index := range refusals.shards {
 		if len(refusals.shards[index].entries) > localAdmissionEntriesPerShard {

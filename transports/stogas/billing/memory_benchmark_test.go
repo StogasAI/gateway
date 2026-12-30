@@ -57,7 +57,7 @@ func BenchmarkIdentityCacheFootprint(b *testing.B) {
 			keys.put(secret, &APIKeyClaims{KeyID: id, OrganizationID: org, ResponsibleID: user, MemberFolderID: &folder, admissionKey: secret})
 			credentials.allow(secret, now, credentialRequestLimit(defaultPlatformRequestsPerSecond))
 			organizations.allow(org, now, organizationRequestLimit(defaultPlatformRequestsPerSecond))
-			refusals.record(secret, nil, refusalHoldBack, now)
+			refusals.record(secret, nil, ErrInvalidAPIKey, refusalHoldBack, now)
 		}
 		runtime.GC()
 		runtime.ReadMemStats(&after)

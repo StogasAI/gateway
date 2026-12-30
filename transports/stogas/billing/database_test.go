@@ -584,7 +584,8 @@ func retriesAfter(err error, milliseconds int) bool {
 }
 
 // authorizeProduct authorizes a request of organization whose product key
-// names it and index.
+// names it and index, which is below 100. No other index asks for as much of
+// everything, so PostgreSQL's refusal of one answers no other.
 func authorizeProduct(t *testing.T, service *Service, organization string, index int) error {
 	return authorizeProductUntil(context.Background(), t, service, organization, index)
 }
@@ -602,7 +603,7 @@ func authorizeProductUntil(ctx context.Context, t *testing.T, service *Service, 
 	if err != nil {
 		return err
 	}
-	_, err = service.authorizeResolvedRequest(ctx, "hash", snapshot.Claims, HoldRequest{RequestID: requestID, ProviderKey: "chutes", ProductKey: fmt.Sprintf("%s-%d", organization, index), EstimatedUpstreamCostUSD: "0.01", Snapshot: snapshot, Prepared: prepared, RequestLifetime: time.Minute})
+	_, err = service.authorizeResolvedRequest(ctx, "hash", snapshot.Claims, HoldRequest{RequestID: requestID, ProviderKey: "chutes", ProductKey: fmt.Sprintf("%s-%d", organization, index), EstimatedUpstreamCostUSD: "0.01", Usage: UsageReservation{InputTokens: int64(index), OutputTokens: int64(100 - index)}, Snapshot: snapshot, Prepared: prepared, RequestLifetime: time.Minute})
 	return err
 }
 
