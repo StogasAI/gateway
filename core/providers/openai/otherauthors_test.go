@@ -59,6 +59,39 @@ func TestMistralGetsTheFormsThatItTakes(t *testing.T) {
 	assert.NotEqual(t, mistralToolCallID("functions.look:0"), mistralToolCallID("functions.look:1"))
 }
 
+// Mistral's models refuse the user right behind the result of a tool, so an assistant message with a space stands
+// between them. A conversation that already holds an answer there stays as it is, as does one for another model.
+func TestMistralAnswersEachToolBeforeTheUser(t *testing.T) {
+	message := func(role, more string) string { return `{"role":"` + role + `",` + more + `}` }
+	call := message("assistant", `"content":"","tool_calls":[{"id":"Ab3dE6gH9","type":"function","function":{"name":"look","arguments":"{}"}}]`)
+	result, user := message("tool", `"tool_call_id":"Ab3dE6gH9","content":"Seen."`), message("user", `"content":"Look."`)
+	system, answer := message("system", `"content":"Be brief."`), message("assistant", `"content":"Yes."`)
+	for name, test := range map[string]struct {
+		messages []string
+		roles    string
+	}{
+		"a user behind a result":            {[]string{user, call, result, user}, `["user","assistant","tool","assistant","user"]`},
+		"a user behind the results of turn": {[]string{user, call, result, result, user, user}, `["user","assistant","tool","tool","assistant","user","user"]`},
+		"a system message between them":     {[]string{user, call, result, system, user}, `["user","assistant","tool","system","assistant","user"]`},
+		"an answer between them":            {[]string{user, call, result, answer, user}, `["user","assistant","tool","assistant","user"]`},
+		"two turns":                         {[]string{user, call, result, user, call, result, user}, `["user","assistant","tool","assistant","user","assistant","tool","assistant","user"]`},
+		"a result at the end":               {[]string{user, call, result}, `["user","assistant","tool"]`},
+		"a system message at the end":       {[]string{user, call, result, system}, `["user","assistant","tool","system"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := "[" + strings.Join(test.messages, ",") + "]"
+			body := openAIBody(t, schemas.Azure, "mistral-large-3", input, `{}`)
+			assert.Equal(t, test.roles, gjson.Get(body, "messages.#.role").Raw)
+			added := gjson.Get(body, `messages.#(content==" ")#`).Array()
+			assert.Len(t, added, strings.Count(test.roles, `","`)+1-len(test.messages))
+			for _, space := range added {
+				assert.JSONEq(t, `{"role":"assistant","content":" "}`, space.Raw)
+			}
+			assert.Equal(t, int64(len(test.messages)), gjson.Get(openAIBody(t, schemas.Azure, "kimi-k3.1-pro", input, `{}`), "messages.#").Int())
+		})
+	}
+}
+
 // Mistral's models read the reasoning of an earlier reply from a part before its text, and refuse the field of
 // other open models.
 func TestMistralReadsItsReasoningFromAPart(t *testing.T) {

@@ -167,6 +167,12 @@ func TestWhatOnlyClaudeReadsInAConversation(t *testing.T) {
 				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","toolset_name":"browser","content":[{"type":"text","text":"Opened."},{"type":"browser_state","tabs":[{"tab_id":"tab_1","title":"The report","url":"https://example.com/report","active":true}]}]}]}`,
 			has: []string{"new_tab", "Opened.", "The report", "https://example.com/report"}, lacks: []string{"toolset_name", "as_written"},
 		},
+		// OpenAI shows its models no earlier MCP call, and refuses one that returned more than a text.
+		"what an MCP server returned to Claude": {
+			messages: fmt.Sprintf(user, "Plot it.") + `,{"role":"assistant","content":[{"type":"mcp_tool_use","id":"mcptoolu_1","name":"plot","server_name":"wiki","input":{"year":2026}},` +
+				`{"type":"mcp_tool_result","tool_use_id":"mcptoolu_1","is_error":false,"content":[{"type":"text","text":"It rises."},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}]},` + fmt.Sprintf(user, "Why?"),
+			has: []string{"called plot of the MCP server wiki, which you cannot call", "2026", "It rises.", "[image 1 follows this note]", "iVBORw0KGgo="}, lacks: []string{"mcptoolu_1", "mcp_call"},
+		},
 	} {
 		request := `{"model":"deployment:%s","max_tokens":2048,"messages":[` + test.messages + `]` + test.more + `}`
 		for _, deployment := range messagesReaders {
@@ -185,6 +191,32 @@ func TestWhatOnlyClaudeReadsInAConversation(t *testing.T) {
 					t.Errorf("%s on %s: %q in %s", name, deployment, text, sent)
 				}
 			}
+		}
+	}
+}
+
+// A document of a Messages request states its type, and its title is no filename. OpenAI wants a name, and Bedrock reads the
+// type from the name's extension alone (capture aws/chat-completions-files).
+func TestADocumentGetsTheNameThatItsTypeGives(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const pdf, text = `{"type":"base64","media_type":"application/pdf","data":"JVBERi0xLjQK"}`, `{"type":"text","media_type":"text/plain","data":"One"}`
+	for _, test := range []struct{ deployment, title, source, want string }{
+		{"openai-gpt-6-luna", "", pdf, "document.pdf"},
+		{"aws-gpt-6-luna", "", pdf, "document.pdf"},
+		{"aws-kimi-k3", "", pdf, "document.pdf"},
+		{"aws-kimi-k3", "", text, "document.txt"},
+		{"aws-kimi-k3", `"title":"Quarterly report",`, pdf, "Quarterly report.pdf"},
+		{"aws-kimi-k3", `"title":"report.pdf",`, pdf, "report.pdf"},
+	} {
+		sent, _, _ := providerBody(t, "/v1/messages", `{"model":"deployment:`+test.deployment+`","max_tokens":100,"messages":[{"role":"user","content":[{"type":"document",`+test.title+`"source":`+test.source+`}]}]}`)
+		if got := gjson.GetBytes(append(append([]byte(nil), sent["messages"]...), sent["input"]...), "0.content.0"); got.Get("file.filename").Str+got.Get("filename").Str != test.want {
+			t.Errorf("%s gets %s, want the name %s", test.deployment, got.Raw, test.want)
+		}
+	}
+	const unnamed = "messages.0.content.0 needs a filename whose extension any deployment that this request can use reads"
+	for _, title := range []string{"notes", "notes.log"} {
+		if err := requestCheckError(t, "/v1/messages", `{"model":"deployment:aws-kimi-k3","max_tokens":100,"messages":[{"role":"user","content":[{"type":"document","title":"`+title+`","source":`+text+`}]}]}`); err == nil || !strings.HasPrefix(err.Error(), unnamed) {
+			t.Errorf("a text named %s: %v, want %q", title, err, unnamed)
 		}
 	}
 }

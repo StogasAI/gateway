@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/maximhq/bifrost/core/bridge"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -27,17 +28,23 @@ func (r *ResolvedRequest) takesCustomTools() bool {
 }
 
 func (r *ResolvedRequest) readableChat(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest) *schemas.BifrostChatRequest {
-	if r.takesCustomTools() {
-		return request
+	if !r.takesCustomTools() {
+		request = providerutils.RewriteChatCustomTools(ctx, r.CoreProvider(), request, nil)
 	}
-	return providerutils.RewriteChatCustomTools(ctx, r.CoreProvider(), request, nil)
+	if request != nil {
+		request.Input = bridge.ChatMediaBehindResults(request.Input, r.Deployment.movesResultMedia)
+	}
+	return request
 }
 
 func (r *ResolvedRequest) readableResponses(ctx *schemas.BifrostContext, request *schemas.BifrostResponsesRequest) *schemas.BifrostResponsesRequest {
-	if r.takesCustomTools() {
-		return request
+	if !r.takesCustomTools() {
+		request = providerutils.RewriteResponsesCustomTools(ctx, r.CoreProvider(), request, nil)
 	}
-	return providerutils.RewriteResponsesCustomTools(ctx, r.CoreProvider(), request, nil)
+	if request != nil {
+		request.Input = bridge.MediaBehindResults(request.Input, r.Deployment.movesResultMedia)
+	}
+	return request
 }
 
 // ToolNameLimit is what the deployment's interface takes as the name of a tool. OpenAI's and Anthropic's take letters,

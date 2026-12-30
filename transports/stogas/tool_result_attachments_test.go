@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -154,9 +155,9 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 }
 
 // Chat Completions at OpenAI answers 200 for an image in a tool message that the model never
-// sees, so a request that names that route is refused the attachment, and any other goes through
-// Responses.
-func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
+// sees, and several providers refuse one there. Such a model gets each image, file and sound of a
+// result that it reads from the user in the next user message, on every interface.
+func TestToolResultAttachmentsReachModelsThatReadThemFromTheUserAlone(t *testing.T) {
 	recorded := exchange(t, providerCapture(t, "openai/tool-result-attachments"), "openai Chat Completions, image")
 	var reply struct {
 		Choices []struct {
@@ -168,31 +169,81 @@ func TestToolResultAttachmentsNeedADeploymentThatReadsThem(t *testing.T) {
 	if err := json.Unmarshal(recorded.Response.Body, &reply); err != nil || recorded.Response.Status != 200 || strings.Contains(strings.ToLower(reply.Choices[0].Message.Content), "red") {
 		t.Fatalf("the recorded reply must be a 200 that does not name the image's color: %v %s", err, recorded.Response.Body)
 	}
-	const chatRoute = "route:openai-chat-completions gpt-5.5"
-	body, pdf, _ := toolResultRequest(t, "chat", chatRoute)
-	imageOnly := strings.Replace(body, `{"type":"file","file":{"filename":"evidence.pdf","file_data":"`+pdf+`"}},`, "", 1)
-	_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(imageOnly)})
-	if err == nil || !strings.Contains(err.Error(), "messages[2].content[1] images in tool results are not supported by") {
-		t.Fatalf("a Chat Completions deployment took an image in a tool result: %v", err)
+	catalogtest.UseFallback(t)
+	_, pdf, image := toolResultRequest(t, "chat", "")
+	const (
+		here = `{"type":"%s","text":"[%s is in the next user message]"}`
+		from = `{"type":"%s","text":"[%s, returned by a tool and not sent by the user]"}`
+	)
+	chatFile, chatImage := `{"type":"file","file":{"filename":"evidence.pdf","file_data":"`+pdf+`"}}`, `{"type":"image_url","image_url":{"url":"`+image+`"}}`
+	file, picture := `{"type":"input_file","filename":"evidence.pdf","file_data":"`+pdf+`"}`, `{"type":"input_image","image_url":"`+image+`","detail":"auto"}`
+	in := func(format, kind, name string) string { return fmt.Sprintf(format, kind, name) }
+	screenshot := `{"type":"computer_call","id":"cu_1","call_id":"call_1","status":"completed","actions":[{"type":"screenshot"}],"pending_safety_checks":[]},` +
+		`{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","image_url":"` + image + `"}}`
+	const chatPath, responsesPath, messagesPath = "/v1/chat/completions", "/v1/responses", "/v1/messages"
+	call := `{"type":"function_call","call_id":"call_1","name":"get_evidence","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[%s]}`
+	for _, test := range []struct {
+		name, deployment, path, conversation string
+		// want holds the last messages that the provider gets.
+		want []string
+	}{
+		{"OpenAI's Chat Completions", "openai-gpt-6-luna route:openai-chat-completions", chatPath,
+			`{"role":"user","content":"Read it."},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_evidence","arguments":"{}"}}]},` +
+				`{"role":"tool","tool_call_id":"call_1","content":[` + chatFile + `,` + chatImage + `]},{"role":"user","content":"What is it?"}`,
+			[]string{`{"role":"tool","tool_call_id":"call_1","content":[` + in(here, "text", "file 1") + `,` + in(here, "text", "image 2") + `]}`,
+				`{"role":"user","content":[` + in(from, "text", "file 1") + `,` + chatFile + `,` + in(from, "text", "image 2") + `,` + chatImage + `,{"type":"text","text":"What is it?"}]}`}},
+		{"an open model for a Responses client", "aws-gemma-3-27b-us", responsesPath, fmt.Sprintf(call, picture),
+			[]string{`{"role":"tool","tool_call_id":"call_1","content":[` + in(here, "text", "image 1") + `]}`,
+				`{"role":"user","content":[` + in(from, "text", "image 1") + `,{"type":"image_url","image_url":{"url":"` + image + `","detail":"auto"}}]}`}},
+		{"an open model for a Messages client", "aws-gemma-3-27b-us", messagesPath,
+			`{"role":"user","content":"Read it."},{"role":"assistant","content":[{"type":"tool_use","id":"call_1","name":"get_evidence","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1",` +
+				`"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + strings.TrimPrefix(image, "data:image/png;base64,") + `"}}]},{"type":"text","text":"What is it?"}]}`,
+			[]string{`{"role":"tool","tool_call_id":"call_1","content":[` + in(here, "text", "image 1") + `]}`,
+				`{"role":"user","content":[` + in(from, "text", "image 1") + `,` + chatImage + `,{"type":"text","text":"What is it?"}]}`}},
+		{"Mistral, which refuses the user right behind a tool", "aws-mistral-large-2512-us", responsesPath, strings.ReplaceAll(fmt.Sprintf(call, picture), "call_1", "calllook1"),
+			[]string{`{"role":"tool","tool_call_id":"calllook1","content":[` + in(here, "text", "image 1") + `]}`, `{"role":"assistant","content":" "}`,
+				`{"role":"user","content":[` + in(from, "text", "image 1") + `,{"type":"image_url","image_url":{"url":"` + image + `","detail":"auto"}}]}`}},
+		{"a computer's screenshot for a model without the tool", "aws-gemma-3-27b-us", responsesPath, screenshot,
+			[]string{`{"role":"tool","tool_call_id":"call_1","content":[` + in(here, "text", "image 1") + `]}`, `{"role":"user","content":[` + in(from, "text", "image 1") + `,` + chatImage + `]}`}},
+		{"Grok on AWS", "aws-grok-4.7", responsesPath, fmt.Sprintf(call, picture),
+			[]string{`{"type":"function_call_output","call_id":"call_1","output":"[image 1 is in the next user message]"}`, `{"type":"message","role":"user","content":[` + in(from, "input_text", "image 1") + `,` + picture + `]}`}},
+		{"GPT on AWS, which reads the image in place", "aws-gpt-6-luna", responsesPath, fmt.Sprintf(call, file+","+picture),
+			[]string{`{"type":"function_call_output","call_id":"call_1","output":[` + in(here, "input_text", "file 1") + `,` + picture + `]}`, `{"type":"message","role":"user","content":[` + in(from, "input_text", "file 1") + `,` + file + `]}`}},
+	} {
+		field := `"max_tokens":100,"messages"`
+		if test.path == responsesPath {
+			field = `"input"`
+		}
+		sent, _, _ := providerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+field+`:[`+test.conversation+`]}`)
+		messages := gjson.ParseBytes(append(append([]byte(nil), sent["messages"]...), sent["input"]...)).Array()
+		if len(messages) < len(test.want) {
+			t.Fatalf("%s gets %v", test.name, messages)
+		}
+		for index, want := range test.want {
+			if got := messages[len(messages)-len(test.want)+index].Raw; !sameJSON(t, []byte(got), []byte(want)) {
+				t.Errorf("%s gets\n%s\nwant\n%s", test.name, got, want)
+			}
+		}
 	}
-	// OpenAI refuses a file there, which the deployment states too.
-	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
-	if err == nil || !strings.Contains(err.Error(), "messages[2].content[1] files in tool results are not supported by") {
-		t.Fatalf("a Chat Completions deployment took a file in a tool result: %v", err)
-	}
-	// Routing refuses audio in a tool result for a model that hears none there.
-	audio := strings.Replace(body, `{"type":"image_url","image_url":{"url":"`, `{"type":"input_audio","input_audio":{"format":"wav","data":"`, 1)
-	const noAudio = "messages[2].content[2] audio input is not supported by"
-	_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(strings.Replace(audio, chatRoute, "provider:anthropic deployment:anthropic-claude-sonnet-4-6", 1))})
-	if err == nil || !strings.Contains(err.Error(), noAudio) {
-		t.Fatalf("a deployment took audio in a tool result: %v", err)
+
+	// A model that reads no image, file or sound from the user reads none of a tool's.
+	for deployment, want := range map[string]string{
+		"azure-deepseek-v4-flash-0423": "input[1].output[0] image input is not supported by",
+		"azure-kimi-k3.1-pro":          "input[1].output[1] documents are not supported by",
+		"anthropic-claude-haiku-5-5":   "input[1].output[2] audio input is not supported by",
+	} {
+		body := `{"model":"deployment:` + deployment + `","input":[` + fmt.Sprintf(call, picture+","+file+`,{"type":"input_audio","audio_url":"data:audio/wav;base64,UklGRiQAAABXQVZF"}`) + `]}`
+		if err := requestCheckError(t, responsesPath, body); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", deployment, err, want)
+		}
 	}
 }
 
 // TestAttachmentsChooseTheInterfaceThatReadsThem sends attachments from a Chat Completions client to models
 // that take both interfaces. What Chat Completions read stays there, and so does a file that text extraction
-// can turn into text. An image or a file ID in a tool's result goes through Responses, which alone read it,
-// also when the request turns reasoning off or declares no tools, unless Responses cannot carry the rest.
+// can turn into text. An image or a file ID in a tool's result goes through Responses, which alone read it there,
+// also when the request turns reasoning off or declares no tools. Where Responses cannot carry the rest, Chat
+// Completions get it in a message of the user.
 func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -223,7 +274,7 @@ func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
 		{"an image in a result", result(image), quiet, "responses"},
 		{"an image in a result without tools", result(text + "," + image), "", "responses"},
 		{"a file ID in a result", result(fileID), quiet, "responses"},
-		{"an image in a result beside a stop sequence", result(image), quiet + `,"stop":["END"]`, "messages[2].content[0] images in tool results are not supported by any deployment that this request can use"},
+		{"an image in a result beside a stop sequence", result(image), quiet + `,"stop":["END"]`, "chat-completions"},
 	} {
 		for _, model := range []string{"openai-gpt-5.6-luna", "azure-gpt-5.6-sol"} {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -281,7 +332,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, []byte(gjson.GetBytes(sent["input"], "2.output").Raw), []byte(spoken.Raw)) {
 		t.Errorf("a Chat Completions client's audio became %.600s", gjson.GetBytes(sent["input"], "2").Raw)
 	}
-	const unheard = "messages[2].content[0] audio in tool results is not supported by"
+	const unheard = "messages[2].content[0] audio input is not supported by"
 	if err := requestCheckError(t, "/v1/chat/completions", strings.Replace(chat, `astra"`, `astra route:openai-chat-completions"`, 1)); err == nil || !strings.HasPrefix(err.Error(), unheard) {
 		t.Errorf("OpenAI's Chat Completions: %v, want %q", err, unheard)
 	}
@@ -323,7 +374,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		"deployment:azure-gpt-6.3-astra":         "input[2].output[1] audio input is not supported by",
 		"deployment:anthropic-claude-haiku-5-5":  "input[2].output[1] audio input is not supported by",
 		"deployment:google-cloud-muse-ember-1.1": "input[2].output[1] audio input is not supported by",
-		"deployment:google-cloud-grok-4.7":       "input[2].output[1] audio in tool results is not supported by",
+		"deployment:google-cloud-grok-4.7":       "input[2].output[1] audio input is not supported by",
 	} {
 		if err := requestCheckError(t, "/v1/responses", client(t, "text and audio", model)); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", model, err, want)

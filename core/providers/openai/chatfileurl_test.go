@@ -329,6 +329,39 @@ func TestDefaultInlineFilename(t *testing.T) {
 	}
 }
 
+// Bedrock reads the type of a file from its name alone, so the title of a document, which has no extension, gets
+// that of a PDF or an Office file. The name of a text is complete without one, and an extension stays as it is.
+func TestInlineFilesKeepTheirNames(t *testing.T) {
+	const pdf, word = "data:application/pdf;base64,JVBERi0=", "data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,UEsDBA=="
+	for _, test := range []struct{ data, name, fileType, want string }{
+		{pdf, "", "", "document.pdf"},
+		{pdf, "Quarterly report", "", "Quarterly report.pdf"},
+		{word, "Quarterly report", "", "Quarterly report.docx"},
+		{"JVBERi0=", "Quarterly report", "application/pdf", "Quarterly report.pdf"},
+		{pdf, "report.PDF", "", "report.PDF"},
+		{"data:text/plain;base64,Rk9P", "Dockerfile", "", "Dockerfile"},
+		{"data:text/plain;base64,Rk9P", "", "", "document.txt"},
+	} {
+		file := &schemas.ChatInputFile{FileData: &test.data, Filename: &test.name}
+		if test.fileType != "" {
+			file.FileType = &test.fileType
+		}
+		chat, err := (&OpenAIChatRequest{Messages: []OpenAIMessage{{Role: schemas.ChatMessageRoleUser, Content: &schemas.ChatMessageContent{
+			ContentBlocks: []schemas.ChatContentBlock{{Type: schemas.ChatContentBlockTypeFile, File: file}},
+		}}}}).MarshalJSON()
+		require.NoError(t, err)
+		assert.Equal(t, test.want, gjson.GetBytes(chat, "messages.0.content.0.file.filename").Str)
+		responses, err := (&OpenAIResponsesRequestInput{OpenAIResponsesRequestInputArray: []schemas.ResponsesMessage{{
+			Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{{
+				Type:                                  schemas.ResponsesInputMessageContentBlockTypeFile,
+				ResponsesInputMessageContentBlockFile: &schemas.ResponsesInputMessageContentBlockFile{FileData: file.FileData, Filename: file.Filename, FileType: file.FileType},
+			}}},
+		}}}).MarshalJSON()
+		require.NoError(t, err)
+		assert.Equal(t, test.want, gjson.GetBytes(responses, "0.content.0.filename").Str)
+	}
+}
+
 func TestChatMarshalDefaultsInlineFilename(t *testing.T) {
 	file := &schemas.ChatInputFile{FileData: schemas.Ptr(""), FileType: schemas.Ptr("text/plain")}
 	req := &OpenAIChatRequest{Model: "gpt-4o", Messages: []OpenAIMessage{{

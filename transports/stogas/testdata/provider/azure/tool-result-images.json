@@ -1,0 +1,1833 @@
+{
+	"shows": "On Azure, Kimi K3.1 Pro, Mistral Large 3 and 4, Mistral Medium 3.5 and Grok 4.6 and 4.7 read the image of a function's result in the tool message, and also in a message of the user behind it, alone and before the user's own text. Mistral's models get an assistant message with a space before that one (azure/mistral-message-order).",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "kimi-k3.1-pro, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k3.1-pro",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-6b351dc5713760677753d328",
+					"model": "Kimi-K3.1",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape is **red**.",
+								"reasoning_content": "I need interpret image. Simple red circle. User \"Call get_photo, then name the color of the shape in it.\" Did call. I'll respond red. Should be concise no ambiguity. \"The shape is red.\" Should inspect image yes red circle on white. Respond."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 251,
+						"completion_tokens": 74,
+						"total_tokens": 325,
+						"reasoning_tokens": 58,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 58
+						}
+					},
+					"created": 1798643141,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k3.1-pro, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k3.1-pro",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-6b351dc934a294f0b4a1800a",
+					"model": "Kimi-K3.1",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape is **red**.",
+								"reasoning_content": "Kimi needs to respond color shape. Image red circle. Should just respond red. Should consider perhaps brief. I have image 64x64 white background red circle. \"The shape is red.\" Good. Should have no extra."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 289,
+						"completion_tokens": 66,
+						"total_tokens": 355,
+						"reasoning_tokens": 50,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 50
+						}
+					},
+					"created": 1798643145,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "kimi-k3.1-pro, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k3.1-pro",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-6b351dcee072e841fcf59a0c",
+					"model": "Kimi-K3.1",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red",
+								"reasoning_content": "I'll respond color one word image red circle. Respond \"Red.\" One word should have no period maybe Red. Done."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 294,
+						"completion_tokens": 38,
+						"total_tokens": 332,
+						"reasoning_tokens": 27,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"image_tokens": 9
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 27
+						}
+					},
+					"created": 1798643150,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0154fa0e1dea45599b8f43c2a94483ad",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape is red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 96,
+						"completion_tokens": 61,
+						"total_tokens": 157,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 53
+						}
+					},
+					"created": 1798643152,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3ec8e429893c47a2b2fd42b64fc98178",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape in the photo is **red**."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 127,
+						"completion_tokens": 61,
+						"total_tokens": 188,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 49
+						}
+					},
+					"created": 1798643152,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-4, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "11f0e5abb8074748a25cb4b2336e5487",
+					"model": "mistral-large-4-latest",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 132,
+						"completion_tokens": 59,
+						"total_tokens": 191,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 55
+						}
+					},
+					"created": 1798643153,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "35f3b28e823041de8c9f5850ae8d57f9",
+					"model": "mistral-large-3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape in the photo is a **red** circle."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 84,
+						"completion_tokens": 13,
+						"total_tokens": 97,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798643154,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "5f04d8ebb6b04102a7f5b8b83b205115",
+					"model": "mistral-large-3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape in the photo is a **red** circle."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 115,
+						"completion_tokens": 13,
+						"total_tokens": 128,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798643155,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-large-3, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-3",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "97a0529d6f114088a1b6fdd80592a6ca",
+					"model": "mistral-large-3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 120,
+						"completion_tokens": 3,
+						"total_tokens": 123,
+						"audio_prompt_tokens": 0
+					},
+					"created": 1798643155,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-medium-3-5, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "47c36f7390ce452da8fe02a6d2a5cd96",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape in the photo is a red circle. The color of the shape is **red**."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 96,
+						"completion_tokens": 20,
+						"total_tokens": 116,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798643156,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-medium-3-5, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0a6d5bed86584d469ef8dff987163cc2",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape in the image is a red circle. The color of the shape is **red**."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 127,
+						"completion_tokens": 20,
+						"total_tokens": 147,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798643158,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "mistral-medium-3-5, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"max_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "assistant",
+							"content": " "
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0076334fad444bdb9111186b6961efaa",
+					"model": "mistral-medium-3-5",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 132,
+						"completion_tokens": 2,
+						"total_tokens": 134,
+						"prompt_tokens_details": {
+							"cached_tokens": 0
+						}
+					},
+					"created": 1798643158,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.7, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "88e9070c-678a-423c-be8d-40919c3e37c2",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 105,
+						"completion_tokens": 2,
+						"total_tokens": 139,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 99,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 32,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643165,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.7, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c158d0dd-95a2-479f-a19f-51b8d0107a0d",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 135,
+						"completion_tokens": 2,
+						"total_tokens": 165,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 129,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 28,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643166,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.7, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "c238cce3-eb42-4d0a-bc42-46cff56efa13",
+					"model": "grok-4.7",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 140,
+						"completion_tokens": 1,
+						"total_tokens": 176,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 134,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 35,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643168,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.6, in the tool message",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.6",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bdc69e69-f57b-47df-958a-1a36e70d8b81",
+					"model": "grok-4.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "The shape is red."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 105,
+						"completion_tokens": 5,
+						"total_tokens": 227,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 99,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 117,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643169,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.6, behind it",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.6",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "b50314e6-5b46-45be-88c5-f650ce43497c",
+					"model": "grok-4.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 135,
+						"completion_tokens": 1,
+						"total_tokens": 232,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 129,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 96,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643171,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.6, behind it, before a text",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.6",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1 is in the next user message]"
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "text",
+									"text": "[image 1, returned by a tool and not sent by the user]"
+								},
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Answer in one word."
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "507a9d94-3ba3-4d06-b61f-90c7d91e8e8a",
+					"model": "grok-4.6",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 140,
+						"completion_tokens": 1,
+						"total_tokens": 308,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 54,
+							"audio_tokens": 0,
+							"text_tokens": 134,
+							"image_tokens": 6
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 167,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643174,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}

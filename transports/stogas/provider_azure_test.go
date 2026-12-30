@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -404,6 +405,43 @@ func TestAzureMistralRequestsLeaveOutWhatAzureRefused(t *testing.T) {
 					t.Fatalf("the body keeps %v", fields)
 				}
 			})
+		}
+	}
+}
+
+// TestMistralAnswersEachToolBeforeTheUser sends the conversations in which the user follows a tool's result right
+// away. Azure refused them for Mistral Large 3 and took them for each model with an assistant message of a space.
+func TestMistralAnswersEachToolBeforeTheUser(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "azure/mistral-message-order")
+	for _, model := range []string{"mistral-large-3", "mistral-large-4", "mistral-medium-3-5"} {
+		written, took := exchange(t, recorded, model+", nothing"), exchange(t, recorded, model+", a space")
+		if refused := written.Response.Status == http.StatusBadRequest; refused != (model == "mistral-large-3") || took.Response.Status != http.StatusOK {
+			t.Fatalf("Azure answered %s %d and %d", model, written.Response.Status, took.Response.Status)
+		}
+		client, _ := sjson.SetBytes(written.Request.Body, "model", "deployment:"+azureOtherFormatDeployments[model])
+		body, _, _ := providerBody(t, "/v1/chat/completions", string(client))
+		if want := gjson.GetBytes(took.Request.Body, "messages").Raw; !sameChatJSON(t, body["messages"], []byte(want)) {
+			t.Errorf("%s gets\n%s\nwant\n%s", model, body["messages"], want)
+		}
+	}
+}
+
+// TestAzureModelsSeeTheImageOfATool sends the image of a function's result to Azure's models of other authors.
+// Each gets the conversation in a form in which it named the color of the image.
+func TestAzureModelsSeeTheImageOfATool(t *testing.T) {
+	catalogtest.UseFallback(t)
+	recorded := providerCapture(t, "azure/tool-result-images")
+	for model, deployment := range azureOtherFormatDeployments {
+		client, _ := sjson.SetBytes(exchange(t, recorded, model+", in the tool message").Request.Body, "model", "deployment:"+deployment)
+		body, _, _ := providerBody(t, "/v1/chat/completions", string(client))
+		if !slices.ContainsFunc([]string{"in the tool message", "behind it"}, func(form string) bool {
+			took := exchange(t, recorded, model+", "+form)
+			text := gjson.GetBytes(took.Response.Body, "choices.0.message.content").Str
+			return took.Response.Status == http.StatusOK && strings.Contains(strings.ToLower(text), "red") &&
+				sameChatJSON(t, body["messages"], []byte(gjson.GetBytes(took.Request.Body, "messages").Raw))
+		}) {
+			t.Errorf("%s gets %.900s", model, body["messages"])
 		}
 	}
 }

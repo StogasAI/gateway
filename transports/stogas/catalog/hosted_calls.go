@@ -62,7 +62,7 @@ func hostedShellCalls(input []schemas.ResponsesMessage) map[string]bool {
 // a route that runs the tool takes its steps, and only in the form that its provider reads: OpenAI
 // takes web searches with their IDs (openAIWebSearchCallID), file searches with results of its own
 // files, every call of its own code interpreter and of a hosted shell, with the shell's outputs, and every step of
-// an MCP server, Claude's too (capture openai/mcp-history-without-server); Claude takes the calls of
+// an MCP server but Claude's calls, which its models would not see (claudeMCPCallID); Claude takes the calls of
 // its own tools with their results (claudeReadsResult), and each call that it left unrun, where its
 // result comes later in the input or the request runs it (waitingCalls). A file search without its
 // results names a stored reply's search, whose results OpenAI would read where no input check can,
@@ -117,7 +117,9 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 			// runs have none. Claude's code execution names its own tool.
 			return call.ResponsesCodeInterpreterToolCall != nil && call.ResponsesCodeInterpreterToolCall.ContainerID != "" &&
 				(call.ResponsesCodeExecutionCall == nil || call.ResponsesCodeExecutionCall.ToolName == "")
-		case HostedToolShell, HostedToolMCP:
+		case HostedToolMCP:
+			return item.ID == nil || !strings.HasPrefix(*item.ID, claudeMCPCallID)
+		case HostedToolShell:
 			return true
 		}
 	}

@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -12,6 +13,8 @@ import (
 // call can hold what nothing else in the conversation says. A program that calls the request's tools reads so too, and
 // so does what it wrote. The calls that it made stand beside it, so a program that waits for one goes as well.
 //
+// The images that an MCP server returned stand behind the note.
+//
 // The note stands on the user's side and names an earlier model, and callable says whether the request gives the next
 // one the tool (capture anthropic/calls-of-an-earlier-model). From a text of the assistant, a model takes the output for
 // its own invention, or invents the next one. From the call of a function, it answers nothing or calls a tool that
@@ -22,6 +25,7 @@ func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.Response
 		return schemas.ResponsesMessage{}, false
 	}
 	var made, note string
+	var media []schemas.ResponsesMessageContentBlock
 	switch code := call.ResponsesCodeInterpreterToolCall; *item.Type {
 	case schemas.ResponsesMessageTypeCodeInterpreterCall:
 		if code == nil {
@@ -77,6 +81,10 @@ func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.Response
 			output = fenced("", call.Output.ResponsesToolCallOutputStr)
 			for _, part := range call.Output.ResponsesFunctionToolCallOutputBlocks {
 				output += fenced("", part.Text)
+				if kind := mediaKind(part); kind != "" {
+					media = append(media, part)
+					output += "\n\n[" + kind + " " + strconv.Itoa(len(media)) + " follows this note]"
+				}
 			}
 		}
 		failure := call.Error.Text()
@@ -91,7 +99,12 @@ func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.Response
 		}
 		note = "An earlier model " + made + ":" + note
 	}
-	return textMessage(schemas.ResponsesInputMessageRoleUser, note), true
+	message := textMessage(schemas.ResponsesInputMessageRoleUser, note)
+	if len(media) > 0 {
+		text := schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: message.Content.ContentStr}
+		message.Content = &schemas.ResponsesMessageContent{ContentBlocks: append([]schemas.ResponsesMessageContentBlock{text}, media...)}
+	}
+	return message, true
 }
 
 // OwnCodeAsText is a finished run of code as a text of the turn of the model that ran it, for an interface that has no

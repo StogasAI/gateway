@@ -552,13 +552,13 @@ const chatMostTools = 128
 // summarized reasoning while the model reasons, asks for an effort that the deployment takes only
 // on Responses, declares more tools than Chat Completions take, carries OpenAI's encrypted
 // reasoning, or holds an attachment that no policy can turn into text and that the deployment reads
-// only on Responses, when Responses carry it whole. OpenAI's Chat Completions refuse function tools
-// while the newest models reason, and only Responses return reasoning summaries and the encrypted
-// reasoning that a tool turn needs back, and take the latter back. Only Responses read an image or
-// audio in a tool's result (captures openai/tool-result-attachments and openai/tool-result-audio). A
-// request that turns reasoning off has no reasoning to summarize, and Chat Completions serve its
-// tools as the client sent them. A request that Responses cannot carry whole keeps Chat Completions,
-// and its provider decides.
+// where it stands only on Responses, when Responses carry it whole. OpenAI's Chat Completions refuse
+// function tools while the newest models reason, and only Responses return reasoning summaries and the
+// encrypted reasoning that a tool turn needs back, and take the latter back. Only Responses read an
+// image or audio in a tool's result (captures openai/tool-result-attachments and
+// openai/tool-result-audio). A request that turns reasoning off has no reasoning to summarize, and Chat
+// Completions serve its tools as the client sent them. A request that Responses cannot carry whole keeps
+// Chat Completions, which get a result's image in a message of the user, and its provider decides.
 func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.Time, attachments func() []Attachment, gap func() string) func(deployment string, chat, responses compiledRoute) bool {
 	needs := sync.OnceValues(func() (whatever bool, effort string) {
 		reasoning, err := chatRawReasoning(raw)
@@ -581,7 +581,7 @@ func (s *snapshot) chatThroughResponses(raw map[string]json.RawMessage, at time.
 		}
 		reads := func(route compiledRoute) bool {
 			deployment, _ := s.deploymentFromCompiledAt(id, route, at)
-			return deploymentReads(attachments(), routingSelection{deployment: &deployment, provider: schemas.ModelProvider(route.ProviderID)})
+			return readsInPlace(attachments(), routingSelection{deployment: &deployment, provider: schemas.ModelProvider(route.ProviderID)})
 		}
 		return (whatever || takes(responses) && !takes(chat) || len(attachments()) > 0 && reads(responses) && !reads(chat)) && gap() == ""
 	}

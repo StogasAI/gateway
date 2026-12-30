@@ -1,0 +1,331 @@
+{
+	"shows": "OpenAI takes back the call of a remote MCP server without showing it to the model: a request counts the same tokens with a call that returned a long text as without it, with or without the server, before a message and before the call of a function. It refuses an output that is not a string. Only tokens are counted, so the check costs nothing.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "a call before a message, left out",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"role": "user",
+							"content": "What does it show?"
+						}
+					],
+					"tools": []
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 18
+				}
+			}
+		},
+		{
+			"name": "a call before a message",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "mcp_call",
+							"id": "mcptoolu_01HBUNQsAhVwGmN8oX5tF3cq",
+							"approval_request_id": null,
+							"server_label": "wiki",
+							"name": "plot",
+							"arguments": "{}",
+							"output": "A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. "
+						},
+						{
+							"role": "user",
+							"content": "What does it show?"
+						}
+					],
+					"tools": []
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 18
+				}
+			}
+		},
+		{
+			"name": "a call of a declared server, left out",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "mcp_list_tools",
+							"id": "mcpl_0123456789abcdef",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"name": "plot",
+									"description": "Plots the revenue.",
+									"input_schema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What does it show?"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 18
+				}
+			}
+		},
+		{
+			"name": "a call of a declared server",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "mcp_list_tools",
+							"id": "mcpl_0123456789abcdef",
+							"server_label": "wiki",
+							"tools": [
+								{
+									"name": "plot",
+									"description": "Plots the revenue.",
+									"input_schema": {
+										"type": "object",
+										"properties": {}
+									}
+								}
+							]
+						},
+						{
+							"type": "mcp_call",
+							"id": "mcptoolu_01HBUNQsAhVwGmN8oX5tF3cq",
+							"approval_request_id": null,
+							"server_label": "wiki",
+							"name": "plot",
+							"arguments": "{}",
+							"output": "A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. "
+						},
+						{
+							"role": "user",
+							"content": "What does it show?"
+						}
+					],
+					"tools": [
+						{
+							"type": "mcp",
+							"server_label": "wiki",
+							"server_url": "https://mcp.deepwiki.com/mcp",
+							"allowed_tools": [
+								"read_wiki_structure"
+							],
+							"require_approval": "never"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 18
+				}
+			}
+		},
+		{
+			"name": "a call before that of a function, left out",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "look",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "ok"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "look",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 55
+				}
+			}
+		},
+		{
+			"name": "a call before that of a function",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "mcp_call",
+							"id": "mcptoolu_01HBUNQsAhVwGmN8oX5tF3cq",
+							"approval_request_id": null,
+							"server_label": "wiki",
+							"name": "plot",
+							"arguments": "{}",
+							"output": "A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. "
+						},
+						{
+							"type": "function_call",
+							"call_id": "call_1",
+							"name": "look",
+							"arguments": "{}"
+						},
+						{
+							"type": "function_call_output",
+							"call_id": "call_1",
+							"output": "ok"
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "look",
+							"parameters": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 55
+				}
+			}
+		},
+		{
+			"name": "an output in parts",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "Plot it."
+						},
+						{
+							"type": "mcp_call",
+							"id": "mcptoolu_01HBUNQsAhVwGmN8oX5tF3cq",
+							"approval_request_id": null,
+							"server_label": "wiki",
+							"name": "plot",
+							"arguments": "{}",
+							"output": [
+								{
+									"type": "output_text",
+									"text": "A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. A plot of the yearly revenue in millions, which rises from 3 to 12. "
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": "What does it show?"
+						}
+					],
+					"tools": []
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid type for 'input[1].output': expected a string, but got an array instead.",
+						"type": "invalid_request_error",
+						"param": "input[1].output",
+						"code": "invalid_type"
+					}
+				}
+			}
+		}
+	]
+}

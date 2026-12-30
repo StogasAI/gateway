@@ -55,8 +55,7 @@ type Attachment struct {
 	// input_file or input_video_reference.
 	Kind      string
 	Responses bool
-	// ToolResult says that the part is in a tool result, which only some deployments read images,
-	// files and audio from (Capabilities.ToolResultImages and ToolResultDocuments).
+	// ToolResult says that the part is in a tool result (movesResultMedia).
 	ToolResult bool
 	// Instructions says that the part is in a system or a developer message, which hold only text for
 	// Claude and Gemini.
@@ -92,26 +91,19 @@ func AttachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 // routingSubject names the deployments of a refusal that routing gives, when no candidate is left.
 const routingSubject = "any deployment that this request can use"
 
+// movesResultMedia reports whether the deployment reads an image, a file or audio only in a message of the user, into
+// which one of a tool's result then goes (bridge.MediaBehindResults). The interfaces that carry files in a result carry
+// audio too: OpenAI's Responses (capture openai/tool-result-audio) and Gemini's (capture
+// google-cloud/generate-content-file-types).
+func (d *Deployment) movesResultMedia(kind string) bool {
+	if strings.Contains(kind, "image") {
+		return !d.Capabilities.ToolResultImages
+	}
+	return !d.Capabilities.ToolResultDocuments
+}
+
 // attachmentError names the deployments that cannot read the attachment as subject.
 func attachmentError(provider schemas.ModelProvider, deployment Deployment, attachment Attachment, subject string) error {
-	if attachment.ToolResult {
-		switch attachment.Kind {
-		case "image_url", "input_image":
-			if !deployment.Capabilities.ToolResultImages {
-				return attachmentRefusal(attachment.Path, " images in tool results are not supported by "+subject)
-			}
-		case "file", "input_file":
-			if !deployment.Capabilities.ToolResultDocuments {
-				return attachmentRefusal(attachment.Path, " files in tool results are not supported by "+subject)
-			}
-		default:
-			// The interfaces that carry files there carry audio too: OpenAI's Responses (capture
-			// openai/tool-result-audio) and Gemini's (capture google-cloud/generate-content-file-types).
-			if !deployment.Capabilities.ToolResultDocuments {
-				return attachmentRefusal(attachment.Path, " audio in tool results is not supported by "+subject)
-			}
-		}
-	}
 	claude := deployment.UsesClaudeWire()
 	gemini := deployment.runsGemini()
 	if attachment.Instructions && (claude || gemini) {
@@ -160,10 +152,12 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	if (gemini || CloudRunsModel(provider, deployment)) && !cloudFetchesURLs(deployment) && remoteURL(attachment.URL) {
 		return attachmentRefusal(attachment.Path, " URLs are not supported by "+subject+"; send the content inline")
 	}
-	// Bedrock's Chat Completions API reads the type of a file in the request from its filename alone,
-	// and refuses one whose name has no extension that it lists (capture aws/chat-completions-files).
-	if bedrockFile && !inS3 &&
-		!slices.Contains(deployment.DocumentFormats.Extensions, strings.ToLower(filepath.Ext(attachment.Filename))) {
+	// Bedrock reads the type of a file in the request from its filename alone, and refuses one whose name
+	// has no extension that it lists (capture aws/chat-completions-files). Core names a file without a name
+	// after its type, and gives a PDF or an Office file whose name has no extension the one of its type.
+	extension := strings.ToLower(filepath.Ext(attachment.Filename))
+	named := attachment.Filename == "" || extension == "" && attachment.extractable.Family != filetype.Text
+	if bedrockFile && !inS3 && !named && !slices.Contains(deployment.DocumentFormats.Extensions, extension) {
 		return attachmentRefusal(attachment.Path, " needs a filename whose extension "+subject+" reads, such as .pdf")
 	}
 	return nil
@@ -490,6 +484,13 @@ func deploymentReads(attachments []Attachment, selection routingSelection) bool 
 		}
 	}
 	return true
+}
+
+// readsInPlace reports whether a deployment reads each of these attachments where it stands, a tool's in the result too.
+func readsInPlace(attachments []Attachment, selection routingSelection) bool {
+	return deploymentReads(attachments, selection) && !slices.ContainsFunc(attachments, func(attachment Attachment) bool {
+		return attachment.ToolResult && attachment.extractable.Family == "" && selection.deployment.movesResultMedia(attachment.Kind)
+	})
 }
 
 // attachmentReason is a refusal that pairs give an attachment, with their deployments, and with the

@@ -35,6 +35,11 @@ type waitingCalls struct {
 // anthropic/call-ids-of-other-providers).
 const claudeCallID = "srvtoolu_"
 
+// claudeMCPCallID starts the ID of each call that Claude makes of an MCP server. OpenAI and Azure take such a call back
+// where its output is a string, but show their models no earlier MCP call (capture openai/mcp-calls-in-history). In a
+// conversation with Claude the model has read it, so another one gets it as a note (bridge.CallAsText).
+const claudeMCPCallID = "mcptoolu_"
+
 // readWaitingCalls reads a Responses input once, in order.
 func readWaitingCalls(input json.RawMessage) waitingCalls {
 	calls := waitingCalls{runs: map[string]HostedTool{}, lost: map[string]bool{}}

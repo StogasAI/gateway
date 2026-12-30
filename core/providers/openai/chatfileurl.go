@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
@@ -327,10 +329,30 @@ func fileDataNeedsDataURL(fileData *string) bool {
 
 // fileNeedsWireRewrite reports whether a file block carries something openAIWireFile has to
 // change before it can go out: a file_type to fold into file_data, bare file_data, or inline
-// file_data with no filename beside it.
+// file_data whose filename is missing or incomplete (wireFilename).
 func fileNeedsWireRewrite(fileData, filename, fileType *string) bool {
 	return fileType != nil || fileDataNeedsDataURL(fileData) ||
-		(fileData != nil && *fileData != "" && (filename == nil || *filename == ""))
+		(fileData != nil && *fileData != "" && wireFilename(*fileData, filename, fileType) != filename)
+}
+
+// wireFilename is the name that goes out beside inline data. A PDF or an Office file whose name has no extension, such
+// as the title of one of Claude's documents, gets the one of its type, because Bedrock reads a file's type from its name
+// alone.
+func wireFilename(data string, filename, fileType *string) *string {
+	missing := filename == nil || *filename == ""
+	if !missing && path.Ext(*filename) != "" {
+		return filename
+	}
+	name := defaultInlineFilename(data, fileType)
+	if missing {
+		return &name
+	}
+	extension := path.Ext(name)
+	if extension != ".pdf" && !slices.Contains(slices.Collect(maps.Values(officeDocumentExtensions)), extension) {
+		return filename
+	}
+	name = *filename + extension
+	return &name
 }
 
 // openAIWireFile returns file_data as a data URL and a filename to go with it. OpenAI rejects
@@ -343,8 +365,8 @@ func openAIWireFile(fileData, filename, fileType *string) (*string, *string) {
 		return nil, filename
 	}
 	data := fileDataAsDataURL(*fileData, fileType)
-	if data != "" && (filename == nil || *filename == "") {
-		filename = schemas.Ptr(defaultInlineFilename(data, fileType))
+	if data != "" {
+		filename = wireFilename(data, filename, fileType)
 	}
 	return &data, filename
 }

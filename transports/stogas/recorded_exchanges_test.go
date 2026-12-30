@@ -172,6 +172,8 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 	{"", `responses request adds \.input\[\]\.(content|output)\[\]\.detail: auto`, "core states the default detail of an image"},
 	{"openai/call-arguments-forms", `responses request \.input\[\]\.arguments: {}, not`, "a call without arguments has an empty object"},
 	{"openai/agent-messages", `responses request \.input\[\]\.encrypted_function_args: 0 entries, not 1`, "the list tells only the client which arguments are ciphertext"},
+	{"openai/mcp-history-without-server", `responses request( adds)? \.input\[\]\.(id: <nil>, not mcptoolu_\S+|(arguments|name|output|server_label): <nil>, not .*|type: message, not mcp_call|content: An earlier model called .*|role: user)`, "OpenAI shows its models no earlier MCP call, so they read one of Claude's as a note"},
+	{"azure/mcp-history-without-server", `responses request( adds)? \.input\[\]\.(id: <nil>, not mcptoolu_\S+|(arguments|name|output|server_label): <nil>, not .*|type: message, not mcp_call|content: An earlier model called .*|role: user)`, "as at OpenAI"},
 	{"openai/container-replay", `responses request \.input\[\]\.outputs: 0 entries, not 1`, "OpenAI does not read the images of an earlier run"},
 	{"openai/image-generation-replay", `responses request \.input\[\]\.(action|background|output_format|quality|result|revised_prompt|size): <nil>, not .*`, "OpenAI reads an earlier image by its ID alone"},
 

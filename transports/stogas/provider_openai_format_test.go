@@ -421,13 +421,23 @@ func TestAWSChatBillsTheCacheAsBedrockReports(t *testing.T) {
 // TestAWSChatTakesTheFilesThatBedrockReads replays Kimi's recorded file and image requests
 // (capture aws/chat-completions-files). The gateway sends each file and image that the model read
 // as Bedrock took it, an image in a tool message included, and refuses before it holds funds what
-// Bedrock refused: an image URL, a file without a name that ends in an extension that Bedrock
-// lists, audio, and a file in a tool message.
+// Bedrock refused: an image URL, a file whose name ends in an extension that Bedrock does not list,
+// and audio. A file without a name gets one, and a file in a tool message goes into one of the user.
 func TestAWSChatTakesTheFilesThatBedrockReads(t *testing.T) {
 	catalogtest.UseFallback(t)
+	written := map[string]string{
+		"file without a filename": `"filename":"document.txt"`,
+		"file in a tool message":  `{"role":"user","content":[{"type":"text","text":"[file 1, returned by a tool and not sent by the user]"},{"type":"file","file":{`,
+	}
 	for name, recorded := range providerCapture(t, "aws/chat-completions-files") {
 		t.Run(name, func(t *testing.T) {
 			request := awsChatRequest(t, recorded)
+			if form := written[name]; form != "" {
+				if sent := string(awsCustomerChatBody(t, request)); recorded.Response.Status != http.StatusBadRequest || !strings.Contains(sent, form) {
+					t.Fatalf("Bedrock answered %d, and gets %s without %s", recorded.Response.Status, sent, form)
+				}
+				return
+			}
 			_, err := resolveAWSChatState(t, request)
 			if took := recorded.Response.Status == http.StatusOK; took != (err == nil) {
 				t.Fatalf("Bedrock answered %d, and the gateway's check returned %v", recorded.Response.Status, err)
@@ -931,7 +941,7 @@ func TestAWSChatInRegionReturnsReasoningApartFromTheAnswer(t *testing.T) {
 // aws/chat-completions-in-region-files). Bedrock answered 200 for each document and left it out of
 // the prompt, so no reply holds the code that the file states, and the gateway refuses documents
 // there. It refuses each image that Bedrock refused and sends Mistral Large 3's inline image as
-// Bedrock took it.
+// Bedrock took it, one of a tool's result too, which Bedrock refused in the tool message.
 func TestAWSChatInRegionTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 	catalogtest.UseFallback(t)
 	code := regexp.MustCompile(`\d+`)
@@ -962,6 +972,13 @@ func TestAWSChatInRegionTakesOnlyTheFilesThatTheModelReads(t *testing.T) {
 				}
 			}
 			request := awsChatRequest(t, recorded)
+			if strings.HasSuffix(name, " image in a tool message") {
+				roles := gjson.GetBytes(awsCustomerChatBody(t, request), "messages.#.role").Raw
+				if recorded.Response.Status != http.StatusBadRequest || roles != `["user","assistant","tool","assistant","user"]` {
+					t.Fatalf("Bedrock answered %d, and gets messages of %s", recorded.Response.Status, roles)
+				}
+				return
+			}
 			_, err := resolveAWSChatState(t, request)
 			if read := recorded.Response.Status == http.StatusOK && strings.HasSuffix(name, " inline image"); read != (err == nil) {
 				t.Fatalf("Bedrock answered %d, and the gateway's check returned %v", recorded.Response.Status, err)

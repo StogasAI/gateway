@@ -104,7 +104,8 @@ func TestEveryModelGetsResultsWhereItReadsThem(t *testing.T) {
 
 // toolLoop writes the conversation of a provider's body in one line: each text with its role, each call with
 // its function and arguments, and each result with the function of its call. Results that follow one another
-// stand in alphabetical order, since every provider finds the call of a result by its ID.
+// stand in alphabetical order, since every provider finds the call of a result by its ID. The space with which
+// Mistral's models answer a result stays out (TestMistralAnswersEachToolBeforeTheUser).
 func toolLoop(t *testing.T, body []byte) string {
 	t.Helper()
 	request := gjson.ParseBytes(body)
@@ -158,6 +159,7 @@ func toolLoop(t *testing.T, body []byte) string {
 					call(block.Get("id").Str, block.Get("name").Str, block.Get("input").Raw)
 				case block.Get("functionCall").Exists():
 					call(block.Get("functionCall.name").Str, block.Get("functionCall.name").Str, block.Get("functionCall.args").Raw)
+				case block.Raw == `" "`:
 				case block.Type == gjson.String && item.Get("role").Str != "tool":
 					steps = append(steps, item.Get("role").Str+": "+block.Str)
 				case block.Get("text").Str != "":

@@ -53,9 +53,9 @@ func (req *OpenAIChatRequest) switchTemplateReasoning() {
 }
 
 // fitChatToMistral renames the output limit, whose newer name Mistral Large 3 on Azure refuses, maps the ID of
-// each tool call, which another model can have made, to the only form that Mistral's chat format takes, and
-// writes the reasoning of an earlier reply as the part in which Mistral's models read it. The field
-// reasoning_content is refused.
+// each tool call, which another model can have made, to the only form that Mistral's chat format takes, writes
+// the reasoning of an earlier reply as the part in which Mistral's models read it, because they refuse the field
+// reasoning_content, and lets the model speak between a tool and the user.
 func (req *OpenAIChatRequest) fitChatToMistral() {
 	if req.MaxCompletionTokens != nil {
 		req.MaxTokens, req.MaxCompletionTokens = req.MaxCompletionTokens, nil
@@ -80,6 +80,31 @@ func (req *OpenAIChatRequest) fitChatToMistral() {
 			}
 		}
 	}
+	req.Messages = answeredResults(req.Messages)
+}
+
+// answeredResults puts an assistant message with a space wherever the user follows the result of a tool, also
+// behind a system message there. Mistral Large 3 and the chat templates of Mistral's open models refuse that
+// order, which coding agents often send. A space leaves the model no words to repeat, and an empty message is
+// refused.
+func answeredResults(messages []OpenAIMessage) []OpenAIMessage {
+	answered := make([]OpenAIMessage, 0, len(messages))
+	result := false
+	for _, message := range messages {
+		switch message.Role {
+		case schemas.ChatMessageRoleTool:
+			result = true
+		case schemas.ChatMessageRoleAssistant:
+			result = false
+		case schemas.ChatMessageRoleUser:
+			if result {
+				answered = append(answered, OpenAIMessage{Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: schemas.Ptr(" ")}})
+			}
+			result = false
+		}
+		answered = append(answered, message)
+	}
+	return answered
 }
 
 // withThinkingPart returns the content of an assistant message behind its reasoning, in Mistral's form.
