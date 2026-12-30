@@ -189,8 +189,14 @@ func (p *requestParams) sends(name string) bool {
 
 // value returns a parameter as the request writes it, under whichever of its names.
 func (p *requestParams) value(name string) json.RawMessage {
+	_, value := p.written(name)
+	return value
+}
+
+// written returns a parameter as the request writes it, with the field that holds it.
+func (p *requestParams) written(name string) (string, json.RawMessage) {
 	if p == nil {
-		return nil
+		return "", nil
 	}
 	for _, field := range policy.ParamFields(name) {
 		value := p.fields[field]
@@ -199,10 +205,19 @@ func (p *requestParams) value(name string) json.RawMessage {
 			value = members[member]
 		}
 		if !rawJSONEmpty(value) {
-			return value
+			return field, value
 		}
 	}
-	return nil
+	return "", nil
+}
+
+// clientField is the field that sets a parameter in the client's own API, for an error about its value.
+func (p *requestParams) clientField(name string) string {
+	if p.messages {
+		return messagesNames[name]
+	}
+	field, _ := p.written(name)
+	return field
 }
 
 // cacheOption returns a member of the request's prompt_cache_options.

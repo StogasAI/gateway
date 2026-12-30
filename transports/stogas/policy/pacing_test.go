@@ -85,6 +85,7 @@ func TestSettingsNeedTheirPermissions(t *testing.T) {
 		"plugins.instructions":      {permissionInstructions, `{"plugins":{"instructions":{"text":"Be careful."}}}`},
 		"output.maxTokens":          {permissionMaxTokens, `{"output":{"maxTokens":8192}}`},
 		"output.maxReasoningEffort": {permissionMaxReasoningEffort, `{"output":{"maxReasoningEffort":"low"}}`},
+		"output.onExceed":           {permissionOnExceed, `{"output":{"onExceed":"refuse"}}`},
 	} {
 		var permission Permission
 		if err := json.Unmarshal([]byte(`{"allow":["`+name+`"]}`), &permission); err != nil {

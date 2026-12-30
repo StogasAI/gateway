@@ -1,12 +1,55 @@
 package catalog
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
+
+// A request above the cap of one credential's policy goes to a credential whose policy takes it, before any call. The
+// refusal names the cap only where no credential takes the request, and a rule that caps a deployment leaves the others.
+func TestARefusingCapLeavesOnlyItsOwnPairsOut(t *testing.T) {
+	loadTestCatalog(t)
+	const refusing = `{"output":{"maxTokens":1000,"onExceed":"refuse"}}`
+	resolve := func(limit int, documents ...string) (*ResolvedRequest, error) {
+		credentials := make([]int, len(documents))
+		for i := range credentials {
+			credentials[i] = i
+		}
+		return ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": credentials},
+			Body: fmt.Appendf(nil, `{"model":"deployment:openai-gpt-5.6-sol","input":"hello","max_output_tokens":%d}`, limit),
+			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
+				return RequestPolicy{Config: composedPolicy(t, documents[index])}, nil
+			},
+			CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { return nil },
+		})
+	}
+	for _, limit := range []int{1000, 1001} {
+		resolved, err := resolve(limit, refusing, `{}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := limit - 1000; resolved.CredentialIndex != want || resolved.OutputTokenLimit() != limit {
+			t.Fatalf("a limit of %d ran on credential %d with %d tokens", limit, resolved.CredentialIndex, resolved.OutputTokenLimit())
+		}
+	}
+	const message = "max_output_tokens must be at most 1000, as "
+	for document, holder := range map[string]string{
+		refusing: "output.maxTokens of the organization policy requires",
+		`{"output":{"onExceed":"refuse"},"rules":{"sol":{"when":"model.id == 'gpt-5.6-sol'","output":{"maxTokens":1000}}}}`: `rule "sol" of the organization policy requires`,
+	} {
+		_, err := resolve(5000, document, document)
+		if public := PublicError(err); public.Message != message+holder || public.Code != "parameter_limit_exceeded" || public.RefusedBy.Policy.Scope != policy.OrganizationScope {
+			t.Fatalf("%s: the refusal is %+v", document, public)
+		}
+	}
+	if resolved, err := resolve(5000, `{"output":{"onExceed":"refuse"},"rules":{"luna":{"when":"model.id == 'gpt-5.6-luna'","output":{"maxTokens":1000}}}}`); err != nil || resolved.OutputTokenLimit() != 5000 {
+		t.Fatalf("a rule for another model: %v", err)
+	}
+}
 
 // Each credential runs a request under its own policies, so a later one gets what the client sent and nothing of what
 // an earlier policy lowered or added.

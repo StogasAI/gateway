@@ -162,6 +162,7 @@ var requirementChoices = []struct {
 	{"input.asciiOnly", []any{true}},
 	{"output.maxTokens", []any{1, 8192, 10_000_000}},
 	{"output.maxReasoningEffort", []any{"minimal", "medium", "xhigh", "max"}},
+	{"output.onExceed", []any{"lower", "refuse"}},
 	{"plugins.pacing", []any{map[string]any{}, map[string]any{"intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
@@ -271,7 +272,7 @@ func normalize(value any) {
 	}
 }
 
-var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "refuse": 1}
+var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "lower": 0, "refuse": 1}
 
 // widened names the first setting that the later policy holds looser than the earlier one, or
 // nothing when every setting is as narrow or narrower.

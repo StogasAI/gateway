@@ -597,6 +597,9 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 		add("output.maxTokens", permissionMaxTokens, false, func(c *Config) bool {
 			return c.Output != nil && equal(c.Output.MaxTokens, o.MaxTokens)
 		})
+		add("output.onExceed", permissionOnExceed, false, func(c *Config) bool {
+			return c.Output != nil && c.Output.OnExceed == o.OnExceed
+		})
 	}
 	// These plugins name the policies whose settings for them combine. A required plugin replaces
 	// the defaults of that plugin alone.

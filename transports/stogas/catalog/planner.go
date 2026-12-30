@@ -318,7 +318,10 @@ func (d *plannedDeployment) examinePolicy(facts *factsCandidate, index int, valu
 	if err != nil || left != nil {
 		return value, left, err
 	}
-	if left = d.losesParameter(facts, value); left == nil {
+	if left = d.exceedsCap(value); left == nil {
+		left = d.losesParameter(facts, value)
+	}
+	if left == nil {
 		left = d.cannotRead(value)
 	}
 	if left == nil {
@@ -368,6 +371,21 @@ func (d *plannedDeployment) routed(values *resolvedPolicyValues, index int, valu
 		removed.Origin = &origin
 	}
 	return value, leftBy(&d.left.routedOut, value, removed), nil
+}
+
+// exceedsCap leaves out a pair whose policies refuse a request that asks for more than their caps (output.onExceed).
+func (d *plannedDeployment) exceedsCap(value RequestPolicy) *leftPair {
+	asked := d.variants.params.above(value.Config.OutputCaps(), d.selection.deployment)
+	if asked == (excess{}) {
+		return nil
+	}
+	setting, origin := "output.maxTokens", value.Config.MaxTokensOrigin
+	if asked.reasoning {
+		setting, origin = "output.maxReasoningEffort", value.Config.MaxReasoningEffortOrigin
+	}
+	by := value.refusedBy(origin())
+	holder, _ := settingHolders([]billing.RefusedBy{by}, setting)
+	return d.refused(refusalBy(outputLimitError(asked.field, asked.bound+", as "+holder+" requires"), by))
 }
 
 // losesParameter leaves out a pair whose deployment would serve the request without a parameter that must take effect.

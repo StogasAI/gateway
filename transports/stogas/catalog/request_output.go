@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -24,7 +26,7 @@ func (p *requestParams) under(caps *policy.Output, pair routingSelection) (routi
 	own, deployment := *p, *pair.deployment
 	own.fields = maps.Clone(p.fields)
 	pair.params, pair.deployment = &own, &deployment
-	capped, limit, err := own.capTokens(caps.MaxTokens, pair)
+	capped, limit, err := own.capTokens(caps, pair)
 	if err != nil {
 		return pair, nil, err
 	}
@@ -73,14 +75,66 @@ func (p *requestParams) under(caps *policy.Output, pair routingSelection) (routi
 	return pair, sortedNames(capped), nil
 }
 
+// excess is a value that a request sets above a cap: its field as the client calls it, what the cap leaves it, and
+// whether the cap is the one on reasoning.
+type excess struct {
+	field, bound string
+	reasoning    bool
+}
+
+// above returns the first value of the request that is above the caps of policies that refuse such a request
+// (policy.Output.Refuses). What the client wrote decides, whatever the deployment would make of it. A budget may take
+// the share of the output limit that stands for the effort.
+func (p *requestParams) above(caps *policy.Output, deployment *Deployment) excess {
+	if !caps.Refuses() {
+		return excess{}
+	}
+	limit, _ := p.limitOn(deployment)
+	budget, _ := rawIntValue(p.value("reasoning_max_tokens"))
+	if most := caps.MaxTokens; most != nil {
+		switch {
+		case p.outputLimit != nil && *p.outputLimit > *most:
+			return excess{field: p.clientField("max_output_tokens"), bound: "must be at most " + strconv.Itoa(*most)}
+		case p.outputLimit == nil && budget >= *most:
+			return excess{field: p.clientField("reasoning_max_tokens"), bound: "must be less than " + strconv.Itoa(*most)}
+		}
+		limit = min(limit, *most)
+	}
+	most := reasoningEffortIndex(caps.MaxReasoningEffort)
+	if most < 0 || most == len(policy.ReasoningEfforts)-1 {
+		return excess{}
+	}
+	// A message inside a Messages request can set the effort of the reply, and Claude also writes with the request's
+	// own where it does not think.
+	stated := cmp.Or(p.thinking.effort, p.thinking.written, rawStringValue(p.value("reasoning_effort")))
+	if reasoningEffortIndex(stated) > most {
+		return excess{field: p.clientField("reasoning_effort"), bound: "must be at most " + caps.MaxReasoningEffort, reasoning: true}
+	}
+	least := 0
+	if own := deployment.ReasoningMaxTokens; own != nil {
+		least = min(own.Minimum, limit)
+	}
+	if share, _ := providerUtils.GetBudgetTokensFromReasoningEffort(caps.MaxReasoningEffort, least, limit); budget > share {
+		return excess{field: p.clientField("reasoning_max_tokens"), bound: "must be at most " + strconv.Itoa(share), reasoning: true}
+	}
+	return excess{}
+}
+
+// limitOn is the most that a deployment writes for the request.
+func (p *requestParams) limitOn(deployment *Deployment) (int, error) {
+	limit, err := effectiveOutputTokenLimit(p.outputLimit, deployment.MaxOutputTokens)
+	if limit == 0 && !deployment.UsesClaudeWire() {
+		// Another provider reads a limit of 0 as none, or refuses it (HeldOutputTokens).
+		limit = deployment.MaxOutputTokens
+	}
+	return limit, err
+}
+
 // capTokens gives the request the cap as its output limit where the pair's deployment would write more, and returns
 // the names of what it lowered with the limit that holds then.
-func (p *requestParams) capTokens(most *int, pair routingSelection) (capped []string, limit int, err error) {
-	limit, err = effectiveOutputTokenLimit(p.outputLimit, pair.deployment.MaxOutputTokens)
-	if limit == 0 && !pair.deployment.UsesClaudeWire() {
-		// Another provider reads a limit of 0 as none, or refuses it (HeldOutputTokens).
-		limit = pair.deployment.MaxOutputTokens
-	}
+func (p *requestParams) capTokens(caps *policy.Output, pair routingSelection) (capped []string, limit int, err error) {
+	limit, err = p.limitOn(pair.deployment)
+	most := caps.MaxTokens
 	if err != nil || most == nil || *most >= limit {
 		return nil, limit, err
 	}
@@ -89,7 +143,8 @@ func (p *requestParams) capTokens(most *int, pair routingSelection) (capped []st
 		p.fields[p.limits[0]] = json.RawMessage(strconv.Itoa(*most))
 	}
 	// A reasoning budget keeps its share of the limit, because a provider refuses one that leaves the reply no room.
-	if budget, _ := rawIntValue(p.value("reasoning_max_tokens")); budget > 0 {
+	// Policies that refuse what is above a cap change nothing that the request sets.
+	if budget, _ := rawIntValue(p.value("reasoning_max_tokens")); budget > 0 && !caps.Refuses() {
 		p.replace("reasoning_max_tokens", max(1, min(budget, limit)*(*most)/limit))
 		if own := pair.deployment.ReasoningMaxTokens; own != nil && *most > own.Minimum {
 			capped = append(capped, "reasoning_max_tokens")
@@ -207,11 +262,13 @@ func readOutputLimit(raw json.RawMessage, field string) (int, error) {
 	return limit, nil
 }
 
-// outputLimitName is the client's name for the output limit field of its request: a Messages
-// request names max_tokens what its Responses form names max_output_tokens.
+// messagesNames are the names of the Messages API for parameters that errors about output name.
+var messagesNames = map[string]string{"max_output_tokens": "max_tokens", "reasoning_effort": "output_config.effort", "reasoning_max_tokens": "thinking.budget_tokens"}
+
+// outputLimitName is the client's name for the output limit field of its request.
 func outputLimitName(field string, messages bool) string {
-	if messages && field == "max_output_tokens" {
-		return "max_tokens"
+	if messages {
+		return cmp.Or(messagesNames[field], field)
 	}
 	return field
 }

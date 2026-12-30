@@ -50,7 +50,8 @@ const (
 	permissionMaxTokens
 	permissionMaxReasoningEffort
 	permissionInstructions
-	allPermissions     = permissionInstructions | (permissionInstructions - 1)
+	permissionOnExceed
+	allPermissions     = permissionOnExceed | (permissionOnExceed - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -58,8 +59,8 @@ const (
 // use the key at all.
 const accessUnits = permissionSchedule | permissionNetworks | permissionCountries | permissionTransports | permissionKeyExchanges | permissionAuthentication | permissionWorkloadIssuers
 
-// outputUnits are the caps of output.
-const outputUnits = permissionMaxTokens | permissionMaxReasoningEffort
+// outputUnits are the settings of output.
+const outputUnits = permissionMaxTokens | permissionMaxReasoningEffort | permissionOnExceed
 
 var permissionSections = map[string]Permission{
 	"access":                        accessUnits,
@@ -76,6 +77,7 @@ var permissionSections = map[string]Permission{
 	"output":                        outputUnits,
 	"output.maxTokens":              permissionMaxTokens,
 	"output.maxReasoningEffort":     permissionMaxReasoningEffort,
+	"output.onExceed":               permissionOnExceed,
 	"limits":                        permissionLimits,
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,

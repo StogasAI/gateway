@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -355,9 +356,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low"},"plugins":{"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"plugins":{"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max"},"plugins":{"classification":[],"instructions":{},"redaction":{},"promptCaching":"off"},"routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"plugins":{"classification":[],"instructions":{},"redaction":{},"promptCaching":"off"},"routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -391,8 +392,8 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 			if (active.MediaTypes() != nil && len(active.MediaTypes().Allow) > 0) != withRequired || (active.PromptCaching() == PromptCaching1h) != withRequired {
 				t.Fatalf("required=%v: media types %+v, prompt caching %s", withRequired, active.MediaTypes(), active.PromptCaching())
 			}
-			if want := map[bool]Output{false: {new(10_000_000), "max"}, true: {new(8192), "low"}}[withRequired]; *active.Output.MaxTokens != *want.MaxTokens || active.Output.MaxReasoningEffort != want.MaxReasoningEffort {
-				t.Fatalf("required=%v: output %d tokens at %s", withRequired, *active.Output.MaxTokens, active.Output.MaxReasoningEffort)
+			if want := map[bool]Output{false: {new(10_000_000), "max", OnExceedLower}, true: {new(8192), "low", OnExceedRefuse}}[withRequired]; !reflect.DeepEqual(*active.Output, want) {
+				t.Fatalf("required=%v: output %s", withRequired, encode(active.Output))
 			}
 			if want := map[bool]string{true: "Answer in German."}[withRequired]; active.Instructions() != want {
 				t.Fatalf("required=%v: instructions %q", withRequired, active.Instructions())
@@ -791,7 +792,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	}
 	if want := []string{
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
-		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes", "output.maxReasoningEffort", "output.maxTokens",
+		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes", "output.maxReasoningEffort", "output.maxTokens", "output.onExceed",
 		"plugins.classification", "plugins.export", "plugins.instructions", "plugins.pacing", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
 		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.dropParameters", "routing.fallbackOrder", "routing.fallbacks",
 		"routing.filter", "routing.missingEncryptionKeys", "routing.nodes", "routing.retries",

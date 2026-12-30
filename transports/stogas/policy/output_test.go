@@ -6,28 +6,39 @@ import (
 	"testing"
 )
 
-// The smallest number of tokens and the lowest effort of a chain hold, each on its own. A requirement replaces a
-// default, and a rule on the deployment caps only the deployments that it matches.
+// The smallest number of tokens and the lowest effort of a chain hold, each on its own, and a request above them is
+// refused where any policy refuses it. A requirement replaces a default, and a rule on the deployment caps only the
+// deployments that it matches.
 func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 	output := func(caps string) string { return `{"output":` + caps + `}` }
 	inRule := func(rule, caps string) string { return `{"rules":{"capped":{` + rule + `,"output":` + caps + `}}}` }
 	for name, tc := range map[string]struct {
-		sources []string
-		tokens  int
-		effort  string
+		sources  []string
+		tokens   int
+		effort   string
+		onExceed string
 	}{
-		"no policy caps anything": {[]string{`{}`, `{"timeouts":{"totalSeconds":30}}`}, 0, ""},
-		"the organization":        {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), `{}`}, 8192, "medium"},
-		"a key":                   {[]string{`{}`, output(`{"maxReasoningEffort":"low"}`)}, 0, "low"},
-		"lower caps":              {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), output(`{"maxTokens":100,"maxReasoningEffort":"low"}`)}, 100, "low"},
-		"higher caps":             {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), output(`{"maxTokens":10000000,"maxReasoningEffort":"max"}`)}, 8192, "medium"},
-		"each on its own":         {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"high"}`), output(`{"maxTokens":9000,"maxReasoningEffort":"minimal"}`)}, 8192, "minimal"},
-		"another one's cap stays": {[]string{output(`{"maxTokens":8192}`), output(`{"maxReasoningEffort":"xhigh"}`)}, 8192, "xhigh"},
-		"a default":               {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`)}, 8192, "low"},
-		"a requirement replaces":  {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`), output(`{"maxTokens":32000}`)}, 32000, "low"},
-		"a neutral one replaces":  {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`), output(`{"maxTokens":10000000,"maxReasoningEffort":"max"}`)}, 10000000, "max"},
-		"a rule that applies":     {[]string{inRule(`"when":"provider.id == 'openai'"`, `{"maxTokens":8192}`)}, 8192, ""},
-		"a rule that does not":    {[]string{inRule(`"when":"provider.id == 'azure'"`, `{"maxTokens":8192}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low"},
+		"no policy caps anything": {[]string{`{}`, `{"timeouts":{"totalSeconds":30}}`}, 0, "", ""},
+		"the organization":        {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), `{}`}, 8192, "medium", ""},
+		"a key":                   {[]string{`{}`, output(`{"maxReasoningEffort":"low"}`)}, 0, "low", ""},
+		"lower caps":              {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), output(`{"maxTokens":100,"maxReasoningEffort":"low"}`)}, 100, "low", ""},
+		"higher caps":             {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"medium"}`), output(`{"maxTokens":10000000,"maxReasoningEffort":"max"}`)}, 8192, "medium", ""},
+		"each on its own":         {[]string{output(`{"maxTokens":8192,"maxReasoningEffort":"high"}`), output(`{"maxTokens":9000,"maxReasoningEffort":"minimal"}`)}, 8192, "minimal", ""},
+		"another one's cap stays": {[]string{output(`{"maxTokens":8192}`), output(`{"maxReasoningEffort":"xhigh"}`)}, 8192, "xhigh", ""},
+		"a default":               {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`)}, 8192, "low", ""},
+		"a requirement replaces":  {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`), output(`{"maxTokens":32000}`)}, 32000, "low", ""},
+		"a neutral one replaces":  {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"maxReasoningEffort":"low"}`), output(`{"maxTokens":10000000,"maxReasoningEffort":"max"}`)}, 10000000, "max", ""},
+		"a rule that applies":     {[]string{inRule(`"when":"provider.id == 'openai'"`, `{"maxTokens":8192}`)}, 8192, "", ""},
+		"a rule that does not":    {[]string{inRule(`"when":"provider.id == 'azure'"`, `{"maxTokens":8192}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low", ""},
+
+		"a refusal beside its cap":  {[]string{output(`{"maxTokens":8192,"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
+		"a refusal under a cap":     {[]string{output(`{"maxTokens":8192}`), output(`{"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
+		"a refusal over a cap":      {[]string{output(`{"onExceed":"refuse"}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low", OnExceedRefuse},
+		"no way out of a refusal":   {[]string{output(`{"maxTokens":8192,"onExceed":"refuse"}`), output(`{"onExceed":"lower"}`)}, 8192, "", OnExceedRefuse},
+		"a refusal by default":      {[]string{inRule(`"mode":"default"`, `{"onExceed":"refuse"}`), output(`{"maxTokens":8192}`)}, 8192, "", OnExceedRefuse},
+		"a default refusal ended":   {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"onExceed":"refuse"}`), output(`{"onExceed":"lower"}`)}, 8192, "", OnExceedLower},
+		"a refusal for a provider":  {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'openai'"`, `{"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
+		"a refusal for another one": {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'azure'"`, `{"onExceed":"refuse"}`)}, 8192, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entries := make([]ScopedSource, len(tc.sources))
@@ -46,8 +57,8 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 			if active.Output != nil {
 				got = *active.Output
 			}
-			if got.MaxReasoningEffort != tc.effort || (got.MaxTokens == nil) != (tc.tokens == 0) || got.MaxTokens != nil && *got.MaxTokens != tc.tokens {
-				t.Fatalf("caps %s, want %d tokens at effort %q", encode(got), tc.tokens, tc.effort)
+			if got.MaxReasoningEffort != tc.effort || (got.MaxTokens == nil) != (tc.tokens == 0) || got.MaxTokens != nil && *got.MaxTokens != tc.tokens || got.OnExceed != tc.onExceed {
+				t.Fatalf("caps %s, want %d tokens at effort %q and %q above them", encode(got), tc.tokens, tc.effort, tc.onExceed)
 			}
 		})
 	}
@@ -56,7 +67,7 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for caps, reason := range map[string]string{
-		`{}`:                             "requires maxTokens or maxReasoningEffort",
+		`{}`:                             "requires maxTokens, maxReasoningEffort or onExceed",
 		`{"maxTokens":0}`:                "positive integer",
 		`{"maxTokens":-1}`:               "positive integer",
 		`{"maxTokens":9007199254740992}`: "positive integer",
@@ -66,6 +77,8 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 		`{"maxReasoningEffort":"none"}`:  "minimal, low, medium, high, xhigh or max",
 		`{"maxReasoningEffort":"LOW"}`:   "minimal, low, medium, high, xhigh or max",
 		`{"maxReasoningEffort":""}`:      "must not be empty",
+		`{"onExceed":"fail"}`:            "lower or refuse",
+		`{"onExceed":""}`:                "must not be empty",
 		`{"max_tokens":8192}`:            "max_tokens",
 		`8192`:                           "invalid source configuration",
 	} {

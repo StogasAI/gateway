@@ -281,6 +281,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"input.mediaTypes":              {"candidate", "restriction", "allowed types intersect and denied types join"},
 		"output.maxTokens":              {"candidate", "restriction", "minimum"},
 		"output.maxReasoningEffort":     {"candidate", "restriction", "the lowest effort"},
+		"output.onExceed":               {"candidate", "restriction", "refuse when any policy sets it"},
 		"plugins.instructions":          {"candidate", "step", "every text, the broadest policy's first"},
 		"plugins.pacing":                {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},

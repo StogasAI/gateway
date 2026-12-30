@@ -1401,7 +1401,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 				out.Input = out.Input.combine(&Input{MediaTypes: in.MediaTypes})
 			}
 		}
-		out.Output = out.Output.lowest(config.Output, allowed)
+		out.Output = out.Output.combine(config.Output, allowed)
 		if config.Timeouts != nil {
 			if out.Timeouts == nil {
 				out.Timeouts = &Timeouts{}
