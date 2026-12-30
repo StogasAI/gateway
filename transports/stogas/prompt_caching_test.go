@@ -20,7 +20,7 @@ import (
 // and returns the body that its provider gets.
 func underPromptCaching(t *testing.T, mode, provider, path, body string) (*State, map[string]json.RawMessage) {
 	t.Helper()
-	config := organizationPolicy(t, `{"plugins":{"promptCaching":"`+mode+`"}}`)
+	config := organizationPolicy(t, `{"promptCaching":"`+mode+`"}`)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{provider: {0}},
 		Method:               "POST",
@@ -258,7 +258,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 		{"a request with four marks", marked, 4, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := organizationPolicy(t, `{"plugins":{"promptCaching":"12h"}}`)
+			config := organizationPolicy(t, `{"promptCaching":"12h"}`)
 			body := `{"model":"deployment:` + model + `","max_tokens":16,` + tc.body + `}`
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body), Policy: config})
 			if err != nil || resolution.Deployment.ID != model {

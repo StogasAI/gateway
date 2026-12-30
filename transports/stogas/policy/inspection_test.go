@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 func TestInspectionAtSavedResourceScopes(t *testing.T) {
@@ -52,9 +53,9 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 		Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 		Blob:  base64.RawURLEncoding.EncodeToString(make([]byte, MaxSourceBytes-1024)),
 	}
-	encoded, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"encrypted": envelope}}})
+	encoded, _ := json.Marshal(map[string]any{"redaction": map[string]any{"encrypted": envelope}})
 	entries := []InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"redaction":{"presets":["email_address"]}}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"redaction":{"presets":["email_address"]}}`)},
 		{Scope: RoleScope, ID: "first", Config: encoded},
 		{Scope: RoleScope, ID: "second", Config: encoded},
 		{Scope: KeyScope, Config: json.RawMessage(`{}`)},
@@ -64,7 +65,7 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 	if err != nil {
 		t.Fatal(err)
 	}
-	opaque := result.Effective["uncheckedPlugins"].([]map[string]any)
+	opaque := result.Effective["uncheckedSections"].([]map[string]any)
 	if len(opaque) != 2 || opaque[0]["policy"].(map[string]any)["id"] != "first" || opaque[1]["policy"].(map[string]any)["id"] != "second" {
 		t.Fatalf("opaque identities changed: %v", opaque)
 	}
@@ -74,12 +75,12 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 	for _, item := range opaque {
 		var got any
 		config, _ := item["config"].(json.RawMessage)
-		if item["plugin"] != "redaction" || json.Unmarshal(config, &got) != nil || !reflect.DeepEqual(got, want) {
-			t.Fatal("inspection changed an encrypted plugin or lost its name")
+		if item["section"] != "redaction" || json.Unmarshal(config, &got) != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal("inspection changed an encrypted section or lost its name")
 		}
 	}
-	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
-		t.Fatal("opaque plugins displaced readable requirements")
+	if redactions := result.Effective["redactions"].([]*redactionconfig.Config); len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
+		t.Fatal("opaque sections displaced readable requirements")
 	}
 	after, _ := json.Marshal(entries)
 	if string(before) != string(after) {
@@ -98,12 +99,9 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128),
 					Salt: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 					Blob: base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(index)}, 250_000))}
-				processing := map[string]any{"export": map[string]any{"encrypted": envelope}}
-				doc := map[string]any{}
+				doc := map[string]any{"export": map[string]any{"encrypted": envelope}}
 				if conditional {
-					doc["rules"] = map[string]any{"selected": map[string]any{"plugins": processing}}
-				} else {
-					doc["plugins"] = processing
+					doc = map[string]any{"rules": map[string]any{"selected": doc}}
 				}
 				scope := RoleScope
 				if index == 0 {
@@ -135,7 +133,7 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 
 func TestOpenedSourceKeepsReadableAndDecryptedSections(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
-	raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"textExtraction": map[string]any{"text": "always"}, "redaction": map[string]any{"encrypted": fixture.Envelope}}})
+	raw, _ := json.Marshal(map[string]any{"textExtraction": map[string]any{"text": "always"}, "redaction": map[string]any{"encrypted": fixture.Envelope}})
 	document, err := ParseSourceDocument(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +144,7 @@ func TestOpenedSourceKeepsReadableAndDecryptedSections(t *testing.T) {
 	}
 	processing := opened.Config.Processing
 	if processing == nil || processing.Redaction == nil || processing.TextExtraction["text"] != TextExtractionAlways {
-		t.Fatal("opening lost a readable or decrypted plugin")
+		t.Fatal("opening lost a readable or decrypted section")
 	}
 }
 
@@ -157,11 +155,11 @@ func TestInspectionUsesExecutionPatternValidationAndTypedEditErrors(t *testing.T
 			{"redaction": redaction},
 			{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://collector.example/", "redaction": redaction}}}},
 		} {
-			raw, _ := json.Marshal(map[string]any{"plugins": processing})
+			raw, _ := json.Marshal(processing)
 			if _, err := InspectSource(raw); err == nil {
 				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
 			}
-			raw, _ = json.Marshal(map[string]any{"rules": map[string]any{"all": map[string]any{"plugins": processing}}})
+			raw, _ = json.Marshal(map[string]any{"rules": map[string]any{"all": processing}})
 			if _, err := InspectSource(raw); err == nil {
 				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
 			}
@@ -213,7 +211,7 @@ func TestInspectionChecksTheEditedPolicyAsASaveDoes(t *testing.T) {
 	edit := &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(`{}`)}
 	for name, config := range map[string]string{
 		"filter that is no condition": `{"routing":{"filter":"provider.id"}}`,
-		"unsafe redaction pattern":    `{"plugins":{"redaction":{"customPattern":"(a)\\1"}}}`,
+		"unsafe redaction pattern":    `{"redaction":{"customPattern":"(a)\\1"}}`,
 	} {
 		if _, err := InspectSource(json.RawMessage(config)); err == nil {
 			t.Fatalf("%s: a save accepts it", name)
@@ -231,28 +229,28 @@ func TestInspectionChecksTheEditedPolicyAsASaveDoes(t *testing.T) {
 func TestInspectionSharesEqualProcessingAcrossDifferentSources(t *testing.T) {
 	inspector := NewInspector(nil, false)
 	for _, entry := range []InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["alice"]}]}},"routing":{"filter": "provider.id != \"first\""}}`)},
-		{Scope: KeyScope, Config: json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["alice"]}]}},"routing":{"filter": "provider.id != \"second\""}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"redaction":{"literals":[{"values":["alice"]}]},"routing":{"filter": "provider.id != \"first\""}}`)},
+		{Scope: KeyScope, Config: json.RawMessage(`{"redaction":{"literals":[{"values":["alice"]}]},"routing":{"filter": "provider.id != \"second\""}}`)},
 	} {
 		if err := inspector.Add(entry); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if inspector.sources[0].Value.Config.Processing != inspector.sources[1].Value.Config.Processing {
-		t.Fatal("equal plugins must be compiled once within one inspection")
+		t.Fatal("equal sections must be compiled once within one inspection")
 	}
 	if inspector.sources[0].Value.Digest == inspector.sources[1].Value.Digest {
-		t.Fatal("sharing a plugin changed source identity")
+		t.Fatal("sharing a section changed source identity")
 	}
 	result, err := inspector.Finish()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if filter := result.Effective["routing"].(map[string]any)["filter"]; filter != `(provider.id != "first") && (provider.id != "second")` {
-		t.Fatalf("sharing plugins lost a filter: %v", filter)
+		t.Fatalf("sharing sections lost a filter: %v", filter)
 	}
-	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != 1 {
-		t.Fatalf("sharing plugins repeated a literal: %+v", redactions)
+	if redactions := result.Effective["redactions"].([]*redactionconfig.Config); len(redactions) != 1 || len(redactions[0].Literals) != 1 {
+		t.Fatalf("sharing sections repeated a literal: %+v", redactions)
 	}
 }
 
@@ -261,7 +259,7 @@ func BenchmarkInspectionSharedPolicies(b *testing.B) {
 	for i := range values {
 		values[i] = strings.Repeat("x", 40) + string(rune('一'+i))
 	}
-	raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": values}}}}})
+	raw, _ := json.Marshal(map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": values}}}})
 	entries := make([]InspectionSource, MaxSources)
 	for i := range entries {
 		entries[i] = InspectionSource{Scope: RoleScope, Config: raw}
@@ -322,7 +320,7 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 			scope = KeyScope
 		}
 		raw, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": fmt.Sprintf(`model.id != "blocked-%d"`, i)},
-			"plugins": map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": values}}}}})
+			"redaction": map[string]any{"literals": []any{map[string]any{"values": values}}}})
 		if err := inspector.Add(InspectionSource{Scope: scope, Config: raw}); err != nil {
 			t.Fatal(err)
 		}
@@ -331,7 +329,7 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != len(values) {
+	if redactions := result.Effective["redactions"].([]*redactionconfig.Config); len(redactions) != 1 || len(redactions[0].Literals) != len(values) {
 		t.Fatalf("the shared dictionary does not show once: %d redactions", len(redactions))
 	}
 	if filter := result.Effective["routing"].(map[string]any)["filter"].(string); strings.Count(filter, " && ") != MaxSources-1 {
@@ -346,7 +344,7 @@ func BenchmarkInspectionOpaqueRules(b *testing.B) {
 		envelope := customerkey.Envelope{Version: 1, KeyID: keyID,
 			Salt: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 			Blob: base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(i)}, 14_000))}
-		doc := map[string]any{"rules": map[string]any{"selected": map[string]any{"when": `provider.id == "openai"`, "plugins": map[string]any{"redaction": map[string]any{"encrypted": envelope}}}}}
+		doc := map[string]any{"rules": map[string]any{"selected": map[string]any{"when": `provider.id == "openai"`, "redaction": map[string]any{"encrypted": envelope}}}}
 		entries[i].Scope = RoleScope
 		if i == 0 {
 			entries[i].Scope = OrganizationScope
@@ -461,8 +459,8 @@ func TestInspectionNamesThePoliciesThatRequireTheSameSettings(t *testing.T) {
 }
 
 func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
-	org := `{"plugins":{"textExtraction":{"text":"off"}},"timeouts":{"totalSeconds":900},"rules":{"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`
-	key := `{"routing":{"retries":1},"rules":{"prefs":{"mode":"default","plugins":{"redaction":{"presets":["credit_card_number"]},"textExtraction":{"text":"always"}},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}}}}`
+	org := `{"textExtraction":{"text":"off"},"timeouts":{"totalSeconds":900},"rules":{"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`
+	key := `{"routing":{"retries":1},"rules":{"prefs":{"mode":"default","redaction":{"presets":["credit_card_number"]},"textExtraction":{"text":"always"},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}}}}`
 	inspection, err := InspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
@@ -472,14 +470,14 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	}
 	organization := map[string]any{"scope": OrganizationScope}
 	own := map[string]any{"scope": KeyScope, "id": "key"}
-	// A required plugin replaces the same plugin's default and no other: the
+	// A required section replaces the same section's default and no other: the
 	// key's default redaction still applies. A condition limits the
 	// replacement to the requests it matches, and the key's own requirement
 	// replaces its own default. Nothing requires an ordering, so the default
 	// sort applies.
 	want := []map[string]any{
-		{"setting": "plugins.textExtraction.text", "policy": organization},
 		{"setting": "routing.retries", "policy": own},
+		{"setting": "textExtraction.text", "policy": organization},
 		{"setting": "timeouts.outputIdleSeconds", "policy": organization, "rule": "openai", "conditional": true},
 		{"setting": "timeouts.totalSeconds", "policy": organization},
 	}
@@ -489,7 +487,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	}
 	// The key hears about the organization's requirements, not its own.
 	notes := []InspectionNote{
-		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"plugins.textExtraction.text", "timeouts.totalSeconds"}},
+		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"textExtraction.text", "timeouts.totalSeconds"}},
 		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"timeouts.outputIdleSeconds"}, Rules: []string{"openai"}},
 	}
 	if !reflect.DeepEqual(inspection.Notes, notes) {
@@ -587,9 +585,9 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 		fmt.Fprintf(&org, `"r%03d":{"when":"model.id == 'm%d'","timeouts":{"outputIdleSeconds":60}}`, i, i)
 		fmt.Fprintf(&key, `"d%03d":{"mode":"default","timeouts":{"outputIdleSeconds":30,"totalSeconds":900}}`, i)
 	}
-	org.WriteString(`},"plugins":{"textExtraction":{"text":"off"}}}`)
+	org.WriteString(`},"textExtraction":{"text":"off"}}`)
 	key.WriteString(`}}`)
-	folder := `{"rules":{"strict":{"plugins":{"textExtraction":{"text":"off"}}}}}`
+	folder := `{"rules":{"strict":{"textExtraction":{"text":"off"}}}}`
 	inspection, err := InspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org.String())},
 		{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
@@ -622,9 +620,9 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 	// A required rule without a condition replaces a default on every
 	// request, and the first requirement is named with how many others agree.
 	key = strings.Builder{}
-	key.WriteString(`{"rules":{"d":{"mode":"default","plugins":{"textExtraction":{"text":"always"}}}}}`)
+	key.WriteString(`{"rules":{"d":{"mode":"default","textExtraction":{"text":"always"}}}}`)
 	inspection, err = InspectSources([]InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"textExtraction":{"text":"off"}}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"text":"off"}}`)},
 		{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key.String())},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key.String())})
@@ -632,13 +630,13 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	rules, _ = inspection.Effective["rules"].([]map[string]any)
-	want = []map[string]any{{"setting": "plugins.textExtraction.text", "policy": map[string]any{"scope": OrganizationScope}, "others": 1}}
+	want = []map[string]any{{"setting": "textExtraction.text", "policy": map[string]any{"scope": OrganizationScope}, "others": 1}}
 	if !reflect.DeepEqual(rules[len(rules)-1]["replaced"], want) {
 		t.Fatalf("replaced: %+v", rules[len(rules)-1]["replaced"])
 	}
 	notes := []InspectionNote{
-		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"plugins.textExtraction.text"}},
-		{Kind: "replaced", Scope: FolderScope, ID: "folder", Sections: []string{"plugins.textExtraction.text"}},
+		{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"textExtraction.text"}},
+		{Kind: "replaced", Scope: FolderScope, ID: "folder", Sections: []string{"textExtraction.text"}},
 	}
 	if !reflect.DeepEqual(inspection.Notes, notes) {
 		t.Fatalf("notes: %+v", inspection.Notes)
@@ -688,8 +686,8 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 		{"routing", "nodes", `{"allow":["provider:openai"]}`},
 		{"routing", "nodes", `{"deny":["group:gpt"]}`},
 		{"input", "mediaTypes", `{"deny":["image/svg+xml"]}`},
-		{"plugins", "textExtraction", `{"text":"off"}`},
-		{"plugins", "redaction", `{"presets":["email_address"]}`},
+		{"textExtraction", "text", `"off"`},
+		{"redaction", "presets", `["email_address"]`},
 	}
 	const when = "request.interface == 'chat_completions'"
 	scopes := []Scope{OrganizationScope, FolderScope, FolderScope, KeyScope}

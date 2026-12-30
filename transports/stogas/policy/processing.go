@@ -11,20 +11,21 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
-// ActivePlugins contains the request's selected and decrypted plugin settings.
+// ActiveProcessing contains the request's selected and decrypted processing sections.
 type ActiveProcessing struct {
-	// Config is the request's configuration with the plugins that its keys opened (WithOpened).
+	// Config is the request's configuration with the sections that its keys opened (WithOpened).
 	Config    *Config
 	Redaction *redaction.Policy
 	Export    *exportconfig.Config
 	Screening *screeningconfig.Config
 }
 
-// TextExtraction returns the text extraction settings of the policy's plugins as one set, which
-// gives each file the strongest mode that any of them sets for it, or nil when they set none.
+// TextExtraction returns the text extraction settings that apply as one set, which gives each file
+// the strongest mode that any of them sets for it, or nil when none is set.
 func (c *Config) TextExtraction() TextExtraction { return combineTextExtraction(c.processingParts()) }
 
-// pluginParts are the plugin sections that apply: those that a chain composed, or the policy's own.
+// processingParts are the processing sections that apply: those that a chain composed, or the
+// policy's own.
 func (c *Config) processingParts() []*Processing {
 	switch {
 	case c == nil:
@@ -78,8 +79,8 @@ func (c *Config) MediaTypes() *MediaTypes {
 	return c.Input.MediaTypes
 }
 
-// InputCheck names the setting that must read all input text, input.asciiOnly or a
-// plugins.redaction that changes or refuses a part of the request, or returns "" when the policy
+// InputCheck names the setting that must read all input text, input.asciiOnly or a redaction
+// that changes or refuses a part of the request, or returns "" when the policy
 // sets neither. Either refuses an attachment that stays opaque. An
 // encrypted redaction that applies counts whatever it holds, since only the request's key opens
 // it, so routing and each pair's preparation give the same answer.
@@ -92,12 +93,12 @@ func (c *Config) InputCheck() string {
 	}
 	for _, part := range c.processingParts() {
 		if part != nil && part.Redaction.Changes(redaction.RequestParts) {
-			return "plugins.redaction"
+			return "redaction"
 		}
 	}
 	for _, processing := range c.ActiveEncryptedSections {
 		if processing.Units&permissionRedaction != 0 {
-			return "plugins.redaction"
+			return "redaction"
 		}
 	}
 	return ""
@@ -118,7 +119,7 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 }
 
 // RequestCheck names the setting that must read everything that a request says, and locates the first
-// policy that holds it: what InputCheck names, or a plugins.screening whose service checks the content
+// policy that holds it: what InputCheck names, or a screening whose service checks the content
 // of requests. An encrypted screening counts whatever it holds.
 func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 	if setting = c.InputCheck(); setting != "" {
@@ -143,16 +144,16 @@ func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 	if !checks {
 		return "", first, false
 	}
-	return "plugins.screening", first, found
+	return "screening", first, found
 }
 
-// RedactionOrigin locates the first policy whose readable plugins.redaction changes or refuses text
+// RedactionOrigin locates the first policy whose readable redaction changes or refuses text
 // in one of parts.
 func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {
 	return c.firstProcessing(func(processing *Processing) bool { return processing.Redaction.Changes(parts) })
 }
 
-// firstPlugins locates the first policy whose readable plugins match.
+// firstProcessing locates the first policy whose readable processing sections match.
 func (c *Config) firstProcessing(match func(*Processing) bool) (first Origin, found bool) {
 	if c == nil {
 		return first, found
@@ -165,7 +166,7 @@ func (c *Config) firstProcessing(match func(*Processing) bool) (first Origin, fo
 	return first, found
 }
 
-// RefusingPlugin is a plugin's setting that refuses a request for what the plugin finds: a redaction
+// RefusingSetting is a setting that refuses a request for what it finds there: a redaction
 // that refuses its matches, or a check of a screening service. Settings is the digest of the setting.
 // A refusal carries it in place of the policy, because equal settings of several policies share one
 // matcher and one question.
@@ -174,7 +175,7 @@ type RefusingSetting struct {
 	Origin   Origin
 }
 
-// RefusingPlugins lists the settings of the plugins that can refuse a request, in the chain's order.
+// RefusingSettings lists the settings that can refuse a request for its content, in the chain's order.
 func (c *Config) RefusingSettings() []RefusingSetting {
 	if c == nil {
 		return nil
@@ -229,8 +230,8 @@ func combineScreenings(parts []*Processing) (*screeningconfig.Config, error) {
 	return combineReceivers(parts, func(p *Processing) *screeningconfig.Config { return p.Screening }, screeningconfig.Combine)
 }
 
-// combineReceivers combines what each plugin section names for one plugin, or returns nil when
-// none names anything.
+// combineReceivers combines the receivers that each part names in one section, or returns nil when
+// none names any.
 func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combine func(...*T) (*T, error)) (*T, error) {
 	var configs []*T
 	for _, p := range parts {
@@ -247,9 +248,9 @@ func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combi
 	return combine(configs...)
 }
 
-// SectionsError says which bound of one policy its plugin sections pass
+// SectionsError says which bound of one policy its processing sections pass
 // together and, in a request, names the policy. The reason holds counts and
-// no setting, so it is safe to show for encrypted plugins too.
+// no setting, so it is safe to show for encrypted sections too.
 type SectionsError struct {
 	Origin Origin
 	Scope  Scope
@@ -259,8 +260,8 @@ type SectionsError struct {
 func (e *SectionsError) Error() string { return e.err.Error() }
 func (e *SectionsError) Unwrap() error { return e.err }
 
-// CheckSections bounds what the plugin sections of one policy hold together:
-// its own plugins and those of its rules, which one request can match at
+// CheckSections bounds what the processing sections of one policy hold together:
+// its own and those of its rules, which one request can match at
 // once. The policies of a request combine without a bound of their own, so
 // these bounds are what keeps one request's matchers, deliveries and questions
 // finite: exportconfig.MaxDestinations destinations, screeningconfig.MaxServices
@@ -327,7 +328,7 @@ func CheckSections(sections []*Processing) error {
 	return nil
 }
 
-// redactions are the redactions of a plugin section: its own, and those of its export destinations.
+// redactions are the policy's or the rule's own redaction and those of its export destinations.
 func (p *Processing) redactions() (redactions []*redactionconfig.Config, err error) {
 	if p.Redaction != nil {
 		redactions = append(redactions, p.Redaction)
@@ -348,8 +349,7 @@ func (p *Processing) redactions() (redactions []*redactionconfig.Config, err err
 	return redactions, nil
 }
 
-// checkPatterns compiles the custom patterns of the section and of its export destinations, with those of
-// their exceptions.
+// checkPatterns compiles the custom patterns of the redactions, with those of their exceptions.
 func (p *Processing) checkPatterns() error {
 	if p == nil {
 		return nil
@@ -390,9 +390,9 @@ func (s *Source) checkSections() error {
 	return CheckSections(sections)
 }
 
-// WithOpened returns c with the opened plugins of its ActiveEncryptedPlugins,
-// in their order, among its plugin sections. Only a gateway reads what an
-// encrypted plugin holds, so each policy that opened one is bounded here with
+// WithOpened returns c with the opened sections of its ActiveEncryptedSections,
+// in their order, among its processing sections. Only a gateway reads what an
+// encrypted section holds, so each policy that opened one is bounded here with
 // its other sections that apply.
 func (c *Config) WithOpened(opened []*Processing) (*Config, error) {
 	out := *c

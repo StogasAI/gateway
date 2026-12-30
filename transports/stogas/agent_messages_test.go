@@ -438,7 +438,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 // parent's reply, whole or streamed, and in the request of the agent that gets it. Around it, the
 // provider gets placeholders and the client its own values.
 func TestARedactionLeavesTheMessagesToAgents(t *testing.T) {
-	config := organizationPolicy(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tokens":{"plugins":{"redaction":{"customPattern":"[A-Za-z0-9_=:-]{32,}","parts":["user","assistant","tool_results","response"]}}}}}`)
+	config := organizationPolicy(t, `{"redaction":{"presets":["email_address"],"action":"restore"},"rules":{"tokens":{"redaction":{"customPattern":"[A-Za-z0-9_=:-]{32,}","parts":["user","assistant","tool_results","response"]}}}}`)
 	request := func(body string) (*State, string) {
 		t.Helper()
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body), Policy: config})

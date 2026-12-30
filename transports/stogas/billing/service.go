@@ -540,7 +540,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		return nil, ErrByok
 	}
 	selection := prepared.selection
-	// Plugin roots are covered by the checked source revisions. SQL needs only
+	// The roots of a policy's sections are covered by the checked source revisions. SQL needs only
 	// the root identifier for the selected encrypted provider credential.
 	credentialKeyID := ""
 	if selection.Mode == "encrypted" && selection.Credential != nil {

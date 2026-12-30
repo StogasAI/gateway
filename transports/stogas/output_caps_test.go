@@ -463,7 +463,7 @@ func TestACapNeverLowersTheHoldOfAModelThatReasonsPastItsLimit(t *testing.T) {
 // rule's condition reads the limit that the client wrote, whatever another cap makes of it.
 func TestARequestsOwnPolicyJoinsTheSavedOnes(t *testing.T) {
 	catalogtest.UseFallback(t)
-	const free, told = `"delegation":{"requests":true}`, `"plugins":{"instructions":{"text":"Be careful."}}`
+	const free, told = `"delegation":{"requests":true}`, `"instructions":{"text":"Be careful."}`
 	rule := func(rule string) string { return `"rules":{"capped":{` + rule + `}}` }
 	for name, test := range map[string]struct {
 		saved, own           string
@@ -476,15 +476,15 @@ func TestARequestsOwnPolicyJoinsTheSavedOnes(t *testing.T) {
 		"higher caps":                     {saved: `"output":{"maxTokens":1000,"maxReasoningEffort":"medium"},` + free, own: `{"output":{"maxTokens":2000,"maxReasoningEffort":"max"}}`, limit: 1000, effort: "medium"},
 		"caps over a default":             {saved: rule(`"mode":"default","output":{"maxTokens":1000,"maxReasoningEffort":"low"}`) + `,` + free, own: `{"output":{"maxTokens":2000,"maxReasoningEffort":"max"}}`, limit: 2000, effort: "high"},
 		"a default alone":                 {saved: rule(`"mode":"default","output":{"maxTokens":1000,"maxReasoningEffort":"low"}`), limit: 1000, effort: "low"},
-		"instructions of both":            {saved: told + `,` + free, own: `{"plugins":{"instructions":{"text":"Be brief."}}}`, limit: 5000, effort: "high", instructions: "Be careful.\n\nBe brief."},
-		"no way to drop them":             {saved: told + `,` + free, own: `{"plugins":{"instructions":{}}}`, limit: 5000, effort: "high", instructions: "Be careful."},
+		"instructions of both":            {saved: told + `,` + free, own: `{"instructions":{"text":"Be brief."}}`, limit: 5000, effort: "high", instructions: "Be careful.\n\nBe brief."},
+		"no way to drop them":             {saved: told + `,` + free, own: `{"instructions":{}}`, limit: 5000, effort: "high", instructions: "Be careful."},
 		"a rule on the limit":             {saved: rule(`"when":"request.maxOutputTokens > 4000","output":{"maxTokens":300}`) + `,` + free, own: `{"output":{"maxTokens":2000}}`, limit: 300, effort: "high"},
 		"a rule on the effort":            {saved: rule(`"when":"request.reasoningEffort == 'high'","output":{"maxReasoningEffort":"low"}`), limit: 5000, effort: "low"},
 		"a rule on the provider":          {saved: rule(`"when":"provider.id == 'openai'",` + told + `,"output":{"maxTokens":300}`), limit: 300, effort: "high", instructions: "Be careful."},
 		"a rule on another":               {saved: rule(`"when":"provider.id == 'azure'",` + told + `,"output":{"maxTokens":300}`), limit: 5000, effort: "high"},
 		"caps without permission":         {saved: `"delegation":{"requests":{"deny":["output"]}}`, own: `{"output":{"maxTokens":500}}`, refused: "output.maxTokens"},
 		"one cap of two":                  {saved: `"delegation":{"requests":{"allow":["output.maxTokens"]}}`, own: `{"output":{"maxTokens":500,"maxReasoningEffort":"low"}}`, refused: "output.maxReasoningEffort"},
-		"instructions without permission": {saved: `"delegation":{"requests":{"allow":["output"]}}`, own: `{"plugins":{"instructions":{"text":"Be brief."}}}`, refused: "plugins.instructions"},
+		"instructions without permission": {saved: `"delegation":{"requests":{"allow":["output"]}}`, own: `{"instructions":{"text":"Be brief."}}`, refused: "instructions"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := map[string]json.RawMessage{"model": json.RawMessage(`"deployment:openai-gpt-5.5-2026-04-23"`), "input": json.RawMessage(`"hi"`),

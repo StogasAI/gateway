@@ -74,7 +74,6 @@
 	"deployment.inputModalities": "string_list",
 	"deployment.maxInputTokens": "integer",
 	"deployment.maxOutputTokens": "integer",
-	"deployment.modelId": "string",
 	"deployment.outputModalities": "string_list",
 	"deployment.pricing.cache_write_12h_input_tokens.per_1m_tokens": "decimal",
 	"deployment.pricing.cache_write_1h_input_tokens.per_1m_tokens": "decimal",
@@ -109,7 +108,6 @@
 	"deployment.upstream.reasoningMode": "string",
 	"deployment.upstream.serviceTier": "string",
 	"deployment.weightPrecision": "string",
-	"model.authorId": "string",
 	"model.baseModelIds": "string_list",
 	"model.groupIds": "string_list",
 	"model.id": "string",
@@ -134,7 +132,6 @@
 	"request.clientCountry": "string",
 	"request.clientTools": "string_list",
 	"request.clientWithin": "string_list",
-	"request.estimatedTextTokens": "integer",
 	"request.hostedTools": "string_list",
 	"request.interface": "string",
 	"request.keyExchange": "string",
@@ -145,6 +142,7 @@
 	"request.model": "string_list",
 	"request.params": "string_list",
 	"request.reasoningEffort": "string",
+	"request.standardTextTokens": "integer",
 	"request.store": "boolean",
 	"request.storedInput": "boolean",
 	"request.systemMessages": "boolean",
@@ -152,6 +150,5 @@
 	"request.transport": "string",
 	"route.id": "string",
 	"route.interface": "string",
-	"route.postQuantumTls": "boolean",
-	"route.providerId": "string"
+	"route.postQuantumTls": "boolean"
 }

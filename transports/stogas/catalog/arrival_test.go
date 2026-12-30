@@ -39,7 +39,7 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 		{"'eu' in request.clientWithin && provider.id == 'azure'", false, false},
 	} {
 		deny := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","routing":{"nodes":{"deny":["provider:openai"]}}}}}`)
-		redact := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","plugins":{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}}}}`)
+		redact := composedPolicy(t, `{"rules":{"arrived":{"when":"`+test.when+`","redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}}}`)
 		for name, sent := range map[string]struct {
 			arrival policy.Arrival
 			matches bool

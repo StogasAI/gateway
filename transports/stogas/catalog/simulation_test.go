@@ -325,7 +325,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 // Credentials that share a policy share what it decides, and each still leaves with the reason of its own kind.
 func TestRoutingSimulationNamesWhyEachCredentialLeft(t *testing.T) {
 	loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"].StogasManaged = true
-	unknown := "tools[0].type has the unknown value 'new_tool', which plugins.redaction cannot check"
+	unknown := "tools[0].type has the unknown value 'new_tool', which redaction cannot check"
 	for _, test := range []struct {
 		name, policy, settings string
 		removed                []string
@@ -334,7 +334,7 @@ func TestRoutingSimulationNamesWhyEachCredentialLeft(t *testing.T) {
 		{name: "what a provider account keeps", policy: `{}`, settings: `"store":true`, removed: []string{
 			"request openai/openai-gpt-5.6-sol#0 store needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Omit store or set it to false.",
 		}},
-		{name: "a rule that reads what the gateway does not know", policy: `{"rules":{"read":{"when":"provider.id == 'openai'","plugins":{"redaction":{"customPattern":"secret"}}}}}`,
+		{name: "a rule that reads what the gateway does not know", policy: `{"rules":{"read":{"when":"provider.id == 'openai'","redaction":{"customPattern":"secret"}}}}`,
 			settings: `"tools":[{"type":"new_tool"}]`, removed: []string{
 				"hosted_tool openai/openai-gpt-5.6-sol#0", "request openai/openai-gpt-5.6-sol#1 " + unknown, "request openai/openai-gpt-5.6-sol#2 " + unknown,
 			}, error: unknown},
@@ -465,8 +465,8 @@ func TestRoutingSimulationGivesEachPairTheRetriesOfItsPolicy(t *testing.T) {
 func TestRoutingSimulationNamesTheDefaultsThatEachReachedPairReplaces(t *testing.T) {
 	loadTestCatalog(t)
 	source, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1,"sort":[{"by":"provider.id","direction":"desc"},{"by":"deployment.id"}]},"rules":{` +
-		`"base":{"mode":"default","plugins":{"redaction":{"presets":["email_address"]}}},` +
-		`"azure_redaction":{"when":"provider.id == 'azure'","plugins":{"redaction":{}}}}}`))
+		`"base":{"mode":"default","redaction":{"presets":["email_address"]}},` +
+		`"azure_redaction":{"when":"provider.id == 'azure'","redaction":{}}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,7 +478,7 @@ func TestRoutingSimulationNamesTheDefaultsThatEachReachedPairReplaces(t *testing
 	if reached := reachedPairs(simulation); simulation.Err != nil || len(reached) != 2 || len(simulation.Pairs) <= len(reached) {
 		t.Fatalf("pairs %v reached %v: %v", describePairs(simulation.Pairs), reached, simulation.Err)
 	}
-	replaced := []policy.ReplacedDefault{{Setting: "plugins.redaction", Default: policy.Origin{Rule: "base"}, By: policy.Origin{Rule: "azure_redaction"}}}
+	replaced := []policy.ReplacedDefault{{Setting: "redaction", Default: policy.Origin{Rule: "base"}, By: policy.Origin{Rule: "azure_redaction"}}}
 	providers := map[schemas.ModelProvider]bool{}
 	for _, pair := range simulation.Pairs {
 		var want []policy.ReplacedDefault

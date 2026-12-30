@@ -88,27 +88,27 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 	}
 }
 
-// A text stands once, the organization's first, a rule's after its own policy's, and an empty plugin replaces only
+// A text stands once, the organization's first, a rule's after its own policy's, and an empty section replaces only
 // defaults.
 func TestInstructionsOfEveryPolicyJoin(t *testing.T) {
 	const german, legal, brief = "Answer in German.", "Never give legal advice.", "Be brief."
-	section := func(text string) string { return `"plugins":{"instructions":{"text":"` + text + `"}}` }
+	section := func(text string) string { return `"instructions":{"text":"` + text + `"}` }
 	inRule := func(rule, section string) string { return `{"rules":{"told":{` + rule + `,` + section + `}}}` }
 	for name, tc := range map[string]struct {
 		sources []string
 		want    string
 	}{
-		"no policy has any":        {[]string{`{}`, `{"plugins":{"promptCaching":"off"}}`}, ""},
-		"the organization":         {[]string{`{` + section(german) + `}`}, german},
-		"three policies":           {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(brief) + `}`}, german + "\n\n" + legal + "\n\n" + brief},
-		"one text twice":           {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(german) + `}`}, german + "\n\n" + legal},
-		"an empty one":             {[]string{`{` + section(german) + `}`, `{"plugins":{"instructions":{}}}`}, german},
-		"a rule after its policy":  {[]string{`{` + section(german) + `,"rules":{"told":{"when":"provider.id == 'openai'",` + section(brief) + `}}}`, `{` + section(legal) + `}`}, german + "\n\n" + brief + "\n\n" + legal},
-		"a rule that does not":     {[]string{inRule(`"when":"provider.id == 'azure'"`, section(german)), `{` + section(legal) + `}`}, legal},
-		"a default":                {[]string{inRule(`"mode":"default"`, section(german))}, german},
-		"a requirement replaces":   {[]string{inRule(`"mode":"default"`, section(german)), `{` + section(legal) + `}`}, legal},
-		"an empty one replaces":    {[]string{inRule(`"mode":"default"`, section(german)), `{"plugins":{"instructions":{}}}`}, ""},
-		"another plugin leaves it": {[]string{inRule(`"mode":"default"`, section(german)), `{"plugins":{"promptCaching":"off"}}`}, german},
+		"no policy has any":         {[]string{`{}`, `{"promptCaching":"off"}`}, ""},
+		"the organization":          {[]string{`{` + section(german) + `}`}, german},
+		"three policies":            {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(brief) + `}`}, german + "\n\n" + legal + "\n\n" + brief},
+		"one text twice":            {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(german) + `}`}, german + "\n\n" + legal},
+		"an empty one":              {[]string{`{` + section(german) + `}`, `{"instructions":{}}`}, german},
+		"a rule after its policy":   {[]string{`{` + section(german) + `,"rules":{"told":{"when":"provider.id == 'openai'",` + section(brief) + `}}}`, `{` + section(legal) + `}`}, german + "\n\n" + brief + "\n\n" + legal},
+		"a rule that does not":      {[]string{inRule(`"when":"provider.id == 'azure'"`, section(german)), `{` + section(legal) + `}`}, legal},
+		"a default":                 {[]string{inRule(`"mode":"default"`, section(german))}, german},
+		"a requirement replaces":    {[]string{inRule(`"mode":"default"`, section(german)), `{` + section(legal) + `}`}, legal},
+		"an empty one replaces":     {[]string{inRule(`"mode":"default"`, section(german)), `{"instructions":{}}`}, ""},
+		"another section leaves it": {[]string{inRule(`"mode":"default"`, section(german)), `{"promptCaching":"off"}`}, german},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entries := make([]ScopedSource, len(tc.sources))
@@ -132,7 +132,7 @@ func TestInstructionsOfEveryPolicyJoin(t *testing.T) {
 		t.Errorf("no configuration has instructions %q", got)
 	}
 	for _, instructions := range []string{`"Answer in German."`, `true`, `[]`, `null`, `{"text":""}`, `{"text":" \n\t"}`, `{"text":null}`, `{"text":["a"]}`, `{"role":"system","text":"a"}`} {
-		if _, err := CompileSource([]byte(`{"plugins":{"instructions":` + instructions + `}}`)); !errors.Is(err, ErrInvalidConfig) {
+		if _, err := CompileSource([]byte(`{"instructions":` + instructions + `}`)); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("%s: %v", instructions, err)
 		}
 	}

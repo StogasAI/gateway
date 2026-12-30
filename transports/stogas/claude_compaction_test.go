@@ -194,7 +194,7 @@ func TestMalformedCompactionBlocksAreRefused(t *testing.T) {
 // and a redaction of the reply before the client does.
 func TestRedactionsReadCompactionSummaries(t *testing.T) {
 	const summary = "Nightjar is the code word."
-	hidden := organizationPolicy(t, `{"plugins":{"redaction":{"literals":[{"values":["Nightjar"]}]}}}`)
+	hidden := organizationPolicy(t, `{"redaction":{"literals":[{"values":["Nightjar"]}]}}`)
 	for path, body := range map[string]string{
 		"/v1/responses": `"max_output_tokens":64,"input":[{"role":"assistant","content":[{"type":"compaction","summary":"` + summary + `"}]},{"role":"user","content":"hi"}]`,
 		"/v1/messages":  `"max_tokens":64,"messages":[{"role":"assistant","content":[{"type":"compaction","content":"` + summary + `"}]},{"role":"user","content":"hi"}]`,

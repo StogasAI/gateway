@@ -120,7 +120,7 @@ func refusingSettings(t *testing.T) []refusingSetting {
 	loadTestCatalog(t)
 	list := func(name, entry string) string { return `"access":{"` + name + `":{"allow":["` + entry + `"]}}` }
 	section := func(presets, more string) string {
-		return `"plugins":{"redaction":{"presets":["` + presets + `"]` + more + `}}`
+		return `"redaction":{"presets":["` + presets + `"]` + more + `}`
 	}
 	// Every pair of 400 names costs more than a policy may spend.
 	const heavy = "request.clientTools.all(tool, request.clientTools.all(other, size(other) > 0))"
@@ -149,17 +149,17 @@ func refusingSettings(t *testing.T) []refusingSetting {
 			body: string(deploymentBody(`"hello"`, `,"tools":[`+strings.Join(tools, ",")+`]`))},
 		{name: "ASCII", refuses: `"input":{"asciiOnly":true}`, code: "input_ascii_required", body: content(`"héllo"`)},
 		{name: "media types", admits: `"input":{"mediaTypes":{"allow":["image/*"]}}`, refuses: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, body: picture},
-		{name: "media types of an unknown file", admits: `"plugins":{"textExtraction":{"text":"off"}}`, refuses: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported,
+		{name: "media types of an unknown file", admits: `"textExtraction":{"text":"off"}`, refuses: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported,
 			body: content(`[{"type":"image_url","image_url":{"url":"https://files.example/picture"}}]`)},
 		{name: "an attachment that ASCII cannot check", refuses: `"input":{"asciiOnly":true}`, code: AttachmentUnsupported, body: picture},
 		{name: "an attachment that a redaction cannot check", admits: section(email, `,"action":"record"`), refuses: section(email, ""), code: AttachmentUnsupported, body: picture},
 		{name: "held content that a redaction cannot check", admits: section(email, `,"parts":["response"]`), refuses: section(email, ""), code: ProviderStateUnsupported,
 			path: "/v1/responses", body: held},
 		{name: "a refusing redaction", admits: section(phone, `,"action":"refuse"`), refuses: section(email, `,"action":"refuse"`), code: "redaction_refused", body: content(`"mail a@corp.io"`)},
-		{name: "a pattern that refuses", admits: `"plugins":{"redaction":{"customPattern":"ticket-[0-9]{9}","action":"refuse"}}`,
-			refuses: `"plugins":{"redaction":{"customPattern":"case [0-9]+","action":"refuse"}}`, code: "redaction_refused", body: content(`"see case 12"`)},
-		{name: "terms that refuse", admits: `"plugins":{"redaction":{"literals":[{"values":["Acme Bank"]}],"action":"refuse"}}`,
-			refuses: `"plugins":{"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"refuse"}}`, code: "redaction_refused", body: content(`"about Project Zephyr"`)},
+		{name: "a pattern that refuses", admits: `"redaction":{"customPattern":"ticket-[0-9]{9}","action":"refuse"}`,
+			refuses: `"redaction":{"customPattern":"case [0-9]+","action":"refuse"}`, code: "redaction_refused", body: content(`"see case 12"`)},
+		{name: "terms that refuse", admits: `"redaction":{"literals":[{"values":["Acme Bank"]}],"action":"refuse"}`,
+			refuses: `"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"refuse"}`, code: "redaction_refused", body: content(`"about Project Zephyr"`)},
 		{name: "an identifier that a redaction refuses", admits: section(phone, `,"action":"refuse"`), refuses: section(email, `,"action":"refuse"`), code: "redaction_refused",
 			body: string(deploymentBody(`"hello"`, `,"user":"a@corp.io"`))},
 		{name: "log probabilities of a redacted response", admits: section(email, ""), refuses: section(email, `,"parts":["response"]`), code: "", body: string(deploymentBody(`"hello"`, `,"logprobs":true`))},
@@ -411,7 +411,7 @@ func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 	}
 }
 
-// What a request opens can pass the bounds of one policy, which the refusal names, and a plugin that
+// What a request opens can pass the bounds of one policy, which the refusal names, and a section that
 // refuses a request or its response later is found by its settings: each check of a service by the first
 // policy that asks for it.
 func TestOpenedSectionsNameTheirPolicies(t *testing.T) {
@@ -421,10 +421,10 @@ func TestOpenedSectionsNameTheirPolicies(t *testing.T) {
 	for i := range destinations {
 		destinations[i] = fmt.Sprintf(`{"url":"https://collector.example/%d"}`, i)
 	}
-	full := `"plugins":{"export":{"destinations":[` + strings.Join(destinations, ",") + `]}}`
+	full := `"export":{"destinations":[` + strings.Join(destinations, ",") + `]}`
 	service := screeningconfig.Service{URL: "https://check.example/"}
-	screens := `"plugins":{"screening":{"services":[{"url":"https://check.example/"}]}}`
-	checksResponses := `"plugins":{"screening":{"services":[{"url":"https://check.example/","checks":["response"]}]}}`
+	screens := `"screening":{"services":[{"url":"https://check.example/"}]}`
+	checksResponses := `"screening":{"services":[{"url":"https://check.example/","checks":["response"]}]}`
 	resolve := func(value RequestPolicy, opened *policy.Processing) (*ResolvedRequest, error) {
 		return ResolveRequest(RequestInput{Body: deploymentBody(`"hello"`, ""), Method: "POST", Path: "/v1/chat/completions",
 			CredentialPolicy: func(schemas.ModelProvider, int) (RequestPolicy, error) {
@@ -465,7 +465,7 @@ func TestOpenedSectionsNameTheirPolicies(t *testing.T) {
 		t.Errorf("no request names %+v", got)
 	}
 	// The organization's text stands first, also where it opens after the others are known.
-	resolved, err = resolve(composeChain(t, places, "", `"plugins":{"instructions":{"text":"Be brief."}}`, ""), &policy.Processing{Instructions: &policy.Instructions{Text: "Be careful."}})
+	resolved, err = resolve(composeChain(t, places, "", `"instructions":{"text":"Be brief."}`, ""), &policy.Processing{Instructions: &policy.Instructions{Text: "Be careful."}})
 	if err != nil || resolved.AddedInstructions() != "Be careful.\n\nBe brief." {
 		t.Errorf("opened instructions: %q, %v", resolved.AddedInstructions(), err)
 	}

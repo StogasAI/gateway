@@ -24,7 +24,7 @@ func classificationPolicy(t *testing.T, raw string) *policy.Config {
 func TestInputClassification(t *testing.T) {
 	const german = "Kannst du mir bitte erklären, wie ich in Python eine Liste nach einem Schlüssel sortiere? Ich habe es mit sorted versucht."
 	smuggled := "Summarize this." + "\U000E0069\U000E0067\U000E006E\U000E006F\U000E0072\U000E0065"
-	both := `{"plugins":{"classification":["language","hidden_characters"]}}`
+	both := `{"classification":["language","hidden_characters"]}`
 	for _, test := range []struct {
 		name, path, policy, body string
 		classifiers              int
@@ -54,7 +54,7 @@ func TestInputClassification(t *testing.T) {
 		{"an input string", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + `"}`, 2, "de", 0},
 		{"no prose", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`, 2, "", 0},
 		{"too short to tell", "/v1/responses", both, `{"model":"deployment:openai-gpt-5.6-sol","input":"ok"}`, 2, "und", 0},
-		{"only languages", "/v1/responses", `{"plugins":{"classification":["language"]}}`, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + smuggled + `"}`, 1, "de", 0},
+		{"only languages", "/v1/responses", `{"classification":["language"]}`, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + smuggled + `"}`, 1, "de", 0},
 		{"no classifiers", "/v1/responses", `{}`, `{"model":"deployment:openai-gpt-5.6-sol","input":"` + german + `"}`, 0, "", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestInputClassificationTime(t *testing.T) {
 		policy  string
 		counted bool
 	}{
-		{`{"plugins":{"classification":["hidden_characters"]}}`, true},
+		{`{"classification":["hidden_characters"]}`, true},
 		{`{}`, false},
 	} {
 		resolved, err := ResolveRequest(RequestInput{

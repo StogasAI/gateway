@@ -33,8 +33,8 @@ func TestCredentialSelectionRequiresTheOrganizationKey(t *testing.T) {
 		{"wrong root", registered, customerkey.Keys{"default": wrong}, customerkey.ErrKey},
 		{"missing credential", CredentialSelection{Mode: "encrypted", ID: id}, customerkey.Keys{"default": key}, customerkey.ErrKey},
 		{"missing assignment", CredentialSelection{Mode: "encrypted", Credential: registered.Credential}, customerkey.Keys{"default": key}, customerkey.ErrKey},
-		{"managed plugins can use root", CredentialSelection{Mode: "managed"}, customerkey.Keys{"default": key}, nil},
-		{"stored plugins can use root", CredentialSelection{Mode: "stored", ID: id}, customerkey.Keys{"default": key}, nil},
+		{"managed sections can use root", CredentialSelection{Mode: "managed"}, customerkey.Keys{"default": key}, nil},
+		{"stored sections can use root", CredentialSelection{Mode: "stored", ID: id}, customerkey.Keys{"default": key}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snapshot := &KeyConfigSnapshot{Config: &policy.Config{}, EncryptionKeys: map[string]string{"default": key.ID()}, Credentials: map[string][]CredentialSelection{"chutes": {tc.selection}}}

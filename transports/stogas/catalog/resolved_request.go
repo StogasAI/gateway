@@ -106,7 +106,7 @@ type ResolvedRequest struct {
 	classifiers   []string
 	inputLanguage string
 	inputHidden   int
-	// clock adds up the time that the request's plugins take, which every pair shares.
+	// clock adds up the time that the processing of the request's content takes, which every pair shares.
 	clock     *processing.Clock
 	responses *openaiprovider.OpenAIResponsesRequest
 	// settingItems are the input items that the checks of the request do not see.
@@ -122,8 +122,8 @@ type ResolvedRequest struct {
 	translated bool
 	// clientTools holds what a Responses request's tools became on Chat Completions (ClientTools).
 	clientTools *schemas.BifrostResponsesRequest
-	// policy is the candidate's activated policy, and refusers its plugins that can refuse the
-	// request or its reply.
+	// policy is the candidate's activated policy, and refusers its settings that can refuse the content
+	// of the request or its reply.
 	policy         RequestPolicy
 	refusers       refusers
 	activeLimits   []policy.LimitMatch
@@ -145,7 +145,7 @@ const (
 	CredentialStored  = "stored"
 )
 
-// Inference retains the names of the selected limits, not the source graph, plugin
+// Inference retains the names of the selected limits, not the source graph, redaction
 // dictionaries or unused credential policies that were needed for selection.
 func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 	if config != nil {
@@ -229,8 +229,8 @@ func (r *ResolvedRequest) ActiveLimits() []policy.LimitMatch {
 	return r.activeLimits
 }
 
-// RefusedBy names the first of the pair's policies that holds one of the plugin settings that
-// refused the request or its reply (policy.RefusingPlugin).
+// RefusedBy names the first of the pair's policies that holds one of the settings that
+// refused the content of the request or its reply (policy.RefusingSetting).
 func (r *ResolvedRequest) RefusedBy(settings ...[64]byte) billing.RefusedBy {
 	if r == nil {
 		return billing.RefusedBy{}
@@ -238,7 +238,7 @@ func (r *ResolvedRequest) RefusedBy(settings ...[64]byte) billing.RefusedBy {
 	return r.refusers.first(settings...)
 }
 
-// Pacing returns how the request's policies pace its stream (plugins.pacing).
+// Pacing returns how the request's policies pace its stream.
 func (r *ResolvedRequest) Pacing() policy.Pacing {
 	if r == nil {
 		return policy.Pacing{}
@@ -336,7 +336,7 @@ func (r *ResolvedRequest) InputClassification() (language string, hidden int) {
 	return r.inputLanguage, r.inputHidden
 }
 
-// PluginClock adds up the time that the request's plugins take, for every pair.
+// ProcessingClock adds up the time that the processing of the request's content takes, for every pair.
 func (r *ResolvedRequest) ProcessingClock() *processing.Clock {
 	if r == nil {
 		return nil

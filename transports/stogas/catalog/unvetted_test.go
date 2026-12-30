@@ -480,18 +480,18 @@ func TestPoliciesReadWhatTheGatewayDoesNotKnow(t *testing.T) {
 // condition decides after routing. A screening that gets no content, or that checks only the response, checks none.
 func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	loadTestCatalog(t)
-	redaction, screening := `{"plugins":{"redaction":{"presets":["ip_address"]}}}`, `{"plugins":{"screening":{"services":[{"url":"https://check.example/"%s}]}}}`
+	redaction, screening := `{"redaction":{"presets":["ip_address"]}}`, `{"screening":{"services":[{"url":"https://check.example/"%s}]}}`
 	for document, setting := range map[string]string{
 		`{"input":{"asciiOnly":true}}`:                                "input.asciiOnly",
-		redaction:                                                     "plugins.redaction",
-		`{"rules":{"r":` + redaction + `}}`:                           "plugins.redaction",
-		fmt.Sprintf(screening, ""):                                    "plugins.screening",
-		fmt.Sprintf(screening, `,"content":"text"`):                   "plugins.screening",
-		`{"rules":{"r":` + fmt.Sprintf(screening, "") + `}}`:          "plugins.screening",
-		fmt.Sprintf(screening, `,"checks":["response","request"]`):    "plugins.screening",
+		redaction:                                                     "redaction",
+		`{"rules":{"r":` + redaction + `}}`:                           "redaction",
+		fmt.Sprintf(screening, ""):                                    "screening",
+		fmt.Sprintf(screening, `,"content":"text"`):                   "screening",
+		`{"rules":{"r":` + fmt.Sprintf(screening, "") + `}}`:          "screening",
+		fmt.Sprintf(screening, `,"checks":["response","request"]`):    "screening",
 		fmt.Sprintf(screening, `,"checks":["response"]`):              "",
 		fmt.Sprintf(screening, `,"content":"none"`):                   "",
-		`{"plugins":{"textExtraction":{"pdf":"always"}}}`:             "",
+		`{"textExtraction":{"pdf":"always"}}`:                         "",
 		`{"rules":{"r":{"when":"false","input":{"asciiOnly":true}}}}`: "",
 	} {
 		config := composedPolicy(t, document)

@@ -1,4 +1,4 @@
-// Package webhookclient calls the receivers that plugins name: services of customers outside the
+// Package webhookclient calls the receivers that policies name: services of customers outside the
 // gateway.
 package webhookclient
 

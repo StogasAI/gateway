@@ -143,7 +143,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 	noShell := compile(`!('run_shell' in request.clientTools)`)
 	noClientTools := compile(`size(request.clientTools) == 0`)
 	noSystem := compile(`!request.systemMessages`)
-	short := compile(`request.estimatedTextTokens <= 1000`)
+	short := compile(`request.standardTextTokens <= 1000`)
 	anthropic := map[string][]int{"anthropic": {0}}
 	const deployment = "anthropic-claude-fable-5-1"
 	for _, test := range []struct {
@@ -214,7 +214,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 
 	// A simulation sends no prompt, and policies read its tools as those of a request.
 	for tool, filter := range map[string]string{
-		"":         `size(request.clientTools) == 0 && request.estimatedTextTokens == 0`,
+		"":         `size(request.clientTools) == 0 && request.standardTextTokens == 0`,
 		"function": `request.clientTools == ['look']`,
 	} {
 		simulation := simulate(RequestInput{AvailableCredentials: anthropic, Policy: compile(`!request.systemMessages && ` + filter)},

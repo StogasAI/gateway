@@ -73,16 +73,6 @@ func allocate(size uint32) uint32 {
 func inspect() uint64 {
 	result, err := inspectRequest(input)
 	input = nil
-	if result != nil && result.Effective != nil {
-		// The binding already owns the exact input envelopes. Return their
-		// ordered references; copying their blobs back would double peak
-		// memory without adding any validation or policy information.
-		if opaque, ok := result.Effective["uncheckedPlugins"].([]map[string]any); ok {
-			for _, item := range opaque {
-				delete(item, "encrypted")
-			}
-		}
-	}
 	var response any = result
 	if err != nil {
 		status := 400

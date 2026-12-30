@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Metrics is the fixed, bounded plugin section written to the request log.
-// Plugin code must never place source values, hashes, or text offsets here,
+// Metrics is what the request log says about the processing of a request's content, with fixed members.
+// The steps must never place source values, hashes, or text offsets here,
 // only counts, durations and the closed labels of a classifier.
 type Metrics struct {
 	TextExtraction *TextExtractionMetrics `json:"text_extraction,omitempty"`

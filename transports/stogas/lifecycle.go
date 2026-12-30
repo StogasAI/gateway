@@ -39,7 +39,7 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 		return PublicBillingError{400, "invalid_request", "invalid_request_error", fmt.Sprintf("The %s policy is invalid: %s.", sections.Scope, sections)}
 	}
 	if errors.Is(err, policy.ErrInvalidConfig) {
-		return PublicBillingError{400, "invalid_request", "invalid_request_error", "The applicable policy configuration is invalid. Review the saved policies and encrypted plugin content."}
+		return PublicBillingError{400, "invalid_request", "invalid_request_error", "The applicable policy configuration is invalid. Review the saved policies and their encrypted values."}
 	}
 	statusCode := gatewaybilling.ErrorStatus(err)
 	errorType := "internal_error"
@@ -301,7 +301,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		RequestParams:         state.RequestParams,
 		ToolCalls:             state.reply.loggedToolCalls(),
 		AnsweredCallIDs:       state.answeredCallIDs,
-		// After pluginMetrics, which can classify the reply.
+		// After processingMetrics, which can classify the reply.
 		ProcessingTimeOutsideCalls: state.processingTimeOutsideCalls(),
 		ResponseReadyAt:            state.ResponseReadyAt,
 	}

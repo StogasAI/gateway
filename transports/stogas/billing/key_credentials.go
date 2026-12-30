@@ -466,7 +466,7 @@ func (s *KeyConfigSnapshot) AvailableCredentials() map[string][]int {
 }
 
 // RequiredRoots lists the roots one pair needs: its encrypted credential's root,
-// the roots of its encrypted saved policies, and those of the encrypted plugins
+// the roots of its encrypted saved policies, and those of the encrypted sections
 // that config, its activated policy, applies.
 func (s *KeyConfigSnapshot) RequiredRoots(provider string, index int, config *policy.Config) []string {
 	var ids []string

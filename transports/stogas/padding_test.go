@@ -82,7 +82,7 @@ func TestEveryProviderBodyIsPaddedAndKeepsItsDocument(t *testing.T) {
 // The record of a paced stream states how long pacing held the first token after the gateway
 // passed it on.
 func TestTheRecordStatesHowLongPacingHeldTheFirstToken(t *testing.T) {
-	state := testState(&State{Resolution: resolvedWithPolicy(t, `{"plugins":{"pacing":{"intervalMilliseconds":200}}}`)})
+	state := testState(&State{Resolution: resolvedWithPolicy(t, `{"pacing":{"intervalMilliseconds":200}}`)})
 	state.FinalEvent = &billing.RequestEvent{Processing: state.processingMetrics()}
 	// A reply that is no stream, and one without a token, pass the zero time.
 	state.SetFirstTokenWrite(time.Time{})

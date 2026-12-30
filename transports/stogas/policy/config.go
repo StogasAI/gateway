@@ -50,7 +50,7 @@ type Config struct {
 	ActiveEncryptedSections []EncryptedSections `json:"-"`
 	ReportOnlyRules         []ReportOnlyRule    `json:"-"`
 	sources                 []ScopedSource
-	// conditional is set when a rule, a limit or an encrypted plugin waits for Activate.
+	// conditional is set when a rule, a limit or an encrypted section waits for Activate.
 	conditional bool
 	// copiedBytes is the size of the sources that composition copied without
 	// the rules and limits that the chain skips.
@@ -63,14 +63,14 @@ type Config struct {
 	affinityOrigin         *Origin
 	RequiredEncryptionKeys []string      `json:"-"`
 	ProcessingSources      []*Processing `json:"-"`
-	// pluginOrigins locates the policy or the rule of each plugin section.
+	// processingOrigins locates the policy or the rule of each of ProcessingSources.
 	processingOrigins []Origin
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
 	Output            *Output           `json:"output,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
 	CompilerVersion   int               `json:"compilerVersion"`
-	Processing        *Processing       `json:"plugins"`
+	Processing        *Processing       `json:"processing"`
 	Routing           Routing           `json:"routing"`
 	RequestPermission RequestPermission `json:"requestPermission"`
 	Schema            string            `json:"schema"`
@@ -381,6 +381,8 @@ type Window struct {
 	weekdays    map[time.Weekday]bool
 }
 
+// Processing holds the sections of a policy or a rule that process the content of a request and its
+// reply. Each combines on its own.
 type Processing struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
 	Classification []string             `json:"classification,omitzero"`
@@ -490,21 +492,21 @@ func (t TextExtraction) units() Permission {
 
 func (t TextExtraction) validate() error {
 	if len(t) == 0 {
-		return configError("plugins.textExtraction must set the mode of text, office, pdf or a media type")
+		return configError("textExtraction must set the mode of text, office, pdf or a media type")
 	}
 	for _, key := range slices.Sorted(maps.Keys(t)) {
 		if textExtractionFamily(key) == "" {
-			return configError("plugins.textExtraction has %q, which is not text, office, pdf or a media type that text extraction reads, such as text/csv", key)
+			return configError("textExtraction has %q, which is not text, office, pdf or a media type that text extraction reads, such as text/csv", key)
 		}
 		if !slices.Contains(textExtractionModes, t[key]) {
-			return configError("plugins.textExtraction.%s must be off, auto or always", key)
+			return configError("textExtraction.%s must be off, auto or always", key)
 		}
 	}
 	return nil
 }
 
-// pluginUnits are the plugins that combine on their own: a required plugin
-// setting replaces only the defaults of the same plugin.
+// processingUnits are the processing sections. A requirement of one replaces only the defaults of
+// the same section.
 const processingUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
 
 func (p *Processing) units() Permission {
@@ -536,7 +538,7 @@ func (p *Processing) units() Permission {
 	return units
 }
 
-// only returns the plugins among units, sharing their settings, or nil when
+// only returns the sections among units, sharing their settings, or nil when
 // none of them is set.
 func (p *Processing) only(units Permission) *Processing {
 	set := p.units()
@@ -599,6 +601,9 @@ func (c *Config) validate() error {
 		return configError("routing.missingEncryptionKeys must be skip or refuse")
 	}
 	if c.Timeouts != nil {
+		if *c.Timeouts == (Timeouts{}) {
+			return configError("timeouts requires totalSeconds or outputIdleSeconds")
+		}
 		for _, field := range []struct {
 			name  string
 			value *int
@@ -818,13 +823,7 @@ func (p *Processing) validate() error {
 	if err := p.Pacing.validate(); err != nil {
 		return err
 	}
-	if err := p.Instructions.validate(); err != nil {
-		return err
-	}
-	if p.units() == 0 {
-		return configError("plugins require explicit configuration")
-	}
-	return nil
+	return p.Instructions.validate()
 }
 
 // DeniedAt reports whether the schedules of the policies refuse a request at
@@ -994,8 +993,8 @@ var exactFieldTypes = map[string]string{
 	"deployment.documentFormats.extensions": "string_list", "deployment.documentFormats.mediaTypes": "string_list",
 	"deployment.hosting": "string", "deployment.companies": "string_list", "deployment.dataHandling.sharedWith": "string_list",
 	"deployment.inputModalities": "string_list", "deployment.maxOutputTokens": "integer",
-	"deployment.modelId": "string", "deployment.outputModalities": "string_list",
-	"deployment.reasoning": "string", "deployment.reasoningEfforts": "string_list",
+	"deployment.outputModalities": "string_list",
+	"deployment.reasoning":        "string", "deployment.reasoningEfforts": "string_list",
 	"deployment.reasoningMaxTokens.maximum": "integer", "deployment.reasoningMaxTokens.minimum": "integer",
 	"deployment.retirementDate": "string", "deployment.upstream.chuteId": "string",
 	"deployment.upstream.deploymentType": "string", "deployment.upstream.gpuCount": "integer",
@@ -1004,7 +1003,7 @@ var exactFieldTypes = map[string]string{
 	"deployment.upstream.modelVersion": "string", "deployment.upstream.reasoningMode": "string",
 	"deployment.upstream.serviceTier": "string", "deployment.weightPrecision": "string",
 	"credential.accountOptions": "string_list",
-	"credential.kind":           "string", "deployment.id": "string", "model.authorId": "string", "model.groupIds": "string_list",
+	"credential.kind":           "string", "deployment.id": "string", "model.groupIds": "string_list",
 	"model.maxOutputTokens": "integer", "model.name": "string", "model.reasoning": "string",
 	"model.reasoningEfforts": "string_list", "model.reasoningMaxTokens.maximum": "integer",
 	"model.reasoningMaxTokens.minimum": "integer", "model.releaseDate": "string", "model.id": "string",
@@ -1012,13 +1011,14 @@ var exactFieldTypes = map[string]string{
 	"provider.name": "string", "provider.id": "string",
 	"request.authentication": "string", "request.bodyBytes": "integer", "request.clientCountry": "string",
 	"request.clientTools": "string_list", "request.clientWithin": "string_list",
-	"request.estimatedTextTokens": "integer", "request.hostedTools": "string_list",
-	"request.interface": "string", "request.keyExchange": "string", "request.maxOutputTokens": "integer",
+	"request.hostedTools": "string_list",
+	"request.interface":   "string", "request.keyExchange": "string", "request.maxOutputTokens": "integer",
 	"request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",
 	"request.mcpTools": "string_list", "request.model": "string_list", "request.params": "string_list",
-	"request.reasoningEffort": "string", "request.store": "boolean", "request.storedInput": "boolean",
+	"request.reasoningEffort": "string", "request.standardTextTokens": "integer",
+	"request.store": "boolean", "request.storedInput": "boolean",
 	"request.systemMessages": "boolean", "request.time": "timestamp", "request.transport": "string",
-	"route.interface": "string", "route.postQuantumTls": "boolean", "route.providerId": "string", "route.id": "string",
+	"route.interface": "string", "route.postQuantumTls": "boolean", "route.id": "string",
 }
 
 func init() {

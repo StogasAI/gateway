@@ -33,13 +33,13 @@ func TestPDFBecomesTextWhereAPolicyNeedsItsText(t *testing.T) {
 		return string(raw)
 	}
 	const pages = `invoice.pdf (application/pdf)\n## Page 1\n\nInvoice 4471 for hello@example.com\n\n## Page 2\n\nTotal: 12 EUR`
-	if got := sent(`{"plugins":{"textExtraction":{"pdf":"auto"}}}`); !strings.Contains(got, "application/pdf;base64,") || strings.Contains(got, "## Page") {
+	if got := sent(`{"textExtraction":{"pdf":"auto"}}`); !strings.Contains(got, "application/pdf;base64,") || strings.Contains(got, "## Page") {
 		t.Fatalf("a deployment that reads PDFs did not get the file: %.300s", got)
 	}
-	if got := sent(`{"plugins":{"textExtraction":{"pdf":"always"}}}`); !strings.Contains(got, pages) || strings.Contains(got, "base64") {
+	if got := sent(`{"textExtraction":{"pdf":"always"}}`); !strings.Contains(got, pages) || strings.Contains(got, "base64") {
 		t.Fatalf("the policy always extracts, and the provider did not get the pages: %.300s", got)
 	}
-	got := sent(`{"plugins":{"textExtraction":{"pdf":"auto"},"redaction":{"customPattern":"hello@example\\.com"}}}`)
+	got := sent(`{"textExtraction":{"pdf":"auto"},"redaction":{"customPattern":"hello@example\\.com"}}`)
 	if strings.Contains(got, "hello@example.com") || strings.Contains(got, "base64") || !strings.Contains(got, `## Page 2\n\nTotal: 12 EUR`) {
 		t.Fatalf("redaction did not read the PDF's text: %.300s", got)
 	}

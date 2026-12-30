@@ -156,7 +156,7 @@ func TestReasoningAliasesUseTheSameEarlyCatalogConstraints(t *testing.T) {
 
 func TestConditionalPolicyRedactsOnlyTheSelectedBranch(t *testing.T) {
 	loadTestCatalog(t)
-	source, err := policy.CompileSource([]byte(`{"rules":{"openai":{"when":"provider.id == 'openai'","plugins":{"redaction":{"literals":[{"values":["OPENAI_PRIVATE"]}]}}},"other":{"when":"provider.id == 'anthropic'","plugins":{"redaction":{"literals":[{"values":["OTHER_PRIVATE"]}]}}}}}`))
+	source, err := policy.CompileSource([]byte(`{"rules":{"openai":{"when":"provider.id == 'openai'","redaction":{"literals":[{"values":["OPENAI_PRIVATE"]}]}},"other":{"when":"provider.id == 'anthropic'","redaction":{"literals":[{"values":["OTHER_PRIVATE"]}]}}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +597,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 	loadTestCatalog(t)
 	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
 		t.Run(path, func(t *testing.T) {
-			org, err := policy.CompileSource([]byte(`{"routing":{"fallbacks": 1,"sort":[{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]},"plugins":{"redaction":{"literals":[{"values":["SAVED_PRIVATE"]}]}}}`))
+			org, err := policy.CompileSource([]byte(`{"routing":{"fallbacks": 1,"sort":[{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]},"redaction":{"literals":[{"values":["SAVED_PRIVATE"]}]}}`))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -605,7 +605,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			credential, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["plugins","input"]}}}`))
+			credential, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["redaction","textExtraction","input"]}}}`))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -622,7 +622,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 				t.Fatal(err)
 			}
 			original, _ := json.Marshal(selected)
-			raw := map[string]any{"model": "gpt-5.6-sol", "provider": map[string]any{"only": []string{"openai", "azure"}, "order": []string{"openai", "azure"}}, "policy": map[string]any{"input": map[string]any{"asciiOnly": true}, "plugins": map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": []string{"REQUEST_PRIVATE"}}}}}}}
+			raw := map[string]any{"model": "gpt-5.6-sol", "provider": map[string]any{"only": []string{"openai", "azure"}, "order": []string{"openai", "azure"}}, "policy": map[string]any{"input": map[string]any{"asciiOnly": true}, "redaction": map[string]any{"literals": []any{map[string]any{"values": []string{"REQUEST_PRIVATE"}}}}}}
 			if path == "/v1/responses" {
 				raw["input"] = "SAVED_PRIVATE REQUEST_PRIVATE"
 			} else {
@@ -663,7 +663,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 			}
 			encoded, _ := json.Marshal(next.RawBody())
 			if !strings.Contains(string(encoded), "REQUEST_PRIVATE") || strings.Contains(string(encoded), "SAVED_PRIVATE") {
-				t.Fatal("request plugin leaked into a subsequent request")
+				t.Fatal("a request's section leaked into a subsequent request")
 			}
 		})
 	}
@@ -1321,7 +1321,7 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 // internal name for saved configuration.
 func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 	loadTestCatalog(t)
-	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing","plugins.redaction","plugins.export"]}}}`))
+	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing","redaction","export"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1334,8 +1334,8 @@ func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 		// An entry of a list names a model unless it states another kind.
 		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "claude is a group, not a model. Write group:claude."},
 		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "azure is a provider, not a model. Write provider:azure."},
-		{`{"plugins":{"redaction":{"customPattern":"EMP-("}}}`, "a custom pattern has invalid syntax: missing closing )"},
-		{`{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}}`, "a custom pattern can match empty text"},
+		{`{"redaction":{"customPattern":"EMP-("}}`, "a custom pattern has invalid syntax: missing closing )"},
+		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "a custom pattern can match empty text"},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
 		_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})

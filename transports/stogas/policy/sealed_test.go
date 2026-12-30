@@ -52,7 +52,7 @@ func sealTestKeys(t *testing.T, roots map[string][]byte) customerkey.Keys {
 	return keys
 }
 
-// Any value inside the export and redaction plugins can be sealed on its own, under
+// Any value inside the sections export and redaction can be sealed on its own, under
 // different roots, and opens back in its place. Purposes leave out array indexes,
 // so reordering a list keeps its values readable.
 func TestSealedValuesOpenInTheirPlace(t *testing.T) {
@@ -60,12 +60,12 @@ func TestSealedValuesOpenInTheirPlace(t *testing.T) {
 	rand.Read(first)
 	rand.Read(second)
 	const org = "org"
-	url := sealTest(t, first, org, "plugins/export/destinations/url", ` "https://logs.example.com/a?token=secret"   `)
-	destination := sealTest(t, second, org, "plugins/export/destinations",
+	url := sealTest(t, first, org, "policy/export/destinations/url", ` "https://logs.example.com/a?token=secret"   `)
+	destination := sealTest(t, second, org, "policy/export/destinations",
 		`{"url":"https://audit.example.com/b","headers":{"Authorization":"Bearer secret"}}`)
-	group := sealTest(t, first, org, "plugins/redaction/literals", `{"values":["Project Falcon"],"ignoreCase":true}`)
+	group := sealTest(t, first, org, "policy/redaction/literals", `{"values":["Project Falcon"],"ignoreCase":true}`)
 	for _, order := range [][2]string{{`{"url":` + url + `,"content":false}`, destination}, {destination, `{"url":` + url + `,"content":false}`}} {
-		raw := `{"plugins":{"export":{"destinations":[` + order[0] + `,` + order[1] + `]},"redaction":{"literals":[` + group + `]}}}`
+		raw := `{"export":{"destinations":[` + order[0] + `,` + order[1] + `]},"redaction":{"literals":[` + group + `]}}`
 		document, err := ParseSourceDocument([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
@@ -101,13 +101,13 @@ func TestTheSealedRedactionOfADestination(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
-	const purpose = "plugins/export/destinations/redaction"
-	want, err := ruleSource(t, `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}]}}}`).Config.Processing.Export.Destinations[0].Redaction.ForRecords()
+	const purpose = "policy/export/destinations/redaction"
+	want, err := ruleSource(t, `{"export":{"destinations":[{"url":"https://logs.example.com","redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}]}}`).Config.Processing.Export.Destinations[0].Redaction.ForRecords()
 	if err != nil {
 		t.Fatal(err)
 	}
 	policy := func(redaction string) string {
-		return `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":` + redaction + `}]}}}`
+		return `{"export":{"destinations":[{"url":"https://logs.example.com","redaction":` + redaction + `}]}}`
 	}
 	for name, redaction := range map[string]string{
 		"whole":    sealTest(t, root, "org", purpose, `{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}`),
@@ -131,8 +131,8 @@ func TestTheSealedRedactionOfADestination(t *testing.T) {
 		}
 	}
 	for name, redaction := range map[string]string{
-		"a policy's own redaction": sealTest(t, root, "org", "plugins/redaction", `{"presets":["email_address"]}`),
-		"a whole destination":      sealTest(t, root, "org", "plugins/export/destinations", `{"presets":["email_address"]}`),
+		"a policy's own redaction": sealTest(t, root, "org", "policy/redaction", `{"presets":["email_address"]}`),
+		"a whole destination":      sealTest(t, root, "org", "policy/export/destinations", `{"presets":["email_address"]}`),
 	} {
 		document, err := ParseSourceDocument([]byte(policy(redaction)))
 		if err != nil {
@@ -162,12 +162,12 @@ func TestSealedValuesStayInTheirSetting(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
-	url := sealTest(t, root, "org", "plugins/export/destinations/url", `"https://logs.example.com"`)
-	whole := sealTest(t, root, "org", "plugins/export", `{"destinations":[{"url":"https://logs.example.com"}]}`)
+	url := sealTest(t, root, "org", "policy/export/destinations/url", `"https://logs.example.com"`)
+	whole := sealTest(t, root, "org", "policy/export", `{"destinations":[{"url":"https://logs.example.com"}]}`)
 	for name, raw := range map[string]string{
-		"a url as a whole destination": `{"plugins":{"export":{"destinations":[` + url + `]}}}`,
-		"a plugin as one destination":  `{"plugins":{"export":{"destinations":[` + whole + `]}}}`,
-		"an export url in redaction":   `{"plugins":{"redaction":{"literals":[` + url + `]}}}`,
+		"a url as a whole destination": `{"export":{"destinations":[` + url + `]}}`,
+		"a section as one destination": `{"export":{"destinations":[` + whole + `]}}`,
+		"an export url in redaction":   `{"redaction":{"literals":[` + url + `]}}`,
 	} {
 		document, err := ParseSourceDocument([]byte(raw))
 		if err != nil {
@@ -177,7 +177,7 @@ func TestSealedValuesStayInTheirSetting(t *testing.T) {
 			t.Fatalf("%s opened: %v", name, err)
 		}
 	}
-	document, err := ParseSourceDocument([]byte(`{"plugins":{"export":{"destinations":[{"url":` + url + `}]}}}`))
+	document, err := ParseSourceDocument([]byte(`{"export":{"destinations":[{"url":` + url + `}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,12 +193,12 @@ func TestSealedHeadersNeedTheirURL(t *testing.T) {
 	rand.Read(root)
 	for _, receivers := range []string{"export/destinations", "screening/services"} {
 		section, list, _ := strings.Cut(receivers, "/")
-		headers := sealTest(t, root, "org", "plugins/"+receivers+"/headers", `{"Authorization":"Bearer secret"}`)
-		value := sealTest(t, root, "org", "plugins/"+receivers+"/headers/Authorization", `"Bearer secret"`)
+		headers := sealTest(t, root, "org", "policy/"+receivers+"/headers", `{"Authorization":"Bearer secret"}`)
+		value := sealTest(t, root, "org", "policy/"+receivers+"/headers/Authorization", `"Bearer secret"`)
 		source := func(headers string) string {
-			return `{"plugins":{"` + section + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}`
+			return `{"` + section + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}`
 		}
-		want := "encrypt the headers in plugins." + section + "." + list + " together with their url"
+		want := "encrypt the headers in " + section + "." + list + " together with their url"
 		for _, raw := range []string{source(headers), source(`{"Authorization":` + value + `}`), `{"rules":{"eu":` + source(headers) + `}}`} {
 			if _, err := ParseSourceDocument([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("accepted headers apart from their url: %v", err)
@@ -213,15 +213,15 @@ func TestSealedScreeningServicesOpen(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	const org, secret = "org", "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	url := sealTest(t, root, org, "plugins/screening/services/url", `"https://check.example/a?token=secret"`)
-	signing := sealTest(t, root, org, "plugins/screening/services/signingSecret", `"`+secret+`"`)
-	service := sealTest(t, root, org, "plugins/screening/services", `{"url":"https://check.example/b","headers":{"Authorization":"Bearer secret"},"onFailure":"allow"}`)
-	whole := sealTest(t, root, org, "plugins/screening", `{"services":[{"url":"https://check.example/c"}]}`)
+	url := sealTest(t, root, org, "policy/screening/services/url", `"https://check.example/a?token=secret"`)
+	signing := sealTest(t, root, org, "policy/screening/services/signingSecret", `"`+secret+`"`)
+	service := sealTest(t, root, org, "policy/screening/services", `{"url":"https://check.example/b","headers":{"Authorization":"Bearer secret"},"onFailure":"allow"}`)
+	whole := sealTest(t, root, org, "policy/screening", `{"services":[{"url":"https://check.example/c"}]}`)
 	for raw, want := range map[string]string{
 		`{"services":[{"url":` + url + `,"signingSecret":` + signing + `},` + service + `]}`: `[{"url":"https://check.example/a?token=secret","signingSecret":"` + secret + `"},{"url":"https://check.example/b","headers":{"Authorization":"Bearer secret"},"onFailure":"allow"}]`,
 		whole: `[{"url":"https://check.example/c"}]`,
 	} {
-		document, err := ParseSourceDocument([]byte(`{"plugins":{"screening":` + raw + `}}`))
+		document, err := ParseSourceDocument([]byte(`{"screening":` + raw + `}`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -241,14 +241,14 @@ func TestSealedScreeningServicesOpen(t *testing.T) {
 	}
 }
 
-// The text of the instructions and the whole plugin can be sealed, also in a rule.
+// The text of the instructions and the whole section can be sealed, also in a rule.
 func TestSealedInstructionsOpen(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	const org, text = "org", "The code name of the launch is Falcon."
-	section := func(instructions string) string { return `"plugins":{"instructions":` + instructions + `}` }
-	inText := section(`{"text":` + sealTest(t, root, org, "plugins/instructions/text", `"`+text+`"`) + `}`)
-	whole := section(sealTest(t, root, org, "plugins/instructions", `{"text":"`+text+`"}`))
+	section := func(instructions string) string { return `"instructions":` + instructions + `` }
+	inText := section(`{"text":` + sealTest(t, root, org, "policy/instructions/text", `"`+text+`"`) + `}`)
+	whole := section(sealTest(t, root, org, "policy/instructions", `{"text":"`+text+`"}`))
 	for _, raw := range []string{inText, whole} {
 		if _, err := ParseSourceDocument([]byte(`{"rules":{"told":{` + raw + `}}}`)); err != nil {
 			t.Fatal(err)
@@ -286,8 +286,8 @@ func TestSealedValuesCountTheirPlaintext(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	large := `{"values":["` + strings.Repeat("a", 200) + `"]}` + strings.Repeat(" ", MaxSourceBytes/2)
-	group := sealTest(t, root, "org", "plugins/redaction/literals", large)
-	raw := `{"plugins":{"redaction":{"literals":[` + group + `,` + group + `,` + group + `]}}}`
+	group := sealTest(t, root, "org", "policy/redaction/literals", large)
+	raw := `{"redaction":{"literals":[` + group + `,` + group + `,` + group + `]}}`
 	if _, err := ParseSourceDocument([]byte(raw)); err == nil {
 		t.Fatal("accepted sealed values larger than the policy limit")
 	}

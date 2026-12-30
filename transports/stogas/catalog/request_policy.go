@@ -42,7 +42,7 @@ type requestVariants struct {
 	// them again, one pair at a time, so the pairs share it.
 	pdfTime    *time.Duration
 	inputBytes int
-	// clock adds up the time that the plugins take on each body.
+	// clock adds up the time that the processing of each body takes.
 	clock *processing.Clock
 	// attachments are the request's attachments, where they can narrow the candidates.
 	attachments []Attachment

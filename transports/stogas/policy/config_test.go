@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -156,6 +157,33 @@ func TestOutputIdleDefaultsToTheTotalLimit(t *testing.T) {
 	total := 900
 	if idle := (&Timeouts{TotalSeconds: &total}).OutputIdle(); idle < 900*time.Second {
 		t.Fatalf("a total of 900 seconds set an output idle limit of %s", idle)
+	}
+}
+
+// A section that sets nothing is a mistake, which nothing else would show. Only three say something
+// when they are empty: that nothing is redacted, told or paced, whatever a default says.
+func TestASectionSetsSomething(t *testing.T) {
+	neutral := []string{"instructions", "pacing", "redaction"}
+	for section := range sourceFields {
+		if section == "$schema" {
+			continue
+		}
+		_, err := CompileSource([]byte(`{"` + section + `":{}}`))
+		if want := slices.Contains(neutral, section); (err == nil) != want {
+			t.Errorf("an empty %s compiles: %v, want %v (%v)", section, err == nil, want, err)
+		}
+		if !inRules(section) {
+			continue
+		}
+		_, err = CompileSource([]byte(`{"rules":{"r":{"` + section + `":{}}}}`))
+		if want := slices.Contains(neutral, section); (err == nil) != want {
+			t.Errorf("a rule with an empty %s compiles: %v, want %v (%v)", section, err == nil, want, err)
+		}
+	}
+	for _, neutral := range []string{`{"input":{"asciiOnly":false}}`, `{"input":{"mediaTypes":{"deny":[]}}}`, `{"timeouts":{"totalSeconds":3600}}`} {
+		if _, err := CompileSource([]byte(neutral)); err != nil {
+			t.Errorf("%s: %v", neutral, err)
+		}
 	}
 }
 

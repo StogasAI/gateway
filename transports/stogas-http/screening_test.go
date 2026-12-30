@@ -198,7 +198,7 @@ func eventsOf(body string) (events []string) {
 // The client of a stream gets nothing of the reply before the services have it whole and allow it, and then every event
 // that it would have got without them. The services get the reply as its interface writes one that is no stream. One
 // that they refuse stays in the gateway, and its client gets that failure alone. Keepalives tell the client all the
-// while that its request still runs, and the time of the services counts for the plugin and not for the provider.
+// while that its request still runs, and the time of the services counts for the screening and not for the provider.
 func TestServicesCheckTheWholeReplyOfAStream(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const wait = 20 * time.Second

@@ -2,10 +2,8 @@
   {
     "name": "empty explicit config",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": []
-        }
+      "export": {
+        "destinations": []
       }
     },
     "valid": true
@@ -13,28 +11,22 @@
   {
     "name": "missing destinations",
     "source": {
-      "plugins": {
-        "export": {}
-      }
+      "export": {}
     },
     "valid": false
   },
   {
     "name": "null config",
     "source": {
-      "plugins": {
-        "export": null
-      }
+      "export": null
     },
     "valid": false
   },
   {
     "name": "null destinations",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": null
-        }
+      "export": {
+        "destinations": null
       }
     },
     "valid": false
@@ -42,38 +34,36 @@
   {
     "name": "nine destinations",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/0"
-            },
-            {
-              "url": "https://collector.example/1"
-            },
-            {
-              "url": "https://collector.example/2"
-            },
-            {
-              "url": "https://collector.example/3"
-            },
-            {
-              "url": "https://collector.example/4"
-            },
-            {
-              "url": "https://collector.example/5"
-            },
-            {
-              "url": "https://collector.example/6"
-            },
-            {
-              "url": "https://collector.example/7"
-            },
-            {
-              "url": "https://collector.example/8"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/0"
+          },
+          {
+            "url": "https://collector.example/1"
+          },
+          {
+            "url": "https://collector.example/2"
+          },
+          {
+            "url": "https://collector.example/3"
+          },
+          {
+            "url": "https://collector.example/4"
+          },
+          {
+            "url": "https://collector.example/5"
+          },
+          {
+            "url": "https://collector.example/6"
+          },
+          {
+            "url": "https://collector.example/7"
+          },
+          {
+            "url": "https://collector.example/8"
+          }
+        ]
       }
     },
     "valid": false
@@ -81,14 +71,12 @@
   {
     "name": "defaults",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces"
+          }
+        ]
       }
     },
     "valid": true
@@ -96,18 +84,16 @@
   {
     "name": "headers {'Authorization': 'one', 'authorization': 'two'}",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "Authorization": "one",
-                "authorization": "two"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "Authorization": "one",
+              "authorization": "two"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -115,17 +101,15 @@
   {
     "name": "headers {'Content-Type': 'text/plain'}",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "Content-Type": "text/plain"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "Content-Type": "text/plain"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -133,17 +117,15 @@
   {
     "name": "headers {'Idempotency-Key': 'override'}",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "Idempotency-Key": "override"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "Idempotency-Key": "override"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -151,17 +133,15 @@
   {
     "name": "headers {'X-Key': 'bad\\r\\nvalue'}",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "X-Key": "bad\r\nvalue"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "X-Key": "bad\r\nvalue"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -169,17 +149,15 @@
   {
     "name": "headers {'Bad Header': 'value'}",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "Bad Header": "value"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "Bad Header": "value"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -187,17 +165,15 @@
   {
     "name": "headers {'X-Key': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "X-Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "X-Key": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -205,14 +181,12 @@
   {
     "name": "null url",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": null
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": null
+          }
+        ]
       }
     },
     "valid": false
@@ -220,15 +194,13 @@
   {
     "name": "null headers",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": null
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": null
+          }
+        ]
       }
     },
     "valid": false
@@ -236,15 +208,13 @@
   {
     "name": "without content",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": false
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": false
+          }
+        ]
       }
     },
     "valid": true
@@ -252,15 +222,13 @@
   {
     "name": "with content",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": true
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": true
+          }
+        ]
       }
     },
     "valid": true
@@ -268,15 +236,13 @@
   {
     "name": "null content",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": null
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": null
+          }
+        ]
       }
     },
     "valid": false
@@ -284,14 +250,12 @@
   {
     "name": "URL http://127.0.0.1:4318/v1/traces",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "http://127.0.0.1:4318/v1/traces"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "http://127.0.0.1:4318/v1/traces"
+          }
+        ]
       }
     },
     "valid": true
@@ -299,14 +263,12 @@
   {
     "name": "URL http://[::1]:4318/v1/traces",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "http://[::1]:4318/v1/traces"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "http://[::1]:4318/v1/traces"
+          }
+        ]
       }
     },
     "valid": true
@@ -314,14 +276,12 @@
   {
     "name": "URL http://collector.example/v1/traces",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "http://collector.example/v1/traces"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "http://collector.example/v1/traces"
+          }
+        ]
       }
     },
     "valid": false
@@ -329,14 +289,12 @@
   {
     "name": "URL https://user:password@collector.example/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://user:password@collector.example/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://user:password@collector.example/"
+          }
+        ]
       }
     },
     "valid": false
@@ -344,14 +302,12 @@
   {
     "name": "URL https://collector.example:443/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:443/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:443/"
+          }
+        ]
       }
     },
     "valid": true
@@ -359,14 +315,12 @@
   {
     "name": "URL https://collector.example:8443/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:8443/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:8443/"
+          }
+        ]
       }
     },
     "valid": true
@@ -374,14 +328,12 @@
   {
     "name": "URL https://collector.example:1024/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:1024/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:1024/"
+          }
+        ]
       }
     },
     "valid": true
@@ -389,14 +341,12 @@
   {
     "name": "URL https://collector.example:1023/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:1023/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:1023/"
+          }
+        ]
       }
     },
     "valid": false
@@ -404,14 +354,12 @@
   {
     "name": "URL https://collector.example:465/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:465/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:465/"
+          }
+        ]
       }
     },
     "valid": false
@@ -419,14 +367,12 @@
   {
     "name": "URL https://collector.example:65536/",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example:65536/"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example:65536/"
+          }
+        ]
       }
     },
     "valid": false
@@ -434,14 +380,12 @@
   {
     "name": "URL https://collector.example/#fragment",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/#fragment"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/#fragment"
+          }
+        ]
       }
     },
     "valid": false
@@ -449,14 +393,12 @@
   {
     "name": "URL file:///tmp/trace",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "file:///tmp/trace"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "file:///tmp/trace"
+          }
+        ]
       }
     },
     "valid": false
@@ -464,14 +406,12 @@
   {
     "name": "URL https://",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://"
+          }
+        ]
       }
     },
     "valid": false
@@ -479,17 +419,15 @@
   {
     "name": "Unicode header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "headers": {
-                "x-label": "日本"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "headers": {
+              "x-label": "日本"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -497,15 +435,13 @@
   {
     "name": "unsupported format",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "format": "webhook"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "format": "webhook"
+          }
+        ]
       }
     },
     "valid": false
@@ -513,15 +449,13 @@
   {
     "name": "empty format",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "format": ""
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "format": ""
+          }
+        ]
       }
     },
     "valid": false
@@ -529,15 +463,13 @@
   {
     "name": "unsupported encoding",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "encoding": "json"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "encoding": "json"
+          }
+        ]
       }
     },
     "valid": false
@@ -545,15 +477,13 @@
   {
     "name": "string content",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "content": "both"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "content": "both"
+          }
+        ]
       }
     },
     "valid": false
@@ -561,15 +491,13 @@
   {
     "name": "unsupported maxCaptureBytes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "maxCaptureBytes": 65536
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "maxCaptureBytes": 65536
+          }
+        ]
       }
     },
     "valid": false
@@ -577,15 +505,13 @@
   {
     "name": "unsupported maxRetries",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "maxRetries": 0
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "maxRetries": 0
+          }
+        ]
       }
     },
     "valid": false
@@ -593,15 +519,13 @@
   {
     "name": "unsupported sampleRate",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "sampleRate": 1
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "sampleRate": 1
+          }
+        ]
       }
     },
     "valid": false
@@ -609,17 +533,15 @@
   {
     "name": "unsupported outcomes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "outcomes": [
-                "failure"
-              ]
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "outcomes": [
+              "failure"
+            ]
+          }
+        ]
       }
     },
     "valid": false
@@ -627,20 +549,18 @@
   {
     "name": "unsupported errorStatusRanges",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "errorStatusRanges": [
-                {
-                  "min": 500,
-                  "max": 599
-                }
-              ]
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "errorStatusRanges": [
+              {
+                "min": 500,
+                "max": 599
+              }
+            ]
+          }
+        ]
       }
     },
     "valid": false
@@ -648,17 +568,15 @@
   {
     "name": "unsupported errorCodes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "errorCodes": [
-                "gateway_error"
-              ]
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "errorCodes": [
+              "gateway_error"
+            ]
+          }
+        ]
       }
     },
     "valid": false
@@ -666,15 +584,13 @@
   {
     "name": "sample every record",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": 1
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": 1
+          }
+        ]
       }
     },
     "valid": true
@@ -682,15 +598,13 @@
   {
     "name": "sample half",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": 0.5
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": 0.5
+          }
+        ]
       }
     },
     "valid": true
@@ -698,15 +612,13 @@
   {
     "name": "sample one in a million",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": 1e-06
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": 1e-06
+          }
+        ]
       }
     },
     "valid": true
@@ -714,18 +626,16 @@
   {
     "name": "sample failures only",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "failed": 1,
-                "rejected": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "failed": 1,
+              "rejected": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -733,21 +643,19 @@
   {
     "name": "sample each outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "success": 0.1,
-                "failed": 1,
-                "cancelled": 0.5,
-                "rejected": 1,
-                "unknown": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "success": 0.1,
+              "failed": 1,
+              "cancelled": 0.5,
+              "rejected": 1,
+              "unknown": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -755,15 +663,13 @@
   {
     "name": "sample zero",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": 0
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": 0
+          }
+        ]
       }
     },
     "valid": false
@@ -771,15 +677,13 @@
   {
     "name": "sample negative",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": -0.1
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": -0.1
+          }
+        ]
       }
     },
     "valid": false
@@ -787,15 +691,13 @@
   {
     "name": "sample above one",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": 1.5
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": 1.5
+          }
+        ]
       }
     },
     "valid": false
@@ -803,15 +705,13 @@
   {
     "name": "sample string",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": "0.5"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": "0.5"
+          }
+        ]
       }
     },
     "valid": false
@@ -819,15 +719,13 @@
   {
     "name": "sample null",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": null
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": null
+          }
+        ]
       }
     },
     "valid": false
@@ -835,15 +733,13 @@
   {
     "name": "sample boolean",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": true
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": true
+          }
+        ]
       }
     },
     "valid": false
@@ -851,17 +747,15 @@
   {
     "name": "sample array",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": [
-                0.5
-              ]
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": [
+              0.5
+            ]
+          }
+        ]
       }
     },
     "valid": false
@@ -869,15 +763,13 @@
   {
     "name": "sample no outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {}
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {}
+          }
+        ]
       }
     },
     "valid": false
@@ -885,17 +777,15 @@
   {
     "name": "sample unknown outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "failure": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "failure": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -903,17 +793,15 @@
   {
     "name": "sample outcome in another case",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "Success": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "Success": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -921,18 +809,16 @@
   {
     "name": "sample outcome at zero",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "success": 0,
-                "failed": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "success": 0,
+              "failed": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -940,17 +826,15 @@
   {
     "name": "sample outcome above one",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "success": 2
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "success": 2
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -958,17 +842,15 @@
   {
     "name": "sample outcome string",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "success": "1"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "success": "1"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -976,17 +858,15 @@
   {
     "name": "sample outcome null",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "sample": {
-                "success": null
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "sample": {
+              "success": null
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -994,18 +874,16 @@
   {
     "name": "content for failures only",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {
-                "failed": 1,
-                "rejected": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {
+              "failed": 1,
+              "rejected": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -1013,15 +891,13 @@
   {
     "name": "content for a share",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": 0.05
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": 0.05
+          }
+        ]
       }
     },
     "valid": true
@@ -1029,25 +905,23 @@
   {
     "name": "content for a share of each outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {
-                "success": 0.01,
-                "failed": 1,
-                "cancelled": 0.5,
-                "rejected": 1,
-                "unknown": 1
-              },
-              "sample": {
-                "success": 0.2,
-                "failed": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {
+              "success": 0.01,
+              "failed": 1,
+              "cancelled": 0.5,
+              "rejected": 1,
+              "unknown": 1
+            },
+            "sample": {
+              "success": 0.2,
+              "failed": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -1055,15 +929,13 @@
   {
     "name": "content at zero",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": 0
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": 0
+          }
+        ]
       }
     },
     "valid": false
@@ -1071,15 +943,13 @@
   {
     "name": "content above one",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": 1.5
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": 1.5
+          }
+        ]
       }
     },
     "valid": false
@@ -1087,17 +957,15 @@
   {
     "name": "content array",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": [
-                true
-              ]
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": [
+              true
+            ]
+          }
+        ]
       }
     },
     "valid": false
@@ -1105,15 +973,13 @@
   {
     "name": "content no outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {}
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {}
+          }
+        ]
       }
     },
     "valid": false
@@ -1121,17 +987,15 @@
   {
     "name": "content unknown outcome",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {
-                "failure": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {
+              "failure": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -1139,18 +1003,16 @@
   {
     "name": "content outcome at zero",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {
-                "success": 0,
-                "failed": 1
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {
+              "success": 0,
+              "failed": 1
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -1158,17 +1020,15 @@
   {
     "name": "content outcome boolean",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://collector.example/v1/traces",
-              "content": {
-                "failed": true
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://collector.example/v1/traces",
+            "content": {
+              "failed": true
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -1176,15 +1036,13 @@
   {
     "name": "NDJSON batches",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "ndjson",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "ndjson",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1192,15 +1050,13 @@
   {
     "name": "gzip compression",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "compression": "gzip",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "compression": "gzip",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1208,16 +1064,14 @@
   {
     "name": "gzip NDJSON",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "ndjson",
-              "compression": "gzip",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "ndjson",
+            "compression": "gzip",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1225,16 +1079,14 @@
   {
     "name": "gzip trace",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-1.41",
-              "compression": "gzip",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-1.41",
+            "compression": "gzip",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1242,15 +1094,13 @@
   {
     "name": "unsupported compression",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "compression": "zstd",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "compression": "zstd",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1258,15 +1108,13 @@
   {
     "name": "compression in another case",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "compression": "GZIP",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "compression": "GZIP",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1274,15 +1122,13 @@
   {
     "name": "null compression",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "compression": null,
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "compression": null,
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1290,15 +1136,13 @@
   {
     "name": "empty compression",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "compression": ""
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "compression": ""
+          }
+        ]
       }
     },
     "valid": false
@@ -1306,15 +1150,13 @@
   {
     "name": "signing secret",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1322,16 +1164,14 @@
   {
     "name": "signing secret with NDJSON",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "ndjson",
-              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "ndjson",
+            "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1339,16 +1179,14 @@
   {
     "name": "signing secret with compression",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "compression": "gzip",
-              "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "compression": "gzip",
+            "signingSecret": "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1356,15 +1194,13 @@
   {
     "name": "empty signing secret",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "signingSecret": ""
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "signingSecret": ""
+          }
+        ]
       }
     },
     "valid": false
@@ -1372,14 +1208,12 @@
   {
     "name": "path placeholders",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/logs/dt={date}/hour={hour}/{request_id}.json"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/logs/dt={date}/hour={hour}/{request_id}.json"
+          }
+        ]
       }
     },
     "valid": true
@@ -1387,14 +1221,12 @@
   {
     "name": "date placeholder alone",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://search.example/requests-{date}/_doc"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://search.example/requests-{date}/_doc"
+          }
+        ]
       }
     },
     "valid": true
@@ -1402,14 +1234,12 @@
   {
     "name": "braces in a query",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/in?filter={date}&note={anything}"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/in?filter={date}&note={anything}"
+          }
+        ]
       }
     },
     "valid": true
@@ -1417,14 +1247,12 @@
   {
     "name": "unknown placeholder",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{day}/{request_id}"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{day}/{request_id}"
+          }
+        ]
       }
     },
     "valid": false
@@ -1432,14 +1260,12 @@
   {
     "name": "placeholder in another case",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{Request_ID}"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{Request_ID}"
+          }
+        ]
       }
     },
     "valid": false
@@ -1447,14 +1273,12 @@
   {
     "name": "unclosed placeholder",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{request_id"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{request_id"
+          }
+        ]
       }
     },
     "valid": false
@@ -1462,14 +1286,12 @@
   {
     "name": "placeholder in the host",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://{date}.example/logs"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://{date}.example/logs"
+          }
+        ]
       }
     },
     "valid": false
@@ -1477,19 +1299,17 @@
   {
     "name": "SigV4 access key",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{request_id}",
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{request_id}",
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -1497,19 +1317,17 @@
   {
     "name": "SigV4 for another store",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{request_id}",
-              "sigv4": {
-                "region": "auto",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{request_id}",
+            "sigv4": {
+              "region": "auto",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -1517,20 +1335,18 @@
   {
     "name": "SigV4 for another service",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
-                "service": "osis"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+              "service": "osis"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1538,18 +1354,16 @@
   {
     "name": "SigV4 role",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://bucket.example/{request_id}",
-              "sigv4": {
-                "region": "eu-central-1",
-                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://bucket.example/{request_id}",
+            "sigv4": {
+              "region": "eu-central-1",
+              "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -1557,22 +1371,20 @@
   {
     "name": "SigV4 with a store header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "headers": {
-                "x-amz-server-side-encryption": "aws:kms"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "headers": {
+              "x-amz-server-side-encryption": "aws:kms"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1580,15 +1392,13 @@
   {
     "name": "null SigV4",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": null,
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": null,
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1596,15 +1406,13 @@
   {
     "name": "empty SigV4",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {},
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {},
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1612,17 +1420,15 @@
   {
     "name": "SigV4 without a credential",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1630,18 +1436,16 @@
   {
     "name": "SigV4 without a region",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "secret"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "secret"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1649,18 +1453,16 @@
   {
     "name": "SigV4 key without a secret",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1668,18 +1470,16 @@
   {
     "name": "SigV4 secret without a key",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "secretAccessKey": "secret"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "secretAccessKey": "secret"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1687,20 +1487,18 @@
   {
     "name": "SigV4 role and key",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
-                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+              "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1708,18 +1506,16 @@
   {
     "name": "SigV4 role outside AWS Regions",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "auto",
-                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "auto",
+              "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1727,18 +1523,16 @@
   {
     "name": "SigV4 role Region that names a host",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1.attacker.example/",
-                "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1.attacker.example/",
+              "roleArn": "arn:aws:iam::123456789012:role/stogas-export"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1746,18 +1540,16 @@
   {
     "name": "SigV4 role of another partition",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "cn-north-1",
-                "roleArn": "arn:aws-cn:iam::123456789012:role/export"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "cn-north-1",
+              "roleArn": "arn:aws-cn:iam::123456789012:role/export"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1765,18 +1557,16 @@
   {
     "name": "SigV4 user in place of a role",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "roleArn": "arn:aws:iam::123456789012:user/export"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "roleArn": "arn:aws:iam::123456789012:user/export"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1784,19 +1574,17 @@
   {
     "name": "SigV4 Region with a slash",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1/s3",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1/s3",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1804,20 +1592,18 @@
   {
     "name": "SigV4 service with a slash",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
-                "service": "s3/aws4_request"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+              "service": "s3/aws4_request"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1825,19 +1611,17 @@
   {
     "name": "SigV4 key with a space",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIA EXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIA EXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1845,19 +1629,17 @@
   {
     "name": "SigV4 secret with a line break",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "sec\nret"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "sec\nret"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1865,20 +1647,18 @@
   {
     "name": "SigV4 unknown member",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
-                "sessionToken": "token"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY",
+              "sessionToken": "token"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1886,22 +1666,20 @@
   {
     "name": "SigV4 with an Authorization header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "headers": {
-                "Authorization": "Bearer other"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "headers": {
+              "Authorization": "Bearer other"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1909,22 +1687,20 @@
   {
     "name": "SigV4 with a date header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "headers": {
-                "x-amz-date": "20260101T000000Z"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "headers": {
+              "x-amz-date": "20260101T000000Z"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1932,22 +1708,20 @@
   {
     "name": "SigV4 with a token header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "headers": {
-                "X-Amz-Security-Token": "other"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "headers": {
+              "X-Amz-Security-Token": "other"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1955,22 +1729,20 @@
   {
     "name": "SigV4 with a hash header",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "sigv4": {
-                "region": "us-east-1",
-                "accessKeyId": "AKIAEXAMPLE",
-                "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
-              },
-              "headers": {
-                "X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "sigv4": {
+              "region": "us-east-1",
+              "accessKeyId": "AKIAEXAMPLE",
+              "secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"
+            },
+            "headers": {
+              "X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -1978,19 +1750,17 @@
   {
     "name": "resource attributes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "service.name": "support-bot",
-                "deployment.environment.name": "production"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "service.name": "support-bot",
+              "deployment.environment.name": "production"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -1998,18 +1768,16 @@
   {
     "name": "Unicode resource attribute",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-1.41",
-              "resourceAttributes": {
-                "team": "日本"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-1.41",
+            "resourceAttributes": {
+              "team": "日本"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -2017,17 +1785,15 @@
   {
     "name": "resource attributes of JSON",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "resourceAttributes": {
-                "service.name": "bot"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "resourceAttributes": {
+              "service.name": "bot"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2035,18 +1801,16 @@
   {
     "name": "resource attributes of NDJSON",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "ndjson",
-              "resourceAttributes": {
-                "service.name": "bot"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "ndjson",
+            "resourceAttributes": {
+              "service.name": "bot"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2054,18 +1818,16 @@
   {
     "name": "resource attribute without a name",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "": "bot"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "": "bot"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2073,18 +1835,16 @@
   {
     "name": "resource attribute without a value",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "service.name": ""
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "service.name": ""
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2092,18 +1852,16 @@
   {
     "name": "resource attribute with a line break",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "service.name": "a\nb"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "service.name": "a\nb"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2111,18 +1869,16 @@
   {
     "name": "resource attribute name with a tab",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "service\tname": "bot"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "service\tname": "bot"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2130,18 +1886,16 @@
   {
     "name": "resource attribute that is no text",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "replicas": 3
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "replicas": 3
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2149,18 +1903,16 @@
   {
     "name": "resource attributes over 8,192 bytes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2168,49 +1920,47 @@
   {
     "name": "32 resource attributes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "0": "x",
-                "1": "x",
-                "2": "x",
-                "3": "x",
-                "4": "x",
-                "5": "x",
-                "6": "x",
-                "7": "x",
-                "8": "x",
-                "9": "x",
-                "10": "x",
-                "11": "x",
-                "12": "x",
-                "13": "x",
-                "14": "x",
-                "15": "x",
-                "16": "x",
-                "17": "x",
-                "18": "x",
-                "19": "x",
-                "20": "x",
-                "21": "x",
-                "22": "x",
-                "23": "x",
-                "24": "x",
-                "25": "x",
-                "26": "x",
-                "27": "x",
-                "28": "x",
-                "29": "x",
-                "30": "x",
-                "31": "x"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "0": "x",
+              "1": "x",
+              "2": "x",
+              "3": "x",
+              "4": "x",
+              "5": "x",
+              "6": "x",
+              "7": "x",
+              "8": "x",
+              "9": "x",
+              "10": "x",
+              "11": "x",
+              "12": "x",
+              "13": "x",
+              "14": "x",
+              "15": "x",
+              "16": "x",
+              "17": "x",
+              "18": "x",
+              "19": "x",
+              "20": "x",
+              "21": "x",
+              "22": "x",
+              "23": "x",
+              "24": "x",
+              "25": "x",
+              "26": "x",
+              "27": "x",
+              "28": "x",
+              "29": "x",
+              "30": "x",
+              "31": "x"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": true
@@ -2218,50 +1968,48 @@
   {
     "name": "33 resource attributes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": {
-                "0": "x",
-                "1": "x",
-                "2": "x",
-                "3": "x",
-                "4": "x",
-                "5": "x",
-                "6": "x",
-                "7": "x",
-                "8": "x",
-                "9": "x",
-                "10": "x",
-                "11": "x",
-                "12": "x",
-                "13": "x",
-                "14": "x",
-                "15": "x",
-                "16": "x",
-                "17": "x",
-                "18": "x",
-                "19": "x",
-                "20": "x",
-                "21": "x",
-                "22": "x",
-                "23": "x",
-                "24": "x",
-                "25": "x",
-                "26": "x",
-                "27": "x",
-                "28": "x",
-                "29": "x",
-                "30": "x",
-                "31": "x",
-                "32": "x"
-              },
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": {
+              "0": "x",
+              "1": "x",
+              "2": "x",
+              "3": "x",
+              "4": "x",
+              "5": "x",
+              "6": "x",
+              "7": "x",
+              "8": "x",
+              "9": "x",
+              "10": "x",
+              "11": "x",
+              "12": "x",
+              "13": "x",
+              "14": "x",
+              "15": "x",
+              "16": "x",
+              "17": "x",
+              "18": "x",
+              "19": "x",
+              "20": "x",
+              "21": "x",
+              "22": "x",
+              "23": "x",
+              "24": "x",
+              "25": "x",
+              "26": "x",
+              "27": "x",
+              "28": "x",
+              "29": "x",
+              "30": "x",
+              "31": "x",
+              "32": "x"
+            },
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2269,16 +2017,14 @@
   {
     "name": "null resource attributes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "format": "otlp-genai-0.1",
-              "resourceAttributes": null,
-              "url": "https://receiver.example/events"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "format": "otlp-genai-0.1",
+            "resourceAttributes": null,
+            "url": "https://receiver.example/events"
+          }
+        ]
       }
     },
     "valid": false
@@ -2286,20 +2032,18 @@
   {
     "name": "redaction with presets",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address",
-                  "phone_number"
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address",
+                "phone_number"
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -2307,17 +2051,15 @@
   {
     "name": "redaction with a custom pattern",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "customPattern": "EMP-[0-9]{6}"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "customPattern": "EMP-[0-9]{6}"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -2325,31 +2067,29 @@
   {
     "name": "redaction with literals",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "literals": [
-                  {
-                    "values": [
-                      "Project Falcon"
-                    ],
-                    "ignoreCase": true,
-                    "wholeWord": false
-                  },
-                  {
-                    "values": [
-                      "Aurora Station"
-                    ],
-                    "fuzzy": true
-                  }
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "literals": [
+                {
+                  "values": [
+                    "Project Falcon"
+                  ],
+                  "ignoreCase": true,
+                  "wholeWord": false
+                },
+                {
+                  "values": [
+                    "Aurora Station"
+                  ],
+                  "fuzzy": true
+                }
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": true
@@ -2357,20 +2097,18 @@
   {
     "name": "redaction of a share of the records",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ]
-              },
-              "content": 0.5
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address"
+              ]
+            },
+            "content": 0.5
+          }
+        ]
       }
     },
     "valid": true
@@ -2378,20 +2116,18 @@
   {
     "name": "redaction of a trace",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ]
-              },
-              "format": "otlp-genai-0.1"
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address"
+              ]
+            },
+            "format": "otlp-genai-0.1"
+          }
+        ]
       }
     },
     "valid": true
@@ -2399,15 +2135,13 @@
   {
     "name": "empty redaction",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {}
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {}
+          }
+        ]
       }
     },
     "valid": false
@@ -2415,15 +2149,13 @@
   {
     "name": "null redaction",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": null
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": null
+          }
+        ]
       }
     },
     "valid": false
@@ -2431,17 +2163,15 @@
   {
     "name": "redaction without presets",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": []
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": []
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2449,19 +2179,17 @@
   {
     "name": "redaction with an unknown preset",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email"
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email"
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2469,20 +2197,18 @@
   {
     "name": "redaction with a preset twice",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address",
-                  "email_address"
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address",
+                "email_address"
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2490,17 +2216,15 @@
   {
     "name": "redaction with an empty custom pattern",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "customPattern": ""
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "customPattern": ""
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2508,17 +2232,15 @@
   {
     "name": "redaction with a custom pattern of 513 bytes",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "customPattern": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "customPattern": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2526,21 +2248,19 @@
   {
     "name": "redaction with an empty literal group",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "literals": [
-                  {
-                    "values": []
-                  }
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "literals": [
+                {
+                  "values": []
+                }
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2548,24 +2268,22 @@
   {
     "name": "redaction with fuzzy matching of a short literal",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "literals": [
-                  {
-                    "values": [
-                      "short"
-                    ],
-                    "fuzzy": true
-                  }
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "literals": [
+                {
+                  "values": [
+                    "short"
+                  ],
+                  "fuzzy": true
+                }
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2573,22 +2291,20 @@
   {
     "name": "redaction with parts",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ],
-                "parts": [
-                  "request"
-                ]
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address"
+              ],
+              "parts": [
+                "request"
+              ]
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2596,20 +2312,18 @@
   {
     "name": "redaction with an action",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ],
-                "action": "replace"
-              }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address"
+              ],
+              "action": "replace"
             }
-          ]
-        }
+          }
+        ]
       }
     },
     "valid": false
@@ -2617,20 +2331,18 @@
   {
     "name": "redaction without content",
     "source": {
-      "plugins": {
-        "export": {
-          "destinations": [
-            {
-              "url": "https://receiver.example/events",
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ]
-              },
-              "content": false
-            }
-          ]
-        }
+      "export": {
+        "destinations": [
+          {
+            "url": "https://receiver.example/events",
+            "redaction": {
+              "presets": [
+                "email_address"
+              ]
+            },
+            "content": false
+          }
+        ]
       }
     },
     "valid": false

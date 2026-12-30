@@ -103,7 +103,7 @@ func TestRequestPolicyPermissionsAndClosedDocument(t *testing.T) {
 		`{"routing":{"Models":{"allow":["gpt"]}}}`,
 		`{"Version":1,"routing":{"filter": "has(provider.id)"}}`,
 		`{"routing":{"Query":"where exists(provider.id)"}}`,
-		`{"routing":{"filter": "has(provider.id)"},"plugins":{}}`,
+		`{"routing":{"filter": "has(provider.id)"},"output":{}}`,
 		`{"routing":{"filter": "has(provider.id)"},"limits":{}}`,
 		`{"routing":{"query":{"where":null}}}`, string(filter) + ` {}`, strings.Repeat(" ", (16<<10)+1),
 	} {
@@ -168,13 +168,13 @@ func applyRequestJSON(parent *Config, raw []byte) (*Config, error) {
 	return ApplyRequest(parent, request)
 }
 
-// A caller whose saved policies do not permit encrypted request plugins must
+// A caller whose saved policies do not permit encrypted sections in a request must
 // not make the gateway decrypt them: the denial comes first, whatever root
 // the request sent.
 func TestEncryptedRequestPolicyIsDecryptedOnlyAfterPermission(t *testing.T) {
 	fixture, _ := loadWebcryptoFixture(t)
-	config, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}}})
-	for name, permission := range map[string][]string{"denied": {"routing.filter"}, "permitted": {"plugins.redaction", "plugins.encrypted"}} {
+	config, _ := json.Marshal(map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}})
+	for name, permission := range map[string][]string{"denied": {"routing.filter"}, "permitted": {"redaction", "encrypted"}} {
 		t.Run(name, func(t *testing.T) {
 			parent, _ := json.Marshal(map[string]any{
 				"delegation": map[string]any{"requests": map[string]any{"allow": permission}},
@@ -208,7 +208,7 @@ func TestEncryptedRequestPolicyIsDecryptedOnlyAfterPermission(t *testing.T) {
 func TestEncryptedRequestPolicyReportsReadableErrors(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
 	parent, _ := json.Marshal(map[string]any{
-		"delegation": map[string]any{"requests": map[string]any{"allow": []string{"routing.retries", "plugins.redaction", "plugins.encrypted"}}},
+		"delegation": map[string]any{"requests": map[string]any{"allow": []string{"routing.retries", "redaction", "encrypted"}}},
 	})
 	base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, string(parent))}})
 	if err != nil {
@@ -216,8 +216,8 @@ func TestEncryptedRequestPolicyReportsReadableErrors(t *testing.T) {
 	}
 	for retries, want := range map[int]string{1: "", 9: "routing.retries must be an integer from 0 to 3"} {
 		config, _ := json.Marshal(map[string]any{
-			"routing": map[string]any{"retries": retries},
-			"plugins": map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}},
+			"routing":   map[string]any{"retries": retries},
+			"redaction": map[string]any{"encrypted": fixture.Envelope},
 		})
 		request, err := CompileRequest(config, fixture.OrganizationID, customerkey.Keys{"test": key})
 		if err != nil {
@@ -234,14 +234,15 @@ func TestEncryptedRequestPolicyReportsReadableErrors(t *testing.T) {
 // request's policy refuses it, as a save does. A name in no record stays, as in a saved policy.
 func TestRequestPolicyRefusesNamesOfOtherKinds(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
-	encrypted, _ := json.Marshal(map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}})
+	envelope, _ := json.Marshal(fixture.Envelope)
+	encrypted := `"redaction":{"encrypted":` + string(envelope) + `}`
 	const group = "claude is a group, not a model. Write group:claude"
 	for raw, want := range map[string]string{
 		`{"routing":{"nodes":{"allow":["claude"]}}}`:                                             group,
 		`{"routing":{"nodes":{"allow":["group:claude"],"deny":["gpt-5.6-sol","aws"]}}}`:          "aws is a provider, not a model. Write provider:aws",
 		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:       "aws-nova-3 is a deployment, not a model. Write deployment:aws-nova-3",
 		`{"rules":{"r":{"when":"true","routing":{"nodes":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     "azure is a provider, not an author. Write provider:azure gpt-5.6-sol",
-		`{"routing":{"nodes":{"deny":["claude"]}},"plugins":` + string(encrypted) + `}`:          group,
+		`{"routing":{"nodes":{"deny":["claude"]}},` + encrypted + `}`:                            group,
 		`{"routing":{"nodes":{"allow":["opus-latest","deployment:aws-nova-3","group:claude"]}}}`: "",
 		`{"routing":{"nodes":{"deny":["claude-opus-9","group:claude-opus-9"]}}}`:                 "",
 		`{"routing":{"filter":"provider.id == 'aws'"}}`:                                          "",
@@ -256,7 +257,7 @@ func TestRequestPolicyRefusesNamesOfOtherKinds(t *testing.T) {
 		}
 	}
 	// Without its key, an encrypted policy fails as it does everywhere else.
-	request, err := CompileRequest([]byte(`{"plugins":`+string(encrypted)+`}`), fixture.OrganizationID, nil)
+	request, err := CompileRequest([]byte(`{`+encrypted+`}`), fixture.OrganizationID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

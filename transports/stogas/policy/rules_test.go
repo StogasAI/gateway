@@ -78,7 +78,7 @@ func TestCELCompilationBudgetSharesRepeatedExpressionsAndBoundsDistinctWork(t *t
 func TestRuleFragmentsPreserveCanonicalIdentityAndStrictFields(t *testing.T) {
 	// Includes alternate number spellings, HTML characters, Unicode property
 	// names with different UTF-8/UTF-16 ordering, and a literal line separator.
-	settings := `{"plugins":{"export":{"\ue000":1e+0,"\ud83d\ude00":-0},"redaction":{"literals":[{"values":["<>&\u2028é"]}]}},"routing":{"filter":"true"}}`
+	settings := `{"export":{"\ue000":1e+0,"\ud83d\ude00":-0},"redaction":{"literals":[{"values":["<>&\u2028é"]}]},"routing":{"filter":"true"}}`
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(settings), &fields); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestRuleFragmentsPreserveCanonicalIdentityAndStrictFields(t *testing.T) {
 		`{"rules":{"selected":{"Input":{"asciiOnly":true}}}}`,
 		`{"rules":{"selected":{"input":{"ASCIIOnly":true}}}}`,
 		`{"rules":{"selected":{"input":{"asciiOnly":null}}}}`,
-		`{"rules":{"selected":{"plugins":{"redaction":{"presets":null}}}}}`,
+		`{"rules":{"selected":{"redaction":{"presets":null}}}}`,
 		`{"limits":{"lifetime":{"usd":null}}}`,
 		`{"rules":{"selected":{"rules":{"nested":{"input":{"asciiOnly":true}}}}}}`,
 		`{"rules":null}`,
@@ -165,7 +165,7 @@ func TestEachPolicyHasItsOwnExpressionBudget(t *testing.T) {
 func TestAPolicySavedAtTwoScopesRunsItsExpressionsOnce(t *testing.T) {
 	source := ruleSource(t, `{"routing":{"filter":"!('a' in request.clientTools) && provider.id != 'x'"},"rules":{
 		"first":{"when":"!('b' in request.clientTools) && provider.id != 'x'","input":{"asciiOnly":true}},
-		"second":{"when":"!('b' in request.clientTools) && provider.id != 'x'","plugins":{"redaction":{"presets":["email_address"]}}}}}`)
+		"second":{"when":"!('b' in request.clientTools) && provider.id != 'x'","redaction":{"presets":["email_address"]}}}}`)
 	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}, {Scope: RoleScope, ID: "a", Value: source}, {Scope: RoleScope, ID: "b", Value: source}})
 	if err != nil {
 		t.Fatal(err)
@@ -230,8 +230,8 @@ func ruleSource(t *testing.T, raw string) *Source {
 }
 
 func TestRulesDefaultsAndRequirementsAreOrderIndependent(t *testing.T) {
-	org := ruleSource(t, `{"delegation":{"requests":true},"rules":{"baseline":{"mode":"default","input":{"asciiOnly":true},"plugins":{"redaction":{"presets":["email_address"]}},"routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}}}`)
-	role := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","input":{"asciiOnly":false},"plugins":{"redaction":{"presets":["credit_card_number"]}}}}}`)
+	org := ruleSource(t, `{"delegation":{"requests":true},"rules":{"baseline":{"mode":"default","input":{"asciiOnly":true},"redaction":{"presets":["email_address"]},"routing":{"sort":[{"by":"provider.id","direction":"asc"}]}}}}`)
+	role := ruleSource(t, `{"rules":{"chat":{"when":"request.interface == 'chat_completions'","input":{"asciiOnly":false},"redaction":{"presets":["credit_card_number"]}}}}`)
 	other := ruleSource(t, `{"routing":{"filter":"provider.id != 'blocked'"}}`)
 	for _, sources := range [][]ScopedSource{
 		{{Scope: OrganizationScope, Value: org}, {Scope: RoleScope, Value: role}, {Scope: RoleScope, Value: other}},
@@ -356,9 +356,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"plugins":{"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h"},"routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h","routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"plugins":{"classification":[],"instructions":{},"redaction":{},"promptCaching":"off"},"routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"classification":[],"instructions":{},"redaction":{},"promptCaching":"off","routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -722,15 +722,15 @@ func TestReplacedDefaultsNameTheRequirementOnEachDeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	org := ruleSource(t, `{"plugins":{"textExtraction":{"text":"always"}},"rules":{`+
-		`"base":{"mode":"default","input":{"asciiOnly":true},"plugins":{"textExtraction":{"text":"off"},"redaction":{"presets":["email_address"]}},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}},`+
-		`"strict_openai":{"when":"provider.id == 'openai'","plugins":{"redaction":{"presets":["credit_card_number"]}}}}}`)
+	org := ruleSource(t, `{"textExtraction":{"text":"always"},"rules":{`+
+		`"base":{"mode":"default","input":{"asciiOnly":true},"textExtraction":{"text":"off"},"redaction":{"presets":["email_address"]},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}},`+
+		`"strict_openai":{"when":"provider.id == 'openai'","redaction":{"presets":["credit_card_number"]}}}}`)
 	folder := ruleSource(t, `{"rules":{`+
-		`"openai_too":{"when":"provider.id == 'openai'","plugins":{"redaction":{"presets":["phone_number"]}}},`+
-		`"private":{"mode":"default","when":"provider.id != 'openai'","plugins":{"redaction":{"encrypted":`+string(envelope)+`}}},`+
+		`"openai_too":{"when":"provider.id == 'openai'","redaction":{"presets":["phone_number"]}},`+
+		`"private":{"mode":"default","when":"provider.id != 'openai'","redaction":{"encrypted":`+string(envelope)+`}},`+
 		`"never":{"mode":"default","when":"provider.id == 'none'","timeouts":{"outputIdleSeconds":5}}}}`)
 	key := ruleSource(t, `{"routing":{"retries":0,"sort":[{"by":"provider.id","direction":"desc"}]},"rules":{`+
-		`"chutes_redaction":{"when":"provider.id == 'chutes'","plugins":{"redaction":{}}}}}`)
+		`"chutes_redaction":{"when":"provider.id == 'chutes'","redaction":{}}}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: FolderScope, Value: folder}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
@@ -739,25 +739,25 @@ func TestReplacedDefaultsNameTheRequirementOnEachDeployment(t *testing.T) {
 	if got := combined.ReplacedDefaults(); got != nil {
 		t.Fatalf("replaced before activation: %+v", got)
 	}
-	textExtraction := ReplacedDefault{Setting: "plugins.textExtraction.text", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0}}
+	textExtraction := ReplacedDefault{Setting: "textExtraction.text", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0}}
 	retries := ReplacedDefault{Setting: "routing.retries", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 2}}
 	for provider, want := range map[string][]ReplacedDefault{
 		// Two required rules replace the default redaction; the first in the chain is named. The
 		// unmatched default sets nothing, and orderings and input, which no requirement sets, stay.
 		"openai": {
-			{Setting: "plugins.redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0, Rule: "strict_openai"}, Others: 1},
-			textExtraction, retries,
+			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0, Rule: "strict_openai"}, Others: 1},
+			retries, textExtraction,
 		},
 		// No requirement sets redaction, so the folder's encrypted default replaces the organization's.
 		"anthropic": {
-			{Setting: "plugins.redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 1, Rule: "private"}},
-			textExtraction, retries,
+			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 1, Rule: "private"}},
+			retries, textExtraction,
 		},
 		// An empty redaction replaces each default redaction, encrypted or not.
 		"chutes": {
-			{Setting: "plugins.redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
-			textExtraction, retries,
-			{Setting: "plugins.redaction", Default: Origin{Source: 1, Rule: "private"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
+			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
+			retries, textExtraction,
+			{Setting: "redaction", Default: Origin{Source: 1, Rule: "private"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
 		},
 	} {
 		active, err := combined.Activate(ruleValues{"provider.id": {Type: "string", String: provider}})
@@ -792,10 +792,10 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	}
 	if want := []string{
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
-		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes", "output.maxReasoningEffort", "output.maxTokens", "output.onExceed",
-		"plugins.classification", "plugins.export", "plugins.instructions", "plugins.pacing", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.dropParameters", "routing.fallbackOrder", "routing.fallbacks",
-		"routing.filter", "routing.missingEncryptionKeys", "routing.nodes", "routing.retries",
+		"access.workloadIssuers", "classification", "export", "input.asciiOnly", "input.mediaTypes", "instructions",
+		"output.maxReasoningEffort", "output.maxTokens", "output.onExceed", "pacing", "promptCaching", "redaction",
+		"routing.dropParameters", "routing.fallbackOrder", "routing.fallbacks", "routing.filter", "routing.missingEncryptionKeys",
+		"routing.nodes", "routing.retries", "screening", "textExtraction.office", "textExtraction.pdf", "textExtraction.text",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -812,7 +812,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"provider.id == 'azure'","routing":{"fallbackOrder":"credentials"}}}}`,
 		`{"rules":{"r":{"when":"request.store","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
-		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","plugins":{"pacing":{"intervalMilliseconds":100}}}}}`,
+		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","pacing":{"intervalMilliseconds":100}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "its condition reads what differs by deployment: author, model, deployment, route, provider or credential fields, or "+
 			"request.maxOutputTokens, request.reasoningEffort or request.store") {
@@ -956,8 +956,8 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 	}
 	for _, body := range []string{
 		`{"input":{"asciiOnly":true}}`, `{"timeouts":{"totalSeconds":30}}`,
-		`{"plugins":{"promptCaching":"5m"}}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
-		`{"output":{"maxTokens":8192}}`, `{"plugins":{"instructions":{"text":"Answer in German."}}}`,
+		`{"promptCaching":"5m"}`, `{"routing":{"retries":1}}`, `{"routing":{"fallbacks":1}}`,
+		`{"output":{"maxTokens":8192}}`, `{"instructions":{"text":"Answer in German."}}`,
 		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"fallbacks":0}}`,
 	} {
 		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
@@ -1266,7 +1266,7 @@ func TestRulesIncludeTheRolesOfAKeysMember(t *testing.T) {
 }
 
 func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
-	org := `{"rules":{"ascii":{"exclude":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
+	org := `{"rules":{"ascii":{"exclude":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"promptCaching":"off"}}}`
 	folder := `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}}}}`
 	inspect := func(key string) []any {
 		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
@@ -1295,7 +1295,7 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 // A rule for other keys is no part of a key's combined policy, and its list of the keys that it
 // applies to stays out of the one of a key that it holds.
 func TestInspectionLeavesOutRulesForOtherKeys(t *testing.T) {
-	org := `{"rules":{"team":{"include":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"plugins":{"promptCaching":"off"}}}}`
+	org := `{"rules":{"team":{"include":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"promptCaching":"off"}}}`
 	inspect := func(key string) []map[string]any {
 		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
 			{Scope: KeyScope, ID: key, Config: json.RawMessage(`{}`)}}, nil)

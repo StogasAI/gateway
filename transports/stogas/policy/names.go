@@ -141,16 +141,13 @@ const termKind = "term"
 // namedFields are the fields that hold the ID of a catalog record, by the kind of record.
 var namedFields = map[string]string{
 	"author.id":             "author",
-	"model.authorId":        "author",
 	"model.originAuthorIds": OriginAuthorKind,
 	"model.id":              "model",
 	"model.baseModelIds":    BaseModelKind,
-	"deployment.modelId":    "model",
 	"model.groupIds":        "group",
 	"deployment.id":         "deployment",
 	"route.id":              "route",
 	"provider.id":           "provider",
-	"route.providerId":      "provider",
 	"request.model":         termKind,
 	// A credential holds account options by their current IDs, which policies can name by former ones.
 	"credential.accountOptions": "accountOption",

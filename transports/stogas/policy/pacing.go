@@ -16,17 +16,10 @@ const (
 	maxPacingIntervalMilliseconds = 2000
 )
 
-// Pacing returns the longest interval that any of the policy's plugins set. A policy that leaves
+// Pacing returns the longest interval that any policy of a request sets. A policy that leaves
 // it out removes nothing, so no key turns off what its organization requires.
 func (c *Config) Pacing() Pacing {
-	if c == nil {
-		return Pacing{}
-	}
-	parts := c.ProcessingSources
-	if len(parts) == 0 && c.Processing != nil {
-		parts = []*Processing{c.Processing}
-	}
-	if pacing := combinePacing(parts); pacing != nil {
+	if pacing := combinePacing(c.processingParts()); pacing != nil {
 		return *pacing
 	}
 	return Pacing{}
@@ -55,4 +48,4 @@ func (p *Pacing) validate() error {
 	return nil
 }
 
-var errPacingInterval = configError("plugins.pacing.intervalMilliseconds must be from %d to %d", minPacingIntervalMilliseconds, maxPacingIntervalMilliseconds)
+var errPacingInterval = configError("pacing.intervalMilliseconds must be from %d to %d", minPacingIntervalMilliseconds, maxPacingIntervalMilliseconds)

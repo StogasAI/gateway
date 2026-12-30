@@ -42,7 +42,7 @@ type requestContext struct {
 	dryRun           bool
 	startedAt        time.Time
 	deliveryDeadline time.Time
-	// pacing is how the request's policies pace its stream (plugins.pacing).
+	// pacing is how the request's policies pace its stream.
 	pacing                policy.Pacing
 	responseWait          *responseDeadline
 	stopClientObservation func()

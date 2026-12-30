@@ -10,7 +10,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -31,7 +31,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -73,7 +73,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "filters": [
@@ -128,7 +128,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "nodes": [
           {
@@ -168,25 +168,23 @@
       },
       null,
       {
-        "plugins": {
-          "redaction": {
-            "literals": [
-              {
-                "values": [
-                  "SECRET<& 😀"
-                ],
-                "wholeWord": false
-              }
-            ]
-          }
+        "redaction": {
+          "literals": [
+            {
+              "values": [
+                "SECRET<& 😀"
+              ],
+              "wholeWord": false
+            }
+          ]
         }
       }
     ],
-    "digest": "2df9e33bc7a159715b0897f2235e4e1b67db3d711b4d87c6bb5789832d019bb964166e8cb2bc15ecf028f6397bddcd539829fc5cc8efd935166da8a0fb2c43b7",
+    "digest": "f1f04117d673634e58cb56d014cc810710675a02ccd75c59f3619ef598390185c8450a6ceda9de7e8788d34b51fc646aa5754b1dcdf0472e574bd9ee5d7d4122",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": {
+      "processing": {
         "redaction": {
           "presets": [],
           "literals": [
@@ -243,7 +241,7 @@
         "asciiOnly": true
       },
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 2,
@@ -257,75 +255,69 @@
     "name": "redaction union and safe literal coverage",
     "sources": [
       {
-        "plugins": {
-          "redaction": {
-            "presets": [
-              "email_address"
-            ],
-            "customPattern": "ABCD",
-            "literals": [
-              {
-                "values": [
-                  "SECRETABC"
-                ],
-                "ignoreCase": true
-              },
-              {
-                "values": [
-                  "EXACT"
-                ]
-              }
-            ]
-          }
+        "redaction": {
+          "presets": [
+            "email_address"
+          ],
+          "customPattern": "ABCD",
+          "literals": [
+            {
+              "values": [
+                "SECRETABC"
+              ],
+              "ignoreCase": true
+            },
+            {
+              "values": [
+                "EXACT"
+              ]
+            }
+          ]
         }
       },
       {
-        "plugins": {
-          "redaction": {
-            "customPattern": "BCDE",
-            "literals": [
-              {
-                "values": [
-                  "secretabc"
-                ],
-                "fuzzy": true
-              },
-              {
-                "values": [
-                  "SECRETABC"
-                ],
-                "ignoreCase": true
-              },
-              {
-                "values": [
-                  "EXACT"
-                ],
-                "wholeWord": false
-              }
-            ]
-          }
+        "redaction": {
+          "customPattern": "BCDE",
+          "literals": [
+            {
+              "values": [
+                "secretabc"
+              ],
+              "fuzzy": true
+            },
+            {
+              "values": [
+                "SECRETABC"
+              ],
+              "ignoreCase": true
+            },
+            {
+              "values": [
+                "EXACT"
+              ],
+              "wholeWord": false
+            }
+          ]
         }
       },
       {
-        "plugins": {
-          "redaction": {
-            "customPattern": "CDEF",
-            "literals": [
-              {
-                "values": [
-                  "EXACT"
-                ]
-              }
-            ]
-          }
+        "redaction": {
+          "customPattern": "CDEF",
+          "literals": [
+            {
+              "values": [
+                "EXACT"
+              ]
+            }
+          ]
         }
       }
     ],
-    "digest": "61da490407b90e5c670732cead55a67708cfc31de10ac02cef0fa545c1856e765471c1e1b3c08e8d7145cdf88d393c71570284c9f62f19286d317d730ef4cbbc",
+    "digest": "025c9a1f69fd6f28f0d530fdb2f2a1897464dfcb4ad0233df8675d37cb6ce073f28838527b9280b034a9dd89b10fe15dc210be19f16edaa903e989a31e87d7db",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": {
+      "processing": {
         "redaction": {
           "customPatterns": [
             "ABCD",
@@ -406,7 +398,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -478,7 +470,7 @@
         }
       },
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -530,7 +522,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "orderBy": [
@@ -584,7 +576,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "orderBy": [
@@ -657,7 +649,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "orderBy": [
@@ -726,7 +718,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "orderBy": [
@@ -768,12 +760,10 @@
             "input": {
               "asciiOnly": true
             },
-            "plugins": {
-              "redaction": {
-                "presets": [
-                  "email_address"
-                ]
-              }
+            "redaction": {
+              "presets": [
+                "email_address"
+              ]
             }
           }
         }
@@ -781,11 +771,11 @@
       null,
       {}
     ],
-    "digest": "736be67d995af3696242d7e0f835b9c1186612daf63731d4088f7d2560035df1d32cd4e119f19faf21bb82d6da89fb879be88d0a39edb31b245808045f5d4afa",
+    "digest": "457f56805404e7fb3d7c35e2e6b796f2a7077746b769ed8dcc8bb957948a45c8fb1d412eb751b1cfb5e0de04ea846ed0e27914f4f5587e37662d2775bcc18a72",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -820,7 +810,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -853,7 +843,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -906,7 +896,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": {
           "orderBy": [
@@ -997,7 +987,7 @@
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": null,
+      "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
@@ -1014,10 +1004,8 @@
         "output": {
           "maxTokens": 8192
         },
-        "plugins": {
-          "instructions": {
-            "text": "Be careful."
-          }
+        "instructions": {
+          "text": "Be careful."
         },
         "rules": {
           "effort": {
@@ -1039,18 +1027,16 @@
           "maxTokens": 4000,
           "maxReasoningEffort": "max"
         },
-        "plugins": {
-          "instructions": {
-            "text": "Be brief."
-          }
+        "instructions": {
+          "text": "Be brief."
         }
       }
     ],
-    "digest": "c019ff3720105845fe584ca5131d6037da8c4451d112506f17ef3ee07c119ec69e2a10b179d1648681f78392420f7723db5d2fea896fdbf832a0957daf8fe622",
+    "digest": "458b23d238ab50ac54b281c5dee2defe01b75f6e9e487afb5c2fa3017755da37d40d8cce0fce7632e61782600e90df5c5e60b57d0aa0199639af94960eefcc00",
     "compiled": {
       "access": null,
       "compilerVersion": 1,
-      "plugins": {
+      "processing": {
         "instructions": {
           "text": "Be careful.\n\nBe brief."
         }

@@ -542,14 +542,14 @@ func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 		"model.groupIds.exists(group, group == 'gpt-5.6')":                                           true,
 		"'claude' in model.groupIds && deployment.contextWindowTokens >= 1000000":                    true,
 		"deployment.contextWindowTokens >= 1000000 && !('claude' in model.groupIds)":                 true,
-		"request.estimatedTextTokens < 1000 && author.id == 'openai'":                                true,
+		"request.standardTextTokens < 1000 && author.id == 'openai'":                                 true,
 		"has(model.releaseDate) && model.releaseDate >= '2026-01-01'":                                true,
 		"'claude' in model.groupIds || deployment.contextWindowTokens >= 1000000":                    false,
 		"deployment.contextWindowTokens >= 1000000 ? 'claude' in model.groupIds : model.openWeights": false,
 		"has(deployment.retirementDate) && model.releaseDate >= '2000-01-01'":                        false,
 		"!has(deployment.retirementDate) && 'claude' in model.groupIds":                              false,
 		"has(deployment.dataHandling.retentionDays) || 'claude' in model.groupIds":                   false,
-		"deployment.modelId == model.id":                                                             false,
+		"deployment.contextWindowTokens >= model.maxOutputTokens":                                    false,
 		"deployment.contextWindowTokens >= 1000000":                                                  false,
 		"provider.id == 'openai'":                                                                    false,
 	} {
@@ -561,7 +561,7 @@ func TestFiltersRuleOutModelsOnlyWithTheirDeployments(t *testing.T) {
 				continue
 			}
 			refused++
-			values := newResolvedPolicyValues(&ResolvedRequest{Deployment: *candidate.deployment, policyTime: now, policyFacts: &requestFacts{estimatedTextTokens: func() int { return 10 }}}, CredentialStored)
+			values := newResolvedPolicyValues(&ResolvedRequest{Deployment: *candidate.deployment, policyTime: now, policyFacts: &requestFacts{standardTextTokens: func() int { return 10 }}}, CredentialStored)
 			if index, known, err := query.policy.Routing.Query.FirstFailure(values); index != 0 || !known || err != nil {
 				t.Fatalf("%q rules out %s, but not %s: %d %t %v", filter, candidate.deployment.ModelID, candidate.deployment.ID, index, known, err)
 			}

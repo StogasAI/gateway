@@ -17,12 +17,13 @@ import (
 type ProviderAttempts struct {
 	mu    sync.Mutex
 	calls []*providerAttempt
-	// clock adds up what the request's plugins take.
+	// clock adds up what the processing of the request's content takes.
 	clock *processing.Clock
 }
 
-// providerAttempt is one provider call. pluginsAtStart and pluginsAtEnd are what the request's plugins had
-// taken when the call started and when it ended, which tell their time outside calls from the gateway's.
+// providerAttempt is one provider call. processingAtStart and processingAtEnd are what the processing of the
+// content had taken when the call started and when it ended, which tell its time outside calls from the
+// gateway's.
 type providerAttempt struct {
 	billing.ProviderAttemptInput
 	processingAtStart, processingAtEnd time.Duration
@@ -109,8 +110,9 @@ func (a *ProviderAttempts) inputs() []billing.ProviderAttemptInput {
 	return inputs
 }
 
-// pluginTimeOutside is the part of what the plugins took that lies before the first call and after the last
-// one, which has nothing after it until it ends, or all of it when no call reached a provider.
+// processingTimeOutside is the part of what the processing of the content took that lies before the first
+// call and after the last one, which has nothing after it until it ends, or all of it when no call reached a
+// provider.
 func (a *ProviderAttempts) processingTimeOutside(took time.Duration) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()

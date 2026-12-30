@@ -48,7 +48,7 @@ func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization 
 func TestCredentialPolicyCacheIsolationAndEviction(t *testing.T) {
 	var cache keyConfigCache
 	literal := func(text string) json.RawMessage {
-		raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": []string{text}}}}}})
+		raw, _ := json.Marshal(map[string]any{"redaction": map[string]any{"literals": []any{map[string]any{"values": []string{text}}}}})
 		return raw
 	}
 	snapshot := credentialPolicySnapshot(t, &cache, "org", literal("ROOT_PRIVATE"), map[string][]json.RawMessage{"openai": {literal("OPENAI_PRIVATE")}, "azure": {literal("AZURE_PRIVATE")}})
@@ -119,18 +119,18 @@ func TestUnusedEncryptedCredentialPolicyDoesNotRequireItsRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(active.ActiveEncryptedSections) != 1 || selected.Config.Processing != nil || cache.planStats.Builds != 0 {
-		t.Fatal("candidate enumeration opened encrypted plugins")
+		t.Fatal("candidate enumeration opened encrypted sections")
 	}
 	for range 2 {
 		if _, err := snapshot.ActiveProcessing(active, nil); !errors.Is(err, customerkey.ErrKey) {
-			t.Fatalf("selected encrypted plugin bypassed its root: %v", err)
+			t.Fatalf("selected encrypted section bypassed its root: %v", err)
 		}
 		if _, err := snapshot.ActiveProcessing(active, key); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if cache.planStats.Builds != 1 {
-		t.Fatal("warm selected plugin was rebuilt")
+		t.Fatal("warm selected section was rebuilt")
 	}
 	if _, err := snapshot.PolicyForCredential("azure", 0, nil, time.Now()); err != nil {
 		t.Fatal("unlock altered another candidate", err)
@@ -141,8 +141,8 @@ func TestSameProviderCredentialPolicyIsolationAndSharing(t *testing.T) {
 	var cache keyConfigCache
 	snapshot := credentialPolicySnapshot(t, &cache, "org", json.RawMessage(`null`), map[string][]json.RawMessage{
 		"openai": {
-			json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["FIRST_SECRET"]}]}}}`),
-			json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["SECOND_SECRET"]}]}}}`),
+			json.RawMessage(`{"redaction":{"literals":[{"values":["FIRST_SECRET"]}]}}`),
+			json.RawMessage(`{"redaction":{"literals":[{"values":["SECOND_SECRET"]}]}}`),
 		},
 	})
 	defer cache.close()
@@ -359,13 +359,13 @@ func TestDifferentCredentialIdentitiesShareOnePolicyDocument(t *testing.T) {
 }
 
 // A key keeps what MemoryBytes found, because each request asks, and measures it again once a policy
-// joins the key, a dictionary is built or a request opens an encrypted plugin.
+// joins the key, a dictionary is built or a request opens an encrypted section.
 func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 	raw, organization, key := encryptedPolicyFixture(t)
 	var cache keyConfigCache
 	defer cache.close()
 	literal := func(text string) json.RawMessage {
-		return json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["` + text + `"]}]}}}`)
+		return json.RawMessage(`{"redaction":{"literals":[{"values":["` + text + `"]}]}}`)
 	}
 	snapshot := credentialPolicySnapshot(t, &cache, organization, literal("ROOT_PRIVATE"), map[string][]json.RawMessage{"openai": {raw[0], literal("CREDENTIAL_PRIVATE")}})
 	snapshot.EncryptionKeys = registryOf(key)
@@ -395,7 +395,7 @@ func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 	if _, err := snapshot.ActiveProcessing(active, key); err != nil {
 		t.Fatal(err)
 	}
-	grew("an encrypted plugin")
+	grew("an encrypted section")
 	plain, err := snapshot.PolicyForCredential("openai", 1, nil, time.Now())
 	if err != nil {
 		t.Fatal(err)

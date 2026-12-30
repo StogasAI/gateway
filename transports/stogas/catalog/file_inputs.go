@@ -331,7 +331,7 @@ func credentialSpread(candidates []*ResolvedRequest, credentials map[*ResolvedRe
 }
 
 // inputCheckRefusal refuses the attachment at path, which setting, input.asciiOnly or
-// plugins.redaction, cannot check, since it reads only text.
+// redaction, cannot check, since it reads only text.
 func (p RequestPolicy) inputCheckRefusal(path, setting string) error {
 	return refusalBy(attachmentRefusal(path, " is an attachment, which "+setting+" cannot check"), p.refusedBy(p.Config.InputCheckOrigin()))
 }
@@ -345,7 +345,7 @@ func textExtractionHint(file filetype.Type, extraction policy.TextExtraction) st
 	if _, ok := extraction[file.MediaType]; ok {
 		key = file.MediaType
 	}
-	return ". Set plugins.textExtraction." + key + " to auto to send it as text"
+	return ". Set textExtraction." + key + " to auto to send it as text"
 }
 
 // CloudRunsModel reports whether AWS or Google runs a deployment's model itself, rather than
@@ -427,7 +427,7 @@ func (p RequestPolicy) mediaTypeRefusal(path string, mediaType inputfiles.MediaT
 	return refusalBy(attachmentRefusal(path, reason), p.refusedBy(p.Config.MediaTypesOrigin(mediaType.Class, mediaType.Value)))
 }
 
-// attachmentPair is what routing knows, before any plugin is opened, about how a pair reads
+// attachmentPair is what routing knows, before any encrypted section is opened, about how a pair reads
 // attachments.
 type attachmentPair struct {
 	selection routingSelection
@@ -437,7 +437,7 @@ type attachmentPair struct {
 	// encrypted.
 	extraction policy.TextExtraction
 	// check names the setting that refuses an attachment that stays opaque, input.asciiOnly or
-	// plugins.redaction, or is "".
+	// redaction, or is "".
 	check string
 }
 

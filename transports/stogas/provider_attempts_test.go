@@ -96,8 +96,8 @@ func TestACallThatNothingEndedEndsWithTheRecord(t *testing.T) {
 	}
 }
 
-// TestPluginTimeOutsideCalls checks which plugin time the record takes out of the gateway's own
-// time: the work before the first provider call and after the last one until the response was ready.
+// TestProcessingTimeOutsideCalls checks which processing time the record takes out of the gateway's
+// own time: the work before the first provider call and after the last one until the response was ready.
 // The work between the first call's start and the last call's end lies in the provider's time already,
 // and work for the record alone, such as naming the language of a reply that broke off, keeps no client
 // waiting.
@@ -136,7 +136,7 @@ func TestProcessingTimeOutsideCalls(t *testing.T) {
 }
 
 // A client that leaves during a call makes the response ready while the provider still answers, so that no
-// plugin's work after that moment counts, also not the work before the call twice.
+// work after that moment counts, also not the work before the call twice.
 func TestProcessingTimeOfAStreamWhoseClientLeft(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)})
 	if err != nil {
@@ -153,6 +153,6 @@ func TestProcessingTimeOfAStreamWhoseClientLeft(t *testing.T) {
 	state.Attempts.finish(call, time.Now(), nil, nil)
 	clock.Add(processing.Classification, 11*time.Millisecond)
 	if got := state.processingTimeOutsideCalls(); got != before {
-		t.Fatalf("plugin time = %v, want the %v before the call", got, before)
+		t.Fatalf("processing time = %v, want the %v before the call", got, before)
 	}
 }

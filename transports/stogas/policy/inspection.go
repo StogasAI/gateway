@@ -167,7 +167,7 @@ func (s *Source) lists(yield func(*Selectors) bool) {
 }
 
 // InspectStored compiles a stored source as a gateway does for a request: with checked
-// expressions, without the further checks of a save, and with encrypted plugins left closed. A
+// expressions, without the further checks of a save, and with encrypted sections left closed. A
 // source that it refuses fails every request that the policy governs.
 func InspectStored(raw []byte) (*Inspection, error) {
 	document, err := ParseSourceDocument(raw)
@@ -190,7 +190,7 @@ type Inspector struct {
 	documents      []*SourceDocument
 	sources        []ScopedSource
 	processing     map[[64]byte]*Processing
-	envelopes      map[[64]byte]encryptedSection
+	envelopes      map[sectionIdentity]encryptedSection
 	seen           map[[64]byte]int
 	edit           *InspectionEdit
 	omitCiphertext bool
@@ -199,7 +199,7 @@ type Inspector struct {
 // omitCiphertext lets bindings retain input envelopes in their host instead of
 // copying them through the combined result. Source digests still cover them.
 func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
-	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), processing: make(map[[64]byte]*Processing), envelopes: make(map[[64]byte]encryptedSection)}
+	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), processing: make(map[[64]byte]*Processing), envelopes: make(map[sectionIdentity]encryptedSection)}
 }
 
 func (v *Inspector) Add(entry InspectionSource) error {
@@ -231,7 +231,7 @@ func (v *Inspector) Add(entry InspectionSource) error {
 			}
 		}
 		if v.omitCiphertext {
-			// The host restores each encrypted plugin as it was saved.
+			// The host restores each encrypted section as it was saved.
 			for i := range document.encrypted {
 				document.encrypted[i].skeleton, document.encrypted[i].sealed = nil, nil
 			}
@@ -239,17 +239,11 @@ func (v *Inspector) Add(entry InspectionSource) error {
 		for _, rule := range document.rules {
 			rule.source.canonical, rule.source.fields = nil, nil
 			if rule.source.Encrypted() {
-				// The rule's settings show its encrypted plugins as saved.
-				for i := range rule.source.encrypted {
+				// The rule's settings show its encrypted sections as saved.
+				for i, section := range rule.source.encrypted {
 					rule.source.encrypted[i].skeleton, rule.source.encrypted[i].sealed = nil, nil
-				}
-				if v.omitCiphertext {
-					var processing map[string]json.RawMessage
-					if json.Unmarshal(rule.fields["plugins"], &processing) == nil {
-						for _, section := range rule.source.encrypted {
-							processing[section.name] = json.RawMessage(`{"encrypted":{}}`)
-						}
-						rule.fields["plugins"] = canonicalObject(processing)
+					if v.omitCiphertext {
+						rule.fields[section.name] = json.RawMessage(`{"encrypted":{}}`)
 					}
 				}
 			}
@@ -419,12 +413,12 @@ func (v *Inspector) Finish() (*Inspection, error) {
 			routing["dropParameters"] = compiled.Routing.DropParameters
 		}
 		for _, section := range document.encrypted {
-			// Null when the host restores the plugin as it was saved.
+			// Null when the host restores the section as it was saved.
 			var config json.RawMessage
 			if section.skeleton != nil {
 				config = json.RawMessage(section.skeleton)
 			}
-			opaque = append(opaque, map[string]any{"policy": inspectionReference(entry), "plugin": section.name, "config": config})
+			opaque = append(opaque, map[string]any{"policy": inspectionReference(entry), "section": section.name, "config": config})
 		}
 	}
 	if len(routing) > 0 {
@@ -439,15 +433,11 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if setBy := inspectionSetBy(entries, sources, compiled); len(setBy) > 0 {
 		effective["setBy"] = setBy
 	}
-	processing, err := inspectionProcessing(compiled.ProcessingSources)
-	if err != nil {
+	if err := inspectProcessing(compiled.ProcessingSources, effective); err != nil {
 		return nil, err
 	}
-	if processing != nil {
-		effective["plugins"] = processing
-	}
 	if len(opaque) > 0 {
-		effective["uncheckedPlugins"] = opaque
+		effective["uncheckedSections"] = opaque
 	}
 	// Each entry names one setting that replaces the default and leaves its condition to its rule's own
 	// item, so the result grows with the defaults alone.
@@ -480,25 +470,38 @@ func inspectionReference(entry InspectionSource) map[string]any {
 	return value
 }
 
-// inspectedPlugins are the plugins that a request's policies combine to. Redactions combine by the
-// parts they read, what a match does, its placeholder and the values they leave, so the view lists one
-// redaction for each.
-type inspectedProcessing struct {
-	*Processing
-	Redactions []*redactionconfig.Config `json:"redactions,omitempty"`
-}
-
-func inspectionProcessing(parts []*Processing) (*inspectedProcessing, error) {
-	if len(parts) == 0 {
-		return nil, nil
+// inspectProcessing adds what the processing sections of a request's policies combine to. Redactions
+// combine by the parts they read, what a match does, its placeholder and the values they leave, so the
+// view lists one redaction for each.
+func inspectProcessing(parts []*Processing, effective map[string]any) error {
+	if extraction := combineTextExtraction(parts); extraction != nil {
+		effective["textExtraction"] = extraction
 	}
-	processing := &Processing{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts), Instructions: combineInstructions(parts)}
-	var err error
-	if processing.Export, err = combineExports(parts); err != nil {
-		return nil, err
+	if classification := combineClassification(parts); classification != nil {
+		effective["classification"] = classification
 	}
-	if processing.Screening, err = combineScreenings(parts); err != nil {
-		return nil, err
+	screening, err := combineScreenings(parts)
+	if err != nil {
+		return err
+	}
+	if screening != nil {
+		effective["screening"] = screening
+	}
+	if instructions := combineInstructions(parts); instructions != nil {
+		effective["instructions"] = instructions
+	}
+	if mode := combinePromptCaching(parts); mode != "" {
+		effective["promptCaching"] = mode
+	}
+	if pacing := combinePacing(parts); pacing != nil {
+		effective["pacing"] = pacing
+	}
+	exports, err := combineExports(parts)
+	if err != nil {
+		return err
+	}
+	if exports != nil {
+		effective["export"] = exports
 	}
 	type union struct {
 		*redactionconfig.Config
@@ -514,7 +517,7 @@ func inspectionProcessing(parts []*Processing) (*inspectedProcessing, error) {
 		// the same ones combine.
 		exceptions, err := json.Marshal(own.Exceptions)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		key := strings.Join(own.Parts, ",") + "/" + own.Action + "/" + own.Placeholder + "/" + string(exceptions)
 		combined, found := unions[key]
@@ -530,7 +533,7 @@ func inspectionProcessing(parts []*Processing) (*inspectedProcessing, error) {
 		}
 		combined.Literals = append(combined.Literals, own.Literals...)
 	}
-	inspected := &inspectedProcessing{Processing: processing}
+	var redactions []*redactionconfig.Config
 	for _, key := range slices.Sorted(maps.Keys(unions)) {
 		combined := unions[key]
 		combined.Presets = slices.AppendSeq([]string{}, maps.Keys(combined.presets))
@@ -539,9 +542,12 @@ func inspectionProcessing(parts []*Processing) (*inspectedProcessing, error) {
 		// Each section passed its own bounds when its policy compiled, and the
 		// union of several policies has none.
 		combined.Literals = redaction.NormalizeLiterals(combined.Literals)
-		inspected.Redactions = append(inspected.Redactions, combined.Config)
+		redactions = append(redactions, combined.Config)
 	}
-	return inspected, nil
+	if redactions != nil {
+		effective["redactions"] = redactions
+	}
+	return nil
 }
 
 // inspectionSetBy names the policies that set each combined setting outside
@@ -601,12 +607,12 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 			return c.Output != nil && c.Output.OnExceed == o.OnExceed
 		})
 	}
-	// These plugins name the policies whose settings for them combine. A required plugin replaces
-	// the defaults of that plugin alone.
+	// These sections name the policies whose settings for them combine. A required section replaces
+	// the defaults of that section alone.
 	for _, section := range []struct {
 		setting string
 		unit    Permission
-	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.instructions", permissionInstructions}, {"plugins.pacing", permissionPacing}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
+	}{{"classification", permissionClassification}, {"export", permissionExport}, {"instructions", permissionInstructions}, {"pacing", permissionPacing}, {"redaction", permissionRedaction}, {"screening", permissionScreening}} {
 		for _, part := range compiled.ProcessingSources {
 			if part.units()&section.unit != 0 {
 				add(section.setting, section.unit, true, always)
@@ -635,12 +641,12 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 		}
 		slices.Sort(first)
 		for _, i := range first {
-			out = append(out, map[string]any{"setting": "plugins.textExtraction." + string(family), "policy": inspectionReference(entries[i])})
+			out = append(out, map[string]any{"setting": "textExtraction." + string(family), "policy": inspectionReference(entries[i])})
 		}
 	}
 	// The strongest prompt caching mode wins, so it names the first policy that sets that mode.
 	if mode := combinePromptCaching(compiled.ProcessingSources); mode != "" {
-		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Processing != nil && c.Processing.PromptCaching == mode })
+		add("promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Processing != nil && c.Processing.PromptCaching == mode })
 	}
 	if len(compiled.Routing.Nodes) > 0 {
 		add("routing.nodes", permissionNodes, true, func(c *Config) bool { return len(c.Routing.Nodes) > 0 })
@@ -817,19 +823,19 @@ func withoutOrdering(fields map[string]json.RawMessage) map[string]json.RawMessa
 	return out
 }
 
-// ruleSettings names a rule's settings, sorted. Each plugin is its own setting,
-// encrypted or not, and each file family of text extraction with its media types.
+// ruleSettings names a rule's settings, sorted. A processing section is one setting, encrypted or
+// not, except for text extraction, where each file family with its media types is one.
 func ruleSettings(fields map[string]json.RawMessage) []string {
 	var settings []string
 	for name, raw := range fields {
-		switch name {
-		case "input", "output", "access", "plugins", "routing", "timeouts":
-			eachSetting(name, raw, func(setting string, _ json.RawMessage) {
-				if setting = settingSection(setting); !slices.Contains(settings, setting) {
-					settings = append(settings, setting)
-				}
-			})
+		if !inRules(name) {
+			continue
 		}
+		eachSetting(name, raw, func(setting string, _ json.RawMessage) {
+			if setting = settingSection(setting); !slices.Contains(settings, setting) {
+				settings = append(settings, setting)
+			}
+		})
 	}
 	sort.Strings(settings)
 	return settings

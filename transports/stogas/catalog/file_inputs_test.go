@@ -97,12 +97,12 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "responses text file with extraction", path: "/v1/responses", part: responsesFile(text), want: gpt[0], extraction: policy.TextExtraction{"text": always}},
 		{name: "responses Word file", path: "/v1/responses", part: responsesFile(word), want: gpt[1]},
 		{name: "responses Word file with extraction where needed", path: "/v1/responses", part: responsesFile(word), want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
-		{name: "chat Word file", part: chatFile(word), wantErr: "messages[0].content[1] is " + wordType + ", which is not supported by openai-gpt-5.6-sol. Set plugins.textExtraction.office to auto to send it as text"},
-		{name: "chat Word file with text extraction alone", part: chatFile(word), wantErr: "Set plugins.textExtraction.office to auto", extraction: policy.TextExtraction{"text": always}},
+		{name: "chat Word file", part: chatFile(word), wantErr: "messages[0].content[1] is " + wordType + ", which is not supported by openai-gpt-5.6-sol. Set textExtraction.office to auto to send it as text"},
+		{name: "chat Word file with text extraction alone", part: chatFile(word), wantErr: "Set textExtraction.office to auto", extraction: policy.TextExtraction{"text": always}},
 		{name: "chat Word file with extraction where needed", part: chatFile(word), want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
 		{name: "chat Word file with its media type extracted", part: chatFile(word), want: gpt[0], extraction: policy.TextExtraction{wordType: auto}},
-		{name: "chat Word file whose media type is off in its family", part: chatFile(word), wantErr: "Set plugins.textExtraction." + wordType + " to auto", extraction: policy.TextExtraction{"office": always, wordType: off}},
-		{name: "chat Word file with another media type extracted", part: chatFile(word), wantErr: "Set plugins.textExtraction.office to auto", extraction: policy.TextExtraction{"application/vnd.oasis.opendocument.text": always}},
+		{name: "chat Word file whose media type is off in its family", part: chatFile(word), wantErr: "Set textExtraction." + wordType + " to auto", extraction: policy.TextExtraction{"office": always, wordType: off}},
+		{name: "chat Word file with another media type extracted", part: chatFile(word), wantErr: "Set textExtraction.office to auto", extraction: policy.TextExtraction{"application/vnd.oasis.opendocument.text": always}},
 		{name: "chat Word file named by its extension, with its media type extracted", part: `{"type":"file","file":{"filename":"a.docx","file_data":"data:application/octet-stream;base64,` + encoded + `"}}`, want: gpt[0], extraction: policy.TextExtraction{wordType: auto}},
 		{name: "chat Word file named by its extension", part: `{"type":"file","file":{"filename":"a.docx","file_data":"data:application/octet-stream;base64,` + encoded + `"}}`, want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
 		{name: "responses image without the modality", path: "/v1/responses", part: `{"type":"input_image","image_url":` + image + `}`, want: gpt[1], textOnly: true},
@@ -180,7 +180,7 @@ func TestRoutingRefusesAnAttachmentThatNoCandidateCanRead(t *testing.T) {
 		CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
 	})
 	public := PublicError(err)
-	if public.StatusCode != 400 || checks != 0 || public.Message != "messages[0].content[1] documents are not supported by azure-gpt-5.6-sol. messages[0].content[1] is application/pdf, which is not supported by openai-gpt-5.6-sol. Set plugins.textExtraction.pdf to auto to send it as text" ||
+	if public.StatusCode != 400 || checks != 0 || public.Message != "messages[0].content[1] documents are not supported by azure-gpt-5.6-sol. messages[0].content[1] is application/pdf, which is not supported by openai-gpt-5.6-sol. Set textExtraction.pdf to auto to send it as text" ||
 		public.Code != AttachmentUnsupported || public.Param != "messages[0].content[1]" {
 		t.Fatalf("the request was not refused before credential preparation: %+v, %d", public, checks)
 	}
@@ -254,7 +254,7 @@ func TestRoutingDeniesOnlyPairsThatReadTheAttachments(t *testing.T) {
 	loadTestCatalog(t)
 	const week = `[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]`
 	for _, tc := range []struct{ name, input, code string }{
-		{"a pair that reads the attachment", `{}`, "schedule_denied"},
+		{"a pair that reads the attachment", `{"asciiOnly":false}`, "schedule_denied"},
 		{"a pair whose policy cannot check the attachment", `{"asciiOnly":true}`, AttachmentUnsupported},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,14 +318,14 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 		{name: "input limited to ASCII", part: pdf, azure: []setting{asciiOnly}, want: gpt[1]},
 		{name: "redaction", part: pdf, azure: []setting{redaction}, want: gpt[1]},
 		{name: "inspection on every pair", part: pdf, azure: []setting{asciiOnly}, openai: []setting{redaction},
-			wantErr: "input[0].content[1] is an attachment, which input.asciiOnly cannot check. input[0].content[1] is an attachment, which plugins.redaction cannot check. Set plugins.textExtraction.pdf to auto to send it as text"},
+			wantErr: "input[0].content[1] is an attachment, which input.asciiOnly cannot check. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.pdf to auto to send it as text"},
 		{name: "an extracted text file", part: text, azure: []setting{asciiOnly, extraction("always", "")}, want: gpt[0]},
 		{name: "a text file extracted where inspection needs it", part: text, azure: []setting{asciiOnly, extraction("auto", "")}, openai: []setting{redaction}, want: gpt[0]},
 		{name: "a Word file extracted where inspection needs it", part: word, azure: []setting{asciiOnly}, openai: []setting{redaction, extraction("", "auto")}, want: gpt[1]},
 		{name: "a Word file that no pair extracts", part: word, azure: []setting{asciiOnly, extraction("auto", "")}, openai: []setting{redaction, extraction("", "off")},
-			wantErr: "input[0].content[1] has no media type, and its filename extension is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which plugins.redaction cannot check. Set plugins.textExtraction.office to auto to send it as text"},
+			wantErr: "input[0].content[1] has no media type, and its filename extension is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.office to auto to send it as text"},
 		{name: "a text file that no pair extracts", part: text, azure: []setting{asciiOnly}, openai: []setting{redaction, extraction("off", "auto")},
-			wantErr: "input[0].content[1] is text/plain, which is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which plugins.redaction cannot check. Set plugins.textExtraction.text to auto to send it as text"},
+			wantErr: "input[0].content[1] is text/plain, which is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.text to auto to send it as text"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configure := func(settings []setting) *policy.Config {

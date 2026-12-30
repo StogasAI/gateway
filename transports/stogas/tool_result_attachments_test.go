@@ -262,7 +262,7 @@ func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
 			`{"role":"tool","tool_call_id":"call_1","content":[` + part + `]}`
 	}
 	const quiet = `,"reasoning_effort":"none","tools":[{"type":"function","function":{"name":"look"}}]`
-	extracting := organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"auto","pdf":"auto"}}}`)
+	extracting := organizationPolicy(t, `{"textExtraction":{"text":"auto","pdf":"auto"}}`)
 	for _, test := range []struct {
 		name, messages, rest string
 		// want is the interface that serves the request, or the refusal.
@@ -359,7 +359,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	}
 
 	for policy, want := range map[string]string{
-		`{"plugins":{"redaction":{"customPattern":"hello"}}}`:           "input[2].output[1] is an attachment, which plugins.redaction cannot check",
+		`{"redaction":{"customPattern":"hello"}}`:                       "input[2].output[1] is an attachment, which redaction cannot check",
 		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "input[2].output[1] is audio/wav, which input.mediaTypes refuses",
 		`{"input":{"mediaTypes":{"allow":["text/plain","audio/wav"]}}}`: "",
 	} {
@@ -524,7 +524,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 			`{"type":"function_call_output","call_id":"call_1","output":[` + part + `]}]}`)
 	}
 	note := `{"type":"input_file","filename":"note.txt","file_data":"data:text/plain;base64,aGVsbG8="}`
-	redaction := organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"always"},"redaction":{"customPattern":"hello"}}}`)
+	redaction := organizationPolicy(t, `{"textExtraction":{"text":"always"},"redaction":{"customPattern":"hello"}}`)
 
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: redaction, Body: request(note)})
 	if err != nil {
@@ -544,7 +544,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 	}
 	// Redaction reads the text parts of a tool output and leaves the image's bytes alone.
 	resolved, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"plugins":{"redaction":{"customPattern":"hello"}},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
+		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"redaction":{"customPattern":"hello"},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
 		Body: request(`{"type":"input_text","text":"hello there"}`),
 	})
 	if err != nil {

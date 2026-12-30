@@ -211,14 +211,14 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					}
 					defer key.Clear()
 					// Independently generated with Node crypto for this organization and purpose.
-					const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"Ss-jz83_LE6i8oafV1ntHfxwC7H7pwLhMmtnt1V6KaTnX1Iy4yEg3yQ"}`
-					document := []byte(`{"plugins":{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}}`)
+					const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"WoPpfV6xwUptMcR7dWq2MaPmYBbJ5fw7doe7aWZd2l6sZFuUI8U1DRQ"}`
+					document := []byte(`{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}`)
 					if _, missingErr := policy.OpenSource(document, "org-test", nil); missingErr == nil {
 						t.Fatal("encrypted redaction accepted without key")
 					}
 					source, err = policy.OpenSource(document, "org-test", customerkey.Keys{"default": key})
 				} else {
-					source, err = policy.CompileSource([]byte(`{"plugins":{` + tc.processing + `},"input":{"asciiOnly":` + ascii + `}}`))
+					source, err = policy.CompileSource([]byte(`{` + tc.processing + `,"input":{"asciiOnly":` + ascii + `}}`))
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -499,7 +499,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		chatPart      = "messages[0].content[0]"
 		responsesPart = "input[0].content[0]"
 		subject       = " any deployment that this request can use"
-		hint          = ". Set plugins.textExtraction.text to auto to send it as text"
+		hint          = ". Set textExtraction.text to auto to send it as text"
 		// text is "hello", and binary are bytes that no format's signature matches.
 		text   = "aGVsbG8="
 		binary = "AAECAwQ="
@@ -534,7 +534,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var config *policy.Config
 			if tc.mode != "" {
-				config = organizationPolicy(t, `{"plugins":{"textExtraction":{"text":"`+tc.mode+`"}}}`)
+				config = organizationPolicy(t, `{"textExtraction":{"text":"`+tc.mode+`"}}`)
 			}
 			// A file that stays a file remains opaque: the gateway checks its type, and the
 			// provider parses it and applies its size limits.
@@ -619,7 +619,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		{"Claude reads a source file with no type", claude, "responses", `{}`, `"file_data":"aGVsbG8=","filename":"main.rs"`, claudeText, false},
 		{"Claude reads a source file that a browser calls binary", claude, "chat/completions", `{}`, `"file_data":"data:application/octet-stream;base64,aGVsbG8=","filename":"main.go"`, claudeText, false},
 		{"Claude reads raw text with file_type", claude, "chat/completions", `{}`, `"file_data":"aGVsbG8=","file_type":"text/plain","filename":"note.txt"`, claudeText, false},
-		{"auto keeps a file that Claude reads", claude, "responses", `{"plugins":{"textExtraction":{"text":"auto"}}}`, `"file_data":"data:text/x-python;base64,aGVsbG8=","filename":"main.py"`, claudeText, false},
+		{"auto keeps a file that Claude reads", claude, "responses", `{"textExtraction":{"text":"auto"}}`, `"file_data":"data:text/x-python;base64,aGVsbG8=","filename":"main.py"`, claudeText, false},
 		{"Claude reads UTF-16 as UTF-8", claude, "responses", `{}`, `"file_data":"data:text/csv;base64,//5oAGUAbABsAG8A","filename":"orders.csv"`, claudeText, false},
 		{"Claude reads UTF-16 that says it is plain text", claude, "chat/completions", `{}`, `"file_data":"data:text/plain;base64,/v8AaABlAGwAbABv","filename":"note.txt"`, claudeText, false},
 		{"OpenAI reads UTF-16 as UTF-8", openai, "responses", `{}`, `"file_data":"data:text/csv;base64,//5oAGUAbABsAG8A","filename":"orders.csv"`, `"file_data":"data:text/csv;base64,aGVsbG8="`, false},
@@ -628,11 +628,11 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		// Core names the type of a file that names none, from its content.
 		{"OpenAI Responses reads an extension that it lists", openai, "responses", `{}`, `"file_data":"aGVsbG8=","filename":"main.py"`, `"file_data":"data:text/plain;base64,aGVsbG8="`, false},
 		{"OpenAI Responses reads an extension that it does not list", openai, "responses", `{}`, `"file_data":"aGVsbG8=","filename":"main.zig"`, `"file_data":"data:text/plain;base64,aGVsbG8="`, false},
-		{"OpenAI Chat needs extraction", openai, "chat/completions", `{"plugins":{"textExtraction":{"text":"auto"}}}`, `"file_data":"data:text/csv;base64,aGVsbG8=","filename":"orders.csv"`, `"text":"orders.csv (text/csv)\nhello"`, false},
-		{"extraction names a file with no type", openai, "chat/completions", `{"plugins":{"textExtraction":{"text":"auto"}}}`, `"file_data":"aGVsbG8=","filename":"main.rs"`, `"text":"main.rs\nhello"`, false},
-		{"always extracts a file that the deployment reads", openai, "responses", `{"plugins":{"textExtraction":{"text":"always"}}}`, `"file_data":"aGVsbG8=","filename":"main.py"`, `"text":"main.py\nhello"`, false},
+		{"OpenAI Chat needs extraction", openai, "chat/completions", `{"textExtraction":{"text":"auto"}}`, `"file_data":"data:text/csv;base64,aGVsbG8=","filename":"orders.csv"`, `"text":"orders.csv (text/csv)\nhello"`, false},
+		{"extraction names a file with no type", openai, "chat/completions", `{"textExtraction":{"text":"auto"}}`, `"file_data":"aGVsbG8=","filename":"main.rs"`, `"text":"main.rs\nhello"`, false},
+		{"always extracts a file that the deployment reads", openai, "responses", `{"textExtraction":{"text":"always"}}`, `"file_data":"aGVsbG8=","filename":"main.py"`, `"text":"main.py\nhello"`, false},
 		// "café" in Latin-1 starts as text and is not UTF-8.
-		{"text in another encoding with no type stays a file", openai, "responses", `{"plugins":{"textExtraction":{"text":"always"}}}`, `"file_data":"Y2Fm6Q==","filename":"note.txt"`, `"file_data":"data:text/plain;base64,Y2Fm6Q=="`, true},
+		{"text in another encoding with no type stays a file", openai, "responses", `{"textExtraction":{"text":"always"}}`, `"file_data":"Y2Fm6Q==","filename":"note.txt"`, `"file_data":"data:text/plain;base64,Y2Fm6Q=="`, true},
 		{"the provider decides on text in another encoding", openai, "responses", `{}`, `"file_data":"data:text/x-zig;base64,Y2Fm6Q==","filename":"main.zig"`, `"file_data":"data:text/plain;base64,Y2Fm6Q=="`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -697,17 +697,17 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 		name, model, route, mime, policy string
 		extracted                        bool
 	}{
-		{"Anthropic reads plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"Anthropic reads CSV as plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"OpenAI Responses reads CSV", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, false},
-		{"OpenAI Chat does not read CSV", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}}}`, true},
-		{"input checks read the text", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto"}},"input":{"asciiOnly":true}}`, true},
-		{"redaction reads the text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto"},"redaction":{"presets":["email_address"]}}}`, true},
-		{"always", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"always"}}}`, true},
-		{"a media type that is always extracted", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, true},
-		{"another media type of the same policy", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"plugins":{"textExtraction":{"text":"auto","text/csv":"always"}}}`, false},
-		{"a media type alone", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"plugins":{"textExtraction":{"text/csv":"auto"}}}`, true},
-		{"a media type that stays a file in an extracted family", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"plugins":{"textExtraction":{"text":"always","text/csv":"auto"}}}`, false},
+		{"Anthropic reads plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"textExtraction":{"text":"auto"}}`, false},
+		{"Anthropic reads CSV as plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"textExtraction":{"text":"auto"}}`, false},
+		{"OpenAI Responses reads CSV", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"textExtraction":{"text":"auto"}}`, false},
+		{"OpenAI Chat does not read CSV", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"textExtraction":{"text":"auto"}}`, true},
+		{"input checks read the text", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"textExtraction":{"text":"auto"},"input":{"asciiOnly":true}}`, true},
+		{"redaction reads the text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"textExtraction":{"text":"auto"},"redaction":{"presets":["email_address"]}}`, true},
+		{"always", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"textExtraction":{"text":"always"}}`, true},
+		{"a media type that is always extracted", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", `{"textExtraction":{"text":"auto","text/csv":"always"}}`, true},
+		{"another media type of the same policy", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", `{"textExtraction":{"text":"auto","text/csv":"always"}}`, false},
+		{"a media type alone", "deployment:openai-gpt-5.6-luna", "chat/completions", "text/csv", `{"textExtraction":{"text/csv":"auto"}}`, true},
+		{"a media type that stays a file in an extracted family", "deployment:openai-gpt-5.6-luna", "responses", "text/csv", `{"textExtraction":{"text":"always","text/csv":"auto"}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := organizationPolicy(t, tc.policy)

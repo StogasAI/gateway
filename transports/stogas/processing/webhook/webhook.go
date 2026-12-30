@@ -1,5 +1,5 @@
 // Package webhook owns the rules for a receiver that a policy names: the URL, the headers and the
-// signing secrets of a service outside the gateway that a plugin sends JSON to. The policy
+// signing secrets of a service outside the gateway that gets JSON from it. The policy
 // compiler runs these rules too, so the package does not import net/http, which would add 1.4 MB
 // to the compiler's WebAssembly.
 package webhook
@@ -19,7 +19,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 )
 
-// MaxReceivers bounds the receivers of one plugin in one policy, counting its rules. The policies
+// MaxReceivers bounds the receivers of one section in one policy, counting its rules. The policies
 // of a request combine without a total of their own, as GitHub bounds the webhooks of an
 // organization and of a repository and delivers to both.
 const MaxReceivers = 8

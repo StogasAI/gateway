@@ -259,7 +259,7 @@ func TestEveryPolicyDetectorReachesChatAndResponsesRedaction(t *testing.T) {
 				if enabled {
 					settings["presets"] = []string{fixture.pattern}
 				}
-				encoded, err := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": settings}})
+				encoded, err := json.Marshal(map[string]any{"redaction": settings})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -319,7 +319,7 @@ func TestKeyConfigurationRedactionRequiresExplicitSelections(t *testing.T) {
 		wantCustom bool
 		wantEmail  bool
 	}{
-		{name: "omitted plugin"},
+		{name: "omitted section"},
 		{name: "disabled built-ins", config: &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{}}}}},
 		{name: "custom only", config: &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{}, CustomPatterns: []string{`EMP-[0-9]{6}`}}}}, wantCustom: true},
 		{
@@ -378,7 +378,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 	for i := range literals {
 		literals[i] = fmt.Sprintf("ORGANIZATION_SECRET_%04d", i)
 	}
-	parent, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"literals": []map[string]any{{"values": literals}}}}})
+	parent, _ := json.Marshal(map[string]any{"redaction": map[string]any{"literals": []map[string]any{{"values": literals}}}})
 	var first *KeyConfigSnapshot
 	for i := range 1000 {
 		key, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": fmt.Sprintf("deployment.contextWindowTokens >= %d", i)}})
@@ -425,11 +425,11 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 func TestPlaintextSourcesShareAcrossOrganizationsWithoutSharingAuthority(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
-	first, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"literals":[{"values":["SharedDictionary"]}]}}}`), "first-org", nil)
+	first, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["SharedDictionary"]}]}}`), "first-org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := cache.acquireSource([]byte(`{ "plugins": { "redaction": { "literals": [{ "values": ["SharedDictionary"] }] } } }`), "second-org", nil)
+	second, err := cache.acquireSource([]byte(`{ "redaction": { "literals": [{ "values": ["SharedDictionary"] }] } }`), "second-org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -767,7 +767,7 @@ func TestDelayedSourceRefreshCannotReplaceNewerParentSnapshot(t *testing.T) {
 
 func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 	var cache keyConfigCache
-	raw := []byte(`{"plugins":{"redaction":{"presets":["email_address"]}}}`)
+	raw := []byte(`{"redaction":{"presets":["email_address"]}}`)
 	refs := make(chan *sharedPolicySource, 32)
 	errs := make(chan error, 32)
 	var workers sync.WaitGroup
@@ -809,21 +809,21 @@ func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 }
 
 // A source that redacts shares its redaction section with equal sources and keeps the other
-// plugins that it sets.
+// sections that it sets.
 func TestSourceSharingRedactionKeepsItsOtherSections(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
-	alone, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"presets":["email_address"]}}}`), "org", nil)
+	alone, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]}}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	others, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"presets":["email_address"]},"classification":["language"],"promptCaching":"1h"}}`), "org", nil)
+	others, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]},"classification":["language"],"promptCaching":"1h"}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	config := others.value.Config
 	if !slices.Equal(config.Classification(), []string{"language"}) || config.PromptCaching() != "1h" {
-		t.Fatalf("the source lost its other plugins: %+v", config.Processing)
+		t.Fatalf("the source lost its other sections: %+v", config.Processing)
 	}
 	if config.Processing.Redaction != alone.value.Config.Processing.Redaction {
 		t.Fatal("equal redaction sections were not shared")
@@ -845,7 +845,7 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 	}
 	t.Cleanup(keys.Clear)
 	const export = `{"destinations":[{"url":"https://collector.example/","redaction":{"presets":["phone_number","email_address"]}}]}`
-	sealed := sealTestEnvelope(t, root, keys["exports"].ID(), org, "plugins/export", export)
+	sealed := sealTestEnvelope(t, root, keys["exports"].ID(), org, "policy/export", export)
 	acquire := func(raw string) *sharedPolicySource {
 		t.Helper()
 		source, err := cache.acquireSource([]byte(raw), org, keys)
@@ -862,10 +862,10 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 		}
 		return compiled
 	}
-	own := acquire(`{"plugins":{"redaction":{"presets":["email_address","phone_number"],"parts":["request","response"]}}}`)
-	plain := acquire(`{"plugins":{"redaction":{"presets":["email_address"]},"export":` + export + `}}`)
-	ruled := acquire(`{"rules":{"mail":{"plugins":{"export":` + export + `}}}}`)
-	encrypted := acquire(`{"plugins":{"export":{"encrypted":` + sealed + `}}}`)
+	own := acquire(`{"redaction":{"presets":["email_address","phone_number"],"parts":["request","response"]}}`)
+	plain := acquire(`{"redaction":{"presets":["email_address"]},"export":` + export + `}`)
+	ruled := acquire(`{"rules":{"mail":{"export":` + export + `}}}`)
+	encrypted := acquire(`{"export":{"encrypted":` + sealed + `}}`)
 	// The second policy's own redaction reads requests alone, so it is another one.
 	if len(cache.plans) != 2 {
 		t.Fatalf("%d matchers for two redactions", len(cache.plans))
@@ -899,23 +899,23 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 
 func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T) {
 	var cache keyConfigCache
-	original, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}}`), "org", nil)
+	original, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := cache.acquireSource([]byte(`{"limits":{"spend":{"usd":"10"}},"plugins":{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}}`), "org", nil)
+	changed, err := cache.acquireSource([]byte(`{"limits":{"spend":{"usd":"10"}},"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if original == changed || original.value.Digest == changed.value.Digest || original.plan != changed.plan || original.value.Config.Processing != changed.value.Config.Processing {
-		t.Fatal("a non-PII revision failed to reuse the existing plugin section")
+		t.Fatal("a revision of another section failed to reuse the compiled redaction")
 	}
 	plan, err := original.plan.get()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cache.close()
-	if _, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}}`), "org", nil); err == nil {
+	if _, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil); err == nil {
 		t.Fatal("a closed cache accepted an existing pinned source")
 	}
 	cache.releaseSources([]*sharedPolicySource{original, changed})

@@ -13,7 +13,7 @@ import (
 
 type sharedRedactionPlan struct {
 	owner *keyConfigCache
-	// section is the plugin section that holds the redaction alone.
+	// section holds the redaction and no other section.
 	section *policy.Processing
 	// matcher builds the matcher once. The requests that need it meanwhile wait
 	// for that build, which takes about 80 ms for the largest dictionary and
@@ -124,7 +124,7 @@ func (snapshot *PolicySnapshot) RedactionPolicy() (*redaction.Policy, error) {
 	return shared.redaction, shared.redactionErr
 }
 
-// ActivePlugins opens only the settings selected by this request.
+// ActiveProcessing opens only the settings selected by this request.
 // Matchers remain interned with their source, and every encrypted open checks
 // its matching root even when an earlier caller warmed the compiled source.
 func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys customerkey.Keys) (*policy.ActiveProcessing, error) {

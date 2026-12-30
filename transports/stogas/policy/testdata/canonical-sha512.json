@@ -31,10 +31,10 @@
       "sha512": "6467a03d0e46939eaa5d546be6a646cff99756245850c2cfb0d67f2b323818e4405d30997eb867f0a018be6e8d0b9c67ed8628b3b6efab87d662ac6c29efbcbb"
     },
     {
-      "name": "An encrypted plugin hashes as stored, without decryption",
-      "json": "{\"routing\":{\"filter\":\"true\"},\"plugins\":{\"redaction\":{\"encrypted\":{\"version\":1,\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\"}}}}",
-      "canonical": "{\"plugins\":{\"redaction\":{\"encrypted\":{\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"version\":1}}},\"routing\":{\"filter\":\"true\"}}",
-      "sha512": "aa5311319aee6358109f0a8eeb4bc99f18efe508a15075b05b9a59c2cb65bdeaef9959bf4847e81d894fdf33a519664cdeab6c3dc8898bcf45b6749549d77da6"
+      "name": "An encrypted section hashes as stored, without decryption",
+      "json": "{\"routing\":{\"filter\":\"true\"},\"redaction\":{\"encrypted\":{\"version\":1,\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\"}}}",
+      "canonical": "{\"redaction\":{\"encrypted\":{\"blob\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"keyId\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"nonce\":\"AAAAAAAAAAAAAAAA\",\"salt\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"version\":1}},\"routing\":{\"filter\":\"true\"}}",
+      "sha512": "f2efec475213e1f576f8b31c22705798b9f94431e9a37afaeca68e3a439ee0d72bebb9b8831e1f0753da5bd79af2af85a746bdc5ff8949a395807817a728f174"
     }
   ],
   "invalid": [

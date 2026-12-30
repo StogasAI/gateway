@@ -74,7 +74,7 @@ func (s *Sort) key() string {
 }
 
 // CompositionBytes estimates this configuration's own retained structures.
-// Sources own their strings, programs and plugins; composition borrows them.
+// Sources own their strings, programs and processing sections; composition borrows them.
 func (c *Config) CompositionBytes() int64 {
 	if c == nil {
 		return 0

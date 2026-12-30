@@ -206,7 +206,7 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	return stats
 }
 
-// requestTextTokens is request.estimatedTextTokens: the UTF-8 bytes of the text that the hold
+// requestTextTokens is request.standardTextTokens: the UTF-8 bytes of the text that the hold
 // counts, divided by four and rounded up, without encrypted content, provider framing or tool
 // prompts, which depend on the deployment. Four bytes a token is the common rule of thumb for
 // English, and it estimated the benchmark text best of the fixed formulas compared

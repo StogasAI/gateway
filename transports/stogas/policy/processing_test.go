@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
@@ -31,9 +32,9 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 		return got
 	}
 	text := func(mode string) modes { return modes{mode, mode, off, off} }
-	required := func(extraction string) string { return `{"plugins":{"textExtraction":` + extraction + `}}` }
+	required := func(extraction string) string { return `{"textExtraction":` + extraction + `}` }
 	byDefault := func(extraction string) string {
-		return `{"rules":{"extract":{"mode":"default","plugins":{"textExtraction":` + extraction + `}}}}`
+		return `{"rules":{"extract":{"mode":"default","textExtraction":` + extraction + `}}}`
 	}
 	for _, tc := range []struct {
 		name    string
@@ -48,7 +49,7 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 		{"always over auto", []string{required(`{"text":"auto"}`), required(`{"text":"always"}`)}, text(all)},
 		{"default", []string{byDefault(`{"text":"auto"}`)}, text(auto)},
 		{"a requirement replaces the default", []string{byDefault(`{"text":"always"}`), required(`{"text":"off"}`)}, text(off)},
-		{"another plugin's requirement", []string{byDefault(`{"text":"always"}`), `{"plugins":{"redaction":{}}}`}, text(all)},
+		{"another section's requirement", []string{byDefault(`{"text":"always"}`), `{"redaction":{}}`}, text(all)},
 		// Each family combines on its own.
 		{"families of two policies", []string{required(`{"text":"auto"}`), required(`{"office":"always"}`)}, modes{auto, auto, all, all}},
 		{"the strongest of each family", []string{required(`{"text":"always","office":"auto"}`), required(`{"text":"auto","office":"off"}`)}, modes{all, all, auto, auto}},
@@ -66,7 +67,7 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 		{"a required media type replaces the default of its family", []string{byDefault(`{"text":"auto","office":"auto"}`), required(`{"text/csv":"always"}`)}, modes{off, all, auto, auto}},
 		{"a required family replaces a default media type", []string{byDefault(`{"text/csv":"always","` + xlsx + `":"always"}`), required(`{"text":"auto"}`)}, modes{auto, auto, off, all}},
 		{"a default media type beside a default family of one policy", []string{
-			`{"rules":{"csv":{"mode":"default","plugins":{"textExtraction":{"text/csv":"always"}}},"text":{"mode":"default","plugins":{"textExtraction":{"text":"auto"}}}}}`}, modes{auto, all, off, off}},
+			`{"rules":{"csv":{"mode":"default","textExtraction":{"text/csv":"always"}},"text":{"mode":"default","textExtraction":{"text":"auto"}}}}`}, modes{auto, all, off, off}},
 		{"a nearer default media type replaces the default of its family", []string{byDefault(`{"text":"auto","office":"auto"}`), byDefault(`{"text/csv":"always"}`)}, modes{off, all, auto, auto}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,7 +105,7 @@ func TestTextExtractionTakesOnlyItsFilesAndModes(t *testing.T) {
 		`{"text/*":"auto"}`, `{"*/*":"auto"}`, `{"Text/CSV":"auto"}`, `{"text/csv; charset=utf-8":"auto"}`, `{"csv":"auto"}`, `{".csv":"auto"}`,
 		`{"text/csv":"yes"}`, `{"text":"auto","text/csv":null}`,
 	} {
-		if _, err := CompileSource([]byte(`{"plugins":{"textExtraction":` + value + `}}`)); err == nil {
+		if _, err := CompileSource([]byte(`{"textExtraction":` + value + `}`)); err == nil {
 			t.Errorf("accepted %s", value)
 		}
 	}
@@ -113,25 +114,25 @@ func TestTextExtractionTakesOnlyItsFilesAndModes(t *testing.T) {
 		`{"application/ld+json":"auto"}`, `{"image/svg+xml":"auto"}`, `{"application/vnd.oasis.opendocument.spreadsheet":"always"}`,
 		`{"text":"auto","text/csv":"always","office":"off","application/vnd.ms-excel.sheet.macroenabled.12":"auto"}`,
 	} {
-		if _, err := CompileSource([]byte(`{"plugins":{"textExtraction":` + value + `}}`)); err != nil {
+		if _, err := CompileSource([]byte(`{"textExtraction":` + value + `}`)); err != nil {
 			t.Errorf("refused %s: %v", value, err)
 		}
 	}
 }
 
 func TestTextExtractionRequiresItsOwnRequestPermission(t *testing.T) {
-	request, err := CompileRequest([]byte(`{"plugins":{"textExtraction":{"text":"always"}}}`), "org", nil)
+	request, err := CompileRequest([]byte(`{"textExtraction":{"text":"always"}}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, section := range []string{"plugins.redaction", "plugins.textExtraction", "plugins"} {
+	for _, section := range []string{"redaction", "textExtraction.text", "textExtraction"} {
 		source := ruleSource(t, `{"delegation":{"requests":{"allow":["`+section+`"]}}}`)
 		base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = ApplyRequest(base, request)
-		if section == "plugins.redaction" {
+		if section == "redaction" {
 			if !errors.Is(err, ErrRequestPolicyDenied) {
 				t.Fatalf("redaction permission granted extraction: %v", err)
 			}
@@ -145,9 +146,9 @@ func TestTextExtractionRequiresItsOwnRequestPermission(t *testing.T) {
 // policy that sets a mode.
 func TestInspectionNamesThePolicyWhoseTextExtractionModeWins(t *testing.T) {
 	result, err := InspectSources([]InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"textExtraction":{"text":"auto"}}}`)},
-		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"plugins":{"textExtraction":{"text":"always"}}}`)},
-		{Scope: KeyScope, ID: "key", Config: json.RawMessage(`{"plugins":{"textExtraction":{"text":"always"}}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"text":"auto"}}`)},
+		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"textExtraction":{"text":"always"}}`)},
+		{Scope: KeyScope, ID: "key", Config: json.RawMessage(`{"textExtraction":{"text":"always"}}`)},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -155,12 +156,12 @@ func TestInspectionNamesThePolicyWhoseTextExtractionModeWins(t *testing.T) {
 	var setBy []string
 	entries, _ := result.Effective["setBy"].([]map[string]any)
 	for _, entry := range entries {
-		if entry["setting"] == "plugins.textExtraction.text" {
+		if entry["setting"] == "textExtraction.text" {
 			setBy = append(setBy, fmt.Sprint(entry["policy"]))
 		}
 	}
 	if len(setBy) != 1 || !strings.Contains(setBy[0], "role") {
-		t.Fatalf("plugins.textExtraction.text set by %v", setBy)
+		t.Fatalf("textExtraction.text set by %v", setBy)
 	}
 }
 
@@ -170,8 +171,8 @@ func TestInspectionNamesThePolicyWhoseTextExtractionModeWins(t *testing.T) {
 func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 	const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	result, err := InspectSources([]InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"textExtraction":{"office":"always","` + xlsx + `":"off"}}}`)},
-		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"plugins":{"textExtraction":{"office":"auto"}}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"office":"always","` + xlsx + `":"off"}}`)},
+		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"textExtraction":{"office":"auto"}}`)},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -181,10 +182,8 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	var effective struct {
-		Processing struct {
-			TextExtraction map[string]string `json:"textExtraction"`
-		} `json:"plugins"`
-		SetBy []struct {
+		TextExtraction map[string]string
+		SetBy          []struct {
 			Setting string
 			Policy  struct{ Scope, ID string }
 		} `json:"setBy"`
@@ -192,7 +191,7 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 	if err := json.Unmarshal(raw, &effective); err != nil {
 		t.Fatal(err)
 	}
-	if got := effective.Processing.TextExtraction; len(got) != 2 || got["office"] != "always" || got[xlsx] != "auto" {
+	if got := effective.TextExtraction; len(got) != 2 || got["office"] != "always" || got[xlsx] != "auto" {
 		t.Fatalf("combined text extraction %v", got)
 	}
 	// The organization gives Word files their mode, and the role gives Excel files theirs.
@@ -200,7 +199,7 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 	for _, entry := range effective.SetBy {
 		setBy = append(setBy, entry.Setting+" "+string(entry.Policy.Scope)+entry.Policy.ID)
 	}
-	if want := []string{"plugins.textExtraction.office " + string(OrganizationScope), "plugins.textExtraction.office " + string(RoleScope) + "role"}; !slices.Equal(setBy, want) {
+	if want := []string{"textExtraction.office " + string(OrganizationScope), "textExtraction.office " + string(RoleScope) + "role"}; !slices.Equal(setBy, want) {
 		t.Fatalf("set by %v, want %v", setBy, want)
 	}
 }
@@ -208,25 +207,25 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 // A default's media types are part of its family's setting, so a requirement for the family, or
 // for another of its media types, replaces them as one.
 func TestInspectionNamesAReplacedMediaTypeByItsFamily(t *testing.T) {
-	key := `{"rules":{"d":{"mode":"default","plugins":{"textExtraction":{"text":"auto","text/csv":"always","office":"auto"}}}}}`
+	key := `{"rules":{"d":{"mode":"default","textExtraction":{"text":"auto","text/csv":"always","office":"auto"}}}}`
 	inspection, err := InspectSources([]InspectionSource{
-		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"textExtraction":{"application/json":"off"}}}`)},
+		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"application/json":"off"}}`)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := inspection.Effective["rules"].([]map[string]any)
-	want := []map[string]any{{"setting": "plugins.textExtraction.text", "policy": map[string]any{"scope": OrganizationScope}}}
+	want := []map[string]any{{"setting": "textExtraction.text", "policy": map[string]any{"scope": OrganizationScope}}}
 	if len(rules) != 1 || !reflect.DeepEqual(rules[0]["replaced"], want) {
 		t.Fatalf("rules: %+v", rules)
 	}
-	if notes := []InspectionNote{{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"plugins.textExtraction.text"}}}; !reflect.DeepEqual(inspection.Notes, notes) {
+	if notes := []InspectionNote{{Kind: "replaced", Scope: OrganizationScope, Sections: []string{"textExtraction.text"}}}; !reflect.DeepEqual(inspection.Notes, notes) {
 		t.Fatalf("notes: %+v", inspection.Notes)
 	}
 }
 
-// Routing decides, before any plugin is opened, whether a pair's policy refuses an attachment that
+// Routing decides, before any section is opened, whether a pair's policy refuses an attachment that
 // stays opaque, and the pair's preparation refuses it under the same name: the setting that reads
 // all input text. An encrypted redaction counts whatever it holds, and an empty one reads nothing.
 func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
@@ -235,17 +234,17 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encrypted := `"plugins":{"redaction":{"encrypted":` + string(envelope) + `}}`
+	encrypted := `"redaction":{"encrypted":` + string(envelope) + `}`
 	for _, tc := range []struct{ name, source, want string }{
 		{"nothing", `{}`, ""},
-		{"text extraction", `{"plugins":{"textExtraction":{"text":"always"}}}`, ""},
-		{"empty redaction", `{"plugins":{"redaction":{}}}`, ""},
+		{"text extraction", `{"textExtraction":{"text":"always"}}`, ""},
+		{"empty redaction", `{"redaction":{}}`, ""},
 		{"ASCII input", `{"input":{"asciiOnly":true}}`, "input.asciiOnly"},
-		{"redaction", `{"plugins":{"redaction":{"presets":["email_address"]}}}`, "plugins.redaction"},
-		{"redaction of one request part", `{"plugins":{"redaction":{"presets":["email_address"],"parts":["tool_results"],"action":"refuse"}}}`, "plugins.redaction"},
-		{"redaction of responses", `{"plugins":{"redaction":{"presets":["email_address"],"parts":["response"]}}}`, ""},
-		{"encrypted redaction", `{` + encrypted + `}`, "plugins.redaction"},
-		{"encrypted redaction of a matched rule", `{"rules":{"private":{"when":"provider.id == 'openai'",` + encrypted + `}}}`, "plugins.redaction"},
+		{"redaction", `{"redaction":{"presets":["email_address"]}}`, "redaction"},
+		{"redaction of one request part", `{"redaction":{"presets":["email_address"],"parts":["tool_results"],"action":"refuse"}}`, "redaction"},
+		{"redaction of responses", `{"redaction":{"presets":["email_address"],"parts":["response"]}}`, ""},
+		{"encrypted redaction", `{` + encrypted + `}`, "redaction"},
+		{"encrypted redaction of a matched rule", `{"rules":{"private":{"when":"provider.id == 'openai'",` + encrypted + `}}}`, "redaction"},
 		{"encrypted redaction of an unmatched rule", `{"rules":{"private":{"when":"provider.id == 'azure'",` + encrypted + `}}}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -273,10 +272,10 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 	}
 }
 
-// The gateway keeps one value for the equal plugin sections of several policies, which joins a
+// The gateway keeps one value for the equal sections of several policies, which joins a
 // request once. The first of these policies stands for it, whether a rule holds its section or not.
 func TestSharedProcessingNamesTheFirstPolicy(t *testing.T) {
-	const section = `"plugins":{"redaction":{"presets":["email_address"],"action":"refuse"}}`
+	const section = `"redaction":{"presets":["email_address"],"action":"refuse"}`
 	for _, tc := range []struct {
 		name, organization, key string
 		want                    Origin
@@ -327,9 +326,9 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		"request": func(raw string) error { _, err := CompileRequest([]byte(raw), "org", nil); return err },
 	}
 	places := map[string]string{
-		"a policy":      `{"plugins":{"redaction":%s}}`,
-		"a rule":        `{"rules":{"mail":{"plugins":{"redaction":%s}}}}`,
-		"a destination": `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}}`,
+		"a policy":      `{"redaction":%s}`,
+		"a rule":        `{"rules":{"mail":{"redaction":%s}}}`,
+		"a destination": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}`,
 	}
 	for pattern, want := range map[string]string{
 		`EMP-[0-9]{6}`: "",
@@ -366,13 +365,13 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 	root := make([]byte, 32)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
 	for purpose, source := range map[string]string{
-		"plugins/redaction": places["a policy"], "plugins/export/destinations/redaction": places["a destination"],
+		"policy/redaction": places["a policy"], "policy/export/destinations/redaction": places["a destination"],
 	} {
 		document, err := ParseSourceDocument([]byte(fmt.Sprintf(source, sealTest(t, root, "org", purpose, `{"customPattern":"SECRET-("}`))))
 		if err != nil {
 			t.Fatal(err)
 		}
-		const want = "invalid encrypted plugin configuration"
+		const want = "invalid encrypted value"
 		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
 			t.Errorf("%s opened: %v, want %q", purpose, err, want)
 		}
@@ -421,8 +420,8 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		}
 	}
 
-	org := ruleSource(t, `{"plugins":{"redaction":{"presets":["email_address"],"action":"restore"}},"rules":{"tools":{"plugins":{"redaction":{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}}}}}`)
-	key := ruleSource(t, `{"plugins":{"redaction":{"presets":["phone_number"],"action":"restore"}},"rules":{"replies":{"plugins":{"redaction":{"literals":[{"values":["Project Kestrel"]}],"parts":["response"]}}}}}`)
+	org := ruleSource(t, `{"redaction":{"presets":["email_address"],"action":"restore"},"rules":{"tools":{"redaction":{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}}}}`)
+	key := ruleSource(t, `{"redaction":{"presets":["phone_number"],"action":"restore"},"rules":{"replies":{"redaction":{"literals":[{"values":["Project Kestrel"]}],"parts":["response"]}}}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
 		t.Fatal(err)
@@ -435,11 +434,11 @@ func TestRedactionPartsAndActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !matcher.ChangesRequest() || !matcher.ReadsResponse() || !matcher.Restores() || active.InputCheck() != "plugins.redaction" {
+	if !matcher.ChangesRequest() || !matcher.ReadsResponse() || !matcher.Restores() || active.InputCheck() != "redaction" {
 		t.Fatalf("request=%t response=%t restores=%t check=%q", matcher.ChangesRequest(), matcher.ReadsResponse(), matcher.Restores(), active.InputCheck())
 	}
-	inspected, err := inspectionProcessing(active.ProcessingSources)
-	if err != nil {
+	inspected := map[string]any{}
+	if err := inspectProcessing(active.ProcessingSources, inspected); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := json.Marshal(inspected)
@@ -448,7 +447,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":[],"literals":[{"text":"Project Kestrel","ignoreCase":false,"wholeWord":true,"fuzzy":false}],"parts":["response"]},` +
 		`{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}]}`
 	if string(got) != want {
-		t.Fatalf("effective plugins\n got %s\nwant %s", got, want)
+		t.Fatalf("effective settings\n got %s\nwant %s", got, want)
 	}
 }
 
@@ -479,8 +478,8 @@ func TestAPlaceholderAndExceptionsStayWithTheirRedaction(t *testing.T) {
 			`[{"presets":["email_address","phone_number"],"exceptions":{"literals":[{"text":"support@contoso.com","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}]`},
 	} {
 		combined, err := ComposeSources([]ScopedSource{
-			{Scope: OrganizationScope, Value: ruleSource(t, `{"plugins":{"redaction":`+tc.organization+`}}`)},
-			{Scope: KeyScope, Value: ruleSource(t, `{"plugins":{"redaction":`+tc.key+`}}`)},
+			{Scope: OrganizationScope, Value: ruleSource(t, `{"redaction":`+tc.organization+`}`)},
+			{Scope: KeyScope, Value: ruleSource(t, `{"redaction":`+tc.key+`}`)},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -501,11 +500,11 @@ func TestAPlaceholderAndExceptionsStayWithTheirRedaction(t *testing.T) {
 		if err := json.Unmarshal(fields["messages"], &messages); err != nil || messages[0].Content != tc.redacted {
 			t.Errorf("%s: %s, want %s", tc.name, messages[0].Content, tc.redacted)
 		}
-		inspected, err := inspectionProcessing(active.ProcessingSources)
-		if err != nil {
+		inspected := map[string]any{}
+		if err := inspectProcessing(active.ProcessingSources, inspected); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := json.Marshal(inspected.Redactions); string(got) != tc.shown {
+		if got, _ := json.Marshal(inspected["redactions"]); string(got) != tc.shown {
 			t.Errorf("%s shows\n got %s\nwant %s", tc.name, got, tc.shown)
 		}
 	}
@@ -517,13 +516,13 @@ func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
 	root := make([]byte, 32)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
 	seal := func(purpose, plaintext string) string { return sealTest(t, root, "org", purpose, plaintext) }
-	const own, destination = "plugins/redaction/exceptions", "plugins/export/destinations/redaction/exceptions"
+	const own, destination = "policy/redaction/exceptions", "policy/export/destinations/redaction/exceptions"
 	for name, source := range map[string]string{
-		"the exceptions": `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":` + seal(own, `{"customPattern":".+@contoso[.]com"}`) + `}}}`,
-		"a pattern":      `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":{"customPattern":` + seal(own+"/customPattern", `".+@contoso[.]com"`) + `}}}}`,
-		"one value":      `{"plugins":{"redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":["ana@contoso.com",` + seal(own+"/literals/values", `"bo@contoso.com"`) + `]}]}}}}`,
-		"a value of a destination": `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":[` +
-			seal(destination+"/literals/values", `"ana@contoso.com"`) + `]}]}}}]}}}`,
+		"the exceptions": `{"redaction":{"presets":["email_address"],"exceptions":` + seal(own, `{"customPattern":".+@contoso[.]com"}`) + `}}`,
+		"a pattern":      `{"redaction":{"presets":["email_address"],"exceptions":{"customPattern":` + seal(own+"/customPattern", `".+@contoso[.]com"`) + `}}}`,
+		"one value":      `{"redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":["ana@contoso.com",` + seal(own+"/literals/values", `"bo@contoso.com"`) + `]}]}}}`,
+		"a value of a destination": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"presets":["email_address"],"exceptions":{"literals":[{"values":[` +
+			seal(destination+"/literals/values", `"ana@contoso.com"`) + `]}]}}}]}}`,
 	} {
 		document, err := ParseSourceDocument([]byte(source))
 		if err != nil {
@@ -548,15 +547,17 @@ func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
 	}
 }
 
-// shownPlugins is the configuration that the combined policy shows of a request's plugins.
+// shownProcessing is the configuration that the combined policy shows of a request's sections.
 func shownProcessing(t *testing.T, active *Config) *Config {
 	t.Helper()
-	inspected, err := inspectionProcessing(active.ProcessingSources)
-	if err != nil {
+	shown := map[string]any{}
+	if err := inspectProcessing(active.ProcessingSources, shown); err != nil {
 		t.Fatal(err)
 	}
-	if inspected == nil {
-		return &Config{}
-	}
-	return &Config{Processing: inspected.Processing}
+	processing := &Processing{}
+	processing.TextExtraction, _ = shown["textExtraction"].(TextExtraction)
+	processing.Classification, _ = shown["classification"].([]string)
+	processing.PromptCaching, _ = shown["promptCaching"].(string)
+	processing.Export, _ = shown["export"].(*exportconfig.Config)
+	return &Config{Processing: processing}
 }

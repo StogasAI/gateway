@@ -1,13 +1,13 @@
 {
   "root": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
   "organizationId": "test-organization",
-  "purpose": "plugins/redaction",
+  "purpose": "policy/redaction",
   "plaintext": "{\"literals\":[{\"values\":[\"CUSTOMER_PRIVATE_VALUE\"]}]}",
   "envelope": {
     "version": 1,
     "keyId": "58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4",
-    "salt": "cO3A1ywGMQ3XfP5KfppYVe17AnINbzbLJp6yi6BPJhs",
-    "nonce": "IC94q3c5H7SfWYBf",
-    "blob": "uM47DKZ0ukD0a2pX9sz50uEhcSsL3GWqQDXBCsbI22vPEjLrzkxXUNweY589fK6SY3OOllqGUvs6P_c5Ge-BshZH-Oo"
+    "salt": "_vQRGjJzV3oUk3k8yjKPenAt9jLh_e1KwWuM8y8F6Dg",
+    "nonce": "AzyDJxEyy-lW5T02",
+    "blob": "-n0lWRkgN0xCvDSPwKsn2kFfpZ_R1h8ZeKw2IXS6frGkFJEnLDYDQCxeAg0Z0-vlwai0nX4lV10-sWvv_aRHmMFsKv8"
   }
 }

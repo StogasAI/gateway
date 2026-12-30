@@ -14,15 +14,15 @@ import (
 // PolicyValidation reports a policy check that creates no hold and changes no state.
 type PolicyValidation struct {
 	Status            string                   `json:"status"`
-	UncheckedSections []UncheckedPolicySection `json:"uncheckedPlugins"`
+	UncheckedSections []UncheckedPolicySection `json:"uncheckedSections"`
 }
 
-// UncheckedPolicyPlugin names an encrypted plugin whose root the check did not
+// UncheckedPolicySection names an encrypted section whose root the check did not
 // receive, in the policy itself or in one of its rules.
 type UncheckedPolicySection struct {
 	PolicyValidationReference
 	Rule    string `json:"rule,omitempty"`
-	Section string `json:"plugin"`
+	Section string `json:"section"`
 }
 
 func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, token *TokenCredential) (*APIKeyClaims, error) {
@@ -126,7 +126,7 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 }
 
 // checkedPolicy is one policy that was checked alone: its compiled settings and
-// the encrypted plugins that stayed closed because the check did not receive
+// the encrypted sections that stayed closed because the check did not receive
 // their roots.
 type checkedPolicy struct {
 	value     *policy.Source
@@ -134,7 +134,7 @@ type checkedPolicy struct {
 }
 
 // checkPolicySource compiles one policy and checks it alone, without each
-// encrypted plugin whose root is missing. The caller releases the sources it
+// encrypted section whose root is missing. The caller releases the sources it
 // adds to held.
 func (s *Service) checkPolicySource(source json.RawMessage, organizationID string, key customerkey.Keys, held *[]*sharedPolicySource) (*checkedPolicy, error) {
 	if bytes.Equal(bytes.TrimSpace(source), []byte("null")) {
@@ -149,26 +149,18 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 		return nil, err
 	}
 	checked := &checkedPolicy{}
-	// Check the rest of the policy without each plugin whose root is missing.
-	var processing map[string]json.RawMessage
+	// Check the rest of the policy without each section whose root is missing.
 	for _, section := range document.EncryptedSections() {
 		if matchesEvery(key, section.KeyIDs) {
 			continue
 		}
-		if processing == nil && json.Unmarshal(doc["plugins"], &processing) != nil {
-			return nil, policy.ErrInvalidConfig
-		}
-		delete(processing, section.Name)
+		delete(doc, section.Name)
 		checked.unchecked = append(checked.unchecked, UncheckedPolicySection{Section: section.Name})
 	}
 	var compiled *sharedPolicySource
-	if processing == nil {
+	if len(checked.unchecked) == 0 {
 		compiled, err = s.keyConfigs.acquireSourceDocument(document, source, organizationID, key, false)
 	} else {
-		doc["plugins"], _ = json.Marshal(processing)
-		if len(processing) == 0 {
-			delete(doc, "plugins")
-		}
 		source, _ = json.Marshal(doc)
 		compiled, err = s.keyConfigs.acquireSource(source, organizationID, key)
 	}
@@ -183,7 +175,7 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 	if err := compiled.buildMatchers(); err != nil {
 		return nil, err
 	}
-	// A rule whose encrypted plugins were opened has a second section for them.
+	// A rule whose encrypted sections were opened has a second set for them.
 	sections := []*policy.Processing{compiled.value.Config.Processing}
 	for _, rule := range compiled.value.Rules {
 		sections = append(sections, rule.Value.Config.Processing)
@@ -201,7 +193,7 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 		if units == 0 {
 			continue
 		}
-		// The rule's readable plugins are already in its compiled settings.
+		// The rule's readable sections are already in its compiled settings.
 		opened, err := s.keyConfigs.acquireEncryptedSections(policy.EncryptedSections{Document: rule.Encrypted, Units: units}, organizationID, key)
 		if err != nil {
 			return nil, err

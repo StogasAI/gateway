@@ -305,10 +305,10 @@ func TestClaudeToolHoldCoversRecordedCounts(t *testing.T) {
 	}
 }
 
-// request.estimatedTextTokens counts the UTF-8 bytes of the text that the hold counts, four to a
+// request.standardTextTokens counts the UTF-8 bytes of the text that the hold counts, four to a
 // token, rounded up. Attachments and encrypted content add nothing, because what a model reads of
 // them depends on the deployment.
-func TestEstimatedTextTokensCountTheRequestsTextAlone(t *testing.T) {
+func TestStandardTextTokensCountTheRequestsTextAlone(t *testing.T) {
 	estimate := func(route Route, body string) int {
 		t.Helper()
 		var fields map[string]json.RawMessage

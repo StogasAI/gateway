@@ -95,7 +95,7 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 		`deployment.estimated_cost("per_1m_tokens", 10, 10) < decimal("1")`,
 	} {
 		if _, err := CompileCEL(source); err == nil {
-			t.Errorf("accepted late facts before plugins: %s", source)
+			t.Errorf("accepted facts that arrive too late: %s", source)
 		}
 	}
 }

@@ -36,7 +36,7 @@ func (v *requestVariants) bodyFor(selection routingSelection, value RequestPolic
 		b.surface = redaction.SurfaceResponses
 	}
 	if b.check == "" && opened.redaction.ChangesRequest() {
-		b.check = "plugins.redaction"
+		b.check = "redaction"
 	}
 	if v.reserveBody != nil {
 		b.expand = func(bytes int) error { return v.reserve(v.inputBytes, bytes) }
@@ -60,7 +60,7 @@ type openedPolicy struct {
 	screenings *screeningconfig.Config
 }
 
-// open opens the encrypted parts of a pair's policy and compiles its plugins.
+// open opens the encrypted parts of a pair's policy and compiles its processing sections.
 func (v *requestVariants) open(value RequestPolicy) (openedPolicy, error) {
 	opened := openedPolicy{RequestPolicy: value}
 	if value.LoadActiveProcessing != nil {

@@ -82,19 +82,6 @@ var permissionSections = map[string]Permission{
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncrypted | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions,
-	"plugins.classification":        permissionClassification,
-	"plugins.pacing":                permissionPacing,
-	"plugins.export":                permissionExport,
-	"plugins.instructions":          permissionInstructions,
-	"plugins.promptCaching":         permissionPromptCaching,
-	"plugins.textExtraction":        textExtractionUnits,
-	"plugins.textExtraction.text":   permissionTextExtraction,
-	"plugins.textExtraction.office": permissionOfficeExtraction,
-	"plugins.textExtraction.pdf":    permissionPDFExtraction,
-	"plugins.redaction":             permissionRedaction,
-	"plugins.screening":             permissionScreening,
-	"plugins.encrypted":             permissionEncrypted,
 	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys | permissionDropParameters,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
@@ -105,15 +92,28 @@ var permissionSections = map[string]Permission{
 	"routing.fallbackOrder":         permissionFallbackOrder,
 	"routing.missingEncryptionKeys": permissionMissingEncryptionKeys,
 	"routing.dropParameters":        permissionDropParameters,
-	"delegation":                    permissionDelegation,
+	"textExtraction":                textExtractionUnits,
+	"textExtraction.text":           permissionTextExtraction,
+	"textExtraction.office":         permissionOfficeExtraction,
+	"textExtraction.pdf":            permissionPDFExtraction,
+	"redaction":                     permissionRedaction,
+	"classification":                permissionClassification,
+	"screening":                     permissionScreening,
+	"instructions":                  permissionInstructions,
+	"promptCaching":                 permissionPromptCaching,
+	"pacing":                        permissionPacing,
+	"export":                        permissionExport,
+	// Encrypted values in any section. They hide a setting from the parent that lets it be set.
+	"encrypted":  permissionEncrypted,
+	"delegation": permissionDelegation,
 }
 
 // settingSection names the section that a setting belongs to. A media type of text extraction
 // is part of its family's setting, which combines, is replaced and is delegated as one.
 func settingSection(setting string) string {
-	if key, ok := strings.CutPrefix(setting, "plugins.textExtraction."); ok {
+	if key, ok := strings.CutPrefix(setting, "textExtraction."); ok {
 		if family := textExtractionFamily(key); family != "" {
-			return "plugins.textExtraction." + string(family)
+			return "textExtraction." + string(family)
 		}
 	}
 	return setting
@@ -127,7 +127,7 @@ func sectionPermission(setting string) Permission {
 // sectionGroups name several settings. Text extraction is a group of its
 // families, because each family combines on its own.
 var sectionGroups = map[string]bool{
-	"access": true, "input": true, "output": true, "routing": true, "plugins": true, "timeouts": true, "plugins.textExtraction": true,
+	"access": true, "input": true, "output": true, "routing": true, "timeouts": true, "textExtraction": true,
 }
 
 // eachSetting visits the settings of one top-level field with their values.
@@ -380,11 +380,12 @@ func (d *SourceDocument) ownSections() Permission {
 
 // eachSection visits the document's own sections with their canonical values.
 func (d *SourceDocument) eachSection(visit func(name string, value json.RawMessage, section Permission)) {
+	encrypted := d.EncryptedUnits()
 	for name, raw := range d.fields {
 		eachSetting(name, raw, func(setting string, value json.RawMessage) {
 			section := sectionPermission(setting)
-			// Ciphertext also needs permission to hide a plugin's settings.
-			if name == "plugins" && d.EncryptedUnits()&section != 0 {
+			// Ciphertext also needs permission to hide a section's settings.
+			if encrypted&section != 0 {
 				section |= permissionEncrypted
 			}
 			visit(setting, value, section)

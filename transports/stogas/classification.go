@@ -136,9 +136,9 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 	}
 }
 
-// pluginMetrics is the request record's plugin section: the pair's, with what the classifiers of
-// its policy found in the input and the output, and the questions that screening services got for
-// every pair. Each time is what the plugin took on the request, for every pair.
+// processingMetrics is what the request record says about the processing of the content: the pair's,
+// with what the classifiers of its policy found in the input and the output, and the questions that
+// screening services got for every pair. Each time is what a step took on the request, for every pair.
 func (s *State) processingMetrics() processing.Metrics {
 	metrics := s.ProcessingMetrics
 	clock := s.Resolution.ProcessingClock()

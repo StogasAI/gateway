@@ -57,8 +57,8 @@ func TestEachCredentialRunsUnderItsOwnCapsAndInstructions(t *testing.T) {
 	loadTestCatalog(t)
 	configs := make([]*policy.Config, 3)
 	for i, document := range []string{
-		`{"output":{"maxTokens":1000,"maxReasoningEffort":"low"},"plugins":{"instructions":{"text":"First."}},"routing":{"fallbacks":2}}`,
-		`{"output":{"maxTokens":3000},"plugins":{"instructions":{"text":"Second."}},"routing":{"fallbacks":2}}`,
+		`{"output":{"maxTokens":1000,"maxReasoningEffort":"low"},"instructions":{"text":"First."},"routing":{"fallbacks":2}}`,
+		`{"output":{"maxTokens":3000},"instructions":{"text":"Second."},"routing":{"fallbacks":2}}`,
 		`{"routing":{"fallbacks":2}}`,
 	} {
 		configs[i] = composedPolicy(t, document)

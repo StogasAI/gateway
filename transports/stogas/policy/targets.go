@@ -131,7 +131,7 @@ func (s *Source) validateTargets(scope Scope) error {
 
 // applyTargets returns the chain without the rules and limits that it skips, so that a
 // skipped rule requires, replaces and counts nothing. A source that loses
-// some is copied; its expressions, plugins and work allowance stay shared.
+// some is copied; its expressions, processing sections and work allowance stay shared.
 func applyTargets(sources []ScopedSource) ([]ScopedSource, error) {
 	applied := sources
 	for i, entry := range sources {

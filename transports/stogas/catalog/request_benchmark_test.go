@@ -69,11 +69,11 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 			},
 			"rules": map[string]any{
 				"selected_provider": map[string]any{
-					"when":    "provider.id == 'openai'",
-					"plugins": map[string]any{"redaction": map[string]any{"presets": []string{"email_address"}}},
+					"when":      "provider.id == 'openai'",
+					"redaction": map[string]any{"presets": []string{"email_address"}},
 				},
 			},
-			"plugins": map[string]any{"redaction": map[string]any{
+			"redaction": map[string]any{
 				"presets": []string{
 					"email_address", "phone_number", "social_security_number",
 					"credit_card_number", "ip_address", "api_keys_and_secrets",
@@ -82,7 +82,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 				},
 				"customPattern": fmt.Sprintf("CONFIDENTIAL_%d_[0-9]{8}", i%3),
 				"literals":      groups,
-			}},
+			},
 		}
 		raw, _ := json.Marshal(document)
 		source, err := policy.CompileSource(raw)

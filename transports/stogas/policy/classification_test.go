@@ -6,9 +6,9 @@ import (
 )
 
 func TestClassificationRequirementsAndDefaults(t *testing.T) {
-	required := func(names string) string { return `{"plugins":{"classification":[` + names + `]}}` }
+	required := func(names string) string { return `{"classification":[` + names + `]}` }
 	byDefault := func(names string) string {
-		return `{"rules":{"classify":{"mode":"default","plugins":{"classification":[` + names + `]}}}}`
+		return `{"rules":{"classify":{"mode":"default","classification":[` + names + `]}}}`
 	}
 	for _, tc := range []struct {
 		name    string
@@ -18,10 +18,10 @@ func TestClassificationRequirementsAndDefaults(t *testing.T) {
 		{"omitted", []string{`{}`}, nil},
 		{"default", []string{byDefault(`"language"`)}, []string{ClassifierLanguage}},
 		{"an empty requirement replaces the default", []string{byDefault(`"language"`), required(``)}, []string{}},
-		{"another plugin's requirement", []string{byDefault(`"language"`), `{"plugins":{"promptCaching":"off"}}`}, []string{ClassifierLanguage}},
+		{"another section's requirement", []string{byDefault(`"language"`), `{"promptCaching":"off"}`}, []string{ClassifierLanguage}},
 		// Each policy adds its classifiers, so an empty list never removes another policy's requirement.
 		{"requirements join", []string{required(`"language"`), required(`"hidden_characters"`), required(``)}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
-		{"defaults of one policy join", []string{`{"rules":{"a":{"mode":"default","plugins":{"classification":["hidden_characters"]}},"b":{"mode":"default","plugins":{"classification":["language"]}}}}`}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
+		{"defaults of one policy join", []string{`{"rules":{"a":{"mode":"default","classification":["hidden_characters"]},"b":{"mode":"default","classification":["language"]}}}`}, []string{ClassifierHiddenCharacters, ClassifierLanguage}},
 		{"a nearer default replaces the others", []string{byDefault(`"language","hidden_characters"`), byDefault(`"hidden_characters"`)}, []string{ClassifierHiddenCharacters}},
 		{"a nearer empty default replaces the others", []string{byDefault(`"language"`), byDefault(``)}, []string{}},
 	} {
@@ -50,12 +50,12 @@ func TestClassificationRequirementsAndDefaults(t *testing.T) {
 
 func TestClassificationTakesOnlyItsClassifiers(t *testing.T) {
 	for _, value := range []string{`null`, `true`, `"language"`, `{}`, `["Language"]`, `["code"]`, `["language","language"]`, `[null]`, `[""]`} {
-		if _, err := CompileSource([]byte(`{"plugins":{"classification":` + value + `}}`)); err == nil {
+		if _, err := CompileSource([]byte(`{"classification":` + value + `}`)); err == nil {
 			t.Errorf("accepted %s", value)
 		}
 	}
 	for _, value := range []string{`[]`, `["language"]`, `["hidden_characters","language"]`} {
-		if _, err := CompileSource([]byte(`{"plugins":{"classification":` + value + `}}`)); err != nil {
+		if _, err := CompileSource([]byte(`{"classification":` + value + `}`)); err != nil {
 			t.Errorf("refused %s: %v", value, err)
 		}
 	}

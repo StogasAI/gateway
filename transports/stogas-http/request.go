@@ -179,8 +179,8 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 		clearInferenceCredentials(ctx)
 		return apiCredential{Stored: grant}, true
 	}
-	// A member may check policy text with a grant instead of an API key, such as a plugin's
-	// settings before they encrypt them. No other request takes one.
+	// A member may check policy text with a grant instead of an API key, such as settings before they
+	// encrypt them. No other request takes one.
 	if ctx.request.URL.Path == policyValidationPath && billing.IsPolicyCheckGrant(token) {
 		grant, err := s.runtime.ParsePolicyCheckGrant(token, s.unpaidTurn(ctx))
 		if err != nil {

@@ -123,7 +123,7 @@ var authenticationNames = map[string]string{
 	policy.AuthenticationSecret: "the key's secret", policy.AuthenticationWorkload: "a workload identity", policy.AuthenticationDashboard: "a dashboard session",
 }
 
-// refuser is a plugin's setting that can refuse the request or its reply (policy.RefusingPlugin),
+// refuser is a setting that can refuse the content of the request or its reply (policy.RefusingSetting),
 // with the policy that holds it.
 type refuser struct {
 	settings [64]byte

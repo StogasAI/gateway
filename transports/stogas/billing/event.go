@@ -58,9 +58,9 @@ type EventInput struct {
 	ToolCalls     []ToolCallInput
 	// AnsweredCallIDs are the IDs that the input's results name after the latest model turn.
 	AnsweredCallIDs []string
-	// PluginTimeOutsideCalls is the time that plugins took before the first provider call and
-	// after the last, and ResponseReadyAt when the response was ready for the client, or zero.
-	// The gateway's own time leaves out both the plugins' time and any wait for the client.
+	// ProcessingTimeOutsideCalls is the time that the processing of the content took before the first
+	// provider call and after the last, and ResponseReadyAt when the response was ready for the client,
+	// or zero. The gateway's own time leaves out both that time and any wait for the client.
 	ProcessingTimeOutsideCalls time.Duration
 	ResponseReadyAt            time.Time
 }
@@ -268,7 +268,7 @@ func streamTime(at time.Time, stream bool, startedAt time.Time, totalTimeMS uint
 
 // requestGatewayTime is the gateway's own time: the time before the first provider call and after
 // the last one until the response was ready for the client, without the platform request rate's
-// wait and the time that plugins took there. The calls lie where the record places them.
+// wait and the time that the processing of the content took there. The calls lie where the record places them.
 func requestGatewayTime(input EventInput, startedAt, finishedAt time.Time) uint32 {
 	total := max(finishedAt.Sub(startedAt), 0)
 	span := total

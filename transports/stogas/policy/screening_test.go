@@ -13,9 +13,9 @@ import (
 // weakens another's. What the editor shows is what a request gets.
 func TestServicesOfEveryPolicyScreen(t *testing.T) {
 	const check = `{"url":"https://check.example/"}`
-	screen := func(services string) string { return `{"plugins":{"screening":{"services":[` + services + `]}}}` }
+	screen := func(services string) string { return `{"screening":{"services":[` + services + `]}}` }
 	rule := func(when, services string) string {
-		return `{"rules":{"checked":{` + when + `"plugins":{"screening":{"services":[` + services + `]}}}}}`
+		return `{"rules":{"checked":{` + when + `"screening":{"services":[` + services + `]}}}}`
 	}
 	for _, tc := range []struct {
 		name, org, key, request, want string
@@ -36,7 +36,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			org := tc.org
 			if tc.request != "" {
-				org = `{"delegation":{"requests":{"allow":["plugins.screening"]}},` + org[1:]
+				org = `{"delegation":{"requests":{"allow":["screening"]}},` + org[1:]
 			}
 			combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, org)}, {Scope: KeyScope, Value: ruleSource(t, tc.key)}})
 			if err != nil {
@@ -59,14 +59,11 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			inspected, err := inspectionProcessing(active.ProcessingSources)
-			if err != nil {
+			inspected := map[string]any{}
+			if err := inspectProcessing(active.ProcessingSources, inspected); err != nil {
 				t.Fatal(err)
 			}
-			shown := (*screeningconfig.Config)(nil)
-			if inspected != nil {
-				shown = inspected.Screening
-			}
+			shown, _ := inspected["screening"].(*screeningconfig.Config)
 			for name, config := range map[string]*screeningconfig.Config{"request": services, "editor": shown} {
 				if got, _ := json.Marshal(config); string(got) != tc.want {
 					t.Errorf("%s: %s, want %s", name, got, tc.want)
@@ -79,7 +76,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for section, allowed := range map[string]bool{"plugins.redaction": false, "plugins.screening": true, "plugins": true} {
+	for section, allowed := range map[string]bool{"redaction": false, "screening": true} {
 		base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{"delegation":{"requests":{"allow":["`+section+`"]}}}`)}})
 		if err != nil {
 			t.Fatal(err)
@@ -97,10 +94,10 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 	for i := range services {
 		services[i] = map[string]string{"url": fmt.Sprintf("https://check.example/%d", i)}
 	}
-	screening := map[string]any{"screening": map[string]any{"services": services}}
-	const other = `{"plugins":{"screening":{"services":[{"url":"https://other.example/"}]}}}`
+	screening := map[string]any{"services": services}
+	const other = `{"screening":{"services":[{"url":"https://other.example/"}]}}`
 	source := func(document map[string]any) []byte { raw, _ := json.Marshal(document); return raw }
-	full := ruleSource(t, string(source(map[string]any{"plugins": screening})))
+	full := ruleSource(t, string(source(map[string]any{"screening": screening})))
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: full}, {Scope: KeyScope, Value: ruleSource(t, other)}})
 	if err != nil {
 		t.Fatal(err)
@@ -109,12 +106,12 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 		t.Fatalf("policies within their own bounds combine to %v, %v", services, err)
 	}
 	var sections *SectionsError
-	if _, err := CompileSource(source(map[string]any{"plugins": screening, "rules": map[string]any{"more": json.RawMessage(other)}})); !errors.As(err, &sections) || !errors.Is(err, ErrInvalidConfig) {
+	if _, err := CompileSource(source(map[string]any{"screening": screening, "rules": map[string]any{"more": json.RawMessage(other)}})); !errors.As(err, &sections) || !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("a policy and its rule asked nine services: %v", err)
 	}
 	// The same service in a rule is one check.
-	same := map[string]any{"plugins": map[string]any{"screening": map[string]any{"services": services[:1]}}}
-	if _, err := CompileSource(source(map[string]any{"plugins": screening, "rules": map[string]any{"same": same}})); err != nil {
+	same := map[string]any{"screening": map[string]any{"services": services[:1]}}
+	if _, err := CompileSource(source(map[string]any{"screening": screening, "rules": map[string]any{"same": same}})); err != nil {
 		t.Fatalf("a repeated service counted twice: %v", err)
 	}
 	// Only a gateway reads what a policy encrypts, so it counts that when a request opens it.

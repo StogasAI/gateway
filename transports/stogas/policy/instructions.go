@@ -15,7 +15,7 @@ type Instructions struct {
 // the chain's order, so the organization's comes first.
 func (c *Config) Instructions() string {
 	parts := c.processingParts()
-	// The sections of rules and of opened plugins follow those of every policy.
+	// What rules set and what encryption keys open follows the sections of every policy.
 	if c != nil && len(c.processingOrigins) == len(parts) {
 		places := make([]int, len(parts))
 		for i := range places {
@@ -35,7 +35,7 @@ func (c *Config) Instructions() string {
 }
 
 // combineInstructions joins the texts of the parts with an empty line between them, or returns nil where none sets
-// the plugin. A text that several parts share stands once.
+// the section. A text that several parts share stands once.
 func combineInstructions(parts []*Processing) *Instructions {
 	var texts []string
 	set := false
@@ -56,7 +56,7 @@ func combineInstructions(parts []*Processing) *Instructions {
 
 func (i *Instructions) validate() error {
 	if i != nil && i.Text != "" && strings.TrimSpace(i.Text) == "" {
-		return configError("plugins.instructions.text must hold more than spaces")
+		return configError("instructions.text must hold more than spaces")
 	}
 	return nil
 }

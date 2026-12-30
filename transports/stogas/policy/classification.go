@@ -2,7 +2,7 @@ package policy
 
 import "slices"
 
-// Classifiers that the classification plugin runs on a request's text, each in constant memory
+// Classifiers that a policy's classification runs on a request's text, each in constant memory
 // and at a small cost for each byte, so that it suits a request and a reply of any size.
 const (
 	// ClassifierLanguage names the language of the newest user message and of the reply.
@@ -14,21 +14,12 @@ const (
 
 var classifiers = []string{ClassifierHiddenCharacters, ClassifierLanguage}
 
-// Classification returns the classifiers that the policy's plugins run, sorted. Every policy
+// Classification returns the classifiers that run on a request, sorted. Every policy
 // adds its own, so a requirement's empty list replaces only the defaults.
-func (c *Config) Classification() []string {
-	if c == nil {
-		return nil
-	}
-	parts := c.ProcessingSources
-	if len(parts) == 0 && c.Processing != nil {
-		parts = []*Processing{c.Processing}
-	}
-	return combineClassification(parts)
-}
+func (c *Config) Classification() []string { return combineClassification(c.processingParts()) }
 
 // combineClassification returns the classifiers that the parts run, sorted, an empty list when
-// the parts that set the plugin run none, or nil when no part sets it.
+// the parts that set the section run none, or nil when no part sets it.
 func combineClassification(parts []*Processing) []string {
 	var names []string
 	for _, part := range parts {

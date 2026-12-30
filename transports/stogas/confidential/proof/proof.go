@@ -19,7 +19,7 @@ type Meter = billing.EventMeter
 // Metadata is the part of the request record that the caller of the request may read, under the
 // record's own names and with its values: Select takes it from the finished record and from
 // nothing else. The record's other fields name the organization's keys, members, policies,
-// credentials and plugins, repeat what the caller sent, or are settled only after the response.
+// credentials and content processing, repeat what the caller sent, or are settled only after the response.
 // PolicyVersionsSHA512 stands for the record's policy_versions, which the caller may not read.
 type Metadata struct {
 	RequestID            string               `json:"request_id"`

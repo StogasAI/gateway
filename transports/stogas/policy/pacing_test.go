@@ -9,14 +9,14 @@ import (
 )
 
 // The longest interval that any policy of a chain sets wins, so a key or a request cannot remove or
-// shorten what an organization requires. A requirement replaces a default, as for every plugin.
+// shorten what an organization requires. A requirement replaces a default, as for every section.
 func TestPacingOfEveryPolicyCombines(t *testing.T) {
-	section := func(pacing string) string { return `{"plugins":{"pacing":` + pacing + `}}` }
+	section := func(pacing string) string { return `{"pacing":` + pacing + `}` }
 	every := func(milliseconds int) string {
 		return section(fmt.Sprintf(`{"intervalMilliseconds":%d}`, milliseconds))
 	}
 	inRule := func(rule, pacing string) string {
-		return `{"rules":{"paced":{` + rule + `,"plugins":{"pacing":` + pacing + `}}}}`
+		return `{"rules":{"paced":{` + rule + `,"pacing":` + pacing + `}}}`
 	}
 	for name, tc := range map[string]struct {
 		sources []string
@@ -31,9 +31,9 @@ func TestPacingOfEveryPolicyCombines(t *testing.T) {
 		"a default":              {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`)}, 100},
 		"a requirement replaces": {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), every(50)}, 50},
 		"an empty one replaces":  {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), section(`{}`)}, 0},
-		"another plugin's requirement leaves the default": {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), `{"plugins":{"promptCaching":"off"}}`}, 100},
-		"a rule that applies":                             {[]string{inRule(`"when":"request.interface == 'messages'"`, `{"intervalMilliseconds":100}`)}, 100},
-		"a rule that does not":                            {[]string{inRule(`"when":"request.interface == 'responses'"`, `{"intervalMilliseconds":100}`)}, 0},
+		"another section's requirement leaves the default": {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), `{"promptCaching":"off"}`}, 100},
+		"a rule that applies":                              {[]string{inRule(`"when":"request.interface == 'messages'"`, `{"intervalMilliseconds":100}`)}, 100},
+		"a rule that does not":                             {[]string{inRule(`"when":"request.interface == 'responses'"`, `{"intervalMilliseconds":100}`)}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entries := make([]ScopedSource, len(tc.sources))
@@ -76,15 +76,15 @@ func TestPacingOfEveryPolicyCombines(t *testing.T) {
 	}
 }
 
-// An edit needs permission for each plugin and for each cap of the output, by its own name or by its section's.
+// An edit needs permission for each section and for each cap of the output, by its own name or by its section's.
 func TestSettingsNeedTheirPermissions(t *testing.T) {
 	for name, setting := range map[string]struct {
 		permission Permission
 		config     string
 	}{
-		"plugins.pacing":            {permissionPacing, `{"plugins":{"pacing":{"intervalMilliseconds":100}}}`},
-		"plugins.screening":         {permissionScreening, `{"plugins":{"screening":{"services":[{"url":"https://check.example/"}]}}}`},
-		"plugins.instructions":      {permissionInstructions, `{"plugins":{"instructions":{"text":"Be careful."}}}`},
+		"pacing":                    {permissionPacing, `{"pacing":{"intervalMilliseconds":100}}`},
+		"screening":                 {permissionScreening, `{"screening":{"services":[{"url":"https://check.example/"}]}}`},
+		"instructions":              {permissionInstructions, `{"instructions":{"text":"Be careful."}}`},
 		"output.maxTokens":          {permissionMaxTokens, `{"output":{"maxTokens":8192}}`},
 		"output.maxReasoningEffort": {permissionMaxReasoningEffort, `{"output":{"maxReasoningEffort":"low"}}`},
 		"output.onExceed":           {permissionOnExceed, `{"output":{"onExceed":"refuse"}}`},
@@ -98,7 +98,7 @@ func TestSettingsNeedTheirPermissions(t *testing.T) {
 		}
 		section, _, _ := strings.Cut(name, ".")
 		edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
-		for delegated, allowed := range map[string]bool{"timeouts": false, "plugins.redaction": false, section: true, name: true} {
+		for delegated, allowed := range map[string]bool{"timeouts": false, "redaction": false, section: true, name: true} {
 			_, err := InspectSources([]InspectionSource{
 				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":{"allow":["` + delegated + `"]}}}`)},
 				{Scope: KeyScope, Config: json.RawMessage(setting.config)},

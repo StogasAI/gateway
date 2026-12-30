@@ -28,7 +28,6 @@ type policyDeploymentData struct {
 	InputLimits           InputLimits         `json:"inputLimits"`
 	InputModalities       []string            `json:"inputModalities"`
 	MaxOutputTokens       int                 `json:"maxOutputTokens"`
-	ModelID               string              `json:"modelId"`
 	OutputModalities      []string            `json:"outputModalities"`
 	Pricing               Pricing             `json:"pricing"`
 	PromptCacheMinimum    *int                `json:"promptCacheMinimumTokens"`
@@ -63,13 +62,12 @@ type policyRequestData struct {
 	BodyBytes      int    `json:"bodyBytes"`
 	// ClientCountry is the client's country as the request's record names it, and ClientWithin
 	// lists it with every region that covers it.
-	ClientCountry       string     `json:"clientCountry"`
-	ClientTools         []string   `json:"clientTools"`
-	ClientWithin        []string   `json:"clientWithin"`
-	EstimatedTextTokens func() int `json:"estimatedTextTokens"`
-	HostedTools         []string   `json:"hostedTools"`
-	Interface           string     `json:"interface"`
-	KeyExchange         string     `json:"keyExchange"`
+	ClientCountry string   `json:"clientCountry"`
+	ClientTools   []string `json:"clientTools"`
+	ClientWithin  []string `json:"clientWithin"`
+	HostedTools   []string `json:"hostedTools"`
+	Interface     string   `json:"interface"`
+	KeyExchange   string   `json:"keyExchange"`
 	// MaxOutputTokens is the most that the deployment writes for the request.
 	MaxOutputTokens func() int `json:"maxOutputTokens"`
 	MCPServers      []string   `json:"mcpServers"`
@@ -82,6 +80,8 @@ type policyRequestData struct {
 	Params []string `json:"params"`
 	// ReasoningEffort is how much the model reasons for the request on the deployment.
 	ReasoningEffort func() string `json:"reasoningEffort"`
+	// StandardTextTokens is the size of the text that the request sends (requestTextTokens).
+	StandardTextTokens func() int `json:"standardTextTokens"`
 	// Store reports whether the request asks its provider to keep its content: store,
 	// conversation or a container.
 	Store bool `json:"store"`
@@ -284,7 +284,6 @@ func (r *ResolvedRequest) policyDeploymentData() policyDeploymentData {
 		InputLimits:        served.InputLimits,
 		InputModalities:    deployment.InputModalities,
 		MaxOutputTokens:    deployment.MaxOutputTokens,
-		ModelID:            deployment.ModelID,
 		OutputModalities:   deployment.OutputModalities,
 		Pricing:            deployment.Pricing,
 		PromptCacheMinimum: compiled.PromptCacheMinimumTokens,
@@ -326,7 +325,7 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 	}
 	if facts := r.policyFacts; facts != nil {
 		data.ClientTools, data.MCPServers, data.MCPTools, data.SystemMessages = facts.clientTools, facts.mcpServers, facts.mcpTools, facts.systemMessages
-		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
+		data.MCPServersWithoutApproval, data.StandardTextTokens = facts.mcpUnattended, facts.standardTextTokens
 	}
 	if r.params != nil {
 		data.Params = r.params.names

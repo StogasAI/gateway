@@ -82,15 +82,14 @@ var modelConditions = map[string]struct {
 	"request.storedInput && !(request.interface in ['chat_completions', 'messages'])": {false, func(r modelRequest) bool { return r.stored && !r.chat }},
 }
 
-// modelSection is the setting that a path belongs to: each plugin, access list and file family
-// combines on its own, and the two sides of a list together.
+// modelSection is the setting that a path belongs to: each setting of these sections combines on its own,
+// the two sides of a list together, and every other section as one.
 func modelSection(path string) string {
 	parts := strings.Split(path, ".")
-	depth := 2
-	if parts[1] == "textExtraction" {
-		depth = 3
+	if slices.Contains([]string{"access", "input", "output", "timeouts", "routing", "textExtraction"}, parts[0]) {
+		return strings.Join(parts[:2], ".")
 	}
-	return strings.Join(parts[:min(depth, len(parts))], ".")
+	return parts[0]
 }
 
 // nested puts each value at its path.
@@ -333,7 +332,7 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 // orderingPaths follow scope, so the plain chain leaves them out.
 var orderingPaths = []string{"routing.sort", "routing.affinity", "routing.fallbackOrder"}
 
-// compileModel compiles a document as a gateway does, with encrypted plugins left closed.
+// compileModel compiles a document as a gateway does, with encrypted sections left closed.
 func compileModel(t testing.TB, document map[string]any) *Source {
 	t.Helper()
 	parsed, err := ParseSourceDocument([]byte(encode(document)))
@@ -384,30 +383,30 @@ func describeChain(chain []modelPolicy) string {
 // settingsOf is every setting that a request gets, apart from the orderings.
 func settingsOf(t testing.TB, config *Config) string {
 	t.Helper()
-	processing, err := inspectionProcessing(config.ProcessingSources)
-	if err != nil {
+	routing := config.Routing
+	routing.Query, routing.Affinity, routing.FallbackOrder = nil, "", ""
+	settings := map[string]any{"access": config.Access, "input": config.Input, "output": config.Output, "timeouts": config.Timeouts, "routing": routing}
+	if err := inspectProcessing(config.ProcessingSources, settings); err != nil {
 		t.Fatal(err)
+	}
+	// The plain chain holds the parts of the rules after every policy, so checkChain compares the order.
+	if instructions, ok := settings["instructions"].(*Instructions); ok {
+		texts := strings.Split(instructions.Text, "\n\n")
+		slices.Sort(texts)
+		settings["instructions"] = strings.Join(texts, "\n\n")
 	}
 	var opaque []string
 	for _, entry := range config.ActiveEncryptedSections {
 		opaque = append(opaque, fmt.Sprint(entry.Units.sectionNames(), entry.EncryptionKeyIDs()))
 	}
-	routing := config.Routing
-	routing.Query, routing.Affinity, routing.FallbackOrder = nil, "", ""
 	var filters []string
 	if query := config.Routing.Query; query != nil {
 		for _, filter := range query.Filters {
 			filters = append(filters, filter.Source)
 		}
 	}
-	// The plain chain holds the parts of the rules after every policy, so checkChain compares the order.
-	if processing != nil && processing.Instructions != nil {
-		texts := strings.Split(processing.Instructions.Text, "\n\n")
-		slices.Sort(texts)
-		processing.Instructions = &Instructions{Text: strings.Join(texts, "\n\n")}
-	}
-	return encode(map[string]any{"access": config.Access, "input": config.Input, "output": config.Output, "timeouts": config.Timeouts, "routing": routing,
-		"filters": filters, "plugins": processing, "opaque": opaque})
+	settings["filters"], settings["opaque"] = filters, opaque
+	return encode(settings)
 }
 
 // checkChain compares what a chain gives a request with the model.
@@ -436,7 +435,7 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	for _, part := range slices.SortedStableFunc(slices.Values(want.parts), func(a, b modelPart) int {
 		return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.rule, b.rule))
 	}) {
-		instructions, _ := part.settings["plugins.instructions"].(map[string]any)
+		instructions, _ := part.settings["instructions"].(map[string]any)
 		if text, _ := instructions["text"].(string); text != "" && !slices.Contains(texts, text) {
 			texts = append(texts, text)
 		}
@@ -529,7 +528,7 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 		}
 	}
 	if got := active.RefusingSettings(); !slices.Equal(got, processing) {
-		t.Fatalf("refusing plugins %+v, want %+v\n%s", got, processing, describeChain(chain))
+		t.Fatalf("refusing settings %+v, want %+v\n%s", got, processing, describeChain(chain))
 	}
 	return refusals + len(filters) + len(processing)
 }
@@ -541,7 +540,7 @@ func plainChain(t testing.TB) func([]ScopedSource) *Config {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Encrypted plugins wait for a request.
+		// Encrypted sections wait for a request.
 		if config, err = config.Activate(ruleValues{}); err != nil {
 			t.Fatal(err)
 		}
@@ -551,7 +550,7 @@ func plainChain(t testing.TB) func([]ScopedSource) *Config {
 
 // requestWidePaths apply to a whole request, so a rule whose condition reads the candidate and a
 // credential's policy leave them out.
-var requestWidePaths = []string{"routing.fallbacks", "routing.fallbackOrder", "timeouts.totalSeconds", "plugins.pacing"}
+var requestWidePaths = []string{"routing.fallbacks", "routing.fallbackOrder", "timeouts.totalSeconds", "pacing"}
 
 // refusalPaths are what a report-only rule can hold.
 func refusalPath(path string) bool {
@@ -693,8 +692,8 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 			}
 		}
 		// A request opens its encrypted settings with a key that it sends.
-		if scope != RequestScope && rng.IntN(odds) == 0 && allowed("plugins.redaction") {
-			out["plugins.redaction"] = envelope
+		if scope != RequestScope && rng.IntN(odds) == 0 && allowed("redaction") {
+			out["redaction"] = envelope
 			seen["encrypted"]++
 		}
 		return out

@@ -79,7 +79,7 @@ func (s *NullableString) UnmarshalJSON(raw []byte) error {
 // Provider attempts hold the provider calls' starts and durations.
 type RequestPerformance struct {
 	TotalMS uint32 `json:"total_ms"`
-	// GatewayUS is the gateway's own time outside provider calls, without waits and plugins.
+	// GatewayUS is the gateway's own time outside provider calls, without waits and the processing of the content.
 	GatewayUS uint32 `json:"gateway_us"`
 	// RateLimitWaitMS is how long the platform request rate held the first
 	// provider call, which starts when the wait ends.
@@ -155,7 +155,7 @@ type RequestEvent struct {
 	NodeID             string                `json:"node_id"`
 	Performance        RequestPerformance    `json:"performance"`
 	Usage              RequestUsage          `json:"usage"`
-	Processing         processing.Metrics    `json:"plugins,omitzero"`
+	Processing         processing.Metrics    `json:"content_processing,omitzero"`
 	GatewayVersion     string                `json:"gateway_version"`
 	// LogBatch names the signed batch that holds this row and the row's leaf in it, or
 	// is null when no boot key signs the gateway's rows.

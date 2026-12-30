@@ -25,7 +25,7 @@ func overExported() []*policy.Processing {
 // A check that sends no keys opens nothing, so its error may say what is wrong with what it sent.
 // One that sends keys may have opened private settings, so its error stays generic.
 func TestInvalidPolicyMessageNamesOnlyWhatTheCallerSent(t *testing.T) {
-	_, detailed := policy.CompileSource([]byte(`{"plugins":{"redaction":{"presets":["email_adress"]}}}`))
+	_, detailed := policy.CompileSource([]byte(`{"redaction":{"presets":["email_adress"]}}`))
 	for _, test := range []struct {
 		name   string
 		err    error

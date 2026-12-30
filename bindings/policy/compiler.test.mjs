@@ -4,12 +4,10 @@ import { inspectPolicy } from './node.mjs';
 
 test('the JavaScript binding preserves Unicode and recovers after a rejected document', () => {
 	assert.equal(inspectPolicy({ source: { version: 2 } }).error.status, 400);
-	const source = {
-		plugins: { redaction: { literals: [{ values: ['Žmogus', '日本語', '🛰️'] }] } }
-	};
+	const source = { redaction: { literals: [{ values: ['Žmogus', '日本語', '🛰️'] }] } };
 	const { effective } = inspectPolicy({ sources: [{ scope: 'organization', config: source }] });
 	assert.deepEqual(
-		new Set(effective.plugins.redactions[0].literals.map((item) => item.text)),
+		new Set(effective.redactions[0].literals.map((item) => item.text)),
 		new Set(['Žmogus', '日本語', '🛰️'])
 	);
 	const first = inspectPolicy({ source });
@@ -31,7 +29,7 @@ test('a stored source compiles as a gateway compiles it', () => {
 	assert.equal(inspectPolicy({ stored, edit: { scope: 'key' } }).error.status, 400);
 });
 
-test('opaque plugins survive the memory bridge in their original order', () => {
+test('opaque sections survive the memory bridge in their original order', () => {
 	const envelope = (byte, length = 200_000) => ({
 		version: 1,
 		keyId: 'a'.repeat(128),
@@ -48,25 +46,21 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 			scope: 'role',
 			config: {
 				routing: { filter: `model.id != 'blocked-${index}'` },
-				// Inspection reports a policy's plugins by name.
-				plugins: {
-					...(index === 1 && { screening: { encrypted: envelope(6, 1000) } }),
-					redaction: { encrypted: envelope(byte) },
-					...(index === 1 && {
-						textExtraction: { text: 'always' },
-						instructions: { text: { encrypted: envelope(7, 1000) } },
-						export: { encrypted: envelope(4, 1000) }
-					})
-				}
+				// Inspection reports a policy's sections by name.
+				...(index === 1 && { screening: { encrypted: envelope(6, 1000) } }),
+				redaction: { encrypted: envelope(byte) },
+				...(index === 1 && {
+					textExtraction: { text: 'always' },
+					instructions: { text: { encrypted: envelope(7, 1000) } },
+					export: { encrypted: envelope(4, 1000) }
+				})
 			}
 		})),
-		// A value sealed inside a plugin keeps the readable values around it.
+		// A value sealed inside a section keeps the readable values around it.
 		{
 			scope: 'member',
 			config: {
-				plugins: {
-					export: { destinations: [{ url: { encrypted: envelope(5, 1000) }, content: false }] }
-				}
+				export: { destinations: [{ url: { encrypted: envelope(5, 1000) }, content: false }] }
 			}
 		},
 		{ scope: 'key', config: {} }
@@ -75,7 +69,7 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 		const result = inspectPolicy({ sources });
 		assert.ok(!result.error);
 		assert.deepEqual(
-			result.effective.uncheckedPlugins.map((item) => [item.plugin, item.config]),
+			result.effective.uncheckedSections.map((item) => [item.section, item.config]),
 			[
 				['redaction', { encrypted: envelope(1) }],
 				['export', { encrypted: envelope(4, 1000) }],
@@ -86,9 +80,9 @@ test('opaque plugins survive the memory bridge in their original order', () => {
 				['export', { destinations: [{ url: { encrypted: envelope(5, 1000) }, content: false }] }]
 			]
 		);
-		assert.deepEqual(result.effective.plugins.textExtraction, { text: 'always' });
-		result.effective.uncheckedPlugins[0].config.encrypted.blob = 'changed';
-		assert.equal(sources[1].config.plugins.redaction.encrypted.blob, envelope(1).blob);
+		assert.deepEqual(result.effective.textExtraction, { text: 'always' });
+		result.effective.uncheckedSections[0].config.encrypted.blob = 'changed';
+		assert.equal(sources[1].config.redaction.encrypted.blob, envelope(1).blob);
 	}
 });
 
@@ -133,10 +127,8 @@ test('conditional opaque rules preserve their source identity without retaining 
 				rules: {
 					z_opaque: {
 						when: "provider.id == 'openai'",
-						plugins: {
-							textExtraction: { text: 'always' },
-							redaction: { encrypted: envelope(byte) }
-						}
+						textExtraction: { text: 'always' },
+						redaction: { encrypted: envelope(byte) }
 					},
 					a_plain: { input: { asciiOnly: true } }
 				}
@@ -158,17 +150,14 @@ test('conditional opaque rules preserve their source identity without retaining 
 	assert.deepEqual(
 		first.effective.rules
 			.filter((rule) => rule.name === 'z_opaque')
-			.map((rule) => rule.config.plugins),
-		[1, 2].map((byte) => ({
-			textExtraction: { text: 'always' },
-			redaction: { encrypted: envelope(byte) }
-		}))
+			.map(({ config }) => [config.textExtraction, config.redaction]),
+		[1, 2].map((byte) => [{ text: 'always' }, { encrypted: envelope(byte) }])
 	);
-	first.effective.rules[1].config.plugins.redaction.encrypted.blob = 'changed';
-	assert.equal(sources[1].config.rules.z_opaque.plugins.redaction.encrypted.blob, envelope(1).blob);
+	first.effective.rules[1].config.redaction.encrypted.blob = 'changed';
+	assert.equal(sources[1].config.rules.z_opaque.redaction.encrypted.blob, envelope(1).blob);
 	assert.equal(inspectPolicy({ sources }).digest, first.digest);
 	const changed = structuredClone(sources);
-	changed[1].config.rules.z_opaque.plugins.redaction.encrypted.blob = envelope(3).blob;
+	changed[1].config.rules.z_opaque.redaction.encrypted.blob = envelope(3).blob;
 	assert.notEqual(inspectPolicy({ sources: changed }).digest, first.digest);
 });
 
@@ -182,7 +171,8 @@ test('a rule whose only setting is the default ordering shows in routing.sort, n
 	});
 	const opaque = (byte) => ({
 		when: "provider.id == 'openai'",
-		plugins: { textExtraction: { text: 'always' }, redaction: { encrypted: envelope(byte) } }
+		textExtraction: { text: 'always' },
+		redaction: { encrypted: envelope(byte) }
 	});
 	const sources = [
 		{
@@ -208,7 +198,7 @@ test('a rule whose only setting is the default ordering shows in routing.sort, n
 		result.effective.rules.map((rule) => [
 			rule.policy.scope,
 			rule.name,
-			rule.config.plugins.redaction.encrypted
+			rule.config.redaction.encrypted
 		]),
 		[
 			['organization', 'z_opaque', envelope(1)],
@@ -229,10 +219,10 @@ test('an encrypted rule for other resources is left out, and the rules around it
 		}
 	});
 	const rules = {
-		a_here: { include: [`folder:${ids[0]}`], plugins: { redaction: redaction(1) } },
-		b_elsewhere: { include: [`folder:${ids[1]}`], plugins: { redaction: redaction(2) } },
-		c_excluded: { exclude: [`folder:${ids[0]}`], plugins: { redaction: redaction(3) } },
-		d_everywhere: { plugins: { redaction: redaction(4) } }
+		a_here: { include: [`folder:${ids[0]}`], redaction: redaction(1) },
+		b_elsewhere: { include: [`folder:${ids[1]}`], redaction: redaction(2) },
+		c_excluded: { exclude: [`folder:${ids[0]}`], redaction: redaction(3) },
+		d_everywhere: { redaction: redaction(4) }
 	};
 	const chain = (folder) => [
 		{ scope: 'organization', id: 'org', config: { rules } },
@@ -243,7 +233,7 @@ test('an encrypted rule for other resources is left out, and the rules around it
 		inspectPolicy({ sources: chain(folder) }).effective.rules.map((rule) => [
 			rule.name,
 			rule.skipped,
-			rule.config.plugins.redaction
+			rule.config.redaction
 		]);
 	assert.deepEqual(shown(ids[0]), [
 		['a_here', undefined, redaction(1)],

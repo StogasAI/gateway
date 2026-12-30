@@ -90,8 +90,8 @@ func (e Envelope) Validate(maxPlaintext int) error {
 	return nil
 }
 
-// Open binds ciphertext to its organization and purpose (plugins/export,
-// plugins/redaction or byok/<provider>).
+// Open binds ciphertext to its organization and purpose (policy/export,
+// policy/redaction/literals or byok/<provider>, for example).
 // Errors deliberately omit decrypted content and cryptographic material.
 func (k *Key) Open(e Envelope, organizationID, purpose string, maxPlaintext int) ([]byte, error) {
 	if err := e.Validate(maxPlaintext); err != nil {

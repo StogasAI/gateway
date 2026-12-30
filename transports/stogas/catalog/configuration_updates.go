@@ -349,7 +349,7 @@ func setRawObject(rawData map[string]json.RawMessage, field string, object map[s
 }
 
 // stay reports which settings of the updates the deployment takes inside the conversation. read says
-// that a plugin reads the request, whose fields hold the format in effect alone.
+// that a policy's processing reads the request, whose fields hold the format in effect alone.
 //
 // OpenAI's models take the items on the Responses APIs of OpenAI and Azure from GPT-5.6 on, the
 // first with explicit prompt caching, but not in pro mode or with automatic truncation. Their

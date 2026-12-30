@@ -167,14 +167,14 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 	for _, raw := range []string{
 		`null`, `{"version":1}`, `{"version":2}`, `{"version":1,"version":1}`,
-		`{"routing":null}`, `{"plugins":{"redaction":null}}`,
-		`{"plugins":{"redaction":{"presets":null}}}`,
-		`{"plugins":{"redaction":{"invented":true}}}`,
-		`{"plugins":{"redaction":{"email_address":true}}}`,
-		`{"plugins":{"redaction":{"presets":[]}}}`,
-		`{"plugins":{"redaction":{"presets":["invented"]}}}`,
-		`{"plugins":{"redaction":{"presets":["email_address","email_address"]}}}`,
-		`{"plugins":{"redaction":{"Presets":["email_address"]}}}`,
+		`{"routing":null}`, `{"redaction":null}`,
+		`{"redaction":{"presets":null}}`,
+		`{"redaction":{"invented":true}}`,
+		`{"redaction":{"email_address":true}}`,
+		`{"redaction":{"presets":[]}}`,
+		`{"redaction":{"presets":["invented"]}}`,
+		`{"redaction":{"presets":["email_address","email_address"]}}`,
+		`{"redaction":{"Presets":["email_address"]}}`,
 		`{"routing":{"sortOverridable":false}}`,
 		`{"routing":{"filter":"unknown == 1"}}`,
 		`{"routing":{"retries":-1}}`, `{"routing":{"retries":4}}`, `{"routing":{"retries":1.5}}`, `{"routing":{"retries":null}}`,
@@ -195,13 +195,13 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"timeouts":{"totalSeconds":0}}`, `{"timeouts":{"outputIdleSeconds":3601}}`,
 		`{"timeouts":{"totalSeconds":1.5}}`, `{"timeouts":{"outputIdleSeconds":null}}`,
 		`{"delegation":{"requests":"yes"}}`,
-		`{"plugins":{"redaction":{"literals":[]}}}`,
-		`{"plugins":{"redaction":{"literals":[{"values":[]}]}}}`,
-		`{"plugins":{"redaction":{"literals":[{"values":["abcdefgh","short"],"fuzzy":true}]}}}`,
-		`{"plugins":{"redaction":{"literals":[{"values":["abcdefgh"],"fuzzy":true,"wholeWord":false}]}}}`,
+		`{"redaction":{"literals":[]}}`,
+		`{"redaction":{"literals":[{"values":[]}]}}`,
+		`{"redaction":{"literals":[{"values":["abcdefgh","short"],"fuzzy":true}]}}`,
+		`{"redaction":{"literals":[{"values":["abcdefgh"],"fuzzy":true,"wholeWord":false}]}}`,
 		`{"unexpected":true}`,
 		`{"enabled":false}`, `{"expiresAt":"2027-01-01T00:00:00Z"}`,
-		`{"plugins":{"redaction":{"literals":[{"text":"foo","surprise":true}]}}}`,
+		`{"redaction":{"literals":[{"text":"foo","surprise":true}]}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil {
 			t.Errorf("accepted %s", raw)
@@ -213,7 +213,7 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 }
 
 func TestCompositionKeepsParentsImmutableAndChecksCombinedLimits(t *testing.T) {
-	org, err := CompileSource([]byte(`{"routing":{"filter": "provider.id == \"openai\""},"plugins":{"redaction":{"customPattern":"ABCD"}}}`))
+	org, err := CompileSource([]byte(`{"routing":{"filter": "provider.id == \"openai\""},"redaction":{"customPattern":"ABCD"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

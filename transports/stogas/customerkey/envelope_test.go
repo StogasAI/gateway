@@ -28,7 +28,7 @@ func TestWebCryptoInteroperabilityAndBinding(t *testing.T) {
 	if !key.Matches(fixture.Envelope.KeyID) {
 		t.Fatal("key identifier differs from Web Crypto")
 	}
-	if fixture.Purpose != "plugins/redaction" {
+	if fixture.Purpose != "policy/redaction" {
 		t.Fatalf("fixture purpose = %q", fixture.Purpose)
 	}
 	opened, err := key.Open(fixture.Envelope, fixture.OrganizationID, fixture.Purpose, 256<<10)
@@ -52,11 +52,11 @@ func TestWebCryptoInteroperabilityAndBinding(t *testing.T) {
 			}
 		})
 	}
-	// Ciphertext moved to another organization, plugin or credential, or to
-	// the former whole-section purpose, does not open.
+	// Ciphertext moved to another organization, section or credential, or to
+	// a place inside its own section, does not open.
 	for _, scope := range [][2]string{
-		{"another-org", fixture.Purpose}, {"", fixture.Purpose}, {fixture.OrganizationID, "plugins/export"},
-		{fixture.OrganizationID, "plugins"}, {fixture.OrganizationID, "byok/openai"},
+		{"another-org", fixture.Purpose}, {"", fixture.Purpose}, {fixture.OrganizationID, "policy/export"},
+		{fixture.OrganizationID, "policy/redaction/literals"}, {fixture.OrganizationID, "byok/openai"},
 	} {
 		if _, err := key.Open(fixture.Envelope, scope[0], scope[1], 256<<10); err == nil {
 			t.Fatal("scope substitution opened ciphertext")

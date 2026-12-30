@@ -395,7 +395,7 @@ func TestContinuedRepliesKeepTheirConfigurationUpdates(t *testing.T) {
 func TestPoliciesReadTheFormatOfAConfigurationUpdate(t *testing.T) {
 	described := strings.Replace(greetingUpdate, `"name":"greeting"`, `"name":"greeting","description":"For PROJECT_ATLAS."`, 1)
 	sent, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/responses",
-		Policy: organizationPolicy(t, `{"plugins":{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}}`),
+		Policy: organizationPolicy(t, `{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}`),
 		Body:   []byte(`{"model":"provider:openai gpt-6-luna","input":[{"role":"user","content":"Say hi."},` + described + `,` + effortUpdate("high") + `]}`)})
 	if got, text := settingsOutline(t, sent), string(sent["text"]); got != "[greeting] user update[high]" || strings.Contains(text, "ATLAS") || !strings.Contains(text, `"description":"For `) {
 		t.Fatalf("the gateway sends %s with the format %s", got, text)

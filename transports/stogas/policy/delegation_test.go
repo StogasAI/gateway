@@ -114,32 +114,32 @@ func TestDelegationPermitsTextExtractionByFamily(t *testing.T) {
 		}, edit)
 		return err
 	}
-	const office, both = `{"plugins":{"textExtraction":{"office":"auto"}}}`, `{"plugins":{"textExtraction":{"office":"auto","text":"auto"}}}`
-	if err := inspect(`{"allow":["plugins.textExtraction.office"]}`, office); err != nil {
+	const office, both = `{"textExtraction":{"office":"auto"}}`, `{"textExtraction":{"office":"auto","text":"auto"}}`
+	if err := inspect(`{"allow":["textExtraction.office"]}`, office); err != nil {
 		t.Fatalf("permitted family: %v", err)
 	}
-	if err := inspect(`{"allow":["plugins.textExtraction.office"]}`, both); !errors.Is(err, ErrPolicyEditForbidden) || !strings.Contains(err.Error(), "plugins.textExtraction.text") {
+	if err := inspect(`{"allow":["textExtraction.office"]}`, both); !errors.Is(err, ErrPolicyEditForbidden) || !strings.Contains(err.Error(), "textExtraction.text") {
 		t.Fatalf("other family: %v", err)
 	}
-	if err := inspect(`{"allow":["plugins.textExtraction"]}`, both); err != nil {
+	if err := inspect(`{"allow":["textExtraction"]}`, both); err != nil {
 		t.Fatalf("every family: %v", err)
 	}
 	// A media type is a setting of its family, so the family's permission covers it.
-	const sheet, csv = `{"plugins":{"textExtraction":{"application/vnd.oasis.opendocument.spreadsheet":"always"}}}`, `{"plugins":{"textExtraction":{"text/csv":"always"}}}`
-	if err := inspect(`{"allow":["plugins.textExtraction.office"]}`, sheet); err != nil {
+	const sheet, csv = `{"textExtraction":{"application/vnd.oasis.opendocument.spreadsheet":"always"}}`, `{"textExtraction":{"text/csv":"always"}}`
+	if err := inspect(`{"allow":["textExtraction.office"]}`, sheet); err != nil {
 		t.Fatalf("media type of the permitted family: %v", err)
 	}
-	if err := inspect(`{"allow":["plugins.textExtraction.office"]}`, csv); !errors.Is(err, ErrPolicyEditForbidden) || !strings.HasSuffix(err.Error(), "set plugins.textExtraction.text") {
+	if err := inspect(`{"allow":["textExtraction.office"]}`, csv); !errors.Is(err, ErrPolicyEditForbidden) || !strings.HasSuffix(err.Error(), "set textExtraction.text") {
 		t.Fatalf("media type of the other family: %v", err)
 	}
-	if err := inspect(`{"allow":["plugins.textExtraction.text/csv"]}`, csv); err == nil {
+	if err := inspect(`{"allow":["textExtraction.text/csv"]}`, csv); err == nil {
 		t.Fatal("a delegation named a media type")
 	}
 	var sections Permission
-	if err := json.Unmarshal([]byte(`{"allow":["plugins.textExtraction"]}`), &sections); err != nil {
+	if err := json.Unmarshal([]byte(`{"allow":["textExtraction"]}`), &sections); err != nil {
 		t.Fatal(err)
 	}
-	if raw, _ := json.Marshal(sections); string(raw) != `{"allow":["plugins.textExtraction.office","plugins.textExtraction.pdf","plugins.textExtraction.text"]}` {
+	if raw, _ := json.Marshal(sections); string(raw) != `{"allow":["textExtraction.office","textExtraction.pdf","textExtraction.text"]}` {
 		t.Fatalf("sections %s", raw)
 	}
 }
@@ -150,7 +150,7 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
 	inspect := func(key string) error {
 		_, err := InspectSources([]InspectionSource{
-			{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":{"deny":["plugins.export"]}}}`)},
+			{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":{"deny":["export"]}}}`)},
 			{Scope: KeyScope, Config: json.RawMessage(key)},
 		}, edit)
 		return err
@@ -158,7 +158,7 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 	if err := inspect(`{"routing":{"filter":"provider.id == 'openai'"},"delegation":{"requests":true}}`); err != nil {
 		t.Fatalf("section that the list leaves: %v", err)
 	}
-	if err := inspect(`{"plugins":{"export":{"destinations":[{"url":"https://example.com/logs"}]}}}`); !errors.Is(err, ErrPolicyEditForbidden) {
+	if err := inspect(`{"export":{"destinations":[{"url":"https://example.com/logs"}]}}`); !errors.Is(err, ErrPolicyEditForbidden) {
 		t.Fatalf("denied section: %v", err)
 	}
 	input := permissionSections["input"]
@@ -166,10 +166,10 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 		`true`:                          allPermissions,
 		`false`:                         0,
 		`{"allow":["input"]}`:           input,
-		`{"deny":["plugins.export"]}`:   allPermissions &^ permissionExport,
+		`{"deny":["export"]}`:           allPermissions &^ permissionExport,
 		`{"deny":[]}`:                   allPermissions,
 		`{"allow":["input"],"deny":[]}`: input,
-		`{"allow":["plugins"],"deny":["plugins.export","input"]}`: permissionSections["plugins"] &^ permissionExport,
+		`{"allow":["textExtraction"],"deny":["textExtraction.pdf","input"]}`: permissionSections["textExtraction"] &^ permissionSections["textExtraction.pdf"],
 	} {
 		for name, held := range map[string]Permission{"keys": want, "requests": want & requestPermissions} {
 			source, err := CompileSource([]byte(`{"delegation":{"` + name + `":` + permission + `}}`))
@@ -203,7 +203,7 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 // A scope cannot give requests a section that its parents withhold from it.
 func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
 	const keyID, otherKey = "01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"
-	export := []byte(`{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}}`)
+	export := []byte(`{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}`)
 	filter := []byte(`{"routing":{"filter":"provider.id == 'openai'"}}`)
 	compose := func(organization, folder string, id string) *Config {
 		t.Helper()
@@ -222,7 +222,7 @@ func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
 		_, err := applyRequestJSON(config, raw)
 		return err
 	}
-	withheld := compose(`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, "", keyID)
+	withheld := compose(`{"delegation":{"keys":{"deny":["export"]}}}`, "", keyID)
 	if err := apply(withheld, export); !errors.Is(err, ErrRequestPolicyDenied) {
 		t.Fatalf("a key gave its requests the export that it may not set: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestRequestPermissionStaysWithinTheScopesOwnPermission(t *testing.T) {
 	if err := apply(compose(`{}`, `{"delegation":{"keys":{"allow":["routing.filter"]}}}`, keyID), export); !errors.Is(err, ErrRequestPolicyDenied) {
 		t.Fatalf("folder rule: %v", err)
 	}
-	named := `{"delegation":{"keys":{"deny":["plugins.export"]},"key:` + keyID + `":true}}`
+	named := `{"delegation":{"keys":{"deny":["export"]},"key:` + keyID + `":true}}`
 	if err := apply(compose(named, "", keyID), export); err != nil {
 		t.Fatalf("the named key: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 	const keyID, otherKey = "019a0100-0000-7000-8000-000000000001", "019a0100-0000-7000-8000-000000000002"
 	const role, folder = "019a0100-0000-7000-8000-000000000003", "019a0100-0000-7000-8000-000000000004"
-	const export = `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}}`
+	const export = `{"export":{"destinations":[{"url":"https://collector.example/v1/traces"}]}}`
 	const filter = `{"routing":{"filter":"provider.id == 'openai'"}}`
 	inspect := func(organization, folderPolicy string, edited Scope, id, config string) error {
 		entries := []InspectionSource{{Scope: OrganizationScope, Config: json.RawMessage(organization)}}
@@ -344,7 +344,7 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 		_, err := InspectSources(entries, &InspectionEdit{Scope: edited, ID: id, Previous: json.RawMessage(`{}`)})
 		return err
 	}
-	const withheld = `{"delegation":{"resources":{"deny":["plugins.export"]}}}`
+	const withheld = `{"delegation":{"resources":{"deny":["export"]}}}`
 	for _, edited := range []struct {
 		scope Scope
 		id    string
@@ -357,14 +357,14 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 		}
 	}
 	// A kind's entry narrows what resources allows, and never widens it.
-	if err := inspect(`{"delegation":{"resources":{"deny":["plugins.export"]},"keys":true}}`, `{}`, KeyScope, keyID, export); !errors.Is(err, ErrPolicyEditForbidden) {
+	if err := inspect(`{"delegation":{"resources":{"deny":["export"]},"keys":true}}`, `{}`, KeyScope, keyID, export); !errors.Is(err, ErrPolicyEditForbidden) {
 		t.Fatalf("a kind's entry widened resources: %v", err)
 	}
-	if err := inspect(`{"delegation":{"resources":{"deny":["plugins.export"]},"keys":{"allow":["plugins"]}}}`, `{}`, KeyScope, keyID, filter); !errors.Is(err, ErrPolicyEditForbidden) {
+	if err := inspect(`{"delegation":{"resources":{"deny":["export"]},"keys":{"allow":["export","redaction"]}}}`, `{}`, KeyScope, keyID, filter); !errors.Is(err, ErrPolicyEditForbidden) {
 		t.Fatalf("a kind's entry did not narrow resources: %v", err)
 	}
 	// An entry for one key decides alone for it, and leaves the other keys to resources.
-	named := `{"delegation":{"resources":{"deny":["plugins.export"]},"key:` + keyID + `":true}}`
+	named := `{"delegation":{"resources":{"deny":["export"]},"key:` + keyID + `":true}}`
 	if err := inspect(named, `{}`, KeyScope, keyID, export); err != nil {
 		t.Fatalf("the named key: %v", err)
 	}
@@ -392,14 +392,14 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 		return string(text)
 	}
 	for _, test := range [][3]string{
-		{withheld, `{}`, `{"requests":false,"resources":{"deny":["plugins.export"]}}`},
+		{withheld, `{}`, `{"requests":false,"resources":{"deny":["export"]}}`},
 		{`{"delegation":{"resources":false}}`, `{}`, `{"requests":false,"resources":false}`},
 		{`{"delegation":{"resources":{"allow":["input"]},"keys":{"allow":["input.asciiOnly"]},"key:` + otherKey + `":false}}`, `{}`,
 			`{"keys":{"allow":["input.asciiOnly"]},"requests":false,"resources":{"allow":["input.asciiOnly","input.mediaTypes"]}}`},
-		{withheld, `{"delegation":{"resources":{"allow":["plugins.export","limits"]}}}`,
-			`{"folders":{"allow":["limits"]},"keys":{"allow":["limits"]},"requests":false,"resources":{"deny":["plugins.export"]}}`},
+		{withheld, `{"delegation":{"resources":{"allow":["export","limits"]}}}`,
+			`{"folders":{"allow":["limits"]},"keys":{"allow":["limits"]},"requests":false,"resources":{"deny":["export"]}}`},
 		// What a folder withholds, and what only one kind lacks, holds for no other kind.
-		{`{}`, withheld, `{"folders":{"deny":["plugins.export"]},"keys":{"deny":["plugins.export"]},"requests":false}`},
+		{`{}`, withheld, `{"folders":{"deny":["export"]},"keys":{"deny":["export"]},"requests":false}`},
 		{`{"delegation":{"keys":false}}`, `{}`, `{"keys":false,"requests":false}`},
 		// An entry can give one key more than the other kinds have.
 		{`{"delegation":{"resources":false,"key:` + keyID + `":true}}`, `{}`,
@@ -428,21 +428,21 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 	}
 }
 
-// An encrypted plugin needs permission for that plugin and for encrypted
-// plugins, which hides its settings from the parent. Its purpose keeps the ciphertext
-// to that plugin, so no other plugin's permission is needed.
+// An encrypted section needs permission for that section and for encrypted
+// values, which hide its settings from the parent. Its purpose keeps the ciphertext
+// to that section, so no other section's permission is needed.
 func TestAnEncryptedSectionNeedsItsPermissionAndEncrypted(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
-	processing := map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}}
+	encrypted := map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}}
 	for permission, allowed := range map[string]bool{
-		"plugins": true, "plugins.redaction plugins.encrypted": true,
-		"plugins.redaction": false, "plugins.export plugins.encrypted": false, "plugins.encrypted": false,
+		"redaction encrypted": true,
+		"redaction":           false, "export encrypted": false, "encrypted": false,
 	} {
 		permission := strings.Fields(permission)
 		parent, _ := json.Marshal(map[string]any{
 			"delegation": map[string]any{"keys": map[string]any{"allow": permission}, "requests": map[string]any{"allow": permission}},
 		})
-		for _, child := range []map[string]any{{"plugins": processing}, {"rules": map[string]any{"private": map[string]any{"plugins": processing}}}} {
+		for _, child := range []map[string]any{encrypted, {"rules": map[string]any{"private": encrypted}}} {
 			config, _ := json.Marshal(child)
 			entries := []InspectionSource{{Scope: OrganizationScope, Config: parent}, {Scope: KeyScope, Config: config}}
 			_, err := InspectSources(entries, &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)})
@@ -454,7 +454,7 @@ func TestAnEncryptedSectionNeedsItsPermissionAndEncrypted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config, _ := json.Marshal(map[string]any{"plugins": processing})
+		config, _ := json.Marshal(encrypted)
 		request, err := CompileRequest(config, fixture.OrganizationID, customerkey.Keys{"test": key})
 		if err != nil {
 			t.Fatal(err)
@@ -555,8 +555,8 @@ func TestPermissionsAreWrittenAsTheShorterList(t *testing.T) {
 		return string(text)
 	}
 	for _, test := range [][3]string{
-		{`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, `{"delegation":{"keys":{"deny":["plugins.screening"]}}}`, `[{"deny":["plugins.export","plugins.screening"]},false]`},
-		{`{"delegation":{"keys":{"deny":["plugins.export"]}}}`, `{"delegation":{"keys":{"allow":["plugins.export","input"]}}}`, `[{"allow":["input.asciiOnly","input.mediaTypes"]},false]`},
+		{`{"delegation":{"keys":{"deny":["export"]}}}`, `{"delegation":{"keys":{"deny":["screening"]}}}`, `[{"deny":["export","screening"]},false]`},
+		{`{"delegation":{"keys":{"deny":["export"]}}}`, `{"delegation":{"keys":{"allow":["export","input"]}}}`, `[{"allow":["input.asciiOnly","input.mediaTypes"]},false]`},
 		// A request never sets limits or delegation, so its list does not name them.
 		{`{"delegation":{"requests":{"deny":["access"]}}}`, `{"delegation":{"requests":{"deny":["input"]}}}`, `[null,{"deny":["access.authentication","access.countries","access.keyExchanges","access.networks","access.schedule","access.transports","access.workloadIssuers","input.asciiOnly","input.mediaTypes"]}]`},
 		{`{"delegation":{"requests":{"allow":["routing.filter"]}}}`, `{"delegation":{"requests":true}}`, `[null,{"allow":["routing.filter"]}]`},

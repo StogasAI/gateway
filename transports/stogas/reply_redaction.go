@@ -37,7 +37,7 @@ type ReplyRedaction struct {
 	// views are the readings of the reply, and grown the bytes that all of them added to it.
 	views map[string]*replyView
 	grown int
-	// counted is the time of the views that the request's plugin clock has.
+	// counted is the time of the views that the request's processing clock has.
 	counted time.Duration
 	// signedChoices and signedDetails are the reasoning of a Chat Completions stream that its
 	// provider signed.
@@ -643,7 +643,7 @@ func (r *ReplyRedaction) record() {
 		metrics.ResponseItemsRecorded = max(metrics.ResponseItemsRecorded, found.ItemsRecorded)
 		took += time.Duration(found.DurationUS) * time.Microsecond
 	}
-	// The record takes both durations from the plugin clock (State.pluginMetrics).
+	// The record takes both durations from the processing clock (State.processingMetrics).
 	r.state.Resolution.ProcessingClock().Add(processing.ResponseRedaction, took-r.counted)
 	r.counted = took
 	r.state.ProcessingMetrics.Redaction = &metrics

@@ -254,7 +254,7 @@ func TestReplyRedactionChangesAStreamedShellOutput(t *testing.T) {
 func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	t.Parallel()
 	redacts := func(preset, action string) string {
-		return `"plugins":{"redaction":{"presets":["` + preset + `"],"parts":["response"],"action":"` + action + `"}}`
+		return `"redaction":{"presets":["` + preset + `"],"parts":["response"],"action":"` + action + `"}`
 	}
 	sources := []policy.ScopedSource{{Scope: policy.OrganizationScope}, {Scope: policy.FolderScope}, {Scope: policy.FolderScope}, {Scope: policy.KeyScope}}
 	versions := billing.PolicyVersions{{ID: "organization"}, {ID: "outer"}, {ID: "inner"}, {ID: "key"}}

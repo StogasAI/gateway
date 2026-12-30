@@ -14,7 +14,7 @@ const germanReply = "Ich arbeite an einem kleinen Webdienst, der Bestellungen in
 
 func classifiedState(t *testing.T, path, classifiers, body string) *State {
 	t.Helper()
-	config := organizationPolicy(t, `{"plugins":{"classification":`+classifiers+`}}`)
+	config := organizationPolicy(t, `{"classification":`+classifiers+`}`)
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
 		Body:                 []byte(body),
@@ -180,6 +180,6 @@ func TestNoClassifiersLeaveNoSection(t *testing.T) {
 		}}},
 	}}})
 	if metrics := state.processingMetrics(); metrics != (processing.Metrics{}) {
-		t.Fatalf("plugin section %+v", metrics)
+		t.Fatalf("processing metrics %+v", metrics)
 	}
 }

@@ -54,7 +54,8 @@ type State struct {
 	clientStoppedAt atomic.Pointer[time.Time]
 	// ResponseReadyAt is when the gateway handed the whole response to the client's connection, or stopped
 	// delivery because the client left or its deadline passed, and zero until then. The gateway's own time
-	// ends there, before any wait for the client, and pluginsAtReady is what its plugins had taken by then.
+	// ends there, before any wait for the client, and processingAtReady is what the processing of the content
+	// had taken by then.
 	ResponseReadyAt   time.Time
 	processingAtReady time.Duration
 	// text counts the reply's text, and classified is what the classifiers of the pair's policy read of it.
@@ -127,7 +128,7 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string) *State {
 // NewPair is the pair that resolution chose, of which nothing is prepared yet.
 func NewPair(resolution *catalog.ResolvedRequest) Pair {
 	pair := Pair{Resolution: resolution, Adapter: adapterFor(resolution), reply: newReplyReader(resolution)}
-	// The record takes each plugin's time from the request's plugin clock.
+	// The record takes the time of each step from the request's processing clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
 		pair.ProcessingMetrics.TextExtraction = &processing.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
 	}
@@ -179,7 +180,7 @@ func (s *State) MarkResponseReady() {
 	}
 }
 
-// pluginTimeOutsideCalls is the part of the gateway's own time that plugins took: before the first provider
+// processingTimeOutsideCalls is what the processing of the content took outside calls: before the first provider
 // call, and after the last one until the response was ready. Work that only the record needs, such as naming
 // the language of a reply that broke off, comes after that and keeps no client waiting.
 func (s *State) processingTimeOutsideCalls() time.Duration {

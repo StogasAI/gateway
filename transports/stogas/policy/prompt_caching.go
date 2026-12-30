@@ -19,18 +19,9 @@ const (
 
 var promptCachingModes = []string{PromptCachingOff, PromptCaching5m, PromptCaching1h, PromptCaching12h}
 
-// PromptCaching returns the strongest mode that the policy's plugins set, or "" where none sets
+// PromptCaching returns the strongest mode that any policy of a request sets, or "" where none sets
 // one. A longer lifetime only costs more to write, so a policy that requires one gets it.
-func (c *Config) PromptCaching() string {
-	if c == nil {
-		return ""
-	}
-	parts := c.ProcessingSources
-	if len(parts) == 0 && c.Processing != nil {
-		parts = []*Processing{c.Processing}
-	}
-	return combinePromptCaching(parts)
-}
+func (c *Config) PromptCaching() string { return combinePromptCaching(c.processingParts()) }
 
 // combinePromptCaching returns the strongest mode that the parts set, or "" where none sets one.
 func combinePromptCaching(parts []*Processing) string {
@@ -45,7 +36,7 @@ func combinePromptCaching(parts []*Processing) string {
 
 func validatePromptCaching(mode string) error {
 	if !slices.Contains(promptCachingModes, mode) {
-		return configError("plugins.promptCaching must be off, 5m, 1h or 12h")
+		return configError("promptCaching must be off, 5m, 1h or 12h")
 	}
 	return nil
 }

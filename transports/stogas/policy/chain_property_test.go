@@ -163,19 +163,19 @@ var requirementChoices = []struct {
 	{"output.maxTokens", []any{1, 8192, 10_000_000}},
 	{"output.maxReasoningEffort", []any{"minimal", "medium", "xhigh", "max"}},
 	{"output.onExceed", []any{"lower", "refuse"}},
-	{"plugins.pacing", []any{map[string]any{}, map[string]any{"intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
+	{"pacing", []any{map[string]any{}, map[string]any{"intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
-	{"plugins.redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}},
+	{"redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}},
 		map[string]any{"presets": []string{"phone_number"}, "parts": []string{"user", "response"}, "action": "refuse"}}},
-	{"plugins.export.destinations", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://b.example/", "content": false}}}},
-	{"plugins.screening.services", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://a.example/", "onFailure": "allow"}}}},
-	{"plugins.textExtraction.pdf", []any{"off", "auto", "always"}},
-	{"plugins.textExtraction.office", []any{"off", "auto", "always"}},
-	{"plugins.textExtraction.text", []any{"off", "auto", "always"}},
-	{"plugins.promptCaching", []any{"off", "5m", "1h", "12h"}},
-	{"plugins.instructions", []any{map[string]any{}, map[string]any{"text": "Answer in German."}, map[string]any{"text": "Never give legal advice."}}},
-	{"plugins.classification", []any{[]string{"language"}}},
+	{"export.destinations", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://b.example/", "content": false}}}},
+	{"screening.services", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://a.example/", "onFailure": "allow"}}}},
+	{"textExtraction.pdf", []any{"off", "auto", "always"}},
+	{"textExtraction.office", []any{"off", "auto", "always"}},
+	{"textExtraction.text", []any{"off", "auto", "always"}},
+	{"promptCaching", []any{"off", "5m", "1h", "12h"}},
+	{"instructions", []any{map[string]any{}, map[string]any{"text": "Answer in German."}, map[string]any{"text": "Never give legal advice."}}},
+	{"classification", []any{[]string{"language"}}},
 	{"routing.filter", []any{"provider.id != 'x'", "model.id != 'y'", "deployment.id != 'z'"}},
 	{"routing.nodes.allow", []any{[]string{"provider:openai", "provider:azure"}, []string{"provider:azure", "group:claude"}, []string{"provider:azure"},
 		[]string{"gpt-5.5", "group:gpt provider:azure", "author:openai route:openai-responses", "deployment:azure-gpt-5.6-sol"}}},
@@ -296,7 +296,7 @@ func widened(path string, before, after any) string {
 	case float64:
 		later, ok := after.(float64)
 		// The longest interval hides the most, so a shorter one is the looser.
-		if path == "plugins.pacing.intervalMilliseconds" {
+		if path == "pacing.intervalMilliseconds" {
 			if !ok || later < before {
 				return path + " shrank"
 			}
@@ -315,7 +315,7 @@ func widened(path string, before, after any) string {
 			if at := slices.Index(ReasoningEfforts, later); at < 0 || at > slices.Index(ReasoningEfforts, before) {
 				return path + " grew"
 			}
-		} else if path == "plugins.instructions.text" {
+		} else if path == "instructions.text" {
 			for part := range strings.SplitSeq(before, "\n\n") {
 				if !slices.Contains(strings.Split(later, "\n\n"), part) {
 					return path + " lost " + part

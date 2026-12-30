@@ -16,8 +16,8 @@ import (
 func planPolicies(tb testing.TB) map[string]*policy.Config {
 	tb.Helper()
 	// The default rules that new organizations get.
-	const defaults = `"default_caching":{"mode":"default","plugins":{"promptCaching":"5m"}},
-		"default_extraction":{"mode":"default","plugins":{"textExtraction":{"text":"auto","office":"auto","pdf":"auto"}}},
+	const defaults = `"default_caching":{"mode":"default","promptCaching":"5m"},
+		"default_extraction":{"mode":"default","textExtraction":{"text":"auto","office":"auto","pdf":"auto"}},
 		"default_order":{"mode":"default","routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`
 	compose := func(scopes []policy.Scope, documents ...string) *policy.Config {
 		sources := make([]policy.ScopedSource, len(documents))
@@ -38,7 +38,7 @@ func planPolicies(tb testing.TB) map[string]*policy.Config {
 	// without them.
 	const allowed = `"allow":["author:anthropic","author:openai","provider:chutes","provider:azure","provider:aws","provider:google-cloud","group:claude provider:aws"]`
 	organization := `{"routing":{"nodes":{` + allowed + `,"deny":["group:blocked"]},"filter":"deployment.dataHandling.trainingUse == false && deployment.dataHandling.retentionDays <= 30"},
-		"rules":{` + defaults + `,"long":{"when":"request.estimatedTextTokens > 200000","mode":"default","timeouts":{"outputIdleSeconds":120}},
+		"rules":{` + defaults + `,"long":{"when":"request.standardTextTokens > 200000","mode":"default","timeouts":{"outputIdleSeconds":120}},
 		"tools":{"when":"request.clientTools.exists(tool, tool.startsWith('deploy'))","routing":{"filter":"author.id == 'anthropic'"}}}}`
 	folder := `{"routing":{"nodes":{"deny":["blocked","openai/blocked"]},"filter":"provider.id != 'chutes' || deployment.dataHandling.teeVerified == true"},"limits":{"claude":{"usd":"100","when":"author.id == 'anthropic'"}}}`
 	role := func(i int) string {

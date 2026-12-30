@@ -3,10 +3,10 @@ import { WASI, File, OpenFile, ConsoleStdout } from '@bjorn3/browser_wasi_shim';
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-// The plugins whose values a customer key can encrypt, in the order inspection reports them.
-const encryptablePlugins = ['export', 'instructions', 'redaction', 'screening'];
+// The sections whose values a customer key can encrypt, in the order inspection reports them.
+const encryptableSections = ['export', 'instructions', 'redaction', 'screening'];
 // Whether a value holds an encrypted value, as the compiler finds them: an object whose only
-// member is `encrypted`, an object, at most eight levels inside the plugin.
+// member is `encrypted`, an object, at most eight levels inside the section.
 const sealed = (value, depth = 0) => {
 	if (!value || typeof value !== 'object') return false;
 	if (Array.isArray(value)) return depth < 8 && value.some((item) => sealed(item, depth + 1));
@@ -17,10 +17,11 @@ const sealed = (value, depth = 0) => {
 	}
 	return depth < 8 && names.some((name) => sealed(value[name], depth + 1));
 };
-// The plugins that hold encrypted values, each as it was saved. Inspection leaves them to the host.
-const encryptedPlugins = (plugins) =>
-	encryptablePlugins.flatMap((name) =>
-		sealed(plugins?.[name]) ? [{ name, config: plugins[name] }] : []
+// The sections of a policy or a rule that hold encrypted values, each as it was saved. Inspection
+// leaves them to the host.
+const encryptedSections = (settings) =>
+	encryptableSections.flatMap((name) =>
+		sealed(settings[name]) ? [{ name, config: settings[name] }] : []
 	);
 
 // Initialization is explicit so hosts can create the compiler inside their
@@ -89,23 +90,23 @@ export function createPolicyCompiler(module) {
 						)
 							continue;
 						next += 1;
-						for (const { name, config } of encryptedPlugins(original.config.plugins)) {
-							const plugin = rule.config?.plugins?.[name];
-							if (!plugin || !Object.hasOwn(plugin, 'encrypted'))
+						for (const { name, config } of encryptedSections(original.config)) {
+							const section = rule.config?.[name];
+							if (!section || !Object.hasOwn(section, 'encrypted'))
 								throw new Error('Policy inspection returned invalid rule references');
-							rule.config.plugins[name] = structuredClone(config);
+							rule.config[name] = structuredClone(config);
 						}
 					}
 					if (next !== rules.length)
 						throw new Error('Policy inspection returned invalid rule references');
 				}
-				const opaque = result.effective?.uncheckedPlugins;
+				const opaque = result.effective?.uncheckedSections;
 				if (opaque) {
-					const envelopes = sources.flatMap((source) => encryptedPlugins(source.config.plugins));
+					const envelopes = sources.flatMap((source) => encryptedSections(source.config));
 					if (opaque.length !== envelopes.length)
 						throw new Error('Policy inspection returned invalid opaque references');
 					for (const [index, item] of opaque.entries()) {
-						if (item.plugin !== envelopes[index].name || item.config !== null)
+						if (item.section !== envelopes[index].name || item.config !== null)
 							throw new Error('Policy inspection returned invalid opaque references');
 						item.config = structuredClone(envelopes[index].config);
 					}

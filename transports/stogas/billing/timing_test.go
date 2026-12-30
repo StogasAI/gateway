@@ -71,7 +71,7 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 // Preparation occupies [0,20), a failed call [20,120), the wait before the next call [120,150),
 // that call [150,335) and finalization until the response is ready at 380 ms. Provider time
 // includes the wait, and a stream's first chunk keeps its place on the request clock. The gateway's
-// own time is the time outside the calls without the rate limit's wait and the plugins' time
+// own time is the time outside the calls without the rate limit's wait and the processing's time
 // there. A response that is not streamed arrives whole when its call ends, so its record has no
 // first chunk, token or answer token.
 func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {

@@ -65,9 +65,12 @@ func TestLanguageExamplesCompileAndShowEverySettingAndFunction(t *testing.T) {
 		}
 	}
 	for path, values := range language.Settings {
-		section, name, _ := strings.Cut(path, ".")
+		section, name, nested := strings.Cut(path, ".")
 		for _, value := range values {
-			compile(fmt.Sprintf(`{%q:{%q:%s}}`, section, name, value))
+			if nested {
+				value = json.RawMessage(fmt.Sprintf(`{%q:%s}`, name, value))
+			}
+			compile(fmt.Sprintf(`{%q:%s}`, section, value))
 		}
 	}
 	for _, rule := range language.Rules {
@@ -92,7 +95,7 @@ func TestLanguageExamplesCompileAndShowEverySettingAndFunction(t *testing.T) {
 	for _, sort := range language.Sorts {
 		compile(fmt.Sprintf(`{"routing":{"sort":[{"by":%q}]}}`, sort))
 	}
-	// Limits and delegation have examples of their own, and an encrypted plugin sets the plugin.
+	// Limits and delegation have examples of their own, and an encrypted section sets the section.
 	settings |= permissionLimits | permissionDelegation | permissionEncrypted
 	for name, permission := range permissionSections {
 		if permission&^settings != 0 {

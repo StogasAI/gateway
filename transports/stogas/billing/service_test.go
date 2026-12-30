@@ -283,7 +283,7 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	if event.Processing.Redaction == nil ||
 		event.Processing.Redaction.ItemsRedacted != 2 ||
 		event.Processing.Redaction.DurationUS != 17 {
-		t.Fatalf("expected plugin metrics, got %#v", event.Processing)
+		t.Fatalf("expected processing metrics, got %#v", event.Processing)
 	}
 }
 
@@ -870,8 +870,8 @@ func TestRequestUsagePreservesExactMetersAndProcessing(t *testing.T) {
 		if err := json.Unmarshal([]byte(payload), &wire); err != nil {
 			t.Fatal(err)
 		}
-		if wire["plugins"] != nil || wire["meters"] != nil || wire["catalog_chain_hash"] != nil || wire["error"] != nil {
-			t.Fatal("request log contains empty plugins or obsolete root fields")
+		if wire["content_processing"] != nil || wire["meters"] != nil || wire["catalog_chain_hash"] != nil || wire["error"] != nil {
+			t.Fatal("request log contains empty processing metrics or obsolete root fields")
 		}
 		var usage map[string]json.RawMessage
 		if err := json.Unmarshal(wire["usage"], &usage); err != nil {
@@ -892,7 +892,7 @@ func TestRequestUsagePreservesExactMetersAndProcessing(t *testing.T) {
 	event := testGatewayRequestEvent()
 	event.Processing = processing.Metrics{Redaction: &processing.RedactionMetrics{}, Export: &processing.ExportMetrics{}}
 	payload, err := encodeRequestRow(&event)
-	if err != nil || !strings.Contains(payload, `"plugins":{"redaction":{"items_redacted":0,"duration_us":0},"export":{"duration_us":0}}`) {
-		t.Fatalf("configured plugins with measured zero disappeared: %s, %v", payload, err)
+	if err != nil || !strings.Contains(payload, `"content_processing":{"redaction":{"items_redacted":0,"duration_us":0},"export":{"duration_us":0}}`) {
+		t.Fatalf("configured processing with measured zero disappeared: %s, %v", payload, err)
 	}
 }

@@ -88,7 +88,7 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	costs("refused structure", 8*mib+structure, structure, 0)
 	step(lease.prepare(4<<20, 0))
 	costs("a preparation", 40*mib+structure, 32*mib+structure, 0)
-	// A plugin can make the body larger.
+	// Processing can make the body larger.
 	step(lease.prepare(5<<20, 1<<20))
 	costs("a larger preparation", 50*mib+structure, 42*mib+structure, 0)
 

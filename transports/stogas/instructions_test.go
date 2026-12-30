@@ -22,7 +22,7 @@ func TestPoliciesPutTheirInstructionsFirst(t *testing.T) {
 		gemini                    = "google-cloud-gemini-3.8-flash"
 		hi                        = `{"role":"user","content":"hi"}`
 	)
-	saved := organizationPolicy(t, `{"plugins":{"instructions":{"text":"Be careful."}}}`)
+	saved := organizationPolicy(t, `{"instructions":{"text":"Be careful."}}`)
 	for name, test := range map[string]struct {
 		api, deployment, request string
 		wire                     map[string]string
@@ -90,7 +90,7 @@ func TestPoliciesPutTheirInstructionsFirst(t *testing.T) {
 // what the policies added.
 func TestAReplyRepeatsOnlyTheClientsInstructions(t *testing.T) {
 	catalogtest.UseFallback(t)
-	saved := organizationPolicy(t, `{"plugins":{"instructions":{"text":"Be careful."}}}`)
+	saved := organizationPolicy(t, `{"instructions":{"text":"Be careful."}}`)
 	for _, deployment := range []string{"openai-gpt-5.5-2026-04-23", "aws-gpt-oss-120b-us", "anthropic-claude-opus-5-6"} {
 		for _, test := range []struct{ request, repeated string }{
 			{`"input":"hi"`, ""},
@@ -141,8 +141,8 @@ func TestPolicyInstructionsStandApartFromTheClientsText(t *testing.T) {
 		return state, sent
 	}
 	const others = `"redaction":{"presets":["email_address"]},"classification":["language","hidden_characters"]`
-	without, _ := resolve(`{"input":{"asciiOnly":true},"plugins":{` + others + `}}`)
-	with, sent := resolve(`{"input":{"asciiOnly":true},"plugins":{` + others + `,"instructions":{"text":` + encodeJSON(t, text) + `}}}`)
+	without, _ := resolve(`{"input":{"asciiOnly":true},` + others + `}`)
+	with, sent := resolve(`{"input":{"asciiOnly":true},` + others + `,"instructions":{"text":` + encodeJSON(t, text) + `}}`)
 	if got := gjson.Get(sent, "messages.0.content").Str; got != text {
 		t.Errorf("the provider reads %q", got)
 	}
@@ -165,6 +165,6 @@ func TestPolicyInstructionsStandApartFromTheClientsText(t *testing.T) {
 		return encodeJSON(t, metrics.Classification.Language) + encodeJSON(t, metrics.Classification.HiddenCharacters) + encodeJSON(t, metrics.Redaction.ItemsRedacted)
 	}
 	if found(with) != found(without) {
-		t.Errorf("the plugins found %s with the text and %s without", found(with), found(without))
+		t.Errorf("the checks found %s with the text and %s without", found(with), found(without))
 	}
 }

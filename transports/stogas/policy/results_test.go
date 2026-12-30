@@ -195,9 +195,9 @@ func TestHeldResultsEqualNewEvaluations(t *testing.T) {
 		`model.id == 'claude'`, `model.id != 'claude'`, `deployment.contextWindowTokens > 5`,
 		`deployment.contextWindowTokens > 5 || provider.id == 'anthropic'`, `has(deployment.contextWindowTokens)`,
 		`deployment.contextWindowTokens > 5 && request.interface == 'responses'`,
-		`request.estimatedTextTokens > 5 && provider.id == 'anthropic'`,
-		`request.estimatedTextTokens > 5 || provider.id == 'anthropic'`,
-		`!has(request.estimatedTextTokens) && provider.id == 'anthropic'`,
+		`request.standardTextTokens > 5 && provider.id == 'anthropic'`,
+		`request.standardTextTokens > 5 || provider.id == 'anthropic'`,
+		`!has(request.standardTextTokens) && provider.id == 'anthropic'`,
 		`int(request.interface) == 1 || provider.id == 'x'`, `int(request.interface) == 1 || provider.id == 'anthropic'`,
 		`int(model.id) == 1`,
 	} {
@@ -298,7 +298,7 @@ func TestCandidatesThatMatchTheSameRulesShareTheirSettings(t *testing.T) {
 	source := ruleSource(t, `{"rules":{
 		"anthropic":{"when":"provider.id == 'anthropic'","input":{"asciiOnly":true}},
 		"always":{"access":{"transports":{"deny":["attested_tls"]}}},
-		"other":{"when":"provider.id != 'anthropic'","plugins":{"redaction":{"presets":["email_address"]}}}}}`)
+		"other":{"when":"provider.id != 'anthropic'","redaction":{"presets":["email_address"]}}}}`)
 	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: source}})
 	if err != nil {
 		t.Fatal(err)

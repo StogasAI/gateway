@@ -18,7 +18,7 @@ type RequestInput struct {
 	// meanwhile.
 	state        *snapshot
 	policyBudget *policy.CELBudget
-	// clock adds up the time that the request's plugins take, for every pair.
+	// clock adds up the time that the processing of the request's content takes, for every pair.
 	clock *processing.Clock
 	trace *routingTrace
 	// messages marks a request on Anthropic's Messages API, which planning reads in its Responses

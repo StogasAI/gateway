@@ -37,7 +37,10 @@ type ruleDocument struct {
 	source *SourceDocument
 }
 
-func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedSection) (map[string]ruleDocument, error) {
+// ruleFields say where a rule's settings apply and with what precedence.
+var ruleFields = []string{"when", "mode", "include", "exclude"}
+
+func parseRuleDocuments(raw json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (map[string]ruleDocument, error) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -56,9 +59,9 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedSec
 		}
 		settings := make(map[string]json.RawMessage, len(fields))
 		for field, value := range fields {
-			switch field {
-			case "when", "mode", "include", "exclude":
-			case "routing", "plugins", "input", "output", "access", "timeouts":
+			switch {
+			case slices.Contains(ruleFields, field):
+			case inRules(field):
 				settings[field] = value
 			default:
 				return nil, configError("unknown rule field %q", field)
@@ -121,11 +124,11 @@ func compileRules(documents map[string]ruleDocument, processing map[[64]byte]*Pr
 		// One fallback count, one total wait and one reply apply to every candidate, so only a
 		// condition on the request may set them.
 		if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or plugins.pacing because its condition reads what differs by deployment: %s", name, factsOfDeployments())
+			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing because its condition reads what differs by deployment: %s", name, factsOfDeployments())
 		}
 		if document.source.Encrypted() {
 			// Its condition and readable settings can be evaluated without the
-			// root. Open only the active, selected request's encrypted plugins.
+			// root. Open only the active, selected request's encrypted sections.
 			rule.Encrypted = document.source
 		}
 		rules = append(rules, rule)
@@ -228,8 +231,8 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 		return nil, err
 	}
 	for i, entry := range active {
-		// A default's encrypted plugin applies unless a requirement sets the
-		// same plugin, as its readable plugins do.
+		// A default's encrypted section applies unless a requirement sets the
+		// same section, as its readable ones do.
 		if document := entry.Value.encryptedSections; document != nil {
 			if units := out.allowedSettings(entry.Value) & document.EncryptedUnits(); units != 0 {
 				opaque = append(opaque, EncryptedSections{Document: document, Units: units, origin: entryOrigin(entry, i)})
@@ -276,8 +279,8 @@ const reportSettings = accessUnits | permissionNodes | permissionFilter | permis
 // candidate of a request. Each call's output idle wait and retries come from its own pair.
 const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPacing
 
-// settingsMask turns sections into the kinds of setting that combine. Each
-// plugin is its own kind, encrypted or not.
+// settingsMask turns sections into the kinds of setting that combine. A processing
+// section is one kind, encrypted or not.
 func settingsMask(value Permission) Permission {
 	return value & requestPermissions &^ permissionEncrypted
 }

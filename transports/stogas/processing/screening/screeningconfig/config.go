@@ -1,4 +1,4 @@
-// Package screeningconfig owns the settings of the screening plugin.
+// Package screeningconfig owns the settings of a policy's screening.
 package screeningconfig
 
 import (
