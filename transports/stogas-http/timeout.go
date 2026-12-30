@@ -24,6 +24,8 @@ type responseDeadline struct {
 	// without output, and the caller waits within the total deadline until it
 	// returns or its first output arrives.
 	limited bool
+	// silent is told when the caller's wait ends before the first output of the call in flight.
+	silent func()
 }
 
 func newResponseDeadline(startedAt time.Time, total time.Duration) *responseDeadline {
@@ -40,8 +42,9 @@ func newResponseDeadline(startedAt time.Time, total time.Duration) *responseDead
 // policy. Each retry and fallback call gets a new window within the total
 // deadline. A call that stops, and whose window ends before the total
 // deadline, is limited: it stops itself when its window ends without output,
-// and a retry or a fallback can still answer the caller.
-func (wait *responseDeadline) startOutput(idle time.Duration, stops bool) (started, limited bool) {
+// and a retry or a fallback can still answer the caller. silent, if any, runs when the caller's
+// wait ends before the first output of a call that is not limited.
+func (wait *responseDeadline) startOutput(idle time.Duration, stops bool, silent func()) (started, limited bool) {
 	if wait == nil {
 		return true, false
 	}
@@ -62,6 +65,9 @@ func (wait *responseDeadline) startOutput(idle time.Duration, stops bool) (start
 	if wait.limited || next.After(wait.total) {
 		next = wait.total
 	}
+	if !wait.limited {
+		wait.silent = silent
+	}
 	wait.deadline = next
 	wait.timer.Reset(next.Sub(now))
 	return true, wait.limited
@@ -76,7 +82,7 @@ func (wait *responseDeadline) endOutput() {
 	}
 	wait.mu.Lock()
 	defer wait.mu.Unlock()
-	wait.calling, wait.limited = false, false
+	wait.calling, wait.limited, wait.silent = false, false, nil
 	if wait.stopped {
 		return
 	}
@@ -118,6 +124,9 @@ func (wait *responseDeadline) expire() {
 	wait.expired, wait.stopped = true, true
 	wait.timer.Stop()
 	wait.cancel()
+	if wait.silent != nil {
+		wait.silent()
+	}
 }
 
 func (wait *responseDeadline) check() {
@@ -148,6 +157,7 @@ func (wait *responseDeadline) observe(at time.Time) {
 	if !at.Before(wait.deadline) {
 		wait.expire()
 	} else {
+		wait.silent = nil
 		next := at.Add(wait.idle)
 		if next.After(wait.total) {
 			next = wait.total

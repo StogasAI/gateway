@@ -291,10 +291,11 @@ type RequestInput struct {
 	// non-cryptographic failures. Invalid encryption keys or content are terminal.
 	// It runs before any redaction or tokenization and must not place a hold.
 	CheckCandidate func(schemas.ModelProvider, int, Deployment) error
-	// PairWaits refuses a planned pair whose provider asked callers to wait, with the cause of
-	// the failure that started the wait. The plan asks only while another pair remains, and
-	// the refusal uses the pair's place, so the request's last pair still gets its call.
-	PairWaits func(schemas.ModelProvider, int, Deployment) (FailureCause, error)
+	// PairWaits refuses a planned pair whose earlier calls failed, with the cause of their
+	// failure, for a request whose policies give a call these time limits. The plan asks only
+	// while another pair remains, and the refusal uses the pair's place, so the request's last
+	// pair still gets its call.
+	PairWaits func(schemas.ModelProvider, int, Deployment, *policy.Timeouts) (FailureCause, error)
 	// PairSkipped receives, in order, each failure of a planned pair before
 	// its call: a credential check or preparation that refused it. The caller
 	// ranks these with its calls' failures.

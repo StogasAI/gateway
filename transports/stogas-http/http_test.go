@@ -196,7 +196,7 @@ func startTestStream(server *Server, ctx *requestContext, request *schemas.Bifro
 	if completion == nil {
 		completion = func() {}
 	}
-	run := &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancel}
+	run := testRun(server, ctx, request, state, cancel)
 	return server.startSSEStream(ctx, run, providerStreamStart{response: stogas.ProviderStream{Chunks: stream}, ctx: request, called: true}, nil, nil, completion)
 }
 
@@ -2752,7 +2752,7 @@ func TestWriteSSEStreamStopsCallWithRunningUsageAfterClientLeaves(t *testing.T) 
 			stream := make(chan *schemas.BifrostStreamChunk, 1)
 			state := &stogas.State{Adapter: stogas.DefaultAdapter{}, Resolution: &catalog.ResolvedRequest{Route: catalog.RouteChat}, StartedAt: time.Now()}
 			completed := make(chan struct{})
-			run := &providerRun{server: server, client: ctx, request: request, state: state, cancel: cancelRequest}
+			run := testRun(server, ctx, request, state, cancelRequest)
 			body := server.startSSEStream(ctx, run, providerStreamStart{response: stogas.ProviderStream{Chunks: stream}, ctx: call, called: true}, nil, nil, func() { close(completed) })
 
 			state.MarkRunningUsage()

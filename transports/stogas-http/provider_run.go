@@ -88,6 +88,8 @@ type providerPair struct {
 	request *schemas.BifrostRequest
 	number  int  // its place among the run's pairs
 	ownKey  bool // it calls with the customer's own credential
+	// waits is where the memory of failed calls keeps the pair.
+	waits pairKey
 	// kept is the cost of what its reply needs of the request.
 	kept int64
 	// exports are the destinations of its export: its own, and those of every
@@ -119,6 +121,7 @@ func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 	next := &providerPair{
 		ctx: schemas.NewBifrostContext(r.request, schemas.NoDeadline), number: r.pairs,
 		ownKey: r.keyConfig.UsesBYOK(string(resolution.Provider), resolution.CredentialIndex),
+		waits:  pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID, resolution.RequestTimeouts()),
 	}
 	// A bridged request calls its provider with Chat Completions.
 	next.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
@@ -475,6 +478,7 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 		count--
 	}
 	if count <= r.attempts {
+		r.remember(failure)
 		r.local = &unsentCall{failure: failure, deployment: r.pair.Resolution.Deployment.ID, provider: callProvider(r.state)}
 		r.noteLocal(r.local, r.pair.number, r.pair.Resolution.Deployment.ID)
 		return false
@@ -489,9 +493,8 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	if providerRan(failure) {
 		r.client.providerRan.Store(true)
 	}
-	f := callFailure(r.state, failure, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID)
-	r.recordWait(f, failure)
-	r.note(f)
+	r.remember(failure)
+	r.note(callFailure(r.state, failure, r.action, r.pair.number, count, r.pair.Resolution.Deployment.ID))
 	return true
 }
 
@@ -679,7 +682,7 @@ func (r *providerRun) pause(wait, idle time.Duration, stops bool) (started, limi
 	if r.request.Err() != nil || !r.waiting() {
 		return false, false
 	}
-	return r.client.responseWait.startOutput(idle, stops)
+	return r.client.responseWait.startOutput(idle, stops, r.silent(idle))
 }
 
 // startProviderCall calls the bound pair after wait, and not before its
@@ -866,7 +869,8 @@ func (r *providerRun) retire(p *providerPair) {
 
 // commit keeps the bound pair after its call succeeded.
 func (r *providerRun) commit() {
-	r.clearWait()
+	inTime := !r.client.responseWait.timedOut() && r.state.ClientStopped().IsZero()
+	r.server.pairWaits.clear(r.pair.waits, inTime)
 	r.releasePlan()
 	previous := [...]*providerPair{r.held, r.called, r.attempted}
 	r.held, r.called, r.attempted, r.last, r.lastCtx = r.pair, r.pair, r.pair, nil, nil

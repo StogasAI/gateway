@@ -1020,8 +1020,12 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		p.taken = choice.node(p.order)
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
+			var timeouts *policy.Timeouts
+			if config := candidate.policy.Config; config != nil {
+				timeouts = config.Timeouts
+			}
 			var err error
-			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment); err != nil {
+			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment, timeouts); err != nil {
 				p.skip(candidate.Deployment, err)
 				continue
 			}

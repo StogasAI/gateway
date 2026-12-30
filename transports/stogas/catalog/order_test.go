@@ -356,7 +356,7 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 		resolved, err := ResolveRequest(RequestInput{
 			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
-			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment) (FailureCause, error) {
+			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment, _ *policy.Timeouts) (FailureCause, error) {
 				if slices.Contains(test.waits, provider) {
 					return AccountFailure, waiting
 				}
@@ -394,7 +394,7 @@ func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
 		_, err := ResolveRequest(RequestInput{
 			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "anthropic": {0}},
-			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment) (FailureCause, error) {
+			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment, _ *policy.Timeouts) (FailureCause, error) {
 				if provider == schemas.OpenAI && index == 0 {
 					return test.cause, errors.New("waiting")
 				}
@@ -407,6 +407,37 @@ func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
 		})
 		if err != nil || !reflect.DeepEqual(checked, test.want) {
 			t.Fatalf("cause %d: checked=%v error=%v", test.cause, checked, err)
+		}
+	}
+}
+
+// The memory of failed calls gets the time that the policies of each pair give a call.
+func TestAPairIsJudgedByItsOwnTimeLimits(t *testing.T) {
+	loadTestCatalog(t)
+	for _, limits := range [][]*policy.Timeouts{
+		{{OutputIdleSeconds: new(10)}, {OutputIdleSeconds: new(20)}, nil},
+		{nil, {TotalSeconds: new(30)}, nil},
+	} {
+		withLimits := func(index int) *policy.Config {
+			config := policyConfig(3)
+			config.Timeouts = limits[index]
+			return config
+		}
+		var asked []*policy.Timeouts
+		_, err := ResolveRequest(RequestInput{
+			Body: []byte(`{"input":"hello","model":"deployment:openai-gpt-5.6-sol"}`), Method: "POST", Path: "/v1/responses", Policy: policyConfig(3),
+			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
+				return RequestPolicy{Config: withLimits(index)}, nil
+			},
+			PairWaits: func(_ schemas.ModelProvider, _ int, _ Deployment, timeouts *policy.Timeouts) (FailureCause, error) {
+				asked = append(asked, timeouts)
+				return AccountFailure, errors.New("waiting")
+			},
+		})
+		// The last pair gets its call whatever its earlier calls did.
+		if want := limits[:2]; err != nil || !reflect.DeepEqual(asked, want) {
+			t.Fatalf("the memory got %v, want %v, error %v", asked, want, err)
 		}
 	}
 }

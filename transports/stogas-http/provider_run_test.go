@@ -424,7 +424,7 @@ func TestResponseDeadlineGivesEachCallAnIdleWindow(t *testing.T) {
 
 // startCall gives a call with our credential its output idle window.
 func startCall(wait *responseDeadline, idle time.Duration) bool {
-	started, _ := wait.startOutput(idle, false)
+	started, _ := wait.startOutput(idle, false, nil)
 	return started
 }
 
@@ -435,7 +435,7 @@ func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		wait := newResponseDeadline(time.Now(), time.Minute)
 		defer wait.stop()
-		if started, limited := wait.startOutput(10*time.Second, true); !started || !limited || wait.remaining() != time.Minute {
+		if started, limited := wait.startOutput(10*time.Second, true, nil); !started || !limited || wait.remaining() != time.Minute {
 			t.Fatalf("stopping call: started %v, limited %v, remaining %s", started, limited, wait.remaining())
 		}
 		time.Sleep(15 * time.Second)
@@ -455,15 +455,15 @@ func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 
 		wait = newResponseDeadline(time.Now(), time.Minute)
 		defer wait.stop()
-		wait.startOutput(10*time.Second, true)
+		wait.startOutput(10*time.Second, true, nil)
 		time.Sleep(15 * time.Second)
 		wait.endOutput()
-		if started, limited := wait.startOutput(10*time.Second, false); !started || limited || wait.remaining() != 10*time.Second {
+		if started, limited := wait.startOutput(10*time.Second, false, nil); !started || limited || wait.remaining() != 10*time.Second {
 			t.Fatalf("the call after a stopped one: started %v, limited %v, remaining %s", started, limited, wait.remaining())
 		}
 		wait.endOutput()
 		time.Sleep(40 * time.Second)
-		if started, limited := wait.startOutput(10*time.Second, true); !started || limited || wait.remaining() != 5*time.Second {
+		if started, limited := wait.startOutput(10*time.Second, true, nil); !started || limited || wait.remaining() != 5*time.Second {
 			t.Fatalf("a window past the total deadline: started %v, limited %v, remaining %s", started, limited, wait.remaining())
 		}
 	})

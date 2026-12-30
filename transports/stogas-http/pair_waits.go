@@ -6,58 +6,91 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// pairWaits remembers, on this gateway, each customer credential and
-// deployment whose provider asked callers to wait longer than a retry waits.
-// Until the wait ends, a later request passes over that pair while another
-// remains, instead of spending a call that the provider refuses: providers
-// count refused calls against the limit (OpenAI) or say that earlier retries
-// fail (Anthropic). A pair that is the request's last still gets its call,
-// since a smaller request can pass a token limit that refused a larger one.
-// Stogas's own credentials have no entry: their transport keeps its own waits.
+// pairWaits remembers, on this gateway, each credential and deployment that a request passes over
+// while another pair remains, instead of spending a call that will probably fail too:
+//
+//   - A provider asked callers to wait longer than a retry waits. Providers count refused calls
+//     against the limit (OpenAI) or say that earlier retries fail (Anthropic).
+//   - Its last calls failed, pairFailures in a row. After pairHold one request tries the pair, and
+//     the others still pass over it until that call answers or pairHold ends again. Without that
+//     one request, a provider that hangs would take every request that arrives until the first of
+//     them fails.
+//
+// The request's last pair always gets its call, so the memory never fails a request by itself.
 type pairWaits struct {
 	mu      sync.Mutex
 	waiting map[pairKey]pairWait
 }
 
-type pairKey struct{ credential, deployment string }
+// pairKey names a pair for the requests of one organization, since the failures of one never move
+// another's requests: by the customer's credential, or for our own by the organization.
+type pairKey struct {
+	owner, deployment string
+	// limit is how long a request's policies let a call take to its first output. A call that sent
+	// nothing in that time says nothing about a request that waits longer. It is zero for every
+	// other failure, which counts for all of them.
+	limit time.Duration
+}
 
 type pairWait struct {
-	until  time.Time
-	answer catalog.APIError // what a request that the pair would serve gets
-	// cause is that of the failure that started the wait: a rate limit is the account's, and a
-	// lack of capacity the deployment's.
+	until    time.Time // until when requests pass over the pair
+	failures int       // failed calls since the pair last answered
+	answer   catalog.APIError
+	// cause is that of the last failure: a rate limit is the account's, and a lack of capacity
+	// the deployment's.
 	cause catalog.FailureCause
 }
 
-// maxPairWaits bounds the memory. A full table records no new wait until an
-// old one ends, which costs only the calls that the table would have saved.
-const maxPairWaits = 4096
+const (
+	// maxPairWaits bounds the memory. A full table records no new pair until a wait ends, which
+	// costs only the calls that the table would have saved.
+	maxPairWaits = 4096
+	// pairFailures is how many calls in a row fail before requests pass over their pair. Where one
+	// call in a hundred fails by chance, three in a row do so once in a million.
+	pairFailures = 3
+	// pairHold is how long requests then pass over it: one failing call in that time finds out that
+	// the provider is back, and no request is late by more than the hold.
+	pairHold = 30 * time.Second
+)
 
 // waitingPair is a pair that the plan passed over during its wait.
 type waitingPair struct{ until time.Time }
 
-func (w waitingPair) Error() string { return "the provider asked callers to wait" }
+func (w waitingPair) Error() string { return "earlier calls of the pair failed" }
 
 func (w waitingPair) RetryAfter() time.Duration { return time.Until(w.until) }
 
-func pairWaitKey(keyConfig *billing.KeyConfigSnapshot, provider schemas.ModelProvider, index int, deployment string) (pairKey, bool) {
-	credential := keyConfig.CustomerCredentialID(string(provider), index)
-	return pairKey{credential, deployment}, credential != ""
+func pairWaitKey(keyConfig *billing.KeyConfigSnapshot, provider schemas.ModelProvider, index int, deployment string, timeouts *policy.Timeouts) pairKey {
+	owner := keyConfig.CustomerCredentialID(string(provider), index)
+	if owner == "" && keyConfig != nil && keyConfig.Claims != nil {
+		owner = keyConfig.Claims.OrganizationID
+	}
+	return pairKey{owner, deployment, timeouts.FirstOutput()}
 }
 
-func (w *pairWaits) set(key pairKey, wait pairWait) {
+// general is the key of the failures that count for every request.
+func (key pairKey) general() pairKey {
+	key.limit = 0
+	return key
+}
+
+// fail records a failed call, and until when its provider asked callers to wait, if it did.
+func (w *pairWaits) fail(key pairKey, asked time.Time, cause catalog.FailureCause, answer outcome.Answer) {
+	if key.owner == "" {
+		return
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.waiting == nil {
-		w.waiting = make(map[pairKey]pairWait)
-	}
-	if _, ok := w.waiting[key]; !ok && len(w.waiting) >= maxPairWaits {
-		now := time.Now()
+	now := time.Now()
+	wait, ok := w.waiting[key]
+	if !ok && len(w.waiting) >= maxPairWaits {
 		for other, recorded := range w.waiting {
 			if !recorded.until.After(now) {
 				delete(w.waiting, other)
@@ -67,60 +100,84 @@ func (w *pairWaits) set(key pairKey, wait pairWait) {
 			return
 		}
 	}
+	wait.failures++
+	if !asked.IsZero() {
+		wait.until = asked
+	}
+	if held := now.Add(pairHold); wait.failures >= pairFailures && held.After(wait.until) {
+		wait.until = held
+	}
+	wait.cause = cause
+	wait.answer = catalog.APIError{Code: answer.Code, StatusCode: answer.Status, Type: answer.Type,
+		Message: answer.Message + " Earlier calls failed, so this request did not call it."}
+	if w.waiting == nil {
+		w.waiting = make(map[pairKey]pairWait)
+	}
 	w.waiting[key] = wait
 }
 
-func (w *pairWaits) clear(key pairKey) {
+// clear forgets a pair that answered. An answer that came after the request's limit leaves what
+// the memory holds of that limit.
+func (w *pairWaits) clear(key pairKey, inTime bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	delete(w.waiting, key)
+	delete(w.waiting, key.general())
+	if inTime {
+		delete(w.waiting, key)
+	}
 }
 
-// refusal is the error of a pair that still waits, or nil, with the cause of the failure that
-// started the wait. It answers as the provider's failure did, with what remains of the wait.
+// refusal is the error of a pair that a request passes over, or nil, with the cause of the failure
+// behind it. It answers as the provider's failure did, with what remains of the wait. The request
+// that finds a wait over tries the pair for the others, which go on to pass over it.
 func (w *pairWaits) refusal(key pairKey) (catalog.FailureCause, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	wait, ok := w.waiting[key]
-	if !ok {
-		return catalog.AccountFailure, nil
+	now := time.Now()
+	keys := [...]pairKey{key.general(), key}
+	for _, key := range keys {
+		if wait := w.waiting[key]; wait.until.After(now) {
+			return wait.cause, errors.Join(waitingPair{wait.until}, wait.answer)
+		}
 	}
-	if !wait.until.After(time.Now()) {
-		delete(w.waiting, key)
-		return catalog.AccountFailure, nil
+	for _, key := range keys {
+		if wait := w.waiting[key]; wait.failures >= pairFailures {
+			wait.until = now.Add(pairHold)
+			w.waiting[key] = wait
+		}
 	}
-	return wait.cause, errors.Join(waitingPair{wait.until}, wait.answer)
+	return catalog.AccountFailure, nil
 }
 
-// recordWait records the bound pair's failed call when its provider asked for
-// a wait longer than a retry waits, after which the pair can serve again. A
-// request that the pair would serve meanwhile gets the refusal that its rate
-// limit or lack of capacity calls for, since the provider never sees it.
-func (r *providerRun) recordWait(f *runFailure, failure *schemas.BifrostError) {
-	if f.until.Sub(f.at) <= retryMaxWait {
+// remember records the bound pair's failed call for the requests after this one, unless the
+// failure tells nothing about them: the provider refused what this request asks for, or its caller
+// left.
+func (r *providerRun) remember(failure *schemas.BifrostError) {
+	ended := outcome.Of(failure)
+	if !ended.Fault() && !ended.Account() && ended != outcome.ModelUnavailable && ended != outcome.ModelRetired {
 		return
 	}
-	resolution := r.pair.Resolution
-	key, ok := pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID)
-	if !ok {
-		return
+	answer, key := ended.Answer(), r.pair.waits.general()
+	if own := outcome.Raised(failure); own != nil {
+		answer = own.Answer
+		if own == stogas.ErrOutputTimeout {
+			key = r.pair.waits
+		}
 	}
-	answer := outcome.ProviderUnavailable.Answer()
-	if outcome.Of(failure) == outcome.RateLimited {
-		answer = outcome.RateLimited.Answer()
+	var asked time.Time
+	if wait := failureWait(answer.Status, failure); wait > retryMaxWait {
+		asked = time.Now().Add(wait)
 	}
-	r.server.pairWaits.set(key, pairWait{until: f.until, cause: failureCause(failure), answer: catalog.APIError{
-		Code: answer.Code, StatusCode: answer.Status, Type: answer.Type, Message: answer.Message,
-	}})
+	r.server.pairWaits.fail(key, asked, failureCause(failure), answer)
 }
 
-// clearWait forgets the wait of the bound pair, which served.
-func (r *providerRun) clearWait() {
-	if r.pair == nil || r.pair.Resolution == nil {
-		return
+// silent counts the call that starts now against its pair if the caller's wait ends before its
+// first output. It is nil for a later call that the request's total limit leaves less than the
+// time its policies give a call, which then says nothing about the pair.
+func (r *providerRun) silent(idle time.Duration) func() {
+	if r.server == nil || r.attempts > 0 && idle > r.client.responseWait.remaining() {
+		return nil
 	}
-	resolution := r.pair.Resolution
-	if key, ok := pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID); ok {
-		r.server.pairWaits.clear(key)
-	}
+	waits, key := &r.server.pairWaits, r.pair.waits
+	return func() { waits.fail(key, time.Time{}, catalog.DeploymentFailure, stogas.ErrOutputTimeout.Answer) }
 }

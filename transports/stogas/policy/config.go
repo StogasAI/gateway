@@ -250,6 +250,9 @@ func (t *Timeouts) OutputIdle() time.Duration {
 	return time.Duration(*t.OutputIdleSeconds) * time.Second
 }
 
+// FirstOutput is how long a call may take to its first output.
+func (t *Timeouts) FirstOutput() time.Duration { return min(t.OutputIdle(), t.Total()) }
+
 // Nodes limit what a request can use, by the lists of each policy,
 // which must all admit a deployment. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
