@@ -324,6 +324,53 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 	}
 }
 
+// Credentials that share a policy share what it decides, and each still leaves with the reason of its own kind.
+func TestRoutingSimulationNamesWhyEachCredentialLeft(t *testing.T) {
+	loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"].StogasManaged = true
+	unknown := "tools[0].type has the unknown value 'new_tool', which plugins.redaction cannot check"
+	for _, test := range []struct {
+		name, policy, settings string
+		removed                []string
+		error                  string
+	}{
+		{name: "what a provider account keeps", policy: `{}`, settings: `"store":true`, removed: []string{
+			"request openai/openai-gpt-5.6-sol#0 store needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Omit store or set it to false.",
+		}},
+		{name: "a rule that reads what the gateway does not know", policy: `{"rules":{"read":{"when":"provider.id == 'openai'","plugins":{"redaction":{"customPattern":"secret"}}}}}`,
+			settings: `"tools":[{"type":"new_tool"}]`, removed: []string{
+				"hosted_tool openai/openai-gpt-5.6-sol#0", "request openai/openai-gpt-5.6-sol#1 " + unknown, "request openai/openai-gpt-5.6-sol#2 " + unknown,
+			}, error: unknown},
+		{name: "a rule for one kind of credential", policy: `{"routing":{"filter":"credential.kind == 'managed'"},"rules":{"ours":{"when":"credential.kind == 'managed'","routing":{"nodes":{"deny":["provider:openai"]}}}}}`,
+			removed: []string{
+				"filter openai/openai-gpt-5.6-sol#1 @0 credential.kind == 'managed'", "filter openai/openai-gpt-5.6-sol#2 @0 credential.kind == 'managed'",
+				"lists openai/openai-gpt-5.6-sol#0 @0ours",
+			}, error: "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source, err := policy.CompileSource([]byte(test.policy))
+			if err != nil {
+				t.Fatal(err)
+			}
+			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			simulation := simulate(RequestInput{
+				Policy: config, AvailableCredentials: map[string][]int{"openai": {1, 0, 2}},
+				CredentialKind: func(_ schemas.ModelProvider, index int) string {
+					return map[bool]string{true: CredentialManaged, false: CredentialStored}[index == 0]
+				},
+			}, RouteResponses, "deployment:openai-gpt-5.6-sol", test.settings)
+			if got := describeRemovals(simulation.Removed); !slices.Equal(got, test.removed) {
+				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
+			}
+			if message := PublicError(simulation.Err).Message; (simulation.Err != nil) != (test.error != "") || message != test.error && test.error != "" {
+				t.Errorf("error %v, want %q", simulation.Err, test.error)
+			}
+		})
+	}
+}
+
 func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 	loadTestCatalog(t)
 	org, err := policy.CompileSource([]byte(`{"routing":{"fallbacks":1},"rules":{"newest":{"mode":"default","routing":{"sort":[{"by":"deployment.id","direction":"desc"}]}}}}`))

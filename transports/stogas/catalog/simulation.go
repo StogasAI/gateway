@@ -208,14 +208,6 @@ type routingTrace struct {
 	ambiguous []string
 	// reached marks the pairs that a request can call.
 	reached map[pairChoice]bool
-	// Credentials with one policy share the removal of the group's first one.
-	groups map[pairGroup]RemovedCandidate
-}
-
-type pairGroup struct {
-	provider   schemas.ModelProvider
-	deployment string
-	policy     *policy.Config
 }
 
 // maxRemovedCandidates bounds a simulation; Truncated counts the rest.
@@ -283,26 +275,13 @@ func (t *routingTrace) removePath(q routingQuery, path *policy.Path, by refusal)
 	t.remove(removed)
 }
 
-// removePair records a credential's removal. The other credentials of its
-// group share the removal.
-func (t *routingTrace) removePair(selection routingSelection, index int, group *policy.Config, entry RemovedCandidate) {
+// removePair records why the pair of a deployment and a credential left.
+func (t *routingTrace) removePair(selection routingSelection, index int, entry RemovedCandidate) {
 	if t == nil {
 		return
 	}
 	entry.Provider, entry.Deployment, entry.Model, entry.Credential = selection.provider, selection.deployment.ID, selection.deployment.ModelID, &index
-	if group != nil {
-		if t.groups == nil {
-			t.groups = make(map[pairGroup]RemovedCandidate)
-		}
-		t.groups[pairGroup{selection.provider, selection.deployment.ID, group}] = entry
-	}
 	t.remove(entry)
-}
-
-func (t *routingTrace) removeGrouped(selection routingSelection, index int, group *policy.Config) {
-	if t != nil {
-		t.removePair(selection, index, nil, t.groups[pairGroup{selection.provider, selection.deployment.ID, group}])
-	}
 }
 
 // providerSkips names providers whose routes serve the requested model or

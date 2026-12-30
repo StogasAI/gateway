@@ -1,0 +1,250 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
+)
+
+// requestPlan hands out the request's deployment and credential pairs. Every pair uses one
+// of 1 + routing.fallbacks slots, whether its provider is called or its local preparation
+// fails, and the cause of each failure decides the pair that follows.
+type requestPlan struct {
+	input    RequestInput
+	variants *requestVariants
+	// choices are the pairs that the request can still reach, in routing order.
+	choices []pairChoice
+	// taken is the node of the pair handed out last at the order's level, and failed lists
+	// those whose failure set their other pairs back.
+	taken  nodeKey
+	failed []nodeKey
+	slots  int
+	// order is the routing.fallbackOrder of the request's policies.
+	order    string
+	firstErr error
+	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
+	// reports are the report-only rules that would have refused the request.
+	reports []billing.ReportOnlyRefusal
+}
+
+// take resolves the pair that follows a failure of the given cause, recording failure as the
+// previous pair's local error. A pair that waits, or fails its credential check or body
+// preparation, uses its slot. With no pair left, take returns the error that fail kept.
+func (p *requestPlan) take(failure error, cause FailureCause) (resolved *ResolvedRequest, err error) {
+	taken, fields := p.variants.settingItems, p.variants.fields
+	defer func() { err = taken.clientError(err, fields) }()
+	if failure != nil && StopsPlan(failure) {
+		return nil, failure
+	}
+	p.fail(failure)
+	for {
+		if setsBack(p.order, cause) && p.taken != (nodeKey{}) && !slices.Contains(p.failed, p.taken) {
+			p.failed = append(p.failed, p.taken)
+		}
+		if p.slots == 0 || len(p.choices) == 0 {
+			break
+		}
+		i := following(p.choices, p.failed, p.order)
+		choice := p.choices[i]
+		p.choices, p.slots = slices.Delete(p.choices, i, i+1), p.slots-1
+		p.taken = choice.node(p.order)
+		candidate := choice.candidate
+		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
+			var timeouts *policy.Timeouts
+			if config := candidate.policy.Config; config != nil {
+				timeouts = config.Timeouts
+			}
+			var err error
+			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment, timeouts); err != nil {
+				p.skip(candidate.Deployment, err)
+				continue
+			}
+		}
+		// A credential that cannot serve says nothing about the deployment.
+		cause = AccountFailure
+		if p.input.CheckCandidate != nil {
+			if err := p.input.CheckCandidate(candidate.Provider, choice.index, candidate.Deployment); err != nil {
+				if StopsPlan(err) {
+					return nil, err
+				}
+				p.skip(candidate.Deployment, err)
+				continue
+			}
+		}
+		value, _ := p.variants.policyFor(candidate.Provider, choice.index)
+		value.Config = candidate.policy.Config
+		selection := routingSelection{provider: candidate.Provider, deployment: &candidate.Deployment, credential: choice.index, ours: candidate.credentialKind == CredentialManaged}
+		resolved, capped, err := (*ResolvedRequest)(nil), []string(nil), error(nil)
+		if selection, capped, err = p.variants.params.under(value.Config.OutputCaps(), selection); err == nil {
+			p.variants.selections = []routingSelection{selection}
+			resolved, err = p.resolve(selection, value)
+		}
+		if err == nil {
+			resolved.plan, resolved.params, resolved.capped = p, selection.params, capped
+			resolved.credentialKind, resolved.accountOptions, resolved.checked = candidate.credentialKind, candidate.accountOptions, checksRequest(value.Config)
+			resolved.dropToolFields()
+			resolved.dropped = resolved.droppedParams()
+			return resolved, nil
+		}
+		if StopsPlan(err) {
+			return nil, err
+		}
+		// The deployment cannot take the request as its policies leave it.
+		p.skip(candidate.Deployment, err)
+		cause = DeploymentFailure
+	}
+	switch {
+	case p.firstErr != nil:
+		return nil, p.firstErr
+	default:
+		return nil, ErrModelUnavailable
+	}
+}
+
+// skip records the failure of a pair that the plan refused before its call.
+func (p *requestPlan) skip(deployment Deployment, err error) {
+	if p.input.PairSkipped != nil {
+		p.input.PairSkipped(deployment, err)
+	}
+	p.fail(err)
+}
+
+// fail keeps the first local error, unless the input prefers a later one.
+func (p *requestPlan) fail(err error) {
+	if p.firstErr == nil || p.input.prefers(err, p.firstErr) {
+		p.firstErr = err
+	}
+}
+
+func (input RequestInput) prefers(err, kept error) bool {
+	if input.Prefers != nil {
+		return input.Prefers(err, kept)
+	}
+	return retriesSooner(err, kept)
+}
+
+// retriesSooner reports whether waiting ends err before other: a client that
+// waits for it can then pass on that pair. An error that waiting cannot end
+// never ends sooner.
+func retriesSooner(err, other error) bool {
+	var wait, otherWait interface{ RetryAfter() time.Duration }
+	if !errors.As(err, &wait) {
+		return false
+	}
+	return !errors.As(other, &otherWait) || wait.RetryAfter() < otherWait.RetryAfter()
+}
+
+// capacityError marks a failed memory reservation, which every pair would repeat.
+type capacityError struct{ error }
+
+func (e capacityError) Unwrap() error { return e.error }
+
+// StopsPlan reports errors that another pair cannot avoid. A client key that
+// fails to open its content must not route the request elsewhere, and a caller
+// that left, or whose time ran out, gets no other pair.
+func StopsPlan(err error) bool {
+	var capacity capacityError
+	return errors.Is(err, customerkey.ErrKey) || errors.Is(err, customerkey.ErrEnvelope) || errors.As(err, &capacity) ||
+		errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// FailureCause says what a failed pair rules out, which decides the pair that follows.
+type FailureCause uint8
+
+const (
+	// AccountFailure rules out the pair alone: its provider account refused the request for its
+	// key, access, credit or rate limit, or the gateway refused the pair before its call. The
+	// next pair in routing order follows, which is often the deployment's next credential.
+	AccountFailure FailureCause = iota
+	// DeploymentFailure is one that any account of the deployment would meet, such as a server
+	// error, a timeout or an input that the deployment refuses. The deployment's other pairs
+	// wait until no other deployment's pair is left.
+	DeploymentFailure
+)
+
+// pairChoice is one deployment and credential in routing order.
+type pairChoice struct {
+	candidate *ResolvedRequest
+	index     int
+}
+
+// nodeKey names the catalog node whose other pairs wait after one of its pairs fails: a
+// deployment of one provider, or a route, provider, model or author.
+type nodeKey struct {
+	provider schemas.ModelProvider
+	id       string
+}
+
+// node is the choice's node at the level that the fallback order sets back. The failure order
+// sets back deployments, and the credentials order none, so either counts deployments.
+func (c pairChoice) node(order string) nodeKey {
+	var id string
+	switch order {
+	case policy.FallbackOrderRoutes:
+		id = c.candidate.Deployment.RouteID
+	case policy.FallbackOrderProviders:
+		id = c.candidate.Deployment.providerID()
+	case policy.FallbackOrderModels:
+		id = c.candidate.Deployment.ModelID
+	case policy.FallbackOrderAuthors:
+		id = c.candidate.Deployment.AuthorID
+	}
+	if id == "" {
+		return nodeKey{c.candidate.Provider, c.candidate.Deployment.ID}
+	}
+	return nodeKey{id: id}
+}
+
+// following is the index of the pair that follows among choices: the first whose node at the
+// order's level has not failed, else the first.
+func following(choices []pairChoice, failed []nodeKey, order string) int {
+	for i, choice := range choices {
+		if !slices.Contains(failed, choice.node(order)) {
+			return i
+		}
+	}
+	return 0
+}
+
+// setsBack reports whether a failure of this cause makes the other pairs of the failed pair's
+// node wait, under the fallback order that the request's policies set (routing.fallbackOrder).
+func setsBack(order string, cause FailureCause) bool {
+	switch order {
+	case "", policy.FallbackOrderFailure:
+		return cause == DeploymentFailure
+	case policy.FallbackOrderCredentials:
+		return false
+	}
+	return true
+}
+
+// reachable marks the pairs that a request of this many calls reaches after some run of
+// failures. Where what failed decides the order, each failure has one of two causes, so a
+// request of three calls follows one of four paths; a fixed order leaves one path.
+func reachable(choices []pairChoice, slots int, order string) map[pairChoice]bool {
+	reached := make(map[pairChoice]bool, len(choices))
+	keeps, moves := !setsBack(order, AccountFailure), setsBack(order, DeploymentFailure)
+	var walk func(left []pairChoice, failed []nodeKey, slots int)
+	walk = func(left []pairChoice, failed []nodeKey, slots int) {
+		if slots == 0 || len(left) == 0 {
+			return
+		}
+		i := following(left, failed, order)
+		reached[left[i]] = true
+		rest := slices.Delete(slices.Clone(left), i, i+1)
+		if keeps {
+			walk(rest, failed, slots-1)
+		}
+		if moves {
+			walk(rest, append(slices.Clip(failed), left[i].node(order)), slots-1)
+		}
+	}
+	walk(choices, nil, slots)
+	return reached
+}
