@@ -85,8 +85,12 @@ func TestSSEStreamReaderReportsDeliveryMemoryCapacity(t *testing.T) {
 	if sent || !capacityExceeded {
 		t.Fatalf("send = (%t, %t), want (false, true)", sent, capacityExceeded)
 	}
+	// The end of a Chat Completions stream needs none.
+	if !reader.sendDone(t.Context()) {
+		t.Fatal("full memory held the end of the stream back")
+	}
 	if got, want := admission.reserved.Load(), requestMemoryBudgetBytes-1; got != want {
-		t.Fatalf("failed send changed reservation to %d, want %d", got, want)
+		t.Fatalf("the sends changed the reservation to %d, want %d", got, want)
 	}
 }
 

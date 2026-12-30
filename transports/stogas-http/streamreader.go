@@ -156,9 +156,10 @@ func frameSSEComment(comment string) []byte {
 	return event
 }
 
+// sendDone ends a Chat Completions stream. Its event is as small as a comment, so it takes no memory
+// that a whole reply could then lack for its end.
 func (r *sseStreamReader) sendDone(ctx context.Context) bool {
-	sent, _ := r.sendEvent(ctx, sseStreamEvent{data: frameSSEDone(), last: true})
-	return sent
+	return r.sendUnreserved(ctx, sseStreamEvent{data: frameSSEDone(), last: true})
 }
 
 func frameSSEDone() []byte {
