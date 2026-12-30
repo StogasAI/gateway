@@ -39,9 +39,7 @@ var (
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
 		}}}
-	messagesDocument = fields{"type": stringValue, "title": stringValue, "cache_control": cacheControl,
-		// Core carries a document without it.
-		"context":   refusedShape{message: "context is not supported; send it in a text block"},
+	messagesDocument = fields{"type": stringValue, "title": stringValue, "context": stringValue, "cache_control": cacheControl,
 		"citations": fields{"enabled": boolValue},
 		"source": taggedShape{tag: "type", needs: messagesSourceNeeds, shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
@@ -391,15 +389,23 @@ func messagesFieldError(found *misfit) error {
 	}
 }
 
-// messagesTextDocumentsAsBase64 gives each plain text document of a message or a tool result a
-// base64 text/plain source. Core would carry a text source's text in file_data, where file
-// processing reads base64. As a text/plain data URL, the document is a text file that text
-// extraction, input checks and the token hold read, and core sends Claude the same text source.
-func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBlock) {
+// messagesDocuments returns the blocks of a message or a tool result with their documents in the form that core carries.
+//
+// A plain text document gets a base64 text/plain source. Core would carry a text source's text in file_data, where file
+// processing reads base64. As a text/plain data URL, the document is a text file that text extraction, input checks and
+// the token hold read, and core sends Claude the same text source.
+//
+// The context of a document, which core drops, becomes a text before it. Claude reads both and cites neither, and as a
+// text, each model and each check of the request reads it too.
+func messagesDocuments(blocks []anthropicprovider.AnthropicContentBlock) []anthropicprovider.AnthropicContentBlock {
+	contexts := 0
 	for i := range blocks {
 		block := &blocks[i]
 		switch block.Type {
 		case anthropicprovider.AnthropicContentBlockTypeDocument:
+			if documentContext(block) != nil {
+				contexts++
+			}
 			if block.Source == nil {
 				continue
 			}
@@ -409,10 +415,31 @@ func messagesTextDocumentsAsBase64(blocks []anthropicprovider.AnthropicContentBl
 			}
 		case anthropicprovider.AnthropicContentBlockTypeToolResult:
 			if block.Content != nil {
-				messagesTextDocumentsAsBase64(block.Content.ContentBlocks)
+				block.Content.ContentBlocks = messagesDocuments(block.Content.ContentBlocks)
 			}
 		}
 	}
+	if contexts == 0 {
+		return blocks
+	}
+	parted := make([]anthropicprovider.AnthropicContentBlock, 0, len(blocks)+contexts)
+	for _, block := range blocks {
+		if text := documentContext(&block); text != nil {
+			parted = append(parted, anthropicprovider.AnthropicContentBlock{Type: anthropicprovider.AnthropicContentBlockTypeText, Text: text})
+			block.Context = nil
+		}
+		parted = append(parted, block)
+	}
+	return parted
+}
+
+// documentContext is what a client says about a document of the conversation, or nil. Core carries that of a page that
+// Claude fetched, inside the result.
+func documentContext(block *anthropicprovider.AnthropicContentBlock) *string {
+	if block.Type != anthropicprovider.AnthropicContentBlockTypeDocument || block.Context == nil || *block.Context == "" {
+		return nil
+	}
+	return block.Context
 }
 
 // carryMessagesReasoning gives the deployment the reasoning controls of a Messages request. The efforts that its
@@ -447,10 +474,9 @@ type (
 	messagesPlacesKey struct{}
 )
 
-// messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
-// path in the request, which an error names. Both hold them in one order.
-func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schemas.ResponsesMessage) map[string]string {
-	var sent, converted []string
+// messagesFiles returns the path of each image and document of a Messages request, in their order.
+func messagesFiles(messages []anthropicprovider.AnthropicMessage) []string {
+	var sent []string
 	var visit func(path string, blocks []anthropicprovider.AnthropicContentBlock)
 	visit = func(path string, blocks []anthropicprovider.AnthropicContentBlock) {
 		for index, block := range blocks {
@@ -468,9 +494,16 @@ func messagesPlaces(messages []anthropicprovider.AnthropicMessage, items []schem
 	for index, message := range messages {
 		visit("messages."+strconv.Itoa(index), message.Content.ContentBlocks)
 	}
+	return sent
+}
+
+// messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
+// path in the request (messagesFiles), which an error names. Both hold them in one order.
+func messagesPlaces(sent []string, items []schemas.ResponsesMessage) map[string]string {
 	if len(sent) == 0 {
 		return map[string]string{}
 	}
+	var converted []string
 	list := func(path string, blocks []schemas.ResponsesMessageContentBlock) {
 		for index, block := range blocks {
 			switch block.Type {
@@ -545,8 +578,10 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	// Core converts the request as one for Claude, whichever models can serve it, so it keeps signed thinking in the
 	// place where the client sent it.
 	request.Model = "claude"
+	files := messagesFiles(request.Messages)
 	for m := range request.Messages {
-		messagesTextDocumentsAsBase64(request.Messages[m].Content.ContentBlocks)
+		content := &request.Messages[m].Content
+		content.ContentBlocks = messagesDocuments(content.ContentBlocks)
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	converted := request.ToBifrostResponsesRequest(ctx)
@@ -581,7 +616,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	responses["input"] = input
 	ctx.SetValue(unvettedKey{}, unvetted)
-	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, converted.Input))
+	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(files, converted.Input))
 	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages, converted))
 	ctx.SetValue(messagesReasoningKey{}, messagesReasoningOf(request, converted.Input))
 	put := func(name string, value any) {

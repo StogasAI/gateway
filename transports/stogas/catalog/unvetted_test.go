@@ -341,8 +341,6 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","audio":{"id":"audio_1"}}]`},
 		"function_call is not supported; use tool_calls": {"/v1/chat/completions",
 			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"audio":null,"function_call":{"name":"f","arguments":"{}"}}]`},
-		"messages.0.content.0.document.context: context is not supported; send it in a text block": {"/v1/messages",
-			`"max_tokens":16,"messages":[{"role":"user","content":[{"type":"document","context":"From 2024.","source":{"type":"text","media_type":"text/plain","data":"hi"}}]}]`},
 	} {
 		if _, err := check(request[0], request[1]); err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want %s", request[0], err, want)

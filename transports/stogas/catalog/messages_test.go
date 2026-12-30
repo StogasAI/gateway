@@ -408,6 +408,35 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	}
 }
 
+// What a client says about a document of a message or a tool result stands before it as a text, which every model and
+// each check of the request reads.
+func TestMessagesDocumentContextsBecomeTexts(t *testing.T) {
+	document := func(context string) string {
+		return `{"type":"document",` + context + `"source":{"type":"text","media_type":"text/plain","data":"It is safe."}}`
+	}
+	content := `[` + document(`"context":"From 2024.",`) + `,` + document(``) + `,` + document(`"context":"",`) + `,` + document(`"context":null,`) + `,` +
+		document(`"title":"b.txt","context":"From 2025.",`) + `,{"type":"text","text":"Which holds?"}]`
+	responses, _, err := messagesToResponses(messagesFields(t, `{"model":"claude","max_tokens":16,"messages":[{"role":"user","content":`+content+`},`+
+		`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"read","input":{}}]},`+
+		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":`+content+`}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type part struct{ Type, Text, Filename string }
+	var input []struct {
+		Type            string
+		Content, Output []part
+	}
+	if err := json.Unmarshal(responses["input"], &input); err != nil {
+		t.Fatal(err)
+	}
+	want := []part{{Type: "input_text", Text: "From 2024."}, {Type: "input_file"}, {Type: "input_file"}, {Type: "input_file"}, {Type: "input_file"},
+		{Type: "input_text", Text: "From 2025."}, {Type: "input_file", Filename: "b.txt"}, {Type: "input_text", Text: "Which holds?"}}
+	if len(input) != 3 || !reflect.DeepEqual(input[0].Content, want) || !reflect.DeepEqual(input[2].Output, want) {
+		t.Fatalf("the message and the result became %+v", input)
+	}
+}
+
 // A Messages request that the policies leave no Standard deployment names speed, which selects the tier on Messages.
 func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	loadTestCatalog(t)

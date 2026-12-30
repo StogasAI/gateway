@@ -120,8 +120,6 @@ func TestClaudeCodeRequestsReachEveryClaudeHosting(t *testing.T) {
 	}
 }
 
-// claudeCodeHostingBody runs a recorded request through the Messages route on the deployment and
-// returns the body that the hosting gets, with a note of the anthropic-beta values that it gets.
 // The checks read the Responses form of a Messages request. An error that names an image, a document or a
 // tool names its place in the request that the client sent.
 func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
@@ -130,6 +128,8 @@ func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
 	for name, test := range map[string]struct{ fields, want string }{
 		"an image after a thought": {`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"Yes?"}]},` +
 			`{"role":"user","content":[{"type":"text","text":"This:"},` + image + `]}]`, "messages.2.content.1 URLs are not supported"},
+		"an image after a document with a context": {`"messages":[{"role":"user","content":[{"type":"document","context":"From 2024.","source":{"type":"text","media_type":"text/plain","data":"hi"}},` +
+			image + `]}]`, "messages.0.content.1 URLs are not supported"},
 		"an image in a tool's result": {`"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}},{"type":"text","text":"hi"}]},` +
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}},{"type":"tool_use","id":"toolu_2","name":"look","input":{}}]},` +
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"nothing"},{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"a"},` + image + `]}]}],` +
@@ -169,6 +169,8 @@ func TestAReviewOfToolCallsReachesClaudeAsWritten(t *testing.T) {
 	}
 }
 
+// claudeCodeHostingBody runs a recorded request through the Messages route on the deployment and
+// returns the body that the hosting gets, with a note of the anthropic-beta values that it gets.
 func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string) {
 	t.Helper()
 	hosting, notes, _, _ := claudeMessagesProviderCall(t, record, deploymentID)
