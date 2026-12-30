@@ -425,11 +425,12 @@ func TestProcessTurnsOfficeFilesIntoText(t *testing.T) {
 		{"not an archive", true, docx, "note.docx", []byte("Hello"), families(filetype.Office), false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fields := officeRequest(tc.responses, tc.mediaType, tc.filename, tc.data, "")
-			field := "messages"
+			field, extra := "messages", ""
 			if tc.responses {
-				field = "input"
+				// Text has no pages for a model to look at closely.
+				field, extra = "input", `,"detail":"high"`
 			}
+			fields := officeRequest(tc.responses, tc.mediaType, tc.filename, tc.data, extra)
 			before := string(fields[field])
 			stats, err := Process(fields, tc.responses, Options{Extract: tc.extract, File: func(string) (string, bool) { return "", tc.kept }})
 			if err != nil {
@@ -461,20 +462,15 @@ func TestProcessTurnsOfficeFilesIntoText(t *testing.T) {
 func TestProcessRefusesOfficeFilesItCannotRead(t *testing.T) {
 	const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	file := word(t, `<w:p><w:r><w:t>Hello</w:t></w:r></w:p>`)
-	for _, tc := range []struct{ name, mediaType, extra, want string }{
-		{"another kind", xlsx, "", "input[0].content[0] declares a spreadsheet, but its content is a text document"},
-		{"a field that the text cannot keep", "application/vnd.oasis.opendocument.text", `,"detail":"high"`, "input[0].content[0] has detail, which text extraction cannot keep"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fields := officeRequest(true, tc.mediaType, "book.xlsx", file, tc.extra)
-			before := string(fields["input"])
-			_, err := Process(fields, true, Options{Extract: families(filetype.Office)})
-			var part *PartError
-			if !errors.As(err, &part) || err.Error() != tc.want || string(fields["input"]) != before {
-				t.Fatalf("got %v", err)
-			}
-		})
-	}
+	t.Run("another kind", func(t *testing.T) {
+		fields := officeRequest(true, xlsx, "book.xlsx", file, "")
+		before := string(fields["input"])
+		_, err := Process(fields, true, Options{Extract: families(filetype.Office)})
+		var part *PartError
+		if !errors.As(err, &part) || err.Error() != "input[0].content[0] declares a spreadsheet, but its content is a text document" || string(fields["input"]) != before {
+			t.Fatalf("got %v", err)
+		}
+	})
 	t.Run("capacity", func(t *testing.T) {
 		capacity := errors.New("capacity")
 		reserved := 0

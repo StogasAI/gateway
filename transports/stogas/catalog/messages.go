@@ -28,11 +28,12 @@ import (
 // without the capability. The values are checked in the Responses form, as on the Responses route.
 
 var (
-	messagesText  = fields{"type": stringValue, "text": stringValue, "cache_control": cacheControl}
-	messagesImage = fields{"type": stringValue, "cache_control": cacheControl,
+	messagesSourceNeeds = map[string][]string{"base64": {"media_type", "data"}, "url": {"url"}, "file": {"file_id"}}
+	messagesText        = fields{"type": stringValue, "text": stringValue, "cache_control": cacheControl}
+	messagesImage       = fields{"type": stringValue, "cache_control": cacheControl,
 		"transformations": refusedShape{message: "transformations is not supported; scale the image before you send it",
 			harmless: `{"oversized_image":"downsize"}`},
-		"source": taggedShape{tag: "type", shapes: map[string]fields{
+		"source": taggedShape{tag: "type", needs: messagesSourceNeeds, shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
 		}}}
@@ -40,7 +41,7 @@ var (
 		// Core carries a document without it.
 		"context":   refusedShape{message: "context is not supported; send it in a text block"},
 		"citations": fields{"enabled": boolValue},
-		"source": taggedShape{tag: "type", shapes: map[string]fields{
+		"source": taggedShape{tag: "type", needs: messagesSourceNeeds, shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"text":   {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},

@@ -159,6 +159,7 @@ func (b *bodyPreparation) readFiles() error {
 	if b.check == "" {
 		options.File = b.staysFile(extraction)
 		options.Text = func(text string) { b.beside.TextFields = append(b.beside.TextFields, text) }
+		options.AsText = b.selection.deployment.UsesClaudeWire()
 	}
 	if b.value.Config.MediaTypes() != nil {
 		options.Check = func(path string, mediaType inputfiles.MediaType) error {

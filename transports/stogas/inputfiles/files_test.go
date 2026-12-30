@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 )
@@ -25,7 +26,6 @@ func TestInlineExtractionRejectsMalformedOrUninspectableText(t *testing.T) {
 		{"NUL", "YQBi", ""},
 		{"ambiguous source", "aGk=", `,"file_id":"file-private"`},
 		{"type mismatch", "aGk=", `,"file_type":"application/pdf"`},
-		{"unpreserved field", "aGk=", `,"future":true`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := map[string]json.RawMessage{"input": json.RawMessage(`[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,` + tc.data + `"` + tc.extra + `}]}]`)}
@@ -149,6 +149,7 @@ func TestExtractionKeepsTheFilesMetadataAndOnlyTextTypes(t *testing.T) {
 		{"name and type", `{"type":"file","file":{"filename":"orders.csv","file_data":"data:text/csv;base64,aWQKMQ=="}}`, `{"type":"text","text":"orders.csv (text/csv)\nid\n1"}`},
 		{"type alone", `{"type":"file","file":{"file_data":"data:application/yaml;base64,YTogMQ=="}}`, `{"type":"text","text":"(application/yaml)\na: 1"}`},
 		{"cache marker", `{"type":"file","file":{"file_data":"data:application/toml;base64,YSA9IDE="},"cache_control":{"type":"ephemeral"}}`, `{"cache_control":{"type":"ephemeral"},"type":"text","text":"(application/toml)\na = 1"}`},
+		{"blank name", `{"type":"file","file":{"filename":" ","file_data":"data:application/yaml;base64,YTogMQ=="}}`, `{"type":"text","text":"(application/yaml)\na: 1"}`},
 		{"RTF stays a file", `{"type":"file","file":{"file_data":"data:application/rtf;base64,e1xydGYxfQ=="}}`, `{"type":"file","file":{"file_data":"data:application/rtf;base64,e1xydGYxfQ=="}}`},
 		{"Protocol Buffers stay a file", `{"type":"file","file":{"file_data":"data:application/x-protobuf;base64,CAE="}}`, `{"type":"file","file":{"file_data":"data:application/x-protobuf;base64,CAE="}}`},
 	} {
@@ -196,7 +197,7 @@ func TestTextFilesAreReadInTheEncodingOfTheirMark(t *testing.T) {
 		stats, err := Process(fields, true, Options{Extract: families(filetype.Text)})
 		_ = json.Unmarshal(fields["input"], &got)
 		if tc.want == "-" {
-			if err == nil || !strings.HasPrefix(err.Error(), "input[0].content[0] is not UTF-8 text, or UTF-16 text with a byte order mark") {
+			if err == nil || err.Error() != "input[0].content[0] is not text in UTF-8, or in UTF-16 with a byte order mark, which text extraction requires" {
 				t.Errorf("%s: got %v, %v", name, got, err)
 			}
 			// A file that names no type may be any data, and stays a file.
@@ -204,17 +205,35 @@ func TestTextFilesAreReadInTheEncodingOfTheirMark(t *testing.T) {
 			if stats, err = Process(fields, true, Options{Extract: families(filetype.Text)}); err != nil || stats.Extracted != 0 || stats.Opaque == "" {
 				t.Errorf("%s without a type: %+v, %v", name, stats, err)
 			}
+			// The provider judges by itself what it reads as a file.
+			fields = request("data:text/csv;base64," + encoded(tc.file))
+			before := string(fields["input"])
+			kept := Options{File: func(string) (string, bool) { return "", true }}
+			if stats, err = Process(fields, true, kept); err != nil || stats.Opaque == "" || string(fields["input"]) != before {
+				t.Errorf("%s kept: %+v, %v", name, stats, err)
+			}
+			// It gets no text but in UTF-8, in which a NUL is a character like any other.
+			kept.AsText = true
+			if _, err = Process(fields, true, kept); (err == nil) != utf8.ValidString(tc.file) || err != nil && err.Error() != "input[0].content[0] is not text in UTF-8, or in UTF-16 with a byte order mark, which the selected model requires" {
+				t.Errorf("%s as text: %v", name, err)
+			}
 			continue
 		}
 		if err != nil || got[0].Content[0].Text != "a (text/csv)\n"+tc.want || stats.InlineBytes != len(tc.file) {
 			t.Errorf("%s: got %q, %+v, %v", name, got, stats, err)
 		}
-		// The gateway cannot count how a provider reads UTF-16, so a file that stays one is opaque.
-		var texts []string
-		fields = request("data:text/csv;base64," + encoded(tc.file))
-		stats, err = Process(fields, true, Options{File: func(string) (string, bool) { return "", true }, Text: func(text string) { texts = append(texts, text) }})
-		if utf8 := !strings.HasPrefix(tc.file, "\xff") && !strings.HasPrefix(tc.file, "\xfe"); err != nil || (stats.Opaque == "") != utf8 || slices.Equal(texts, []string{tc.file}) != utf8 {
-			t.Errorf("%s kept: %q, %+v, %v", name, texts, stats, err)
+		// A file that stays one is in UTF-8 afterwards, which every provider reads, and one in UTF-8 is as it was.
+		for source, declared := range map[string]string{"data:text/csv;base64,": "text/csv", "data:application/octet-stream;base64,": "application/octet-stream", "": "text/plain"} {
+			sent, text := source+encoded(tc.file), tc.file
+			if strings.HasPrefix(tc.file, "\xff") || strings.HasPrefix(tc.file, "\xfe") {
+				sent, text = "data:"+declared+";base64,"+encoded(tc.want), tc.want
+			}
+			var texts []string
+			fields = request(source + encoded(tc.file))
+			stats, err = Process(fields, true, Options{File: func(string) (string, bool) { return "", true }, Text: func(text string) { texts = append(texts, text) }})
+			if err != nil || stats.Opaque != "" || !slices.Equal(texts, []string{text}) || !strings.Contains(string(fields["input"]), `"file_data":"`+sent+`"`) {
+				t.Errorf("%s kept as %q: %q, %+v, %v in %s", name, source, texts, stats, err, fields["input"])
+			}
 		}
 	}
 }

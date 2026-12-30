@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"net/http"
 	"os"
 	"path"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -48,12 +52,7 @@ type changedField struct{ deployments, fields, reason string }
 // client knows, and TestEachToolRunsOrIsNamed covers one that goes without a tool. The same request always gives the same
 // bytes, which prompt caches need.
 func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
-	data, err := os.ReadFile("testdata/request_fields.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var requests map[string]map[string]map[string]any
-	decodeExactly(t, data, &requests)
+	requests := everyField(t)
 	type sentField struct{ became, deployment, request, field string }
 	var mu sync.Mutex
 	var sent []sentField
@@ -475,12 +474,7 @@ func settingAt(api, at string) string {
 // testdata/request_fields.json, for one deployment of each form that providers read. Where the gateway names the field
 // as unknown, the provider gets the bytes that it gets without the field, and the record says that one went.
 func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
-	data, err := os.ReadFile("testdata/request_fields.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var requests map[string]map[string]map[string]any
-	decodeExactly(t, data, &requests)
+	requests := everyField(t)
 	catalogtest.UseFallback(t)
 	for _, deployment := range []string{"openai-gpt-6-luna", "azure-deepseek-v4.1-flash-1017", "aws-grok-4.7", "google-cloud-gemini-3.8-flash", "anthropic-claude-sonnet-5-5"} {
 		t.Run(deployment, func(t *testing.T) {
@@ -535,6 +529,63 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestARefusalNamesTheWrongValue puts values of other types in the place of each value of the requests of
+// testdata/request_fields.json. Most go on, because the provider judges them. Where the gateway refuses one, it says
+// which field is wrong: in param on OpenAI's interfaces, and in its first word on Messages, whose errors have no param.
+func TestARefusalNamesTheWrongValue(t *testing.T) {
+	requests := everyField(t)
+	catalogtest.UseFallback(t)
+	// Anthropic's sentences about a server and its toolset name both.
+	place := regexp.MustCompile("^[a-z_]+(\\.|: |\\[| cannot be )|`mcp_toolset`")
+	var refused atomic.Int64
+	t.Run("requests", func(t *testing.T) {
+		for api, deployment := range map[string]string{"/v1/chat/completions": "openai-gpt-6-luna", "/v1/responses": "openai-gpt-6-luna", "/v1/messages": "anthropic-claude-sonnet-5-5"} {
+			for name, request := range requests[api] {
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					deployment := deployment
+					if own, named := request["model"].(string); named {
+						deployment = own
+					}
+					if _, _, err := fieldsSent(t, api, deployment, request); err != nil {
+						return
+					}
+					for _, field := range requestFields(request) {
+						for _, wrong := range []any{"text", json.Number("7"), true, map[string]any{"other": "text"}, []any{"text"}} {
+							if reflect.TypeOf(wrong) == reflect.TypeOf(field.value) {
+								continue
+							}
+							_, _, err := fieldsSent(t, api, deployment, field.with(wrong))
+							if err == nil {
+								continue
+							}
+							refused.Add(1)
+							refusal := catalog.PublicError(err)
+							if refusal.StatusCode != http.StatusBadRequest || refusal.Param == "" && (api != "/v1/messages" || !place.MatchString(refusal.Message)) {
+								t.Errorf("%v as %s of %s: %d %q, param %q", wrong, field.path, api, refusal.StatusCode, refusal.Message, refusal.Param)
+							}
+						}
+					}
+				})
+			}
+		}
+	})
+	if refused.Load() < 1000 {
+		t.Errorf("the gateway refused %d wrong values, want at least 1,000", refused.Load())
+	}
+}
+
+// everyField reads the requests of testdata/request_fields.json by their path and name.
+func everyField(t *testing.T) (requests map[string]map[string]map[string]any) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/request_fields.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	decodeExactly(t, data, &requests)
+	return requests
 }
 
 // stateOf is the state of a request to a deployment, or the gateway's refusal.

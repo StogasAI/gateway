@@ -149,7 +149,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err := foldReasoningNames(rawData, route); err != nil {
 		return nil, err
 	}
-	if err := inputfiles.FoldVideos(rawData, route == RouteResponses); err != nil {
+	if err := inputfiles.FoldFiles(rawData, route == RouteResponses); err != nil {
 		return nil, partRefusal(err)
 	}
 	if route == RouteChat {

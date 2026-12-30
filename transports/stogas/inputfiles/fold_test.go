@@ -2,7 +2,6 @@ package inputfiles
 
 import (
 	"encoding/json"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,7 +41,7 @@ func TestVideoPartsBecomeFiles(t *testing.T) {
 						return `[` + strings.ReplaceAll(form.items, "PART", part+ending) + `]`
 					}
 					fields := map[string]json.RawMessage{form.field: json.RawMessage(body(form.part))}
-					if err := FoldVideos(fields, form.responses); err != nil {
+					if err := FoldFiles(fields, form.responses); err != nil {
 						t.Fatal(err)
 					}
 					var got, want any
@@ -55,46 +54,62 @@ func TestVideoPartsBecomeFiles(t *testing.T) {
 	}
 }
 
-// TestRequestsWithoutVideosStayAsSent keeps the bytes of a request that holds no video part.
-func TestRequestsWithoutVideosStayAsSent(t *testing.T) {
+// TestRequestsWithNothingToFoldStayAsSent keeps the bytes of a request whose files have the one form already.
+func TestRequestsWithNothingToFoldStayAsSent(t *testing.T) {
 	for field, sent := range map[string]string{
 		"messages": `[ {"role":"user","content":[{"type":"text","text":"video_url"},{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]} ]`,
 		"input":    `[ {"role":"user","content":[{"type":"input_text","text":"input_video"}]} ]`,
 	} {
 		for _, body := range []string{sent, `"video_url"`, `"input_video"`, `null`, `[{"role":"user","content":"\"video_url\""}, "video_url", "input_video"]`} {
 			fields := map[string]json.RawMessage{field: json.RawMessage(body)}
-			if err := FoldVideos(fields, field == "input"); err != nil || string(fields[field]) != body {
+			if err := FoldFiles(fields, field == "input"); err != nil || string(fields[field]) != body {
 				t.Errorf("%s became %s, %v", body, fields[field], err)
 			}
 		}
 	}
 }
 
-// TestVideoPartsNameWhatTheyLack refuses a video part that names no video.
-func TestVideoPartsNameWhatTheyLack(t *testing.T) {
-	const url = `"url":"https://example.com/a.mp4"`
-	for _, tc := range []struct {
-		part, path, reason string
-		responses          bool
-	}{
-		{`{"type":"video_url"}`, ".video_url", "must be an object", false},
-		{`{"type":"video_url","video_url":"https://example.com/a.mp4"}`, ".video_url", "must be an object", false},
-		{`{"type":"video_url","video_url":null}`, ".video_url", "must be an object", false},
-		{`{"type":"video_url","video_url":{}}`, ".video_url.url", "must be a non-empty string", false},
-		{`{"type":"video_url","video_url":{"url":" "}}`, ".video_url.url", "must be a non-empty string", false},
-		{`{"type":"video_url","video_url":{"url":["https://example.com/a.mp4"]}}`, ".video_url.url", "must be a non-empty string", false},
-		{`{"type":"input_video"}`, ".video_url", "must be a non-empty string", true},
-		{`{"type":"input_video","video_url":""}`, ".video_url", "must be a non-empty string", true},
-		{`{"type":"input_video","video_url":{` + url + `}}`, ".video_url", "must be a non-empty string", true},
+// TestFilesStandUnderTheNameOfTheirSource moves a URL to file_url and a data URL to file_data, with everything beside them,
+// and leaves a file alone whose source stands where it belongs, that has two, or that no provider can read.
+func TestFilesStandUnderTheNameOfTheirSource(t *testing.T) {
+	const pdf, url = `"data:application/pdf;base64,JVBERi0xLjQK"`, `"https://example.com/a.pdf"`
+	for file, want := range map[string]string{
+		`"filename":"a.pdf","file_data":` + url:                       `"filename":"a.pdf","file_url":` + url,
+		`"file_data" : "HTTPS://example.com/a.pdf"`:                   `"file_data" : "HTTPS://example.com/a.pdf"`,
+		`"file_data" :` + "\n\t" + `"http://example.com/a.pdf"`:       `"file_url":"http://example.com/a.pdf"`,
+		`"file_type":"application/pdf","file_url":` + pdf:             `"file_type":"application/pdf","file_data":` + pdf,
+		`"file_url":` + url:                                           `"file_url":` + url,
+		`"file_data":` + pdf:                                          `"file_data":` + pdf,
+		`"file_data":` + url + `,"file_url":` + url:                   `"file_data":` + url + `,"file_url":` + url,
+		`"file_data":` + url + `,"file_url":""`:                       `"file_url":` + url,
+		`"file_id":"file-1"`:                                          `"file_id":"file-1"`,
+		`"file_data":"httpdYQ=="`:                                     `"file_data":"httpdYQ=="`,
+		`"file_data":"` + strings.Repeat("A", 64) + `","file_url":7`:  `"file_data":"` + strings.Repeat("A", 64) + `","file_url":7`,
+		`"filename":"\"file_data\":\"https://a\"","file_data":` + pdf: `"filename":"\"file_data\":\"https://a\"","file_data":` + pdf,
 	} {
-		field, body := "messages", `[{"role":"user","content":"hi"},{"role":"tool","tool_call_id":"a","content":[{"type":"text","text":"hi"},`+tc.part+`]}]`
-		path := "messages[1].content[1]"
-		if tc.responses {
-			field, body, path = "input", `[{"type":"function_call_output","call_id":"a","output":[`+tc.part+`]}]`, "input[0].output[0]"
+		for _, form := range []struct {
+			field, before, after string
+			responses            bool
+		}{
+			{"messages", `[{"role":"user","content":[{"type":"text","text":"hi"},{"type":"file","file":{`, `},"cache_control":{"type":"ephemeral"}}]}]`, false},
+			{"input", `[{"role":"user","content":[{"type":"input_file",`, `,"cache_control":{"type":"ephemeral"}}]}]`, true},
+		} {
+			fields := map[string]json.RawMessage{form.field: json.RawMessage(form.before + file + form.after)}
+			if err := FoldFiles(fields, form.responses); err != nil {
+				t.Fatal(err)
+			}
+			var got, expected any
+			if json.Unmarshal(fields[form.field], &got) != nil || json.Unmarshal([]byte(form.before+want+form.after), &expected) != nil || !reflect.DeepEqual(got, expected) {
+				t.Errorf("%s became %s, want %s", file, fields[form.field], want)
+			}
 		}
-		var refused *PartError
-		if err := FoldVideos(map[string]json.RawMessage{field: json.RawMessage(body)}, tc.responses); !errors.As(err, &refused) || refused.Path != path+tc.path || refused.Reason != tc.reason {
-			t.Errorf("%s: %v", tc.part, err)
+	}
+	// The shape of a request refuses these, so nothing here may fail on them.
+	for _, part := range []string{`{"type":"file","file":"https://example.com/a.pdf"}`, `{"type":"video_url"}`, `{"type":"video_url","video_url":null}`} {
+		body := `[{"role":"user","content":[` + part + `,{"type":"file","file":{"file_data":` + url + `}}]}]`
+		fields := map[string]json.RawMessage{"messages": json.RawMessage(body)}
+		if err := FoldFiles(fields, false); err != nil || !strings.Contains(string(fields["messages"]), part) {
+			t.Errorf("%s became %s, %v", part, fields["messages"], err)
 		}
 	}
 }

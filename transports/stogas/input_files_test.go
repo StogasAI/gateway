@@ -120,8 +120,9 @@ func TestEveryModelGetsAnImageUnderTheTypeOfItsBytes(t *testing.T) {
 func TestMalformedAttachmentsAreRefused(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
-		one = " requires exactly one inline payload, URL or provider file ID"
-		url = " requires an HTTP(S) URL or base64 data URL"
+		file  = " requires exactly one of file_data, file_url and file_id"
+		image = " requires exactly one of image_url and file_id"
+		url   = " requires an HTTP(S) URL or base64 data URL"
 		// The part's place stands at the percent sign, and otherwise first.
 		missing = "Missing required parameter: '%"
 		kind    = "Invalid type for '%"
@@ -136,22 +137,28 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:        missing + ".image_url.url'.",
 			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:      url,
 			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`: url,
-			`{"type":"file"}`:                               missing + ".file'.",
-			`{"type":"file","file":"a.pdf"}`:                kind + ".file': expected an object, but got a string instead.",
-			`{"type":"file","file":{"filename":"a.pdf"}}`:   one,
-			`{"type":"input_audio","input_audio":"AAAA"}`:   kind + ".input_audio': expected an object, but got a string instead.",
-			`{"type":"input_audio","input_audio":{}}`:       missing + ".input_audio.data'.",
-			`{"type":"video_url","video_url":{"url":5}}`:    kind + ".video_url.url': expected a string, but got an integer instead.",
-			`{"type":"video_url","video_url":{"url":null}}`: missing + ".video_url.url'.",
+			`{"type":"file"}`:                             missing + ".file'.",
+			`{"type":"file","file":"a.pdf"}`:              kind + ".file': expected an object, but got a string instead.",
+			`{"type":"file","file":{"filename":"a.pdf"}}`: file,
+			`{"type":"file","file":{"file_data":"data:application/pdf,JVBERi0xLjQK"}}`:                               " requires a data URL with a media type and base64, such as data:application/pdf;base64,JVBERi0xLjQK",
+			`{"type":"file","file":{"file_type":"pdf/","file_data":"JVBERi0xLjQK"}}`:                                 " requires a media type in file_type, such as application/pdf",
+			`{"type":"file","file":{"file_type":"text/csv","file_data":"data:application/pdf;base64,JVBERi0xLjQK"}}`: " has the file_type text/csv, but its data URL says application/pdf",
+			`{"type":"video_url","video_url":{"url":" "}}`:                                                           url,
+			`{"type":"input_audio","input_audio":"AAAA"}`:                                                            kind + ".input_audio': expected an object, but got a string instead.",
+			`{"type":"input_audio","input_audio":{}}`:                                                                missing + ".input_audio.data'.",
+			`{"type":"video_url","video_url":{"url":5}}`:                                                             kind + ".video_url.url': expected a string, but got an integer instead.",
+			`{"type":"video_url","video_url":{"url":null}}`:                                                          missing + ".video_url.url'.",
 		},
 		"/v1/responses": {
-			`{"type":"input_image"}`: one,
-			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`: kind + ".image_url': expected a string, but got an object instead.",
-			`{"type":"input_file","file_id":7}`:                                      kind + ".file_id': expected a string, but got an integer instead.",
-			`{"type":"input_video","video_url":""}`:                                  missing + ".video_url'.",
-			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:           url,
-			`{"type":"input_file","filename":"a.pdf"}`:                               one,
-			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:              one,
+			`{"type":"input_image"}`: image,
+			`{"type":"input_image","image_url":"https://example.com/a.png","file_id":"file-1"}`: image,
+			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`:            kind + ".image_url': expected a string, but got an object instead.",
+			`{"type":"input_file","file_id":7}`:                                                 kind + ".file_id': expected a string, but got an integer instead.",
+			`{"type":"input_video","video_url":""}`:                                             missing + ".video_url'.",
+			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:                      url,
+			`{"type":"input_file","filename":"a.pdf"}`:                                          file,
+			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:                         file,
+			`{"type":"input_file","file_data":"JVBERi0xLjQK","file_id":"file-1"}`:               file,
 		},
 	} {
 		for part, want := range tests {
@@ -440,7 +447,9 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 		for _, route := range []string{"chat/completions", "responses"} {
 			for _, file := range []struct{ name, fields, expected string }{
 				{"PDF", `"file_data":"data:application/pdf;base64,JVBERi0xLjcK","filename":"note.pdf"`, "JVBERi0xLjcK"},
+				{"PDF in file_url", `"file_url":"data:application/pdf;base64,JVBERi0xLjcK","filename":"note.pdf"`, "JVBERi0xLjcK"},
 				{"URL", `"file_url":"https://example.invalid/document.pdf"`, "https://example.invalid/document.pdf"},
+				{"URL in file_data", `"file_data":"https://example.invalid/document.pdf","filename":"document.pdf"`, "https://example.invalid/document.pdf"},
 			} {
 				t.Run(model+"/"+route+"/"+file.name, func(t *testing.T) {
 					block, field := `{"type":"file","file":{`+file.fields+`}}`, "messages"
@@ -449,7 +458,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 					}
 					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route, Body: []byte(`{"model":"` + model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 					// No OpenAI Chat deployment fetches a URL, so routing refuses one.
-					if model == "provider:openai gpt-5.5" && route == "chat/completions" && file.name == "URL" {
+					if model == "provider:openai gpt-5.5" && route == "chat/completions" && strings.HasPrefix(file.name, "URL") {
 						if catalog.PublicError(err).Code != catalog.AttachmentUnsupported {
 							t.Fatalf("OpenAI Chat admitted a URL requiring gateway fetch: %v", err)
 						}
@@ -476,7 +485,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 					if !bytes.Contains(body, []byte(file.expected)) {
 						t.Fatal("provider document lost content")
 					}
-					if file.name == "PDF" && !bytes.Contains(body, []byte("application/pdf")) {
+					if strings.HasPrefix(file.name, "PDF") && !bytes.Contains(body, []byte("application/pdf")) {
 						t.Fatal("provider document lost MIME type")
 					}
 				})
@@ -611,6 +620,9 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 		{"Claude reads a source file that a browser calls binary", claude, "chat/completions", `{}`, `"file_data":"data:application/octet-stream;base64,aGVsbG8=","filename":"main.go"`, claudeText, false},
 		{"Claude reads raw text with file_type", claude, "chat/completions", `{}`, `"file_data":"aGVsbG8=","file_type":"text/plain","filename":"note.txt"`, claudeText, false},
 		{"auto keeps a file that Claude reads", claude, "responses", `{"plugins":{"textExtraction":{"text":"auto"}}}`, `"file_data":"data:text/x-python;base64,aGVsbG8=","filename":"main.py"`, claudeText, false},
+		{"Claude reads UTF-16 as UTF-8", claude, "responses", `{}`, `"file_data":"data:text/csv;base64,//5oAGUAbABsAG8A","filename":"orders.csv"`, claudeText, false},
+		{"Claude reads UTF-16 that says it is plain text", claude, "chat/completions", `{}`, `"file_data":"data:text/plain;base64,/v8AaABlAGwAbABv","filename":"note.txt"`, claudeText, false},
+		{"OpenAI reads UTF-16 as UTF-8", openai, "responses", `{}`, `"file_data":"data:text/csv;base64,//5oAGUAbABsAG8A","filename":"orders.csv"`, `"file_data":"data:text/csv;base64,aGVsbG8="`, false},
 		{"OpenAI Responses reads a type that it lists as it is", openai, "responses", `{}`, `"file_data":"data:text/csv;base64,aGVsbG8=","filename":"orders.csv"`, `"file_data":"data:text/csv;base64,aGVsbG8="`, false},
 		{"OpenAI Responses reads a type that it does not list as plain text", openai, "responses", `{}`, `"file_data":"data:text/x-zig;base64,aGVsbG8=","filename":"main.zig"`, `"file_data":"data:text/plain;base64,aGVsbG8="`, false},
 		// Core names the type of a file that names none, from its content.
@@ -656,6 +668,25 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 				t.Fatalf("provider request lacks %s: %s", tc.want, body)
 			}
 		})
+	}
+}
+
+// Claude gets a text file as text, so one in an encoding that nothing names has no form for it, on any interface.
+func TestClaudeGetsNoTextInAnotherEncoding(t *testing.T) {
+	const problem = " is not text in UTF-8, or in UTF-16 with a byte order mark, which the selected model requires"
+	for path, tc := range map[string]struct{ content, place string }{
+		"/v1/chat/completions": {`{"type":"file","file":{"file_data":"data:text/plain;base64,Y2Fm6Q=="}}`, "messages[0].content[0]"},
+		"/v1/responses":        {`{"type":"input_file","file_data":"data:text/csv;base64,Y2Fm6Q=="}`, "input[0].content[0]"},
+		"/v1/messages":         {`{"type":"document","source":{"type":"base64","media_type":"text/plain","data":"Y2Fm6Q=="}}`, "messages.0.content.0"},
+	} {
+		prompt := `"max_tokens":9,"messages"`
+		if path == "/v1/responses" {
+			prompt = `"input"`
+		}
+		err := requestCheckError(t, path, `{"model":"deployment:anthropic-claude-haiku-5-5",`+prompt+`:[{"role":"user","content":[`+tc.content+`]}]}`)
+		if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != tc.place+problem || refusal.Param != tc.place {
+			t.Errorf("%s: %d %q, param %q", path, refusal.StatusCode, refusal.Message, refusal.Param)
+		}
 	}
 }
 
@@ -766,7 +797,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "input[0].content[0] requires exactly one inline payload, URL or provider file ID"},
+		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "input[0].content[0] requires exactly one of audio_url and file_id"},
 		"another model":                  {"deployment:openai-gpt-6-luna", "audio input is not supported"},
 	} {
 		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {

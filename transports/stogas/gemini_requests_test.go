@@ -604,8 +604,8 @@ func TestGeminiGetsVideoParts(t *testing.T) {
 	for url, reason := range map[string]string{
 		"gs://bucket/a.mp4":         "requires an HTTP(S) URL or base64 data URL",
 		"https:a.mp4":               "requires an HTTP(S) URL or base64 data URL",
-		"data:text/plain,hello":     "inline data URLs must use base64",
-		"data:;base64,AAAA":         "inline data URL has an invalid media type",
+		"data:text/plain,hello":     "requires a data URL with a media type and base64, such as data:",
+		"data:;base64,AAAA":         "requires a data URL with a media type and base64, such as data:",
 		"data:video/mp4;base64,A":   "has invalid base64",
 		"data:audio/zip;base64,UEs": "has invalid base64",
 	} {

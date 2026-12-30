@@ -220,7 +220,7 @@ func TestComputerRequestChecks(t *testing.T) {
 		// OpenAI refuses it too (capture openai/computer-use), which the Agents SDK sends when its
 		// computer returns no screenshot.
 		{"a screenshot with an empty URL", answered(`{"type":"computer_screenshot","image_url":""}`),
-			"input[2].output requires exactly one inline payload, URL or provider file ID"},
+			"input[2].output requires exactly one of image_url and file_id"},
 		{"a screenshot with two sources", answered(`{"type":"computer_screenshot","image_url":"https://example.com/a.png","file_id":"file-1"}`),
 			"exactly one"},
 		{"a screenshot with invalid base64", answered(`{"type":"computer_screenshot","image_url":"data:image/png;base64,@@@@"}`), "base64"},
