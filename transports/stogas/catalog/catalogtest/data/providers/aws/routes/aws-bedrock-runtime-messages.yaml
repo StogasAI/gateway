@@ -36,3 +36,5 @@ sampling:
 documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
+dataHandling:
+  storageLocation: none

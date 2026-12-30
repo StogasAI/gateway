@@ -13,10 +13,10 @@ shared:
     output_tokens: { per_1m_tokens: '0.5', per_1m_tokens_context_gt_100k: '2.5' }
 deployments:
   aws-claude-haiku-5-5:
-    upstream: { model: global.anthropic.claude-haiku-5-5, inferenceGeo: global }
+    upstream: { model: global.anthropic.claude-haiku-5-5 }
   aws-claude-haiku-5-5-ca:
-    upstream: { model: ca.anthropic.claude-haiku-5-5, inferenceGeo: ca }
+    upstream: { model: ca.anthropic.claude-haiku-5-5 }
     priceMultiplier: '1.1'
   aws-claude-haiku-5-5-eu:
-    upstream: { model: eu.anthropic.claude-haiku-5-5, inferenceGeo: eu }
+    upstream: { model: eu.anthropic.claude-haiku-5-5 }
     priceMultiplier: '1.1'

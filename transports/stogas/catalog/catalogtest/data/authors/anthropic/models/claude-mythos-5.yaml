@@ -12,5 +12,6 @@ sampling:
   temperature: false
   topP: false
   topK: false
+minimumRetentionDays: 30
 releaseDate: 2026-06-09
 knowledgeCutoff: 2026-01-01

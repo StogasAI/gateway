@@ -12,20 +12,16 @@ shared:
 deployments:
   aws-gpt-6.1-sol:
     routeIds: [aws-bedrock-runtime-openai-responses]
-    upstream: { model: global.openai.gpt-6.1-sol, inferenceGeo: global }
-    dataHandling: { storageLocation: world }
+    upstream: { model: global.openai.gpt-6.1-sol }
   aws-gpt-6.1-sol-ultrafast:
     routeIds: [aws-bedrock-runtime-openai-responses]
-    upstream: { model: global.openai.gpt-6.1-sol, inferenceGeo: global, serviceTier: ultrafast }
-    dataHandling: { storageLocation: world }
+    upstream: { model: global.openai.gpt-6.1-sol, serviceTier: ultrafast }
     priceMultiplier: '6'
   aws-gpt-6.1-sol-us:
     routeIds: [aws-bedrock-runtime-openai-responses]
-    upstream: { model: us.openai.gpt-6.1-sol, inferenceGeo: us }
-    dataHandling: { storageLocation: US }
+    upstream: { model: us.openai.gpt-6.1-sol }
     priceMultiplier: '1.1'
   aws-gpt-6.1-sol-us-east-1:
     routeIds: [aws-bedrock-mantle-openai-responses]
     upstream: { model: openai.gpt-6.1-sol, inferenceGeo: us-east-1 }
-    dataHandling: { storageLocation: US }
     priceMultiplier: '1.1'

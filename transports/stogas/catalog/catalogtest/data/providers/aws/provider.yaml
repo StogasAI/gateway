@@ -7,7 +7,6 @@ services:
   bedrock:
     dataHandling:
       processingLocation: world
-      storageLocation: none
       retentionDays: 0
       trainingUse: false
   claude-platform:
