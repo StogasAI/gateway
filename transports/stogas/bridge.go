@@ -57,7 +57,13 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 
 // ClaudeReply is a whole reply of another model than Claude as a Messages client gets it.
 func ClaudeReply(state *State, reply *schemas.BifrostResponsesResponse) *anthropicprovider.AnthropicMessageResponse {
-	return anthropicprovider.ToAnthropicResponsesResponse(state.Resolution.MessagesReplyContext(), reply)
+	message := anthropicprovider.ToAnthropicResponsesResponse(state.Resolution.MessagesReplyContext(), reply)
+	// Only Claude goes on in the container of an earlier reply, and only Claude's states when it expires, which clients
+	// require. A stream names no other container either.
+	if message.Container != nil && message.Container.ExpiresAt == nil {
+		message.Container = nil
+	}
+	return message
 }
 
 // BridgedStream converts the stream of a request's provider into the stream of the interface that its client called.

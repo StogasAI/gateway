@@ -111,7 +111,7 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 			return search != nil && search.Results != nil &&
 				!slices.ContainsFunc(search.Results, func(found schemas.ResponsesFileSearchToolCallResult) bool { return found.FileID == nil })
 		case HostedToolWebSearch:
-			return item.ID != nil && openAIWebSearchCallID(*item.ID)
+			return item.ID != nil && openAIWebSearchCallID(*item.ID) && !(r.Messages && searchesNothing(call))
 		case HostedToolCodeInterpreter:
 			// OpenAI refuses a run without its container (capture openai/container-replay), and Gemini's
 			// runs have none. Claude's code execution names its own tool.
@@ -124,6 +124,14 @@ func (r *ResolvedRequest) readsHostedCall(item *schemas.ResponsesMessage, tool H
 		}
 	}
 	return false
+}
+
+// searchesNothing reports a search without a query, which a Messages client sends back where a model of OpenAI's opened a
+// page without naming it. OpenAI looks such a call up by its ID, which fails unless it stored the reply (capture
+// openai/searches-from-messages).
+func searchesNothing(call *schemas.ResponsesToolMessage) bool {
+	return call.Action == nil || call.Action.ResponsesWebSearchToolCallAction == nil || call.Action.ResponsesWebSearchToolCallAction.Query == nil ||
+		strings.TrimSpace(*call.Action.ResponsesWebSearchToolCallAction.Query) == ""
 }
 
 // openAIWebSearchCallID reports whether core sends a web search call to OpenAI with its ID: ws_ and

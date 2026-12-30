@@ -510,7 +510,7 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	r.keepCarriedContent()
 	r.capLoneTool()
 	r.renameClaudeTools()
-	r.stateStrictness()
+	r.matchClaudeDefaults()
 	if r.responses != nil {
 		r.responses.Tools = r.lackedToolFields().leaveOut(r.responses.Tools)
 	}
@@ -729,14 +729,15 @@ func (r *ResolvedRequest) carryResponsesBlocks(blocks []schemas.ResponsesMessage
 // takesCitation reports whether the deployment takes back a citation of an earlier answer. OpenAI's own Responses
 // API is the only one that takes one of a file that its account searched or keeps in a container, by the ID of the
 // file, which Gemini never gives (capture openai/file-search-replay). Claude takes one of a web page with the
-// encrypted index that it wrote, and one of a document only beside the document (capture
-// anthropic/citations-without-their-source), so a Messages request alone keeps those.
+// encrypted index that it wrote, which is empty in another model's citation (core's hostedresults.go), and one of a
+// document only beside the document (capture anthropic/citations-without-their-source), so a Messages request alone
+// keeps those.
 func (r *ResolvedRequest) takesCitation(citation schemas.ResponsesOutputMessageContentTextAnnotation) bool {
-	switch {
-	case r.RelaysClaude():
-		return true
+	switch index := citation.EncryptedIndex; {
+	case r.UsesClaudeWire() && index != nil:
+		return *index != ""
 	case r.UsesClaudeWire():
-		return citation.EncryptedIndex != nil
+		return r.Messages
 	case citation.Type == "file_citation":
 		// OpenAI and Azure each refuse the ID of a file of the other's (capture azure/calls-of-openai).
 		return citation.FileID != nil && r.takesResponsesControls() && strings.HasPrefix(*citation.FileID, "assistant-") == (r.Provider == schemas.Azure)

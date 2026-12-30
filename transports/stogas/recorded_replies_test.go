@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -24,9 +25,9 @@ import (
 
 // TestRecordedRepliesReachTheOtherInterfaces answers a question on one interface with each recorded reply that a
 // provider wrote for another one. The client gets every text, the reasoning, each call with its arguments, and the
-// reason why the reply ended, whole and streamed. A Messages client also gets the events of a stream in the order in
-// which Claude sends them, and the message that they make is that of the whole reply. A receipt can sign every stream,
-// and it signs the reply that an export holds. TestRecordedExchangesPassThrough does the same for the interface that a
+// reason why the reply ended, whole and streamed. A Messages client also gets every field that Anthropic's API always
+// states, and the events of a stream in the order in which Claude sends them, which make the message of the whole
+// reply. A receipt can sign every stream, and it signs the reply that an export holds. TestRecordedExchangesPassThrough does the same for the interface that a
 // reply was written for.
 func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 	const weather = `"name":"get_weather","parameters":{"type":"object","properties":{}}`
@@ -87,11 +88,16 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 					} else if fault := receiptFault(state, events); fault != nil {
 						t.Errorf("%s, %s, on %s: %v", id, name, api, fault)
 					}
-					if api == "/v1/messages" && body == nil {
-						if fault := messagesStreamFault(events); fault != "" {
+					if api == "/v1/messages" && body != nil {
+						if fault := messageFault(body); fault != "" {
 							t.Errorf("%s, %s, on %s: %s", id, name, api, fault)
 						}
+					}
+					if api == "/v1/messages" && body == nil {
 						streamed = assembledMessage(t, events)
+						if fault := cmp.Or(messagesStreamFault(events), messageFault(streamed)); fault != "" {
+							t.Errorf("%s, %s, on %s: %s", id, name, api, fault)
+						}
 						if call.ended != nil {
 							ended = call.ended
 						}
@@ -133,6 +139,88 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 	} {
 		if replayed[way] < count {
 			t.Errorf("only %d recorded replies of %s", replayed[way], way)
+		}
+	}
+}
+
+// TestGeminiRepliesReachMessagesClients answers a Messages request with each recorded reply of Gemini's. The client gets
+// its text, its thoughts and its calls, and each search, page and run of code in Claude's form.
+func TestGeminiRepliesReachMessagesClients(t *testing.T) {
+	catalogtest.UseFallback(t)
+	deployments, parts := deploymentsByModel(t), map[string]int{}
+	for id, exchanges := range providerCaptures(t) {
+		for name, recorded := range exchanges {
+			// A Messages request cannot ask for several answers or name the search of files. Other tests cover the replies
+			// that Google broke off.
+			if !strings.Contains(recorded.Request.Path, "enerateContent") || recorded.Response.Status != http.StatusOK ||
+				gjson.GetBytes(recorded.Request.Body, "generationConfig.candidateCount").Int() > 1 || bytes.Contains(recorded.Request.Body, []byte(`"fileSearch"`)) ||
+				strings.HasSuffix(id, "/generate-content-malformed-calls") || strings.HasSuffix(id, "/generate-content-server-timeout") {
+				continue
+			}
+			deployment := deployments[recorded.Provider+" "+recorded.model(t)]
+			if deployment == "" {
+				continue
+			}
+			request := map[string]json.RawMessage{
+				"model": json.RawMessage(encodeJSON(t, "deployment:"+deployment)), "max_tokens": json.RawMessage(`1024`), "messages": json.RawMessage(`[{"role":"user","content":"Hi"}]`),
+				"tools": json.RawMessage(`[{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20250910","name":"web_fetch"},{"type":"code_execution_20250825","name":"code_execution"}]`),
+			}
+			if recorded.Response.Events != nil {
+				request["stream"] = json.RawMessage("true")
+			}
+			state, err := recordedState(t, "/v1/messages", request)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", id, name, err)
+			}
+			call, err := runCall(t, state, answerAsGoogle(recorded))
+			if err != nil || call.failure != nil {
+				t.Errorf("%s, %s: %v, %+v", id, name, err, call.failure)
+				continue
+			}
+			var message json.RawMessage
+			fault := ""
+			if call.reply != nil {
+				message = json.RawMessage(encodeJSON(t, clientReply("/v1/messages", call)))
+			} else {
+				events := clientEvents(t, "/v1/messages", call)
+				message, fault = assembledMessage(t, events), messagesStreamFault(events)
+				if unsigned := receiptFault(state, events); unsigned != nil {
+					fault = cmp.Or(fault, unsigned.Error())
+				}
+			}
+			if fault = cmp.Or(fault, messageFault(message)); fault != "" {
+				t.Errorf("%s, %s: %s", id, name, fault)
+			}
+			var text, thoughts, wantText, wantThoughts string
+			var calls, wantCalls []string
+			for _, block := range gjson.GetBytes(message, "content").Array() {
+				parts[block.Get("type").Str]++
+				text += block.Get("text").Str
+				thoughts += block.Get("thinking").Str
+				if block.Get("type").Str == "tool_use" {
+					calls = append(calls, block.Get("name").Str)
+				}
+			}
+			said, _ := geminiRecordedReply(t, recorded)
+			for _, part := range said {
+				switch {
+				case part.FunctionCall != nil:
+					wantCalls = append(wantCalls, part.FunctionCall.Name)
+				case part.Thought:
+					wantThoughts += part.Text
+				default:
+					wantText += part.Text
+				}
+			}
+			if text != wantText || strings.Join(strings.Fields(thoughts), "") != strings.Join(strings.Fields(wantThoughts), "") || !slices.Equal(calls, wantCalls) {
+				t.Errorf("%s, %s reads %q, %q and %v, and Gemini wrote %q, %q and %v", id, name, text, thoughts, calls, wantText, wantThoughts, wantCalls)
+			}
+		}
+	}
+	for kind, count := range map[string]int{"text": 250, "thinking": 100, "redacted_thinking": 300, "tool_use": 80, "server_tool_use": 50,
+		"web_search_tool_result": 15, "web_fetch_tool_result": 5, "code_execution_tool_result": 15} {
+		if parts[kind] < count {
+			t.Errorf("only %d blocks of the type %s", parts[kind], kind)
 		}
 	}
 }
@@ -253,19 +341,36 @@ func assembledMessage(t *testing.T, events []json.RawMessage) json.RawMessage {
 }
 
 // messageParts is what a client reads of a message: its content, why it ended and its usage. Only a whole message
-// names the tier that served it at its end.
+// names the tier that served it at its end, and only a stream can hold the pages of a search after the text.
 func messageParts(t *testing.T, message json.RawMessage) json.RawMessage {
 	t.Helper()
 	var parts struct {
-		Content      any            `json:"content"`
-		StopReason   any            `json:"stop_reason"`
-		StopSequence any            `json:"stop_sequence"`
-		Usage        map[string]any `json:"usage"`
+		Content      []map[string]any `json:"content"`
+		StopReason   any              `json:"stop_reason"`
+		StopSequence any              `json:"stop_sequence"`
+		Usage        map[string]any   `json:"usage"`
 	}
 	if err := json.Unmarshal(message, &parts); err != nil {
 		t.Fatal(err)
 	}
 	delete(parts.Usage, "service_tier")
+	results := map[any]map[string]any{}
+	for _, block := range parts.Content {
+		if call := block["tool_use_id"]; call != nil {
+			results[call] = block
+		}
+	}
+	content := []map[string]any{}
+	for _, block := range parts.Content {
+		if block["tool_use_id"] != nil {
+			continue
+		}
+		content = append(content, block)
+		if result := results[block["id"]]; result != nil {
+			content = append(content, result)
+		}
+	}
+	parts.Content = content
 	// OpenAI encrypts a reply's reasoning anew for the event that holds the whole reply.
 	return encryptedReasoning.ReplaceAll(json.RawMessage(encodeJSON(t, parts)), []byte("$1"))
 }
@@ -338,6 +443,54 @@ func messagesStreamFault(events []json.RawMessage) string {
 	}
 	if stage != "stopped" {
 		return "the stream has no end"
+	}
+	return ""
+}
+
+// statedFields are the fields that Anthropic's API states in each reply (https://platform.claude.com/docs/en/api/messages),
+// by the type of the block, the citation or the result that has them. Vercel's AI SDK refuses a reply without them.
+var statedFields = map[string][]string{
+	"text": {"text"}, "thinking": {"thinking", "signature"}, "redacted_thinking": {"data"},
+	"tool_use": {"id", "name", "input"}, "server_tool_use": {"id", "name", "input"}, "mcp_tool_use": {"id", "name", "input", "server_name"},
+	"mcp_tool_result": {"tool_use_id", "is_error", "content"}, "tool_search_tool_result": {"tool_use_id", "content"},
+	"web_search_tool_result": {"tool_use_id", "content"}, "web_search_result": {"url", "title", "encrypted_content"}, "web_search_tool_result_error": {"error_code"},
+	"web_fetch_tool_result": {"tool_use_id", "content"}, "web_fetch_result": {"url", "content"}, "web_fetch_tool_result_error": {"error_code"},
+	"code_execution_tool_result": {"tool_use_id", "content"}, "code_execution_result": {"stdout", "stderr", "return_code", "content"},
+	"web_search_result_location":     {"url", "title", "cited_text", "encrypted_index"},
+	"tool_search_tool_search_result": {"tool_references"}, "tool_search_tool_result_error": {"error_code"}, "tool_reference": {"tool_name"},
+}
+
+// messageFault names a part of a message that Claude has no form for, or that lacks a stated field, or is empty.
+func messageFault(message json.RawMessage) string {
+	var fault func(part gjson.Result) string
+	fault = func(part gjson.Result) string {
+		fields, known := statedFields[part.Get("type").Str]
+		if !known {
+			return "Claude has no such part: " + part.Raw
+		}
+		for _, name := range fields {
+			if field := part.Get(name); !field.Exists() || field.Type == gjson.Null {
+				return "no " + name + " in " + part.Raw
+			}
+		}
+		inner := part.Get("citations").Array()
+		if content := part.Get("content"); content.IsArray() || content.IsObject() {
+			inner = append(inner, content.Array()...)
+		}
+		for _, part := range append(inner, part.Get("tool_references").Array()...) {
+			if wrong := fault(part); wrong != "" {
+				return wrong
+			}
+		}
+		return ""
+	}
+	if container := gjson.GetBytes(message, "container"); container.IsObject() && container.Get("expires_at").Type != gjson.String {
+		return "a container without its end: " + container.Raw
+	}
+	for _, block := range gjson.GetBytes(message, "content").Array() {
+		if wrong := fault(block); wrong != "" {
+			return wrong
+		}
 	}
 	return ""
 }

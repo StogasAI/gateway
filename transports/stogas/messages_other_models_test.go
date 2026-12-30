@@ -196,6 +196,101 @@ func TestWhatOnlyClaudeReadsInAConversation(t *testing.T) {
 	}
 }
 
+// TestMessagesAskForWhatHostedToolsReturn has OpenAI and Azure return the pages of a search and the output of a run of
+// code. Claude's API always returns both, and OpenAI's only on request.
+func TestMessagesAskForWhatHostedToolsReturn(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const search, code = `{"type":"web_search_20250305","name":"web_search"}`, `{"type":"code_execution_20250825","name":"code_execution"}`
+	const pages, output = "web_search_call.action.sources", "code_interpreter_call.outputs"
+	for _, test := range []struct {
+		deployment, tools string
+		want              []string
+	}{
+		{"openai-gpt-5.6-sol", search, []string{pages}},
+		{"openai-gpt-5.6-sol", code, []string{output}},
+		{"azure-gpt-5.6-sol", search + "," + code, []string{pages, output}},
+		{"openai-gpt-5.6-sol", `{"name":"look","input_schema":{"type":"object","properties":{}}}`, nil},
+		{"aws-gpt-6-luna", search, nil}, // It has no search.
+		{"google-cloud-gemini-3.8-flash", search + "," + code, nil},
+		{"anthropic-claude-opus-4-8", search + "," + code, nil},
+	} {
+		sent, _, err := servedRequest(t, "/v1/messages", `{"model":"deployment:`+test.deployment+`","max_tokens":2048,"messages":[{"role":"user","content":"Hi"}],"tools":[`+test.tools+`]}`)
+		if err != nil {
+			t.Fatalf("%s with %s: %v", test.deployment, test.tools, err)
+		}
+		var asked []string
+		for _, value := range gjson.Get(sent, "include").Array() {
+			if value.Str != "reasoning.encrypted_content" {
+				asked = append(asked, value.Str)
+			}
+		}
+		if !slices.Equal(asked, test.want) {
+			t.Errorf("%s with %s is asked for %v, not %v", test.deployment, test.tools, asked, test.want)
+		}
+	}
+	sent, _, err := servedRequest(t, "/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","input":"Hi","tools":[{"type":"web_search"}]}`)
+	if err != nil || strings.Contains(sent, pages) {
+		t.Errorf("a client of OpenAI's own interface did not ask for the pages: %s, %v", sent, err)
+	}
+}
+
+// TestSearchesOfAMessagesConversationReachTheNextModel sends back the searches that a reply of GPT's or Gemini's showed.
+// OpenAI gets each in a form that it took (capture openai/searches-from-messages). Other models get the answer without
+// the search, and only OpenAI's interface has a place for its citation.
+func TestSearchesOfAMessagesConversationReachTheNextModel(t *testing.T) {
+	catalogtest.UseFallback(t)
+	capture := providerCapture(t, "openai/searches-from-messages")
+	const id = "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+	call := func(input string) string {
+		return `{"type":"server_tool_use","id":"` + id + `","name":"web_search","input":` + input + `}`
+	}
+	result := func(content string) string {
+		return `{"type":"web_search_tool_result","tool_use_id":"` + id + `","content":` + content + `}`
+	}
+	const query, address = `{"query":"latest Go release"}`, `{"query":"https://go.dev/dl/"}`
+	const pages = `[{"type":"web_search_result","url":"https://go.dev/dl/","title":"Downloads","encrypted_content":""}]`
+	const failed = `{"type":"web_search_tool_result_error","error_code":"unavailable"}`
+	const answer = `{"type":"text","text":"Go 1.27 is the latest release.","citations":[{"type":"web_search_result_location","url":"https://go.dev/dl/","title":"Downloads","cited_text":"","encrypted_index":""}]}`
+	for name, test := range map[string]struct {
+		blocks []string
+		// took names the recorded request whose search OpenAI gets.
+		took string
+	}{
+		"with its pages":                           {[]string{call(query), result(pages), answer}, "a search with its pages"},
+		"with its pages behind the text":           {[]string{call(query), answer, result(pages)}, "a search with its pages"},
+		"without pages":                            {[]string{call(query), result(`[]`), answer}, "a search that names no page"},
+		"of a page that the model opened":          {[]string{call(address), result(pages), answer}, "a page's address as the query"},
+		"that failed":                              {[]string{call(query), result(failed), answer}, "a search that failed"},
+		"of a page that the model opened unnamed":  {[]string{call(`{}`), result(`[]`), answer}, "no search"},
+		"of an unnamed page, with the result last": {[]string{call(`{}`), answer, result(`[]`)}, "no search"},
+	} {
+		request := `{"model":"deployment:%s","max_tokens":2048,"tools":[{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"What is the latest Go release?"},` +
+			`{"role":"assistant","content":[` + strings.Join(test.blocks, ",") + `]},{"role":"user","content":"Are you sure?"}]}`
+		took := exchange(t, capture, test.took)
+		if took.Response.Status != 200 {
+			t.Fatalf("OpenAI refused %s", test.took)
+		}
+		for _, deployment := range append([]string{"anthropic-claude-opus-4-8"}, messagesReaders...) {
+			sent, _, err := servedRequest(t, "/v1/messages", fmt.Sprintf(request, deployment))
+			if err != nil {
+				t.Errorf("a search %s on %s: %v", name, deployment, err)
+				continue
+			}
+			if !strings.Contains(sent, "Go 1.27 is the latest release.") || !strings.Contains(sent, "Are you sure?") {
+				t.Errorf("a search %s on %s: a turn is missing in %s", name, deployment, sent)
+			}
+			if deployment == "openai-gpt-5.6-sol" || deployment == "azure-gpt-5.6-sol" {
+				const searches = `input.#(type=="web_search_call")#`
+				if got, want := gjson.Get(sent, searches).Raw, gjson.GetBytes(took.Request.Body, searches).Raw; !sameJSON(t, []byte(got), []byte(want)) {
+					t.Errorf("a search %s: %s gets %s, and OpenAI took %s", name, deployment, got, want)
+				}
+			} else if strings.Contains(sent, id) || strings.Contains(sent, "go.dev") && deployment != "aws-gpt-6-luna" {
+				t.Errorf("a search %s on %s: another provider's search in %s", name, deployment, sent)
+			}
+		}
+	}
+}
+
 // A document of a Messages request states its type, and its title is no filename. OpenAI wants a name, and Bedrock reads the
 // type from the name's extension alone (capture aws/chat-completions-files).
 func TestADocumentGetsTheNameThatItsTypeGives(t *testing.T) {

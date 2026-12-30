@@ -186,6 +186,13 @@ type anthropicToResponsesStreamState struct {
 	// can be skipped and regenerated synthetically (with sanitization) at output_item.done.
 	webSearchItemIDs map[string]bool
 
+	// Stogas: lateSearches holds the searches that ended before the provider named their pages (finishLateSearches),
+	// openCall is the block of the hosted call that is open, and laterEvents are those of the blocks behind it
+	// (oneCallAtATime).
+	lateSearches []*schemas.ResponsesMessage
+	openCall     *int
+	laterEvents  []*AnthropicStreamEvent
+
 	// Anthropic content-block index allocation. OpenAI numbers output items while
 	// Anthropic numbers content blocks, and one web_search / code_execution call
 	// expands to two Anthropic blocks (server_tool_use + *_tool_result) — so the
@@ -3713,6 +3720,7 @@ func ToAnthropicResponsesStreamResponse(ctx *schemas.BifrostContext, bifrostResp
 	if len(prior) > 0 {
 		events = append(prior, events...)
 	}
+	events = state.oneCallAtATime(events) // Stogas
 	if len(events) == 0 {
 		return events
 	}
@@ -4298,6 +4306,9 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 
 	case schemas.ResponsesStreamResponseTypeOutputTextAnnotationAdded:
 		// Convert OpenAI annotation to Anthropic citation
+		if bifrostResp.Annotation != nil && citesOwnFile(*bifrostResp.Annotation) {
+			return nil // Stogas
+		}
 		if bifrostResp.Annotation != nil {
 			streamResp.Type = AnthropicStreamEventTypeContentBlockDelta
 			streamResp.Index = getOrCreateAnthropicToResponsesStreamState(ctx).blockIndexFor(reverseStreamItemKey(bifrostResp))
@@ -4431,10 +4442,10 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 
 			// Deliver the completed query before closing the server_tool_use.
 			// It may not have been available on output_item.added.
-			if wsAction != nil && wsAction.Query != nil {
+			if query := searchQuery(wsAction); query != nil { // Stogas
 				input := struct {
 					Query string `json:"query"`
-				}{Query: *wsAction.Query}
+				}{Query: *query}
 				if inputBytes, err := providerUtils.MarshalSorted(input); err == nil {
 					events = append(events, &AnthropicStreamEvent{
 						Type:  AnthropicStreamEventTypeContentBlockDelta,
@@ -4458,7 +4469,9 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 			// a server_tool_use without it is rejected when the turn is sent back. A
 			// deferred search (closeDeferredWebSearch) has no result yet: the client sends
 			// the bare server_tool_use back and Anthropic runs the search then.
-			if !isWebSearchPendingCall(bifrostResp.Item) {
+			if pagesFollow(bifrostResp.Item, wsAction) && !isWebSearchPendingCall(bifrostResp.Item) { // Stogas
+				state.lateSearches = append(state.lateSearches, bifrostResp.Item)
+			} else if !isWebSearchPendingCall(bifrostResp.Item) {
 				resultIndex := state.allocBlockIndex("")
 				resultBlock := webSearchToolResultStreamBlock(bifrostResp.Item, wsAction)
 				events = append(events,
@@ -4797,7 +4810,8 @@ func toAnthropicResponsesStreamEvents(ctx *schemas.BifrostContext, bifrostResp *
 				anthropicContentDeltaEvent.Delta.SafeguardResults = bifrostResp.Response.SafeguardResults
 			}
 		}
-		return []*AnthropicStreamEvent{anthropicContentDeltaEvent, streamResp}
+		// Stogas: the pages of a search that the provider named last.
+		return append(getOrCreateAnthropicToResponsesStreamState(ctx).finishLateSearches(bifrostResp.Response), anthropicContentDeltaEvent, streamResp)
 
 	case schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta:
 		// MCP call arguments delta - convert to content_block_delta with input_json
@@ -8294,8 +8308,9 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 	// it takes only a result that follows it at once, or after the calls that its own code made, and
 	// any other result becomes an item of its own: Claude can start several calls before their
 	// results, and it checks each later thinking block against every block before it, in order.
+	// Another provider's call has no such order, and its pages can follow the text (finishLateSearches).
 	resultCalls := func(block AnthropicContentBlock) []schemas.ResponsesMessage {
-		if len(keepResultOrder) == 0 || !keepResultOrder[0] {
+		if len(keepResultOrder) == 0 || !keepResultOrder[0] || !isClaudesCall(*block.ToolUseID) {
 			return bifrostMessages
 		}
 		call := len(bifrostMessages) - 1
@@ -9609,6 +9624,7 @@ func webSearchToolResultStreamBlock(item *schemas.ResponsesMessage, wsAction *sc
 		ToolUseID: providerUtils.SanitizeAnthropicToolUseIDPtr(item.ID), // Link to the server_tool_use block
 		Content:   &AnthropicContent{ContentBlocks: resultContentBlocks},
 	}
+	completeSearchResult(resultBlock, item, wsAction) // Stogas
 	// Carry the programmatic-tool-calling caller onto the result too.
 	if tm := item.ResponsesToolMessage; tm != nil && tm.Caller != nil {
 		resultBlock.Caller = &AnthropicToolCaller{
@@ -9651,11 +9667,11 @@ func convertBifrostWebSearchCallToAnthropicBlocks(msg *schemas.ResponsesMessage)
 		}
 
 		// Extract the query from the action
-		if action.Query != nil && *action.Query == "" {
+		if query := searchQuery(action); query == nil || *query == "" { // Stogas: input is always present
 			serverToolUseBlock.Input = json.RawMessage("{}")
-		} else if action.Query != nil {
+		} else {
 			inputBytes, err := providerUtils.MarshalSorted(map[string]interface{}{
-				"query": *action.Query,
+				"query": *query,
 			})
 			if err == nil {
 				serverToolUseBlock.Input = json.RawMessage(inputBytes)
@@ -9716,6 +9732,7 @@ func convertBifrostWebSearchCallToAnthropicBlocks(msg *schemas.ResponsesMessage)
 		}
 		webSearchResultBlock.Content = &AnthropicContent{ContentObj: inner}
 	}
+	completeSearchResult(&webSearchResultBlock, msg, action)
 	blocks = append(blocks, webSearchResultBlock)
 
 	return blocks
@@ -9849,7 +9866,7 @@ func convertBifrostWebFetchCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 		Type:        AnthropicContentBlockType(resultType),
 		URL:         wf.URL,
 		RetrievedAt: wf.RetrievedAt,
-		ErrorCode:   wf.ErrorCode,
+		ErrorCode:   unreadPage(wf.ErrorCode), // Stogas
 	}
 	if wf.Document != nil {
 		doc := &AnthropicContentBlock{
@@ -10503,24 +10520,8 @@ func convertBifrostCodeExecCallToAnthropicBlocks(msg *schemas.ResponsesMessage) 
 
 	// 2. inner result-content object.
 	stdout, stderr, returnCode := cec.Stdout, cec.Stderr, cec.ReturnCode
-	if stdout == nil && stderr == nil && ci != nil {
-		// OpenAI- or Gemini-origin: fold the first logs output back in. A failed call
-		// carries its outcome on the status, so its logs are the error output.
-		failed := msg.Status != nil && *msg.Status == "failed"
-		for _, o := range ci.Outputs {
-			if o.ResponsesCodeInterpreterOutputLogs != nil {
-				logs := o.ResponsesCodeInterpreterOutputLogs.Logs
-				if failed {
-					stderr = &logs
-					if returnCode == nil {
-						returnCode = schemas.Ptr(1)
-					}
-				} else {
-					stdout = &logs
-				}
-				break
-			}
-		}
+	if cec.ResultType == "" && ci != nil {
+		stdout, stderr, returnCode = runResult(msg, ci) // Stogas
 	}
 	inner := AnthropicContentBlock{
 		Type:            AnthropicContentBlockType(cec.ResultType),
@@ -11567,13 +11568,8 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 				Text:         block.Text,
 				CacheControl: block.CacheControl,
 			}
-			if block.ResponsesOutputMessageContentText != nil && len(block.ResponsesOutputMessageContentText.Annotations) > 0 {
-				anthropicBlock.Citations = &AnthropicCitations{
-					TextCitations: make([]AnthropicTextCitation, len(block.ResponsesOutputMessageContentText.Annotations)),
-				}
-				for i, annotation := range block.ResponsesOutputMessageContentText.Annotations {
-					anthropicBlock.Citations.TextCitations[i] = convertAnnotationToAnthropicCitation(annotation)
-				}
+			if block.ResponsesOutputMessageContentText != nil {
+				anthropicBlock.Citations = citationsOf(block.ResponsesOutputMessageContentText.Annotations) // Stogas
 			}
 			return &anthropicBlock
 		}
@@ -12095,6 +12091,9 @@ func convertAnnotationToAnthropicCitation(annotation schemas.ResponsesOutputMess
 		citation.URL = annotation.URL
 		citation.Title = annotation.Title
 		citation.EncryptedIndex = annotation.EncryptedIndex
+		if citation.EncryptedIndex == nil {
+			citation.EncryptedIndex = schemas.Ptr("") // Stogas: always present
+		}
 
 	case "file_citation", "container_file_citation", "file_path", "text_annotation":
 		// OpenAI native types - map to char_location

@@ -1008,10 +1008,11 @@ func ToOpenAIResponsesRequest(ctx *schemas.BifrostContext, bifrostReq *schemas.B
 		// "Unknown parameter: input[N].call_id". Clone before clearing.
 		if message.Type != nil && *message.Type == schemas.ResponsesMessageTypeWebSearchCall &&
 			message.ResponsesToolMessage != nil &&
-			(message.ResponsesToolMessage.CallID != nil || message.ResponsesToolMessage.Name != nil) {
+			(message.ResponsesToolMessage.CallID != nil || message.ResponsesToolMessage.Name != nil || message.ResponsesToolMessage.Error != nil) {
 			toolMsgCopy := *message.ResponsesToolMessage
 			toolMsgCopy.CallID = nil
 			toolMsgCopy.Name = nil
+			toolMsgCopy.Error = nil // Stogas: of a failed search, which its status tells OpenAI
 			message.ResponsesToolMessage = &toolMsgCopy
 		}
 

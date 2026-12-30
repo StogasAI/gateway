@@ -110,7 +110,8 @@ func TestUnknownFieldsReadAsOpenAIWritesThem(t *testing.T) {
 				t.Fatal(err)
 			}
 			request["model"] = json.RawMessage(encodeJSON(t, "deployment:"+deployments["openai "+recorded.model(t)]))
-			err := requestCheckError(t, recordedInterface(recorded.Request.Path), encodeJSON(t, request))
+			// OpenAI counts the tokens of the same requests.
+			err := requestCheckError(t, recordedInterface(strings.TrimSuffix(recorded.Request.Path, "/input_tokens")), encodeJSON(t, request))
 			if err == nil {
 				continue
 			}

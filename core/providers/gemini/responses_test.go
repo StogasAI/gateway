@@ -1288,7 +1288,7 @@ func TestGeminiCodeExecutionFailureKeepsOutput(t *testing.T) {
 			t.Fatalf("no code_execution_tool_result content: %s", b)
 		}
 		inner := result.Content.ContentObj
-		if inner.Stderr == nil || *inner.Stderr != "ZeroDivisionError" || inner.Stdout != nil || inner.ReturnCode == nil || *inner.ReturnCode == 0 {
+		if inner.Stderr == nil || *inner.Stderr != "ZeroDivisionError" || inner.Stdout == nil || *inner.Stdout != "" || inner.ReturnCode == nil || *inner.ReturnCode == 0 {
 			b, _ := schemas.Marshal(inner)
 			t.Fatalf("want stderr ZeroDivisionError with a non-zero return code, got %s", b)
 		}

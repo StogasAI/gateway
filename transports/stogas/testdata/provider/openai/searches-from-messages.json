@@ -1,0 +1,398 @@
+{
+	"shows": "OpenAI shows the model an earlier web search with its query, also one that failed, one that names no page and one whose query is a page's address. It refuses the error of a failed search as an unknown parameter, and looks a search without a query up by its ID, which it does not find when it did not store the reply. It takes such a search without an ID and does not show it to the model.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "no search",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4473
+				}
+			}
+		},
+		{
+			"name": "a search with its pages",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "latest Go release",
+								"queries": [
+									"latest Go release"
+								],
+								"sources": [
+									{
+										"type": "url",
+										"url": "https://go.dev/dl/"
+									}
+								]
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4503
+				}
+			}
+		},
+		{
+			"name": "a search that names no page",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "latest Go release",
+								"queries": [
+									"latest Go release"
+								],
+								"sources": []
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4503
+				}
+			}
+		},
+		{
+			"name": "a page's address as the query",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "https://go.dev/dl/",
+								"queries": [
+									"https://go.dev/dl/"
+								],
+								"sources": [
+									{
+										"type": "url",
+										"url": "https://go.dev/dl/"
+									}
+								]
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4507
+				}
+			}
+		},
+		{
+			"name": "a search that failed",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "failed",
+							"action": {
+								"type": "search",
+								"query": "latest Go release",
+								"queries": [
+									"latest Go release"
+								]
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4496
+				}
+			}
+		},
+		{
+			"name": "a search without a query or an ID",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "",
+								"sources": []
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 4473
+				}
+			}
+		},
+		{
+			"name": "the error of a failed search",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "failed",
+							"action": {
+								"type": "search",
+								"query": "latest Go release",
+								"queries": [
+									"latest Go release"
+								]
+							},
+							"error": {
+								"type": "web_search_tool_result_error",
+								"code": "unavailable"
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Unknown parameter: 'input[1].error'.",
+						"type": "invalid_request_error",
+						"param": "input[1].error",
+						"code": "unknown_parameter"
+					}
+				}
+			}
+		},
+		{
+			"name": "a search without a query",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the latest Go release?"
+						},
+						{
+							"type": "web_search_call",
+							"id": "ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+							"status": "completed",
+							"action": {
+								"type": "search",
+								"query": "",
+								"sources": []
+							}
+						},
+						{
+							"role": "assistant",
+							"content": "Go 1.27 is the latest release."
+						},
+						{
+							"role": "user",
+							"content": "Are you sure?"
+						}
+					],
+					"tools": [
+						{
+							"type": "web_search"
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"error": {
+						"message": "Item with id 'ws_0a1b2c3d4e5f60718293a4b5c6d7e8f9' not found.",
+						"type": "invalid_request_error",
+						"param": "input",
+						"code": null
+					}
+				}
+			}
+		}
+	]
+}

@@ -126,71 +126,85 @@ func TestRepliesOfOpenAIInClaudesForm(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			end := `{"id":"resp_1","object":"response","status":"completed","model":"gpt","output":` + test.output + `,"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}}`
-			var reply schemas.BifrostResponsesResponse
-			if err := json.Unmarshal([]byte(end), &reply); err != nil {
-				t.Fatal(err)
-			}
-			whole := ToAnthropicResponsesResponse(schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), &reply)
-			if got := contentJSON(t, whole.Content); got != normalJSON(t, test.want) {
-				t.Errorf("the whole reply holds\n%s\nnot\n%s", got, normalJSON(t, test.want))
-			}
-			ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-			var blocks []AnthropicContentBlock
-			partial, open, stopped := "", false, false
-			for _, raw := range append(append([]string{`{"type":"response.created","response":{"id":"resp_1","model":"gpt"}}`}, test.events...), `{"type":"response.completed","response":`+end+`}`) {
-				var event schemas.BifrostResponsesStreamResponse
-				if err := json.Unmarshal([]byte(raw), &event); err != nil {
-					t.Fatalf("%s: %v", raw, err)
-				}
-				for _, sent := range ToAnthropicResponsesStreamResponse(ctx, &event) {
-					switch sent.Type {
-					case AnthropicStreamEventTypeContentBlockStart:
-						if open || *sent.Index != len(blocks) || sent.ContentBlock == nil {
-							t.Fatalf("block %d opens after %d blocks: %+v", *sent.Index, len(blocks), sent.ContentBlock)
-						}
-						blocks, partial, open = append(blocks, *sent.ContentBlock), "", true
-					case AnthropicStreamEventTypeContentBlockDelta:
-						last := &blocks[len(blocks)-1]
-						if !open || *sent.Index != len(blocks)-1 {
-							t.Fatalf("a delta of block %d after %d blocks", *sent.Index, len(blocks))
-						}
-						for into, more := range map[**string]*string{&last.Text: sent.Delta.Text, &last.Thinking: sent.Delta.Thinking} {
-							if more != nil {
-								joined := *more
-								if *into != nil {
-									joined = **into + *more
-								}
-								*into = &joined
-							}
-						}
-						if sent.Delta.PartialJSON != nil {
-							partial += *sent.Delta.PartialJSON
-						}
-					case AnthropicStreamEventTypeContentBlockStop:
-						if !open || *sent.Index != len(blocks)-1 {
-							t.Fatalf("block %d closes, and %d opened", *sent.Index, len(blocks))
-						}
-						if open = false; partial != "" {
-							blocks[len(blocks)-1].Input = json.RawMessage(partial)
-						}
-					case AnthropicStreamEventTypeMessageDelta:
-						if sent.Delta.StopSequence != nil || *sent.Delta.StopReason != whole.StopReason {
-							t.Errorf("the stream ends with %q and %v, the whole reply with %q", *sent.Delta.StopReason, sent.Delta.StopSequence, whole.StopReason)
-						}
-					case AnthropicStreamEventTypeMessageStop:
-						stopped = true
-					case AnthropicStreamEventTypeMessageStart:
-					default:
-						t.Errorf("the stream holds the event %s", sent.Type)
-					}
-				}
-			}
-			if got := contentJSON(t, blocks); got != normalJSON(t, test.want) || open || !stopped {
-				t.Errorf("the stream holds\n%s\nnot\n%s", got, normalJSON(t, test.want))
+			whole, streamed := inClaudesForm(t, test.events, test.output)
+			if want := normalJSON(t, test.want); whole != want || streamed != want {
+				t.Errorf("the whole reply holds\n%s\nand the stream\n%s\nnot\n%s", whole, streamed, want)
 			}
 		})
 	}
+}
+
+// inClaudesForm converts a reply of OpenAI's Responses API, given as its events and its output, and returns the content
+// of the whole reply and of the stream, whose blocks open and close one after another.
+func inClaudesForm(t *testing.T, events []string, output string) (whole, streamed string) {
+	t.Helper()
+	end := `{"id":"resp_1","object":"response","status":"completed","model":"gpt","output":` + output + `,"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}}`
+	var reply schemas.BifrostResponsesResponse
+	if err := json.Unmarshal([]byte(end), &reply); err != nil {
+		t.Fatal(err)
+	}
+	message := ToAnthropicResponsesResponse(schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), &reply)
+	ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
+	var blocks []AnthropicContentBlock
+	partial, open, stopped := "", false, false
+	for _, raw := range append(append([]string{`{"type":"response.created","response":{"id":"resp_1","model":"gpt"}}`}, events...), `{"type":"response.completed","response":`+end+`}`) {
+		var event schemas.BifrostResponsesStreamResponse
+		if err := json.Unmarshal([]byte(raw), &event); err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		for _, sent := range ToAnthropicResponsesStreamResponse(ctx, &event) {
+			switch sent.Type {
+			case AnthropicStreamEventTypeContentBlockStart:
+				if open || *sent.Index != len(blocks) || sent.ContentBlock == nil {
+					t.Fatalf("block %d opens after %d blocks: %+v", *sent.Index, len(blocks), sent.ContentBlock)
+				}
+				blocks, partial, open = append(blocks, *sent.ContentBlock), "", true
+			case AnthropicStreamEventTypeContentBlockDelta:
+				last := &blocks[len(blocks)-1]
+				if !open || *sent.Index != len(blocks)-1 {
+					t.Fatalf("a delta of block %d after %d blocks", *sent.Index, len(blocks))
+				}
+				for into, more := range map[**string]*string{&last.Text: sent.Delta.Text, &last.Thinking: sent.Delta.Thinking} {
+					if more != nil {
+						joined := *more
+						if *into != nil {
+							joined = **into + *more
+						}
+						*into = &joined
+					}
+				}
+				if sent.Delta.Citation != nil {
+					if last.Citations == nil {
+						last.Citations = &AnthropicCitations{}
+					}
+					last.Citations.TextCitations = append(last.Citations.TextCitations, *sent.Delta.Citation)
+				}
+				if sent.Delta.PartialJSON != nil {
+					partial += *sent.Delta.PartialJSON
+				}
+			case AnthropicStreamEventTypeContentBlockStop:
+				if !open || *sent.Index != len(blocks)-1 {
+					t.Fatalf("block %d closes, and %d opened", *sent.Index, len(blocks))
+				}
+				if open = false; partial != "" {
+					blocks[len(blocks)-1].Input = json.RawMessage(partial)
+				}
+			case AnthropicStreamEventTypeMessageDelta:
+				if sent.Delta.StopSequence != nil || *sent.Delta.StopReason != message.StopReason {
+					t.Errorf("the stream ends with %q and %v, the whole reply with %q", *sent.Delta.StopReason, sent.Delta.StopSequence, message.StopReason)
+				}
+			case AnthropicStreamEventTypeMessageStop:
+				stopped = true
+			case AnthropicStreamEventTypeMessageStart:
+			default:
+				t.Errorf("the stream holds the event %s", sent.Type)
+			}
+		}
+	}
+	if open || !stopped {
+		t.Error("the stream has no end")
+	}
+	return contentJSON(t, message.Content), contentJSON(t, blocks)
 }
 
 func contentJSON(t *testing.T, blocks []AnthropicContentBlock) string {

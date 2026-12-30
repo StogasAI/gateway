@@ -620,11 +620,18 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	return responses, ctx.GetUserValues(), nil
 }
 
-// stateStrictness says for OpenAI's Responses API what Claude's API does with the schemas of a Messages request. That API
+// hostedResults are the values of include that return what a hosted tool of OpenAI's found or wrote.
+var hostedResults = map[schemas.ResponsesToolType]string{
+	schemas.ResponsesToolTypeWebSearch:       "web_search_call.action.sources",
+	schemas.ResponsesToolTypeCodeInterpreter: "code_interpreter_call.outputs",
+}
+
+// matchClaudeDefaults asks OpenAI's Responses API for what Claude's API does with every Messages request. That API
 // reads a function without strict as strict, and has the model fill in every property (capture openai/null-strict), while
 // to Claude such a schema is guidance. Claude holds a reply to an output schema, and so does OpenAI where its strict mode
-// takes the schema, which elsewhere guides the reply.
-func (r *ResolvedRequest) stateStrictness() {
+// takes the schema, which elsewhere guides the reply. Claude's reply names the pages that a search found and holds what
+// a run of code wrote, which OpenAI returns only on request.
+func (r *ResolvedRequest) matchClaudeDefaults() {
 	if !r.Messages || r.responses == nil || r.UsesClaudeWire() || r.Bridged() {
 		return
 	}
@@ -634,6 +641,9 @@ func (r *ResolvedRequest) stateStrictness() {
 			guides := *function
 			guides.Strict = new(false)
 			tools[index].ResponsesToolFunction = &guides
+		}
+		if result := hostedResults[tools[index].Type]; result != "" && r.takesResponsesControls() && !slices.Contains(r.responses.Include, result) {
+			r.responses.Include = append(slices.Clip(r.responses.Include), result)
 		}
 	}
 	r.responses.Tools = tools
