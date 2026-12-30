@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 	const (
 		azure, chutes = "azure-glm-5.2-v1-fireworks-hosted-us", "chutes-glm-5.2"
 		grammar       = `"tools":[{"type":"custom","custom":{"name":"f","format":{"type":"grammar","grammar":{"syntax":"regex","definition":"[a-z]+"}}}}]`
-		none          = " No deployment for this request takes it all, and routing.dropParameters of the key's policies lets none leave it out."
+		none          = " No deployment for this request takes all the parameters that %s requires."
 	)
 	for _, test := range []struct{ name, setting, settings, served, refusal, param string }{
 		{name: "everything may go", setting: `true`, settings: `"top_k":5,"verbosity":"low","future_field":1`, served: azure},
@@ -63,9 +64,9 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			setting := `{"routing":{"dropParameters":` + test.setting + `}`
 			for where, document := range map[string]string{
-				"the policy itself": setting + `}`,
-				"a rule":            `{"rules":{"r":` + setting + `}}}`,
-				"a matched rule":    `{"rules":{"r":{"when":"'model' in request.params",` + setting[1:] + `}}}`,
+				"routing.dropParameters of the key policy": setting + `}`,
+				`rule "always" of the key policy`:          `{"rules":{"always":` + setting + `}}}`,
+				`rule "matched" of the key policy`:         `{"rules":{"matched":{"when":"'model' in request.params",` + setting[1:] + `}}}`,
 			} {
 				resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions",
 					Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document),
@@ -77,7 +78,7 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 					continue
 				}
 				refusal := PublicError(err)
-				if err == nil || refusal.StatusCode != 400 || refusal.Code != "unsupported_parameter" || refusal.Param != test.param || refusal.Message != test.refusal+none {
+				if err == nil || refusal.StatusCode != 400 || refusal.Code != "unsupported_parameter" || refusal.Param != test.param || refusal.Message != test.refusal+fmt.Sprintf(none, where) {
 					t.Errorf("%s: %+v", where, refusal)
 				}
 			}
@@ -99,10 +100,12 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 	loadTestCatalog(t)
 	const (
 		azure, chutes = "azure-glm-5.2-v1-fireworks-hosted-us", "chutes-glm-5.2"
-		byRequest     = " No deployment for this request takes it all, and provider.require_parameters lets none leave it out."
-		byPolicy      = " No deployment for this request takes it all, and routing.dropParameters of the key's policies lets none leave it out."
+		takesAll      = " No deployment for this request takes all the parameters that "
+		byRequest     = takesAll + "provider.require_parameters requires."
+		byPolicy      = takesAll + "routing.dropParameters of the organization policy requires."
+		byBoth        = takesAll + `rule "chutes" of the organization policy and provider.require_parameters require.`
 	)
-	for _, test := range []struct{ name, provider, policy, settings, served, refusal string }{
+	for _, test := range []struct{ name, provider, policy, rules, settings, served, refusal string }{
 		{name: "off", provider: `{"require_parameters":false}`, settings: `"top_k":5`, served: azure},
 		{name: "null", provider: `{"require_parameters":null}`, settings: `"top_k":5`, served: azure},
 		{name: "on", provider: `{"require_parameters":true}`, settings: `"top_k":5`, served: chutes},
@@ -112,6 +115,9 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 		{name: "a parameter that a policy lets go", provider: `{"require_parameters":true}`, policy: `true`, settings: `"verbosity":"low"`, refusal: "Unsupported parameter: 'verbosity'." + byRequest},
 		{name: "an unknown field that a policy keeps", provider: `{"require_parameters":true}`, policy: `{"deny":["unknown_fields"]}`, settings: `"top_k":5,"future_field":1`,
 			refusal: "Unknown parameter: 'future_field'." + byPolicy},
+		{name: "what a policy keeps at one deployment", provider: `{"require_parameters":true}`, rules: `{"chutes":{"when":"provider.id == 'chutes'","routing":{"dropParameters":{"deny":["unknown_fields"]}}}}`,
+			settings: `"top_k":5,"future_field":1`, refusal: "Unsupported parameter: 'top_k'." + byBoth},
+		{name: "what the request and a policy both keep", provider: `{"require_parameters":true}`, policy: `false`, settings: `"verbosity":"low"`, refusal: "Unsupported parameter: 'verbosity'." + byPolicy},
 		{name: "off beside a policy", provider: `{"require_parameters":false}`, policy: `false`, settings: `"top_k":5`, served: chutes},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -119,7 +125,10 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 			if test.policy != "" {
 				routing += `,"dropParameters":` + test.policy
 			}
-			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: composedPolicy(t, routing+`}}`),
+			if routing += `}`; test.rules != "" {
+				routing += `,"rules":` + test.rules
+			}
+			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: composedPolicy(t, routing+`}`),
 				Body: requestBody("glm-5.2", test.settings+`,"provider":`+test.provider+`,"messages":[{"role":"user","content":"hi"}]`)})
 			if test.refusal == "" {
 				if err != nil || resolved.Deployment.ID != test.served {

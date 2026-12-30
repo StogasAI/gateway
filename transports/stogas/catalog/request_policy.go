@@ -743,7 +743,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				continue
 			}
 			if names, origin := facts.request.needed(value.Config, preference); len(names) > 0 {
-				lacking.add(names)
+				lacking.add(names, origin == nil)
 				routed(&lacking.by, value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedParameters, Parameters: names, Origin: origin})

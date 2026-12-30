@@ -518,6 +518,27 @@ func together(refusals []billing.RefusedBy) billing.RefusedBy {
 	return by
 }
 
+// settingHolders names the settings that refused a request's pairs, and whether a rule, one policy or several hold them:
+// the rule that did it alone, or else the settings of the policies by their scopes, which read in the order that they
+// compose, from the organization's policy to the request's.
+func settingHolders(refusals []billing.RefusedBy, settings string) (name, holder string) {
+	by := together(refusals)
+	if by.Rule != "" {
+		return fmt.Sprintf("rule %q of the %s policy", by.Rule, by.Policy.Scope), "rule"
+	}
+	order := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope, policy.RequestScope}
+	var scopes []string
+	for _, scope := range order {
+		if slices.ContainsFunc(refusals, func(by billing.RefusedBy) bool { return by.Policy.Scope == scope }) {
+			scopes = append(scopes, string(scope))
+		}
+	}
+	if holder = "policies"; by != (billing.RefusedBy{}) {
+		holder = "policy"
+	}
+	return fmt.Sprintf("%s of the %s %s", settings, policy.Enumerated(scopes, "and"), holder), holder
+}
+
 // routingRefusal is the error for a request whose every pair the routing lists or filters of
 // policies removed. It names their scopes and a rule that did it alone, so the client knows that a
 // policy, not the model or a credential, left nothing. Key readers see these policies' routing in
@@ -526,23 +547,12 @@ func together(refusals []billing.RefusedBy) billing.RefusedBy {
 func routingRefusal(refusals []billing.RefusedBy) APIError {
 	public := ErrModelUnavailable
 	public.RefusedBy = together(refusals)
-	if rule := public.RefusedBy.Rule; rule != "" {
-		public.Message = fmt.Sprintf("Rule %q of the %s policy leaves no deployment for this request. Change the request or the rule.", rule, public.RefusedBy.Policy.Scope)
-		return public
+	name, holder := settingHolders(refusals, "the routing lists and filters")
+	leave := "leave"
+	if holder == "rule" {
+		leave = "leaves"
 	}
-	// Scopes read in the order that they compose, from the organization's policy to the request's.
-	order := []policy.Scope{policy.OrganizationScope, policy.FolderScope, policy.RoleScope, policy.MemberScope, policy.CredentialScope, policy.KeyScope, policy.RequestScope}
-	var scopes []string
-	for _, scope := range order {
-		if slices.ContainsFunc(refusals, func(by billing.RefusedBy) bool { return by.Policy.Scope == scope }) {
-			scopes = append(scopes, string(scope))
-		}
-	}
-	if public.RefusedBy != (billing.RefusedBy{}) {
-		public.Message = fmt.Sprintf("The routing lists and filters of the %s policy leave no deployment for this request. Change the request or the policy.", scopes[0])
-		return public
-	}
-	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", policy.Enumerated(scopes, "and"))
+	public.Message = fmt.Sprintf("%s %s no deployment for this request. Change the request or the %s.", strings.ToUpper(name[:1])+name[1:], leave, holder)
 	return public
 }
 
@@ -551,7 +561,10 @@ type lackedParameters struct {
 	// names are those that the deployment with the fewest of them lacks, so a request without them has one, and
 	// unknown the fields that policy.UnknownFields among them stands for.
 	names, unknown []string
-	by             []billing.RefusedBy
+	// by are the policies that keep what a deployment lacks, and byRequest says that the request's own
+	// provider.require_parameters keeps what another one does.
+	by        []billing.RefusedBy
+	byRequest bool
 }
 
 // needed returns the parameters that a deployment may not leave out: those that the request's policies keep
@@ -573,17 +586,20 @@ func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPrefer
 	return names, origin
 }
 
-// add records the parameters that one deployment lacks.
-func (l *lackedParameters) add(names []string) {
+// add records the parameters that one deployment lacks, and whether no policy keeps one of them.
+func (l *lackedParameters) add(names []string, byRequest bool) {
 	if l.names == nil || len(names) < len(l.names) {
 		l.names = names
 	}
+	l.byRequest = l.byRequest || byRequest
 }
 
 // refusal is the error for such a request, which begins as OpenAI's does.
 func (l *lackedParameters) refusal() APIError {
 	public := ErrUnsupportedParameter
-	public.RefusedBy = together(l.by)
+	if !l.byRequest {
+		public.RefusedBy = together(l.by)
+	}
 	var known []string
 	for _, name := range l.names {
 		if name != policy.UnknownFields {
@@ -604,11 +620,19 @@ func (l *lackedParameters) refusal() APIError {
 		known = append(known, l.unknown...)
 	}
 	public.Param = known[0]
-	setting := "provider.require_parameters"
+	var settings []string
 	if len(l.by) > 0 {
-		setting = "routing.dropParameters of the key's policies"
+		setting, _ := settingHolders(l.by, "routing.dropParameters")
+		settings = append(settings, setting)
 	}
-	public.Message += "No deployment for this request takes it all, and " + setting + " lets none leave it out."
+	if l.byRequest {
+		settings = append(settings, "provider.require_parameters")
+	}
+	require := " requires."
+	if len(settings) > 1 {
+		require = " require."
+	}
+	public.Message += "No deployment for this request takes all the parameters that " + strings.Join(settings, " and ") + require
 	return public
 }
 
