@@ -366,7 +366,9 @@ func TestMemoryPressureEndsEncryptedUploadBeforeItsFirstRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	wire, _ := f.request(metadata, []byte("{}"))
-	baseline := f.server.memory.reserved.Load()
+	// The gateway releases the session's quote after its answer, which the client can have before.
+	onlyTheSession := func() bool { return f.server.memory.reserved.Load() == encryptedSessionRetainedBytes }
+	eventually(t, "the session alone holds memory", onlyTheSession)
 	body, upload := io.Pipe()
 	t.Cleanup(func() { _ = upload.Close() })
 	request, err := http.NewRequest(http.MethodPost, endpoint.URL+sessionPath, body)
@@ -411,11 +413,7 @@ func TestMemoryPressureEndsEncryptedUploadBeforeItsFirstRecord(t *testing.T) {
 	if response.StatusCode != http.StatusServiceUnavailable || !slices.Contains([]string{"1", "2"}, response.Header.Get("Retry-After")) {
 		t.Fatalf("ended encrypted upload answered %d with Retry-After %q", response.StatusCode, response.Header.Get("Retry-After"))
 	}
-	for start := time.Now(); f.server.memory.reserved.Load() != baseline; time.Sleep(time.Millisecond) {
-		if time.Since(start) > 5*time.Second {
-			t.Fatalf("ended encrypted upload left %d bytes charged", f.server.memory.reserved.Load()-baseline)
-		}
-	}
+	eventually(t, "the ended upload holds nothing", onlyTheSession)
 }
 
 // stalledHTTP1Upload starts an HTTP/1 upload that declares a body and never

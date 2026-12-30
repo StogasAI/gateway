@@ -54,6 +54,8 @@ func TestExportsGiveWayToRequests(t *testing.T) {
 		}
 		check := func(step, want string, dropped uint64) {
 			t.Helper()
+			// An export that ends gives its memory back at once and is counted a moment later.
+			synctest.Wait()
 			if got := held(); got != want || s.exports.Diagnostics().Dropped != dropped {
 				t.Fatalf("%s: %s MiB with %d exports dropped, want %s with %d: %+v %d", step, got, s.exports.Diagnostics().Dropped, want, dropped, s.exports.Diagnostics(), s.memory.reserved.Load())
 			}
@@ -83,6 +85,7 @@ func TestExportsGiveWayToRequests(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a request that the exports of its organization keep out: %v", err)
 		}
+		synctest.Wait()
 		if d := s.exports.Diagnostics(); d.Dropped <= 4 || s.memory.reserved.Load() > s.memory.startBudgetBytes() {
 			t.Fatalf("%s with %d exports dropped", held(), d.Dropped)
 		}

@@ -806,8 +806,9 @@ func TestAConnectionThatPaysComesFirst(t *testing.T) {
 				}
 				leave = append(leave, left)
 			}
+			var answered sync.WaitGroup
 			for waiting, get := range []func(...string){vain, pays} {
-				go get([]string{"/vain", "/pays"}[waiting])
+				answered.Go(func() { get([]string{"/vain", "/pays"}[waiting]) })
 				eventually(t, "the check waits", func() bool { return exchanges().Customers.Waiting == waiting+1 })
 			}
 			// The one that comes first gives its place to the other.
@@ -818,6 +819,7 @@ func TestAConnectionThatPaysComesFirst(t *testing.T) {
 			for _, leave := range leave[1:] {
 				leave()
 			}
+			answered.Wait()
 		})
 	}
 }
