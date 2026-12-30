@@ -5,21 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 type sharedPolicySource struct {
-	cacheKey  string
-	raw       json.RawMessage
-	value     *policy.Source
-	plan      *sharedRedactionPlan
-	rulePlans []*sharedRedactionPlan
-	bytes     int64
-	refs      int
-	owners    map[policySourceOwner]struct{}
+	cacheKey string
+	raw      json.RawMessage
+	value    *policy.Source
+	// plan is of the policy's own redaction, and otherPlans are of those that only some requests need: the
+	// redactions of its rules and of its export destinations.
+	plan       *sharedRedactionPlan
+	otherPlans []*sharedRedactionPlan
+	bytes      int64
+	refs       int
+	owners     map[policySourceOwner]struct{}
 }
 
 type policySourceOwner struct {
@@ -270,15 +274,15 @@ func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.Sourc
 		source = &sharedPolicySource{cacheKey: cacheKey, raw: bytes.Clone(raw), value: &compiled}
 		// Intern plugin sections before publishing the immutable source. A
 		// limits-only revision must not keep a second identical PII dictionary.
-		source.plan = c.internSourcePluginsLocked(compiled.Config)
+		source.plan = c.internPluginsLocked(source, compiled.Config)
 		compiled.Rules = append([]policy.Rule{}, compiled.Rules...)
 		for i := range compiled.Rules {
 			rule := &compiled.Rules[i]
 			value := *rule.Value
 			config := *value.Config
 			value.Config, rule.Value = &config, &value
-			if plan := c.internSourcePluginsLocked(&config); plan != nil {
-				source.rulePlans = append(source.rulePlans, plan)
+			if plan := c.internPluginsLocked(source, &config); plan != nil {
+				source.otherPlans = append(source.otherPlans, plan)
 			}
 		}
 
@@ -299,6 +303,21 @@ func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.Sourc
 		return nil, ErrGatewayUnavailable
 	}
 	return source, nil
+}
+
+// buildMatchers builds the matcher of every redaction that the source holds.
+func (source *sharedPolicySource) buildMatchers() error {
+	if source.plan != nil {
+		if _, err := source.plan.get(); err != nil {
+			return err
+		}
+	}
+	for _, plan := range source.otherPlans {
+		if _, err := plan.get(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *keyConfigCache) releaseSources(sources []*sharedPolicySource) {
@@ -323,7 +342,7 @@ func (c *keyConfigCache) releaseSourceLocked(source *sharedPolicySource) {
 		delete(c.sources, source.cacheKey)
 		c.bytes -= source.bytes
 		c.releasePlanLocked(source.plan)
-		for _, plan := range source.rulePlans {
+		for _, plan := range source.otherPlans {
 			c.releasePlanLocked(plan)
 		}
 	}
@@ -339,28 +358,22 @@ func (c *keyConfigCache) composeSources(sources []policy.ScopedSource, digest st
 	return policy.ComposeSources(sources)
 }
 
-// internSourcePluginsLocked shares one matcher among the sources whose
-// redaction settings are equal, whatever else their plugins set.
-func (c *keyConfigCache) internSourcePluginsLocked(config *policy.Config) *sharedRedactionPlan {
-	if config.Plugins == nil || config.Plugins.Redaction == nil {
+// internPluginsLocked shares one matcher among the redactions that are equal,
+// whatever else their plugins set, and returns the plan of the section's own.
+func (c *keyConfigCache) internPluginsLocked(source *sharedPolicySource, config *policy.Config) *sharedRedactionPlan {
+	if config.Plugins == nil {
 		return nil
 	}
-	if c.plans == nil {
-		c.plans = map[[64]byte]*sharedRedactionPlan{}
+	c.internDestinationsLocked(source, config)
+	if config.Plugins.Redaction == nil {
+		return nil
 	}
-	digest := redactionPlanDigest(config)
-	plan := c.plans[digest]
-	if plan == nil {
-		plugins := &policy.Plugins{Redaction: config.Plugins.Redaction}
-		raw, _ := json.Marshal(plugins)
-		plan = c.addPlanLocked(digest, &policy.Config{Plugins: plugins}, int64(len(raw))*4+256)
-	}
-	plan.refs++
+	plan := c.planLocked(config.Plugins.Redaction)
 	// Keep one copy of a dictionary: a limits-only revision drops its own. A
 	// section of redaction alone is the plan's section, so that composition
 	// also counts equal sections of different policies once. The comparison
 	// covers every plugin field, so a section that sets any other plugin keeps it.
-	shared := plan.config.Plugins
+	shared := plan.section
 	if reflect.DeepEqual(*config.Plugins, policy.Plugins{Redaction: config.Plugins.Redaction}) {
 		config.Plugins = shared
 	} else if config.Plugins.Redaction != shared.Redaction {
@@ -369,4 +382,26 @@ func (c *keyConfigCache) internSourcePluginsLocked(config *policy.Config) *share
 		config.Plugins = &plugins
 	}
 	return plan
+}
+
+// internDestinationsLocked gives the redaction of each export destination the shared matcher.
+func (c *keyConfigCache) internDestinationsLocked(source *sharedPolicySource, config *policy.Config) {
+	exports := config.Plugins.Export
+	if exports == nil || !slices.ContainsFunc(exports.Destinations, func(d exportconfig.Destination) bool { return d.Redaction != nil }) {
+		return
+	}
+	destinations := slices.Clone(exports.Destinations)
+	for i := range destinations {
+		if destinations[i].Redaction == nil {
+			continue
+		}
+		// The source compiled, so this redaction does too.
+		selected, _ := destinations[i].Redaction.ForRecords()
+		plan := c.planLocked(selected)
+		source.otherPlans = append(source.otherPlans, plan)
+		destinations[i].Redaction = destinations[i].Redaction.Sharing(plan.get)
+	}
+	plugins := *config.Plugins
+	plugins.Export = &exportconfig.Config{Destinations: destinations}
+	config.Plugins = &plugins
 }

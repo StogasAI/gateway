@@ -6,6 +6,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
@@ -179,8 +180,8 @@ func (c *Config) RefusingPlugins() []RefusingPlugin {
 	}
 	var refusing []RefusingPlugin
 	for i, plugins := range c.PluginSources {
-		if plugins.Redaction != nil && RedactionActions[plugins.Redaction.Action] == redaction.ActionRefuse {
-			refusing = append(refusing, RefusingPlugin{plugins.RedactionDigest(), c.pluginOrigins[i]})
+		if plugins.Redaction.Refuses() {
+			refusing = append(refusing, RefusingPlugin{plugins.Redaction.Digest(), c.pluginOrigins[i]})
 		}
 		if plugins.Screening != nil {
 			for _, service := range plugins.Screening.Services {
@@ -245,7 +246,8 @@ func (e *SectionsError) Unwrap() error { return e.err }
 // finite: exportconfig.MaxDestinations destinations, screeningconfig.MaxServices
 // services, redaction.MaxLiterals literal rules in
 // redaction.MaxLiteralTotalBytes, and the custom patterns that one redaction
-// policy compiles. Each section passed the same bounds alone.
+// policy compiles, counting the redactions of its destinations. Each section
+// passed the same bounds alone.
 func CheckSections(sections []*Plugins) error {
 	seen := make(map[*Plugins]bool, len(sections))
 	var literals []redaction.Literal
@@ -255,9 +257,13 @@ func CheckSections(sections []*Plugins) error {
 			continue
 		}
 		seen[plugins] = true
-		if plugins.Redaction != nil {
-			literals = append(literals, plugins.Redaction.Literals...)
-			for _, pattern := range plugins.Redaction.CustomPatterns {
+		redactions, err := plugins.redactions()
+		if err != nil {
+			return configError("%v", err)
+		}
+		for _, selected := range redactions {
+			literals = append(literals, selected.Literals...)
+			for _, pattern := range selected.CustomPatterns {
 				patterns[pattern] = true
 			}
 		}
@@ -292,15 +298,59 @@ func CheckSections(sections []*Plugins) error {
 	return nil
 }
 
-// checkSections bounds a policy with its rules when it compiles.
-func (s *Source) checkSections() error {
-	if len(s.Rules) == 0 {
+// redactions are the redactions of a plugin section: its own, and those of its export destinations.
+func (p *Plugins) redactions() (redactions []*redactionconfig.Config, err error) {
+	if p.Redaction != nil {
+		redactions = append(redactions, p.Redaction)
+	}
+	if p.Export == nil {
+		return redactions, nil
+	}
+	for _, destination := range p.Export.Destinations {
+		if destination.Redaction == nil {
+			continue
+		}
+		selected, err := destination.Redaction.ForRecords()
+		if err != nil {
+			return nil, err
+		}
+		redactions = append(redactions, selected)
+	}
+	return redactions, nil
+}
+
+// checkPatterns compiles the custom patterns of the section and of its export destinations.
+func (p *Plugins) checkPatterns() error {
+	if p == nil {
 		return nil
 	}
+	redactions, err := p.redactions()
+	if err != nil {
+		return configError("%v", err)
+	}
+	var patterns []redaction.CustomPattern
+	for _, selected := range redactions {
+		for _, pattern := range selected.CustomPatterns {
+			patterns = append(patterns, redaction.CustomPattern{Expression: pattern})
+		}
+	}
+	if err := redaction.ValidateCustomPatterns(patterns); err != nil {
+		return configError("%v", err)
+	}
+	return nil
+}
+
+// checkSections bounds a policy with its rules when it compiles.
+func (s *Source) checkSections() error {
 	sections := make([]*Plugins, 0, 1+len(s.Rules))
 	sections = append(sections, s.Config.Plugins)
 	for _, rule := range s.Rules {
 		sections = append(sections, rule.Value.Config.Plugins)
+	}
+	for _, plugins := range sections {
+		if err := plugins.checkPatterns(); err != nil {
+			return err
+		}
 	}
 	return CheckSections(sections)
 }

@@ -23,7 +23,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
@@ -164,7 +164,7 @@ var encryptablePlugins = []struct {
 }{{"export", permissionExport}, {"instructions", permissionInstructions}, {"redaction", permissionRedaction}, {"screening", permissionScreening}}
 
 // maxSealedDepth bounds how deep inside a plugin the parser looks for sealed
-// values. The plugins' own settings nest five levels deep.
+// values. The plugins' own settings nest seven levels deep.
 const maxSealedDepth = 8
 
 // receiverHeaders are the purposes of the headers of an export destination and of
@@ -686,7 +686,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 		}
 	}
 	if compiler.prepare {
-		// A stored policy that only a combined view shows passed these bounds
+		// A stored policy that only a combined view shows passed these checks
 		// when it was saved.
 		if err := source.checkSections(); err != nil {
 			return nil, err
@@ -704,7 +704,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 			IntervalMilliseconds *int `json:"intervalMilliseconds"`
 		} `json:"pacing"`
 		PromptCaching  *string                 `json:"promptCaching"`
-		Redaction      *sourceRedaction        `json:"redaction"`
+		Redaction      *redactionconfig.Source `json:"redaction"`
 		Screening      *screeningconfig.Config `json:"screening"`
 		TextExtraction TextExtraction          `json:"textExtraction"`
 	}
@@ -728,118 +728,20 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 			}
 		}
 	}
-	selected, err := compileSourceRedaction(doc.Redaction)
-	if err != nil {
-		return nil, err
-	}
-	result := &Plugins{Classification: doc.Classification, Redaction: selected, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
+	result := &Plugins{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
 		}
 		result.PromptCaching = *doc.PromptCaching
 	}
+	if doc.Redaction != nil {
+		var err error
+		if result.Redaction, err = doc.Redaction.Config(); err != nil {
+			return nil, configError("%v", err)
+		}
+	}
 	return result, result.validate()
-}
-
-type sourceRedaction struct {
-	Presets       []string `json:"presets"`
-	CustomPattern *string  `json:"customPattern"`
-	Literals      []struct {
-		Values     []string `json:"values"`
-		IgnoreCase bool     `json:"ignoreCase"`
-		WholeWord  *bool    `json:"wholeWord"`
-		Fuzzy      bool     `json:"fuzzy"`
-	} `json:"literals"`
-	Parts  []string `json:"parts"`
-	Action *string  `json:"action"`
-}
-
-func compileSourceRedaction(source *sourceRedaction) (*Redaction, error) {
-	if source == nil {
-		return nil, nil
-	}
-	if source.Presets != nil && len(source.Presets) == 0 {
-		return nil, configError("redaction presets require at least one preset")
-	}
-	selected := &Redaction{Presets: []string{}}
-	for _, name := range source.Presets {
-		if !redactionPresets[name] {
-			return nil, configError("unknown redaction preset %q", name)
-		}
-		if slices.Contains(selected.Presets, name) {
-			return nil, configError("duplicate redaction preset %q", name)
-		}
-		selected.Presets = append(selected.Presets, name)
-	}
-	sort.Strings(selected.Presets)
-	if source.CustomPattern != nil {
-		selected.CustomPatterns = []string{*source.CustomPattern}
-	}
-	if source.Literals != nil && len(source.Literals) == 0 {
-		return nil, configError("invalid literal groups")
-	}
-	for _, group := range source.Literals {
-		if len(group.Values) == 0 || len(selected.Literals)+len(group.Values) > redaction.MaxLiterals {
-			return nil, configError("literal groups require 1–1,000 values in total")
-		}
-		for _, text := range group.Values {
-			selected.Literals = append(selected.Literals, redaction.Literal{Text: text, IgnoreCase: group.IgnoreCase, WholeWord: group.WholeWord, Fuzzy: group.Fuzzy})
-		}
-	}
-	if len(selected.Literals) > 0 {
-		if err := redaction.ValidateLiterals(selected.Literals); err != nil {
-			return nil, err
-		}
-		selected.Literals = redaction.NormalizeLiterals(selected.Literals)
-	}
-	if source.Parts != nil {
-		if len(source.Parts) == 0 {
-			return nil, configError("redaction parts require at least one part")
-		}
-		parts, err := redactionParts(source.Parts)
-		if err != nil {
-			return nil, err
-		}
-		selected.Parts = canonicalRedactionParts(parts)
-	}
-	if source.Action != nil {
-		if _, known := RedactionActions[*source.Action]; !known {
-			return nil, configError("unknown redaction action %q", *source.Action)
-		}
-		// The default action has one spelling, so that equal redactions share a matcher.
-		if *source.Action != "replace" {
-			selected.Action = *source.Action
-		}
-	}
-	compiled := &Plugins{Redaction: selected}
-	if err := compiled.validate(); err != nil {
-		return nil, err
-	}
-	return selected, nil
-}
-
-// canonicalRedactionParts names parts in one spelling: nothing for the whole request, which is
-// the default, and "request" wherever every request part is read.
-func canonicalRedactionParts(parts redaction.Parts) []string {
-	if parts == redaction.RequestParts {
-		return nil
-	}
-	var names []string
-	for _, name := range RedactionParts {
-		named := redaction.PartsOf(redaction.PartResponse)
-		if part, ok := redactionRequestParts[name]; ok {
-			named = redaction.PartsOf(part)
-		} else if name == "request" {
-			named = redaction.RequestParts
-		}
-		whole := parts&redaction.RequestParts == redaction.RequestParts
-		if parts&named != named || whole && name != "request" && name != "response" {
-			continue
-		}
-		names = append(names, name)
-	}
-	return names
 }
 
 // OpenSource compiles the complete plaintext policy inside the gateway. Source
@@ -916,6 +818,9 @@ func (d *SourceDocument) openPlugins(organizationID string, key customerkey.Keys
 	combined := canonicalSourceFields(section)
 	defer clear(combined)
 	plugins, err := compileSourcePlugins(combined)
+	if err == nil {
+		err = plugins.checkPatterns()
+	}
 	if err != nil {
 		return nil, nil, configError("invalid encrypted plugin configuration")
 	}
@@ -991,11 +896,12 @@ func sourceJSONFields(shape reflect.Type) map[string]reflect.Type {
 	}
 	fields := make(map[string]reflect.Type, shape.NumField())
 	for field := range shape.Fields() {
-		if field.PkgPath != "" {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if field.Anonymous && name == "" {
+			maps.Copy(fields, sourceJSONFields(field.Type))
 			continue
 		}
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "-" {
+		if field.PkgPath != "" || name == "-" {
 			continue
 		}
 		if name == "" {

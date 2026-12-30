@@ -16,6 +16,8 @@ const (
 	maxCustomInstructions   = 4_096
 )
 
+// ErrInvalidPolicy matches every error of a redaction that does not compile. The error's text is the reason
+// alone, and never quotes what the redaction looks for.
 var ErrInvalidPolicy = errors.New("invalid PII redaction policy")
 
 // CustomPattern replaces each nonempty match with <CUSTOM_PII>. Expressions
@@ -436,21 +438,21 @@ func ValidateCustomPatterns(patterns []CustomPattern) error {
 
 func compileCustomPatterns(patterns []CustomPattern) ([]*customMatcher, error) {
 	if len(patterns) > maxCustomPatterns {
-		return nil, policyError("custom pattern count exceeds %d", maxCustomPatterns)
+		return nil, policyError("a policy has at most %d custom patterns", maxCustomPatterns)
 	}
 	seen := make(map[string]struct{}, len(patterns))
 	compiled := make([]*customMatcher, 0, len(patterns))
 	totalInstructions := 0
-	for index, pattern := range patterns {
+	for _, pattern := range patterns {
 		expression := pattern.Expression
 		if expression == "" {
-			return nil, policyError("custom pattern %d is empty", index)
+			return nil, policyError("a custom pattern is empty")
 		}
 		if !utf8.ValidString(expression) {
-			return nil, policyError("custom pattern %d is not valid UTF-8", index)
+			return nil, policyError("a custom pattern is not valid UTF-8")
 		}
 		if len(expression) > maxCustomPatternBytes {
-			return nil, policyError("custom pattern %d exceeds %d bytes", index, maxCustomPatternBytes)
+			return nil, policyError("a custom pattern exceeds %d bytes", maxCustomPatternBytes)
 		}
 		if _, duplicate := seen[expression]; duplicate {
 			continue
@@ -458,28 +460,30 @@ func compileCustomPatterns(patterns []CustomPattern) ([]*customMatcher, error) {
 		seen[expression] = struct{}{}
 
 		parsed, parseErr := syntax.Parse(expression, syntax.Perl)
-		if parseErr != nil {
-			return nil, policyError("custom pattern %d has invalid syntax", index)
+		if invalid := (*syntax.Error)(nil); errors.As(parseErr, &invalid) {
+			return nil, policyError("a custom pattern has invalid syntax: %s", invalid.Code)
+		} else if parseErr != nil {
+			return nil, policyError("a custom pattern has invalid syntax")
 		}
 		parsed = parsed.Simplify()
 		if minimumRegexpRunes(parsed) == 0 {
-			return nil, policyError("custom pattern %d can match without consuming text", index)
+			return nil, policyError("a custom pattern can match empty text")
 		}
 		program, compileErr := syntax.Compile(parsed)
 		if compileErr != nil {
-			return nil, policyError("custom pattern %d cannot be compiled", index)
+			return nil, policyError("a custom pattern does not compile")
 		}
 		totalInstructions += len(program.Inst)
 		if totalInstructions > maxCustomInstructions {
-			return nil, policyError("custom patterns exceed the complexity limit")
+			return nil, policyError("the custom patterns are too complex")
 		}
 		matcher, err := regexp.Compile(expression)
 		if err != nil {
-			return nil, policyError("custom pattern %d cannot be compiled", index)
+			return nil, policyError("a custom pattern does not compile")
 		}
 		matcher.Longest()
 		if customPatternTouchesPlaceholder(matcher) {
-			return nil, policyError("custom patterns can match redaction placeholders")
+			return nil, policyError("a custom pattern can match a placeholder such as <EMAIL_ADDRESS>")
 		}
 		compiled = append(compiled, newCustomMatcher(expression, program))
 	}
@@ -515,8 +519,14 @@ func minimumRegexpRunes(expression *syntax.Regexp) int {
 	}
 }
 
+// invalidPolicy is the reason why a redaction does not compile.
+type invalidPolicy string
+
+func (reason invalidPolicy) Error() string        { return string(reason) }
+func (reason invalidPolicy) Is(target error) bool { return target == ErrInvalidPolicy }
+
 func policyError(format string, arguments ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalidPolicy, fmt.Sprintf(format, arguments...))
+	return invalidPolicy(fmt.Sprintf(format, arguments...))
 }
 
 func (m entityMask) has(entity Entity) bool {

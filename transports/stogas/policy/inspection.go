@@ -15,6 +15,7 @@ import (
 	"cel.dev/cel-go/common/types"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 )
 
 // Inspection shares the execution compiler. Persistence, resource access and
@@ -34,7 +35,7 @@ type Inspection struct {
 
 // InspectionName is a name that a source gives catalog records: a selector of a list, whose Kind is
 // empty, or a constant that an expression compares with a field that holds the IDs of records of
-// Kind.
+// Kind, which Names lists.
 type InspectionName struct {
 	Kind string `json:"kind,omitempty"`
 	Name string `json:"name"`
@@ -86,7 +87,7 @@ func InspectSource(raw []byte) (*Inspection, error) {
 		return nil, err
 	}
 	compiler := &celCompiler{prepare: true}
-	source, err := compileForSave(document, nil, compiler)
+	source, err := document.compile(nil, compiler)
 	if err != nil {
 		return nil, err
 	}
@@ -180,24 +181,6 @@ func InspectStored(raw []byte) (*Inspection, error) {
 	return &Inspection{Digest: source.Digest}, nil
 }
 
-// compileForSave compiles a source with every check that a save runs: CEL type
-// checks, which an unchanged stored source skips, and its redaction patterns.
-func compileForSave(document *SourceDocument, plugins map[[64]byte]*Plugins, compiler *celCompiler) (*Source, error) {
-	source, err := document.compile(plugins, compiler)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateInspectionPlugins(source.Config.Plugins); err != nil {
-		return nil, err
-	}
-	for _, rule := range source.Rules {
-		if err := validateInspectionPlugins(rule.Value.Config.Plugins); err != nil {
-			return nil, err
-		}
-	}
-	return source, nil
-}
-
 // Inspector compiles one bounded source at a time and then composes the result.
 // It retains no source JSON except the document currently being edited. This
 // lets constrained hosts inspect large opaque policies without copying an
@@ -235,11 +218,7 @@ func (v *Inspector) Add(entry InspectionSource) error {
 			return err
 		}
 		// The edited source gets a save's checks, so the preview fails where saving it would.
-		if v.edit.covers(entry) {
-			source, err = compileForSave(document, v.plugins, &celCompiler{prepare: true})
-		} else {
-			source, err = document.compile(v.plugins, &celCompiler{})
-		}
+		source, err = document.compile(v.plugins, &celCompiler{prepare: v.edit.covers(entry)})
 		if err != nil {
 			return err
 		}
@@ -501,22 +480,11 @@ func inspectionReference(entry InspectionSource) map[string]any {
 	return value
 }
 
-func validateInspectionPlugins(plugins *Plugins) error {
-	if plugins == nil || plugins.Redaction == nil {
-		return nil
-	}
-	patterns := make([]redaction.CustomPattern, 0, len(plugins.Redaction.CustomPatterns))
-	for _, pattern := range plugins.Redaction.CustomPatterns {
-		patterns = append(patterns, redaction.CustomPattern{Expression: pattern})
-	}
-	return redaction.ValidateCustomPatterns(patterns)
-}
-
 // inspectedPlugins are the plugins that a request's policies combine to. Redactions combine by
 // the parts they read and what a match does, so the view lists one redaction for each.
 type inspectedPlugins struct {
 	*Plugins
-	Redactions []*Redaction `json:"redactions,omitempty"`
+	Redactions []*redactionconfig.Config `json:"redactions,omitempty"`
 }
 
 func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
@@ -532,7 +500,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 		return nil, err
 	}
 	type union struct {
-		*Redaction
+		*redactionconfig.Config
 		presets, patterns map[string]bool
 	}
 	unions := map[string]union{}
@@ -544,7 +512,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 		key := strings.Join(own.Parts, ",") + "/" + own.Action
 		combined, found := unions[key]
 		if !found {
-			combined = union{&Redaction{Parts: own.Parts, Action: own.Action}, map[string]bool{}, map[string]bool{}}
+			combined = union{&redactionconfig.Config{Parts: own.Parts, Action: own.Action}, map[string]bool{}, map[string]bool{}}
 			unions[key] = combined
 		}
 		for _, preset := range own.Presets {
@@ -564,7 +532,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 		// Each section passed its own bounds when its policy compiled, and the
 		// union of several policies has none.
 		combined.Literals = redaction.NormalizeLiterals(combined.Literals)
-		inspected.Redactions = append(inspected.Redactions, combined.Redaction)
+		inspected.Redactions = append(inspected.Redactions, combined.Config)
 	}
 	return inspected, nil
 }

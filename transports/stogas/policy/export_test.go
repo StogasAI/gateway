@@ -149,6 +149,71 @@ func TestExportDestinationsBoundEachPolicy(t *testing.T) {
 	}
 }
 
+// The redaction of each destination compiles a matcher of its own, so what they look for counts with
+// everything else that one policy redacts.
+func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
+	literals := func(prefix string, count int) map[string]any {
+		values := make([]string, count)
+		for i := range values {
+			values[i] = fmt.Sprintf("%s-%04d", prefix, i)
+		}
+		return map[string]any{"literals": []map[string]any{{"values": values}}}
+	}
+	patterns := func(prefix string, count int) (redactions []any) {
+		for i := range count {
+			redactions = append(redactions, map[string]any{"customPattern": fmt.Sprintf("%s%d[0-9]+", prefix, i)})
+		}
+		return redactions
+	}
+	export := func(redactions ...any) map[string]any {
+		destinations := make([]map[string]any, len(redactions))
+		for i, selected := range redactions {
+			destinations[i] = map[string]any{"url": fmt.Sprintf("https://collector.example/%d", i), "redaction": selected}
+		}
+		return map[string]any{"export": map[string]any{"destinations": destinations}}
+	}
+	rules := func(plugins ...map[string]any) map[string]any {
+		named := map[string]any{}
+		for i, own := range plugins {
+			named[fmt.Sprintf("rule-%d", i)] = map[string]any{"plugins": own}
+		}
+		return named
+	}
+	both := export(literals("a", 600))
+	both["redaction"] = literals("b", 600)
+	var redacting []map[string]any
+	for _, own := range patterns("b", 9) {
+		redacting = append(redacting, map[string]any{"redaction": own})
+	}
+	const tooManyLiterals = "a policy holds at most 1000 redaction literals in 65536 bytes, counting its rules"
+	const tooManyPatterns = "the custom patterns of a policy and its rules exceed the count or complexity of one policy"
+	for _, tc := range []struct {
+		name   string
+		source map[string]any
+		want   string
+	}{
+		{"one destination", map[string]any{"plugins": export(literals("a", 1000))}, ""},
+		{"two destinations", map[string]any{"plugins": export(literals("a", 600), literals("b", 400))}, ""},
+		{"too many in two destinations", map[string]any{"plugins": export(literals("a", 600), literals("b", 401))}, tooManyLiterals},
+		{"too many with the policy's own redaction", map[string]any{"plugins": both}, tooManyLiterals},
+		{"too many with a rule", map[string]any{"plugins": export(literals("a", 600)), "rules": rules(export(literals("b", 600)))}, tooManyLiterals},
+		{"eight patterns", map[string]any{"plugins": export(patterns("a", 8)...)}, ""},
+		{"one pattern in every rule", map[string]any{"rules": rules(export(patterns("a", 1)...), export(patterns("a", 1)...))}, ""},
+		{"too many patterns", map[string]any{"plugins": export(patterns("a", 8)...), "rules": rules(redacting...)}, tooManyPatterns},
+		{"as many as one policy compiles", map[string]any{"plugins": export(patterns("a", 8)...), "rules": rules(redacting[1:]...)}, ""},
+	} {
+		raw, err := json.Marshal(tc.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = CompileSource(raw)
+		var sections *SectionsError
+		if tc.want == "" && err != nil || tc.want != "" && (!errors.As(err, &sections) || !errors.Is(err, ErrInvalidConfig) || err.Error() != tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
 // Only a gateway reads an encrypted plugin, so it counts what a request opens
 // with the other plugins of the same policy, and names that policy.
 func TestOpenedPluginsCountWithTheirOwnPolicy(t *testing.T) {

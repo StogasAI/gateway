@@ -2,7 +2,6 @@ package policy
 
 import (
 	"bytes"
-	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,13 +13,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	_ "time/tzdata"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 )
 
@@ -35,26 +33,13 @@ const (
 	// Without a policy value only the total limit applies. Models reason for
 	// minutes without output, and expiry neither stops nor refunds the call.
 	DefaultOutputIdleTimeout = MaxRequestTimeout
-	MaxCustomPatternBytes    = 512
 )
 
 var (
 	// ErrInvalidConfig matches every error of a policy that does not compile or combine. The error
 	// itself says only why, so whoever shows it names the policy.
 	ErrInvalidConfig = errors.New("the policy is invalid")
-	redactionPresets = stringSet(
-		"email_address",
-		"phone_number",
-		"social_security_number",
-		"credit_card_number",
-		"ip_address",
-		"api_keys_and_secrets",
-		"bank_identifiers",
-		"national_identifiers",
-		"health_identifiers",
-		"hidden_characters",
-	)
-	nodeIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	nodeIDPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
 	// The contract's timeZoneSchema: only UTC and Area/Location names mean the same zone everywhere
 	// a policy is read. LoadLocation alone would also take Local, an empty name and abbreviations.
 	timeZonePattern = regexp.MustCompile(`^(?:UTC|[A-Z][A-Za-z]*(?:/[A-Za-z0-9_+-]+)+)$`)
@@ -405,7 +390,7 @@ type Plugins struct {
 	// Pacing keeps a value without an interval, which replaces the defaults' pacing.
 	Pacing         *Pacing                 `json:"pacing,omitempty"`
 	PromptCaching  string                  `json:"promptCaching,omitempty"`
-	Redaction      *Redaction              `json:"redaction,omitempty"`
+	Redaction      *redactionconfig.Config `json:"redaction,omitempty"`
 	Screening      *screeningconfig.Config `json:"screening,omitempty"`
 	TextExtraction TextExtraction          `json:"textExtraction,omitempty"`
 }
@@ -516,88 +501,6 @@ func (t TextExtraction) validate() error {
 		}
 	}
 	return nil
-}
-
-type Redaction struct {
-	digestOnce     sync.Once
-	digest         [64]byte
-	CustomPatterns []string            `json:"customPatterns,omitempty"`
-	Presets        []string            `json:"presets"`
-	Literals       []redaction.Literal `json:"literals,omitempty"`
-	// Parts are the parts of the exchange that the redaction reads, in the order of
-	// RedactionParts, and Action is what a match does. Both are empty for the defaults: the
-	// whole request, and replacing the match.
-	Parts  []string `json:"parts,omitempty"`
-	Action string   `json:"action,omitempty"`
-}
-
-// RedactionParts names the parts that a redaction can read. "request" is every part of a
-// request, and a redaction that names no part reads those.
-var RedactionParts = []string{"request", "system", "user", "assistant", "tool_results", "tools", "response"}
-
-var redactionRequestParts = map[string]redaction.Part{
-	"system": redaction.PartSystem, "user": redaction.PartUser, "assistant": redaction.PartAssistant,
-	"tool_results": redaction.PartToolResults, "tools": redaction.PartTools,
-}
-
-// RedactionActions names what a redaction does with a match. "replace" writes a placeholder,
-// "restore" writes a numbered placeholder and puts the value back in the response, "refuse"
-// fails the request, and "record" counts the match and leaves the text as it is.
-var RedactionActions = map[string]redaction.Action{
-	"replace": redaction.ActionReplace, "restore": redaction.ActionRestore, "refuse": redaction.ActionRefuse, "record": redaction.ActionRecord,
-}
-
-// redactionParts reads the parts that a redaction names. It refuses a part that is unknown or
-// named twice, and a request part beside "request", which already holds it.
-func redactionParts(names []string) (redaction.Parts, error) {
-	if len(names) == 0 {
-		return redaction.RequestParts, nil
-	}
-	var parts redaction.Parts
-	for _, name := range names {
-		named := redaction.PartsOf(redaction.PartResponse)
-		if part, ok := redactionRequestParts[name]; ok {
-			named = redaction.PartsOf(part)
-		} else if name == "request" {
-			named = redaction.RequestParts
-		} else if name != "response" {
-			return 0, configError("unknown redaction part %q", name)
-		}
-		if parts&named != 0 {
-			return 0, configError("redaction part %q is named twice", name)
-		}
-		parts |= named
-	}
-	return parts, nil
-}
-
-// scope returns the parts and the action of the redaction as its matcher takes them.
-func (r *Redaction) scope() (redaction.Parts, redaction.Action, error) {
-	parts, err := redactionParts(r.Parts)
-	if err != nil {
-		return 0, 0, err
-	}
-	action, known := RedactionActions[r.Action]
-	if r.Action == "" {
-		action, known = redaction.ActionReplace, true
-	}
-	if !known {
-		return 0, 0, configError("unknown redaction action %q", r.Action)
-	}
-	if action == redaction.ActionRestore && parts&redaction.PartsOf(redaction.PartResponse) != 0 {
-		return 0, 0, configError("a redaction that restores values reads only request parts")
-	}
-	return parts, action, nil
-}
-
-// Changes reports whether the redaction has a detector that replaces, restores or refuses matches
-// in one of parts. One that only records them changes nothing.
-func (r *Redaction) Changes(parts redaction.Parts) bool {
-	if r == nil || len(r.Presets) == 0 && len(r.CustomPatterns) == 0 && len(r.Literals) == 0 {
-		return false
-	}
-	read, action, err := r.scope()
-	return err == nil && read&parts != 0 && action != redaction.ActionRecord
 }
 
 // pluginUnits are the plugins that combine on their own: a required plugin
@@ -887,68 +790,39 @@ func (w *Window) validate(list string, locations map[string]*time.Location) erro
 }
 
 func (p *Plugins) validate() error {
-	if p != nil {
-		if err := p.Export.Validate(); err != nil {
-			return configError("invalid export configuration")
-		}
-		if err := p.Screening.Validate(); err != nil {
-			return configError("invalid screening configuration")
-		}
-		if p.TextExtraction != nil {
-			if err := p.TextExtraction.validate(); err != nil {
-				return err
-			}
-		}
-		if p.PromptCaching != "" {
-			if err := validatePromptCaching(p.PromptCaching); err != nil {
-				return err
-			}
-		}
-		if err := validateClassification(p.Classification); err != nil {
-			return err
-		}
-		if err := p.Pacing.validate(); err != nil {
-			return err
-		}
-		if err := p.Instructions.validate(); err != nil {
+	if p == nil {
+		return nil
+	}
+	if err := p.Export.Validate(); err != nil {
+		return configError("%v", err)
+	}
+	if err := p.Screening.Validate(); err != nil {
+		return configError("invalid screening configuration")
+	}
+	if err := p.Redaction.Validate(); err != nil {
+		return configError("%v", err)
+	}
+	if p.TextExtraction != nil {
+		if err := p.TextExtraction.validate(); err != nil {
 			return err
 		}
 	}
-	if p == nil || p.Redaction == nil {
-		if p == nil {
-			return nil
+	if p.PromptCaching != "" {
+		if err := validatePromptCaching(p.PromptCaching); err != nil {
+			return err
 		}
-		if p.units() != 0 {
-			return nil
-		}
-		return configError("plugins require explicit configuration")
 	}
-	selected := p.Redaction
-	if err := redaction.ValidateLiterals(selected.Literals); err != nil {
-		return configError("invalid redaction literals")
-	}
-	if selected.Presets == nil {
-		return configError("redaction presets are missing")
-	}
-	seen := map[string]bool{}
-	for _, pattern := range selected.Presets {
-		if !redactionPresets[pattern] || seen[pattern] {
-			return configError("redaction preset is invalid")
-		}
-		seen[pattern] = true
-	}
-	seen = map[string]bool{}
-	for _, pattern := range selected.CustomPatterns {
-		if pattern == "" || len(pattern) > MaxCustomPatternBytes || seen[pattern] {
-			return configError("custom redaction pattern is invalid")
-		}
-		seen[pattern] = true
-	}
-	if _, _, err := selected.scope(); err != nil {
+	if err := validateClassification(p.Classification); err != nil {
 		return err
 	}
-	if (len(selected.Parts) > 0 || selected.Action != "") && len(selected.Presets) == 0 && len(selected.CustomPatterns) == 0 && len(selected.Literals) == 0 {
-		return configError("redaction parts and action need a preset, a custom pattern or literals")
+	if err := p.Pacing.validate(); err != nil {
+		return err
+	}
+	if err := p.Instructions.validate(); err != nil {
+		return err
+	}
+	if p.units() == 0 {
+		return configError("plugins require explicit configuration")
 	}
 	return nil
 }
@@ -1193,24 +1067,6 @@ func stringSet(values ...string) map[string]bool {
 		result[value] = true
 	}
 	return result
-}
-
-// RedactionDigest identifies the matcher that the redaction settings compile
-// to, hashing them once across requests. A matcher depends on them alone, so
-// plugin sections that differ only in export or text extraction share one.
-func (p *Plugins) RedactionDigest() [64]byte {
-	if p == nil || p.Redaction == nil {
-		return sha512.Sum512(nil)
-	}
-	r := p.Redaction
-	r.digestOnce.Do(func() {
-		raw, _ := json.Marshal(struct {
-			Version   int
-			Redaction *Redaction
-		}{CompilerVersion, r})
-		r.digest = sha512.Sum512(raw)
-	})
-	return r.digest
 }
 
 func (c *Config) Activated() bool { return c != nil && c.activated }

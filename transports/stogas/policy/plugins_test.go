@@ -317,6 +317,57 @@ func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
 	}
 }
 
+// A custom pattern compiles with its policy, wherever the policy holds it and whoever sends it, so that no
+// request meets one that does not. The reason never quotes the pattern, and one that is encrypted gets none.
+func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
+	compile := map[string]func(raw string) error{
+		"saved":   func(raw string) error { _, err := InspectSource([]byte(raw)); return err },
+		"stored":  func(raw string) error { _, err := InspectStored([]byte(raw)); return err },
+		"request": func(raw string) error { _, err := CompileRequest([]byte(raw), "org", nil); return err },
+	}
+	places := map[string]string{
+		"a policy":      `{"plugins":{"redaction":%s}}`,
+		"a rule":        `{"rules":{"mail":{"plugins":{"redaction":%s}}}}`,
+		"a destination": `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}}`,
+	}
+	for pattern, want := range map[string]string{
+		`EMP-[0-9]{6}`: "",
+		`SECRET-(`:     "a custom pattern has invalid syntax: missing closing )",
+		`(?=SECRET)`:   "a custom pattern has invalid syntax: invalid or unsupported Perl syntax",
+		`SECRET{1001}`: "a custom pattern has invalid syntax: invalid repeat count",
+		`(SECRET)*`:    "a custom pattern can match empty text",
+		`<SECRET|.+`:   "a custom pattern can match a placeholder such as <EMAIL_ADDRESS>",
+	} {
+		redaction, _ := json.Marshal(map[string]string{"customPattern": pattern})
+		for place, source := range places {
+			raw := fmt.Sprintf(source, redaction)
+			for name, compile := range compile {
+				err := compile(raw)
+				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != want) {
+					t.Errorf("%s in %s of a %s policy: %v, want %q", pattern, place, name, err, want)
+				}
+			}
+		}
+	}
+	root := make([]byte, 32)
+	keys := sealTestKeys(t, map[string][]byte{"root": root})
+	for purpose, source := range map[string]string{
+		"plugins/redaction": places["a policy"], "plugins/export/destinations/redaction": places["a destination"],
+	} {
+		document, err := ParseSourceDocument([]byte(fmt.Sprintf(source, sealTest(t, root, "org", purpose, `{"customPattern":"SECRET-("}`))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		const want = "invalid encrypted plugin configuration"
+		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
+			t.Errorf("%s opened: %v, want %q", purpose, err, want)
+		}
+		if _, err := document.OpenPlugins("org", keys, pluginUnits); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
+			t.Errorf("%s opened for a request: %v, want %q", purpose, err, want)
+		}
+	}
+}
+
 // A redaction names the parts that it reads and what a match does. Equal settings have one
 // spelling, so that equal redactions share a matcher, and redactions that differ in either
 // stay apart when the policies of a request combine.

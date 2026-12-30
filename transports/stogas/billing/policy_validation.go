@@ -180,18 +180,11 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 	// Every bound is the policy's own, so each policy is checked alone:
 	// its matchers build, and its sections, which one request can match
 	// together, keep to the bounds of one policy.
-	if compiled.plan != nil {
-		if _, err := compiled.plan.get(); err != nil {
-			return nil, err
-		}
+	if err := compiled.buildMatchers(); err != nil {
+		return nil, err
 	}
 	// A rule whose encrypted plugins were opened has a second section for them.
 	sections := []*policy.Plugins{compiled.value.Config.Plugins}
-	for _, shared := range compiled.rulePlans {
-		if _, err := shared.get(); err != nil {
-			return nil, err
-		}
-	}
 	for _, rule := range compiled.value.Rules {
 		sections = append(sections, rule.Value.Config.Plugins)
 		if rule.Encrypted == nil {
@@ -214,10 +207,8 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 			return nil, err
 		}
 		*held = append(*held, opened)
-		if opened.plan != nil {
-			if _, err := opened.plan.get(); err != nil {
-				return nil, err
-			}
+		if err := opened.buildMatchers(); err != nil {
+			return nil, err
 		}
 		sections = append(sections, opened.value.Config.Plugins)
 	}

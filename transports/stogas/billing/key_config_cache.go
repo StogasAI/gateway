@@ -3,7 +3,6 @@ package billing
 import (
 	"container/list"
 	"crypto/sha512"
-	"encoding/json"
 	"sync"
 	"time"
 	"unsafe"
@@ -19,7 +18,6 @@ type sharedKeyPolicy struct {
 	redactionOnce sync.Once
 	redaction     *redaction.Policy
 	redactionErr  error
-	redactionID   [64]byte
 	config        *policy.Config
 	digest        string
 	bytes         int64
@@ -255,12 +253,9 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 		if c.policies == nil {
 			c.policies = make(map[string]*sharedKeyPolicy)
 		}
-		if c.plans == nil {
-			c.plans = make(map[[64]byte]*sharedRedactionPlan)
-		}
 		shared := c.policies[snapshot.Digest]
 		if shared == nil {
-			shared = &sharedKeyPolicy{config: snapshot.Config, digest: snapshot.Digest, bytes: snapshot.cacheBytes, redactionID: redactionSourcesDigest(snapshot.Config)}
+			shared = &sharedKeyPolicy{config: snapshot.Config, digest: snapshot.Digest, bytes: snapshot.cacheBytes}
 			c.policies[snapshot.Digest] = shared
 			c.bytes += shared.bytes
 		}
@@ -275,21 +270,7 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 			if plugins == nil || plugins.Redaction == nil {
 				continue
 			}
-			config := &policy.Config{Plugins: &policy.Plugins{Redaction: plugins.Redaction}}
-			digest := redactionPlanDigest(config)
-			plan := c.plans[digest]
-			if plan == nil {
-				// Retain only plugin configuration, not an otherwise unreferenced
-				// policy's routing/access/limit trees.
-				weight := int64(256)
-				if len(snapshot.sourceRefs) == 0 {
-					raw, _ := json.Marshal(config.Plugins)
-					weight += int64(len(raw)) * 4
-				}
-				plan = c.addPlanLocked(digest, config, weight)
-			}
-			plan.refs++
-			snapshot.matchers = append(snapshot.matchers, plan)
+			snapshot.matchers = append(snapshot.matchers, c.planLocked(plugins.Redaction))
 		}
 	}
 	for _, source := range snapshot.sourceRefs {
@@ -449,7 +430,7 @@ func (s *KeyConfigSnapshot) MemoryBytes() int64 {
 		}
 		add(source, source.bytes)
 		addPlan(source.plan)
-		for _, plan := range source.rulePlans {
+		for _, plan := range source.otherPlans {
 			addPlan(plan)
 		}
 	}
@@ -496,7 +477,7 @@ func (c *keyConfigCache) releasePlanLocked(plan *sharedRedactionPlan) {
 	}
 	plan.refs--
 	if plan.refs == 0 {
-		delete(c.plans, plan.digest)
+		delete(c.plans, plan.section.Redaction.Digest())
 		c.bytes -= plan.bytes
 		c.planStats.EvictedBytes += uint64(plan.bytes)
 		c.planStats.Evictions++

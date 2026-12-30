@@ -152,9 +152,19 @@ func TestOpenedSourceKeepsReadableAndDecryptedPlugins(t *testing.T) {
 
 func TestInspectionUsesExecutionPatternValidationAndTypedEditErrors(t *testing.T) {
 	for _, expression := range []string{`^`, `(?=foo)`, `(a)\1`} {
-		raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"redaction": map[string]any{"customPattern": expression}}})
-		if _, err := InspectSource(raw); err == nil {
-			t.Errorf("accepted an unsafe or unsupported expression %q", expression)
+		redaction := map[string]any{"customPattern": expression}
+		for _, plugins := range []map[string]any{
+			{"redaction": redaction},
+			{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://collector.example/", "redaction": redaction}}}},
+		} {
+			raw, _ := json.Marshal(map[string]any{"plugins": plugins})
+			if _, err := InspectSource(raw); err == nil {
+				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
+			}
+			raw, _ = json.Marshal(map[string]any{"rules": map[string]any{"all": map[string]any{"plugins": plugins}}})
+			if _, err := InspectSource(raw); err == nil {
+				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
+			}
 		}
 	}
 	entries := []InspectionSource{
@@ -866,7 +876,7 @@ func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 			"sort":[{"order":["provider:openai","gpt-5.5"]},{"by":"deployment.id == 'openai-gpt-5.5' ? 0 : 1"}]
 		},
 		"rules":{
-			"cheap":{"when":"author.id == 'openai'","routing":{"nodes":{"deny":["azure-gpt-5.5"]}}},
+			"cheap":{"when":"author.id == 'openai' || 'deepseek' in model.originAuthorIds && !('glm-5' in model.baseModelIds)","routing":{"nodes":{"deny":["azure-gpt-5.5"]}}},
 			"order":{"mode":"default","routing":{"sort":[{"order":["group:claude"]}]}}
 		}
 	}`))
@@ -883,10 +893,12 @@ func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 		{"", "provider:azure group:gpt-5"},
 		{"", "provider:openai"},
 		{"author", "openai"},
+		{"baseModel", "glm-5"},
 		{"deployment", "openai-gpt-5.5"},
 		{"group", "frontier"},
 		{"model", "gpt-4o-mini"},
 		{"model", "gpt-5"},
+		{"originAuthor", "deepseek"},
 	}
 	if !slices.Equal(result.Names, want) {
 		t.Fatalf("names = %v, want %v", result.Names, want)

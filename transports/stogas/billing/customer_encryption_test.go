@@ -437,6 +437,16 @@ func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
 	if _, err := check(`{"redaction":{"presets":["email_adress"]}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `unknown redaction preset "email_adress"` {
 		t.Fatalf("an unknown preset was not named: %v", err)
 	}
+	// A pattern compiles before a policy with it is saved, that of an export destination too.
+	const destination = `{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":%q}}]}}`
+	if result, err := check(fmt.Sprintf(destination, "EMP-[0-9]+")); err != nil || result.Status != "valid" {
+		t.Fatalf("the redaction of a destination was refused: %+v %v", result, err)
+	}
+	for _, pattern := range []string{"(", "x*"} {
+		if _, err := check(fmt.Sprintf(destination, pattern)); !errors.Is(err, policy.ErrInvalidConfig) {
+			t.Fatalf("a destination redacts with the pattern %q: %v", pattern, err)
+		}
+	}
 }
 
 func validationSources(raw []json.RawMessage) []PolicyValidationSource {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -294,7 +295,7 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 	type setting func(*policy.Config)
 	asciiOnly := func(config *policy.Config) { config.Input = &policy.Input{ASCIIOnly: true} }
 	redaction := func(config *policy.Config) {
-		config.Plugins = &policy.Plugins{Redaction: &policy.Redaction{Presets: []string{"ip_address"}}}
+		config.Plugins = &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{"ip_address"}}}
 	}
 	extraction := func(text, office string) setting {
 		return func(config *policy.Config) {

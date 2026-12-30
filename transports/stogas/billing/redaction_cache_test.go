@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func matcherSnapshot(digest, literal string) *KeyConfigSnapshot {
 	return &KeyConfigSnapshot{Digest: digest, Config: &policy.Config{
-		Plugins: &policy.Plugins{Redaction: &policy.Redaction{Presets: []string{},
+		Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{},
 			Literals: []redaction.Literal{{Text: literal, Fuzzy: true}}}},
 	}, CredentialsGeneration: 1,
 	}

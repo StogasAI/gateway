@@ -772,7 +772,7 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	} else {
 		// A request may finish preparation after its key was evicted. Retain
 		// ordinary Go references without repopulating the bounded cache.
-		compiled.shared = &sharedKeyPolicy{config: config, digest: digest, redactionID: redactionSourcesDigest(config)}
+		compiled.shared = &sharedKeyPolicy{config: config, digest: digest}
 		seen := map[*sharedRedactionPlan]bool{}
 		for _, ref := range refs {
 			if ref.plan != nil && !seen[ref.plan] {

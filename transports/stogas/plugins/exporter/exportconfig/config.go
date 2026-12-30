@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/awsname"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
 )
 
@@ -88,9 +89,12 @@ type Destination struct {
 	Format                string            `json:"format,omitempty"`
 	ResourceAttributes    map[string]string `json:"resourceAttributes,omitempty"`
 	Compression           string            `json:"compression,omitempty"`
-	Content               *Content          `json:"content,omitempty"`
-	Sample                *Sample           `json:"sample,omitempty"`
-	SampleBy              string            `json:"sampleBy,omitempty"`
+	// Redaction replaces what it finds in the request and the response of each record, beside what the
+	// policies redact for the provider and the caller.
+	Redaction *redactionconfig.Detectors `json:"redaction,omitempty"`
+	Content   *Content                   `json:"content,omitempty"`
+	Sample    *Sample                    `json:"sample,omitempty"`
+	SampleBy  string                     `json:"sampleBy,omitempty"`
 }
 
 // SigV4 signs each request with AWS Signature Version 4, which S3, the object
@@ -169,7 +173,8 @@ func (d Destination) Target(requestID string, createdAt time.Time) string {
 	return path
 }
 
-// Clone copies the destination away from the policy that holds it.
+// Clone copies the destination away from the policy that holds it, except for its redaction, whose matcher
+// equal ones share.
 func (d Destination) Clone() Destination {
 	d.URL, d.SigningSecret, d.PreviousSigningSecret = strings.Clone(d.URL), strings.Clone(d.SigningSecret), strings.Clone(d.PreviousSigningSecret)
 	d.Headers, d.ResourceAttributes = clonePairs(d.Headers), clonePairs(d.ResourceAttributes)
@@ -398,12 +403,19 @@ func (d Destination) Position(requestID, sessionID string) float64 {
 	return Position(requestID)
 }
 
-// SameReceiver reports whether two destinations are one receiver, which is so
-// when they differ only in which records they get and in which of them hold
-// bodies.
-func (d Destination) SameReceiver(other Destination) bool {
-	d.SampleBy, other.SampleBy = "", ""
-	return d.Identity() == other.Identity()
+// Receiver identifies what gets the records. Destinations that differ only in which records they get, and in
+// which of them hold bodies, are one receiver.
+func (d Destination) Receiver() [64]byte {
+	d.SampleBy = ""
+	return d.Identity()
+}
+
+// RedactsAs reports whether the records of two destinations hold the same content.
+func (d Destination) RedactsAs(other Destination) bool {
+	if d.Redaction == nil || other.Redaction == nil {
+		return d.Redaction == other.Redaction
+	}
+	return d.Redaction.Digest() == other.Redaction.Digest()
 }
 
 func (c *Config) Validate() error {
@@ -462,9 +474,24 @@ func (d *Destination) Validate() error {
 		}
 	}
 	if d.Sample != nil {
-		return d.Sample.validate()
+		if err := d.Sample.validate(); err != nil {
+			return err
+		}
 	}
-	return nil
+	return d.validateRedaction()
+}
+
+// validateRedaction checks the redaction of the records' content, which a destination without content has
+// no use for.
+func (d *Destination) validateRedaction() error {
+	if d.Redaction == nil {
+		return nil
+	}
+	if d.Content != nil && *d.Content == (Content{}) {
+		return errors.New("a destination without content has nothing to redact")
+	}
+	_, err := d.Redaction.ForRecords()
+	return err
 }
 
 // validateResource checks the attributes of a trace's resource, which no other
@@ -487,6 +514,8 @@ func (d *Destination) validateResource() error {
 }
 
 // Combine unions independent required destinations. Destinations that differ
+// in their redaction are two, each with a record of its own, so that no policy
+// changes what the destination of another gets. Destinations that differ
 // only in their shares are one receiver, which gets one record: two would share
 // an Idempotency-Key. It gets that record if any duplicate does, and with bodies if a duplicate
 // that gets the record sends them. Duplicates that sample alike read the same
@@ -529,6 +558,11 @@ func Combine(configs ...*Config) (*Config, error) {
 
 func (d Destination) Identity() [64]byte {
 	d.Headers, d.Content, d.Sample = webhook.CanonicalHeaders(d.Headers), nil, nil
+	var redaction []byte
+	if d.Redaction != nil {
+		digest := d.Redaction.Digest()
+		d.Redaction, redaction = nil, digest[:]
+	}
 	b, _ := json.Marshal(d)
-	return sha512.Sum512(b)
+	return sha512.Sum512(append(b, redaction...))
 }

@@ -2282,5 +2282,357 @@
       }
     },
     "valid": false
+  },
+  {
+    "name": "redaction with presets",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address",
+                  "phone_number"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "redaction with a custom pattern",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "customPattern": "EMP-[0-9]{6}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "redaction with literals",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "literals": [
+                  {
+                    "values": [
+                      "Project Falcon"
+                    ],
+                    "ignoreCase": true,
+                    "wholeWord": false
+                  },
+                  {
+                    "values": [
+                      "Aurora Station"
+                    ],
+                    "fuzzy": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "redaction of a share of the records",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address"
+                ]
+              },
+              "content": 0.5
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "redaction of a trace",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address"
+                ]
+              },
+              "format": "otlp-genai-0.1"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "empty redaction",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {}
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "null redaction",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": null
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction without presets",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with an unknown preset",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with a preset twice",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address",
+                  "email_address"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with an empty custom pattern",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "customPattern": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with a custom pattern of 513 bytes",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "customPattern": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with an empty literal group",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "literals": [
+                  {
+                    "values": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with fuzzy matching of a short literal",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "literals": [
+                  {
+                    "values": [
+                      "short"
+                    ],
+                    "fuzzy": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with parts",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address"
+                ],
+                "parts": [
+                  "request"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction with an action",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address"
+                ],
+                "action": "replace"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "redaction without content",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://receiver.example/events",
+              "redaction": {
+                "presets": [
+                  "email_address"
+                ]
+              },
+              "content": false
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
   }
 ]

@@ -95,6 +95,68 @@ func TestSealedValuesOpenInTheirPlace(t *testing.T) {
 	}
 }
 
+// The redaction of a destination can be sealed as a whole or in each of its values, and opens only as the
+// redaction of a destination.
+func TestTheSealedRedactionOfADestination(t *testing.T) {
+	root := make([]byte, 32)
+	rand.Read(root)
+	keys := sealTestKeys(t, map[string][]byte{"root": root})
+	const purpose = "plugins/export/destinations/redaction"
+	want, err := ruleSource(t, `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}]}}}`).Config.Plugins.Export.Destinations[0].Redaction.ForRecords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := func(redaction string) string {
+		return `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":` + redaction + `}]}}}`
+	}
+	for name, redaction := range map[string]string{
+		"whole":    sealTest(t, root, "org", purpose, `{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}`),
+		"literals": `{"presets":["email_address"],"literals":` + sealTest(t, root, "org", purpose+"/literals", `[{"values":["Project Falcon"]}]`) + `}`,
+		"one text": `{"presets":["email_address"],"literals":[{"values":[` + sealTest(t, root, "org", purpose+"/literals/values", `"Project Falcon"`) + `]}]}`,
+		"a preset": `{"presets":[` + sealTest(t, root, "org", purpose+"/presets", `"email_address"`) + `],"literals":[{"values":["Project Falcon"]}]}`,
+	} {
+		document, err := ParseSourceDocument([]byte(policy(redaction)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if document.EncryptedUnits() != permissionExport {
+			t.Fatalf("%s: units %v", name, document.EncryptedUnits())
+		}
+		source, err := document.Open("org", keys)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := source.Config.Plugins.Export.Destinations[0].Redaction.Digest(); got != want.Digest() {
+			t.Errorf("%s opened as another redaction", name)
+		}
+	}
+	for name, redaction := range map[string]string{
+		"a policy's own redaction": sealTest(t, root, "org", "plugins/redaction", `{"presets":["email_address"]}`),
+		"a whole destination":      sealTest(t, root, "org", "plugins/export/destinations", `{"presets":["email_address"]}`),
+	} {
+		document, err := ParseSourceDocument([]byte(policy(redaction)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := document.Open("org", keys); !errors.Is(err, customerkey.ErrEnvelope) {
+			t.Errorf("%s opened as the redaction of a destination: %v", name, err)
+		}
+	}
+	// What encryption hides is checked when a gateway opens it.
+	for name, plaintext := range map[string]string{
+		"empty":     `{}`,
+		"an action": `{"presets":["email_address"],"action":"replace"}`,
+	} {
+		document, err := ParseSourceDocument([]byte(policy(sealTest(t, root, "org", purpose, plaintext))))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("%s was accepted: %v", name, err)
+		}
+	}
+}
+
 // A sealed value opens only in the setting and organization it was sealed for.
 func TestSealedValuesStayInTheirSetting(t *testing.T) {
 	root := make([]byte, 32)

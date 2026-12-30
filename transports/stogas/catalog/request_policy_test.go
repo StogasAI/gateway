@@ -1321,7 +1321,7 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 // internal name for saved configuration.
 func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 	loadTestCatalog(t)
-	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing"]}}}`))
+	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing","plugins.redaction","plugins.export"]}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1334,6 +1334,8 @@ func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 		// An entry of a list names a model unless it states another kind.
 		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "claude is a group, not a model. Write group:claude."},
 		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "azure is a provider, not a model. Write provider:azure."},
+		{`{"plugins":{"redaction":{"customPattern":"EMP-("}}}`, "a custom pattern has invalid syntax: missing closing )"},
+		{`{"plugins":{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}}`, "a custom pattern can match empty text"},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
 		_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})

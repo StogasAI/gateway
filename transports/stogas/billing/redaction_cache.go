@@ -1,20 +1,20 @@
 package billing
 
 import (
-	"crypto/sha512"
-	"slices"
+	"encoding/json"
 	"sync"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 type sharedRedactionPlan struct {
-	owner  *keyConfigCache
-	digest [64]byte
-	config *policy.Config
+	owner *keyConfigCache
+	// section is the plugin section that holds the redaction alone.
+	section *policy.Plugins
 	// matcher builds the matcher once. The requests that need it meanwhile wait
 	// for that build, which takes about 80 ms for the largest dictionary and
 	// 5 ms for a thousand names. Each request builds in its CPU place, which
@@ -25,55 +25,20 @@ type sharedRedactionPlan struct {
 	refs    int
 }
 
-// redactionPlanDigest identifies a matcher by the redaction settings alone.
-func redactionPlanDigest(config *policy.Config) [64]byte {
-	var plugins *policy.Plugins
-	if config != nil {
-		plugins = config.Plugins
-	}
-	return plugins.RedactionDigest()
-}
-
-func redactionSourcesDigest(config *policy.Config) [64]byte {
-	if config == nil {
-		return sha512.Sum512(nil)
-	}
-	sections := config.PluginSources
-	if len(sections) == 0 && config.Plugins != nil {
-		sections = []*policy.Plugins{config.Plugins}
-	}
-	parts := make([]string, 0, len(sections))
-	for _, plugins := range sections {
-		if plugins == nil || plugins.Redaction == nil {
-			continue
+// planLocked references the plan of the redaction, whose matcher is not built yet when the plan is new.
+func (c *keyConfigCache) planLocked(selected *redactionconfig.Config) *sharedRedactionPlan {
+	plan := c.plans[selected.Digest()]
+	if plan == nil {
+		raw, _ := json.Marshal(selected)
+		plan = &sharedRedactionPlan{owner: c, section: &policy.Plugins{Redaction: selected}, bytes: int64(len(raw))*4 + 256}
+		plan.matcher = sync.OnceValues(plan.build)
+		if c.plans == nil {
+			c.plans = map[[64]byte]*sharedRedactionPlan{}
 		}
-		digest := redactionPlanDigest(&policy.Config{Plugins: plugins})
-		parts = append(parts, string(digest[:]))
+		c.plans[selected.Digest()] = plan
+		c.bytes += plan.bytes
 	}
-	slices.Sort(parts)
-	parts = slices.Compact(parts)
-	hash := sha512.New()
-	for _, part := range parts {
-		hash.Write([]byte(part))
-	}
-	var result [64]byte
-	copy(result[:], hash.Sum(nil))
-	return result
-}
-
-func (snapshot *PolicySnapshot) RedactionIdentity() [64]byte {
-	if snapshot.shared != nil {
-		return snapshot.shared.redactionID
-	}
-	return redactionSourcesDigest(snapshot.Config)
-}
-
-// addPlanLocked caches a plan without a reference or a matcher yet.
-func (c *keyConfigCache) addPlanLocked(digest [64]byte, config *policy.Config, bytes int64) *sharedRedactionPlan {
-	plan := &sharedRedactionPlan{owner: c, digest: digest, config: config, bytes: bytes}
-	plan.matcher = sync.OnceValues(plan.build)
-	c.plans[digest] = plan
-	c.bytes += bytes
+	plan.refs++
 	return plan
 }
 
@@ -92,7 +57,7 @@ func (plan *sharedRedactionPlan) get() (*redaction.Policy, error) {
 func (plan *sharedRedactionPlan) build() (*redaction.Policy, error) {
 	c := plan.owner
 	started := time.Now()
-	compiled, err := policy.CompileRedaction(plan.config)
+	compiled, err := plan.section.Redaction.Compile()
 	micros := uint64(time.Since(started).Microseconds())
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -217,7 +182,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 			continue
 		}
 		c.mu.Lock()
-		plan := c.plans[redactionPlanDigest(&policy.Config{Plugins: plugins})]
+		plan := c.plans[plugins.Redaction.Digest()]
 		if plan != nil {
 			plan.refs++
 		}
@@ -225,7 +190,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 		if plan == nil {
 			// Request-supplied plaintext is deliberately not retained in the
 			// shared cache. Saved rules retain plans through their source.
-			compiled, err := policy.CompileRedaction(&policy.Config{Plugins: plugins})
+			compiled, err := plugins.Redaction.Compile()
 			if err != nil {
 				return nil, err
 			}

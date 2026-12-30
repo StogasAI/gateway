@@ -1,11 +1,13 @@
 package exporter
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -184,7 +186,8 @@ type Trace struct {
 	TraceState            string
 }
 
-// Redaction is how the content of a capture is redacted before it leaves the gateway.
+// Redaction is how the content of a capture is redacted before it leaves the gateway, beside what its
+// destinations redact.
 type Redaction struct {
 	// Policy replaces what the request's policies hide from an export (redaction.Policy.ForExports), and
 	// Kept says that the request still holds a match of it (redaction.Redactor.Kept).
@@ -415,9 +418,7 @@ func (c *Capture) take(outcome string) {
 			continue
 		}
 		d.content = d.position < d.ContentRate(outcome)
-		receiver := d.Destination
-		receiver.SampleBy = ""
-		d.receiver = receiver.Identity()
+		d.receiver = d.Receiver()
 		if i, found := named[d.receiver]; found && due[i].SampleBy != d.SampleBy {
 			due[i].content = due[i].content || d.content
 			continue
@@ -533,25 +534,77 @@ func (c *Capture) finish(requestID, outcome string, event any, state int) {
 	*c = Capture{engine: e, due: c.due}
 	go func() {
 		defer e.end()
+		part := &record
 		if err := e.client.Work(e.ctx, record.organization, record.reservation.bytes, func(place webhookclient.Place) error {
 			record.take(outcome)
 			// Refused memory ends the record, and each later step does nothing.
 			record.grow(len(record.destinations) * state)
-			if err := record.redact(place.Pause); err != nil {
-				return err
+			for {
+				part = record.part()
+				if err := part.redact(place.Pause); err != nil {
+					return err
+				}
+				if part == &record {
+					part.deliver(requestID, encoded, fields)
+					return nil
+				}
+				part.deliver(requestID, bytes.Clone(encoded), fields)
 			}
-			record.deliver(requestID, encoded, fields)
-			return nil
 		}); err != nil {
 			clear(encoded)
 			record.take(outcome)
-			if errors.Is(err, webhookclient.ErrCapacity) || errors.Is(err, errMemory) {
-				record.end(&e.dropped)
-			} else {
-				record.end(&e.failed)
+			lost := &e.failed
+			if errors.Is(err, webhookclient.ErrCapacity) {
+				lost = &e.dropped
 			}
+			part.end(lost)
+			record.end(lost)
 		}
 	}()
+}
+
+// part takes the destinations that redact alike, with the captured content to themselves: a copy of it
+// while others remain, and at last the capture itself.
+func (c *Capture) part() *Capture {
+	var alike, others []destination
+	first := slices.IndexFunc(c.destinations, func(d destination) bool { return d.content })
+	for _, d := range c.destinations {
+		if !d.content || d.RedactsAs(c.destinations[first].Destination) {
+			alike = append(alike, d)
+		} else {
+			others = append(others, d)
+		}
+	}
+	if len(others) == 0 {
+		return c
+	}
+	part := *c
+	part.destinations, c.destinations = alike, others
+	part.reservation = c.engine.reserve(c.organization)
+	size := part.contentBytes() + len(c.metadata) + len(c.events)*24
+	for _, d := range alike {
+		size += d.Size() + deliveryStateBytes
+	}
+	part.request, part.response, part.metadata, part.events = nil, nil, nil, nil
+	if part.grow(size) {
+		part.request, part.response, part.metadata = bytes.Clone(c.request), bytes.Clone(c.response), bytes.Clone(c.metadata)
+		if c.events != nil {
+			part.events = make([][]byte, len(c.events))
+			for i, event := range c.events {
+				part.events[i] = bytes.Clone(event)
+			}
+		}
+	}
+	return &part
+}
+
+// contentBytes is the size of the captured content.
+func (c *Capture) contentBytes() int {
+	size := len(c.request) + len(c.response)
+	for _, event := range c.events {
+		size += len(event)
+	}
+	return size
 }
 
 // deliver makes the forms of the record that its destinations take, and starts

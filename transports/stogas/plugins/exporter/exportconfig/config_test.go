@@ -185,10 +185,10 @@ func TestCombineKeepsOneDestinationForEachWayToSample(t *testing.T) {
 	if request.SampleBy != "" || request.Rate("success") != 0.2 || request.ContentRate("success") != 0.05 {
 		t.Fatalf("by request = %+v: want the highest rate, with bodies at the rate that sent them", request)
 	}
-	if !session.SameReceiver(request) || !request.SameReceiver(session) {
+	if session.Receiver() != request.Receiver() {
 		t.Fatal("one URL, headers and format are one receiver however they sample")
 	}
-	if session.SameReceiver(other) || session.SameReceiver(Destination{URL: url, Format: FormatOTLPGenAI01}) || session.SameReceiver(Destination{URL: url + "x"}) {
+	if session.Receiver() == other.Receiver() || session.Receiver() == (Destination{URL: url, Format: FormatOTLPGenAI01}).Receiver() || session.Receiver() == (Destination{URL: url + "x"}).Receiver() {
 		t.Fatal("other headers, another format or another URL is another receiver")
 	}
 	again, err := Combine(combined, combined)
@@ -442,7 +442,7 @@ func TestSigningSecretValidation(t *testing.T) {
 	one := Destination{URL: "https://a.example/", SigningSecret: secret(32)}
 	other := one
 	other.SigningSecret = webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString([]byte("another secret of 24 bytes!!"))
-	if one.SameReceiver(other) || !one.SameReceiver(one) {
+	if one.Receiver() == other.Receiver() {
 		t.Fatal("a signing secret is part of the receiver")
 	}
 	combined, err := Combine(&Config{Destinations: []Destination{one}}, &Config{Destinations: []Destination{other, one}})
@@ -610,13 +610,13 @@ func TestReceiverIdentityAndCopies(t *testing.T) {
 	} {
 		other := base
 		change(&other)
-		if base.SameReceiver(other) {
+		if base.Receiver() == other.Receiver() {
 			t.Errorf("%s: one receiver", name)
 		}
 	}
 	sampled := base
 	sampled.Sample, sampled.Content, sampled.SampleBy = &Sample{0.5, 0.5, 0.5, 0.5, 0.5}, &Content{}, SampleBySession
-	if !base.SameReceiver(sampled) {
+	if base.Receiver() != sampled.Receiver() {
 		t.Error("sampling made another receiver")
 	}
 	copied := sampled.Clone()
@@ -635,5 +635,64 @@ func TestReceiverIdentityAndCopies(t *testing.T) {
 	signed := Destination{URL: "https://a.example/", SigningSecret: "whsec_one", PreviousSigningSecret: "whsec_previous"}
 	if signed.Size() != len(signed.URL+signed.SigningSecret+signed.PreviousSigningSecret) || signed.Clone().PreviousSigningSecret != signed.PreviousSigningSecret {
 		t.Fatalf("size %d, copy %+v", signed.Size(), signed.Clone())
+	}
+}
+
+// A destination can redact the content of its records. Two redactions of one receiver are two destinations,
+// so that no policy changes what the destination of another gets, and equal ones are one, however each
+// policy writes them.
+func TestARedactionBelongsToItsDestination(t *testing.T) {
+	read := func(raw string) Destination {
+		t.Helper()
+		var d Destination
+		if err := json.Unmarshal([]byte(raw), &d); err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		return d
+	}
+	for raw, want := range map[string]string{
+		`{"presets":["email_address"]}`:                              "",
+		`{"customPattern":"EMP-[0-9]+"}`:                             "",
+		`{"literals":[{"values":["Aurora"]}]}`:                       "",
+		`{}`:                                                         "the redaction of a destination needs a preset, a custom pattern or literals",
+		`{"presets":[]}`:                                             "redaction presets require at least one preset",
+		`{"presets":["email"]}`:                                      `unknown redaction preset "email"`,
+		`{"presets":["email_address"]},"content":false`:              "a destination without content has nothing to redact",
+		`{"presets":["email_address"]},"content":0.5`:                "",
+		`{"presets":["email_address"]},"content":{"failed":1}`:       "",
+		`{"presets":["email_address"]},"format":"otlp-genai-0.1"`:    "",
+		`{"presets":["email_address"]},"signingSecret":"not-secret"`: ErrConfig.Error(),
+	} {
+		d := read(`{"url":"https://a.example/","redaction":` + raw + `}`)
+		if err := d.Validate(); err == nil && want != "" || err != nil && err.Error() != want {
+			t.Errorf("%s: %v, want %q", raw, err, want)
+		}
+	}
+
+	plain := read(`{"url":"https://a.example/"}`)
+	mail := read(`{"url":"https://a.example/","redaction":{"presets":["email_address","phone_number"]},"sample":0.25,"content":false}`)
+	mail.Content = nil
+	same := read(`{"url":"https://a.example/","redaction":{"presets":["phone_number","email_address"]},"sample":0.5}`)
+	other := read(`{"url":"https://a.example/","redaction":{"presets":["phone_number"]}}`)
+	if mail.Identity() != same.Identity() || !mail.RedactsAs(same) || !plain.RedactsAs(plain) {
+		t.Fatal("equal redactions made two destinations")
+	}
+	for name, pair := range map[string][2]Destination{"none and one": {plain, mail}, "two": {mail, other}} {
+		if pair[0].Identity() == pair[1].Identity() || pair[0].Receiver() == pair[1].Receiver() || pair[0].RedactsAs(pair[1]) || pair[1].RedactsAs(pair[0]) {
+			t.Errorf("%s: one destination", name)
+		}
+	}
+	combined, err := Combine(&Config{Destinations: []Destination{plain, mail}}, &Config{Destinations: []Destination{same, other, plain}})
+	if err != nil || len(combined.Destinations) != 3 {
+		t.Fatalf("combined %+v: %v", combined, err)
+	}
+	if got := combined.Destinations[1]; got.Rate("success") != 0.5 || !got.RedactsAs(mail) {
+		t.Fatalf("equal destinations combined to %+v", got)
+	}
+	if raw, _ := json.Marshal(other); string(raw) != `{"url":"https://a.example/","redaction":{"presets":["phone_number"]}}` {
+		t.Fatalf("a policy reads back as %s", raw)
+	}
+	if copied := mail.Clone(); copied.Redaction != mail.Redaction {
+		t.Fatal("a copy lost the redaction that equal ones share")
 	}
 }

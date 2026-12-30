@@ -13,6 +13,7 @@ import (
 
 	"github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 )
 
 func FuzzSourceCanonicalIdentity(f *testing.F) {
@@ -122,7 +123,7 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 			// Materialize only in the test to compare the old flat execution contract.
 			// Runtime retains references to these sections and their individual matchers.
 			if len(got.PluginSources) > 0 {
-				p, redacts := &Redaction{Presets: []string{}}, false
+				p, redacts := &redactionconfig.Config{Presets: []string{}}, false
 				presets, patterns := map[string]bool{}, map[string]bool{}
 				for _, part := range got.PluginSources {
 					r := part.Redaction

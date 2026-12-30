@@ -3,6 +3,7 @@ package billing
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -318,11 +320,11 @@ func TestKeyConfigurationRedactionRequiresExplicitSelections(t *testing.T) {
 		wantEmail  bool
 	}{
 		{name: "omitted plugin"},
-		{name: "disabled built-ins", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &policy.Redaction{Presets: []string{}}}}},
-		{name: "custom only", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &policy.Redaction{Presets: []string{}, CustomPatterns: []string{`EMP-[0-9]{6}`}}}}, wantCustom: true},
+		{name: "disabled built-ins", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{}}}}},
+		{name: "custom only", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{}, CustomPatterns: []string{`EMP-[0-9]{6}`}}}}, wantCustom: true},
 		{
 			name: "IP and custom selection",
-			config: &policy.Config{Plugins: &policy.Plugins{Redaction: &policy.Redaction{
+			config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{
 				CustomPatterns: []string{`EMP-[0-9]{6}`},
 				Presets:        []string{"ip_address"},
 			}}},
@@ -357,7 +359,7 @@ func TestKeyConfigurationRedactionRequiresExplicitSelections(t *testing.T) {
 	}
 
 	for _, patterns := range [][]string{{"unknown"}, {"a*"}, {"<EMAIL_ADDRESS>"}} {
-		config := &policy.Config{Plugins: &policy.Plugins{Redaction: &policy.Redaction{}}}
+		config := &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{}}}
 		if patterns[0] == "unknown" {
 			config.Plugins.Redaction.Presets = patterns
 		} else {
@@ -827,6 +829,72 @@ func TestSourceSharingRedactionKeepsItsOtherPlugins(t *testing.T) {
 		t.Fatal("equal redaction sections were not shared")
 	}
 	cache.releaseSources([]*sharedPolicySource{alone, others})
+}
+
+// The redaction of an export destination shares its matcher with every equal redaction: that of another
+// policy, of a rule, of an encrypted export, or a policy's own that reads and replaces the same. The last
+// source that uses the matcher takes it out of the cache, and a request that holds it keeps it.
+func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
+	const org = "org"
+	var cache keyConfigCache
+	defer cache.close()
+	root := make([]byte, 32)
+	keys, err := customerkey.ParseKeys(map[string]string{"exports": base64.RawURLEncoding.EncodeToString(root)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(keys.Clear)
+	const export = `{"destinations":[{"url":"https://collector.example/","redaction":{"presets":["phone_number","email_address"]}}]}`
+	sealed := sealTestEnvelope(t, root, keys["exports"].ID(), org, "plugins/export", export)
+	acquire := func(raw string) *sharedPolicySource {
+		t.Helper()
+		source, err := cache.acquireSource([]byte(raw), org, keys)
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		return source
+	}
+	matcher := func(config *policy.Config) *redaction.Policy {
+		t.Helper()
+		compiled, err := config.Plugins.Export.Destinations[0].Redaction.Matcher()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compiled
+	}
+	own := acquire(`{"plugins":{"redaction":{"presets":["email_address","phone_number"],"parts":["request","response"]}}}`)
+	plain := acquire(`{"plugins":{"redaction":{"presets":["email_address"]},"export":` + export + `}}`)
+	ruled := acquire(`{"rules":{"mail":{"plugins":{"export":` + export + `}}}}`)
+	encrypted := acquire(`{"plugins":{"export":{"encrypted":` + sealed + `}}}`)
+	// The second policy's own redaction reads requests alone, so it is another one.
+	if len(cache.plans) != 2 {
+		t.Fatalf("%d matchers for two redactions", len(cache.plans))
+	}
+	shared, err := own.plan.get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, config := range map[string]*policy.Config{"a policy": plain.value.Config, "a rule": ruled.value.Rules[0].Value.Config, "an encrypted export": encrypted.value.Config} {
+		if matcher(config) != shared {
+			t.Errorf("the destination of %s built a matcher of its own", name)
+		}
+	}
+	if stats := cache.redactionDiagnostics(); stats.Builds != 1 {
+		t.Fatalf("one redaction was built %d times", stats.Builds)
+	}
+	held := matcher(encrypted.value.Config)
+	cache.releaseSources([]*sharedPolicySource{own, plain, ruled})
+	if len(cache.plans) != 1 || matcher(encrypted.value.Config) != shared {
+		t.Fatalf("%d matchers are left for one destination", len(cache.plans))
+	}
+	cache.releaseSources([]*sharedPolicySource{encrypted})
+	if cache.bytes != 0 || len(cache.sources) != 0 || len(cache.plans) != 0 {
+		t.Fatalf("the last source left %d bytes and %d matchers", cache.bytes, len(cache.plans))
+	}
+	raw := map[string]json.RawMessage{"input": json.RawMessage(`"Write to alice@corp.dev."`)}
+	if err := redaction.NewWithPolicy(held).RedactRequestFields(raw, redaction.SurfaceResponses, nil); err != nil || string(raw["input"]) != `"Write to <EMAIL_ADDRESS>."` {
+		t.Fatalf("a request lost its matcher: %s %v", raw["input"], err)
+	}
 }
 
 func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T) {

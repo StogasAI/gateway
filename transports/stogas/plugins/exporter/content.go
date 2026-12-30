@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
@@ -138,20 +139,32 @@ func (c *Capture) Metadata(body []byte) {
 // why it has none.
 const withheldContent = `,"content_error":"redaction_failed"`
 
-// redact redacts the content as the request's policies say. Content that its redactions cannot read,
-// because it needs too much of their work or is nested too deeply, stays out of the record.
+// redact redacts the content as the request's policies and the destinations of the part say. Content that
+// its redactions cannot read, because it needs too much of their work or is nested too deeply, stays out of
+// the record. Its error is that of pause.
 func (c *Capture) redact(pause func() error) error {
-	if !c.redaction.Policy.Enabled() || !slices.ContainsFunc(c.destinations, func(d destination) bool { return d.content }) {
+	reader := slices.IndexFunc(c.destinations, func(d destination) bool { return d.content })
+	if reader < 0 {
 		return nil
 	}
-	size := func() int {
-		size := len(c.request) + len(c.response)
-		for _, event := range c.events {
-			size += len(event)
+	policy, request, err := c.redaction.Policy, c.redaction.Kept, error(nil)
+	if own := c.destinations[reader].Redaction; own != nil {
+		var matcher *redaction.Policy
+		if matcher, err = own.Matcher(); err == nil {
+			policy, err = redaction.CombinePolicies([]*redaction.Policy{policy, matcher})
 		}
-		return size
+		request = true
+		// A delivery that waits for its receiver keeps no matcher.
+		for i := range c.destinations {
+			c.destinations[i].Redaction = nil
+		}
 	}
-	scratch, before := c.engine.reserve(c.organization), size()
+	if err == nil && !policy.Enabled() {
+		return nil
+	}
+	captured := slices.Concat([][]byte{c.request, c.response}, c.events)
+	defer func() { c.erase(captured) }()
+	scratch, before := c.engine.reserve(c.organization), c.contentBytes()
 	defer scratch.release()
 	reserve := func(bytes int) error {
 		if !scratch.grow(bytes) {
@@ -159,28 +172,44 @@ func (c *Capture) redact(pause func() error) error {
 		}
 		return nil
 	}
-	// The changed content is made beside the captured one.
-	if err := reserve(before); err != nil {
-		return err
-	}
 	var stopped error
-	exchange := redaction.Exchange{
-		Request: c.request, Response: c.response, Events: c.events,
-		Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput, Failed: c.failed,
+	if err == nil {
+		// The changed content is made beside the captured one.
+		err = reserve(before)
 	}
-	err := exchange.Redact(c.redaction.Policy, c.redaction.Kept, reserve, func() error { stopped = pause(); return stopped })
-	c.request, c.response, c.events = exchange.Request, exchange.Response, exchange.Events
+	if err == nil {
+		exchange := redaction.Exchange{
+			Request: c.request, Response: c.response, Events: c.events,
+			Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput, Failed: c.failed,
+		}
+		err = exchange.Redact(policy, request, reserve, func() error { stopped = pause(); return stopped })
+		c.request, c.response, c.events = exchange.Request, exchange.Response, exchange.Events
+	}
 	switch {
 	case stopped != nil:
 		return stopped
 	case errors.Is(err, errMemory):
-		return err
+		c.end(&c.engine.dropped)
 	case err != nil:
 		c.request, c.response, c.events, c.withheld = nil, nil, nil, true
 	default:
-		c.grow(size() - before)
+		c.grow(c.contentBytes() - before)
 	}
 	return nil
+}
+
+// erase clears each part of the captured content that the record no longer holds. A redaction leaves a part
+// as it is or makes another in its place.
+func (c *Capture) erase(captured [][]byte) {
+	held := make(map[*byte]bool, len(captured))
+	for _, part := range slices.Concat([][]byte{c.request, c.response}, c.events) {
+		held[unsafe.SliceData(part)] = true
+	}
+	for _, part := range captured {
+		if !held[unsafe.SliceData(part)] {
+			clear(part)
+		}
+	}
 }
 
 // describeGeneratedFiles replaces each file that a reply holds inline with its description, as
