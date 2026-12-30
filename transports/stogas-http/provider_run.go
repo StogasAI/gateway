@@ -436,10 +436,14 @@ func localCause(err error) catalog.FailureCause {
 }
 
 // failureCause is what a failed provider call rules out: its account for a failure of the
-// account's key, access, credit or rate limit, and otherwise its deployment.
+// account's key, access, credit or rate limit, its model where that declined the request, and
+// otherwise its deployment.
 func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
-	if outcome.Of(failure).Account() {
+	switch {
+	case outcome.Of(failure).Account():
 		return catalog.AccountFailure
+	case failure.Error != nil && errors.Is(failure.Error.Error, stogas.ErrDeclined):
+		return catalog.ModelFailure
 	}
 	return catalog.DeploymentFailure
 }
@@ -716,6 +720,9 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 	providerio.SetKeyExchange(attempt, r.pair.Resolution.Deployment.PostQuantumTLS)
 	if resolution := r.pair.Resolution; resolution.Provider == catalog.ProviderChutes {
 		stogas.SetChutesCall(attempt, resolution, 1+resolution.Retries()-r.retries, r.waiting)
+	}
+	if r.plan.HasNextModel() {
+		stogas.SetOtherModel(attempt)
 	}
 	request, state, idle, attempts := r.pair.request, r.state, r.pair.Resolution.RequestTimeouts().OutputIdle(), r.attempts
 	server, provider, deadline := r.server, r.pair.Resolution.Provider, r.client.responseWait

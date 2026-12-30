@@ -161,9 +161,14 @@ func (p providers) Call(ctx *schemas.BifrostContext, request *schemas.BifrostReq
 	if failure != nil {
 		response = nil
 		readFailure(ctx, failure)
+	} else {
+		failure = call.declined(response)
 	}
 	call.finish(response, failure)
-	return response, failure
+	if failure != nil {
+		return nil, failure
+	}
+	return response, nil
 }
 
 // Stream sends a request to its provider and returns once the provider sent its first output, so
@@ -192,9 +197,27 @@ func (p providers) Stream(ctx *schemas.BifrostContext, request *schemas.BifrostR
 		call.finish(nil, failure)
 		return ProviderStream{}, failure
 	}
+	reply := startedReply(stream.Started)
+	if failure = call.declined(reply); failure != nil {
+		for range chunks {
+			// Core's goroutine ends with the stream.
+		}
+		call.finish(reply, failure)
+		return ProviderStream{}, failure
+	}
 	// The request's record ends the attempt with the stream, whose last event names its model.
 	call.recordUpstream(nil)
 	return stream, nil
+}
+
+// startedReply is the reply that the last chunk of a started stream holds. Where the stream ended
+// without output, that is all of it.
+func startedReply(started []*schemas.BifrostStreamChunk) *schemas.BifrostResponse {
+	if len(started) == 0 {
+		return nil
+	}
+	last := started[len(started)-1]
+	return &schemas.BifrostResponse{ChatResponse: last.BifrostChatResponse, ResponsesStreamResponse: last.BifrostResponsesStreamResponse}
 }
 
 // startStream reads a stream up to its first output. Core's own goroutine ends the stream when its

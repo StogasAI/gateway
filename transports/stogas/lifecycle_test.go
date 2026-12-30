@@ -1852,6 +1852,9 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 			Choices: []schemas.BifrostResponseChoice{{FinishReason: reason, StopDetails: details}},
 		}}
 	}
+	// Only the usage counts thinking that a Chat stream leaves out.
+	thinking := chat(&contentFilter, category("cyber"))
+	thinking.ChatResponse.Usage = &schemas.BifrostLLMUsage{CompletionTokensDetails: &schemas.ChatCompletionTokensDetails{ReasoningTokens: 3}}
 	pricing := catalog.Pricing{
 		billing.MeterInputTokens:  {billing.RatePerMillionTokens: "1000000"},
 		billing.MeterOutputTokens: {billing.RatePerMillionTokens: "1000000"},
@@ -1859,11 +1862,8 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 	tests := []struct {
 		name     string
 		response *schemas.BifrostResponse
-		// output is when the reply's first output arrived, and reasoning the tokens of thinking
-		// that its usage counts.
-		output    time.Time
-		reasoning int
-		wantCost  string
+		output   time.Time // when the reply's first output arrived
+		wantCost string
 	}{
 		{name: "refusal before output without a category", response: chat(&contentFilter, nil), wantCost: billing.ZeroChargeUSD},
 		{name: "cyber refusal before output", response: chat(&contentFilter, category("cyber")), wantCost: billing.ZeroChargeUSD},
@@ -1885,7 +1885,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 		{name: "refusal after output that no client received", response: chat(&contentFilter, category("cyber")), output: time.Now(), wantCost: "13"},
 		// A reply that leaves out its thinking shows nothing of it until the block's signature,
 		// which a refusal in the middle of the thinking never sends.
-		{name: "refusal during thinking that the stream leaves out", response: chat(&contentFilter, category("cyber")), reasoning: 3, wantCost: "13"},
+		{name: "refusal during thinking that the stream leaves out", response: thinking, wantCost: "13"},
 		{
 			name: "responses refusal during thinking that the reply leaves out",
 			response: &schemas.BifrostResponse{ResponsesStreamResponse: &schemas.BifrostResponsesStreamResponse{
@@ -1907,7 +1907,7 @@ func TestClaudeRefusalBillingFollowsCategory(t *testing.T) {
 						Provider:   provider,
 						Deployment: catalog.Deployment{ModelID: "claude-fable-5-1", RouteID: route, Pricing: pricing},
 					},
-					Signals:       &StandardSignals{Prompt: 10, Completion: 3, Reasoning: tt.reasoning},
+					Signals:       &StandardSignals{Prompt: 10, Completion: 3},
 					Response:      tt.response,
 					FirstOutputAt: tt.output,
 				})

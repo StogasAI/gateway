@@ -2,6 +2,7 @@ package stogas
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"math"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 const (
@@ -144,23 +146,56 @@ var anthropicBilledRefusalCategories = map[string]bool{
 // anthropicRefusalUnbilled applies Anthropic's rule for a refusal before any output, whatever
 // reached the client: a client that left can miss output that Anthropic generated and bills.
 func anthropicRefusalUnbilled(state *State) bool {
-	details, refused := anthropicRefusal(state.Response)
-	if !refused || anthropicReplyHasContent(state) {
-		return false
-	}
-	return details == nil || details.Category == nil || !anthropicBilledRefusalCategories[*details.Category]
+	_, unbilled := unbilledRefusal(state.Response, !state.FirstOutputAt.IsZero())
+	return unbilled
 }
 
-// anthropicReplyHasContent reports whether Claude started its answer, because a refusal comes
-// before any output when the reply's content is empty. A Responses reply lists every block that
-// Claude started. A Chat stream shows nothing of thinking that it leaves out until the block's
-// signature, and the usage counts that thinking.
-func anthropicReplyHasContent(state *State) bool {
-	if !state.FirstOutputAt.IsZero() || state.Signals != nil && state.Signals.ReasoningTokens() > 0 {
-		return true
+// unbilledRefusal returns the details of a refusal that Anthropic does not bill, and whether reply
+// is one. output says whether Claude sent any before it.
+//
+// A refusal comes before any output when the reply's content is empty. A Responses reply lists
+// every block that Claude started. A Chat stream shows nothing of thinking that it leaves out until
+// the block's signature, and the usage counts that thinking.
+func unbilledRefusal(reply *schemas.BifrostResponse, output bool) (*schemas.ResponsesStopDetails, bool) {
+	details, refused := anthropicRefusal(reply)
+	if !refused || output || signalsFromUsage(unambiguousResponseUsage(reply)).ReasoningTokens() > 0 {
+		return nil, false
 	}
-	result := anthropicResponsesResult(state.Response)
-	return result != nil && len(result.Output) > 0
+	if result := anthropicResponsesResult(reply); result != nil && len(result.Output) > 0 {
+		return nil, false
+	}
+	return details, details == nil || details.Category == nil || !anthropicBilledRefusalCategories[*details.Category]
+}
+
+// ErrDeclined is behind the failure of a reply in which the model declined the request, which it
+// does wherever it runs.
+var ErrDeclined = errors.New("the model declined the request")
+
+type otherModelKey struct{}
+
+// SetOtherModel says that another model can serve the request if the call of ctx gets it declined.
+func SetOtherModel(ctx *schemas.BifrostContext) { ctx.SetValue(otherModelKey{}, true) }
+
+// declined is the failure of a reply in which Claude declined the request before any output, at no
+// charge, while another model can serve it. Without one, that reply is the request's answer.
+func (c *providerCall) declined(reply *schemas.BifrostResponse) *schemas.BifrostError {
+	if other, _ := c.ctx.Value(otherModelKey{}).(bool); !other || !c.state.Resolution.UsesClaudeWire() {
+		return nil
+	}
+	details, unbilled := unbilledRefusal(reply, wholeOutput(reply) != noOutput)
+	if !unbilled {
+		return nil
+	}
+	code := string(outcome.ContentFilter)
+	failure := &schemas.BifrostError{Error: &schemas.ErrorField{Error: ErrDeclined, Code: &code}}
+	if details != nil && details.Explanation != nil {
+		failure.Error.Message = *details.Explanation
+	}
+	if chat := reply.ChatResponse; chat != nil {
+		// The record names the reason in OpenAI's words, as for a reply that the client gets.
+		chat.Choices[0].FinishReason = &code
+	}
+	return failure
 }
 
 func settleUnbilledRefusal(state *State) {
@@ -173,9 +208,9 @@ func anthropicRefusal(response *schemas.BifrostResponse) (*schemas.ResponsesStop
 		return nil, false
 	}
 	if chat := response.ChatResponse; chat != nil {
-		// Chat Completions reports a refusal as content_filter, Claude's only such stop.
+		// The reader of the reply renames a refusal to content_filter, Claude's only such stop.
 		for _, choice := range chat.Choices {
-			if choice.FinishReason != nil && *choice.FinishReason == "content_filter" {
+			if choice.FinishReason != nil && (*choice.FinishReason == "refusal" || *choice.FinishReason == "content_filter") {
 				return choice.StopDetails, true
 			}
 		}

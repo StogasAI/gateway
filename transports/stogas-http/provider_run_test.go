@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -289,6 +290,29 @@ func TestStoppedWaitMarksOnlyACallInFlight(t *testing.T) {
 				<-pending
 			}
 		})
+	}
+}
+
+// After a reply in which Claude declined the request, another model gets it. When none serves it, the client
+// reads Claude's own explanation.
+func TestADeclinedRequestGoesToAnotherModel(t *testing.T) {
+	for explanation, message := range map[string]string{
+		"This request is about malware.": "This request is about malware.",
+		"":                               "The provider's content filter refused the request.",
+	} {
+		failure := &schemas.BifrostError{Error: &schemas.ErrorField{Error: stogas.ErrDeclined, Code: new(string(outcome.ContentFilter)), Message: explanation}}
+		if action, cause := failureActionFor(failure, answeredContext(nil), nil), failureCause(failure); action != nextPair || cause != catalog.ModelFailure {
+			t.Fatalf("action=%d cause=%d", action, cause)
+		}
+		state := stogas.NewState(&catalog.ResolvedRequest{Provider: schemas.Anthropic}, "")
+		answer := failureResponse(state, failure)
+		if want := map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error", "code": "content_filter", "param": nil, "provider": "anthropic"}}; answer.status != http.StatusBadRequest || !reflect.DeepEqual(answer.payload, want) {
+			t.Fatalf("answer = %d %v", answer.status, answer.payload)
+		}
+	}
+	// A provider's own filter belongs to the deployment, and another provider of the model can serve the request.
+	if cause := failureCause(providerAnswered(http.StatusBadRequest, nil, `{"error":{"message":"filtered","code":"content_filter"}}`)); cause != catalog.DeploymentFailure {
+		t.Fatalf("a provider's filter: cause = %d", cause)
 	}
 }
 

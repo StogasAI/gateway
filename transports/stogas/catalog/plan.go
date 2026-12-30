@@ -35,6 +35,9 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 	}
 	p.fail(failure)
 	for {
+		if cause == ModelFailure {
+			p.leaveModel()
+		}
 		if setsBack(p.order, cause) && p.taken != (nodeKey{}) && !slices.Contains(p.failed, p.taken) {
 			p.failed = append(p.failed, p.taken)
 		}
@@ -156,6 +159,9 @@ const (
 	// error, a timeout or an input that the deployment refuses. The deployment's other pairs
 	// wait until no other deployment's pair is left.
 	DeploymentFailure
+	// ModelFailure is one that the model gives wherever it runs: it declined the request. No other
+	// pair of the model follows.
+	ModelFailure
 )
 
 // pairChoice is one deployment and credential in routing order. variants belongs to the model of the
@@ -205,6 +211,8 @@ type pairQueue struct {
 	// those whose failure set their other pairs back.
 	taken  nodeKey
 	failed []nodeKey
+	// model is the ID of the model that the pair handed out last serves.
+	model string
 	// called lists the variants of the models that had a call.
 	called []*requestVariants
 }
@@ -241,7 +249,13 @@ func (q *pairQueue) call(i int) pairChoice {
 		return other.index == choice.index && other.node("") == choice.node("")
 	})
 	q.slots, q.taken, q.called = q.slots-1, choice.node(q.order), append(slices.Clip(q.called), choice.variants)
+	q.model = choice.candidate.Deployment.ModelID
 	return choice
+}
+
+// leaveModel takes the other pairs of the last pair's model out of the queue.
+func (q *pairQueue) leaveModel() {
+	q.choices = slices.DeleteFunc(q.choices, func(choice pairChoice) bool { return choice.candidate.Deployment.ModelID == q.model })
 }
 
 // setsBack reports whether a failure of this cause makes the other pairs of the failed pair's
@@ -300,6 +314,14 @@ func (r *ResolvedRequest) NextPair(failure error, cause FailureCause) (*Resolved
 // the request's owner calls NextPair, so the answer holds until it does.
 func (r *ResolvedRequest) HasNextPair() bool {
 	return r != nil && r.plan != nil && r.plan.slots > 0 && len(r.plan.choices) > 0
+}
+
+// HasNextModel reports whether NextPair can still resolve a pair of another model than the last one's,
+// which follows a ModelFailure.
+func (r *ResolvedRequest) HasNextModel() bool {
+	return r.HasNextPair() && slices.ContainsFunc(r.plan.choices, func(choice pairChoice) bool {
+		return choice.candidate.Deployment.ModelID != r.plan.model
+	})
 }
 
 // TakeEveryPair lets NextPair hand out every pair that the request can reach, in routing order

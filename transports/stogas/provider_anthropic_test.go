@@ -3,17 +3,23 @@ package stogas
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"math"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
 func TestAnthropicCumulativeInputAndRequestWideOutput(t *testing.T) {
@@ -631,6 +637,102 @@ func TestClaudeBillsEachCacheLifetimeAsReported(t *testing.T) {
 				}
 				if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {
 					t.Errorf("hold %s does not cover the cost %s", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD)
+				}
+			})
+		}
+	}
+}
+
+// Claude declines a request in an ordinary reply. Before any output and at no charge, that is a failed call
+// while another model can serve the request. In every other case the reply is the request's answer.
+func TestADeclinedRequestFailsItsCallWhileAnotherModelCanServeIt(t *testing.T) {
+	const (
+		model = "claude-fable-5-1"
+		cyber = `{"type":"refusal","category":"cyber","explanation":"Not this."}`
+	)
+	for _, test := range []struct {
+		name, details, text string
+		thinking            int
+		lastModel, failed   bool
+		message             string
+	}{
+		{name: "declined", details: cyber, failed: true, message: "Not this."},
+		{name: "without a reason", details: `null`, failed: true},
+		{name: "in no category", details: `{"type":"refusal","category":null,"explanation":null}`, failed: true},
+		{name: "in a category that Anthropic bills", details: `{"type":"refusal","category":"bio","explanation":"Not this."}`},
+		{name: "after some output", details: cyber, text: "Step one"},
+		{name: "after thinking that the reply leaves out", details: cyber, thinking: 40},
+		{name: "by the last model", details: cyber, lastModel: true},
+	} {
+		ending := `"stop_reason":"refusal","stop_sequence":null,"stop_details":` + test.details
+		usage := fmt.Sprintf(`{"input_tokens":25,"output_tokens":%d,"output_tokens_details":{"thinking_tokens":%d}}`, 1+test.thinking, test.thinking)
+		var content string
+		var blocks []string
+		if test.text != "" {
+			content = `{"type":"text","text":"` + test.text + `"}`
+			blocks = []string{`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+				`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"` + test.text + `"}}`,
+				`{"type":"content_block_stop","index":0}`}
+		}
+		answer := `{"id":"msg_1","type":"message","role":"assistant","model":"` + model + `","content":[` + content + `],` + ending + `,"usage":` + usage + `}`
+		events := slices.Concat([]string{`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"` + model + `","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":25,"output_tokens":1}}}`},
+			blocks, []string{`{"type":"message_delta","delta":{` + ending + `},"usage":` + usage + `}`, `{"type":"message_stop"}`})
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var request struct{ Stream bool }
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			if !request.Stream {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, answer)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, event := range events {
+				var kind struct{ Type string }
+				_ = json.Unmarshal([]byte(event), &kind)
+				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", kind.Type, event)
+			}
+		}))
+		t.Cleanup(server.Close)
+
+		for _, api := range []struct {
+			name                 string
+			responses, streaming bool
+		}{{"chat", false, false}, {"chat stream", false, true}, {"responses", true, false}, {"responses stream", true, true}} {
+			t.Run(test.name+"/"+api.name, func(t *testing.T) {
+				request := testCall(schemas.Anthropic, model, api.responses, api.streaming)
+				state := testCallState(schemas.Anthropic, request.RequestType)
+				state.Resolution.Deployment = catalog.Deployment{ModelID: model, RouteID: "anthropic-messages"}
+				ctx := testCallContext(t, state)
+				if !test.lastModel {
+					SetOtherModel(ctx)
+				}
+				var reply *schemas.BifrostResponse
+				var failure *schemas.BifrostError
+				if gateway := testProviders(t, schemas.Anthropic, server.URL); api.streaming {
+					var stream ProviderStream
+					if stream, failure = gateway.Stream(ctx, request); failure == nil {
+						reply = startedReply(streamChunks(t, stream))
+					}
+				} else {
+					reply, failure = gateway.Call(ctx, request)
+				}
+				if !test.failed {
+					if _, refused := anthropicRefusal(reply); failure != nil || !refused {
+						t.Fatalf("reply=%+v failure=%+v", reply, failure)
+					}
+					return
+				}
+				if failure == nil || reply != nil || outcome.Of(failure) != outcome.ContentFilter || !errors.Is(failure.Error.Error, ErrDeclined) || failure.Error.Message != test.message {
+					t.Fatalf("reply=%+v failure=%+v", reply, failure)
+				}
+				// The record keeps what the reply said, such as its ID and its finish reason.
+				attempts := state.providerAttemptInputs()
+				if len(attempts) != 1 || attempts[0].Error != failure || attempts[0].Upstream.Status != http.StatusOK || attempts[0].Upstream.Model != model {
+					t.Fatalf("attempts=%+v", attempts)
+				}
+				declined := attempts[0].Response
+				if _, refused := anthropicRefusal(declined); !refused || !api.responses && *declined.ChatResponse.Choices[0].FinishReason != "content_filter" {
+					t.Fatalf("the attempt's reply = %+v", declined)
 				}
 			})
 		}

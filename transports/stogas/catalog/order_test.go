@@ -176,6 +176,60 @@ func TestAFixedOrderSetsBackThePairsOfTheFailedNodeAtItsLevel(t *testing.T) {
 	}
 }
 
+// A model that declined the request declines it on its other pairs too, so they leave the plan, whatever order the
+// policies fix. The pairs of other models that the request reaches keep their order.
+func TestAModelThatDeclinedTheRequestGetsNoOtherCall(t *testing.T) {
+	loadTestCatalog(t)
+	const haiku, haikuAWS, sol, opus = "anthropic-claude-haiku-5-5", "aws-claude-haiku-5-5", "openai-gpt-5.6-sol", "anthropic-claude-opus-4-6"
+	account, model := AccountFailure, ModelFailure
+	for _, test := range []struct {
+		name, order string
+		pairs       int
+		models      string
+		causes      []FailureCause
+		want        []string
+	}{
+		{"the next model", "", 3, "", []FailureCause{model}, []string{haiku, sol}},
+		{"after an account failure", "", 3, "", []FailureCause{account, model}, []string{haiku, haikuAWS, sol}},
+		{"credentials in turn", policy.FallbackOrderCredentials, 3, "", []FailureCause{model}, []string{haiku, sol}},
+		{"another provider", policy.FallbackOrderProviders, 3, "", []FailureCause{model}, []string{haiku, sol}},
+		{"another model each time", policy.FallbackOrderModels, 3, "", []FailureCause{model, model}, []string{haiku, sol, opus}},
+		{"no other model within the request's calls", "", 2, "", nil, []string{haiku}},
+		{"a list of models", "", 2, `,"models":["deployment:` + opus + `"]`, []FailureCause{model}, []string{haiku, opus}},
+	} {
+		config := policyConfig(test.pairs)
+		config.Routing.FallbackOrder = test.order
+		config.Routing.Nodes = allowDeployments(haiku, haikuAWS, sol, opus)
+		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Order: deployments(haiku, haikuAWS, sol, opus)}})
+		body := `{"input":"hello"}`
+		if test.models != "" {
+			body = `{"input":"hello","model":"claude-haiku-5-5"` + test.models + `}`
+		}
+		var called []string
+		next, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: config,
+			AvailableCredentials: map[string][]int{"anthropic": {0}, "aws": {0}, "openai": {0}},
+			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
+				called = append(called, deployment.ID)
+				return nil
+			},
+		})
+		for _, cause := range test.causes {
+			if err != nil || cause == model && !next.HasNextModel() {
+				t.Fatalf("%s: no other model after %v, error %v", test.name, called, err)
+			}
+			next, err = next.NextPair(nil, cause)
+		}
+		if err != nil || !reflect.DeepEqual(called, test.want) {
+			t.Fatalf("%s: called=%v error=%v", test.name, called, err)
+		}
+		if last := next; last.HasNextModel() {
+			t.Fatalf("%s: another model after %v", test.name, called)
+		} else if last, _ = last.NextPair(nil, model); last != nil {
+			t.Fatalf("%s: another call of %s after %v", test.name, last.Deployment.ID, called)
+		}
+	}
+}
+
 // A tie fails a request only when some run of failures reaches a tied deployment.
 func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	loadTestCatalog(t)
