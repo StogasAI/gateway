@@ -16,6 +16,7 @@ services:
           browser_toolset,
           context_management,
           diagnostics,
+          files,
           thinking_titles,
           tool_search
         ]
