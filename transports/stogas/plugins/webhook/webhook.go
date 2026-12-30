@@ -5,6 +5,7 @@
 package webhook
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -35,7 +36,9 @@ const SigningSecretPrefix = "whsec_"
 
 // ParseURL returns a receiver's complete URL, to which nothing is appended, and false for one that
 // no receiver may have. The schema takes plain HTTP on a loopback address for local receivers. The
-// runtime permits it only in local development, and a hosted gateway needs public HTTPS.
+// runtime permits it only in local development, and a hosted gateway needs public HTTPS. Its network
+// lets it reach port 443 and those that need no privileges, such as 8443, and not the ports of mail or
+// SSH.
 func ParseURL(raw string) (*url.URL, bool) {
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > maxURLBytes || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
@@ -43,7 +46,8 @@ func ParseURL(raw string) (*url.URL, bool) {
 	}
 	switch u.Scheme {
 	case "https":
-		return u, true
+		port, err := strconv.ParseUint(cmp.Or(u.Port(), "443"), 10, 16)
+		return u, err == nil && (port == 443 || port >= 1024)
 	case "http":
 		ip, err := netip.ParseAddr(u.Hostname())
 		return u, err == nil && ip.IsLoopback()

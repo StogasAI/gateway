@@ -256,6 +256,96 @@
     "valid": false
   },
   {
+    "name": "URL https://check.example:443/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:443/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://check.example:8443/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:8443/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://check.example:1024/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:1024/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://check.example:1023/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:1023/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "URL https://check.example:465/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:465/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "URL https://check.example:65536/",
+    "source": {
+      "plugins": {
+        "screening": {
+          "services": [
+            {
+              "url": "https://check.example:65536/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
     "name": "URL https://check.example/#fragment",
     "source": {
       "plugins": {

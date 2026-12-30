@@ -342,6 +342,96 @@
     "valid": false
   },
   {
+    "name": "URL https://collector.example:443/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:443/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://collector.example:8443/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:8443/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://collector.example:1024/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:1024/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "URL https://collector.example:1023/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:1023/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "URL https://collector.example:465/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:465/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "URL https://collector.example:65536/",
+    "source": {
+      "plugins": {
+        "export": {
+          "destinations": [
+            {
+              "url": "https://collector.example:65536/"
+            }
+          ]
+        }
+      }
+    },
+    "valid": false
+  },
+  {
     "name": "URL https://collector.example/#fragment",
     "source": {
       "plugins": {
