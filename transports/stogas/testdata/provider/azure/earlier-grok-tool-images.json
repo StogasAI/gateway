@@ -1,0 +1,294 @@
+{
+	"shows": "On Azure, Grok 4.3 and both models of Grok 4.20 read the image of a function's result in the tool message, as Grok 4.6 and 4.7 do (azure/tool-result-images).",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "grok-4.3",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "74d231ad-3e3c-429e-908f-dc11bfd8bb8b",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 100,
+						"completion_tokens": 1,
+						"total_tokens": 237,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 96,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 136,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643053,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "9e2ae8c3-8f47-4ffd-8a90-0715cb6aab81",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 100,
+						"completion_tokens": 1,
+						"total_tokens": 188,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 96,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 87,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643054,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_completion_tokens": 1000,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_photo, then name the color of the shape in it."
+						},
+						{
+							"role": "assistant",
+							"content": "",
+							"tool_calls": [
+								{
+									"id": "callphoto",
+									"type": "function",
+									"function": {
+										"name": "get_photo",
+										"arguments": "{}"
+									}
+								}
+							]
+						},
+						{
+							"role": "tool",
+							"tool_call_id": "callphoto",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								}
+							]
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_photo",
+								"description": "Returns a photo.",
+								"parameters": {
+									"type": "object",
+									"properties": {},
+									"additionalProperties": false
+								}
+							}
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fea87eb6-7834-4c9c-97bf-830d12155079",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 100,
+						"completion_tokens": 1,
+						"total_tokens": 101,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 96,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798643054,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}
