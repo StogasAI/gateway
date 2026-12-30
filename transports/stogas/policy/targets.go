@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"slices"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Targets say whose requests a rule or a limit covers.
@@ -22,19 +24,20 @@ const (
 	everyServiceKey = "service"
 )
 
-// parseTargets reads the include and exclude of the named rule or limit, whose entries name folders,
+// parseTargets reads the include and exclude of a rule or a limit, whose entries name folders,
 // members and keys, and in include roles. A credential is chosen for each attempt, so neither
 // names one. Only include names roles: a rule for a role covers a member while they hold it, as the
 // role's own policy does, but an excluded role would let whoever gives roles take a member out of
 // a rule that they cannot edit.
-func parseTargets(what, name string, fields map[string]json.RawMessage) (Targets, error) {
+func parseTargets(fields map[string]json.RawMessage) (Targets, error) {
 	var targets Targets
 	for _, target := range []struct {
-		field, entries string
-		list           *map[Resource]struct{}
+		field   string
+		entries []string
+		list    *map[Resource]struct{}
 	}{
-		{"include", "folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service", &targets.Include},
-		{"exclude", "folder:<ID>, member:<ID>, key:<ID>, key:member or key:service", &targets.Exclude},
+		{"include", []string{"folder:<ID>", "role:<ID>", "member:<ID>", "key:<ID>", "key:member", "key:service"}, &targets.Include},
+		{"exclude", []string{"folder:<ID>", "member:<ID>", "key:<ID>", "key:member", "key:service"}, &targets.Exclude},
 	} {
 		raw, ok := fields[target.field]
 		if !ok {
@@ -42,24 +45,21 @@ func parseTargets(what, name string, fields map[string]json.RawMessage) (Targets
 		}
 		var entries []string
 		if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
-			return Targets{}, configError("%s %q %s requires a list of %s", what, name, target.field, target.entries)
+			return Targets{}, setting.At(target.field, "List at least one %s", setting.Values(target.entries))
 		}
 		listed := make(map[Resource]struct{}, len(entries))
-		for _, entry := range entries {
+		if err := setting.Matching(func(entry string) bool {
 			resource, ok := targetNamed(entry)
-			if !ok || resource.Scope == RoleScope && target.field != "include" {
-				return Targets{}, configError("%s %q %s has %q, but it takes %s, each with a lowercase UUIDv7", what, name, target.field, entry, target.entries)
-			}
-			if _, twice := listed[resource]; twice {
-				return Targets{}, configError("%s %q %s lists %s twice", what, name, target.field, entry)
-			}
 			listed[resource] = struct{}{}
+			return ok && (resource.Scope != RoleScope || target.field == "include")
+		}, "Write each entry as "+setting.Values(target.entries)).Check(entries); err != nil {
+			return Targets{}, setting.Within(target.field, err)
 		}
 		*target.list = listed
 	}
 	for resource := range targets.Include {
 		if _, both := targets.Exclude[resource]; both {
-			return Targets{}, configError("%s %q cannot list %s in both include and exclude", what, name, resource)
+			return Targets{}, configError("List a resource in include or in exclude, not in both")
 		}
 	}
 	return targets, nil
@@ -124,7 +124,7 @@ func targetable(scope Scope) bool {
 
 func (s *Source) validateTargets(scope Scope) error {
 	if s.targets && !targetable(scope) {
-		return configError("%s policies cannot list folders, roles, members or keys in include or exclude", scope)
+		return configError("The policy of a %s cannot use include or exclude, because it covers no other resources", scope)
 	}
 	return nil
 }
@@ -160,14 +160,15 @@ func applyTargets(sources []ScopedSource) ([]ScopedSource, error) {
 	return applied, nil
 }
 
-// compileWhen compiles the condition of the named rule or limit, or returns nil without one.
-func compileWhen(what, name string, raw json.RawMessage, compiler *celCompiler) (*CELExpression, error) {
+// compileWhen compiles the condition of a rule or a limit, or returns nil without one.
+func compileWhen(raw json.RawMessage, compiler *celCompiler) (*CELExpression, error) {
 	if raw == nil {
 		return nil, nil
 	}
 	var condition string
-	if json.Unmarshal(raw, &condition) != nil || condition == "" {
-		return nil, configError("%s %q when requires a CEL condition", what, name)
+	if json.Unmarshal(raw, &condition) != nil {
+		return nil, setting.At("when", "Use a string")
 	}
-	return compiler.compile(condition, true)
+	expression, err := compiler.compile(condition, true)
+	return expression, setting.Within("when", err)
 }

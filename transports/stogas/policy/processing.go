@@ -1,10 +1,14 @@
 package policy
 
 import (
+	"cmp"
 	"errors"
+	"iter"
 	"maps"
 	"slices"
+	"strconv"
 
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
@@ -74,10 +78,10 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 // RequestCheck names the setting that must read everything that a request says, and locates the first
 // policy that holds it: what InputCheck names, or a screening whose service checks the content
 // of requests. An encrypted screening counts whatever it holds.
-func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
-	if setting = c.InputCheck(); setting != "" {
+func (c *Config) RequestCheck() (name string, first Origin, found bool) {
+	if name = c.InputCheck(); name != "" {
 		first, found = c.InputCheckOrigin()
-		return setting, first, found
+		return name, first, found
 	}
 	reads := func(processing *Processing) bool {
 		return processing != nil && processing.Screening != nil && slices.ContainsFunc(processing.Screening.Services, func(service screeningconfig.Service) bool {
@@ -154,7 +158,7 @@ func (c *Config) RefusingSettings() []RefusingSetting {
 
 // ExportConfig retains independent destinations from every applicable source. Those that only the
 // policy of a request names are private.
-func (c *Config) ExportConfig() (*exportconfig.Config, error) {
+func (c *Config) ExportConfig() *exportconfig.Config {
 	parts := c.processingParts()
 	for i := range parts {
 		if parts[i] == nil || parts[i].Export == nil || len(c.processingOrigins) == 0 || c.OriginScope(c.processingOrigins[i]) != RequestScope {
@@ -171,21 +175,21 @@ func (c *Config) ExportConfig() (*exportconfig.Config, error) {
 }
 
 // ScreeningConfig asks the services of every applicable source, which must all allow the request.
-func (c *Config) ScreeningConfig() (*screeningconfig.Config, error) {
+func (c *Config) ScreeningConfig() *screeningconfig.Config {
 	return combineScreenings(c.processingParts())
 }
 
-func combineExports(parts []*Processing) (*exportconfig.Config, error) {
+func combineExports(parts []*Processing) *exportconfig.Config {
 	return combineReceivers(parts, func(p *Processing) *exportconfig.Config { return p.Export }, exportconfig.Combine)
 }
 
-func combineScreenings(parts []*Processing) (*screeningconfig.Config, error) {
+func combineScreenings(parts []*Processing) *screeningconfig.Config {
 	return combineReceivers(parts, func(p *Processing) *screeningconfig.Config { return p.Screening }, screeningconfig.Combine)
 }
 
 // combineReceivers combines the receivers that each part names in one section, or returns nil when
 // none names any.
-func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combine func(...*T) (*T, error)) (*T, error) {
+func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combine func(...*T) *T) *T {
 	var configs []*T
 	for _, p := range parts {
 		if p == nil {
@@ -196,7 +200,7 @@ func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combi
 		}
 	}
 	if len(configs) == 0 {
-		return nil, nil
+		return nil
 	}
 	return combine(configs...)
 }
@@ -232,11 +236,7 @@ func CheckSections(sections []*Processing) error {
 			continue
 		}
 		seen[processing] = true
-		redactions, err := processing.redactions()
-		if err != nil {
-			return configError("%v", err)
-		}
-		for _, selected := range redactions {
+		for _, selected := range processing.redactions() {
 			literals = append(literals, selected.Literals...)
 			if selected.Placeholder != "" {
 				placeholders = append(placeholders, selected.Placeholder)
@@ -252,78 +252,67 @@ func CheckSections(sections []*Processing) error {
 			}
 		}
 	}
-	exports, err := combineExports(sections)
-	if err != nil {
-		return err
+	if exports := combineExports(sections); exports != nil && len(exports.Destinations) > exportconfig.MaxDestinations {
+		return &SectionsError{err: configError("A policy exports to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
 	}
-	if exports != nil && len(exports.Destinations) > exportconfig.MaxDestinations {
-		return &SectionsError{err: configError("a policy exports to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
-	}
-	screenings, err := combineScreenings(sections)
-	if err != nil {
-		return err
-	}
-	if screenings != nil && len(screenings.Services) > screeningconfig.MaxServices {
-		return &SectionsError{err: configError("a policy asks at most %d screening services, counting its rules", screeningconfig.MaxServices)}
+	if screenings := combineScreenings(sections); screenings != nil && len(screenings.Services) > screeningconfig.MaxServices {
+		return &SectionsError{err: configError("A policy asks at most %d screening services, counting its rules", screeningconfig.MaxServices)}
 	}
 	if redaction.ValidateLiterals(literals) != nil {
-		return &SectionsError{err: configError("a policy holds at most %d redaction literals in %d bytes, counting its rules", redaction.MaxLiterals, redaction.MaxLiteralTotalBytes)}
+		return &SectionsError{err: configError("A policy holds at most %s literals in %s bytes, counting its rules", setting.Number(redaction.MaxLiterals), setting.Number(redaction.MaxLiteralTotalBytes))}
 	}
 	// One pattern compiled with its own section.
 	if len(patterns)+len(exceptions)+len(placeholders) > 1 {
 		custom := func(patterns map[string]bool) []redaction.CustomPattern {
 			return redactionconfig.CustomPatterns(slices.Collect(maps.Keys(patterns)))
 		}
-		if err := redaction.ValidateCustomPatterns(custom(patterns), custom(exceptions), placeholders); err != nil {
-			return &SectionsError{err: configError("%v", err)}
+		own, excepted := custom(patterns), custom(exceptions)
+		if err := redaction.ValidateCustomPatterns(own, excepted, nil); err != nil {
+			return &SectionsError{err: err}
+		}
+		if redaction.ValidateCustomPatterns(own, excepted, placeholders) != nil {
+			return &SectionsError{err: configError("A custom pattern of one redaction can match the placeholder of another one, so make it narrower")}
 		}
 	}
 	return nil
 }
 
-// redactions are the policy's or the rule's own redaction and those of its export destinations.
-func (p *Processing) redactions() (redactions []*redactionconfig.Config, err error) {
-	if p.Redaction != nil {
-		redactions = append(redactions, p.Redaction)
-	}
-	if p.Export == nil {
-		return redactions, nil
-	}
-	for _, destination := range p.Export.Destinations {
-		if destination.Redaction == nil {
-			continue
+// redactions are the policy's or the rule's own redaction and those of its export destinations, each
+// with its place.
+func (p *Processing) redactions() iter.Seq2[string, *redactionconfig.Config] {
+	return func(yield func(string, *redactionconfig.Config) bool) {
+		if p.Redaction != nil && !yield("redaction", p.Redaction) || p.Export == nil {
+			return
 		}
-		selected, err := destination.Redaction.ForRecords()
-		if err != nil {
-			return nil, err
+		for i, destination := range p.Export.Destinations {
+			if destination.Redaction == nil {
+				continue
+			}
+			// It compiled with its destination.
+			if records, _ := destination.Redaction.ForRecords(); !yield("export.destinations."+strconv.Itoa(i)+".redaction", records) {
+				return
+			}
 		}
-		redactions = append(redactions, selected)
 	}
-	return redactions, nil
 }
 
-// checkPatterns compiles the custom patterns of the redactions, with those of their exceptions.
+// checkPatterns compiles the custom pattern of each redaction, and that of its exceptions.
 func (p *Processing) checkPatterns() error {
 	if p == nil {
 		return nil
 	}
-	redactions, err := p.redactions()
-	if err != nil {
-		return configError("%v", err)
-	}
-	var patterns, exceptions []redaction.CustomPattern
-	var placeholders []string
-	for _, selected := range redactions {
-		patterns = append(patterns, redactionconfig.CustomPatterns(selected.CustomPatterns)...)
+	for place, selected := range p.redactions() {
+		var placeholders []string
 		if selected.Placeholder != "" {
-			placeholders = append(placeholders, selected.Placeholder)
+			placeholders = []string{selected.Placeholder}
 		}
-		if selected.Exceptions != nil {
-			exceptions = append(exceptions, redactionconfig.CustomPatterns(selected.Exceptions.CustomPatterns)...)
+		err := setting.Within("customPattern", redaction.ValidateCustomPatterns(redactionconfig.CustomPatterns(selected.CustomPatterns), nil, placeholders))
+		if excepted := selected.Exceptions; err == nil && excepted != nil {
+			err = setting.Within("exceptions.customPattern", redaction.ValidateCustomPatterns(nil, redactionconfig.CustomPatterns(excepted.CustomPatterns), nil))
 		}
-	}
-	if err := redaction.ValidateCustomPatterns(patterns, exceptions, placeholders); err != nil {
-		return configError("%v", err)
+		if err != nil {
+			return setting.Within(place, err)
+		}
 	}
 	return nil
 }
@@ -476,30 +465,12 @@ func (p *Processing) validate() error {
 	if p == nil {
 		return nil
 	}
-	if err := p.Export.Validate(); err != nil {
-		return configError("%v", err)
-	}
-	if err := p.Screening.Validate(); err != nil {
-		return configError("invalid screening configuration")
-	}
-	if err := p.Redaction.Validate(); err != nil {
-		return configError("%v", err)
-	}
-	if p.TextExtraction != nil {
-		if err := p.TextExtraction.validate(); err != nil {
-			return err
-		}
-	}
-	if p.PromptCaching != "" {
-		if err := validatePromptCaching(p.PromptCaching); err != nil {
-			return err
-		}
-	}
-	if err := validateClassification(p.Classification); err != nil {
-		return err
-	}
-	if err := p.Pacing.validate(); err != nil {
-		return err
-	}
-	return p.Instructions.validate()
+	return cmp.Or(
+		setting.Within("textExtraction", p.TextExtraction.validate()),
+		setting.Within("classification", validateClassification(p.Classification)),
+		setting.Within("screening", p.Screening.Validate()),
+		setting.Within("instructions", p.Instructions.validate()),
+		setting.Choice("promptCaching", p.PromptCaching, promptCachingModes...),
+		setting.Within("export", p.Export.Validate()),
+	)
 }

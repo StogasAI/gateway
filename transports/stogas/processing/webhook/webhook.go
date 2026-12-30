@@ -9,13 +9,16 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"maps"
 	"net/netip"
 	"net/textproto"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -34,41 +37,69 @@ const (
 // the prefix, then the Base64 of 24 to 64 random bytes.
 const SigningSecretPrefix = "whsec_"
 
-// ParseURL returns a receiver's complete URL, to which nothing is appended, and false for one that
-// no receiver may have. The schema takes plain HTTP on a loopback address for local receivers. The
-// runtime permits it only in local development, and a hosted gateway needs public HTTPS. Its network
-// lets it reach port 443 and those that need no privileges, such as 8443, and not the ports of mail or
-// SSH.
-func ParseURL(raw string) (*url.URL, bool) {
-	u, err := url.Parse(raw)
-	if err != nil || len(raw) > maxURLBytes || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
-		return nil, false
-	}
-	switch u.Scheme {
-	case "https":
-		port, err := strconv.ParseUint(cmp.Or(u.Port(), "443"), 10, 16)
-		return u, err == nil && (port == 443 || port >= 1024)
-	case "http":
-		ip, err := netip.ParseAddr(u.Hostname())
-		return u, err == nil && ip.IsLoopback()
-	}
-	return nil, false
+// Validate checks what a policy sets of a receiver. Its headers and its signing secrets authenticate
+// the gateway to it, and never authenticate inference. Exports and screenings name the settings alike.
+func Validate(address string, headers map[string]string, signingSecret, previousSigningSecret string) error {
+	return cmp.Or(
+		setting.Within("url", validateURL(address)),
+		setting.Within("headers", validateHeaders(headers)),
+		validateSecrets(signingSecret, previousSigningSecret),
+	)
 }
 
-// ValidHeaders reports whether a receiver may have the headers, which authenticate the gateway to
-// it and never authenticate inference.
-func ValidHeaders(headers map[string]string) bool {
-	size := 0
-	seen := make(map[string]bool, len(headers))
-	for name, value := range headers {
-		key := strings.ToLower(name)
-		if !httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(value) || seen[key] || reserved[key] {
-			return false
+// validateURL takes a complete URL, to which nothing is appended. Plain HTTP on a loopback address is
+// for local receivers: the runtime permits it only in local development, and a hosted gateway needs
+// public HTTPS. Its network lets it reach port 443 and those that need no privileges, such as 8443,
+// and not the ports of mail or SSH.
+func validateURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.Opaque != "" || u.Scheme != "https" && u.Scheme != "http" {
+		return errNoURL
+	}
+	if u.Scheme == "http" {
+		if ip, err := netip.ParseAddr(u.Hostname()); err != nil || !ip.IsLoopback() {
+			return errNoURL
 		}
-		seen[key] = true
+	} else if port, err := strconv.ParseUint(cmp.Or(u.Port(), "443"), 10, 16); err != nil || port != 443 && port < 1024 {
+		return setting.At("", "Use port 443, or one from 1024 to 65535")
+	}
+	switch {
+	case u.User != nil:
+		return setting.At("", "Send credentials in a header, not in the URL")
+	case u.Fragment != "":
+		return setting.At("", "Remove the part of the URL after #")
+	}
+	return setting.Bytes("", raw, maxURLBytes)
+}
+
+var errNoURL = setting.At("", "Use a complete URL that starts with https://")
+
+func validateHeaders(headers map[string]string) error {
+	if len(headers) > maxHeaders {
+		return setting.At("", "Use at most %d headers", maxHeaders)
+	}
+	size := 0
+	seen := make(map[string]string, len(headers))
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		key, value := strings.ToLower(name), headers[name]
+		previous, again := seen[key]
+		switch {
+		case !httpguts.ValidHeaderFieldName(name):
+			return setting.At(name, "Use an HTTP header name: letters, digits and !#$%%&'*+.^_`|~- without spaces")
+		case !httpguts.ValidHeaderFieldValue(value):
+			return setting.At(name, "Remove line breaks and other control characters")
+		case again:
+			return setting.At(name, "This is the header %q again, because case makes no difference", previous)
+		case reserved[key]:
+			return setting.At(name, "Each delivery sets the header %q itself", name)
+		}
+		seen[key] = name
 		size += len(name) + len(value)
 	}
-	return size <= maxHeaderBytes && len(headers) <= maxHeaders
+	if size > maxHeaderBytes {
+		return setting.At("", "Use at most %s bytes of header names and values", setting.Number(maxHeaderBytes))
+	}
+	return nil
 }
 
 // reserved are the headers that the connection or the gateway writes.
@@ -90,19 +121,28 @@ func CanonicalHeaders(headers map[string]string) map[string]string {
 	return result
 }
 
-// ValidSigningSecrets reports whether a receiver may have the two secrets: none, the current one,
-// or the current one and another that it replaces.
-func ValidSigningSecrets(current, previous string) bool {
-	if current != "" && signingKey(current) == nil {
-		return false
+// validateSecrets takes no secret, the current one, or the current one and another that it replaces.
+func validateSecrets(current, previous string) error {
+	const form = "Use whsec_ followed by the Base64 of 24 to 64 random bytes, as Standard Webhooks writes a secret"
+	switch {
+	case current != "" && signingKey(current) == nil:
+		return setting.At("signingSecret", form)
+	case previous == "":
+		return nil
+	case signingKey(previous) == nil:
+		return setting.At("previousSigningSecret", form)
+	case current == "":
+		return setting.At("previousSigningSecret", "Add signingSecret with the new secret")
+	case current == previous:
+		return setting.At("previousSigningSecret", "Use the old secret here and the new one in signingSecret")
 	}
-	return previous == "" || current != "" && previous != current && signingKey(previous) != nil
+	return nil
 }
 
 // SigningKeys are the keys that sign each message: the current secret's, then the previous one's
 // while receivers move to a new secret, as the specification has a sender sign with the current
 // and an old key during a rotation. None without a current secret or for secrets that
-// ValidSigningSecrets refuses.
+// Validate refuses.
 func SigningKeys(current, previous string) [][]byte {
 	key := signingKey(current)
 	if key == nil {

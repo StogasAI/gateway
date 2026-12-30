@@ -104,7 +104,7 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 	}
 	check := func(source string, want bool) {
 		t.Helper()
-		query, err := CompileRouting(source, nil)
+		query, err := compileQuery(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +154,7 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 		{`has(deployment.pricing.input_tokens.per_1m_tokens)`, true},
 		{`blendedPrice(3, 1, 300000) == decimal('8')`, true},
 	} {
-		query, err := CompileRouting(item.source, nil)
+		query, err := compileQuery(item.source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +185,7 @@ func TestBlendedPriceSortingAndIntersection(t *testing.T) {
 		t.Fatalf("blended ordering=%v err=%v", order, err)
 	}
 	for _, direction := range []string{"asc", "desc"} {
-		query, err := CompileRouting("", []Sort{{By: `blendedPrice(3, 1)`, Direction: direction}})
+		query, err := compileQuery("", Sort{By: `blendedPrice(3, 1)`, Direction: direction})
 		if err != nil {
 			t.Fatal(err)
 		}

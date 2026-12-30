@@ -77,22 +77,40 @@ func policyChatBody(extra string) []byte {
 	return []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]` + extra + `}`)
 }
 
-// policyConfig allows a request this many deployment and credential pairs.
 // testDefaultSort orders like the default that new organizations get, with
 // deployment ID in place of random() so that tests repeat.
 func testDefaultSort() []policy.Sort {
 	return []policy.Sort{{By: "model.releaseDate", Direction: "desc"}, {By: "blendedPrice(3, 1)"}, {By: "deployment.id"}}
 }
 
+// compileQuery compiles the routing of a policy that sets a filter, an order or both.
+func compileQuery(filter string, order ...policy.Sort) (*policy.Query, error) {
+	routing := map[string]any{}
+	if filter != "" {
+		routing["filter"] = filter
+	}
+	if order != nil {
+		routing["sort"] = order
+	}
+	raw, err := json.Marshal(map[string]any{"routing": routing})
+	if err != nil {
+		return nil, err
+	}
+	source, err := policy.CompileSource(raw)
+	if err != nil {
+		return nil, err
+	}
+	return source.Config.Routing.Query, nil
+}
+
+// policyConfig allows a request this many deployment and credential pairs.
 func policyConfig(pairs int) *policy.Config {
-	query, err := policy.CompileRouting("", testDefaultSort())
+	query, err := compileQuery("", testDefaultSort()...)
 	if err != nil {
 		panic(err)
 	}
 	return &policy.Config{
-		CompilerVersion: policy.CompilerVersion,
-		Routing:         policy.Routing{Fallbacks: pairs - 1, Query: query},
-		Schema:          "stogas.key-config.compiled.v1",
+		Routing: policy.Routing{Fallbacks: pairs - 1, Query: query},
 	}
 }
 
@@ -597,7 +615,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if value, exists := values.PolicyValue("deployment.inputLimits.requestBytes"); exists {
 		t.Fatalf("an unstated limit reads as %#v", value)
 	}
-	if query, err := policy.CompileRouting("deployment.inputLimits.requestBytes >= 1", nil); err != nil {
+	if query, err := compileQuery("deployment.inputLimits.requestBytes >= 1"); err != nil {
 		t.Fatal(err)
 	} else if failed, known, err := query.FirstFailure(values); err != nil || known || failed != 0 {
 		t.Fatalf("a condition on an unstated limit: failed=%d known=%v err=%v", failed, known, err)
@@ -616,7 +634,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		`blendedPrice(1, 0, 272001) > deployment.pricing.input_tokens.per_1m_tokens`,
 		`blendedPrice(3, 1, 272001) > blendedPrice(3, 1)`,
 	} {
-		query, err := policy.CompileRouting(source, nil)
+		query, err := compileQuery(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -748,7 +766,7 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 
 func mustRouting(t *testing.T, filter string, order []policy.Sort) *policy.Query {
 	t.Helper()
-	query, err := policy.CompileRouting(filter, order)
+	query, err := compileQuery(filter, order...)
 	if err != nil {
 		t.Fatal(err)
 	}

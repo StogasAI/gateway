@@ -28,15 +28,15 @@ func TestAuthenticationListsAdmitOnlyTheirMethods(t *testing.T) {
 		}
 	}
 	for raw, message := range map[string]string{
-		`{"access":{"authentication":{}}}`:                                         "allow or deny",
-		`{"access":{"authentication":["secret"]}}`:                                 "cannot unmarshal",
-		`{"access":{"authentication":{"allow":["oidc"]}}}`:                         `access.authentication.allow has "oidc", which is not secret, workload or dashboard`,
-		`{"access":{"authentication":{"deny":["Secret"]}}}`:                        `access.authentication.deny has "Secret"`,
-		`{"access":{"authentication":{"deny":["secret","secret"]}}}`:               "access.authentication.deny lists secret twice",
-		`{"access":{"authentication":{"allow":[]}}}`:                               "allow requires at least one method",
-		`{"access":{"authentication":{"allow":["workload"],"deny":["workload"]}}}`: "deny holds every method that allow lists",
+		`{"access":{"authentication":{}}}`:                                         `access.authentication: Add "allow", "deny" or both`,
+		`{"access":{"authentication":["secret"]}}`:                                 "access.authentication: Use an object",
+		`{"access":{"authentication":{"allow":["oidc"]}}}`:                         `access.authentication.allow.0: Use "secret" | "workload" | "dashboard"`,
+		`{"access":{"authentication":{"deny":["Secret"]}}}`:                        `access.authentication.deny.0: Use "secret" | "workload" | "dashboard"`,
+		`{"access":{"authentication":{"deny":["secret","secret"]}}}`:               "access.authentication.deny.1: List each entry once",
+		`{"access":{"authentication":{"allow":[]}}}`:                               "access.authentication.allow: Add at least one entry",
+		`{"access":{"authentication":{"allow":["workload"],"deny":["workload"]}}}`: `access.authentication.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}
@@ -67,7 +67,7 @@ func TestWorkloadIssuerListsCompareIssuersAsWritten(t *testing.T) {
 			t.Errorf("%s: %v", issuer, err)
 		}
 	}
-	const notAnIssuer = "which is not an https URL without a query or fragment"
+	const notAnIssuer = "access.workloadIssuers.allow.0: Use an https URL without a query or a fragment"
 	for _, issuer := range []string{
 		"http://issuer.example",
 		"HTTPS://issuer.example",
@@ -86,17 +86,17 @@ func TestWorkloadIssuerListsCompareIssuersAsWritten(t *testing.T) {
 		"https://" + strings.Repeat("a", maxIssuerLength-len("https://")+1),
 	} {
 		raw, _ := json.Marshal(map[string]any{"access": map[string]any{"workloadIssuers": map[string]any{"allow": []string{issuer}}}})
-		if _, err := CompileSource(raw); err == nil || !strings.Contains(err.Error(), notAnIssuer) {
+		if _, err := CompileSource(raw); err == nil || err.Error() != notAnIssuer {
 			t.Errorf("%q: %v, want %q", issuer, err, notAnIssuer)
 		}
 	}
 	for raw, message := range map[string]string{
-		`{"access":{"workloadIssuers":{}}}`:                                                                 "allow or deny",
-		`{"access":{"workloadIssuers":{"allow":[]}}}`:                                                       "allow requires at least one issuer",
-		`{"access":{"workloadIssuers":{"deny":["` + githubIssuer + `","` + githubIssuer + `"]}}}`:           "access.workloadIssuers.deny lists " + githubIssuer + " twice",
-		`{"access":{"workloadIssuers":{"allow":["` + githubIssuer + `"],"deny":["` + githubIssuer + `"]}}}`: "deny holds every issuer that allow lists",
+		`{"access":{"workloadIssuers":{}}}`:                                                                 `access.workloadIssuers: Add "allow", "deny" or both`,
+		`{"access":{"workloadIssuers":{"allow":[]}}}`:                                                       "access.workloadIssuers.allow: Add at least one entry",
+		`{"access":{"workloadIssuers":{"deny":["` + githubIssuer + `","` + githubIssuer + `"]}}}`:           "access.workloadIssuers.deny.1: List each entry once",
+		`{"access":{"workloadIssuers":{"allow":["` + githubIssuer + `"],"deny":["` + githubIssuer + `"]}}}`: `access.workloadIssuers.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}

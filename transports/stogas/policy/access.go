@@ -1,12 +1,13 @@
 package policy
 
 import (
+	"cmp"
 	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/location"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // How the client reached the gateway: ordinary TLS, TLS with the gateway's
@@ -231,40 +232,19 @@ func (a *Access) validate() error {
 	if a == nil {
 		return nil
 	}
-	if a.Schedule == nil && a.Networks == nil && a.Countries == nil && a.Transports == nil && a.KeyExchanges == nil && a.Authentication == nil && a.WorkloadIssuers == nil {
-		return configError("access requires schedule, networks, countries, transports, keyExchanges, authentication or workloadIssuers")
-	}
-	if err := a.Networks.validate(); err != nil {
+	if err := cmp.Or(
+		setting.Within("schedule", a.Schedule.validate()),
+		setting.Within("networks", a.Networks.validate()),
+		setting.Within("countries", a.Countries.validate(setting.Matching(countryEntry, `Use a two-letter country code such as "US" or a region such as "eu"`))),
+		setting.Within("transports", a.Transports.validate(setting.OneOf(transports...))),
+		setting.Within("keyExchanges", a.KeyExchanges.validate(setting.OneOf(keyExchanges...))),
+		setting.Within("authentication", a.Authentication.validate(setting.OneOf(authentications...))),
+		setting.Within("workloadIssuers", a.WorkloadIssuers.validate(setting.Matching(workloadIssuer, "Use an https URL without a query or a fragment"))),
+	); err != nil || a.Countries == nil {
 		return err
 	}
-	if err := a.Countries.validate("access.countries", "country", "an ISO 3166-1 alpha-2 country code or a region such as eu", countryEntry); err != nil {
-		return err
-	}
-	if a.Countries != nil {
-		// A region in deny can hold every country of an allow list that names
-		// none of the same entries.
-		a.Countries = &Lists{Allow: countriesOf(a.Countries.Allow), Deny: countriesOf(a.Countries.Deny)}
-		if err := a.Countries.validate("access.countries", "country", "", countryCode); err != nil {
-			return err
-		}
-	}
-	if err := a.Transports.validate("access.transports", "connection mode", "https, attested_tls or e2ee", func(mode string) bool {
-		return slices.Contains(transports, mode)
-	}); err != nil {
-		return err
-	}
-	if err := a.KeyExchanges.validate("access.keyExchanges", "key exchange", strings.Join(keyExchanges[:len(keyExchanges)-1], ", ")+" or "+keyExchanges[len(keyExchanges)-1], func(name string) bool {
-		return slices.Contains(keyExchanges, name)
-	}); err != nil {
-		return err
-	}
-	if err := a.Authentication.validate("access.authentication", "method", "secret, workload or dashboard", func(method string) bool {
-		return slices.Contains(authentications, method)
-	}); err != nil {
-		return err
-	}
-	if err := a.WorkloadIssuers.validate("access.workloadIssuers", "issuer", "an https URL without a query or fragment", workloadIssuer); err != nil {
-		return err
-	}
-	return a.Schedule.validate()
+	// A region in deny can hold every country of an allow list that names
+	// none of the same entries.
+	a.Countries = &Lists{Allow: countriesOf(a.Countries.Allow), Deny: countriesOf(a.Countries.Deny)}
+	return setting.Within("countries", a.Countries.validate(setting.AnyText))
 }

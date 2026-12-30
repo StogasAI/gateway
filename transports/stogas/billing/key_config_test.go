@@ -21,10 +21,7 @@ import (
 )
 
 func keyConfigSnapshot(credentialsGeneration int, digest string) *KeyConfigSnapshot {
-	return &KeyConfigSnapshot{Config: &policy.Config{
-		CompilerVersion: policy.CompilerVersion,
-		Schema:          "stogas.key-config.compiled.v1",
-	},
+	return &KeyConfigSnapshot{Config: &policy.Config{},
 		Digest: digest, CredentialsGeneration: credentialsGeneration,
 	}
 }

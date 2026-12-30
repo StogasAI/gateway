@@ -1317,9 +1317,9 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 	}
 }
 
-// A request whose own policy fails to compile hears which field is wrong, not the compiler's
-// internal name for saved configuration.
-func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
+// A request whose own policy does not compile hears which setting is wrong and what to write there, in
+// the form that this API gives the place of any field.
+func TestInvalidRequestPolicyNamesTheSetting(t *testing.T) {
 	loadTestCatalog(t)
 	org, err := policy.CompileSource([]byte(`{"delegation":{"requests":{"allow":["routing","redaction","export"]}}}`))
 	if err != nil {
@@ -1329,20 +1329,23 @@ func TestInvalidRequestPolicyNamesTheRequestPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, test := range []struct{ request, message string }{
-		{`{"routing":{"filter":"provider.id == ''"}}`, "provider.id cannot be ''"},
+	for _, test := range []struct{ request, param, message string }{
+		{`{"routing":{"filter":"provider.id == ''"}}`, "policy.routing.filter", "provider.id cannot be ''; use a catalog ID, which uses letters, digits, '.', '_' and '-'"},
+		{`{"routing":{"retries":9}}`, "policy.routing.retries", "Use a whole number from 0 to 3"},
+		{`{"routing":{"nodes":{"allow":["gpt-5.6-sol","openai/*"]}}}`, "policy.routing.nodes.allow[1]", "Name an author, a provider or a group to take all of its models, such as author:openai"},
+		{`{"routing":{"sort":[{"by":"model.id"},{"order":["gpt-5.6-sol","gpt-5.6-sol"]}]}}`, "policy.routing.sort[1].order[1]", "List each entry once"},
 		// An entry of a list names a model unless it states another kind.
-		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "claude is a group, not a model. Write group:claude."},
-		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "azure is a provider, not a model. Write provider:azure."},
-		{`{"redaction":{"customPattern":"EMP-("}}`, "a custom pattern has invalid syntax: missing closing )"},
-		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "a custom pattern can match empty text"},
+		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "policy", "claude is a group, not a model. Write group:claude"},
+		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "policy", "azure is a provider, not a model. Write provider:azure"},
+		{`{"redaction":{"customPattern":"EMP-("}}`, "policy.redaction.customPattern", "This is not a regular expression in RE2 syntax: missing closing )"},
+		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "policy.export.destinations[0].redaction.customPattern", "This matches empty text, so make it require a character"},
+		{`{"limits":{"day":{"amount":"5"}}}`, "policy.limits", "The policy of a request cannot set this"},
+		{`"strict"`, "policy", "Use an object"},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
 		_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})
 		var apiErr APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != "policy" ||
-			!strings.HasPrefix(apiErr.Message, "The request policy is invalid: "+test.message) || !strings.HasSuffix(apiErr.Message, ".") ||
-			strings.HasSuffix(apiErr.Message, "..") {
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != test.param || apiErr.Message != "Invalid '"+test.param+"': "+test.message+"." {
 			t.Fatalf("%s: error %#v", test.request, err)
 		}
 	}

@@ -198,10 +198,14 @@ func TestSealedHeadersNeedTheirURL(t *testing.T) {
 		source := func(headers string) string {
 			return `{"` + section + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}`
 		}
-		want := "encrypt the headers in " + section + "." + list + " together with their url"
-		for _, raw := range []string{source(headers), source(`{"Authorization":` + value + `}`), `{"rules":{"eu":` + source(headers) + `}}`} {
-			if _, err := ParseSourceDocument([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("accepted headers apart from their url: %v", err)
+		place := section + "." + list + ".0.headers"
+		for want, raw := range map[string]string{
+			place:                    source(headers),
+			place + ".Authorization": source(`{"Authorization":` + value + `}`),
+			"rules.eu." + place:      `{"rules":{"eu":` + source(headers) + `}}`,
+		} {
+			if _, err := ParseSourceDocument([]byte(raw)); err == nil || err.Error() != want+": Encrypt the headers together with their url, as one value" {
+				t.Fatalf("headers apart from their url: %v", err)
 			}
 		}
 	}

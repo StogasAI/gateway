@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // A redaction can name what its own patterns and terms find. Its presets keep their placeholders, and
@@ -110,11 +112,11 @@ func TestPlaceholderNamesAreChecked(t *testing.T) {
 		}
 	}
 	for _, name := range []string{" ", "employee_id", "Employee", "EMPLOYEE ID", "<EMPLOYEE_ID>", "_ID", "ID_", "A__B", "ID_1", "ID2", "ÜBER", "ID\n", strings.Repeat("A", maxPlaceholderName+1)} {
-		if _, err := CompilePolicy(Options{CustomPatterns: pattern, Placeholder: name}); !errors.Is(err, ErrInvalidPolicy) {
+		if _, err := CompilePolicy(Options{CustomPatterns: pattern, Placeholder: name}); !errors.Is(err, setting.ErrInvalid) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	const want = "a custom pattern can match a placeholder such as <EMPLOYEE_ID>"
+	const want = "This can match a placeholder such as <EMPLOYEE_ID>, so make it narrower"
 	touching := []CustomPattern{{Expression: `EMPLOYEE_[A-Z]+`}}
 	if _, err := CompilePolicy(Options{CustomPatterns: touching, Placeholder: "EMPLOYEE_ID"}); err == nil || err.Error() != want {
 		t.Errorf("its own name: %v", err)

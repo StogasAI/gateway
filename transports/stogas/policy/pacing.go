@@ -39,13 +39,3 @@ func combinePacing(parts []*Processing) *Pacing {
 	}
 	return out
 }
-
-func (p *Pacing) validate() error {
-	if p != nil && p.IntervalMilliseconds != 0 &&
-		(p.IntervalMilliseconds < minPacingIntervalMilliseconds || p.IntervalMilliseconds > maxPacingIntervalMilliseconds) {
-		return errPacingInterval
-	}
-	return nil
-}
-
-var errPacingInterval = configError("pacing.intervalMilliseconds must be from %d to %d", minPacingIntervalMilliseconds, maxPacingIntervalMilliseconds)

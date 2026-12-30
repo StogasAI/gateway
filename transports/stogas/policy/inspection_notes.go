@@ -157,7 +157,7 @@ func withoutOrdering(fields map[string]json.RawMessage) map[string]json.RawMessa
 func ruleSettings(fields map[string]json.RawMessage) []string {
 	var settings []string
 	for name, raw := range fields {
-		if !inRules(name) {
+		if !slices.Contains(ruleSections, name) {
 			continue
 		}
 		eachSetting(name, raw, func(setting string, _ json.RawMessage) {

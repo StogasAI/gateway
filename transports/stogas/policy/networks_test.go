@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -38,41 +37,43 @@ func TestNetworksTakeAddressesAndRangesThatStartAtTheirFirstAddress(t *testing.T
 		}
 	}
 
+	const networkForms = `Use an IP address, a CIDR range such as "203.0.113.0/24", an AS number such as "AS64496", or "onion" | "tor" | "vpn" | "hosting"`
+	const countryForms = `Use a two-letter country code such as "US" or a region such as "eu"`
 	for raw, message := range map[string]string{
-		`{"access":{}}`:                                            "schedule, networks, countries, transports, keyExchanges, authentication or workloadIssuers",
-		`{"access":{"schedule":{}}}`:                               "access.schedule requires allow or deny",
-		`{"access":{"schedule":{"allow":[]}}}`:                     "access.schedule.allow requires at least one period",
-		`{"access":{"networks":{}}}`:                               "allow or deny",
-		`{"access":{"networks":["10.0.0.0/8"]}}`:                   "cannot unmarshal",
-		`{"access":{"networks":{"deny":["10.0.0.1/8"]}}}`:          "access.networks.deny has \"10.0.0.1/8\", which must start at 10.0.0.0/8",
-		`{"access":{"networks":{"deny":["10.0.0.1","10.0.0.1"]}}}`: "access.networks.deny lists 10.0.0.1/32 twice",
+		`{"access":{}}`:                                            `access: Add at least one of "schedule" | "networks" | "countries" | "transports" | "keyExchanges" | "authentication" | "workloadIssuers"`,
+		`{"access":{"schedule":{}}}`:                               `access.schedule: Add "allow", "deny" or both`,
+		`{"access":{"schedule":{"allow":[]}}}`:                     "access.schedule.allow: Add at least one entry",
+		`{"access":{"networks":{}}}`:                               `access.networks: Add "allow", "deny" or both`,
+		`{"access":{"networks":["10.0.0.0/8"]}}`:                   "access.networks: Use an object",
+		`{"access":{"networks":{"deny":["10.0.0.1/8"]}}}`:          `access.networks.deny.0: Start the range at its first address, as in "10.0.0.0/8"`,
+		`{"access":{"networks":{"deny":["10.0.0.1","10.0.0.1"]}}}`: "access.networks.deny.1: List each entry once",
 		// A deny list that leaves no allowed address is a mistake, which enabled states plainly.
-		`{"access":{"networks":{"allow":["10.0.0.0/8","192.0.2.7"],"deny":["192.0.2.0/24","0.0.0.0/5","8.0.0.0/5"]}}}`: "holds every network that allow lists",
-		`{"access":{"networks":{"allow":["onion"],"deny":["onion"]}}}`:                                                 "holds every network that allow lists",
-		`{"access":{"networks":{"allow":[]}}}`:                                                                         "at least one",
-		`{"access":{"networks":{"allow":["10.0.0.1/8"]}}}`:                                                             "must start at 10.0.0.0/8",
-		`{"access":{"networks":{"allow":["::ffff:10.0.0.0/104"]}}}`:                                                    "IPv4 form",
-		`{"access":{"networks":{"allow":["fe80::1%eth0"]}}}`:                                                           "not an IP address, CIDR range, AS number, onion, tor, vpn or hosting",
-		`{"access":{"networks":{"allow":["AS64496","hosting"],"deny":["hosting","AS64496","AS64497"]}}}`:               "holds every network that allow lists",
-		`{"access":{"networks":{"allow":["10.0.0.0/33"]}}}`:                                                            "not an IP address",
-		`{"access":{"networks":{"allow":["example.com"]}}}`:                                                            "not an IP address",
-		`{"access":{"networks":{"allow":["10.0.0.1","10.0.0.1/32"]}}}`:                                                 "twice",
-		`{"access":{"networks":{"allow":["AS64496","AS64496"]}}}`:                                                      "access.networks.allow lists AS64496 twice",
-		`{"access":{"networks":{"deny":["AS0"]}}}`:                                                                     "not an IP address, CIDR range, AS number, onion, tor, vpn or hosting",
-		`{"access":{"networks":{"deny":["AS064496"]}}}`:                                                                "AS number",
-		`{"access":{"networks":{"deny":["as64496"]}}}`:                                                                 "AS number",
-		`{"access":{"networks":{"deny":["AS4294967296"]}}}`:                                                            "AS number",
-		`{"access":{"networks":{"deny":["Tor"]}}}`:                                                                     "AS number",
-		`{"access":{"networks":{"deny":["AS64496","AS64496"]}}}`:                                                       "access.networks.deny lists AS64496 twice",
-		`{"access":{"networks":{"deny":["vpn","vpn"]}}}`:                                                               "access.networks.deny lists vpn twice",
-		`{"access":{"countries":{}}}`:                                                                                  "access.countries requires allow or deny",
-		`{"access":{"countries":{"allow":[]}}}`:                                                                        "access.countries.allow requires at least one country",
-		`{"access":{"countries":{"allow":["UK"]}}}`:                                                                    "access.countries.allow has \"UK\", which is not an ISO 3166-1 alpha-2 country code",
-		`{"access":{"countries":{"deny":["us"]}}}`:                                                                     "not an ISO 3166-1",
-		`{"access":{"countries":{"deny":["DE","DE"]}}}`:                                                                "access.countries.deny lists DE twice",
-		`{"access":{"countries":{"allow":["DE"],"deny":["DE"]}}}`:                                                      "holds every country that allow lists",
+		`{"access":{"networks":{"allow":["10.0.0.0/8","192.0.2.7"],"deny":["192.0.2.0/24","0.0.0.0/5","8.0.0.0/5"]}}}`: `access.networks.deny: This holds everything that "allow" lists`,
+		`{"access":{"networks":{"allow":["onion"],"deny":["onion"]}}}`:                                                 `access.networks.deny: This holds everything that "allow" lists`,
+		`{"access":{"networks":{"allow":[]}}}`:                                                                         "access.networks.allow: Add at least one entry",
+		`{"access":{"networks":{"allow":["10.0.0.1/8"]}}}`:                                                             `access.networks.allow.0: Start the range at its first address, as in "10.0.0.0/8"`,
+		`{"access":{"networks":{"allow":["::ffff:10.0.0.0/104"]}}}`:                                                    `access.networks.allow.0: Write the IPv4 address in its own form, such as "10.0.0.0"`,
+		`{"access":{"networks":{"allow":["fe80::1%eth0"]}}}`:                                                           `access.networks.allow.0: ` + networkForms,
+		`{"access":{"networks":{"allow":["AS64496","hosting"],"deny":["hosting","AS64496","AS64497"]}}}`:               `access.networks.deny: This holds everything that "allow" lists`,
+		`{"access":{"networks":{"allow":["10.0.0.0/33"]}}}`:                                                            `access.networks.allow.0: ` + networkForms,
+		`{"access":{"networks":{"allow":["example.com"]}}}`:                                                            `access.networks.allow.0: ` + networkForms,
+		`{"access":{"networks":{"allow":["10.0.0.1","10.0.0.1/32"]}}}`:                                                 "access.networks.allow.1: List each entry once",
+		`{"access":{"networks":{"allow":["AS64496","AS64496"]}}}`:                                                      "access.networks.allow.1: List each entry once",
+		`{"access":{"networks":{"deny":["AS0"]}}}`:                                                                     `access.networks.deny.0: ` + networkForms,
+		`{"access":{"networks":{"deny":["AS064496"]}}}`:                                                                `access.networks.deny.0: ` + networkForms,
+		`{"access":{"networks":{"deny":["as64496"]}}}`:                                                                 `access.networks.deny.0: ` + networkForms,
+		`{"access":{"networks":{"deny":["AS4294967296"]}}}`:                                                            `access.networks.deny.0: ` + networkForms,
+		`{"access":{"networks":{"deny":["Tor"]}}}`:                                                                     `access.networks.deny.0: ` + networkForms,
+		`{"access":{"networks":{"deny":["AS64496","AS64496"]}}}`:                                                       "access.networks.deny.1: List each entry once",
+		`{"access":{"networks":{"deny":["vpn","vpn"]}}}`:                                                               "access.networks.deny.1: List each entry once",
+		`{"access":{"countries":{}}}`:                                                                                  `access.countries: Add "allow", "deny" or both`,
+		`{"access":{"countries":{"allow":[]}}}`:                                                                        "access.countries.allow: Add at least one entry",
+		`{"access":{"countries":{"allow":["UK"]}}}`:                                                                    "access.countries.allow.0: " + countryForms,
+		`{"access":{"countries":{"deny":["us"]}}}`:                                                                     "access.countries.deny.0: " + countryForms,
+		`{"access":{"countries":{"deny":["DE","DE"]}}}`:                                                                "access.countries.deny.1: List each entry once",
+		`{"access":{"countries":{"allow":["DE"],"deny":["DE"]}}}`:                                                      `access.countries.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}

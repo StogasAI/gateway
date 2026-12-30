@@ -2,7 +2,6 @@ package policy
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -122,28 +121,34 @@ func TestRequestOrdersRank(t *testing.T) {
 }
 
 func TestSortCriteriaTakeOneKind(t *testing.T) {
+	const (
+		one  = `.0: Set "by" or "order", not both`
+		none = `: There is no such setting. Use "by" | "direction" | "order"`
+	)
 	for _, test := range []struct{ raw, err string }{
-		{`[{}]`, "takes by or order"},
-		{`[{"direction":"asc"}]`, "takes by or order"},
-		{`[{"by":"","order":["provider:openai"]}]`, "takes by or order"},
-		{`[{"by":"model.id","order":["provider:openai"]}]`, "takes by or order"},
-		{`[{"models":["provider:openai"]}]`, "unknown field"},
-		{`[{"order":["provider:openai"],"direction":"desc"}]`, "takes no direction; list the entries in the order to try"},
-		{`[{"order":[]}]`, "an order of routing.sort requires at least one entry"},
-		{`[{"order":["gpt-5.5","gpt-5.5"]}]`, "routing.sort order lists gpt-5.5 twice"},
-		{`[{"order":["Open AI"]}]`, `routing.sort order: "Open AI" names more than one model, group or deployment`},
-		{`[{"order":["openai/*"]}]`, `routing.sort order has "openai/*", but "*" is not a catalog ID`},
-		{`[{"order":["auto"]}]`, `routing.sort order has "auto", but auto names no model`},
-		{`[{"order":["a"]},{"order":["a"]}]`, "criteria must be unique"},
-		{`[{"providers":["openai"]}]`, "unknown field"},
-		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, "criteria must be unique"},
-		{`[{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, "no more than four"},
-		{`[{"by":"random()"},{"order":["a"]}]`, "must be the last"},
-		{`[{"by":"size(request.params)"}]`, "routing.sort expressions must read what differs by deployment: author, model, deployment, route, provider or credential fields, or " +
+		{`[{}]`, one},
+		{`[{"direction":"asc"}]`, one},
+		{`[{"by":"","order":["provider:openai"]}]`, ".0.by: Write a value, or remove it"},
+		{`[{"by":"model.id","order":["provider:openai"]}]`, one},
+		{`[{"models":["provider:openai"]}]`, ".0.models" + none},
+		{`[{"order":["provider:openai"],"direction":"desc"}]`, ".0.direction: An order takes no direction, so list the entries in the order to try"},
+		{`[{"order":[]}]`, ".0.order: Add at least one entry"},
+		{`[{"order":["gpt-5.5","gpt-5.5"]}]`, ".0.order.1: List each entry once"},
+		{`[{"order":["Open AI"]}]`, `.0.order.0: "Open AI" names more than one model, group or deployment`},
+		{`[{"order":["openai/*"]}]`, ".0.order.0: Name an author, a provider or a group to take all of its models, such as author:openai"},
+		{`[{"order":["auto"]}]`, `.0.order.0: "auto" names no model, so name one, or a record of the catalog such as provider:azure`},
+		{`[{"order":["a"]},{"order":["a"]}]`, ".1: List each entry once"},
+		{`[{"providers":["openai"]}]`, ".0.providers" + none},
+		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, ".1: List each entry once"},
+		{`[{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, ": List at most 4 criteria"},
+		{`[{"by":"random()"},{"order":["a"]}]`, ".0: Put random() last, because it leaves no ties for another criterion"},
+		{`[{"by":"random()","direction":"asc"}]`, ".0.direction: random() takes no direction"},
+		{`[{"by":"model.id","direction":"up"}]`, `.0.direction: Use "asc" | "desc"`},
+		{`[{"by":"size(request.params)"}]`, ".0.by: Read what differs by deployment: author, model, deployment, route, provider or credential fields, or " +
 			"request.maxOutputTokens, request.reasoningEffort or request.store"},
 	} {
 		raw := `{"routing":{"sort":` + test.raw + `}}`
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), test.err) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "routing.sort"+test.err {
 			t.Errorf("%s: %v, want %q", raw, err, test.err)
 		}
 	}

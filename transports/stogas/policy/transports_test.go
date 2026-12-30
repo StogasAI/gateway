@@ -3,7 +3,6 @@ package policy
 import (
 	"encoding/json"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -23,14 +22,14 @@ func TestTransportsAdmitOnlyTheirConnectionModes(t *testing.T) {
 		}
 	}
 	for raw, message := range map[string]string{
-		`{"access":{"transports":{}}}`:                                 "allow or deny",
-		`{"access":{"transports":["e2ee"]}}`:                           "cannot unmarshal",
-		`{"access":{"transports":{"allow":["tls"]}}}`:                  `access.transports.allow has "tls", which is not https, attested_tls or e2ee`,
-		`{"access":{"transports":{"deny":["e2ee","e2ee"]}}}`:           "access.transports.deny lists e2ee twice",
-		`{"access":{"transports":{"allow":[]}}}`:                       "allow requires at least one connection mode",
-		`{"access":{"transports":{"allow":["e2ee"],"deny":["e2ee"]}}}`: "deny holds every connection mode that allow lists",
+		`{"access":{"transports":{}}}`:                                 `access.transports: Add "allow", "deny" or both`,
+		`{"access":{"transports":["e2ee"]}}`:                           "access.transports: Use an object",
+		`{"access":{"transports":{"allow":["tls"]}}}`:                  `access.transports.allow.0: Use "https" | "attested_tls" | "e2ee"`,
+		`{"access":{"transports":{"deny":["e2ee","e2ee"]}}}`:           "access.transports.deny.1: List each entry once",
+		`{"access":{"transports":{"allow":[]}}}`:                       "access.transports.allow: Add at least one entry",
+		`{"access":{"transports":{"allow":["e2ee"],"deny":["e2ee"]}}}`: `access.transports.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}

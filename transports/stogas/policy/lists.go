@@ -1,8 +1,11 @@
 package policy
 
 import (
+	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Lists admits a value that allow, when present, lists and that deny does not.
@@ -18,43 +21,32 @@ type Lists struct {
 	sorted bool
 }
 
-// validate checks the lists of a setting, whose entries are each a noun that
-// valid accepts and that expected describes. An empty deny list replaces a
-// default and refuses nothing, and a deny list of every value, as a default,
-// refuses until a nearer scope sets its own lists. An allow list that admits
-// nothing would refuse every request, which disabling the resource already
-// says. Valid lists are left sorted.
-func (l *Lists) validate(setting, noun, expected string, valid func(string) bool) error {
+// What a setting with an allow and a deny list says when it has neither, and when it denies all that
+// it allows.
+const (
+	noLists   = `Add "allow", "deny" or both`
+	deniesAll = `This holds everything that "allow" lists`
+)
+
+// validate checks the lists of a setting that holds such entries. An empty deny list replaces a
+// default and refuses nothing, and a deny list of every value, as a default, refuses until a nearer
+// scope sets its own lists. An allow list that admits nothing would refuse every request, which
+// disabling the resource already says. Valid lists are left sorted.
+func (l *Lists) validate(entry setting.Entry) error {
 	if l == nil {
 		return nil
 	}
 	if l.Allow == nil && l.Deny == nil {
-		return configError("%s requires allow or deny", setting)
+		return configError(noLists)
 	}
-	if l.Allow != nil && len(l.Allow) == 0 {
-		return configError("%s.allow requires at least one %s", setting, noun)
+	if err := cmp.Or(setting.Within("allow", entry.CheckSome(l.Allow)), setting.Within("deny", entry.Check(l.Deny))); err != nil {
+		return err
 	}
-	for _, list := range [2]struct {
-		name   string
-		values []string
-	}{{"allow", l.Allow}, {"deny", l.Deny}} {
-		for _, value := range list.values {
-			if !valid(value) {
-				return configError("%s.%s has %q, which is not %s", setting, list.name, value, expected)
-			}
-		}
-		// A list holds up to a whole source of values, so order finds a repeat
-		// without comparing every pair.
-		slices.Sort(list.values)
-		for index := 1; index < len(list.values); index++ {
-			if list.values[index] == list.values[index-1] {
-				return configError("%s.%s lists %s twice", setting, list.name, list.values[index])
-			}
-		}
-	}
+	slices.Sort(l.Allow)
+	slices.Sort(l.Deny)
 	l.sorted = true
 	if l.Allow != nil && !slices.ContainsFunc(l.Allow, l.admits) {
-		return configError("%s.deny holds every %s that allow lists", setting, noun)
+		return setting.At("deny", deniesAll)
 	}
 	return nil
 }

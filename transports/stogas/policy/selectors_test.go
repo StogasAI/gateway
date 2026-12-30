@@ -69,7 +69,7 @@ func TestParseSelector(t *testing.T) {
 		"provider:aws provider:azure":           `"provider:aws provider:azure" names more than one provider.`,
 		"route:a route:b":                       `"route:a route:b" names more than one route.`,
 		"author:openai openai/gpt-5.5":          `"author:openai openai/gpt-5.5" names more than one author.`,
-		strings.Repeat("a", maxSelectorBytes+1): "Name what to select in at most 1024 bytes.",
+		strings.Repeat("a", maxSelectorBytes+1): "Name what to select in at most 1,024 bytes.",
 	} {
 		if terms, err := ParseSelector(text); err == nil || err.Error() != want {
 			t.Errorf("%.60q: %+v, %v, want %q", text, terms, err, want)
@@ -252,25 +252,33 @@ func TestListsFindTheFirstEntryThatSelects(t *testing.T) {
 
 func TestDeploymentListsValidate(t *testing.T) {
 	long := strings.Repeat("a", 129)
+	const (
+		id     = `Use letters, digits, ".", "_" and "-" in an ID`
+		auto   = `"auto" names no model, so name one, or a record of the catalog such as provider:azure`
+		all    = "Name an author, a provider or a group to take all of its models, such as author:openai"
+		record = "Name a model, or a record of the catalog such as provider:azure"
+		once   = "List each entry once"
+	)
 	for lists, message := range map[string]string{
-		`{}`:                                        "routing.nodes requires allow or deny",
-		`{"allow":[]}`:                              "routing.nodes.allow requires at least one entry",
-		`{"allow":[""]}`:                            "routing.nodes.allow has an empty entry",
-		`{"deny":["  "]}`:                           "routing.nodes.deny has an empty entry",
-		`{"allow":["Auto"]}`:                        `routing.nodes.allow has "Auto", but auto names no model`,
-		`{"deny":["provider:aws auto"]}`:            `routing.nodes.deny has "provider:aws auto", but auto names no model`,
-		`{"allow":["openai/*"]}`:                    `routing.nodes.allow has "openai/*", but "*" is not a catalog ID. To take all of an author, a provider or a group, name it, such as author:openai`,
-		`{"allow":["*"]}`:                           `routing.nodes.allow has "*", but "*" is not a catalog ID`,
-		`{"deny":["` + long + `"]}`:                 "is not a catalog ID",
-		`{"deny":["claude,gpt"]}`:                   `routing.nodes.deny has "claude,gpt", but "claude,gpt" is not a catalog ID`,
-		`{"allow":["family:claude"]}`:               `routing.nodes.allow: Unknown term "family:claude". A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID`,
-		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `routing.nodes.allow: "gpt-5.5 gpt-5.6" names more than one model, group or deployment`,
-		`{"allow":["group:claude","group:claude"]}`: "routing.nodes.allow lists group:claude twice",
-		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: "routing.nodes.deny holds every entry that allow lists",
-		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        "unknown field",
-		`{"allow":"group:claude"}`:                                               "string",
+		`{}`:                                        `: Add "allow", "deny" or both`,
+		`{"allow":[]}`:                              ".allow: Add at least one entry",
+		`{"allow":[""]}`:                            ".allow.0: Write a value, or remove it",
+		`{"deny":["  "]}`:                           ".deny.0: " + record,
+		`{"allow":["Auto"]}`:                        ".allow.0: " + auto,
+		`{"deny":["provider:aws auto"]}`:            ".deny.0: " + auto,
+		`{"allow":["openai/*"]}`:                    ".allow.0: " + all,
+		`{"allow":["*"]}`:                           ".allow.0: " + all,
+		`{"allow":["gpt-5.5","group:claude-*"]}`:    ".allow.1: " + all,
+		`{"deny":["` + long + `"]}`:                 ".deny.0: " + id,
+		`{"deny":["claude,gpt"]}`:                   ".deny.0: " + id,
+		`{"allow":["family:claude"]}`:               `.allow.0: Unknown term "family:claude". A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID`,
+		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `.allow.0: "gpt-5.5 gpt-5.6" names more than one model, group or deployment`,
+		`{"allow":["group:claude","group:claude"]}`: ".allow.1: " + once,
+		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: `.deny: This holds everything that "allow" lists`,
+		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        `.except: There is no such setting. Use "allow" | "deny"`,
+		`{"allow":"group:claude"}`:                                               ".allow: Use a list",
 	} {
-		if _, err := CompileSource([]byte(`{"routing":{"nodes":` + lists + `}}`)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(`{"routing":{"nodes":` + lists + `}}`)); err == nil || err.Error() != "routing.nodes"+message {
 			t.Errorf("%s: %v, want %q", lists, err, message)
 		}
 	}

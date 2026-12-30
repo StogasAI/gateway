@@ -11,25 +11,24 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 )
 
-func TestSourceQueryCorpus(t *testing.T) {
-	raw, err := os.ReadFile("testdata/source-queries.json")
+// compileQuery compiles the routing of a policy that sets a filter, an order or both.
+func compileQuery(filter string, order ...Sort) (*Query, error) {
+	routing := map[string]any{}
+	if filter != "" {
+		routing["filter"] = filter
+	}
+	if order != nil {
+		routing["sort"] = order
+	}
+	raw, err := json.Marshal(map[string]any{"routing": routing})
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	var cases []struct {
-		Filter string
-		Sort   []Sort
-		Valid  bool
+	source, err := CompileSource(raw)
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
-	for i, item := range cases {
-		_, err := CompileRouting(item.Filter, item.Sort)
-		if (err == nil) != item.Valid {
-			t.Fatalf("case %d: CompileRouting()=%v want valid=%v", i, err, item.Valid)
-		}
-	}
+	return source.Config.Routing.Query, nil
 }
 
 func requestParent(t *testing.T, raw string) *Config {
@@ -153,7 +152,7 @@ func FuzzSourceQuery(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, source string) {
-		query, err := CompileRouting(source, nil)
+		query, err := compileQuery(source)
 		if err == nil {
 			_, _, _ = query.FirstFailure(testValues{})
 		}
@@ -214,7 +213,7 @@ func TestEncryptedRequestPolicyReportsReadableErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for retries, want := range map[int]string{1: "", 9: "routing.retries must be an integer from 0 to 3"} {
+	for retries, want := range map[int]string{1: "", 9: "routing.retries: Use a whole number from 0 to 3"} {
 		config, _ := json.Marshal(map[string]any{
 			"routing":   map[string]any{"retries": retries},
 			"redaction": map[string]any{"encrypted": fixture.Envelope},
@@ -224,7 +223,7 @@ func TestEncryptedRequestPolicyReportsReadableErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = ApplyRequest(base, request)
-		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+		if want == "" && err != nil || want != "" && (err == nil || err.Error() != want) {
 			t.Fatalf("retries %d: ApplyRequest() = %v, want %q", retries, err, want)
 		}
 	}

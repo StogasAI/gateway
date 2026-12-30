@@ -4,28 +4,26 @@ package redactionconfig
 import (
 	"crypto/sha512"
 	"encoding/json"
-	"errors"
-	"fmt"
+	"reflect"
 	"slices"
+	"strconv"
 	"sync"
 
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
-// MaxCustomPatternBytes bounds the text of a custom pattern.
-const MaxCustomPatternBytes = 512
-
-var presets = []redaction.Pattern{
-	redaction.PatternEmailAddress,
-	redaction.PatternPhoneNumber,
-	redaction.PatternSocialSecurityNumber,
-	redaction.PatternCreditCardNumber,
-	redaction.PatternIPAddress,
-	redaction.PatternAPIKeysAndSecrets,
-	redaction.PatternBankIdentifiers,
-	redaction.PatternNationalIdentifiers,
-	redaction.PatternHealthIdentifiers,
-	redaction.PatternHiddenCharacters,
+var presets = []string{
+	string(redaction.PatternEmailAddress),
+	string(redaction.PatternPhoneNumber),
+	string(redaction.PatternSocialSecurityNumber),
+	string(redaction.PatternCreditCardNumber),
+	string(redaction.PatternIPAddress),
+	string(redaction.PatternAPIKeysAndSecrets),
+	string(redaction.PatternBankIdentifiers),
+	string(redaction.PatternNationalIdentifiers),
+	string(redaction.PatternHealthIdentifiers),
+	string(redaction.PatternHiddenCharacters),
 }
 
 // partNames names the parts that a redaction can read, in the order that a policy lists them. "request"
@@ -56,8 +54,7 @@ func namedParts(name string) (redaction.Parts, bool) {
 // numbered placeholder and puts the value back in the response, "refuse" fails the request, and "record"
 // counts the match and leaves the text as it is.
 var actions = map[string]redaction.Action{
-	"": redaction.ActionReplace, "replace": redaction.ActionReplace, "restore": redaction.ActionRestore,
-	"refuse": redaction.ActionRefuse, "record": redaction.ActionRecord,
+	"": redaction.ActionReplace, "restore": redaction.ActionRestore, "refuse": redaction.ActionRefuse, "record": redaction.ActionRecord,
 }
 
 // Source is a redaction as a policy writes it.
@@ -118,50 +115,60 @@ type Excepted struct {
 	Literals       []redaction.Literal `json:"literals,omitempty"`
 }
 
-// Config returns the redaction in its one spelling.
+// Config checks the redaction and returns it in its one spelling.
 func (s *Source) Config() (*Config, error) {
-	if s.Presets != nil && len(s.Presets) == 0 {
-		return nil, errors.New("redaction presets require at least one preset")
-	}
-	config := &Config{Presets: append([]string{}, s.Presets...)}
+	config := &Config{Presets: append([]string{}, s.Presets...), Action: s.Action}
 	slices.Sort(config.Presets)
+	if err := setting.Within("presets", setting.OneOf(presets...).CheckSome(s.Presets)); err != nil {
+		return nil, err
+	}
 	var err error
 	if config.CustomPatterns, config.Literals, err = matchers(s.CustomPattern, s.Literals); err != nil {
 		return nil, err
 	}
 	if s.Placeholder != nil {
-		if config.Placeholder = *s.Placeholder; config.Placeholder == "" || len(config.CustomPatterns)+len(config.Literals) == 0 {
-			return nil, errors.New("a redaction placeholder names what a custom pattern or literals find")
+		config.Placeholder = *s.Placeholder
+		if err := redaction.ValidatePlaceholder(config.Placeholder); err != nil {
+			return nil, setting.Within("placeholder", err)
 		}
 	}
 	if s.Exceptions != nil {
 		config.Exceptions = &Excepted{}
 		if config.Exceptions.CustomPatterns, config.Exceptions.Literals, err = matchers(s.Exceptions.CustomPattern, s.Exceptions.Literals); err != nil {
-			return nil, err
+			return nil, setting.Within("exceptions", err)
 		}
-	}
-	if s.Parts != nil && len(s.Parts) == 0 {
-		return nil, errors.New("redaction parts require at least one part")
+		if s.Exceptions.CustomPattern == nil && s.Exceptions.Literals == nil {
+			return nil, setting.Within("exceptions", setting.AddOne(setting.Names(reflect.TypeFor[Exceptions]())))
+		}
 	}
 	parts, err := partsOf(s.Parts)
 	if err != nil {
-		return nil, err
+		return nil, setting.Within("parts", err)
 	}
 	config.Parts = canonicalParts(parts)
-	if config.Action = s.Action; s.Action == "replace" {
+	switch config.Action {
+	case "replace":
 		config.Action = ""
+	case "restore":
+		if parts&redaction.PartsOf(redaction.PartResponse) != 0 {
+			return nil, setting.At("parts", `"restore" works on the request, so remove "response"`)
+		}
+	default:
+		if err := setting.Choice("action", config.Action, "replace", "restore", "refuse", "record"); err != nil {
+			return nil, err
+		}
 	}
-	if err := config.Validate(); err != nil {
-		return nil, err
-	}
-	if len(config.Literals) > 0 {
-		config.Literals = redaction.NormalizeLiterals(config.Literals)
-	}
-	if excepted := config.Exceptions; excepted != nil && len(excepted.Literals) > 0 {
-		excepted.Literals = redaction.NormalizeLiterals(excepted.Literals)
+	switch {
+	case (s.Parts != nil || s.Action != "" || s.Exceptions != nil) && config.empty():
+		return nil, errNoDetector
+	case s.Placeholder != nil && len(config.CustomPatterns)+len(config.Literals) == 0:
+		return nil, setting.At("placeholder", "Add a custom pattern or literals, whose matches the placeholder replaces")
 	}
 	return config, nil
 }
+
+// errNoDetector is what a redaction gets that finds nothing and says what to do with it.
+var errNoDetector = setting.At("presets", "Add presets, a custom pattern or literals")
 
 // matchers returns the pattern and the terms that a redaction or its exceptions name.
 func matchers(pattern *string, groups []LiteralGroup) (patterns []string, literals []redaction.Literal, err error) {
@@ -169,33 +176,54 @@ func matchers(pattern *string, groups []LiteralGroup) (patterns []string, litera
 		patterns = []string{*pattern}
 	}
 	if groups != nil && len(groups) == 0 {
-		return nil, nil, errors.New("invalid literal groups")
+		return nil, nil, setting.At("literals", setting.Empty)
 	}
-	for _, group := range groups {
-		if len(group.Values) == 0 || len(literals)+len(group.Values) > redaction.MaxLiterals {
-			return nil, nil, errors.New("literal groups require 1–1,000 values in total")
+	for index, group := range groups {
+		terms, err := group.literals()
+		if err != nil {
+			return nil, nil, setting.Within("literals."+strconv.Itoa(index), err)
 		}
-		for _, text := range group.Values {
-			literals = append(literals, redaction.Literal{Text: text, IgnoreCase: group.IgnoreCase, WholeWord: group.WholeWord, Fuzzy: group.Fuzzy})
-		}
+		literals = append(literals, terms...)
+	}
+	if err := redaction.ValidateLiterals(literals); err != nil {
+		return nil, nil, setting.Within("literals", err)
+	}
+	if literals != nil {
+		literals = redaction.NormalizeLiterals(literals)
 	}
 	return patterns, literals, nil
 }
 
+func (g LiteralGroup) literals() ([]redaction.Literal, error) {
+	switch {
+	case len(g.Values) == 0:
+		return nil, setting.At("values", setting.Empty)
+	case g.Fuzzy && g.WholeWord != nil && !*g.WholeWord:
+		return nil, setting.At("wholeWord", "Fuzzy matching finds only whole words, so remove wholeWord or fuzzy")
+	}
+	literals := make([]redaction.Literal, len(g.Values))
+	for index, text := range g.Values {
+		literals[index] = redaction.Literal{Text: text, IgnoreCase: g.IgnoreCase, WholeWord: g.WholeWord, Fuzzy: g.Fuzzy}
+		if _, err := literals[index].Validate(); err != nil {
+			return nil, setting.Within("values."+strconv.Itoa(index), err)
+		}
+	}
+	return literals, nil
+}
+
 // partsOf reads the parts that a redaction names. It refuses a part that is unknown or named twice, and a
 // request part beside "request", which already holds it.
-func partsOf(names []string) (redaction.Parts, error) {
-	if len(names) == 0 {
+func partsOf(names []string) (parts redaction.Parts, err error) {
+	if names == nil {
 		return redaction.RequestParts, nil
 	}
-	var parts redaction.Parts
-	for _, name := range names {
-		named, known := namedParts(name)
-		if !known {
-			return 0, fmt.Errorf("unknown redaction part %q", name)
-		}
-		if parts&named != 0 {
-			return 0, fmt.Errorf("redaction part %q is named twice", name)
+	if err := setting.OneOf(partNames...).CheckSome(names); err != nil {
+		return 0, err
+	}
+	for index, name := range names {
+		named, _ := namedParts(name)
+		if named&redaction.RequestParts != 0 && name != "request" && slices.Contains(names, "request") {
+			return 0, setting.At(strconv.Itoa(index), `"request" already holds this part, so remove "%s" or "request"`, name)
 		}
 		parts |= named
 	}
@@ -221,81 +249,20 @@ func (c *Config) empty() bool {
 	return c == nil || len(c.Presets) == 0 && len(c.CustomPatterns) == 0 && len(c.Literals) == 0
 }
 
-// scope returns the parts and the action of the redaction as its matcher takes them.
-func (c *Config) scope() (redaction.Parts, redaction.Action, error) {
-	parts, err := partsOf(c.Parts)
-	if err != nil {
-		return 0, 0, err
-	}
-	action, known := actions[c.Action]
-	if !known {
-		return 0, 0, fmt.Errorf("unknown redaction action %q", c.Action)
-	}
-	if action == redaction.ActionRestore && parts&redaction.PartsOf(redaction.PartResponse) != 0 {
-		return 0, 0, errors.New("a redaction that restores values reads only request parts")
-	}
-	return parts, action, nil
-}
-
-func (c *Config) Validate() error {
-	if c == nil {
-		return nil
-	}
-	if c.Presets == nil {
-		return errors.New("redaction presets are missing")
-	}
-	for i, name := range c.Presets {
-		if !slices.Contains(presets, redaction.Pattern(name)) {
-			return fmt.Errorf("unknown redaction preset %q", name)
-		}
-		if slices.Contains(c.Presets[:i], name) {
-			return fmt.Errorf("duplicate redaction preset %q", name)
-		}
-	}
-	if err := validateMatchers(c.CustomPatterns, c.Literals); err != nil {
-		return err
-	}
-	if err := redaction.ValidatePlaceholder(c.Placeholder); err != nil {
-		return err
-	}
-	if excepted := c.Exceptions; excepted != nil {
-		if len(excepted.CustomPatterns) == 0 && len(excepted.Literals) == 0 {
-			return errors.New("redaction exceptions need a custom pattern or literals")
-		}
-		if err := validateMatchers(excepted.CustomPatterns, excepted.Literals); err != nil {
-			return err
-		}
-	}
-	if _, _, err := c.scope(); err != nil {
-		return err
-	}
-	if (len(c.Parts) > 0 || c.Action != "" || c.Exceptions != nil) && c.empty() {
-		return errors.New("redaction parts, action and exceptions need a preset, a custom pattern or literals")
-	}
-	return nil
-}
-
-func validateMatchers(patterns []string, literals []redaction.Literal) error {
-	for i, pattern := range patterns {
-		if pattern == "" || len(pattern) > MaxCustomPatternBytes || slices.Contains(patterns[:i], pattern) {
-			return fmt.Errorf("a custom pattern has 1 to %d bytes", MaxCustomPatternBytes)
-		}
-	}
-	return redaction.ValidateLiterals(literals)
+// parts are those that the redaction reads.
+func (c *Config) parts() redaction.Parts {
+	parts, _ := partsOf(c.Parts)
+	return parts
 }
 
 // Changes reports whether the redaction has a detector that replaces, restores or refuses matches in one
 // of parts. One that only records them changes nothing.
 func (c *Config) Changes(parts redaction.Parts) bool {
-	if c.empty() {
-		return false
-	}
-	read, action, err := c.scope()
-	return err == nil && read&parts != 0 && action != redaction.ActionRecord
+	return !c.empty() && c.parts()&parts != 0 && c.Action != "record"
 }
 
 // Refuses reports whether a match of the redaction refuses the request or its response.
-func (c *Config) Refuses() bool { return c != nil && actions[c.Action] == redaction.ActionRefuse }
+func (c *Config) Refuses() bool { return c != nil && c.Action == "refuse" }
 
 // Digest identifies the matcher that the redaction compiles to, hashing it once across requests.
 func (c *Config) Digest() [64]byte {
@@ -311,11 +278,7 @@ func (c *Config) Digest() [64]byte {
 
 // Compile builds the matcher of the redaction.
 func (c *Config) Compile() (*redaction.Policy, error) {
-	parts, action, err := c.scope()
-	if err != nil {
-		return nil, err
-	}
-	options := redaction.Options{Parts: parts, Action: action, Literals: c.Literals, Placeholder: c.Placeholder, Settings: c.Digest()}
+	options := redaction.Options{Parts: c.parts(), Action: actions[c.Action], Literals: c.Literals, Placeholder: c.Placeholder, Settings: c.Digest()}
 	for _, preset := range c.Presets {
 		options.Patterns = append(options.Patterns, redaction.Pattern(preset))
 	}
@@ -338,7 +301,7 @@ func CustomPatterns(expressions []string) (patterns []redaction.CustomPattern) {
 func (d *Detectors) ForRecords() (*Config, error) {
 	d.once.Do(func() {
 		if d.Presets == nil && d.CustomPattern == nil && d.Literals == nil {
-			d.err = errors.New("the redaction of a destination needs a preset, a custom pattern or literals")
+			d.err = errNoDetector
 			return
 		}
 		d.config, d.err = (&Source{

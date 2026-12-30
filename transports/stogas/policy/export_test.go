@@ -5,39 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 )
-
-// Each file lists what a section that names receivers takes and refuses, for every implementation
-// that checks a policy.
-func TestReceiverSourceContracts(t *testing.T) {
-	for _, section := range []string{"export", "screening"} {
-		raw, err := os.ReadFile("testdata/" + section + "-policies.json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var rows []struct {
-			Name   string
-			Source json.RawMessage
-			Valid  bool
-		}
-		if err = json.Unmarshal(raw, &rows); err != nil {
-			t.Fatal(err)
-		}
-		for _, row := range rows {
-			t.Run(section+"/"+row.Name, func(t *testing.T) {
-				_, err := CompileSource(row.Source)
-				if (err == nil) != row.Valid {
-					t.Fatalf("valid=%v error=%v", row.Valid, err)
-				}
-			})
-		}
-	}
-}
 
 func TestExportCompositionRulesAndInspection(t *testing.T) {
 	const dest = `{"url":"https://collector.example/v1/traces"}`
@@ -68,10 +40,7 @@ func TestExportCompositionRulesAndInspection(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			exports, err := active.ExportConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
+			exports := active.ExportConfig()
 			n := 0
 			if exports != nil {
 				n = len(exports.Destinations)
@@ -84,10 +53,7 @@ func TestExportCompositionRulesAndInspection(t *testing.T) {
 			if n != tc.want {
 				t.Fatalf("destinations=%d want=%d", n, tc.want)
 			}
-			exported, err := shownProcessing(t, active).ExportConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
+			exported := shownProcessing(t, active).ExportConfig()
 			n = 0
 			if exported != nil {
 				n = len(exported.Destinations)
@@ -135,8 +101,8 @@ func TestExportDestinationsBoundEachPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("policies within their own bounds did not combine: %v", err)
 	}
-	if exports, err := combined.ExportConfig(); err != nil || len(exports.Destinations) != 9 {
-		t.Fatalf("combined destinations = %v, %v", exports, err)
+	if exports := combined.ExportConfig(); len(exports.Destinations) != 9 {
+		t.Fatalf("combined destinations = %v", exports)
 	}
 	// A rule can match with its policy's own sections, so they count together.
 	raw, _ = json.Marshal(map[string]any{"export": export, "rules": map[string]any{"more": json.RawMessage(other)}})
@@ -198,8 +164,8 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 	for _, own := range patterns("b", 9) {
 		redacting = append(redacting, map[string]any{"redaction": own})
 	}
-	const tooManyLiterals = "a policy holds at most 1000 redaction literals in 65536 bytes, counting its rules"
-	const tooManyPatterns = "a policy has at most 16 custom patterns, counting its rules"
+	const tooManyLiterals = "A policy holds at most 1,000 literals in 65,536 bytes, counting its rules"
+	const tooManyPatterns = "A policy has at most 16 custom patterns, counting its rules"
 	for _, tc := range []struct {
 		name   string
 		source map[string]any
@@ -220,7 +186,7 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		{"a pattern and an exception", map[string]any{"redaction": excepting(patterns("a", 1)[0], patterns("a", 1)[0].(map[string]any))}, ""},
 		{"a pattern that matches a rule's placeholder", map[string]any{"redaction": map[string]any{"customPattern": "PROJECT_[A-Z]+"}, "rules": rules(map[string]any{
 			"redaction": map[string]any{"customPattern": "P-[0-9]+", "placeholder": "PROJECT_CODE"},
-		})}, "a custom pattern can match a placeholder such as <PROJECT_CODE>"},
+		})}, "A custom pattern of one redaction can match the placeholder of another one, so make it narrower"},
 		{"too many patterns with an exception", with(export(patterns("a", 8)...), append(redacting[2:], map[string]any{
 			"redaction": excepting(redacting[1]["redaction"], patterns("c", 1)[0].(map[string]any)),
 		})...), tooManyPatterns},
@@ -263,8 +229,8 @@ func TestOpenedSectionsCountWithTheirOwnPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("each policy kept to its own destinations: %v", err)
 	}
-	if exports, err := active.ExportConfig(); err != nil || len(exports.Destinations) != 16 || len(config.ProcessingSources) != 1 {
-		t.Fatalf("opened destinations were lost or changed the cached policy: %v %v", exports, err)
+	if exports := active.ExportConfig(); len(exports.Destinations) != 16 || len(config.ProcessingSources) != 1 {
+		t.Fatalf("opened destinations were lost or changed the cached policy: %v", exports)
 	}
 	// One more destination in the organization's own encrypted rule passes
 	// the organization's bound.
@@ -319,10 +285,7 @@ func TestExportSamplesWidenAcrossPolicies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			exports, err := active.ExportConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
+			exports := active.ExportConfig()
 			inspected := map[string]any{}
 			if err := inspectProcessing(active.ProcessingSources, inspected); err != nil {
 				t.Fatal(err)
@@ -410,10 +373,7 @@ func TestDestinationsKnowWhetherTheirURLIsPrivate(t *testing.T) {
 			if config, err = config.WithOpened(opened); err != nil {
 				t.Fatal(err)
 			}
-			exports, err := config.ExportConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
+			exports := config.ExportConfig()
 			got := map[string]bool{}
 			for _, d := range exports.Destinations {
 				got[strings.TrimSuffix(strings.TrimPrefix(d.URL, "https://"), ".example/")] = d.Private
@@ -422,8 +382,8 @@ func TestDestinationsKnowWhetherTheirURLIsPrivate(t *testing.T) {
 				t.Fatalf("private destinations %v, want %v", got, tc.want)
 			}
 			// The compiled policies are shared, so nothing marks them.
-			if again, err := config.ExportConfig(); err != nil || len(again.Destinations) != len(exports.Destinations) {
-				t.Fatal(again, err)
+			if again := config.ExportConfig(); len(again.Destinations) != len(exports.Destinations) {
+				t.Fatal(again)
 			}
 		})
 	}

@@ -749,12 +749,12 @@ func TestSampleBySessionKeepsSessionsWhole(t *testing.T) {
 	fifth := exportconfig.Sample{0.2, 0.2, 0.2, 0.2, 0.2}
 	bothByRequest := exportconfig.Destination{URL: receiver.URL + "/both", Sample: &fifth, Content: &off}
 	bothBySession := exportconfig.Destination{URL: receiver.URL + "/both", Sample: &fifth, SampleBy: exportconfig.SampleBySession}
-	config, err := exportconfig.Combine(
+	config := exportconfig.Combine(
 		&exportconfig.Config{Destinations: []exportconfig.Destination{sessions, bothByRequest}},
 		&exportconfig.Config{Destinations: []exportconfig.Destination{bothBySession}},
 	)
-	if err != nil || len(config.Destinations) != 3 {
-		t.Fatalf("combined = %+v, %v", config, err)
+	if len(config.Destinations) != 3 {
+		t.Fatalf("combined = %+v", config)
 	}
 	e := New(context.Background(), testOptions(64<<20))
 	want := map[string]map[string]got{"/sessions": {}, "/both": {}}

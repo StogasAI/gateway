@@ -1,13 +1,24 @@
 package policy
 
 import (
+	"cmp"
 	"time"
 	_ "time/tzdata"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 type Timeouts struct {
 	TotalSeconds      *int `json:"totalSeconds,omitempty"`
 	OutputIdleSeconds *int `json:"outputIdleSeconds,omitempty"`
+}
+
+func (t *Timeouts) validate() error {
+	if t == nil {
+		return nil
+	}
+	const most = int(MaxRequestTimeout / time.Second)
+	return cmp.Or(setting.Range("totalSeconds", t.TotalSeconds, 1, most), setting.Range("outputIdleSeconds", t.OutputIdleSeconds, 1, most))
 }
 
 func (t *Timeouts) Total() time.Duration {

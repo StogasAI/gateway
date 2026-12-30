@@ -7,6 +7,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // TextExtraction maps a kind of file to its text extraction mode. A key is a family of files,
@@ -103,15 +104,18 @@ func (t TextExtraction) units() Permission {
 }
 
 func (t TextExtraction) validate() error {
+	if t == nil {
+		return nil
+	}
 	if len(t) == 0 {
-		return configError("textExtraction must set the mode of text, office, pdf or a media type")
+		return configError("Set the mode of at least one kind of file")
 	}
 	for _, key := range slices.Sorted(maps.Keys(t)) {
 		if textExtractionFamily(key) == "" {
-			return configError("textExtraction has %q, which is not text, office, pdf or a media type that text extraction reads, such as text/csv", key)
+			return setting.At(key, `Use "text" | "office" | "pdf" or a lowercase media type that text extraction reads, such as "text/csv"`)
 		}
-		if !slices.Contains(textExtractionModes, t[key]) {
-			return configError("textExtraction.%s must be off, auto or always", key)
+		if err := setting.Choice(key, t[key], textExtractionModes...); err != nil {
+			return err
 		}
 	}
 	return nil

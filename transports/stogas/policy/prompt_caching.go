@@ -33,10 +33,3 @@ func combinePromptCaching(parts []*Processing) string {
 	}
 	return mode
 }
-
-func validatePromptCaching(mode string) error {
-	if !slices.Contains(promptCachingModes, mode) {
-		return configError("promptCaching must be off, 5m, 1h or 12h")
-	}
-	return nil
-}

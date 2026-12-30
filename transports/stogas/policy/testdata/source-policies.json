@@ -9,15 +9,13 @@
     "digest": "339de584b9f5cf1d6f06cb94eacc38c7bbbeb1c90038523ac18322b0c3c01db7d38e83225da43739e7de6cb258d9dd974b2ad9516c1f1b44ebcfc84012d07b76",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -30,15 +28,13 @@
     "digest": "de87787a15521954c7e33981644409053efbe975c696752e7fbb5936424446bbdf6e6068f579a8e23c2070b036d0683d5cd7091086afbdc6519c1773d0187595",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -72,7 +68,6 @@
     "digest": "1fef26d5c218fb4f3729feaeadb6c1805506d691309f3802f137f33663940d699abc69f07d62f5f49ef9be341034d3207f089e1bfcb8bac1bdf56a92d1855ce7",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -89,8 +84,7 @@
           "routing.filter",
           "routing.nodes"
         ]
-      },
-      "schema": "stogas.key-config.compiled.v1"
+      }
     }
   },
   {
@@ -127,7 +121,6 @@
     "digest": "908d5353e00e919edcdca1873c223f411552e73674d9cbde85cf95e0af389e49bf1cd55c35c837e89bfc3b11f4b9c3a5f1697c4d751a6d1c811d85825ee9570c",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "nodes": [
@@ -154,8 +147,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -183,7 +175,6 @@
     "digest": "f1f04117d673634e58cb56d014cc810710675a02ccd75c59f3619ef598390185c8450a6ceda9de7e8788d34b51fc646aa5754b1dcdf0472e574bd9ee5d7d4122",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": {
         "redaction": {
           "presets": [],
@@ -207,8 +198,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -240,15 +230,13 @@
       "input": {
         "asciiOnly": true
       },
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 2,
         "fallbacks": 1
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -316,7 +304,6 @@
     "digest": "025c9a1f69fd6f28f0d530fdb2f2a1897464dfcb4ad0233df8675d37cb6ce073f28838527b9280b034a9dd89b10fe15dc210be19f16edaa903e989a31e87d7db",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": {
         "redaction": {
           "customPatterns": [
@@ -354,8 +341,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -397,15 +383,13 @@
     "digest": "b2ee32bff9f2d7711f6c5f5f81bda6847b34db19ab89ee18bfc6d47c600c84b47d9601bc022e8978843c81a0f141c881d9a3f955a5eed6574448a858d485d7e5",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -469,15 +453,13 @@
           ]
         }
       },
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -521,7 +503,6 @@
     "digest": "4ee684f221584838d3b915832423006c8a9c5932ad90e54c760c5679f79d8ed7768c8e69d263f49ae01484e2fffa516b790ad2e7c66c1397742885147294560f",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -543,8 +524,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -575,7 +555,6 @@
     "digest": "cc69010cf24340cd37ca7cbdc9024421ba03023a0465b61b3a4ce9b04d964e3e4ad7d2be13f44cfac570b52492275981f11eb92458f886a5ba264cba1e00dc70",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -593,8 +572,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -648,7 +626,6 @@
     "digest": "6520e5984b65893f1034c7b9412d905c53268c611c16ad1c8b57986738c5746a035a1a9475ed5afd1efe74d8acf86bf08a64d2ec81634498480d763da43c9a81",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -670,8 +647,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -717,7 +693,6 @@
     "digest": "b49989e6aaea089b595266026b84ffd4e327c0785b8e26927eaa084b1a228386efaf442c9f78b50d5e98e4a64a294942ea4a13c694363b26daca85d009e604b6",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -740,8 +715,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -774,15 +748,13 @@
     "digest": "457f56805404e7fb3d7c35e2e6b796f2a7077746b769ed8dcc8bb957948a45c8fb1d412eb751b1cfb5e0de04ea846ed0e27914f4f5587e37662d2775bcc18a72",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -809,7 +781,6 @@
     "digest": "8fbd7b6f695a1943f09ff575794dd746976aaf4ec504a273c66dcb699d4c19cf59be3a1a96bea5269237e40dc96f6e2b8b4b977d302909abf56653d4a3c5566e",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
@@ -817,7 +788,6 @@
         "fallbacks": 0
       },
       "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1",
       "timeouts": {
         "totalSeconds": 600,
         "outputIdleSeconds": 120
@@ -842,7 +812,6 @@
     "digest": "d67b59fb134cbbd9738f0b75adb0a81368f940be7e30f7ba5a98bc2231548b7cc81d0aca7afc1ff391fa28180d686ae5a5813a0ef25b37f8f323dffe46c9d2df",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
@@ -850,7 +819,6 @@
         "fallbacks": 0
       },
       "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1",
       "timeouts": {
         "totalSeconds": 1,
         "outputIdleSeconds": 3600
@@ -895,7 +863,6 @@
     ],
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": {
@@ -915,8 +882,7 @@
         "retries": 0,
         "fallbacks": 1
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     },
     "digest": "a50f74d83dd1227c5363047fd6110f60f667643b2c35de589780e7e2ca04638f1d537d3bfd54c7f9914e0dde72399de4ef96467b2583a21d5384a3ed80c8125b"
   },
@@ -986,15 +952,13 @@
     "digest": "25ca8c1f854c97183b5f60105bda304d51fd5cf4e38e4ab165de390ca7fd11f596cd1e86cedb42706a5bf27770600814e299247f27f9faf01eaf4f73c61abf9c",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": null,
       "routing": {
         "query": null,
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   },
   {
@@ -1035,7 +999,6 @@
     "digest": "458b23d238ab50ac54b281c5dee2defe01b75f6e9e487afb5c2fa3017755da37d40d8cce0fce7632e61782600e90df5c5e60b57d0aa0199639af94960eefcc00",
     "compiled": {
       "access": null,
-      "compilerVersion": 1,
       "processing": {
         "instructions": {
           "text": "Be careful.\n\nBe brief."
@@ -1050,8 +1013,7 @@
         "retries": 0,
         "fallbacks": 0
       },
-      "requestPermission": false,
-      "schema": "stogas.key-config.compiled.v1"
+      "requestPermission": false
     }
   }
 ]

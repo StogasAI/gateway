@@ -12,11 +12,10 @@ import (
 	"maps"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
-	"strconv"
-	"strings"
-	"sync"
 
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
@@ -118,60 +117,66 @@ type SourceDocument struct {
 }
 
 type sourceBody struct {
-	Schema     *string         `json:"$schema"`
-	Rules      json.RawMessage `json:"rules"`
-	Limits     json.RawMessage `json:"limits"`
-	Delegation Delegation      `json:"delegation"`
-	Access     *Access         `json:"access"`
-	Input      *Input          `json:"input"`
-	Output     *Output         `json:"output"`
-	Timeouts   *Timeouts       `json:"timeouts"`
-	Routing    *struct {
+	Schema   string          `json:"$schema"`
+	Access   *Access         `json:"access"`
+	Input    *Input          `json:"input"`
+	Output   *Output         `json:"output"`
+	Limits   json.RawMessage `json:"limits"`
+	Timeouts *Timeouts       `json:"timeouts"`
+	Routing  *struct {
 		Nodes     *NodeLists `json:"nodes"`
-		Filter    *string    `json:"filter"`
+		Filter    string     `json:"filter"`
 		Sort      []Sort     `json:"sort"`
-		Affinity  *string    `json:"affinity"`
+		Affinity  string     `json:"affinity"`
 		Retries   *int       `json:"retries"`
 		Fallbacks *int       `json:"fallbacks"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
-		FallbackOrder *string `json:"fallbackOrder"`
+		FallbackOrder string `json:"fallbackOrder"`
 		// MissingEncryptionKeys is skip or refuse: see the MissingEncryptionKeys constants.
-		MissingEncryptionKeys *string         `json:"missingEncryptionKeys"`
+		MissingEncryptionKeys string          `json:"missingEncryptionKeys"`
 		DropParameters        *DropParameters `json:"dropParameters"`
 	} `json:"routing"`
 	processingBody
+	Rules      json.RawMessage `json:"rules"`
+	Delegation Delegation      `json:"delegation"`
 }
 
 // processingBody holds the sections that process the content of a request and its reply. They
 // compile apart from the others, because a customer key can encrypt them and because the sources of
 // a chain often repeat them.
 type processingBody struct {
-	Classification []string             `json:"classification"`
-	Export         *exportconfig.Config `json:"export"`
-	Instructions   *Instructions        `json:"instructions"`
+	TextExtraction TextExtraction          `json:"textExtraction"`
+	Redaction      *redactionconfig.Source `json:"redaction"`
+	Classification []string                `json:"classification"`
+	Screening      *screeningconfig.Config `json:"screening"`
+	Instructions   *Instructions           `json:"instructions"`
+	PromptCaching  string                  `json:"promptCaching"`
 	Pacing         *struct {
 		IntervalMilliseconds *int `json:"intervalMilliseconds"`
 	} `json:"pacing"`
-	PromptCaching  *string                 `json:"promptCaching"`
-	Redaction      *redactionconfig.Source `json:"redaction"`
-	Screening      *screeningconfig.Config `json:"screening"`
-	TextExtraction TextExtraction          `json:"textExtraction"`
+	Export *exportconfig.Config `json:"export"`
 }
 
 var (
-	sourceFields     = sourceJSONFields(reflect.TypeFor[sourceBody]())
-	processingFields = sourceJSONFields(reflect.TypeFor[processingBody]())
-)
-
-// inRules reports whether a rule can hold a section: every one but those that say something about
-// the whole policy, and the limits, which take conditions of their own.
-func inRules(section string) bool {
-	switch section {
-	case "$schema", "limits", "rules", "delegation":
-		return false
+	policySections     = setting.Names(reflect.TypeFor[sourceBody]())
+	processingSections = setting.Names(reflect.TypeFor[processingBody]())
+	// settingSections are the sections that hold settings alone, of which each sets at least one.
+	settingSections = []struct {
+		name     string
+		settings []string
+	}{
+		{"access", setting.Names(reflect.TypeFor[Access]())},
+		{"input", setting.Names(reflect.TypeFor[Input]())},
+		{"output", setting.Names(reflect.TypeFor[Output]())},
+		{"timeouts", setting.Names(reflect.TypeFor[Timeouts]())},
+		{"routing", setting.Names(reflect.TypeOf(sourceBody{}.Routing).Elem())},
 	}
-	return sourceFields[section] != nil
-}
+	// ruleSections are the sections that a rule can hold: every one but those that say something about
+	// the whole policy, and the limits, which take conditions of their own.
+	ruleSections = slices.DeleteFunc(slices.Clone(policySections), func(section string) bool {
+		return section == "$schema" || section == "limits" || section == "rules" || section == "delegation"
+	})
+)
 
 func (d *SourceDocument) Digest() string        { return d.digest }
 func (d *SourceDocument) CanonicalJSON() []byte { return bytes.Clone(d.canonical) }
@@ -183,46 +188,74 @@ func ParseSourceDocument(raw []byte) (*SourceDocument, error) {
 }
 
 func parseSourceDocument(raw []byte, envelopes map[sectionIdentity]encryptedSection) (*SourceDocument, error) {
-	if len(raw) == 0 || len(raw) > 2*MaxStoredSourceBytes {
-		return nil, configError("source configuration size is invalid")
+	if len(raw) > 2*MaxStoredSourceBytes {
+		return nil, errSourceSize
 	}
-	// jsontext canonicalization saturates overflowing numbers. JCS identities
-	// must instead reject values outside finite IEEE 754, before normalization.
+	if err := checkValues(raw); err != nil {
+		return nil, err
+	}
+	canonical := jsontext.Value(bytes.Clone(raw))
+	if err := canonical.Canonicalize(); err != nil {
+		return nil, errNoJSON
+	}
+	if len(canonical)+1 > MaxStoredSourceBytes {
+		return nil, errSourceSize
+	}
+	var doc map[string]json.RawMessage
+	if err := jsonv2.Unmarshal(canonical, &doc); err != nil {
+		return nil, configError("Use an object")
+	}
+	return sourceDocument(append(canonical, '\n'), doc, envelopes)
+}
+
+var (
+	errNoJSON     = configError("This is not valid JSON")
+	errSourceSize = configError("A policy holds at most %s bytes", setting.Number(MaxSourceBytes))
+)
+
+// checkValues refuses what JSON can hold and no setting takes: null, which could turn an explicit
+// requirement off unnoticed, an empty text, which reads as a setting that the policy leaves out, so
+// that a secret that a deployment forgot to fill in would turn its protection off, and a number
+// outside of IEEE 754, which canonicalization would change. Only a header can have an empty value.
+func checkValues(raw []byte) error {
 	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
 	for {
 		token, err := decoder.ReadToken()
 		if err == io.EOF {
-			break
+			return nil
+		}
+		if failure, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
+			if errors.Is(failure, jsontext.ErrDuplicateName) {
+				return setting.At(setting.Path(failure.JSONPointer), "Write this name once")
+			}
+			return setting.At(setting.Path(failure.JSONPointer), "This is not valid JSON: %v", failure.Err)
 		}
 		if err != nil {
-			return nil, configError("invalid source configuration JSON")
+			return errNoJSON
+		}
+		missing := token.Kind() == 'n'
+		if token.Kind() == '"' && token.String() == "" {
+			// Of the names and values that an object has read, every second one is a value.
+			container, read := decoder.StackIndex(decoder.StackDepth())
+			missing = container != '{' || read%2 == 0 && decoder.StackPointer().Parent().LastToken() != "headers"
+		}
+		if missing {
+			return setting.At(setting.Path(decoder.StackPointer()), "Write a value, or remove it")
 		}
 		if token.Kind() == '0' {
 			if _, err := token.Float(); err != nil {
-				return nil, configError("source numbers must be finite IEEE 754 values")
+				return setting.At(setting.Path(decoder.StackPointer()), "Use a smaller number")
 			}
 		}
 	}
-	canonical := jsontext.Value(bytes.Clone(raw))
-	if err := canonical.Canonicalize(); err != nil || len(canonical)+1 > MaxStoredSourceBytes {
-		return nil, configError("invalid source configuration JSON or size")
-	}
-	var doc map[string]json.RawMessage
-	if err := jsonv2.Unmarshal(canonical, &doc); err != nil {
-		return nil, configError("invalid source configuration")
-	}
-	return sourceDocument(append(canonical, '\n'), doc, envelopes)
 }
 
 // Fields come from the canonical document. Reuse them for rule fragments and
 // readable compilation instead of decoding the ciphertext at every layer.
 func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (*SourceDocument, error) {
-	if fields == nil {
-		return nil, configError("source configuration requires an object")
-	}
-	for name := range fields {
-		if sourceFields[name] == nil {
-			return nil, configError("unknown policy field %q", name)
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		if !slices.Contains(policySections, name) {
+			return nil, setting.Unknown(name, policySections)
 		}
 	}
 	document := &SourceDocument{fields: fields, canonical: canonical}
@@ -241,7 +274,7 @@ func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelop
 		contentBytes += rule.source.openedDelta
 	}
 	if contentBytes > MaxSourceBytes {
-		return nil, configError("source configuration exceeds size limit")
+		return nil, errSourceSize
 	}
 	// Logs, receipts and Control's policy_version.sha512 name this digest, so like
 	// every RFC 8785 identity it excludes the document file's trailing newline.
@@ -289,7 +322,7 @@ func CompileSource(raw []byte) (*Source, error) {
 		return nil, err
 	}
 	if document.Encrypted() {
-		return nil, configError("encrypted values require the matching customer key")
+		return nil, configError("Only the matching key opens the encrypted values of this policy")
 	}
 	return document.compile(nil, &celCompiler{prepare: true})
 }
@@ -310,84 +343,45 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 	var err error
 	fields := make(map[string]json.RawMessage, len(d.fields))
 	for name, value := range d.fields {
-		if name != "rules" && processingFields[name] == nil {
+		if name != "rules" && !slices.Contains(processingSections, name) {
 			fields[name] = value
 		}
 	}
-	canonical := canonicalSourceFields(fields)
 	var doc sourceBody
-	decoder := json.NewDecoder(bytes.NewReader(canonical))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&doc); err != nil {
-		if invalid := invalidConfig(""); errors.As(err, &invalid) {
-			return nil, invalid
-		}
-		return nil, configError("invalid source configuration: %v", err)
-	}
-	if doc.Schema != nil && *doc.Schema != "https://stogas.ai/schemas/policy-v1.json" {
-		return nil, configError("unsupported source schema")
-	}
-	// Null cannot silently turn an explicitly supplied requirement off.
-	if err := validateSourceMembers(canonical, "", reflect.TypeOf(doc)); err != nil {
+	if err := setting.Decode(canonicalSourceFields(fields), &doc); err != nil {
 		return nil, err
 	}
-	// These two decode alike whether they set nothing or a neutral value, so their text tells which.
-	switch {
-	case string(fields["input"]) == "{}":
-		return nil, configError("input requires asciiOnly or mediaTypes")
-	case string(fields["routing"]) == "{}":
-		return nil, configError("routing requires at least one setting")
+	if err := setting.Choice("$schema", doc.Schema, "https://stogas.ai/schemas/policy-v1.json"); err != nil {
+		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts,
-		Routing: Routing{Fallbacks: DefaultFallbacks}}
+	// A section that sets nothing is a mistake, which nothing else would show. Some decode alike whether they
+	// set nothing or a neutral value, so their text tells which.
+	for _, section := range settingSections {
+		if string(fields[section.name]) == "{}" {
+			return nil, setting.Within(section.name, setting.AddOne(section.settings))
+		}
+	}
+	config := &Config{Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts, Routing: Routing{Fallbacks: DefaultFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
 
-	if doc.Routing != nil {
-		sorts := doc.Routing.Sort
-		if doc.Routing.Filter != nil || sorts != nil {
-			filter := ""
-			if doc.Routing.Filter != nil {
-				filter = *doc.Routing.Filter
-			}
-			if doc.Routing.Filter != nil && strings.TrimSpace(filter) == "" {
-				return nil, configError("routing filter must not be empty")
-			}
-			if filter != "" || len(sorts) > 0 {
-				config.Routing.Query, err = compileRouting(filter, sorts, compiler)
-				if err != nil {
-					return nil, err
-				}
+	if set := doc.Routing; set != nil {
+		if set.Filter != "" || len(set.Sort) > 0 {
+			if config.Routing.Query, err = compileRouting(set.Filter, set.Sort, compiler); err != nil {
+				return nil, setting.Within("routing", err)
 			}
 		}
-		if doc.Routing.Nodes != nil {
-			config.Routing.Nodes = []*NodeLists{doc.Routing.Nodes}
+		if set.Nodes != nil {
+			config.Routing.Nodes = []*NodeLists{set.Nodes}
 		}
-		if doc.Routing.Retries != nil {
-			config.Routing.Retries = *doc.Routing.Retries
+		if set.Retries != nil {
+			config.Routing.Retries = *set.Retries
 		}
-		if doc.Routing.Fallbacks != nil {
-			config.Routing.Fallbacks = *doc.Routing.Fallbacks
+		if set.Fallbacks != nil {
+			config.Routing.Fallbacks = *set.Fallbacks
 		}
-		if affinity := doc.Routing.Affinity; affinity != nil {
-			if *affinity != AffinityConversation && *affinity != AffinityNone {
-				return nil, configError("routing.affinity must be conversation or none")
-			}
-			config.Routing.Affinity = *affinity
-		}
-		if order := doc.Routing.FallbackOrder; order != nil {
-			if !validFallbackOrder(*order) {
-				return nil, errFallbackOrder
-			}
-			config.Routing.FallbackOrder = *order
-		}
-		if missing := doc.Routing.MissingEncryptionKeys; missing != nil {
-			if !validMissingEncryptionKeys(*missing) {
-				return nil, configError("routing.missingEncryptionKeys must be skip or refuse")
-			}
-			config.Routing.MissingEncryptionKeys = *missing
-		}
-		config.Routing.DropParameters = doc.Routing.DropParameters
+		config.Routing.Affinity, config.Routing.FallbackOrder = set.Affinity, set.FallbackOrder
+		config.Routing.MissingEncryptionKeys, config.Routing.DropParameters = set.MissingEncryptionKeys, set.DropParameters
 	}
 
 	if err := config.validate(); err != nil {
@@ -424,7 +418,8 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 		// decides the order of candidates.
 		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder)
 		if again := orders & ordered; again != 0 {
-			return nil, configError("set %s in one rule at most", again.sectionNames()[0])
+			name := again.sectionNames()[0]
+			return nil, setting.At("rules."+rule.Name+"."+name, "Set %s in one rule at most", name)
 		}
 		ordered |= orders
 		if orders&permissionAffinity != 0 {
@@ -447,121 +442,25 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 // compileProcessing compiles an object of processing sections, which holds at least one.
 func compileProcessing(raw []byte) (*Processing, error) {
 	var doc processingBody
-	if err := decodeStrict(raw, &doc); err != nil {
-		return nil, configError("invalid source configuration: %v", err)
-	}
-	if err := validateSourceMembers(raw, "", reflect.TypeOf(doc)); err != nil {
+	if err := setting.Decode(raw, &doc); err != nil {
 		return nil, err
 	}
-	var pacing *Pacing
+	result := &Processing{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, PromptCaching: doc.PromptCaching, Screening: doc.Screening, Instructions: doc.Instructions}
 	// An empty pacing paces nothing, as an empty redaction redacts nothing, and replaces defaults.
 	if set := doc.Pacing; set != nil {
-		pacing = &Pacing{}
-		if set.IntervalMilliseconds != nil {
-			// Zero is outside the range, so a policy leaves the interval out to send without one.
-			if pacing.IntervalMilliseconds = *set.IntervalMilliseconds; pacing.IntervalMilliseconds == 0 {
-				return nil, errPacingInterval
+		result.Pacing = &Pacing{}
+		if interval := set.IntervalMilliseconds; interval != nil {
+			if err := setting.Range("pacing.intervalMilliseconds", interval, minPacingIntervalMilliseconds, maxPacingIntervalMilliseconds); err != nil {
+				return nil, err
 			}
+			result.Pacing.IntervalMilliseconds = *interval
 		}
-	}
-	result := &Processing{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
-	if doc.PromptCaching != nil {
-		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
-			return nil, err
-		}
-		result.PromptCaching = *doc.PromptCaching
 	}
 	if doc.Redaction != nil {
 		var err error
 		if result.Redaction, err = doc.Redaction.Config(); err != nil {
-			return nil, configError("%v", err)
+			return nil, setting.Within("redaction", err)
 		}
 	}
 	return result, result.validate()
-}
-
-// encoding/json accepts case-insensitive aliases even with
-// DisallowUnknownFields. Use the declared JSON tags as the sole field list,
-// keeping source validation identical in Go, WASM, and the JSON Schema editor.
-// RawMessage sections retain their own typed validation at their owner. path
-// names raw's place in the policy.
-func validateSourceMembers(raw []byte, path string, shape reflect.Type) error {
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return err
-	}
-	var visit func(any, string, reflect.Type) error
-	visit = func(value any, path string, shape reflect.Type) error {
-		for shape != nil && shape.Kind() == reflect.Pointer {
-			shape = shape.Elem()
-		}
-		if shape == reflect.TypeFor[json.RawMessage]() {
-			shape = nil
-		}
-		switch value := value.(type) {
-		case nil:
-			return configError("source policy fields cannot be null")
-		case map[string]any:
-			for name, child := range value {
-				childPath := strings.TrimPrefix(path+"."+name, ".")
-				var childShape reflect.Type
-				if shape != nil {
-					switch shape.Kind() {
-					case reflect.Struct:
-						childShape = sourceJSONFields(shape)[name]
-						if childShape == nil {
-							return configError("unknown policy field %q", name)
-						}
-						// An empty text reads as a setting that the policy leaves out, so a secret that a
-						// deployment forgot to fill in would turn its protection off.
-						if child == "" {
-							return configError("%s must not be empty", childPath)
-						}
-					case reflect.Map:
-						childShape = shape.Elem()
-					}
-				}
-				if err := visit(child, childPath, childShape); err != nil {
-					return err
-				}
-			}
-		case []any:
-			var childShape reflect.Type
-			if shape != nil && (shape.Kind() == reflect.Slice || shape.Kind() == reflect.Array) {
-				childShape = shape.Elem()
-			}
-			for i, child := range value {
-				if err := visit(child, path+"["+strconv.Itoa(i)+"]", childShape); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	return visit(value, path, shape)
-}
-
-var sourceFieldShapes sync.Map // reflect.Type -> immutable map of JSON tags
-
-func sourceJSONFields(shape reflect.Type) map[string]reflect.Type {
-	if fields, ok := sourceFieldShapes.Load(shape); ok {
-		return fields.(map[string]reflect.Type)
-	}
-	fields := make(map[string]reflect.Type, shape.NumField())
-	for field := range shape.Fields() {
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if field.Anonymous && name == "" {
-			maps.Copy(fields, sourceJSONFields(field.Type))
-			continue
-		}
-		if field.PkgPath != "" || name == "-" {
-			continue
-		}
-		if name == "" {
-			name = field.Name
-		}
-		fields[name] = field.Type
-	}
-	stored, _ := sourceFieldShapes.LoadOrStore(shape, fields)
-	return stored.(map[string]reflect.Type)
 }

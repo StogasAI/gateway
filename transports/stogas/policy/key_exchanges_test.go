@@ -2,7 +2,6 @@ package policy
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -32,14 +31,14 @@ func TestKeyExchangeListsAdmitOnlyTheirKeyExchanges(t *testing.T) {
 		}
 	}
 	for raw, message := range map[string]string{
-		`{"access":{"keyExchanges":{}}}`:                                                     "allow or deny",
-		`{"access":{"keyExchanges":["mlkem1024-p384"]}}`:                                     "cannot unmarshal",
-		`{"access":{"keyExchanges":{"allow":["X25519MLKEM768"]}}}`:                           `access.keyExchanges.allow has "X25519MLKEM768", which is not secp384r1mlkem1024, x25519mlkem768, secp256r1mlkem768, secp384r1, x25519, secp256r1, mlkem1024, mlkem1024-p384 or mlkem1024-x448-sntrup1277`,
-		`{"access":{"keyExchanges":{"deny":["mlkem1024-p384","mlkem1024-p384"]}}}`:           "access.keyExchanges.deny lists mlkem1024-p384 twice",
-		`{"access":{"keyExchanges":{"allow":[]}}}`:                                           "allow requires at least one key exchange",
-		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384"],"deny":["mlkem1024-p384"]}}}`: "deny holds every key exchange that allow lists",
+		`{"access":{"keyExchanges":{}}}`:                                                     `access.keyExchanges: Add "allow", "deny" or both`,
+		`{"access":{"keyExchanges":["mlkem1024-p384"]}}`:                                     "access.keyExchanges: Use an object",
+		`{"access":{"keyExchanges":{"allow":["X25519MLKEM768"]}}}`:                           `access.keyExchanges.allow.0: Use "secp384r1mlkem1024" | "x25519mlkem768" | "secp256r1mlkem768" | "secp384r1" | "x25519" | "secp256r1" | "mlkem1024" | "mlkem1024-p384" | "mlkem1024-x448-sntrup1277"`,
+		`{"access":{"keyExchanges":{"deny":["mlkem1024-p384","mlkem1024-p384"]}}}`:           "access.keyExchanges.deny.1: List each entry once",
+		`{"access":{"keyExchanges":{"allow":[]}}}`:                                           "access.keyExchanges.allow: Add at least one entry",
+		`{"access":{"keyExchanges":{"allow":["mlkem1024-p384"],"deny":["mlkem1024-p384"]}}}`: `access.keyExchanges.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}

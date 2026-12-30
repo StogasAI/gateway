@@ -2,19 +2,21 @@
 package exportconfig
 
 import (
-	"bytes"
+	"cmp"
 	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
+	"encoding/json/jsontext"
+	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/awsname"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook"
 )
@@ -60,8 +62,6 @@ const (
 // SampleBySession places a request by its session, so that a destination gets every request of a
 // session or none of them.
 const SampleBySession = "session"
-
-var ErrConfig = errors.New("invalid export configuration")
 
 type Config struct {
 	Destinations []Destination `json:"destinations"`
@@ -130,16 +130,26 @@ func (s *SigV4) ServiceName() string {
 }
 
 func (s *SigV4) validate() error {
-	valid := scopeName.MatchString(s.ServiceName())
-	if s.RoleARN != "" {
-		// AWS signs the role in at the Region's own Security Token Service.
-		valid = valid && awsname.Region(s.Region) && awsname.Role(s.RoleARN) && s.AccessKeyID == "" && s.SecretAccessKey == ""
-	} else {
-		// Object stores of other vendors have Regions of their own, such as auto.
-		valid = valid && scopeName.MatchString(s.Region) && accessKeyPattern.MatchString(s.AccessKeyID) && secretKeyPattern.MatchString(s.SecretAccessKey)
-	}
-	if !valid {
-		return ErrConfig
+	role, key := s.RoleARN != "", s.AccessKeyID != "" || s.SecretAccessKey != ""
+	switch {
+	// Object stores of other vendors have Regions of their own, such as auto.
+	case !scopeName.MatchString(s.Region):
+		return setting.At("region", "Use the Region that the signature names, such as us-east-1")
+	case !scopeName.MatchString(s.ServiceName()):
+		return setting.At("service", "Use the service that the signature names, such as s3")
+	case role && !awsname.Role(s.RoleARN):
+		return setting.At("roleArn", "Use the ARN of an IAM role, such as arn:aws:iam::123456789012:role/stogas-export")
+	case role && key:
+		return setting.At("roleArn", "Use a role or an access key, not both")
+	// AWS signs the role in at the Region's own Security Token Service.
+	case role && !awsname.Region(s.Region):
+		return setting.At("region", "A role needs a commercial AWS Region, such as us-east-1")
+	case !role && (s.AccessKeyID == "" || s.SecretAccessKey == ""):
+		return setting.At("", "Add roleArn, or accessKeyId with secretAccessKey")
+	case key && !accessKeyPattern.MatchString(s.AccessKeyID):
+		return setting.At("accessKeyId", "Use the ID of an access key")
+	case key && !secretKeyPattern.MatchString(s.SecretAccessKey):
+		return setting.At("secretAccessKey", "Use the secret of the access key, without spaces")
 	}
 	return nil
 }
@@ -228,28 +238,47 @@ var Outcomes = [...]string{"success", "failed", "cancelled", "rejected", "unknow
 // object with a rate for each outcome that the destination gets at all.
 type Sample [len(Outcomes)]float64
 
-func (s *Sample) UnmarshalJSON(raw []byte) error {
-	var rate float64
-	if json.Unmarshal(raw, &rate) == nil && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		for i := range s {
-			s[i] = rate
-		}
-		return s.validate()
-	}
-	var rates map[string]float64
-	if json.Unmarshal(raw, &rates) != nil {
-		return ErrConfig
-	}
+func (s *Sample) UnmarshalJSON(raw []byte) (err error) {
 	*s = Sample{}
-	for name, rate := range rates {
-		i := outcomeIndex(name)
-		// A listed outcome is one that the destination gets.
-		if i < 0 || rate == 0 {
-			return ErrConfig
+	switch jsontext.Value(raw).Kind() {
+	case '0':
+		s[0], err = readShare(raw)
+		for i := range s {
+			s[i] = s[0]
 		}
-		s[i] = rate
+		return err
+	case '{':
+		var shares map[string]jsontext.Value
+		if err := setting.Decode(raw, &shares); err != nil {
+			return err
+		}
+		if len(shares) == 0 {
+			return setting.AddOne(Outcomes[:])
+		}
+		for _, name := range slices.Sorted(maps.Keys(shares)) {
+			i := outcomeIndex(name)
+			if i < 0 {
+				return setting.Unknown(name, Outcomes[:])
+			}
+			if s[i], err = readShare(shares[name]); err != nil {
+				return setting.Within(name, err)
+			}
+		}
+		return nil
 	}
-	return s.validate()
+	return setting.At("", "Use %s", shareForms)
+}
+
+// shareForms are the ways to write a share of records.
+const shareForms = "a number above 0 and up to 1, such as 0.1, or an object with one for each outcome"
+
+// readShare reads a share of records. An outcome that a destination gets none of stays out of the
+// object.
+func readShare(raw jsontext.Value) (share float64, err error) {
+	if json.Unmarshal(raw, &share) != nil || share <= 0 || share > 1 {
+		return 0, setting.At("", "Use a number above 0 and up to 1")
+	}
+	return share, nil
 }
 
 func (s Sample) MarshalJSON() ([]byte, error) {
@@ -274,15 +303,17 @@ func (s Sample) MarshalJSON() ([]byte, error) {
 type Content Sample
 
 func (c *Content) UnmarshalJSON(raw []byte) error {
-	var every bool
-	if json.Unmarshal(raw, &every) == nil && !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		*c = Content{}
-		if every {
-			*c = Content(everyRecord)
-		}
+	switch jsontext.Value(raw).Kind() {
+	case 't':
+		*c = Content(everyRecord)
 		return nil
+	case 'f':
+		*c = Content{}
+		return nil
+	case '0', '{':
+		return (*Sample)(c).UnmarshalJSON(raw)
 	}
-	return (*Sample)(c).UnmarshalJSON(raw)
+	return setting.At("", "Use true | false, %s", shareForms)
 }
 
 func (c Content) MarshalJSON() ([]byte, error) {
@@ -297,29 +328,7 @@ func (c Content) MarshalJSON() ([]byte, error) {
 
 var everyRecord = Sample{1, 1, 1, 1, 1}
 
-func (s *Sample) validate() error {
-	sends := false
-	for _, rate := range s {
-		// The comparison also refuses a rate that is not a number.
-		if !(rate >= 0 && rate <= 1) {
-			return ErrConfig
-		}
-		sends = sends || rate > 0
-	}
-	if !sends {
-		return ErrConfig
-	}
-	return nil
-}
-
-func outcomeIndex(outcome string) int {
-	for i, name := range Outcomes {
-		if name == outcome {
-			return i
-		}
-	}
-	return -1
-}
+func outcomeIndex(outcome string) int { return slices.Index(Outcomes[:], outcome) }
 
 // Rate is the share of an outcome's records that the destination gets.
 func (d Destination) Rate(outcome string) float64 {
@@ -425,63 +434,60 @@ func (c *Config) Validate() error {
 	if c == nil {
 		return nil
 	}
-	if c.Destinations == nil || len(c.Destinations) > MaxDestinations {
-		return ErrConfig
+	if c.Destinations == nil {
+		return setting.At("destinations", "List the destinations, or none to replace a default")
+	}
+	if len(c.Destinations) > MaxDestinations {
+		return setting.At("destinations", "List at most %d destinations", MaxDestinations)
 	}
 	for i := range c.Destinations {
 		if err := c.Destinations[i].Validate(); err != nil {
-			return err
+			return setting.Within("destinations."+strconv.Itoa(i), err)
 		}
 	}
 	return nil
 }
 
 func (d *Destination) Validate() error {
-	u, ok := webhook.ParseURL(d.URL)
-	if !ok || !webhook.ValidHeaders(d.Headers) || !webhook.ValidSigningSecrets(d.SigningSecret, d.PreviousSigningSecret) {
-		return ErrConfig
+	return cmp.Or(
+		d.validatePlaceholders(),
+		webhook.Validate(d.URL, d.Headers, d.SigningSecret, d.PreviousSigningSecret),
+		setting.Choice("format", d.Format, FormatNDJSON, FormatOTLPGenAI01, FormatOTLPGenAI141),
+		setting.Choice("compression", d.Compression, CompressionGzip),
+		setting.Choice("sampleBy", d.SampleBy, SampleBySession),
+		d.validateSignatures(),
+		setting.Within("resourceAttributes", d.validateResource()),
+		setting.Within("redaction", d.validateRedaction()),
+	)
+}
+
+// validatePlaceholders takes the placeholders in the URL's path. A brace that belongs to none of them
+// is a misspelled one, and the query keeps its braces.
+func (d *Destination) validatePlaceholders() error {
+	address, _, _ := strings.Cut(d.URL, "?")
+	_, address, _ = strings.Cut(address, "://")
+	host, path, _ := strings.Cut(address, "/")
+	if strings.ContainsAny(host+strings.NewReplacer(placeholderRequestID, "", placeholderDate, "", placeholderHour, "").Replace(path), "{}") {
+		return setting.At("url", "Use {request_id}, {date} and {hour} as placeholders, and only in the path")
 	}
-	// A placeholder stands in the path, and a brace that belongs to no
-	// placeholder is a misspelled one. The query keeps its braces.
-	path, _, _ := strings.Cut(d.URL, "?")
-	if strings.ContainsAny(u.Host, "{}") || strings.ContainsAny(strings.NewReplacer(placeholderRequestID, "", placeholderDate, "", placeholderHour, "").Replace(path), "{}") {
-		return ErrConfig
+	return nil
+}
+
+// validateSignatures checks the signature of the records, which covers one record as its receiver reads
+// it, and that of the requests, which writes headers of its own.
+func (d *Destination) validateSignatures() error {
+	if d.SigningSecret != "" && (d.Format != "" || d.Compression != "") {
+		return setting.At("signingSecret", "A signing secret signs single JSON records, so remove it, or remove format and compression")
 	}
-	for name := range d.Headers {
-		if d.SigV4 != nil && slices.Contains(sigV4Headers, strings.ToLower(name)) {
-			return ErrConfig
+	if d.SigV4 == nil {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(d.Headers)) {
+		if slices.Contains(sigV4Headers, strings.ToLower(name)) {
+			return setting.At("headers."+name, "The signature sets the header %q itself", name)
 		}
 	}
-	if !d.Trace() && d.Format != "" && d.Format != FormatNDJSON || d.Compression != "" && d.Compression != CompressionGzip {
-		return ErrConfig
-	}
-	if d.SigningSecret != "" && (d.Batches() || d.Compression != "") {
-		return ErrConfig
-	}
-	if d.SigV4 != nil {
-		if err := d.SigV4.validate(); err != nil {
-			return err
-		}
-	}
-	if err := d.validateResource(); err != nil {
-		return err
-	}
-	if d.SampleBy != "" && d.SampleBy != SampleBySession {
-		return ErrConfig
-	}
-	if d.Content != nil {
-		for _, rate := range d.Content {
-			if !(rate >= 0 && rate <= 1) {
-				return ErrConfig
-			}
-		}
-	}
-	if d.Sample != nil {
-		if err := d.Sample.validate(); err != nil {
-			return err
-		}
-	}
-	return d.validateRedaction()
+	return setting.Within("sigv4", d.SigV4.validate())
 }
 
 // validateRedaction checks the redaction of the records' content, which a destination without content has
@@ -491,7 +497,7 @@ func (d *Destination) validateRedaction() error {
 		return nil
 	}
 	if d.Content != nil && *d.Content == (Content{}) {
-		return errors.New("a destination without content has nothing to redact")
+		return setting.At("", "Records without content have nothing to redact, so remove redaction or content")
 	}
 	_, err := d.Redaction.ForRecords()
 	return err
@@ -503,15 +509,29 @@ func (d *Destination) validateResource() error {
 	if len(d.ResourceAttributes) == 0 {
 		return nil
 	}
+	if !d.Trace() {
+		return setting.At("", "Only an OTLP format has resource attributes")
+	}
+	if len(d.ResourceAttributes) > maxAttributes {
+		return setting.At("", "Use at most %d attributes", maxAttributes)
+	}
 	size := 0
-	for name, value := range d.ResourceAttributes {
-		if name == "" || value == "" || !utf8.ValidString(name) || !utf8.ValidString(value) || strings.ContainsFunc(name+value, unicode.IsControl) {
-			return ErrConfig
+	for _, name := range slices.Sorted(maps.Keys(d.ResourceAttributes)) {
+		value := d.ResourceAttributes[name]
+		switch {
+		case name == "":
+			return setting.At("", "Give each attribute a name")
+		case value == "":
+			return setting.At(name, "Write a value, or remove it")
+		case strings.ContainsFunc(name, unicode.IsControl):
+			return setting.At(name, "Remove line breaks and other control characters from the name")
+		case strings.ContainsFunc(value, unicode.IsControl):
+			return setting.At(name, "Remove line breaks and other control characters")
 		}
 		size += len(name) + len(value)
 	}
-	if !d.Trace() || len(d.ResourceAttributes) > maxAttributes || size > maxAttributeBytes {
-		return ErrConfig
+	if size > maxAttributeBytes {
+		return setting.At("", "Use at most %s bytes of attribute names and values", setting.Number(maxAttributeBytes))
 	}
 	return nil
 }
@@ -529,13 +549,10 @@ func (d *Destination) validateResource() error {
 // therefore neither withhold records or bodies from an inherited destination
 // nor alter its credentials. The union has no bound of its own:
 // MaxDestinations bounds each policy.
-func Combine(configs ...*Config) (*Config, error) {
+func Combine(configs ...*Config) *Config {
 	result := &Config{Destinations: []Destination{}}
 	seen := map[[64]byte]int{}
 	for _, c := range configs {
-		if err := c.Validate(); err != nil {
-			return nil, err
-		}
 		if c == nil {
 			continue
 		}
@@ -558,7 +575,7 @@ func Combine(configs ...*Config) (*Config, error) {
 			result.Destinations[i] = result.Destinations[i].withShares(records, bodies)
 		}
 	}
-	return result, nil
+	return result
 }
 
 func (d Destination) Identity() [64]byte {

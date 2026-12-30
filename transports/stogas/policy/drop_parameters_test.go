@@ -62,21 +62,27 @@ func TestADeploymentLeavesOutWhatEveryPolicyLetsIt(t *testing.T) {
 }
 
 func TestDropParametersNamesWhatADeploymentCanLeaveOut(t *testing.T) {
-	const shape = "routing.dropParameters must be true, false, or an object with allow or deny lists of parameters"
+	const (
+		shape = `: Use true | false, or an object with "allow", "deny" or both, each a list of parameters`
+		name  = `: Use the name of a parameter that a deployment can leave out, such as "seed", or "unknown_fields"`
+	)
 	for value, want := range map[string]string{
-		`"seed"`: shape, `1`: shape, `["seed"]`: shape, `{"allow":"seed"}`: shape, `{"only":["seed"]}`: "", `null`: "cannot be null",
-		`{}`:                                 "routing.dropParameters requires allow or deny",
-		`{"allow":[]}`:                       "routing.dropParameters.allow requires at least one parameter; use false to allow none",
-		`{"allow":["seed"],"deny":["seed"]}`: "routing.dropParameters.deny holds every parameter that allow lists",
-		`{"deny":["seed","seed"]}`:           "routing.dropParameters.deny lists seed twice",
-		`{"deny":["text.verbosity"]}`:        `routing.dropParameters has "text.verbosity"; use "verbosity"`,
+		`"seed"`: shape, `1`: shape, `["seed"]`: shape,
+		`{"allow":"seed"}`:                   ".allow: Use a list",
+		`{"only":["seed"]}`:                  `.only: There is no such setting. Use "allow" | "deny"`,
+		`null`:                               ": Write a value, or remove it",
+		`{}`:                                 `: Add "allow", "deny" or both`,
+		`{"allow":[]}`:                       ".allow: Use false to allow none",
+		`{"allow":["seed"],"deny":["seed"]}`: `.deny: This holds everything that "allow" lists`,
+		`{"deny":["seed","seed"]}`:           ".deny.1: List each entry once",
+		`{"deny":["text.verbosity"]}`:        `.deny.0: Use "verbosity"`,
 		// A deployment that lacks one of these does not serve the request, so nothing leaves it out.
-		`{"deny":["tool_choice"]}`:        `routing.dropParameters.deny has "tool_choice", which is not a parameter that a deployment can leave out, such as 'seed' or 'unknown_fields'`,
-		`{"deny":["stop"]}`:               `routing.dropParameters.deny has "stop", which is not a parameter that a deployment can leave out`,
-		`{"allow":["messages.priority"]}`: `routing.dropParameters.allow has "messages.priority", which is not a parameter that a deployment can leave out`,
+		`{"deny":["tool_choice"]}`:        ".deny.0" + name,
+		`{"deny":["stop"]}`:               ".deny.0" + name,
+		`{"allow":["messages.priority"]}`: ".allow.0" + name,
 	} {
 		_, err := CompileSource([]byte(`{"routing":{"dropParameters":` + value + `}}`))
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "json") {
+		if err == nil || err.Error() != "routing.dropParameters"+want {
 			t.Errorf("%s: %v, want %s", value, err, want)
 		}
 	}

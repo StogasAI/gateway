@@ -88,15 +88,9 @@ func ParamFields(name string) []string {
 	return append([]string{name}, paramFields[name]...)
 }
 
-// paramDomain holds the parameters, and droppedDomain those that a deployment can lack.
-var (
-	paramDomain = fieldDomain{func(value string) bool { _, known := RequestParams[value]; return known },
-		"the name of a parameter, such as 'temperature' or 'max_output_tokens'", meantParam}
-	droppedDomain = fieldDomain{func(value string) bool { return RequestParams[value] },
-		"a parameter that a deployment can leave out, such as 'seed' or 'unknown_fields'", meantParam}
-)
-
-func meantParam(value string) (string, bool) { return ParamOf(value), true }
+// paramDomain holds the parameters.
+var paramDomain = fieldDomain{func(value string) bool { _, known := RequestParams[value]; return known },
+	"the name of a parameter, such as 'temperature' or 'max_output_tokens'", func(value string) (string, bool) { return ParamOf(value), true }}
 
 // fieldDomain describes the strings that a field, or an item of a list field, can hold when they
 // form a closed set or have a fixed form. A comparison with any other string could never match, so

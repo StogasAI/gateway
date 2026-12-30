@@ -2,9 +2,8 @@ package redaction
 
 import (
 	"slices"
+	"strings"
 )
-
-import "strings"
 
 func luhnValid(digits []byte) bool {
 	if len(digits) == 0 || !allASCIIDigits(digits) || allEqual(digits) {

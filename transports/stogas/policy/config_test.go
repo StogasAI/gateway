@@ -31,7 +31,7 @@ func TestDenyPeriodsUseTheSourceBudgetAndShareTimeZones(t *testing.T) {
 }
 
 func validCompiledConfig() Config {
-	return Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}}
+	return Config{Routing: Routing{Fallbacks: DefaultFallbacks}}
 }
 func parseCompiledConfig(t *testing.T, config Config) *Config {
 	t.Helper()
@@ -164,7 +164,7 @@ func TestOutputIdleDefaultsToTheTotalLimit(t *testing.T) {
 // when they are empty: that nothing is redacted, told or paced, whatever a default says.
 func TestASectionSetsSomething(t *testing.T) {
 	neutral := []string{"instructions", "pacing", "redaction"}
-	for section := range sourceFields {
+	for _, section := range policySections {
 		if section == "$schema" {
 			continue
 		}
@@ -172,7 +172,7 @@ func TestASectionSetsSomething(t *testing.T) {
 		if want := slices.Contains(neutral, section); (err == nil) != want {
 			t.Errorf("an empty %s compiles: %v, want %v (%v)", section, err == nil, want, err)
 		}
-		if !inRules(section) {
+		if !slices.Contains(ruleSections, section) {
 			continue
 		}
 		_, err = CompileSource([]byte(`{"rules":{"r":{"` + section + `":{}}}}`))
@@ -273,7 +273,7 @@ func TestAllowPeriodsAdmitOnlyTheirTimes(t *testing.T) {
 		}
 	}
 	raw, err := json.Marshal(composed.Access.Schedule.Effective())
-	want := `{"allow":[[{"days":["mon","tue","wed","thu","fri"],"end":"17:00","start":"09:00","timeZone":"Europe/Paris"}],[{"days":["mon"],"end":"20:00","start":"10:00","timeZone":"UTC"}]],"deny":[{"days":["mon"],"end":"13:00","start":"12:00","timeZone":"UTC"}]}`
+	want := `{"allow":[[{"days":["mon","tue","wed","thu","fri"],"start":"09:00","end":"17:00","timeZone":"Europe/Paris"}],[{"days":["mon"],"start":"10:00","end":"20:00","timeZone":"UTC"}]],"deny":[{"days":["mon"],"start":"12:00","end":"13:00","timeZone":"UTC"}]}`
 	if err != nil || string(raw) != want {
 		t.Fatalf("effective schedule %s %v", raw, err)
 	}

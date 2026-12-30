@@ -8,6 +8,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"maps"
 	"slices"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Limit is a limit that counts only some requests: those of the resources that it lists, and those
@@ -40,39 +42,44 @@ func compileLimits(raw json.RawMessage, compiler *celCompiler) ([]Limit, []Scope
 	if raw == nil {
 		return nil, nil, nil
 	}
-	var entries map[string]map[string]json.RawMessage
+	var entries map[string]json.RawMessage
 	if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
-		return nil, nil, configError("limits require a nonempty object of limits")
+		return nil, nil, setting.At("limits", "Add at least one limit")
 	}
 	var limits []Limit
 	var counted []Scope
 	for _, name := range slices.Sorted(maps.Keys(entries)) {
-		fields := entries[name]
-		if !validPolicyName(name) {
-			return nil, nil, configError("limit names require lowercase letters, digits, underscores or hyphens, starting with a letter, and cannot be constructor")
+		limit, each, err := compileLimit(name, entries[name], compiler)
+		if err != nil {
+			return nil, nil, setting.Within("limits."+name, err)
 		}
-		if raw, ok := fields["each"]; ok {
-			var each Scope
-			if json.Unmarshal(raw, &each) != nil || !slices.Contains(scopeEach[OrganizationScope], each) {
-				return nil, nil, configError("limit %q each must be folder, member or key", name)
-			}
-			if !slices.Contains(counted, each) {
-				counted = append(counted, each)
-			}
-		}
-		limit := Limit{Name: name}
-		var err error
-		if limit.When, err = compileWhen("limit", name, fields["when"], compiler); err != nil {
-			return nil, nil, err
-		}
-		if limit.Targets, err = parseTargets("limit", name, fields); err != nil {
-			return nil, nil, err
+		if each != "" && !slices.Contains(counted, each) {
+			counted = append(counted, each)
 		}
 		if limit.When != nil || limit.listed() {
 			limits = append(limits, limit)
 		}
 	}
 	return limits, counted, nil
+}
+
+func compileLimit(name string, raw json.RawMessage, compiler *celCompiler) (limit Limit, each Scope, err error) {
+	limit.Name = name
+	if !validPolicyName(name) {
+		return limit, "", errPolicyName
+	}
+	var fields map[string]json.RawMessage
+	if jsonv2.Unmarshal(raw, &fields) != nil {
+		return limit, "", configError("Use an object")
+	}
+	if raw, ok := fields["each"]; ok && (json.Unmarshal(raw, &each) != nil || !slices.Contains(scopeEach[OrganizationScope], each)) {
+		return limit, "", setting.At("each", `Use "folder" | "member" | "key"`)
+	}
+	if limit.When, err = compileWhen(fields["when"], compiler); err != nil {
+		return limit, "", err
+	}
+	limit.Targets, err = parseTargets(fields)
+	return limit, each, err
 }
 
 // eachCounted returns the ID of the folder, member or key that a limit for each of them counts a

@@ -155,7 +155,7 @@ func TestLiteralMixedOptionsOverlapsAndOriginalText(t *testing.T) {
 }
 
 func TestLiteralResourceBoundsAndAdversarialSeeds(t *testing.T) {
-	for _, rule := range []Literal{{Text: ""}, {Text: strings.Repeat("x", 257)}, {Text: "abcdefgh", Fuzzy: true, WholeWord: new(false)}, {Text: "短い文字列", Fuzzy: true}, {Text: "abcdefg", Fuzzy: true}, {Text: "abcdefgh\n", Fuzzy: true}, {Text: "\xff"}} {
+	for _, rule := range []Literal{{Text: ""}, {Text: strings.Repeat("x", 257)}, {Text: "abcdefgh", Fuzzy: true, WholeWord: new(false)}, {Text: "短い文字列", Fuzzy: true}, {Text: "abcdefg", Fuzzy: true}, {Text: "abcdefgh\n", Fuzzy: true}} {
 		if _, err := CompilePolicy(Options{Literals: []Literal{rule}}); err == nil {
 			t.Fatalf("accepted invalid rule %#v", rule)
 		}

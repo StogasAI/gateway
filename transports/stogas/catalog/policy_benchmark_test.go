@@ -59,7 +59,7 @@ func BenchmarkRoutingManyDeployments(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	query, err := policy.CompileRouting("provider.id == 'openai' && deployment.contextWindowTokens >= 100000", testDefaultSort())
+	query, err := compileQuery("provider.id == 'openai' && deployment.contextWindowTokens >= 100000", testDefaultSort()...)
 	if err != nil {
 		b.Fatal(err)
 	}

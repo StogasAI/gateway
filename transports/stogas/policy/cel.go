@@ -1,17 +1,23 @@
 package policy
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"unique"
 
 	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common"
 	"cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/overloads"
 	"cel.dev/cel-go/common/types"
 	"cel.dev/cel-go/common/types/ref"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 const (
@@ -77,12 +83,15 @@ func compileCEL(source string, condition bool) (*CELExpression, error) {
 // compile checks an expression, and with prepare also builds its program. A condition must return a
 // boolean, and any other expression is a criterion of routing.sort.
 func (c *celCompiler) compile(source string, condition bool) (*CELExpression, error) {
-	if len(source) == 0 || len(source) > MaxCELBytes {
-		return nil, configError("CEL expression must contain 1–%d bytes", MaxCELBytes)
+	if strings.TrimSpace(source) == "" {
+		return nil, configError("Write an expression")
+	}
+	if err := setting.Bytes("", source, MaxCELBytes); err != nil {
+		return nil, err
 	}
 	if expression := c.expressions[source]; expression != nil {
 		if c.prepare && condition && expression.kind != "boolean" {
-			return nil, configError("CEL condition must return a boolean")
+			return nil, noCondition(expression.kind)
 		}
 		return expression, nil
 	}
@@ -92,12 +101,12 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	parsed, issues := environment.Parse(source)
 	if issues.Err() != nil {
-		return nil, configError("invalid CEL expression: %v", issues.Err())
+		return nil, expressionError(issues.Errors()[0], source)
 	}
 	nodes := 0
 	ast.PostOrderVisit(parsed.NativeRep().Expr(), ast.NewExprVisitor(func(ast.Expr) { nodes++ }))
 	if c.nodes+nodes > MaxSourceCELNodes {
-		return nil, configError("source policy exceeds the %d-node CEL compilation limit", MaxSourceCELNodes)
+		return nil, configError("The expressions of this policy hold more than %s names, constants and operators", setting.Number(MaxSourceCELNodes))
 	}
 	c.nodes += nodes
 	if c.expressions == nil {
@@ -108,7 +117,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 		// do not need checked execution programs rebuilt on every detail read.
 		normalized, err := cel.AstToString(parsed)
 		if err != nil {
-			return nil, configError("cannot normalize CEL expression: %v", err)
+			return nil, err
 		}
 		expression := &CELExpression{Source: source, normalized: normalized, random: randomCall(parsed.NativeRep().Expr())}
 		c.expressions[source] = expression
@@ -116,14 +125,17 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	checked, issues := environment.Check(parsed)
 	if issues.Err() != nil {
-		return nil, configError("invalid CEL expression: %s%v", listAdvice(parsed.NativeRep().Expr()), issues.Err())
-	}
-	if condition && !checked.OutputType().IsExactType(cel.BoolType) {
-		return nil, configError("CEL condition must return a boolean")
+		if advice := listAdvice(parsed.NativeRep().Expr()); advice != "" {
+			return nil, configError("%s", advice)
+		}
+		return nil, expressionError(issues.Errors()[0], source)
 	}
 	kind := resultKind(checked.OutputType())
-	if kind == "" {
-		return nil, configError("CEL sort expression must return a boolean, integer, string, or exact decimal")
+	switch {
+	case condition && kind != "boolean":
+		return nil, noCondition(typeNames(checked.OutputType().String()))
+	case kind == "":
+		return nil, configError("Sort by a boolean, an integer, a string or a decimal, because this returns %s", typeNames(checked.OutputType().String()))
 	}
 	check := celCheck{tree: checked.NativeRep(), condition: condition}
 	if err := check.run(); err != nil {
@@ -136,13 +148,13 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	program, reads, err := celProgram(environment, checked)
 	if err != nil {
-		return nil, configError("invalid CEL program: %v", err)
+		return nil, constantError(err)
 	}
 	// Account for the retained checked program separately from the source text.
 	// Each node may retain its checked type, attributes, and evaluation wrapper.
 	normalized, err := cel.AstToString(checked)
 	if err != nil {
-		return nil, configError("cannot normalize CEL expression: %v", err)
+		return nil, err
 	}
 	work := c.work()
 	expression := &CELExpression{Source: source, normalized: normalized, text: unique.Make(normalized), program: program, kind: kind, bytes: int64(nodes*384 + 512 + check.patternBytes),
@@ -155,6 +167,141 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	c.expressions[source] = expression
 	return expression, nil
 }
+
+func noCondition(kind string) error {
+	return configError("Write a condition such as provider.id == 'openai', because this returns %s, not boolean", kind)
+}
+
+// constantError is what an expression gets whose constants do not evaluate, which cel-go does once for all requests.
+func constantError(err error) error {
+	switch message := err.Error(); {
+	case strings.Contains(message, "RFC 3339"):
+		return configError("Write the time of timestamp() as in timestamp('2026-01-31T09:00:00Z')")
+	case strings.Contains(message, "google.protobuf.Duration"):
+		return configError("Write the length of duration() as in duration('1h30m')")
+	default:
+		return configError("This expression does not run: %s", message)
+	}
+}
+
+// celMistakes say cel-go's words for common mistakes in the words of someone who writes an expression.
+var celMistakes = []struct {
+	cel   *regexp.Regexp
+	words string
+}{
+	{regexp.MustCompile(`^token recognition error at: '=.*`), "Compare with =="},
+	{regexp.MustCompile(`^(?:token recognition error at: '&|\w+ input 'and').*`), "Combine conditions with &&"},
+	{regexp.MustCompile(`^(?:token recognition error at: '\||\w+ input 'or').*`), "Combine conditions with ||"},
+	{regexp.MustCompile(`^undeclared reference to '(?i:not)'.*`), negate},
+	{regexp.MustCompile(`^token recognition error at: '[‘’“”].*`), `Write a quote as ' or "`},
+	{regexp.MustCompile(`^token recognition error at: '[\p{Z}\p{C}].*`), "Remove this special space or invisible character"},
+	{regexp.MustCompile(`^token recognition error at: '(["'][^\\\n]*)\n?'$`), "$1 has no closing quote"},
+	{regexp.MustCompile(`^.*'<EOF>'.*`), "The expression ends too early"},
+	{regexp.MustCompile("^\\w+ input '([\"'`].*?)'(?: expecting .*)?$"), "$1 has no meaning here"},
+	{regexp.MustCompile(`^(?:token recognition error at:|\w+ input|no viable alternative at input|unsupported syntax) ('.*?')(?: expecting .*)?$`), "$1 has no meaning here"},
+	{regexp.MustCompile(`^reserved identifier: (\w+)$`), "'$1' has no meaning here"},
+	{regexp.MustCompile(`^undeclared reference to '(all|exists|exists_one|filter|map)'$`), "Give $1() a name for each item and what to test, as in model.groupIds.exists(item, item == 'claude')"},
+	{regexp.MustCompile(`^undeclared reference to ('.*?') \(enable with .*`), "There is no $1"},
+	{regexp.MustCompile(`^undeclared reference to `), "There is no "},
+	{regexp.MustCompile(`^undefined field `), "There is no field "},
+	{regexp.MustCompile(`^invalid argument to has\(\) macro$`), "Give has() one field, as in " + testedField},
+	{regexp.MustCompile(`^found no matching overload for '_[!=]=_' applied to '\((?:null, .*|.*, null)\)'`), "Test whether a field has a value with has(), as in " + testedField},
+	{regexp.MustCompile(`^found no matching overload for '(contains|startsWith|endsWith|matches)' applied to '\(string, string\)'`), "Write $1() after the text that it reads, as in model.id.$1('gpt')"},
+	{regexp.MustCompile(`^type '(.*)' does not support field selection`), "A value of the type $1 has no fields"},
+	{regexp.MustCompile(`^expected type '(.*)' but found '(.*)'`), "This has to be $1, not $2"},
+	{regexp.MustCompile(`^found no matching overload for 'decimal' .*`), quotedAmount},
+	{regexp.MustCompile(`^found no matching overload for '_(?:[<>]=?|[!=]=)_' applied to '\((?:` + decimalName + `, .*|.*, ` + decimalName + `)\)'`), "Compare a price with an amount such as decimal('2.50')"},
+	{regexp.MustCompile(`^found no matching overload for '(.*)' applied to '(.*?)\.(\(.*\))'`), "'$1' of $2 does not take $3"},
+	{regexp.MustCompile(`^found no matching overload for '(.*)' applied to '(.*)'`), "'$1' does not work on $2"},
+}
+
+const (
+	negate       = "Negate a condition with !"
+	testedField  = "has(deployment.dataHandling.retentionDays)"
+	quotedAmount = "Write the amount of decimal() as a quoted constant, such as decimal('2.50')"
+)
+
+// notWord ends an expression up to the mistake that cel-go finds after the word not.
+var notWord = regexp.MustCompile(`(?i)(?:^|\W)not\s+$`)
+
+var decimalName = regexp.QuoteMeta(decimalCELType.TypeName())
+
+// expressionError is the first mistake that cel-go finds in an expression, whose other ones mostly
+// follow from it, with where it stands.
+func expressionError(mistake *cel.Error, source string) error {
+	message, syntax := strings.CutPrefix(mistake.Message, "Syntax error: ")
+	before, rest := cutAt(source, mistake.Location)
+	switch {
+	case syntax && notWord.MatchString(before):
+		message = negate
+	case unquoted(message, rest):
+		message += ", so write text in quotes"
+	}
+	for _, known := range celMistakes {
+		if known.cel.MatchString(message) {
+			message = typeNames(operatorNames(known.cel.ReplaceAllString(message, known.words)))
+			break
+		}
+	}
+	place := fmt.Sprintf("character %d", mistake.Location.Column()+1)
+	if strings.Contains(source, "\n") {
+		place = fmt.Sprintf("line %d, %s", mistake.Location.Line(), place)
+	}
+	return configError("%s, at %s", strings.ToUpper(message[:1])+message[1:], place)
+}
+
+// cutAt divides an expression where a mistake stands.
+func cutAt(source string, at common.Location) (before, rest string) {
+	lines := strings.SplitAfter(source, "\n")
+	line := min(max(at.Line()-1, 0), len(lines)-1)
+	runes := []rune(lines[line])
+	column := min(max(at.Column(), 0), len(runes))
+	return strings.Join(lines[:line], "") + string(runes[:column]), string(runes[column:])
+}
+
+// unquoted reports whether a mistake is a word alone that no field has, which mostly is a text without its quotes.
+func unquoted(message, rest string) bool {
+	name, unknown := strings.CutPrefix(message, "undeclared reference to '")
+	name, alone := strings.CutSuffix(name, "'")
+	after, stands := strings.CutPrefix(rest, name)
+	return unknown && alone && stands && !strings.HasPrefix(after, ".")
+}
+
+// operatorNames writes cel-go's name of an operator, such as _==_, as an expression does.
+func operatorNames(message string) string {
+	return celOperator.ReplaceAllStringFunc(message, func(quoted string) string {
+		name := strings.Trim(quoted, "'")
+		symbol, _ := operators.FindReverse(name)
+		return "'" + cmp.Or(symbol, strings.ReplaceAll(name, "_", "")) + "'"
+	})
+}
+
+var celOperator = regexp.MustCompile(`'(?:@in|[!-]_|_[^\w' ]+_(?:[^\w' ]+_)?|_\[_\])'`)
+
+// typeNames writes cel-go's names of types as the field reference does.
+func typeNames(text string) string {
+	return celType.ReplaceAllStringFunc(text, func(name string) string {
+		switch name {
+		case decimalCELType.TypeName():
+			return "decimal"
+		case "int":
+			return "integer"
+		case "bool":
+			return "boolean"
+		case "list(string)":
+			return "string_list"
+		case "null_type":
+			return "null"
+		}
+		name = strings.TrimPrefix(name, "google.protobuf.")
+		if name == "Timestamp" || name == "Duration" {
+			return strings.ToLower(name)
+		}
+		return strings.TrimPrefix(name, celNodeTypeName(""))
+	})
+}
+
+var celType = regexp.MustCompile(`\bstogas\.policy\.\w+|\bgoogle\.protobuf\.\w+|\blist\(string\)|\b(?:int|bool|null_type)\b`)
 
 // celProgram builds the program of a checked expression, and returns what the
 // expression reads.
@@ -170,7 +317,7 @@ func randomCall(expression ast.Expr) bool {
 }
 
 // listAdvice says how to test a list field that an expression compares with a text, because
-// cel-go's own error names only their types. It is a line of its own, or empty.
+// cel-go's own error names only their types. It is empty for an expression that does neither.
 func listAdvice(root ast.Expr) (advice string) {
 	comparisons := []string{operators.Equals, operators.NotEquals, overloads.Contains, overloads.StartsWith, overloads.EndsWith, overloads.Matches}
 	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
@@ -188,7 +335,7 @@ func listAdvice(root ast.Expr) (advice string) {
 				continue
 			}
 			if text, ok := operands[1-index].AsLiteral().(types.String); ok {
-				advice = fmt.Sprintf("%s is a list. Write '%s' in %s, or test each item, as in %s.exists(item, item == '%s').\n", path, text, path, path, text)
+				advice = fmt.Sprintf("%s is a list, so write '%s' in %s, or test each item, as in %s.exists(item, item == '%s')", path, text, path, path, text)
 			}
 		}
 	}))
@@ -218,14 +365,14 @@ func (e *CELExpression) Evaluate(values Values) (known, matches bool, cost uint6
 	}
 	matched, ok := result.(types.Bool)
 	if !ok {
-		return false, false, cost, configError("CEL condition did not return a boolean")
+		return false, false, cost, errors.New("a condition did not return a boolean")
 	}
 	return true, bool(matched), cost, nil
 }
 
 func (e *CELExpression) evaluate(values Values) (ref.Val, uint64, error) {
 	if e == nil || e.program == nil {
-		return nil, 0, configError("expression has not been compiled")
+		return nil, 0, errors.New("an expression was not compiled")
 	}
 	context := values.PolicyContext()
 	budget := context.Budget

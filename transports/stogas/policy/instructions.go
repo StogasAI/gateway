@@ -3,6 +3,8 @@ package policy
 import (
 	"slices"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Instructions is text that a policy puts in front of the system prompt of each request.
@@ -56,7 +58,7 @@ func combineInstructions(parts []*Processing) *Instructions {
 
 func (i *Instructions) validate() error {
 	if i != nil && i.Text != "" && strings.TrimSpace(i.Text) == "" {
-		return configError("instructions.text must hold more than spaces")
+		return setting.At("text", "Write more than spaces")
 	}
 	return nil
 }

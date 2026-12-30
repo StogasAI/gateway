@@ -1,8 +1,10 @@
 package policy
 
 import (
-	"slices"
+	"cmp"
 	_ "time/tzdata"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Nodes limit what a request can use, by the lists of each policy,
@@ -64,8 +66,6 @@ const (
 var fallbackOrders = []string{FallbackOrderFailure, FallbackOrderCredentials, FallbackOrderDeployments,
 	FallbackOrderRoutes, FallbackOrderProviders, FallbackOrderModels, FallbackOrderAuthors}
 
-var errFallbackOrder = configError("routing.fallbackOrder must be failure, credentials, deployments, routes, providers, models or authors")
-
 // What a request does about a pair that needs an encryption key that the request did not send.
 const (
 	// MissingEncryptionKeysSkip leaves the pair out before it takes a fallback slot, as an
@@ -82,11 +82,20 @@ func (r *Routing) RefusesMissingKeys() bool {
 	return r.MissingEncryptionKeys == MissingEncryptionKeysRefuse
 }
 
-func validMissingEncryptionKeys(value string) bool {
-	return value == MissingEncryptionKeysSkip || value == MissingEncryptionKeysRefuse
+func (r *Routing) validate() error {
+	for _, lists := range r.Nodes {
+		if err := lists.validate(); err != nil {
+			return setting.Within("nodes", err)
+		}
+	}
+	return cmp.Or(
+		setting.Range("retries", &r.Retries, 0, MaxRetries),
+		setting.Range("fallbacks", &r.Fallbacks, 0, MaxFallbacks),
+		setting.Choice("affinity", r.Affinity, AffinityConversation, AffinityNone),
+		setting.Choice("fallbackOrder", r.FallbackOrder, fallbackOrders...),
+		setting.Choice("missingEncryptionKeys", r.MissingEncryptionKeys, MissingEncryptionKeysSkip, MissingEncryptionKeysRefuse),
+	)
 }
-
-func validFallbackOrder(value string) bool { return slices.Contains(fallbackOrders, value) }
 
 // Admits reports whether the lists of every policy leave a path, reading each name as names reads
 // it. A name that the catalog in effect does not list selects nothing.

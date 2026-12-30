@@ -73,7 +73,7 @@ func TestConditionsNameArrivalsAsAccessListsDo(t *testing.T) {
 		`request.clientAddress == '203.0.113.5'`:                           "clientAddress",
 		`request.networks.exists(network, network == '203.0.113.0')`:       "networks",
 		`request.workloadIssuer == 'https://gitlab.example.com'`:           "workloadIssuer",
-		`request.clientWithin == 'eu'`:                                     "no matching overload",
+		`request.clientWithin == 'eu'`:                                     "request.clientWithin is a list, so write 'eu' in request.clientWithin",
 		`request.metadata['plan'] == 'free' && request.store`:              "metadata",
 		`request.headers['x-plan'] == 'free' || request.storedInput`:       "headers",
 		`request.keyExchange.startsWith('secp') && request.systemMessages`: "",

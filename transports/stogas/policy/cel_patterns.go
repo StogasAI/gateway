@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"errors"
 	"regexp/syntax"
 	"sync"
 
@@ -17,12 +18,12 @@ import (
 // that counts its work.
 func compileCELPattern(pattern string) (*meteredregexp.Program, error) {
 	parsed, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil {
-		return nil, configError("invalid matches pattern: %v", err)
+	if failure, ok := errors.AsType[*syntax.Error](err); ok {
+		return nil, configError("The pattern of matches() is not a regular expression in RE2 syntax: %s", failure.Code)
 	}
 	program, err := syntax.Compile(parsed.Simplify())
 	if err != nil || len(program.Inst) > MaxCELPatternInstructions {
-		return nil, configError("matches pattern compiles to more than %d instructions", MaxCELPatternInstructions)
+		return nil, configError("The pattern of matches() is too complex, so shorten it or its repetitions")
 	}
 	return meteredregexp.NewProgram(program), nil
 }

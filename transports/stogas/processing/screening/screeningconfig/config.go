@@ -2,12 +2,14 @@
 package screeningconfig
 
 import (
+	"cmp"
 	"crypto/sha512"
 	"encoding/json"
-	"errors"
 	"slices"
+	"strconv"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook"
 )
 
@@ -49,8 +51,6 @@ const (
 	defaultTimeout    = 5 * time.Second
 	MaxTimeoutSeconds = 30
 )
-
-var ErrConfig = errors.New("invalid screening configuration")
 
 // Config holds an empty list for a policy that asks no service, which replaces the defaults'
 // services.
@@ -119,63 +119,43 @@ func (c *Config) Validate() error {
 	if c == nil {
 		return nil
 	}
-	if c.Services == nil || len(c.Services) > MaxServices {
-		return ErrConfig
+	if c.Services == nil {
+		return setting.At("services", "List the services to ask, or none to replace a default")
 	}
-	for _, service := range c.Services {
-		if !service.valid() {
-			return ErrConfig
+	if len(c.Services) > MaxServices {
+		return setting.At("services", "List at most %d services", MaxServices)
+	}
+	for index, service := range c.Services {
+		if err := service.validate(); err != nil {
+			return setting.Within("services."+strconv.Itoa(index), err)
 		}
 	}
 	return nil
 }
 
-func (s Service) valid() bool {
-	if _, ok := webhook.ParseURL(s.URL); !ok || !webhook.ValidHeaders(s.Headers) || !webhook.ValidSigningSecrets(s.SigningSecret, s.PreviousSigningSecret) {
-		return false
+func (s Service) validate() error {
+	err := cmp.Or(
+		webhook.Validate(s.URL, s.Headers, s.SigningSecret, s.PreviousSigningSecret),
+		setting.Within("checks", setting.OneOf(CheckRequest, CheckResponse).CheckSome(s.Checks)),
+		setting.Choice("content", s.Content, ContentAll, ContentText, ContentNone),
+		setting.Range("timeoutSeconds", s.TimeoutSeconds, 1, MaxTimeoutSeconds),
+		setting.Choice("onFailure", s.OnFailure, FailureRefuse, FailureAllow),
+	)
+	// What the record states is the same before and after the reply, so there is nothing to check.
+	if err == nil && s.Content == ContentNone && s.Performs(CheckResponse) {
+		return setting.At("content", "Set content to %s, because this service checks responses", setting.Values([]string{ContentAll, ContentText}))
 	}
-	if s.Checks != nil && !validChecks(s.Checks) {
-		return false
-	}
-	switch s.Content {
-	case "", ContentAll, ContentText:
-	case ContentNone:
-		// What the record states is the same before and after the reply, so there is nothing to check.
-		if s.Performs(CheckResponse) {
-			return false
-		}
-	default:
-		return false
-	}
-	switch s.OnFailure {
-	case "", FailureRefuse, FailureAllow:
-	default:
-		return false
-	}
-	return s.TimeoutSeconds == nil || *s.TimeoutSeconds >= 1 && *s.TimeoutSeconds <= MaxTimeoutSeconds
-}
-
-// validChecks reports a list that names one check or both, each once.
-func validChecks(checks []string) bool {
-	for i, check := range checks {
-		if check != CheckRequest && check != CheckResponse || slices.Contains(checks[:i], check) {
-			return false
-		}
-	}
-	return len(checks) > 0
+	return err
 }
 
 // Combine returns the services of every configuration. All of them must allow what they check, so a
 // policy can add a service or a check and never take away another policy's. A service that several
 // policies name with the same settings is one, which makes the checks of each. The union has no bound
 // of its own: MaxServices bounds each policy.
-func Combine(configs ...*Config) (*Config, error) {
+func Combine(configs ...*Config) *Config {
 	result := &Config{Services: []Service{}}
 	places := map[[64]byte]int{}
 	for _, c := range configs {
-		if err := c.Validate(); err != nil {
-			return nil, err
-		}
 		if c == nil {
 			continue
 		}
@@ -192,5 +172,5 @@ func Combine(configs ...*Config) (*Config, error) {
 			}
 		}
 	}
-	return result, nil
+	return result
 }

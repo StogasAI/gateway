@@ -2,6 +2,7 @@ package screeningconfig
 
 import (
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -50,33 +51,6 @@ func TestIdentityNamesEverySetting(t *testing.T) {
 	}
 }
 
-// A list names one check or both. What the record states is the same before and after the reply, so a
-// service that gets nothing else has no response to check.
-func TestWhatAServiceCanCheck(t *testing.T) {
-	const url = "https://check.example/"
-	for _, tc := range []struct {
-		checks  []string
-		content string
-		valid   bool
-	}{
-		{nil, ContentNone, true},
-		{[]string{CheckRequest}, ContentNone, true},
-		{[]string{CheckResponse}, "", true},
-		{[]string{CheckResponse}, ContentText, true},
-		{[]string{CheckResponse, CheckRequest}, ContentAll, true},
-		{[]string{}, "", false},
-		{[]string{"stream"}, "", false},
-		{[]string{CheckRequest, CheckRequest}, "", false},
-		{[]string{CheckResponse}, ContentNone, false},
-		{[]string{CheckRequest, CheckResponse}, ContentNone, false},
-	} {
-		config := &Config{Services: []Service{{URL: url, Checks: tc.checks, Content: tc.content}}}
-		if err := config.Validate(); (err == nil) != tc.valid {
-			t.Errorf("checks %q with content %q: %v", tc.checks, tc.content, err)
-		}
-	}
-}
-
 // A policy adds a check to a service that another one names, and takes none away. The service stays one
 // for its bound, and one with another setting makes checks of its own.
 func TestCombineJoinsTheChecksOfAService(t *testing.T) {
@@ -95,10 +69,7 @@ func TestCombineJoinsTheChecksOfAService(t *testing.T) {
 		"another setting":         {[]*Config{of(requests, responses), of(patient)}, 1, 2, 2},
 		"no service of a default": {[]*Config{of(), of(responses)}, 0, 1, 1},
 	} {
-		combined, err := Combine(tc.configs...)
-		if err != nil {
-			t.Fatal(err)
-		}
+		combined := Combine(tc.configs...)
 		requests, responses := 0, 0
 		for _, service := range combined.Services {
 			if service.Performs(CheckRequest) {
@@ -112,11 +83,17 @@ func TestCombineJoinsTheChecksOfAService(t *testing.T) {
 			t.Errorf("%s: %+v", name, combined.Services)
 		}
 	}
+	// The bound is that of one policy, and a fallback combines what the request before it combined.
+	var first, second Config
+	for n := range MaxServices {
+		first.Services = append(first.Services, Service{URL: "https://check.example/" + strconv.Itoa(n)})
+		second.Services = append(second.Services, Service{URL: "https://other.example/" + strconv.Itoa(n)})
+	}
+	if every := Combine(&first, &second); len(every.Services) != 2*MaxServices || len(Combine(every, &first).Services) != 2*MaxServices {
+		t.Errorf("two policies with %d services each ask %d", MaxServices, len(every.Services))
+	}
 	// The configurations stay as they were, because later requests combine them again.
 	if requests.Checks != nil || len(responses.Checks) != 1 || (*Config)(nil).Performs(CheckRequest) {
 		t.Error("combining changed a configuration")
-	}
-	if _, err := Combine(of(Service{URL: "https://check.example/", Checks: []string{}})); err != ErrConfig {
-		t.Errorf("an invalid configuration: %v", err)
 	}
 }

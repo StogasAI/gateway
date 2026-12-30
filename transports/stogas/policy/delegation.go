@@ -3,11 +3,15 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Permission is a set of policy sections. Groups and their children resolve to
@@ -169,48 +173,55 @@ func readPermission(raw []byte, all Permission) (Permission, error) {
 	case "false":
 		return 0, nil
 	}
+	if jsontext.Value(raw).Kind() != '{' {
+		return 0, configError(`Use true | false, or an object with "allow", "deny" or both, each a list of sections`)
+	}
 	var lists struct {
 		Allow *[]string `json:"allow"`
 		Deny  *[]string `json:"deny"`
 	}
-	if decodeStrict(raw, &lists) != nil || lists.Allow == nil && lists.Deny == nil {
-		return 0, configError("a policy permission must be true, false, or an object with allow or deny lists of sections")
+	if err := setting.Decode(raw, &lists); err != nil {
+		return 0, err
+	}
+	if lists.Allow == nil && lists.Deny == nil {
+		return 0, configError(noLists)
 	}
 	held, denied := all, Permission(0)
 	if lists.Allow != nil {
 		allowed, err := sectionsNamed(*lists.Allow)
 		switch {
 		case err != nil:
-			return 0, err
+			return 0, setting.Within("allow", err)
 		case allowed == 0:
-			return 0, configError("a policy permission's allow requires at least one section; use false to allow none")
+			return 0, setting.At("allow", noneAllowed)
 		case allowed&^all != 0:
-			return 0, configError("request permissions cannot allow limits or delegation")
+			index := slices.IndexFunc(*lists.Allow, func(name string) bool { return permissionSections[name]&^all != 0 })
+			return 0, setting.At("allow."+strconv.Itoa(index), "Requests can never set limits or delegation")
 		}
 		held = allowed
 	}
 	if lists.Deny != nil {
 		var err error
 		if denied, err = sectionsNamed(*lists.Deny); err != nil {
-			return 0, err
+			return 0, setting.Within("deny", err)
 		}
 	}
 	if held &^= denied; held == 0 {
-		return 0, configError("a policy permission's deny holds every section that it allows; use false to allow none")
+		return 0, setting.At("deny", noneAllowed)
 	}
 	return held, nil
 }
 
-func sectionsNamed(names []string) (Permission, error) {
-	var sections Permission
-	for index, name := range names {
+// noneAllowed is what lists that admit nothing get where false says so.
+const noneAllowed = "Use false to allow none"
+
+func sectionsNamed(names []string) (sections Permission, err error) {
+	err = setting.Matching(func(name string) bool {
 		section, ok := permissionSections[name]
-		if !ok || slices.Contains(names[:index], name) {
-			return 0, configError("invalid or repeated policy section %q", name)
-		}
 		sections |= section
-	}
-	return sections, nil
+		return ok
+	}, `Use a section, such as "routing" or "access.networks"`).Check(names)
+	return sections, err
 }
 
 func (p *Permission) UnmarshalJSON(raw []byte) (err error) {
@@ -281,25 +292,30 @@ func delegated(name string) (Scope, bool) {
 
 func (d *Delegation) UnmarshalJSON(raw []byte) error {
 	var entries map[string]json.RawMessage
-	if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
-		return configError("delegation requires an object with at least one permission")
+	if err := setting.Decode(raw, &entries); err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return configError("Add at least one of %s", delegationNames)
 	}
 	*d = make(Delegation, len(entries))
-	for name, entry := range entries {
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
 		all := allPermissions
 		if name == requestPolicies {
 			all = requestPermissions
 		} else if _, ok := delegated(name); !ok && name != everyResource {
-			return configError("unknown delegation entry %q; use resources, requests, folders, roles, members, credentials, keys, or one resource such as key:<ID>", name)
+			return setting.At(name, "Use %s", delegationNames)
 		}
-		permission, err := readPermission(entry, all)
+		permission, err := readPermission(entries[name], all)
 		if err != nil {
-			return err
+			return setting.Within(name, err)
 		}
 		(*d)[name] = permission
 	}
 	return nil
 }
+
+const delegationNames = `"resources" | "folders" | "roles" | "members" | "credentials" | "keys" | "requests", or one resource such as "key:<ID>"`
 
 // requests returns what the policy lets requests set, and whether it says so.
 func (d Delegation) requests() (Permission, bool) {
@@ -348,20 +364,12 @@ func (d Delegation) validateScope(scope Scope) error {
 	if scope == OrganizationScope {
 		return nil
 	}
-	var refused error
-	for name := range d {
-		target, ok := delegated(name)
-		switch {
-		case name == everyResource && scope != FolderScope:
-			return configError("%s policies cannot delegate policy edits of resources", scope)
-		// Several refusals give the first kind by name, so that one policy always gets one message.
-		case ok && !holds(scope, target):
-			if err := configError("%s policies cannot delegate %s policy edits", scope, target); refused == nil || err.Error() < refused.Error() {
-				refused = err
-			}
+	for _, name := range slices.Sorted(maps.Keys(d)) {
+		if target, ok := delegated(name); ok && !holds(scope, target) || name == everyResource && scope != FolderScope {
+			return setting.At("delegation."+name, "The policy of a %s governs none of these", scope)
 		}
 	}
-	return refused
+	return nil
 }
 
 func (d *SourceDocument) sections() Permission {

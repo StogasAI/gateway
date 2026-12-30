@@ -74,13 +74,8 @@ func (v *requestVariants) open(value RequestPolicy) (openedPolicy, error) {
 		opened.Config, opened.redaction, opened.exports, opened.screenings = active.Config, active.Redaction, active.Export, active.Screening
 		return opened, nil
 	}
+	opened.exports, opened.screenings = value.Config.ExportConfig(), value.Config.ScreeningConfig()
 	var err error
-	if opened.exports, err = value.Config.ExportConfig(); err != nil {
-		return opened, requestPolicyError(err)
-	}
-	if opened.screenings, err = value.Config.ScreeningConfig(); err != nil {
-		return opened, requestPolicyError(err)
-	}
 	opened.redaction, err = v.plainRedaction(value)
 	return opened, err
 }

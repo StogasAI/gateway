@@ -2,10 +2,14 @@ package catalog
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
@@ -107,11 +111,26 @@ func requestPolicyError(err error) error {
 		}
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
-	message := err.Error()
-	if errors.Is(err, policy.ErrInvalidConfig) {
-		message = "The request policy is invalid: " + message + "."
+	message, place := err.Error(), "policy"
+	if issue, ok := errors.AsType[*setting.Issue](err); ok {
+		place = policyField(issue.Path)
+		message = fmt.Sprintf("Invalid '%s': %s.", place, issue.Message)
 	}
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: place}
+}
+
+// policyField names the setting at path in the policy of a request as errors name each field, with the entries of
+// lists in brackets, as in policy.routing.nodes.allow[0].
+func policyField(path string) string {
+	field := "policy"
+	for name := range strings.SplitSeq(path, ".") {
+		if _, err := strconv.Atoi(name); err == nil {
+			field += "[" + name + "]"
+		} else if name != "" {
+			field += "." + name
+		}
+	}
+	return field
 }
 
 // piiRedactionError answers a request whose text a redaction refused or could not read. refusers are

@@ -55,10 +55,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			services, err := active.ScreeningConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
+			services := active.ScreeningConfig()
 			inspected := map[string]any{}
 			if err := inspectProcessing(active.ProcessingSources, inspected); err != nil {
 				t.Fatal(err)
@@ -102,8 +99,8 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if services, err := combined.ScreeningConfig(); err != nil || len(services.Services) != 9 {
-		t.Fatalf("policies within their own bounds combine to %v, %v", services, err)
+	if services := combined.ScreeningConfig(); len(services.Services) != 9 {
+		t.Fatalf("policies within their own bounds combine to %v", services)
 	}
 	var sections *SectionsError
 	if _, err := CompileSource(source(map[string]any{"screening": screening, "rules": map[string]any{"more": json.RawMessage(other)}})); !errors.As(err, &sections) || !errors.Is(err, ErrInvalidConfig) {
@@ -121,8 +118,8 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the key's policy kept to its own services: %v", err)
 	}
-	if services, err := active.ScreeningConfig(); err != nil || len(services.Services) != 10 {
-		t.Fatalf("an opened service was lost: %v, %v", services, err)
+	if services := active.ScreeningConfig(); len(services.Services) != 10 {
+		t.Fatalf("an opened service was lost: %v", services)
 	}
 	combined.ActiveEncryptedSections = []EncryptedSections{{origin: Origin{Source: 0}}}
 	if _, err := combined.WithOpened([]*Processing{opened}); !errors.As(err, &sections) || sections.Scope != OrganizationScope {

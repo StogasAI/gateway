@@ -18,6 +18,22 @@ test('the JavaScript binding preserves Unicode and recovers after a rejected doc
 	assert.deepEqual(inspectPolicy({ source }), first);
 });
 
+test('an error names the setting of a policy apart from what to write there', () => {
+	const source = { rules: { night: { when: 'provider.id', output: { maxTokens: 1 } } } };
+	const issue = {
+		path: 'rules.night.when',
+		message:
+			"Write a condition such as provider.id == 'openai', because this returns string, not boolean"
+	};
+	assert.deepEqual(inspectPolicy({ source }).error, {
+		status: 400,
+		message: `${issue.path}: ${issue.message}`,
+		issue
+	});
+	// A request that is no inspection holds no policy that someone could correct.
+	assert.equal(inspectPolicy({ source, unknown: true }).error.issue, undefined);
+});
+
 test('a stored source compiles as a gateway compiles it', () => {
 	const stored = {
 		rules: { r: { when: "model.id.matches('(?=x)')", input: { asciiOnly: true } } }

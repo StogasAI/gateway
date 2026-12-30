@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"reflect"
 	"strconv"
@@ -63,13 +62,6 @@ func TestSampleReadsOneRateOrARatePerOutcome(t *testing.T) {
 	var sample Sample
 	if json.Unmarshal([]byte(`null`), &sample) == nil {
 		t.Fatal("a null sample was accepted")
-	}
-	// A destination built in code is held to the same rates.
-	for _, sample := range []Sample{{}, {math.NaN(), 1, 1, 1, 1}, {1, 1, 1, 1, 1.5}, {-0.1, 1, 1, 1, 1}, {math.Inf(1), 0, 0, 0, 0}} {
-		d := Destination{URL: "https://receiver.example/", Sample: &sample}
-		if d.Validate() == nil {
-			t.Fatalf("sample %v was accepted", sample)
-		}
 	}
 }
 
@@ -166,7 +158,7 @@ func TestCombineKeepsOneDestinationForEachWayToSample(t *testing.T) {
 	const url = "https://receiver.example/"
 	rate := func(value float64) *Sample { return &Sample{value, value, value, value, value} }
 	off := Content{}
-	combined, err := Combine(
+	combined := Combine(
 		&Config{Destinations: []Destination{{URL: url, Sample: rate(0.1), SampleBy: SampleBySession}}},
 		&Config{Destinations: []Destination{{URL: url, Sample: rate(0.2), Content: &off}}},
 		&Config{Destinations: []Destination{
@@ -175,8 +167,8 @@ func TestCombineKeepsOneDestinationForEachWayToSample(t *testing.T) {
 			{URL: url, Headers: map[string]string{"authorization": "other"}, Sample: rate(0.5), SampleBy: SampleBySession},
 		}},
 	)
-	if err != nil || len(combined.Destinations) != 3 {
-		t.Fatalf("combined = %+v, %v", combined, err)
+	if len(combined.Destinations) != 3 {
+		t.Fatalf("combined = %+v", combined)
 	}
 	session, request, other := combined.Destinations[0], combined.Destinations[1], combined.Destinations[2]
 	if session.SampleBy != SampleBySession || session.Rate("success") != 0.3 || session.ContentRate("success") != 0.1 {
@@ -191,9 +183,20 @@ func TestCombineKeepsOneDestinationForEachWayToSample(t *testing.T) {
 	if session.Receiver() == other.Receiver() || session.Receiver() == (Destination{URL: url, Format: FormatOTLPGenAI01}).Receiver() || session.Receiver() == (Destination{URL: url + "x"}).Receiver() {
 		t.Fatal("other headers, another format or another URL is another receiver")
 	}
-	again, err := Combine(combined, combined)
-	if err != nil || !reflect.DeepEqual(again, combined) {
-		t.Fatalf("combined twice = %+v, %v", again, err)
+	if again := Combine(combined, combined); !reflect.DeepEqual(again, combined) {
+		t.Fatalf("combined twice = %+v", again)
+	}
+}
+
+// The bound is that of one policy, and a fallback combines what the request before it combined.
+func TestCombineKeepsTheDestinationsOfEveryPolicy(t *testing.T) {
+	var first, second Config
+	for n := range MaxDestinations {
+		first.Destinations = append(first.Destinations, Destination{URL: "https://logs.example/" + strconv.Itoa(n)})
+		second.Destinations = append(second.Destinations, Destination{URL: "https://other.example/" + strconv.Itoa(n)})
+	}
+	if every := Combine(&first, &second); len(every.Destinations) != 2*MaxDestinations || len(Combine(every, &first).Destinations) != 2*MaxDestinations {
+		t.Errorf("two policies with %d destinations each reach %d", MaxDestinations, len(every.Destinations))
 	}
 }
 
@@ -254,11 +257,6 @@ func TestContentReadsEveryRecordNoneOrAShare(t *testing.T) {
 	if json.Unmarshal([]byte(`null`), &content) == nil {
 		t.Fatal("a null content was accepted")
 	}
-	for _, content := range []Content{{math.NaN(), 1, 1, 1, 1}, {1, 1, 1, 1, 1.5}, {-0.1, 1, 1, 1, 1}} {
-		if (&Destination{URL: "https://receiver.example/", Content: &content}).Validate() == nil {
-			t.Fatalf("content %v was accepted", content)
-		}
-	}
 	// A destination gets bodies only with a record that it gets.
 	d := Destination{Sample: &Sample{0.2, 1, 0, 0, 0}, Content: &Content{0.5, 0.5, 1, 0, 0}}
 	for outcome, want := range map[string]float64{"success": 0.2, "failed": 0.5, "cancelled": 0, "rejected": 0, "unknown": 0, "": 0} {
@@ -285,7 +283,7 @@ func TestCombineSendsWhatAnyDuplicateSends(t *testing.T) {
 			return &Sample{rate, rate, rate, rate, rate}
 		}
 		var sample Sample
-		for sample.validate() != nil {
+		for sample == (Sample{}) {
 			for i := range sample {
 				if random.IntN(2) == 0 {
 					sample[i] = []float64{1, 1 - random.Float64(), 0.5, 0.001}[random.IntN(4)]
@@ -316,9 +314,9 @@ func TestCombineSendsWhatAnyDuplicateSends(t *testing.T) {
 				configs = append(configs, &Config{Destinations: []Destination{d}})
 			}
 		}
-		combined, err := Combine(configs...)
-		if err != nil || len(combined.Destinations) != 1 {
-			t.Fatalf("combined = %+v, %v", combined, err)
+		combined := Combine(configs...)
+		if len(combined.Destinations) != 1 {
+			t.Fatalf("combined = %+v", combined)
 		}
 		merged := combined.Destinations[0]
 		if merged.Validate() != nil {
@@ -341,9 +339,9 @@ func TestCombineSendsWhatAnyDuplicateSends(t *testing.T) {
 			}
 		}
 		// Combining again changes nothing, and what it wrote reads back the same.
-		again, err := Combine(combined, combined)
-		if err != nil || len(again.Destinations) != 1 || !reflect.DeepEqual(again.Destinations[0], merged) {
-			t.Fatalf("combined twice = %+v, %v", again, err)
+		again := Combine(combined, combined)
+		if len(again.Destinations) != 1 || !reflect.DeepEqual(again.Destinations[0], merged) {
+			t.Fatalf("combined twice = %+v", again)
 		}
 		encoded, err := json.Marshal(merged)
 		var read Destination
@@ -359,85 +357,42 @@ func TestCombineSendsWhatAnyDuplicateSends(t *testing.T) {
 	// The record for every request with bodies for failures only, said as two
 	// destinations, is one destination that a policy can write.
 	metadata, failures := Destination{URL: "https://receiver.example/", Content: &Content{}}, Destination{URL: "https://receiver.example/", Sample: &Sample{0, 1, 0, 1, 0}}
-	both, err := Combine(&Config{Destinations: []Destination{metadata}}, &Config{Destinations: []Destination{failures}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	both := Combine(&Config{Destinations: []Destination{metadata}}, &Config{Destinations: []Destination{failures}})
 	if encoded, _ := json.Marshal(both.Destinations[0]); string(encoded) != `{"url":"https://receiver.example/","content":{"failed":1,"rejected":1}}` {
 		t.Fatalf("combined = %s", encoded)
 	}
 	// Every outcome in full is a destination without a sample, as the editor shows it.
-	combined, err := Combine(&Config{Destinations: []Destination{
+	combined := Combine(&Config{Destinations: []Destination{
 		{URL: "https://receiver.example/", Sample: &Sample{1, 1, 0, 0, 0}},
 		{URL: "https://receiver.example/", Sample: &Sample{0, 0, 1, 1, 1}},
 	}})
-	if err != nil || combined.Destinations[0].Sample != nil {
-		t.Fatalf("combined = %+v, %v", combined, err)
+	if combined.Destinations[0].Sample != nil {
+		t.Fatalf("combined = %+v", combined)
 	}
 	// A sample does not make another receiver: the URL and headers do.
 	first := Destination{URL: "https://receiver.example/", Sample: &Sample{0.5, 0, 0, 0, 0}}
 	shared := &Config{Destinations: []Destination{first}}
-	if _, err := Combine(shared, &Config{Destinations: []Destination{{URL: "https://receiver.example/", Sample: &Sample{0, 1, 0, 0, 0}}}}); err != nil {
-		t.Fatal(err)
-	}
+	Combine(shared, &Config{Destinations: []Destination{{URL: "https://receiver.example/", Sample: &Sample{0, 1, 0, 0, 0}}}})
 	if first.Identity() != (Destination{URL: "https://receiver.example/"}).Identity() || *shared.Destinations[0].Sample != (Sample{0.5, 0, 0, 0, 0}) {
 		t.Fatal("combining changed a policy's own destination")
 	}
 }
 
-func TestFormatNamesAKnownShape(t *testing.T) {
-	for raw, valid := range map[string]bool{
-		`{"url":"https://receiver.example/"}`:                                     true,
-		`{"url":"https://receiver.example/v1/traces","format":"otlp-genai-1.41"}`: true,
-		`{"url":"https://receiver.example/v1/traces","format":"otlp-genai-0.1"}`:  true,
-		`{"url":"https://receiver.example/","format":"otlp"}`:                     false,
-		`{"url":"https://receiver.example/","format":"otlp-genai-0.1.0"}`:         false,
-		`{"url":"https://receiver.example/","format":"json"}`:                     false,
-		`{"url":"https://receiver.example/","format":"OTLP-GenAI-1.41"}`:          false,
-	} {
-		var d Destination
-		if err := json.Unmarshal([]byte(raw), &d); err != nil || (d.Validate() == nil) != valid {
-			t.Errorf("%s: valid = %v, want %v", raw, d.Validate() == nil, valid)
-		}
-	}
-	// One URL that takes three formats is three receivers, and each gets its record.
+// One URL that takes three formats is three receivers, and each gets its record.
+func TestEachFormatIsAReceiver(t *testing.T) {
 	record := Destination{URL: "https://receiver.example/"}
 	trace := Destination{URL: "https://receiver.example/", Format: FormatOTLPGenAI141}
 	latest := Destination{URL: "https://receiver.example/", Format: FormatOTLPGenAI01}
-	combined, err := Combine(&Config{Destinations: []Destination{record, latest}}, &Config{Destinations: []Destination{trace, trace}})
-	if err != nil || len(combined.Destinations) != 3 || record.Identity() == trace.Identity() || trace.Identity() == latest.Identity() {
-		t.Fatalf("combined = %+v, %v", combined, err)
+	combined := Combine(&Config{Destinations: []Destination{record, latest}}, &Config{Destinations: []Destination{trace, trace}})
+	if len(combined.Destinations) != 3 || record.Identity() == trace.Identity() || trace.Identity() == latest.Identity() {
+		t.Fatalf("combined = %+v", combined)
 	}
 }
 
-// A signing secret is the Standard Webhooks form of 24 to 64 random bytes, signs only JSON
-// records, and makes a receiver of its own: two secrets get two records.
-func TestSigningSecretValidation(t *testing.T) {
+// Two signing secrets are two receivers, which get two records.
+func TestASigningSecretIsPartOfTheReceiver(t *testing.T) {
 	secret := func(bytes int) string {
 		return webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, bytes))
-	}
-	for name, tc := range map[string]struct {
-		destination Destination
-		valid       bool
-	}{
-		"32 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(32)}, true},
-		"24 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(24)}, true},
-		"64 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(64)}, true},
-		"23 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(23)}, false},
-		"65 bytes":         {Destination{URL: "https://a.example/", SigningSecret: secret(65)}, false},
-		"no prefix":        {Destination{URL: "https://a.example/", SigningSecret: strings.TrimPrefix(secret(32), webhook.SigningSecretPrefix)}, false},
-		"not Base64":       {Destination{URL: "https://a.example/", SigningSecret: webhook.SigningSecretPrefix + "not base64!"}, false},
-		"OTLP":             {Destination{URL: "https://a.example/", SigningSecret: secret(32), Format: FormatOTLPGenAI01}, false},
-		"previous secret":  {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(24)}, true},
-		"previous alone":   {Destination{URL: "https://a.example/", PreviousSigningSecret: secret(32)}, false},
-		"previous same":    {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(32)}, false},
-		"previous invalid": {Destination{URL: "https://a.example/", SigningSecret: secret(32), PreviousSigningSecret: secret(23)}, false},
-		"signature header": {Destination{URL: "https://a.example/", Headers: map[string]string{"Webhook-Signature": "v1,forged"}}, false},
-		"id header":        {Destination{URL: "https://a.example/", Headers: map[string]string{"webhook-id": "1"}}, false},
-	} {
-		if err := tc.destination.Validate(); (err == nil) != tc.valid {
-			t.Errorf("%s: %v", name, err)
-		}
 	}
 	one := Destination{URL: "https://a.example/", SigningSecret: secret(32)}
 	other := one
@@ -445,32 +400,14 @@ func TestSigningSecretValidation(t *testing.T) {
 	if one.Receiver() == other.Receiver() {
 		t.Fatal("a signing secret is part of the receiver")
 	}
-	combined, err := Combine(&Config{Destinations: []Destination{one}}, &Config{Destinations: []Destination{other, one}})
-	if err != nil || len(combined.Destinations) != 2 {
-		t.Fatalf("combined %+v: %v", combined, err)
+	if combined := Combine(&Config{Destinations: []Destination{one}}, &Config{Destinations: []Destination{other, one}}); len(combined.Destinations) != 2 {
+		t.Fatalf("combined %+v", combined)
 	}
 }
 
 // A path can hold the record's ID, day and hour. The record's ID there names an object for each
 // request, which the destination stores.
 func TestPathPlaceholdersNameEachRequest(t *testing.T) {
-	for raw, valid := range map[string]bool{
-		"https://bucket.example/logs/{date}/{hour}/{request_id}.json": true,
-		"https://bucket.example/{request_id}":                         true,
-		"https://search.example/requests-{date}/_doc":                 true,
-		"https://bucket.example/{request_id}/{request_id}":            true,
-		"https://bucket.example/logs?filter={date}&note={anything}":   true,
-		"https://bucket.example/{day}/{request_id}":                   false,
-		"https://bucket.example/{Request_ID}":                         false,
-		"https://bucket.example/{request_id":                          false,
-		"https://bucket.example/request_id}":                          false,
-		"https://{date}.example/logs":                                 false,
-	} {
-		d := Destination{URL: raw}
-		if err := d.Validate(); (err == nil) != valid {
-			t.Errorf("%s: %v", raw, err)
-		}
-	}
 	at := time.Date(2026, 12, 31, 23, 59, 59, 0, time.FixedZone("west", -5*3600))
 	for raw, want := range map[string]struct {
 		target string
@@ -487,98 +424,6 @@ func TestPathPlaceholdersNameEachRequest(t *testing.T) {
 		if got := d.Target("req_1", at); got != want.target || d.Stores() != want.stores {
 			t.Errorf("%s: %s, stores %v", raw, got, d.Stores())
 		}
-	}
-}
-
-// NDJSON and gzip are the batch format and the compression. A signature covers one record as its
-// receiver reads it, so a batch and a compressed body take no signing secret.
-func TestBatchFormatAndCompressionValidation(t *testing.T) {
-	secret := webhook.SigningSecretPrefix + base64.StdEncoding.EncodeToString(make([]byte, 32))
-	for name, tc := range map[string]struct {
-		destination Destination
-		valid       bool
-	}{
-		"ndjson":                 {Destination{URL: "https://a.example/", Format: FormatNDJSON}, true},
-		"gzip":                   {Destination{URL: "https://a.example/", Compression: CompressionGzip}, true},
-		"gzip ndjson":            {Destination{URL: "https://a.example/", Format: FormatNDJSON, Compression: CompressionGzip}, true},
-		"gzip trace":             {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI141, Compression: CompressionGzip}, true},
-		"zstd":                   {Destination{URL: "https://a.example/", Compression: "zstd"}, false},
-		"GZIP":                   {Destination{URL: "https://a.example/", Compression: "GZIP"}, false},
-		"jsonl":                  {Destination{URL: "https://a.example/", Format: "jsonl"}, false},
-		"signed ndjson":          {Destination{URL: "https://a.example/", Format: FormatNDJSON, SigningSecret: secret}, false},
-		"signed gzip":            {Destination{URL: "https://a.example/", Compression: CompressionGzip, SigningSecret: secret}, false},
-		"content-encoding":       {Destination{URL: "https://a.example/", Headers: map[string]string{"Content-Encoding": "gzip"}}, false},
-		"attributes":             {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "bot", "deployment.environment.name": "production"}}, true},
-		"attributes of JSON":     {Destination{URL: "https://a.example/", ResourceAttributes: map[string]string{"service.name": "bot"}}, false},
-		"attributes of ndjson":   {Destination{URL: "https://a.example/", Format: FormatNDJSON, ResourceAttributes: map[string]string{"service.name": "bot"}}, false},
-		"attribute without name": {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"": "bot"}}, false},
-		"attribute without text": {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": ""}}, false},
-		"attribute line break":   {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "a\nb"}}, false},
-		"attribute not UTF-8":    {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"service.name": "a\xffb"}}, false},
-		"attribute too long":     {Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: map[string]string{"note": strings.Repeat("x", 8<<10)}}, false},
-	} {
-		if err := tc.destination.Validate(); (err == nil) != tc.valid {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	many := map[string]string{}
-	for i := range 33 {
-		many[strconv.Itoa(i)] = "x"
-	}
-	d := Destination{URL: "https://a.example/", Format: FormatOTLPGenAI01, ResourceAttributes: many}
-	if d.Validate() == nil {
-		t.Error("33 attributes accepted")
-	}
-	delete(many, "0")
-	if err := d.Validate(); err != nil {
-		t.Errorf("32 attributes: %v", err)
-	}
-}
-
-// A signature names a Region and a service, S3 unless another, and signs with an access key or
-// with a role, never both. A role is an AWS role in an AWS Region, where AWS signs it in. The
-// signature writes its own headers.
-func TestSigV4Validation(t *testing.T) {
-	const role = "arn:aws:iam::123456789012:role/stogas-export"
-	key := func(region string) *SigV4 {
-		return &SigV4{Region: region, AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCY"}
-	}
-	for name, tc := range map[string]struct {
-		destination Destination
-		valid       bool
-	}{
-		"access key":            {Destination{URL: "https://a.example/{request_id}", SigV4: key("us-east-1")}, true},
-		"another store":         {Destination{URL: "https://a.example/{request_id}", SigV4: key("auto")}, true},
-		"another service":       {Destination{URL: "https://a.example/ingest", SigV4: &SigV4{Region: "eu-west-1", Service: "osis", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, true},
-		"role":                  {Destination{URL: "https://a.example/{request_id}", SigV4: &SigV4{Region: "eu-central-1", RoleARN: role}}, true},
-		"empty":                 {Destination{URL: "https://a.example/", SigV4: &SigV4{}}, false},
-		"no credential":         {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1"}}, false},
-		"no region":             {Destination{URL: "https://a.example/", SigV4: &SigV4{AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
-		"key without secret":    {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE"}}, false},
-		"secret without key":    {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", SecretAccessKey: "secret"}}, false},
-		"role and key":          {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", RoleARN: role, AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
-		"role in another store": {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "auto", RoleARN: role}}, false},
-		"role of a host":        {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1.attacker.example/", RoleARN: role}}, false},
-		"role of China":         {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "cn-north-1", RoleARN: "arn:aws-cn:iam::123456789012:role/export"}}, false},
-		"not a role":            {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", RoleARN: "arn:aws:iam::123456789012:user/export"}}, false},
-		"region with a slash":   {Destination{URL: "https://a.example/", SigV4: key("us-east-1/s3")}, false},
-		"service with a slash":  {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", Service: "s3/aws4_request", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "secret"}}, false},
-		"key with a space":      {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIA EXAMPLE", SecretAccessKey: "secret"}}, false},
-		"secret with a break":   {Destination{URL: "https://a.example/", SigV4: &SigV4{Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE", SecretAccessKey: "sec\nret"}}, false},
-		"authorization header":  {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"Authorization": "Bearer other"}}, false},
-		"date header":           {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"x-amz-date": "20260101T000000Z"}}, false},
-		"token header":          {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"X-Amz-Security-Token": "other"}}, false},
-		"hash header":           {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"X-Amz-Content-Sha256": "UNSIGNED-PAYLOAD"}}, false},
-		"store's own header":    {Destination{URL: "https://a.example/", SigV4: key("us-east-1"), Headers: map[string]string{"x-amz-server-side-encryption": "aws:kms"}}, true},
-		// Without a signature these are headers like any other.
-		"unsigned authorization": {Destination{URL: "https://a.example/", Headers: map[string]string{"Authorization": "Bearer other", "x-amz-date": "x"}}, true},
-	} {
-		if err := tc.destination.Validate(); (err == nil) != tc.valid {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	if (&SigV4{}).ServiceName() != "s3" || (&SigV4{Service: "es"}).ServiceName() != "es" {
-		t.Error("the service is S3 unless the destination names one")
 	}
 }
 
@@ -629,6 +474,9 @@ func TestReceiverIdentityAndCopies(t *testing.T) {
 		t.Fatalf("the copy shares with %+v", sampled)
 	}
 	texts := []string{base.URL, "X-Team", "search", "service.name", "bot", "us-east-1", "AKIAEXAMPLE", "secret"}
+	if (&SigV4{}).ServiceName() != "s3" || (&SigV4{Service: "es"}).ServiceName() != "es" {
+		t.Error("the service is S3 unless the destination names one")
+	}
 	if base.Size() != len(strings.Join(texts, "")) {
 		t.Fatalf("size %d", base.Size())
 	}
@@ -650,25 +498,6 @@ func TestARedactionBelongsToItsDestination(t *testing.T) {
 		}
 		return d
 	}
-	for raw, want := range map[string]string{
-		`{"presets":["email_address"]}`:                              "",
-		`{"customPattern":"EMP-[0-9]+"}`:                             "",
-		`{"literals":[{"values":["Aurora"]}]}`:                       "",
-		`{}`:                                                         "the redaction of a destination needs a preset, a custom pattern or literals",
-		`{"presets":[]}`:                                             "redaction presets require at least one preset",
-		`{"presets":["email"]}`:                                      `unknown redaction preset "email"`,
-		`{"presets":["email_address"]},"content":false`:              "a destination without content has nothing to redact",
-		`{"presets":["email_address"]},"content":0.5`:                "",
-		`{"presets":["email_address"]},"content":{"failed":1}`:       "",
-		`{"presets":["email_address"]},"format":"otlp-genai-0.1"`:    "",
-		`{"presets":["email_address"]},"signingSecret":"not-secret"`: ErrConfig.Error(),
-	} {
-		d := read(`{"url":"https://a.example/","redaction":` + raw + `}`)
-		if err := d.Validate(); err == nil && want != "" || err != nil && err.Error() != want {
-			t.Errorf("%s: %v, want %q", raw, err, want)
-		}
-	}
-
 	plain := read(`{"url":"https://a.example/"}`)
 	mail := read(`{"url":"https://a.example/","redaction":{"presets":["email_address","phone_number"]},"sample":0.25,"content":false}`)
 	mail.Content = nil
@@ -682,9 +511,9 @@ func TestARedactionBelongsToItsDestination(t *testing.T) {
 			t.Errorf("%s: one destination", name)
 		}
 	}
-	combined, err := Combine(&Config{Destinations: []Destination{plain, mail}}, &Config{Destinations: []Destination{same, other, plain}})
-	if err != nil || len(combined.Destinations) != 3 {
-		t.Fatalf("combined %+v: %v", combined, err)
+	combined := Combine(&Config{Destinations: []Destination{plain, mail}}, &Config{Destinations: []Destination{same, other, plain}})
+	if len(combined.Destinations) != 3 {
+		t.Fatalf("combined %+v", combined)
 	}
 	if got := combined.Destinations[1]; got.Rate("success") != 0.5 || !got.RedactsAs(mail) {
 		t.Fatalf("equal destinations combined to %+v", got)

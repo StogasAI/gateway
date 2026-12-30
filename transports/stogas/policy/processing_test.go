@@ -12,6 +12,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
@@ -326,37 +327,39 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		"request": func(raw string) error { _, err := CompileRequest([]byte(raw), "org", nil); return err },
 	}
 	places := map[string]string{
-		"a policy":      `{"redaction":%s}`,
-		"a rule":        `{"rules":{"mail":{"redaction":%s}}}`,
-		"a destination": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}`,
+		"redaction":                       `{"redaction":%s}`,
+		"rules.mail.redaction":            `{"rules":{"mail":{"redaction":%s}}}`,
+		"export.destinations.0.redaction": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}`,
 	}
+	const syntax = "This is not a regular expression in RE2 syntax: "
+	const empty = "This matches empty text, so make it require a character"
 	for pattern, want := range map[string]string{
 		`EMP-[0-9]{6}`: "",
-		`SECRET-(`:     "a custom pattern has invalid syntax: missing closing )",
-		`(?=SECRET)`:   "a custom pattern has invalid syntax: invalid or unsupported Perl syntax",
-		`SECRET{1001}`: "a custom pattern has invalid syntax: invalid repeat count",
-		`(SECRET)*`:    "a custom pattern can match empty text",
-		`<SECRET|.+`:   "a custom pattern can match a placeholder such as <EMAIL_ADDRESS>",
-		`PROJECT_\w+`:  "a custom pattern can match a placeholder such as <PROJECT_CODE>",
+		`SECRET-(`:     syntax + "missing closing )",
+		`(?=SECRET)`:   syntax + "invalid or unsupported Perl syntax",
+		`SECRET{1001}`: syntax + "invalid repeat count",
+		`(SECRET)*`:    empty,
+		`<SECRET|.+`:   "This can match a placeholder such as <EMAIL_ADDRESS>, so make it narrower",
+		`PROJECT_\w+`:  "This can match a placeholder such as <PROJECT_CODE>, so make it narrower",
 	} {
 		setting, _ := json.Marshal(map[string]string{"customPattern": pattern, "placeholder": "PROJECT_CODE"})
 		for place, source := range places {
 			raw := fmt.Sprintf(source, setting)
 			for name, compile := range compile {
 				err := compile(raw)
-				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != want) {
+				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != place+".customPattern: "+want) {
 					t.Errorf("%s in %s of a %s policy: %v, want %q", pattern, place, name, err, want)
 				}
 			}
 		}
 	}
 	// The pattern of an exception reads only values that were found, so it may match a placeholder.
-	for pattern, want := range map[string]string{`[A-Z_]+`: "", `<SECRET|.+`: "", `SECRET-(`: "a custom pattern has invalid syntax: missing closing )", `.*`: "a custom pattern can match empty text"} {
+	for pattern, want := range map[string]string{`[A-Z_]+`: "", `<SECRET|.+`: "", `SECRET-(`: syntax + "missing closing )", `.*`: empty} {
 		setting, _ := json.Marshal(map[string]any{"presets": []string{"api_keys_and_secrets"}, "exceptions": map[string]string{"customPattern": pattern}})
 		for place, source := range places {
 			for name, compile := range compile {
 				err := compile(fmt.Sprintf(source, setting))
-				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != want) {
+				if want == "" && err != nil || want != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != place+".exceptions.customPattern: "+want) {
 					t.Errorf("exception %s in %s of a %s policy: %v, want %q", pattern, place, name, err, want)
 				}
 			}
@@ -365,13 +368,13 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 	root := make([]byte, 32)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
 	for purpose, source := range map[string]string{
-		"policy/redaction": places["a policy"], "policy/export/destinations/redaction": places["a destination"],
+		"policy/redaction": places["redaction"], "policy/export/destinations/redaction": places["export.destinations.0.redaction"],
 	} {
 		document, err := ParseSourceDocument([]byte(fmt.Sprintf(source, sealTest(t, root, "org", purpose, `{"customPattern":"SECRET-("}`))))
 		if err != nil {
 			t.Fatal(err)
 		}
-		const want = "invalid encrypted value"
+		const want = "An encrypted value does not hold what its setting takes"
 		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
 			t.Errorf("%s opened: %v, want %q", purpose, err, want)
 		}
@@ -532,9 +535,12 @@ func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		redactions, err := opened.Config.Processing.redactions()
-		if err != nil || len(redactions) != 1 || redactions[0].Exceptions == nil {
-			t.Fatalf("%s: %+v %v", name, redactions, err)
+		var redactions []*redactionconfig.Config
+		for _, selected := range opened.Config.Processing.redactions() {
+			redactions = append(redactions, selected)
+		}
+		if len(redactions) != 1 || redactions[0].Exceptions == nil {
+			t.Fatalf("%s: %+v", name, redactions)
 		}
 		compiled, err := redactions[0].Compile()
 		if err != nil {

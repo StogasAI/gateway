@@ -1,6 +1,10 @@
 package policy
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
+)
 
 // Classifiers that a policy's classification runs on a request's text, each in constant memory
 // and at a small cost for each byte, so that it suits a request and a reply of any size.
@@ -35,13 +39,5 @@ func combineClassification(parts []*Processing) []string {
 }
 
 func validateClassification(names []string) error {
-	for i, name := range names {
-		if !slices.Contains(classifiers, name) {
-			return configError("unknown classifier %q", name)
-		}
-		if slices.Contains(names[:i], name) {
-			return configError("repeated classifier %q", name)
-		}
-	}
-	return nil
+	return setting.OneOf(classifiers...).Check(names)
 }

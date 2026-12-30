@@ -660,7 +660,7 @@ func TestModelFieldTerms(t *testing.T) {
 		"anthropic-claude-opus-4-8-us-fast":   "The catalog has no model anthropic-claude-opus-4-8-us-fast.",
 		"auto provider:azure":                 "Write auto alone, or leave it out beside other terms.",
 		"model:auto":                          "Write auto alone, or leave it out beside other terms.",
-		strings.Repeat("a", 1025):             "at most 1024 bytes",
+		strings.Repeat("a", 1025):             "at most 1,024 bytes",
 	} {
 		_, err := snap.parseModelSelection(field)
 		if err == nil || !strings.Contains(err.Error(), want) {

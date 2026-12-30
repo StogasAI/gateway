@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // encryptedSection is a section that holds values under customer keys: the
@@ -131,8 +133,8 @@ func (d *SourceDocument) EncryptedSections() []EncryptedSection {
 // section or any value inside it. The others stay readable and compile with the policy's other
 // settings.
 func (d *SourceDocument) parseProcessing(envelopes map[sectionIdentity]encryptedSection) error {
-	readable := make(map[string]json.RawMessage, len(processingFields))
-	for name := range processingFields {
+	readable := make(map[string]json.RawMessage, len(processingSections))
+	for _, name := range processingSections {
 		if value := d.fields[name]; value != nil {
 			readable[name] = value
 		}
@@ -145,7 +147,7 @@ func (d *SourceDocument) parseProcessing(envelopes map[sectionIdentity]encrypted
 		identity := sectionIdentity{section.name, sha512.Sum512(value)}
 		parsed, cached := envelopes[identity]
 		if !cached {
-			parsed = encryptedSection{skeleton: jsontext.Value(value)}
+			parsed = encryptedSection{name: section.name, unit: section.unit, skeleton: jsontext.Value(value)}
 			if err := parsed.find(parsed.skeleton, nil, section.name); err != nil {
 				return err
 			}
@@ -156,7 +158,6 @@ func (d *SourceDocument) parseProcessing(envelopes map[sectionIdentity]encrypted
 				envelopes[identity] = parsed
 			}
 		}
-		parsed.name, parsed.unit = section.name, section.unit
 		d.encrypted = append(d.encrypted, parsed)
 		d.openedDelta += parsed.delta
 		delete(readable, section.name)
@@ -184,18 +185,21 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 		if envelope := members["encrypted"]; len(members) == 1 && envelope.Kind() == '{' {
 			for _, headers := range receiverHeaders {
 				if place == headers || strings.HasPrefix(place, headers+"/") {
-					return configError("encrypt the headers in %s together with their url", strings.ReplaceAll(strings.TrimSuffix(headers, "/headers"), "/", "."))
+					return setting.At(p.path(at), "Encrypt the headers together with their url, as one value")
 				}
 			}
 			value := sealedValue{at: slices.Clone(at), purpose: sealedPurpose(place)}
 			// v2 matches field names exactly. Every envelope member is required
 			// and Validate rejects its zero value, including JSON null.
 			if jsonv2.Unmarshal(envelope, &value.envelope, jsonv2.RejectUnknownMembers(true)) != nil || value.envelope.Validate(MaxSourceBytes) != nil {
-				return configError("invalid encrypted value in %s", strings.ReplaceAll(place, "/", "."))
+				return setting.At(p.path(at), "This is not a whole encrypted value, as stogas encrypt writes it")
 			}
 			p.sealed = append(p.sealed, value)
 			p.delta += value.plaintextBytes() - len(raw)
 			return nil
+		}
+		if _, marked := members["encrypt"]; marked && len(members) == 1 {
+			return setting.At(p.path(at), `Save this policy with stogas policy edit, which encrypts what "encrypt" marks`)
 		}
 		if len(at) == maxSealedDepth {
 			return nil
@@ -220,6 +224,15 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 	return nil
 }
 
+// path is the place of a value of the section in its policy.
+func (p *encryptedSection) path(at []string) string {
+	return strings.Join(append([]string{p.name}, at...), ".")
+}
+
+// errOpened is what an encrypted value gets that does not hold what its setting takes. It says no more,
+// because it could show a hidden value.
+var errOpened = configError("An encrypted value does not hold what its setting takes")
+
 // open decrypts the section's sealed values and returns the section with each
 // plaintext in its place. opened collects every buffer that holds plaintext.
 func (p encryptedSection) open(organizationID string, key customerkey.Keys, opened *[][]byte) (jsontext.Value, error) {
@@ -231,8 +244,8 @@ func (p encryptedSection) open(organizationID string, key customerkey.Keys, open
 			return nil, err
 		}
 		*opened = append(*opened, plaintext)
-		if !jsontext.Value(plaintext).IsValid() {
-			return nil, configError("invalid encrypted value JSON")
+		if checkValues(plaintext) != nil {
+			return nil, errOpened
 		}
 		plaintexts[pathKey(value.at)] = plaintext
 		for i := range value.at {
@@ -241,7 +254,7 @@ func (p encryptedSection) open(organizationID string, key customerkey.Keys, open
 	}
 	combined, err := place(p.skeleton, nil, plaintexts, prefixes)
 	if err != nil {
-		return nil, configError("invalid encrypted value JSON")
+		return nil, errOpened
 	}
 	*opened = append(*opened, combined)
 	return combined, nil
@@ -332,7 +345,7 @@ func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Key
 	if err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}, Processing: processing}
+	config := &Config{Routing: Routing{Fallbacks: DefaultFallbacks}, Processing: processing}
 	return &Source{Config: config, Digest: d.digest, RequiredEncryptionKeyIDs: ids}, nil
 }
 
@@ -342,7 +355,7 @@ func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Key
 func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, []string, error) {
 	sections := map[string]json.RawMessage{}
 	if len(readable) > 0 && jsonv2.Unmarshal(readable, &sections) != nil {
-		return nil, nil, configError("invalid source configuration")
+		return nil, nil, errOpened
 	}
 	var opened [][]byte
 	defer func() {
@@ -363,7 +376,7 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 		ids = section.keyIDs(ids)
 	}
 	if len(ids) == 0 {
-		return nil, nil, configError("no encrypted section applies")
+		return nil, nil, errors.New("no encrypted section applies")
 	}
 	combined := canonicalSourceFields(sections)
 	defer clear(combined)
@@ -372,7 +385,7 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 		err = processing.checkPatterns()
 	}
 	if err != nil {
-		return nil, nil, configError("invalid encrypted value")
+		return nil, nil, errOpened
 	}
 	if processing.Export != nil {
 		for i := range processing.Export.Destinations {

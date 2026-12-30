@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	_ "time/tzdata"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 type Input struct {
@@ -27,29 +29,26 @@ type MediaTypes struct {
 }
 
 func (in *Input) validate() error {
-	if in == nil || in.MediaTypes == nil {
+	if in == nil {
 		return nil
 	}
 	types := in.MediaTypes
+	if types == nil {
+		return nil
+	}
 	if types.Allow == nil && types.Deny == nil {
-		return configError("input.mediaTypes requires allow or deny")
+		return setting.At("mediaTypes", noLists)
 	}
 	for _, list := range []struct {
-		name   string
+		place  string
 		values []string
-	}{{"allow", types.Allow}, {"deny", types.Deny}} {
+	}{{"mediaTypes.allow", types.Allow}, {"mediaTypes.deny", types.Deny}} {
 		if len(list.values) > MaxMediaTypes {
-			return configError("input.mediaTypes.%s lists at most %d types", list.name, MaxMediaTypes)
+			return setting.At(list.place, "List at most %d entries", MaxMediaTypes)
 		}
-		seen := map[string]bool{}
-		for _, value := range list.values {
-			if !validMediaTypePattern(value) {
-				return configError("input.mediaTypes.%s has %q, which is not a lowercase media type such as image/png or class such as image/*", list.name, value)
-			}
-			if seen[value] {
-				return configError("input.mediaTypes.%s lists %q twice", list.name, value)
-			}
-			seen[value] = true
+		entry := setting.Matching(validMediaTypePattern, "Use a lowercase media type such as image/png or a class such as image/*")
+		if err := entry.Check(list.values); err != nil {
+			return setting.Within(list.place, err)
 		}
 	}
 	return nil

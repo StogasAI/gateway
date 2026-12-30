@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/netip"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -25,13 +24,14 @@ func TestRegionsHoldCountriesThatPoliciesTake(t *testing.T) {
 }
 
 func TestCountriesTakeRegions(t *testing.T) {
+	const form = `Use a two-letter country code such as "US" or a region such as "eu"`
 	for raw, message := range map[string]string{
-		`{"access":{"countries":{"deny":["EU"]}}}`:                     `has "EU", which is not an ISO 3166-1 alpha-2 country code or a region such as eu`,
-		`{"access":{"countries":{"deny":["US-CA"]}}}`:                  "a region such as eu",
-		`{"access":{"countries":{"allow":["eu","eu"]}}}`:               "access.countries.allow lists eu twice",
-		`{"access":{"countries":{"allow":["AT","FR"],"deny":["eu"]}}}`: "access.countries.deny holds every country that allow lists",
+		`{"access":{"countries":{"deny":["EU"]}}}`:                     "access.countries.deny.0: " + form,
+		`{"access":{"countries":{"deny":["US-CA"]}}}`:                  "access.countries.deny.0: " + form,
+		`{"access":{"countries":{"allow":["eu","eu"]}}}`:               "access.countries.allow.1: List each entry once",
+		`{"access":{"countries":{"allow":["AT","FR"],"deny":["eu"]}}}`: `access.countries.deny: This holds everything that "allow" lists`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
 		}
 	}

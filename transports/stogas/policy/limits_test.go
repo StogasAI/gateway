@@ -89,24 +89,25 @@ func TestALimitsConditionHasOneDigestInEverySpelling(t *testing.T) {
 }
 
 func TestLimitsTakeTheConditionsAndListsOfRules(t *testing.T) {
+	const include, exclude = `"folder:<ID>" | "role:<ID>" | "member:<ID>" | "key:<ID>" | "key:member" | "key:service"`, `"folder:<ID>" | "member:<ID>" | "key:<ID>" | "key:member" | "key:service"`
 	for limit, want := range map[string]string{
-		`{"usd":"1","when":""}`:                                           `limit "l" when requires a CEL condition`,
-		`{"usd":"1","when":true}`:                                         `limit "l" when requires a CEL condition`,
-		`{"usd":"1","when":"provider.id"}`:                                "",
-		`{"usd":"1","when":"request.tier == 'gold'"}`:                     "",
-		`{"usd":"1","include":{}}`:                                        `limit "l" include requires a list of folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service`,
-		`{"usd":"1","exclude":[]}`:                                        `limit "l" exclude requires a list of folder:<ID>, member:<ID>, key:<ID>, key:member or key:service`,
-		`{"usd":"1","include":["credential:` + otherKey + `"]}`:           `limit "l" include has "credential:` + otherKey + `", but it takes folder:<ID>, role:<ID>, member:<ID>, key:<ID>, key:member or key:service, each with a lowercase UUIDv7`,
-		`{"usd":"1","exclude":["role:` + otherKey + `"]}`:                 `limit "l" exclude has "role:` + otherKey + `", but it takes folder:<ID>, member:<ID>, key:<ID>, key:member or key:service, each with a lowercase UUIDv7`,
-		`{"usd":"1","exclude":["key:every"]}`:                             `limit "l" exclude has "key:every", but it takes`,
-		`{"usd":"1","exclude":["member:member"]}`:                         `limit "l" exclude has "member:member", but it takes`,
-		`{"usd":"1","include":["key:service"],"exclude":["key:service"]}`: `limit "l" cannot list key:service in both include and exclude`,
-		`{"usd":"1","each":"role"}`:                                       `limit "l" each must be folder, member or key`,
-		`{"usd":"1","each":7}`:                                            `limit "l" each must be folder, member or key`,
-		`{"usd":"1","each":null}`:                                         "cannot be null",
+		`{"usd":"1","when":""}`:                                           ".when: Write a value, or remove it",
+		`{"usd":"1","when":true}`:                                         ".when: Use a string",
+		`{"usd":"1","when":"provider.id"}`:                                ".when: Write a condition such as provider.id == 'openai', because this returns string, not boolean",
+		`{"usd":"1","when":"request.tier == 'gold'"}`:                     ".when: There is no field 'tier', at character 8",
+		`{"usd":"1","include":{}}`:                                        ".include: List at least one " + include,
+		`{"usd":"1","exclude":[]}`:                                        ".exclude: List at least one " + exclude,
+		`{"usd":"1","include":["credential:` + otherKey + `"]}`:           ".include.0: Write each entry as " + include,
+		`{"usd":"1","exclude":["role:` + otherKey + `"]}`:                 ".exclude.0: Write each entry as " + exclude,
+		`{"usd":"1","exclude":["key:every"]}`:                             ".exclude.0: Write each entry as " + exclude,
+		`{"usd":"1","exclude":["member:member"]}`:                         ".exclude.0: Write each entry as " + exclude,
+		`{"usd":"1","include":["key:service"],"exclude":["key:service"]}`: ": List a resource in include or in exclude, not in both",
+		`{"usd":"1","each":"role"}`:                                       `.each: Use "folder" | "member" | "key"`,
+		`{"usd":"1","each":7}`:                                            `.each: Use "folder" | "member" | "key"`,
+		`{"usd":"1","each":null}`:                                         ".each: Write a value, or remove it",
 	} {
 		_, err := CompileSource([]byte(`{"limits":{"l":` + limit + `}}`))
-		if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), want) {
+		if !errors.Is(err, ErrInvalidConfig) || err.Error() != "limits.l"+want {
 			t.Errorf("%s: %v, want %q", limit, err, want)
 		}
 	}
@@ -134,8 +135,8 @@ func TestALimitCountsEachOfAUnitBelowItsScope(t *testing.T) {
 			for _, when := range []string{"", `,"when":"provider.id == 'openai'"`} {
 				raw := `{"limits":{"cap":{"usd":"1","each":"` + each + `"` + when + `}}}`
 				_, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: &Source{Config: &Config{}}}, {Scope: scope, Value: ruleSource(t, raw)}})
-				if want := "policies cannot set a limit for each " + each; slices.Contains(units, each) && err != nil ||
-					!slices.Contains(units, each) && (err == nil || !strings.HasSuffix(err.Error(), want)) {
+				if want := "The policy of a " + string(scope) + " cannot set a limit for each " + each; slices.Contains(units, each) && err != nil ||
+					!slices.Contains(units, each) && (err == nil || err.Error() != want) {
 					t.Errorf("%s policy %s: %v", scope, raw, err)
 				}
 			}

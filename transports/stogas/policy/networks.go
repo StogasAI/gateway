@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Networks limits requests by where they come from. Both lists take
@@ -62,24 +64,24 @@ func (n *Networks) validate() error {
 		return nil
 	}
 	if n.Allow == nil && n.Deny == nil {
-		return configError("access.networks requires allow or deny")
+		return configError(noLists)
 	}
 	// An empty deny list replaces a default and refuses nobody. An empty
 	// allow list would refuse every client, which enabled already says.
 	if n.Allow != nil && len(n.Allow) == 0 {
-		return configError("access.networks.allow requires at least one entry")
+		return setting.At("allow", setting.Empty)
 	}
-	allow, err := parseNetworks("allow", n.Allow)
+	allow, err := parseNetworks(n.Allow)
 	if err != nil {
-		return err
+		return setting.Within("allow", err)
 	}
-	if n.deny, err = parseNetworks("deny", n.Deny); err != nil {
-		return err
+	if n.deny, err = parseNetworks(n.Deny); err != nil {
+		return setting.Within("deny", err)
 	}
 	n.allows = nil
 	if n.Allow != nil {
 		if n.deny.holdsAll(allow) {
-			return configError("access.networks.deny holds every network that allow lists")
+			return setting.At("deny", deniesAll)
 		}
 		n.allows = []networkSet{allow}
 	}
@@ -238,10 +240,11 @@ func (s networkSet) strings() []string {
 // parseNetworks reads a network list. A range must name its first address,
 // and an IPv4 network takes its IPv4 form, because the gateway reads an IPv4
 // client in that form. An AS number takes the form AS64496.
-func parseNetworks(list string, entries []string) (networkSet, error) {
+func parseNetworks(entries []string) (networkSet, error) {
 	var set networkSet
 	ases, ranges := map[uint32]bool{}, map[netip.Prefix]bool{}
-	for _, entry := range entries {
+	for index, entry := range entries {
+		at := strconv.Itoa(index)
 		number, isAS := parseAS(entry)
 		kind := networkKinds(0)
 		for _, named := range networkNames {
@@ -250,7 +253,7 @@ func parseNetworks(list string, entries []string) (networkSet, error) {
 			}
 		}
 		if isAS && ases[number] || set.kinds&kind != 0 {
-			return networkSet{}, configError("access.networks.%s lists %s twice", list, entry)
+			return networkSet{}, setting.At(at, setting.Once)
 		}
 		if isAS {
 			set.ases, ases[number] = append(set.ases, number), true
@@ -260,12 +263,12 @@ func parseNetworks(list string, entries []string) (networkSet, error) {
 			set.kinds |= kind
 			continue
 		}
-		network, err := parseNetwork(list, entry)
+		network, err := parseNetwork(entry)
 		if err != nil {
-			return networkSet{}, err
+			return networkSet{}, setting.Within(at, err)
 		}
 		if ranges[network] {
-			return networkSet{}, configError("access.networks.%s lists %s twice", list, network)
+			return networkSet{}, setting.At(at, setting.Once)
 		}
 		set.ranges, ranges[network] = append(set.ranges, network), true
 	}
@@ -274,33 +277,31 @@ func parseNetworks(list string, entries []string) (networkSet, error) {
 	return set, nil
 }
 
-func parseNetwork(list, entry string) (netip.Prefix, error) {
+func parseNetwork(entry string) (netip.Prefix, error) {
 	var network netip.Prefix
 	if strings.Contains(entry, "/") {
 		parsed, err := netip.ParsePrefix(entry)
 		if err != nil {
-			return netip.Prefix{}, invalidNetwork(list, entry)
+			return netip.Prefix{}, errNoNetwork
 		}
 		network = parsed
 	} else {
 		address, err := netip.ParseAddr(entry)
 		if err != nil || address.Zone() != "" {
-			return netip.Prefix{}, invalidNetwork(list, entry)
+			return netip.Prefix{}, errNoNetwork
 		}
 		network = netip.PrefixFrom(address, address.BitLen())
 	}
 	if network.Addr().Is4In6() {
-		return netip.Prefix{}, configError("access.networks.%s has %q, which must use its IPv4 form", list, entry)
+		return netip.Prefix{}, configError(`Write the IPv4 address in its own form, such as "%s"`, network.Addr().Unmap())
 	}
 	if network != network.Masked() {
-		return netip.Prefix{}, configError("access.networks.%s has %q, which must start at %s", list, entry, network.Masked())
+		return netip.Prefix{}, configError(`Start the range at its first address, as in "%s"`, network.Masked())
 	}
 	return network, nil
 }
 
-func invalidNetwork(list, entry string) error {
-	return configError("access.networks.%s has %q, which is not an IP address, CIDR range, AS number, onion, tor, vpn or hosting", list, entry)
-}
+var errNoNetwork = configError(`Use an IP address, a CIDR range such as "203.0.113.0/24", an AS number such as "AS64496", or "onion" | "tor" | "vpn" | "hosting"`)
 
 // parseAS reads an AS number in the form AS64496. AS0 is reserved, and no
 // number has a leading zero.

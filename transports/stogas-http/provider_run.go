@@ -158,10 +158,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 		// A pair whose call reached a provider sent the prompt, so its destinations get the
 		// request's record whichever pair ends the request. r.called carries every such pair's.
 		if r.called != nil && r.called.exports != nil {
-			var err error
-			if pair.exports, err = exportconfig.Combine(r.called.exports, resolution.ExportConfig); err != nil {
-				return err
-			}
+			pair.exports = exportconfig.Combine(r.called.exports, resolution.ExportConfig)
 		}
 		if export := r.server.exports.Start(pair.exports, r.keyConfig.Claims.OrganizationID, state.RequestID, state.SessionID, exporter.Trace{
 			Model: resolution.Deployment.ModelID, Provider: string(resolution.Provider),

@@ -2,8 +2,11 @@ package policy
 
 import (
 	"slices"
+	"strconv"
 	"time"
 	_ "time/tzdata"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Schedule limits requests by the time of the week. A request must fall in a
@@ -29,14 +32,15 @@ type EffectiveSchedule struct {
 // each of its days.
 type Window struct {
 	Days     []string `json:"days"`
-	End      string   `json:"end"`
 	Start    string   `json:"start"`
+	End      string   `json:"end"`
 	TimeZone string   `json:"timeZone"`
 
 	endMinute   int
 	location    *time.Location
 	startMinute int
-	weekdays    map[time.Weekday]bool
+	// weekdays are the days by their time.Weekday, whose week starts on Sunday.
+	weekdays [7]bool
 }
 
 func (s *Schedule) validate() error {
@@ -46,10 +50,10 @@ func (s *Schedule) validate() error {
 	// An empty deny list is the neutral value that replaces a default. An
 	// empty allow list would refuse every request, which enabled already says.
 	if s.Allow == nil && s.Deny == nil {
-		return configError("access.schedule requires allow or deny")
+		return configError(noLists)
 	}
 	if s.Allow != nil && len(s.Allow) == 0 {
-		return configError("access.schedule.allow requires at least one period")
+		return setting.At("allow", setting.Empty)
 	}
 	locations := make(map[string]*time.Location)
 	for _, list := range [2]struct {
@@ -57,8 +61,8 @@ func (s *Schedule) validate() error {
 		windows []Window
 	}{{"allow", s.Allow}, {"deny", s.Deny}} {
 		for index := range list.windows {
-			if err := list.windows[index].validate(list.name, locations); err != nil {
-				return err
+			if err := list.windows[index].validate(locations); err != nil {
+				return setting.Within(list.name+"."+strconv.Itoa(index), err)
 			}
 		}
 	}
@@ -115,42 +119,38 @@ func (s *Schedule) Effective() *EffectiveSchedule {
 	return &EffectiveSchedule{Allow: s.allows, Deny: s.Deny}
 }
 
-func (w *Window) validate(list string, locations map[string]*time.Location) error {
-	if w == nil || len(w.Days) == 0 || len(w.Days) > 7 {
-		return configError("access.schedule.%s period days are invalid", list)
+func (w *Window) validate(locations map[string]*time.Location) error {
+	if len(w.Days) == 0 {
+		return setting.At("days", setting.Empty)
+	}
+	if err := setting.OneOf(weekdays...).Check(w.Days); err != nil {
+		return setting.Within("days", err)
 	}
 	start, ok := clockMinute(w.Start)
 	if !ok {
-		return configError("access.schedule.%s period start is invalid", list)
+		return setting.At("start", `Write the time as HH:MM, such as "09:00"`)
 	}
 	end, ok := clockEndMinute(w.End)
-	if !ok || start >= end {
-		return configError("access.schedule.%s period end is invalid", list)
+	if !ok {
+		return setting.At("end", `Write the time as HH:MM, such as "17:30", or "24:00" for the end of the day`)
 	}
-	if len(w.TimeZone) > 64 || !timeZonePattern.MatchString(w.TimeZone) {
-		return configError("access.schedule.%s period time zone is invalid", list)
+	if start >= end {
+		return setting.At("end", "Use an end after the start, and split a period that passes midnight into two")
 	}
 	location := locations[w.TimeZone]
 	if location == nil {
 		var err error
-		location, err = time.LoadLocation(w.TimeZone)
-		if err != nil {
-			return configError("access.schedule.%s period time zone is invalid", list)
+		if location, err = time.LoadLocation(w.TimeZone); err != nil || !timeZonePattern.MatchString(w.TimeZone) {
+			return setting.At("timeZone", "Use UTC or an IANA time zone name such as America/New_York")
 		}
 		locations[w.TimeZone] = location
-	}
-	weekdays := make(map[time.Weekday]bool, len(w.Days))
-	for _, day := range w.Days {
-		weekday, ok := policyWeekday(day)
-		if !ok || weekdays[weekday] {
-			return configError("access.schedule.%s period days are invalid", list)
-		}
-		weekdays[weekday] = true
 	}
 	w.startMinute = start
 	w.endMinute = end
 	w.location = location
-	w.weekdays = weekdays
+	for _, day := range w.Days {
+		w.weekdays[(slices.Index(weekdays, day)+1)%len(weekdays)] = true
+	}
 	return nil
 }
 
@@ -181,23 +181,5 @@ func clockEndMinute(value string) (int, bool) {
 	return clockMinute(value)
 }
 
-func policyWeekday(value string) (time.Weekday, bool) {
-	switch value {
-	case "sun":
-		return time.Sunday, true
-	case "mon":
-		return time.Monday, true
-	case "tue":
-		return time.Tuesday, true
-	case "wed":
-		return time.Wednesday, true
-	case "thu":
-		return time.Thursday, true
-	case "fri":
-		return time.Friday, true
-	case "sat":
-		return time.Saturday, true
-	default:
-		return 0, false
-	}
-}
+// weekdays are the days as a period names them.
+var weekdays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}

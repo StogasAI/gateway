@@ -3,6 +3,7 @@ package policy
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"slices"
 	"unsafe"
 )
@@ -110,10 +111,10 @@ type composer struct {
 
 func composeSettings(sources []ScopedSource) (*Config, error) {
 	if len(sources) == 0 || sources[0].Scope != OrganizationScope || sources[0].Value == nil {
-		return nil, configError("organization source is required")
+		return nil, errors.New("a policy chain starts without the organization")
 	}
 	c := composer{
-		out:        &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}},
+		out:        &Config{Routing: Routing{Fallbacks: DefaultFallbacks}},
 		processing: map[*Processing]int{},
 		periods:    map[string]bool{},
 	}
@@ -135,32 +136,32 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 func (s ScopedSource) fits() error {
 	scope, source, inLine := s.Scope, s.Value, lineScopes[s.Scope]
 	if !scope.Valid() && scope != RequestScope || source == nil {
-		return configError("invalid policy source scope or content")
+		return errors.New("a policy chain holds an entry without a known scope or a policy")
 	}
 	if err := source.Delegation.validateScope(scope); err != nil {
 		return err
 	}
 	if scope == CredentialScope && source.requestWide() {
-		return configError("credential policies cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing")
+		return configError("The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing")
 	}
 	if !inLine && source.setsFallbackOrder() {
-		return configError("%s policies cannot set routing.fallbackOrder", scope)
+		return configError("The policy of a %s cannot set routing.fallbackOrder", scope)
 	}
 	for _, each := range source.each {
 		if !slices.Contains(scopeEach[scope], each) {
-			return configError("%s policies cannot set a limit for each %s", scope, each)
+			return configError("The policy of a %s cannot set a limit for each %s", scope, each)
 		}
 	}
 	if !inLine && source.setsAffinity() {
-		return configError("%s policies cannot set routing.affinity", scope)
+		return configError("The policy of a %s cannot set routing.affinity", scope)
 	}
 	if !inLine && source.orders() {
-		return configError("%s policies cannot set routing.sort", scope)
+		return configError("The policy of a %s cannot set routing.sort", scope)
 	}
 	// The nearest default of a setting applies, which needs one line of policies. Someone can
 	// hold several roles, and none of them is nearer than another.
 	if !inLine && source.holdsDefault() {
-		return configError("%s policies cannot hold a rule with mode default. Require the setting, or set the default in a policy of the organization, a folder or a key", scope)
+		return configError(`The policy of a %s cannot hold a rule with "mode": "default", so set the default in the policy of the organization, a folder or a key`, scope)
 	}
 	return nil
 }

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // A selector names deployments by the catalog records that they lie under. A request's model field
@@ -57,7 +59,7 @@ type Term struct {
 // ParseSelector reads a selector's terms. Its error is a sentence for whoever wrote the selector.
 func ParseSelector(text string) ([]Term, error) {
 	if len(text) > maxSelectorBytes {
-		return nil, fmt.Errorf("Name what to select in at most %d bytes.", maxSelectorBytes)
+		return nil, fmt.Errorf("Name what to select in at most %s bytes.", setting.Number(maxSelectorBytes))
 	}
 	words := strings.Fields(text)
 	terms := make([]Term, len(words))
@@ -166,7 +168,7 @@ type selectorSet struct {
 	first map[string]int
 }
 
-func (s *Selectors) UnmarshalJSON(raw []byte) error { return json.Unmarshal(raw, &s.entries) }
+func (s *Selectors) UnmarshalJSON(raw []byte) error { return setting.Decode(raw, &s.entries) }
 
 func (s *Selectors) MarshalJSON() ([]byte, error) { return json.Marshal(s.entries) }
 
@@ -261,29 +263,28 @@ func (s *Selectors) holds(names *Names, path *Path) bool {
 
 var selectorIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
-// validate checks each entry of a setting's list. Whether the catalog lists the names is for the
+// selectorEntry takes what can name records of a catalog. Whether one lists the names is for the
 // catalog that a request uses, so a name that none lists yet stays valid and selects nothing.
-func (s *Selectors) validate(setting string) error {
-	for _, entry := range s.entries {
-		terms, err := ParseSelector(entry)
-		if err != nil {
-			return configError("%s: %s", setting, strings.TrimSuffix(err.Error(), "."))
+func selectorEntry(entry string) string {
+	terms, err := ParseSelector(entry)
+	if err != nil {
+		return strings.TrimSuffix(err.Error(), ".")
+	}
+	if len(terms) == 0 {
+		return "Name a model, or a record of the catalog such as provider:azure"
+	}
+	for _, term := range terms {
+		if term.Kind == SelectionKinds[ModelKind] && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
+			return `"auto" names no model, so name one, or a record of the catalog such as provider:azure`
 		}
-		if len(terms) == 0 {
-			return configError("%s has an empty entry", setting)
+		if strings.Contains(term.ID, "*") {
+			return "Name an author, a provider or a group to take all of its models, such as author:openai"
 		}
-		for _, term := range terms {
-			if term.Kind == SelectionKinds[ModelKind] && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
-				return configError("%s has %q, but auto names no model", setting, entry)
-			}
-			for _, id := range []string{term.Author, term.ID} {
-				if id != "" && !selectorIDPattern.MatchString(id) {
-					return configError("%s has %q, but %q is not a catalog ID. To take all of an author, a provider or a group, name it, such as author:openai", setting, entry, id)
-				}
-			}
+		if !selectorIDPattern.MatchString(term.ID) || term.Author != "" && !selectorIDPattern.MatchString(term.Author) {
+			return `Use letters, digits, ".", "_" and "-" in an ID`
 		}
 	}
-	return nil
+	return ""
 }
 
 // NodeLists limit the deployments that a request can use by the catalog's nodes: to those that allow
@@ -311,26 +312,16 @@ func (l *NodeLists) Key() string {
 	return string(raw)
 }
 
-// validate checks the lists of a setting, and puts each in order.
-func (l *NodeLists) validate(setting string) error {
-	if l == nil {
-		return nil
-	}
+// validate checks the lists, and puts each in order.
+func (l *NodeLists) validate() error {
 	lists := &Lists{}
-	for _, list := range []struct {
-		name      string
-		selectors *Selectors
-		entries   *[]string
-	}{{"allow", l.Allow, &lists.Allow}, {"deny", l.Deny, &lists.Deny}} {
-		if list.selectors == nil {
-			continue
-		}
-		if err := list.selectors.validate(setting + "." + list.name); err != nil {
-			return err
-		}
-		*list.entries = list.selectors.entries
+	if l.Allow != nil {
+		lists.Allow = l.Allow.entries
 	}
-	return lists.validate(setting, "entry", "", func(string) bool { return true })
+	if l.Deny != nil {
+		lists.Deny = l.Deny.entries
+	}
+	return lists.validate(selectorEntry)
 }
 
 // EffectiveNodes shows the node lists of several policies: the allow lists that a deployment must

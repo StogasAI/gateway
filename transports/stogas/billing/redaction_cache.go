@@ -166,14 +166,6 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 	if err != nil {
 		return nil, err
 	}
-	exports, err := active.ExportConfig()
-	if err != nil {
-		return nil, err
-	}
-	screenings, err := active.ScreeningConfig()
-	if err != nil {
-		return nil, err
-	}
 	sections := active.ProcessingSources
 	parts := make([]*redaction.Policy, 0, len(sections))
 	for _, processing := range sections {
@@ -210,7 +202,7 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 	if err != nil {
 		return nil, err
 	}
-	return &policy.ActiveProcessing{Config: active, Redaction: combined, Export: exports, Screening: screenings}, nil
+	return &policy.ActiveProcessing{Config: active, Redaction: combined, Export: active.ExportConfig(), Screening: active.ScreeningConfig()}, nil
 }
 
 func conditionalReferenceBytes(source *sharedPolicySource) int64 {

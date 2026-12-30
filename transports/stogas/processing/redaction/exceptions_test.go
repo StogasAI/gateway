@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 func exceptPatterns(expressions ...string) (exceptions Exceptions) {
@@ -276,7 +278,7 @@ func TestExceptionsAreChecked(t *testing.T) {
 		"too many terms":         many,
 		"a fuzzy term too short": {Literals: []Literal{{Text: "Ana", Fuzzy: true}}},
 	} {
-		if _, err := CompilePolicy(Options{Patterns: emails, Exceptions: exceptions}); !errors.Is(err, ErrInvalidPolicy) {
+		if _, err := CompilePolicy(Options{Patterns: emails, Exceptions: exceptions}); !errors.Is(err, setting.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

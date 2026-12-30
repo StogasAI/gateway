@@ -199,7 +199,7 @@ func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
 
 func (v *Inspector) Add(entry InspectionSource) error {
 	if len(v.entries) >= MaxSources {
-		return configError("at most %d sources may apply", MaxSources)
+		return configError("At most %d policies apply to a request", MaxSources)
 	}
 	identity := sha512.Sum512(entry.Config)
 	var document *SourceDocument

@@ -10,6 +10,7 @@ import (
 )
 
 func TestMediaTypeListsTakeLowercaseTypesAndClasses(t *testing.T) {
+	const form = ".0: Use a lowercase media type such as image/png or a class such as image/*"
 	for _, tc := range []struct {
 		types string
 		err   string
@@ -17,17 +18,17 @@ func TestMediaTypeListsTakeLowercaseTypesAndClasses(t *testing.T) {
 		{`{"allow":["image/png","text/*"],"deny":["image/svg+xml"]}`, ""},
 		{`{"allow":[]}`, ""},
 		{`{"deny":["application/vnd.openxmlformats-officedocument.wordprocessingml.document"]}`, ""},
-		{`{}`, "input.mediaTypes requires allow or deny"},
-		{`{"allow":["Image/png"]}`, `input.mediaTypes.allow has "Image/png", which is not a lowercase media type such as image/png or class such as image/*`},
-		{`{"deny":["image"]}`, `input.mediaTypes.deny has "image", which is not`},
-		{`{"deny":["*/*"]}`, `input.mediaTypes.deny has "*/*", which is not`},
-		{`{"deny":["text/plain; charset=utf-8"]}`, `input.mediaTypes.deny has "text/plain; charset=utf-8", which is not`},
-		{`{"deny":["image/png","image/png"]}`, `input.mediaTypes.deny lists "image/png" twice`},
-		{`{"deny":[` + manyTypes(65) + `]}`, "input.mediaTypes.deny lists at most 64 types"},
+		{`{}`, `: Add "allow", "deny" or both`},
+		{`{"allow":["Image/png"]}`, ".allow" + form},
+		{`{"deny":["image"]}`, ".deny" + form},
+		{`{"deny":["*/*"]}`, ".deny" + form},
+		{`{"deny":["text/plain; charset=utf-8"]}`, ".deny" + form},
+		{`{"deny":["image/png","image/png"]}`, ".deny.1: List each entry once"},
+		{`{"deny":[` + manyTypes(65) + `]}`, ".deny: List at most 64 entries"},
 	} {
 		t.Run(tc.types, func(t *testing.T) {
 			_, err := CompileSource([]byte(`{"input":{"mediaTypes":` + tc.types + `}}`))
-			if tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+			if tc.err == "" && err != nil || tc.err != "" && (err == nil || err.Error() != "input.mediaTypes"+tc.err) {
 				t.Fatalf("got %v, want %q", err, tc.err)
 			}
 		})

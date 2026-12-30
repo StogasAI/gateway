@@ -420,7 +420,7 @@ func TestRandomSortWeighsDeploymentsAndKeepsEachTogether(t *testing.T) {
 		candidate("zero", 0, true), candidate("a", 3, true), candidate("unknown", 0, false),
 		candidate("b", 1, true), candidate("a", 3, true),
 	}
-	query, err := CompileRouting("", []Sort{{By: "provider.id"}, {By: "random(deployment.contextWindowTokens)"}})
+	query, err := compileQuery("", Sort{By: "provider.id"}, Sort{By: "random(deployment.contextWindowTokens)"})
 	if err != nil {
 		t.Fatal(err)
 	}

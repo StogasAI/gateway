@@ -35,7 +35,7 @@ func TestRoutingQueryUsesFactsAvailableBeforeInputProcessing(t *testing.T) {
 			{"request.standardTextTokens < 7", false},
 		} {
 			config := policyConfig(1)
-			config.Routing.Query, err = policy.CompileRouting(test.source, nil)
+			config.Routing.Query, err = compileQuery(test.source)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -53,10 +53,10 @@ func TestRoutingQueryUsesFactsAvailableBeforeInputProcessing(t *testing.T) {
 
 func TestRoutingCannotDependOnPostRedactionEstimates(t *testing.T) {
 	for _, expression := range []string{"request.estimatedInputTokens > 0", "request.maximumOutputTokens > 0", "estimated_cost('per_1m_tokens') > decimal('0')"} {
-		if _, err := policy.CompileRouting(expression, nil); err == nil {
+		if _, err := compileQuery(expression); err == nil {
 			t.Fatalf("accepted filter %s", expression)
 		}
-		if _, err := policy.CompileRouting("", []policy.Sort{{By: expression, Direction: "asc"}}); err == nil {
+		if _, err := compileQuery("", policy.Sort{By: expression, Direction: "asc"}); err == nil {
 			t.Fatalf("accepted sort %s", expression)
 		}
 	}

@@ -435,8 +435,8 @@ func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
 	if result, err := check(`{"redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}`); err != nil || result.Status != "valid" || len(result.UncheckedSections) != 0 {
 		t.Fatalf("readable settings were not checked: %+v %v", result, err)
 	}
-	if _, err := check(`{"redaction":{"presets":["email_adress"]}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `unknown redaction preset "email_adress"` {
-		t.Fatalf("an unknown preset was not named: %v", err)
+	if _, err := check(`{"redaction":{"presets":["email_address"],"action":"mask"}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `redaction.action: Use "replace" | "restore" | "refuse" | "record"` {
+		t.Fatalf("an unknown action was not named: %v", err)
 	}
 	// A pattern compiles before a policy with it is saved, that of an export destination too.
 	const destination = `{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":%q}}]}}`

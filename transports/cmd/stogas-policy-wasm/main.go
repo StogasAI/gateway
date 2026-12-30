@@ -18,6 +18,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Each call carries one bounded source or the old source for an edit. Allow
@@ -75,11 +76,7 @@ func inspect() uint64 {
 	input = nil
 	var response any = result
 	if err != nil {
-		status := 400
-		if errors.Is(err, policy.ErrPolicyEditForbidden) {
-			status = 403
-		}
-		response = map[string]any{"error": map[string]any{"message": err.Error(), "status": status}}
+		response = map[string]any{"error": failureOf(err)}
 	}
 	// A chain's result can take megabytes, and this memory never shrinks. So the encoder writes
 	// into one buffer of about the result's size instead of growing its own by doubling.
@@ -92,6 +89,23 @@ func inspect() uint64 {
 	}
 	output = encoded.Bytes()
 	return uint64(uintptr(unsafe.Pointer(&output[0])))<<32 | uint64(len(output))
+}
+
+// failure is what a host reads instead of a result. Issue is the mistake of the policy's writer, apart from its place,
+// which the message states too.
+type failure struct {
+	Message string         `json:"message"`
+	Status  int            `json:"status"`
+	Issue   *setting.Issue `json:"issue,omitempty"`
+}
+
+func failureOf(err error) failure {
+	result := failure{Message: err.Error(), Status: 400}
+	if errors.Is(err, policy.ErrPolicyEditForbidden) {
+		result.Status = 403
+	}
+	result.Issue, _ = errors.AsType[*setting.Issue](err)
+	return result
 }
 
 //go:wasmexport release

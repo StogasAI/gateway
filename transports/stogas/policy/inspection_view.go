@@ -129,11 +129,7 @@ func inspectProcessing(parts []*Processing, effective map[string]any) error {
 	if classification := combineClassification(parts); classification != nil {
 		effective["classification"] = classification
 	}
-	screening, err := combineScreenings(parts)
-	if err != nil {
-		return err
-	}
-	if screening != nil {
+	if screening := combineScreenings(parts); screening != nil {
 		effective["screening"] = screening
 	}
 	if instructions := combineInstructions(parts); instructions != nil {
@@ -145,11 +141,7 @@ func inspectProcessing(parts []*Processing, effective map[string]any) error {
 	if pacing := combinePacing(parts); pacing != nil {
 		effective["pacing"] = pacing
 	}
-	exports, err := combineExports(parts)
-	if err != nil {
-		return err
-	}
-	if exports != nil {
+	if exports := combineExports(parts); exports != nil {
 		effective["export"] = exports
 	}
 	type union struct {

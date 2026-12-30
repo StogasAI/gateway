@@ -1,6 +1,11 @@
 package policy
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
+)
 
 // Output caps what a call can write, on every request that the policy applies to: one that asks for more, or for
 // nothing where its deployment would do more, runs at the cap. A client such as Codex states no limit and cannot be
@@ -53,18 +58,19 @@ func (c *Config) MaxReasoningEffortOrigin() (Origin, bool) {
 }
 
 func (o *Output) validate() error {
-	switch {
-	case o == nil:
-	case *o == Output{}:
-		return configError("output requires maxTokens, maxReasoningEffort or onExceed")
-	case o.MaxTokens != nil && (*o.MaxTokens < 1 || *o.MaxTokens > maxOutputTokens):
-		return configError("output.maxTokens must be a positive integer")
-	case o.MaxReasoningEffort != "" && !slices.Contains(ReasoningEfforts, o.MaxReasoningEffort):
-		return configError("output.maxReasoningEffort must be %s", Enumerated(ReasoningEfforts, "or"))
-	case o.OnExceed != "" && o.OnExceed != OnExceedLower && o.OnExceed != OnExceedRefuse:
-		return configError("output.onExceed must be lower or refuse")
+	if o == nil {
+		return nil
 	}
-	return nil
+	switch {
+	case o.MaxTokens != nil && *o.MaxTokens < 1:
+		return setting.At("maxTokens", "Use a whole number of at least 1")
+	case o.MaxTokens != nil && *o.MaxTokens > maxOutputTokens:
+		return setting.At("maxTokens", "Use a smaller number")
+	}
+	return cmp.Or(
+		setting.Choice("maxReasoningEffort", o.MaxReasoningEffort, ReasoningEfforts...),
+		setting.Choice("onExceed", o.OnExceed, OnExceedLower, OnExceedRefuse),
+	)
 }
 
 // combine joins two policies' caps, of which the lower of each kind holds, and a request is refused where either

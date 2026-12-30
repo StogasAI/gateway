@@ -5,15 +5,18 @@ import (
 	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unsafe"
 
 	"cel.dev/cel-go/common/types"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Query shares each source's checked filter instead of compiling a new
@@ -35,28 +38,6 @@ type Sort struct {
 	// rank gives the place of a candidate among what a list names, and whether
 	// the list names it.
 	rank func(names *Names, path *Path) (place int, listed bool)
-}
-
-const sortKinds = "each routing.sort criterion takes by or order"
-
-// UnmarshalJSON requires exactly one kind, so an empty by cannot sit beside
-// a list unnoticed.
-func (s *Sort) UnmarshalJSON(raw []byte) error {
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &members); err != nil {
-		return err
-	}
-	type plain Sort
-	var value plain
-	if err := decodeStrict(raw, &value); err != nil {
-		return err
-	}
-	_, by := members["by"]
-	if _, order := members["order"]; by == order {
-		return configError(sortKinds)
-	}
-	*s = Sort(value)
-	return nil
 }
 
 // key identifies what a criterion compares. A later criterion with the key
@@ -123,52 +104,68 @@ func (q *Query) WithSort(at int, criterion Sort) *Query {
 	return out
 }
 
-func CompileRouting(filter string, order []Sort) (*Query, error) {
-	return compileRouting(filter, order, &celCompiler{prepare: true})
-}
-
 // A combined view uses stored, already validated expressions. It does not
 // execute them and need not type-check every unchanged ancestor again.
 func compileRouting(filter string, order []Sort, compiler *celCompiler) (*Query, error) {
 	query := &Query{OrderBy: append([]Sort{}, order...)}
 	if filter != "" {
-		query.Filters = []*CELExpression{{Source: filter, kind: "boolean"}}
-	}
-	if err := query.validate(); err != nil {
-		return nil, err
-	}
-	for i, filter := range query.Filters {
-		expression, err := compiler.compile(filter.Source, true)
+		expression, err := compiler.compile(filter, true)
 		if err != nil {
-			return nil, err
+			return nil, setting.Within("filter", err)
 		}
-		query.Filters[i] = expression
+		query.Filters = []*CELExpression{expression}
 	}
+	if len(query.OrderBy) > MaxSorts {
+		return nil, setting.At("sort", "List at most %d criteria", MaxSorts)
+	}
+	seen := make(map[string]bool, len(query.OrderBy))
 	for i := range query.OrderBy {
-		criterion := &query.OrderBy[i]
-		if criterion.Order != nil {
-			criterion.rank = criterion.Order.Find
-			continue
+		criterion, place := &query.OrderBy[i], "sort."+strconv.Itoa(i)
+		if err := criterion.compile(compiler, i == len(query.OrderBy)-1); err != nil {
+			return nil, setting.Within(place, err)
 		}
-		expression, err := compiler.compile(criterion.By, false)
-		if err != nil {
-			return nil, err
+		key := criterion.key()
+		if seen[key] {
+			return nil, setting.At(place, setting.Once)
 		}
-		// A key that is the same for every candidate would order nothing.
-		// random() differs per deployment without reading a field.
-		switch {
-		case expression.random && i != len(query.OrderBy)-1:
-			return nil, configError("random() must be the last sort criterion")
-		case expression.random && criterion.Direction != "":
-			return nil, configError("random() takes no sort direction")
-		case !expression.random && compiler.prepare && expression.reads&^readsRequest == 0:
-			return nil, configError("routing.sort expressions must read what differs by deployment: %s", factsOfDeployments())
-		case !expression.random && criterion.Direction == "":
-			criterion.Direction = "asc"
-		}
-		criterion.expression = expression
+		seen[key] = true
 	}
 	return query, nil
+}
+
+// compile checks the criterion, and compiles its expression. A list of selectors names what to try in
+// the order in which to try it. Nothing can follow random(), which leaves no ties.
+func (s *Sort) compile(compiler *celCompiler, last bool) error {
+	switch {
+	case (s.By != "") == (s.Order != nil):
+		return configError(`Set "by" or "order", not both`)
+	case s.Order != nil && s.Direction != "":
+		return setting.At("direction", "An order takes no direction, so list the entries in the order to try")
+	case s.Order != nil:
+		s.rank = s.Order.Find
+		return setting.Within("order", setting.Entry(selectorEntry).CheckSome(s.Order.entries))
+	}
+	if err := setting.Choice("direction", s.Direction, "asc", "desc"); err != nil {
+		return err
+	}
+	expression, err := compiler.compile(s.By, false)
+	if err != nil {
+		return setting.Within("by", err)
+	}
+	switch {
+	case expression.random && !last:
+		return configError("Put random() last, because it leaves no ties for another criterion")
+	case expression.random && s.Direction != "":
+		return setting.At("direction", "random() takes no direction")
+	// A key that is the same for every candidate would order nothing. random() differs per deployment
+	// without reading a field.
+	case !expression.random && compiler.prepare && expression.reads&^readsRequest == 0:
+		return setting.At("by", "Read what differs by deployment: %s", factsOfDeployments())
+	case !expression.random && s.Direction == "":
+		s.Direction = "asc"
+	}
+	s.expression = expression
+	return nil
 }
 
 // ExpressionBytes accounts for the checked programs retained by this source.
@@ -195,69 +192,6 @@ func (c *Config) visitExpressions(add func(*CELExpression)) {
 	for _, criterion := range c.Routing.Query.OrderBy {
 		add(criterion.expression)
 	}
-}
-
-func (q *Query) validate() error {
-	if q == nil {
-		return nil
-	}
-	if len(q.Filters) == 0 && len(q.OrderBy) == 0 {
-		return configError("routing requires a filter or sort")
-	}
-	if len(q.OrderBy) > MaxSorts {
-		return configError("use no more than four sort criteria")
-	}
-	for _, filter := range q.Filters {
-		if filter == nil || strings.TrimSpace(filter.Source) == "" || len(filter.Source) > MaxCELBytes {
-			return configError("routing filter is invalid")
-		}
-	}
-	seen := map[string]bool{}
-	for i := range q.OrderBy {
-		item := &q.OrderBy[i]
-		if (item.By != "") == (item.Order != nil) {
-			return configError(sortKinds)
-		}
-		key := item.key()
-		if seen[key] {
-			return configError("routing.sort criteria must be unique")
-		}
-		seen[key] = true
-		if item.Order != nil {
-			if err := item.validateOrder(); err != nil {
-				return err
-			}
-			continue
-		}
-		if item.Direction != "" && item.Direction != "asc" && item.Direction != "desc" {
-			return configError("sort direction must be asc or desc")
-		}
-		if strings.TrimSpace(item.By) == "" || len(item.By) > MaxCELBytes {
-			return configError("routing sort expression size is invalid")
-		}
-	}
-	return nil
-}
-
-// validateOrder checks a criterion's list, whose order is that in which to try what it names.
-func (s *Sort) validateOrder() error {
-	if s.Direction != "" {
-		return configError("an order of routing.sort takes no direction; list the entries in the order to try")
-	}
-	if len(s.Order.entries) == 0 {
-		return configError("an order of routing.sort requires at least one entry")
-	}
-	if err := s.Order.validate("routing.sort order"); err != nil {
-		return err
-	}
-	seen := make(map[string]bool, len(s.Order.entries))
-	for _, entry := range s.Order.entries {
-		if seen[entry] {
-			return configError("routing.sort order lists %s twice", entry)
-		}
-		seen[entry] = true
-	}
-	return nil
 }
 
 // FirstFailure returns the index of the first filter that removes a candidate,
@@ -351,7 +285,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 				continue
 			}
 			if criterion.expression == nil {
-				return nil, nil, configError("routing sort has not been compiled")
+				return nil, nil, errors.New("a sort criterion was not compiled")
 			}
 			result, _, err := criterion.expression.evaluate(candidate)
 			if err != nil {
@@ -363,7 +297,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 			if criterion.expression.random {
 				weight, ok := result.(types.Int)
 				if !ok {
-					return nil, nil, configError("routing sort returned an invalid value")
+					return nil, nil, errors.New("a sort criterion returned a value without an order")
 				}
 				id, present := candidate.PolicyValue("deployment.id")
 				if weight < 1 || !present {
@@ -393,7 +327,7 @@ func (q *Query) Sort(candidates []Values, seed func() uint64) ([]int, []bool, er
 			case celDecimal:
 				value.Decimal = result.Decimal
 			default:
-				return nil, nil, configError("routing sort returned an invalid value")
+				return nil, nil, errors.New("a sort criterion returned a value without an order")
 			}
 			keys[i][j] = item{value: value, present: true}
 		}

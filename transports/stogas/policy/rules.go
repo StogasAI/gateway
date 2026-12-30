@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"maps"
 	"slices"
-	"sort"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // Rules are unordered, named settings. Neither a rule's name nor its position gives its settings
@@ -40,100 +42,111 @@ type ruleDocument struct {
 // ruleFields say where a rule's settings apply and with what precedence.
 var ruleFields = []string{"when", "mode", "include", "exclude"}
 
+// errPolicyName is what the name of a rule or of a limit gets that none can have.
+var errPolicyName = configError(`Use up to 48 lowercase letters, digits, "_" and "-", starting with a letter, and not "constructor"`)
+
 func parseRuleDocuments(raw json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (map[string]ruleDocument, error) {
 	if raw == nil {
 		return nil, nil
 	}
 	var entries map[string]json.RawMessage
-	if jsonv2.Unmarshal(raw, &entries) != nil || entries == nil || len(entries) == 0 {
-		return nil, configError("rules require a nonempty object")
+	if jsonv2.Unmarshal(raw, &entries) != nil || len(entries) == 0 {
+		return nil, setting.At("rules", "Add at least one rule")
 	}
 	documents := make(map[string]ruleDocument, len(entries))
-	for name, entry := range entries {
-		if !validPolicyName(name) {
-			return nil, configError("rule names require lowercase letters, digits, underscores or hyphens, starting with a letter, and cannot be constructor")
-		}
-		var fields map[string]json.RawMessage
-		if jsonv2.Unmarshal(entry, &fields) != nil || fields == nil {
-			return nil, configError("rule %q requires an object", name)
-		}
-		settings := make(map[string]json.RawMessage, len(fields))
-		for field, value := range fields {
-			switch {
-			case slices.Contains(ruleFields, field):
-			case inRules(field):
-				settings[field] = value
-			default:
-				return nil, configError("unknown rule field %q", field)
-			}
-		}
-		if len(settings) == 0 {
-			return nil, configError("rule %q requires at least one setting", name)
-		}
-		document, err := sourceDocument(canonicalSourceFields(settings), settings, envelopes)
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		document, err := parseRuleDocument(name, entries[name], envelopes)
 		if err != nil {
-			return nil, err
+			return nil, setting.Within("rules."+name, err)
 		}
-		documents[name] = ruleDocument{fields: fields, source: document}
+		documents[name] = document
 	}
 	return documents, nil
 }
 
-func compileRules(documents map[string]ruleDocument, processing map[[64]byte]*Processing, compiler *celCompiler) ([]Rule, error) {
-	names := make([]string, 0, len(documents))
-	for name := range documents {
-		names = append(names, name)
+func parseRuleDocument(name string, raw json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (ruleDocument, error) {
+	if !validPolicyName(name) {
+		return ruleDocument{}, errPolicyName
 	}
-	sort.Strings(names)
-	rules := make([]Rule, 0, len(names))
-	for _, name := range names {
-		document := documents[name]
-		fields := document.fields
-		rule := Rule{Name: name}
-		if value, ok := fields["mode"]; ok {
-			var mode string
-			if json.Unmarshal(value, &mode) != nil || mode != "default" && mode != "required" && mode != "report_only" {
-				return nil, configError("rule mode must be required, default or report_only")
-			}
-			rule.Default, rule.ReportOnly = mode == "default", mode == "report_only"
+	var fields map[string]json.RawMessage
+	if jsonv2.Unmarshal(raw, &fields) != nil {
+		return ruleDocument{}, configError("Use an object")
+	}
+	settings := make(map[string]json.RawMessage, len(fields))
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		switch {
+		case slices.Contains(ruleFields, field):
+		case slices.Contains(ruleSections, field):
+			settings[field] = fields[field]
+		default:
+			return ruleDocument{}, setting.Unknown(field, slices.Concat(ruleFields, ruleSections))
 		}
-		var err error
-		if rule.When, err = compileWhen("rule", name, fields["when"], compiler); err != nil {
-			return nil, err
-		}
-		if rule.Targets, err = parseTargets("rule", name, fields); err != nil {
-			return nil, err
-		}
-		// A report-only rule names what would have refused a request. Only access, the node lists, the
-		// routing filter and the parameters that must take effect refuse one by themselves: the body that an
-		// input check reads differs from pair to pair, and the other settings change how a request runs
-		// instead of whether it runs.
-		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
-			return nil, configError("rule %q with mode report_only can set only access, routing.nodes, routing.filter and routing.dropParameters", name)
-		}
-		rule.Value, err = document.source.compile(processing, compiler)
+	}
+	if len(settings) == 0 {
+		return ruleDocument{}, setting.AddOne(ruleSections)
+	}
+	source, err := sourceDocument(canonicalSourceFields(settings), settings, envelopes)
+	return ruleDocument{fields: fields, source: source}, err
+}
+
+func compileRules(documents map[string]ruleDocument, processing map[[64]byte]*Processing, compiler *celCompiler) ([]Rule, error) {
+	rules := make([]Rule, 0, len(documents))
+	for _, name := range slices.Sorted(maps.Keys(documents)) {
+		rule, err := compileRule(name, documents[name], processing, compiler)
 		if err != nil {
-			return nil, err
-		}
-		// Every default ordering of a chain applies to every request and candidate, and composition
-		// places each without reading rules; sort expressions can read request fields instead. The
-		// affinity is what random() in the ordering draws from, so it is set where the ordering is.
-		if rule.Value.settings&(permissionSort|permissionAffinity) != 0 && (!rule.Default || rule.When != nil || rule.listed()) {
-			return nil, configError("rule %q can set routing.sort or routing.affinity only with mode default and no when, include or exclude", name)
-		}
-		// One fallback count, one total wait and one reply apply to every candidate, so only a
-		// condition on the request may set them.
-		if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-			return nil, configError("rule %q cannot set routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing because its condition reads what differs by deployment: %s", name, factsOfDeployments())
-		}
-		if document.source.Encrypted() {
-			// Its condition and readable settings can be evaluated without the
-			// root. Open only the active, selected request's encrypted sections.
-			rule.Encrypted = document.source
+			return nil, setting.Within("rules."+name, err)
 		}
 		rules = append(rules, rule)
 	}
 	return rules, nil
+}
+
+func compileRule(name string, document ruleDocument, processing map[[64]byte]*Processing, compiler *celCompiler) (rule Rule, err error) {
+	rule.Name = name
+	fields := document.fields
+	if value, ok := fields["mode"]; ok {
+		var mode string
+		if err := setting.Within("mode", setting.Decode(value, &mode)); err != nil {
+			return rule, err
+		}
+		if err := setting.Choice("mode", mode, "required", "default", "report_only"); err != nil {
+			return rule, err
+		}
+		rule.Default, rule.ReportOnly = mode == "default", mode == "report_only"
+	}
+	if rule.When, err = compileWhen(fields["when"], compiler); err != nil {
+		return rule, err
+	}
+	if rule.Targets, err = parseTargets(fields); err != nil {
+		return rule, err
+	}
+	// A report-only rule names what would have refused a request. Only access, the node lists, the
+	// routing filter and the parameters that must take effect refuse one by themselves: the body that an
+	// input check reads differs from pair to pair, and the other settings change how a request runs
+	// instead of whether it runs.
+	if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
+		return rule, configError(`A report-only rule can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"`)
+	}
+	if rule.Value, err = document.source.compile(processing, compiler); err != nil {
+		return rule, err
+	}
+	// Every default ordering of a chain applies to every request and candidate, and composition
+	// places each without reading rules; sort expressions can read request fields instead. The
+	// affinity is what random() in the ordering draws from, so it is set where the ordering is.
+	if rule.Value.settings&(permissionSort|permissionAffinity) != 0 && (!rule.Default || rule.When != nil || rule.listed()) {
+		return rule, configError(`A rule can set routing.sort or routing.affinity only with "mode": "default" and without when, include or exclude`)
+	}
+	// One fallback count, one total wait and one reply apply to every candidate, so only a
+	// condition on the request may set them.
+	if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
+		return rule, setting.At("when", "A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing cannot read what differs by deployment: %s", factsOfDeployments())
+	}
+	if document.source.Encrypted() {
+		// Its condition and readable settings can be evaluated without the
+		// root. Open only the active, selected request's encrypted sections.
+		rule.Encrypted = document.source
+	}
+	return rule, nil
 }
 
 // Activate resolves one candidate's rules and limits before redaction or token counting.

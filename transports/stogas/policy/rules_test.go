@@ -42,10 +42,11 @@ func TestCELCompilationBudgetSharesRepeatedExpressionsAndBoundsDistinctWork(t *t
 		t.Fatal("repeated expressions were rebuilt or their retained memory was counted repeatedly")
 	}
 	oversized := makeSource(8, 0, false)
-	if _, err := CompileSource(oversized); err == nil || !strings.Contains(err.Error(), "CEL compilation limit") {
+	const tooMuch = "rules.rule_3.when: The expressions of this policy hold more than 4,096 names, constants and operators"
+	if _, err := CompileSource(oversized); err == nil || err.Error() != tooMuch {
 		t.Fatalf("source work limit was bypassed: %v", err)
 	}
-	if _, err := InspectSource(oversized); err == nil || !strings.Contains(err.Error(), "CEL compilation limit") {
+	if _, err := InspectSource(oversized); err == nil || err.Error() != tooMuch {
 		t.Fatalf("inspection did not enforce the source work limit: %v", err)
 	}
 	// The node limit bounds each policy. Policies near it combine, since a
@@ -540,7 +541,8 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 		`{"rules":{"r":{"when":"provider.id == 'openai'","mode":"default","routing":{"sort":[]}}}}`,
 		`{"rules":{"r":{"when":"[1].exists(deployment, deployment == 1)","routing":{"sort":[{"by":"random()"}]}}}}`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "only with mode default and no when") {
+		if _, err := CompileSource([]byte(raw)); err == nil ||
+			err.Error() != `rules.r: A rule can set routing.sort or routing.affinity only with "mode": "default" and without when, include or exclude` {
 			t.Fatalf("conditional or required rule ordering accepted: %s: %v", raw, err)
 		}
 	}
@@ -550,7 +552,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 		t.Fatalf("required and default ordering rejected: %v", err)
 	}
 	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"order":["deployment:deployment-a"]}]}}}}`
-	if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "set routing.sort in one rule at most") {
+	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.sort: Set routing.sort in one rule at most" {
 		t.Fatalf("second default ordering accepted: %s: %v", raw, err)
 	}
 	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"order":["deployment:deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
@@ -814,8 +816,8 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
 		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","pacing":{"intervalMilliseconds":100}}}}`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "its condition reads what differs by deployment: author, model, deployment, route, provider or credential fields, or "+
-			"request.maxOutputTokens, request.reasoningEffort or request.store") {
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.r.when: A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing cannot read "+
+			"what differs by deployment: author, model, deployment, route, provider or credential fields, or request.maxOutputTokens, request.reasoningEffort or request.store" {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
 	}
@@ -855,7 +857,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"rules":{"r":{"routing":{"fallbackOrder":"deployments"}}}}`,
 	} {
 		for _, scope := range []Scope{CredentialScope, RoleScope, MemberScope} {
-			if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: scope, Value: ruleSource(t, raw)}}); err == nil || !strings.Contains(err.Error(), string(scope)+" policies cannot") {
+			if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: scope, Value: ruleSource(t, raw)}}); err == nil || !strings.HasPrefix(err.Error(), "The policy of a "+string(scope)+" cannot set routing.") {
 				t.Fatalf("%s ordering accepted: %s: %v", scope, raw, err)
 			}
 		}
@@ -870,7 +872,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"timeouts":{"totalSeconds":60}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","timeouts":{"totalSeconds":60}}}}`,
 	} {
-		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || !strings.Contains(err.Error(), "credential policies cannot") {
+		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || err.Error() != "The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing" {
 			t.Fatalf("credential request-wide setting accepted: %s: %v", raw, err)
 		}
 	}
@@ -961,7 +963,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"fallbacks":0}}`,
 	} {
 		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
-		if err == nil || !strings.Contains(err.Error(), "mode report") {
+		if err == nil || err.Error() != `rules.trial: A report-only rule can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"` {
 			t.Fatalf("%s: %v", body, err)
 		}
 	}
@@ -1384,7 +1386,7 @@ func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
 			t.Fatalf("%+v: composed %q, origin %+v %v", test, config.Routing.MissingEncryptionKeys, origin, set)
 		}
 	}
-	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || !strings.Contains(err.Error(), "routing.missingEncryptionKeys must be skip or refuse") {
+	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || err.Error() != `routing.missingEncryptionKeys: Use "skip" | "refuse"` {
 		t.Fatalf("an unknown choice compiled: %v", err)
 	}
 	// A rule's condition may read the candidate, because each pair decides for itself.
@@ -1453,7 +1455,7 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 	}
 	// Rules have no order, and one request can match both.
 	raw := `{"rules":{"a":{"when":"request.storedInput","routing":{"fallbackOrder":"credentials"}},"b":{"mode":"default","routing":{"fallbackOrder":"deployments"}}}}`
-	if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "set routing.fallbackOrder in one rule at most") {
+	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.fallbackOrder: Set routing.fallbackOrder in one rule at most" {
 		t.Fatalf("two rules set the fallback order: %v", err)
 	}
 }

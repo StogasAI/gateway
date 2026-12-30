@@ -2,7 +2,6 @@ package policy
 
 import (
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -66,23 +65,24 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 	if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{}`)}, {Scope: CredentialScope, Value: ruleSource(t, output(`{"maxTokens":8192}`))}}); err != nil {
 		t.Fatal(err)
 	}
+	const efforts = `Use "minimal" | "low" | "medium" | "high" | "xhigh" | "max"`
 	for caps, reason := range map[string]string{
-		`{}`:                             "requires maxTokens, maxReasoningEffort or onExceed",
-		`{"maxTokens":0}`:                "positive integer",
-		`{"maxTokens":-1}`:               "positive integer",
-		`{"maxTokens":9007199254740992}`: "positive integer",
-		`{"maxTokens":1.5}`:              "invalid source configuration",
-		`{"maxTokens":"8192"}`:           "invalid source configuration",
-		`{"maxTokens":null}`:             "cannot be null",
-		`{"maxReasoningEffort":"none"}`:  "minimal, low, medium, high, xhigh or max",
-		`{"maxReasoningEffort":"LOW"}`:   "minimal, low, medium, high, xhigh or max",
-		`{"maxReasoningEffort":""}`:      "must not be empty",
-		`{"onExceed":"fail"}`:            "lower or refuse",
-		`{"onExceed":""}`:                "must not be empty",
-		`{"max_tokens":8192}`:            "max_tokens",
-		`8192`:                           "invalid source configuration",
+		`{}`:                             `: Add at least one of "maxTokens" | "maxReasoningEffort" | "onExceed"`,
+		`{"maxTokens":0}`:                ".maxTokens: Use a whole number of at least 1",
+		`{"maxTokens":-1}`:               ".maxTokens: Use a whole number of at least 1",
+		`{"maxTokens":9007199254740992}`: ".maxTokens: Use a smaller number",
+		`{"maxTokens":1.5}`:              ".maxTokens: Use a whole number",
+		`{"maxTokens":"8192"}`:           ".maxTokens: Use a whole number",
+		`{"maxTokens":null}`:             ".maxTokens: Write a value, or remove it",
+		`{"maxReasoningEffort":"none"}`:  ".maxReasoningEffort: " + efforts,
+		`{"maxReasoningEffort":"LOW"}`:   ".maxReasoningEffort: " + efforts,
+		`{"maxReasoningEffort":""}`:      ".maxReasoningEffort: Write a value, or remove it",
+		`{"onExceed":"fail"}`:            `.onExceed: Use "lower" | "refuse"`,
+		`{"onExceed":""}`:                ".onExceed: Write a value, or remove it",
+		`{"max_tokens":8192}`:            `.max_tokens: There is no such setting. Use "maxTokens" | "maxReasoningEffort" | "onExceed"`,
+		`8192`:                           ": Use an object",
 	} {
-		if _, err := CompileSource([]byte(output(caps))); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), reason) {
+		if _, err := CompileSource([]byte(output(caps))); !errors.Is(err, ErrInvalidConfig) || err.Error() != "output"+reason {
 			t.Errorf("%s: %v, want %q", caps, err, reason)
 		}
 	}

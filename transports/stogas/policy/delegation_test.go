@@ -178,23 +178,30 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 			}
 		}
 	}
-	const form = "must be true, false, or an object with allow or deny lists of sections"
+	const (
+		form    = `: Use true | false, or an object with "allow", "deny" or both, each a list of sections`
+		none    = ": Use false to allow none"
+		section = `: Use a section, such as "routing" or "access.networks"`
+	)
 	for permission, message := range map[string]string{
-		`null`: form, `"input"`: form, `["input"]`: form, `{}`: form, `{"deny":true}`: form, `{"allow":"input"}`: form,
-		`{"allow":["input"],"except":[]}`:      form,
-		`{"allow":[]}`:                         "allow requires at least one section; use false to allow none",
-		`{"allow":[],"deny":["input"]}`:        "allow requires at least one section; use false to allow none",
-		`{"allow":["input"],"deny":["input"]}`: "deny holds every section that it allows; use false to allow none",
-		`{"deny":["nothing"]}`:                 `invalid or repeated policy section "nothing"`,
-		`{"allow":["input","input"]}`:          `invalid or repeated policy section "input"`,
-		`{"allow":["routing.models"]}`:         `invalid or repeated policy section "routing.models"`,
+		`null`: ": Write a value, or remove it", `"input"`: form, `["input"]`: form,
+		`{}`:                                   `: Add "allow", "deny" or both`,
+		`{"deny":true}`:                        ".deny: Use a list",
+		`{"allow":"input"}`:                    ".allow: Use a list",
+		`{"allow":["input"],"except":[]}`:      `.except: There is no such setting. Use "allow" | "deny"`,
+		`{"allow":[]}`:                         ".allow" + none,
+		`{"allow":[],"deny":["input"]}`:        ".allow" + none,
+		`{"allow":["input"],"deny":["input"]}`: ".deny" + none,
+		`{"deny":["nothing"]}`:                 ".deny.0" + section,
+		`{"allow":["input","input"]}`:          ".allow.1: List each entry once",
+		`{"allow":["routing.models"]}`:         ".allow.0" + section,
 	} {
-		if _, err := CompileSource([]byte(`{"delegation":{"keys":` + permission + `}}`)); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(`{"delegation":{"keys":` + permission + `}}`)); !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation.keys"+message {
 			t.Errorf("%s: %v, want %q", permission, err, message)
 		}
 	}
-	for _, permission := range []string{`{"allow":["limits"]}`, `{"allow":["delegation","input"]}`} {
-		if _, err := CompileSource([]byte(`{"delegation":{"requests":` + permission + `}}`)); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "request permissions cannot allow limits or delegation") {
+	for permission, entry := range map[string]string{`{"allow":["limits"]}`: "0", `{"allow":["input","delegation"]}`: "1"} {
+		if _, err := CompileSource([]byte(`{"delegation":{"requests":` + permission + `}}`)); !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation.requests.allow."+entry+": Requests can never set limits or delegation" {
 			t.Errorf("requests %s: %v", permission, err)
 		}
 	}
@@ -290,23 +297,24 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 		}
 	}
 	const id = "019a0100-0000-7000-8000-000000000001"
+	const names = `"resources" | "folders" | "roles" | "members" | "credentials" | "keys" | "requests", or one resource such as "key:<ID>"`
 	for delegation, message := range map[string]string{
-		`{}`:                      "delegation requires an object with at least one permission",
-		`[]`:                      "delegation requires an object with at least one permission",
-		`{"keys":null}`:           "a policy permission must be true, false, or an object with allow or deny lists of sections",
-		`{"resources":null}`:      "a policy permission must be true, false, or an object with allow or deny lists of sections",
-		`{"key":true}`:            `unknown delegation entry "key"; use resources, requests, folders, roles, members, credentials, keys, or one resource such as key:<ID>`,
-		`{"Keys":true}`:           `unknown delegation entry "Keys"`,
-		`{"key:not-an-id":false}`: `unknown delegation entry "key:not-an-id"`,
-		`{"key:` + strings.ToUpper(id) + `":false}`: "unknown delegation entry",
-		`{"keys:` + id + `":false}`:                 "unknown delegation entry",
-		`{"organization:` + id + `":false}`:         "unknown delegation entry",
-		`{"request:` + id + `":false}`:              "unknown delegation entry",
-		`{"key:service":false}`:                     "unknown delegation entry",
-		`{"` + id + `":false}`:                      "unknown delegation entry",
-		`{"keys":true,"keys":false}`:                "invalid source configuration JSON",
+		`{}`:                      ": Add at least one of " + names,
+		`[]`:                      ": Use an object",
+		`{"keys":null}`:           ".keys: Write a value, or remove it",
+		`{"resources":null}`:      ".resources: Write a value, or remove it",
+		`{"key":true}`:            ".key: Use " + names,
+		`{"Keys":true}`:           ".Keys: Use " + names,
+		`{"key:not-an-id":false}`: ".key:not-an-id: Use " + names,
+		`{"key:` + strings.ToUpper(id) + `":false}`: ".key:" + strings.ToUpper(id) + ": Use " + names,
+		`{"keys:` + id + `":false}`:                 ".keys:" + id + ": Use " + names,
+		`{"organization:` + id + `":false}`:         ".organization:" + id + ": Use " + names,
+		`{"request:` + id + `":false}`:              ".request:" + id + ": Use " + names,
+		`{"key:service":false}`:                     ".key:service: Use " + names,
+		`{"` + id + `":false}`:                      "." + id + ": Use " + names,
+		`{"keys":true,"keys":false}`:                ".keys: Write this name once",
 	} {
-		if _, err := CompileSource([]byte(`{"delegation":` + delegation + `}`)); !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), message) {
+		if _, err := CompileSource([]byte(`{"delegation":` + delegation + `}`)); !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation"+message {
 			t.Errorf("%s: %v, want %q", delegation, err, message)
 		}
 	}
@@ -315,7 +323,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 	for range 20 {
 		member := ruleSource(t, `{"delegation":{"role:`+id+`":false,"key:`+id+`":false,"folder:`+id+`":false}}`)
 		_, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: empty}, {Scope: MemberScope, Value: member}, {Scope: KeyScope, Value: empty}})
-		if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), "member policies cannot delegate folder policy edits") {
+		if !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation.folder:"+id+": The policy of a member governs none of these" {
 			t.Fatalf("a member policy delegated single resources: %v", err)
 		}
 	}

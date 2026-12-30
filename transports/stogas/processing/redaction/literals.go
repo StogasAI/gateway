@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 const (
@@ -26,38 +28,43 @@ type Literal struct {
 	Fuzzy      bool   `json:"fuzzy"`
 }
 
+// ValidateLiterals checks the terms of one or several redactions, and their bounds together.
 func ValidateLiterals(rules []Literal) error {
 	if len(rules) > MaxLiterals {
-		return policyError("literal count exceeds %d", MaxLiterals)
+		return setting.At("", "Use at most %s values in all groups together", setting.Number(MaxLiterals))
 	}
 	total := 0
 	for _, rule := range rules {
-		if len(rule.Text) == 0 || len(rule.Text) > MaxLiteralBytes || !utf8.ValidString(rule.Text) {
-			return policyError("literal text must be valid UTF-8 and 1–256 bytes")
+		size, err := rule.Validate()
+		if err != nil {
+			return err
 		}
-		form := foldedForms.ofTerm(rule.Text)
-		if len(bytes.TrimSpace(form)) == 0 {
-			return policyError("literal text requires a visible character")
-		}
-		if len(form) > MaxLiteralBytes {
-			return policyError("literal text exceeds %d bytes in its normal form", MaxLiteralBytes)
-		}
-		total += max(len(rule.Text), len(form))
-		if total > MaxLiteralTotalBytes {
-			return policyError("literal text exceeds %d bytes", MaxLiteralTotalBytes)
-		}
-		if rule.Fuzzy {
-			if len(form) < 8 || len(form) > 64 || !wholeWord(rule) || !asciiWord(form[0]) || !asciiWord(form[len(form)-1]) {
-				return policyError("fuzzy literals require 8–64 ASCII bytes and word boundaries")
-			}
-			for _, b := range form {
-				if b < 32 || b > 126 {
-					return policyError("fuzzy literals require printable ASCII")
-				}
-			}
+		if total += size; total > MaxLiteralTotalBytes {
+			return setting.At("", "Use at most %s bytes of values in all groups together", setting.Number(MaxLiteralTotalBytes))
 		}
 	}
 	return nil
+}
+
+// Validate checks one term, and returns the bytes that it counts of MaxLiteralTotalBytes.
+func (rule Literal) Validate() (size int, err error) {
+	if err := setting.Bytes("", rule.Text, MaxLiteralBytes); err != nil {
+		return 0, err
+	}
+	form := foldedForms.ofTerm(rule.Text)
+	if len(bytes.TrimSpace(form)) == 0 {
+		return 0, setting.At("", "Write a visible character")
+	}
+	if len(form) > MaxLiteralBytes {
+		return 0, setting.At("", "Use a shorter text, whose normal form has at most %d bytes", MaxLiteralBytes)
+	}
+	if rule.Fuzzy && (len(form) < 8 || len(form) > 64 || !asciiWord(form[0]) || !asciiWord(form[len(form)-1]) || slices.ContainsFunc(form, func(b byte) bool { return b < 32 || b > 126 })) {
+		return 0, setting.At("", `Fuzzy matching needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`)
+	}
+	if rule.Fuzzy && !wholeWord(rule) {
+		return 0, setting.At("", "Fuzzy matching finds only whole words, so remove wholeWord or fuzzy")
+	}
+	return max(len(rule.Text), len(form)), nil
 }
 
 type literalAnchor struct{ rule, offset, length int }

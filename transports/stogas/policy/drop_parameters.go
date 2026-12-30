@@ -3,7 +3,11 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	"fmt"
 	"slices"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 // DropParameters says which parameters of a request a deployment without them may leave out: every one with true,
@@ -22,19 +26,25 @@ func (d *DropParameters) UnmarshalJSON(raw []byte) error {
 		*d = DropParameters{Allow: []string{}, sorted: true}
 		return nil
 	}
+	if jsontext.Value(raw).Kind() != '{' {
+		return configError(`Use true | false, or an object with "allow", "deny" or both, each a list of parameters`)
+	}
 	var lists Lists
-	if decodeStrict(raw, &lists) != nil {
-		return configError("routing.dropParameters must be true, false, or an object with allow or deny lists of parameters")
+	if err := setting.Decode(raw, &lists); err != nil {
+		return err
 	}
 	if lists.Allow != nil && len(lists.Allow) == 0 {
-		return configError("routing.dropParameters.allow requires at least one parameter; use false to allow none")
+		return setting.At("allow", noneAllowed)
 	}
-	for _, value := range slices.Concat(lists.Allow, lists.Deny) {
-		if name, known := meantParam(value); known && name != value && RequestParams[name] {
-			return configError("routing.dropParameters has %q; use %q", value, name)
+	if err := lists.validate(func(name string) string {
+		if RequestParams[name] {
+			return ""
 		}
-	}
-	if err := lists.validate("routing.dropParameters", "parameter", droppedDomain.hint, droppedDomain.valid); err != nil {
+		if meant := ParamOf(name); RequestParams[meant] {
+			return fmt.Sprintf("Use %q", meant)
+		}
+		return `Use the name of a parameter that a deployment can leave out, such as "seed", or "unknown_fields"`
+	}); err != nil {
 		return err
 	}
 	*d = DropParameters(lists)

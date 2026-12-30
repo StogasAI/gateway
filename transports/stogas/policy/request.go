@@ -7,8 +7,12 @@ import (
 	"sync/atomic"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
+
+// maxRequestSourceBytes bounds the policy that a request brings.
+const maxRequestSourceBytes = 16 << 10
 
 // ErrRequestPolicyDenied is a request policy that the saved policies do not allow.
 var ErrRequestPolicyDenied = errors.New("request policy is not permitted by this API key")
@@ -37,15 +41,15 @@ type Request struct {
 }
 
 func CompileRequest(raw []byte, organizationID string, key customerkey.Keys) (*Request, error) {
-	if len(raw) == 0 || len(raw) > 16<<10 {
-		return nil, configError("request policy exceeds the size limit")
+	if len(raw) > maxRequestSourceBytes {
+		return nil, configError("The policy of a request holds at most %s bytes", setting.Number(maxRequestSourceBytes))
 	}
 	document, err := ParseSourceDocument(raw)
 	if err != nil {
 		return nil, err
 	}
-	if document.usedSections&^requestPermissions != 0 {
-		return nil, configError("request policies cannot set limits or delegation")
+	if denied := document.usedSections &^ requestPermissions; denied != 0 {
+		return nil, setting.At(denied.sectionNames()[0], "The policy of a request cannot set this")
 	}
 	request := &Request{sections: document.usedSections, digest: document.Digest()}
 	if document.Encrypted() {
@@ -96,7 +100,7 @@ func ApplyRequest(parent *Config, request *Request) (*Config, error) {
 		return nil, err
 	}
 	if len(parent.sources) == 0 {
-		return nil, configError("request policies require compiled saved sources")
+		return nil, errors.New("a request policy joins a chain without its saved policies")
 	}
 	// The saved chain already leaves out the rules that it skips.
 	if err := source.validateTargets(RequestScope); err != nil {

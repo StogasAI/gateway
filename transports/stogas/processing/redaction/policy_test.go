@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
 var supportedPatterns = [...]Pattern{
@@ -284,7 +286,7 @@ func TestInvalidPoliciesFailWithoutEchoingExpressions(t *testing.T) {
 	tests = append(tests, tooComplex)
 
 	for index, options := range tests {
-		if _, err := CompilePolicy(options); !errors.Is(err, ErrInvalidPolicy) {
+		if _, err := CompilePolicy(options); !errors.Is(err, setting.ErrInvalid) {
 			t.Fatalf("invalid policy %d returned %v", index, err)
 		} else if strings.Contains(err.Error(), "TOPSECRET") {
 			t.Fatalf("policy error exposed expression: %v", err)
@@ -530,7 +532,7 @@ func FuzzCustomPatternRedaction(f *testing.F) {
 		// large adversarial and million-token-sized inputs against the budget.
 		source = source[:min(len(source), 4096)]
 		policy, err := CompilePolicy(Options{CustomPatterns: []CustomPattern{{Expression: expression}}})
-		if errors.Is(err, ErrInvalidPolicy) {
+		if errors.Is(err, setting.ErrInvalid) {
 			return
 		}
 		if err != nil {

@@ -52,7 +52,7 @@ func (c *celCheck) run() error {
 		// joined list through every join, so a few joins would build a list
 		// that costs far more to read than its length shows.
 		if !c.collected[id] {
-			return configError("lists cannot be joined with +")
+			return configError("Lists cannot be joined with +")
 		}
 	}
 	return nil
@@ -66,14 +66,14 @@ func (c *celCheck) visit(expression ast.Expr) error {
 		read.Kind() == types.ListKind && slices.ContainsFunc(read.Parameters(), func(element *types.Type) bool {
 			return element.Kind() == types.ListKind || element.Kind() == types.MapKind
 		}) {
-		return configError("expressions cannot build maps, objects or lists of lists")
+		return configError("Expressions cannot build maps, objects or lists of lists")
 	}
 	switch expression.Kind() {
 	case ast.SelectKind:
 		selection := expression.AsSelect()
 		parent := c.tree.GetType(selection.Operand().ID())
 		if parent.IsExactType(cel.DynType) {
-			return configError("conditional settings require typed field access")
+			return configError("Read %s from a value of one type", selection.FieldName())
 		}
 		c.testsOther = c.testsOther || selection.IsTestOnly() && !modelCELType(parent)
 	case ast.ComprehensionKind:
@@ -109,28 +109,25 @@ func (c *celCheck) call(id int64, call ast.CallExpr) error {
 		overloads.TimeGetDayOfMonth, overloads.TimeGetDayOfWeek, overloads.TimeGetHours, overloads.TimeGetMinutes,
 		overloads.TimeGetSeconds, overloads.TimeGetMilliseconds:
 		if len(args) == 1 && !validCELTimeZone(call.FunctionName(), args[0]) {
-			return configError("time zone must be a quoted IANA name or UTC offset")
+			return configError("Write the time zone as a quoted IANA name or UTC offset, such as 'Europe/Berlin' or '+02:00'")
 		}
 	case "decimal":
-		if len(args) != 1 || args[0].Kind() != ast.LiteralKind {
-			return configError("decimal requires a quoted constant")
-		}
 		text, ok := args[0].AsLiteral().(types.String)
 		if _, valid := DecimalValue(string(text)); !ok || !valid {
-			return configError("invalid exact decimal")
+			return configError(quotedAmount)
 		}
 	case "blendedPrice":
 		return checkBlendedPrice(args)
 	case "random":
 		if c.condition || id != c.tree.Expr().ID() {
-			return configError("random() can only be a whole sort criterion")
+			return configError("Use random() only as a whole sort criterion")
 		}
 	case overloads.Matches:
 		// A pattern from the request or the catalog would compile on every
 		// evaluation, at a size that no save checked, and fail on its first
 		// unbalanced bracket.
 		if len(args) == 0 || args[len(args)-1].Kind() != ast.LiteralKind {
-			return configError("matches requires a quoted constant pattern")
+			return configError("Write the pattern of matches() as a quoted constant")
 		}
 		pattern, _ := args[len(args)-1].AsLiteral().(types.String)
 		program, err := compileCELPattern(string(pattern))
@@ -140,24 +137,21 @@ func (c *celCheck) call(id int64, call ast.CallExpr) error {
 		c.patternBytes += 512 + len(pattern) + len(program.Inst)*64
 	case operators.Divide, operators.Modulo:
 		if len(args) == 2 && args[1].Kind() == ast.LiteralKind && args[1].AsLiteral().Equal(types.IntZero) == types.True {
-			return configError("division by zero")
+			return configError("This divides by zero")
 		}
 	}
 	return nil
 }
 
 func checkBlendedPrice(args []ast.Expr) error {
-	if len(args) != 2 && len(args) != 3 {
-		return configError("invalid price expression")
-	}
 	for _, arg := range args {
 		number, ok := arg.AsLiteral().(types.Int)
 		if !ok || number < 0 || number > types.Int(maxPriceArgument) {
-			return configError("price weights and prompt size must be nonnegative safe integer constants")
+			return configError("Write the weights and the prompt size of blendedPrice() as whole numbers, such as blendedPrice(3, 1, 200000)")
 		}
 	}
 	if args[0].AsLiteral().(types.Int)+args[1].AsLiteral().(types.Int) == 0 {
-		return configError("price weights must have a positive total")
+		return configError("Give blendedPrice() at least one weight above 0")
 	}
 	return nil
 }

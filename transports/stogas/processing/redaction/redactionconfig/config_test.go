@@ -94,44 +94,53 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 	}
 }
 
+// Each mistake names the setting and what to write there. A policy compiles its patterns itself, because
+// those of its rules share one bound with them.
 func TestAMistakeInARedactionIsRefused(t *testing.T) {
+	const (
+		some   = ": Add at least one entry"
+		once   = ": List each entry once"
+		none   = "presets: Add presets, a custom pattern or literals"
+		preset = `presets.0: Use "email_address" | "phone_number" | "social_security_number" | "credit_card_number" | "ip_address" | "api_keys_and_secrets" | ` +
+			`"bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`
+		part   = `parts.0: Use "request" | "system" | "user" | "assistant" | "tool_results" | "tools" | "response"`
+		unused = "placeholder: Add a custom pattern or literals, whose matches the placeholder replaces"
+		fuzzy  = `literals.0.values.1: Fuzzy matching needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`
+	)
+	values := func(count int) string { return `["` + strings.Repeat(`x","`, count-1) + `x"]` }
 	for source, want := range map[string]string{
-		`{"presets":[]}`:                                "redaction presets require at least one preset",
-		`{"presets":["email"]}`:                         `unknown redaction preset "email"`,
-		`{"presets":["email_address","email_address"]}`: `duplicate redaction preset "email_address"`,
-		`{"customPattern":"` + strings.Repeat("x", MaxCustomPatternBytes+1) + `"}`: "a custom pattern has 1 to 512 bytes",
-		`{"customPattern":""}`:         "a custom pattern has 1 to 512 bytes",
-		`{"literals":[]}`:              "invalid literal groups",
-		`{"literals":[{"values":[]}]}`: "literal groups require 1–1,000 values in total",
-		`{"literals":[{"values":["` + strings.Repeat(`x","`, redaction.MaxLiterals) + `x"]}]}`: "literal groups require 1–1,000 values in total",
-		`{"presets":["email_address"],"parts":[]}`:                                             "redaction parts require at least one part",
-		`{"presets":["email_address"],"parts":["reply"]}`:                                      `unknown redaction part "reply"`,
-		`{"presets":["email_address"],"parts":["user","user"]}`:                                `redaction part "user" is named twice`,
-		`{"presets":["email_address"],"parts":["request","user"]}`:                             `redaction part "user" is named twice`,
-		`{"presets":["email_address"],"action":"hide"}`:                                        `unknown redaction action "hide"`,
-		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:      "a redaction that restores values reads only request parts",
-		`{"customPattern":"x+","placeholder":""}`:                                              "a redaction placeholder names what a custom pattern or literals find",
-		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                  "a redaction placeholder names what a custom pattern or literals find",
-		`{"customPattern":"x+","placeholder":"employee"}`:                                      `a placeholder has up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
-		`{"action":"refuse"}`:                                                                          "redaction parts, action and exceptions need a preset, a custom pattern or literals",
-		`{"parts":["user"]}`:                                                                           "redaction parts, action and exceptions need a preset, a custom pattern or literals",
-		`{"exceptions":{"customPattern":"x+"}}`:                                                        "redaction parts, action and exceptions need a preset, a custom pattern or literals",
-		`{"presets":["email_address"],"exceptions":{}}`:                                                "redaction exceptions need a custom pattern or literals",
-		`{"presets":["email_address"],"exceptions":{"customPattern":""}}`:                              "a custom pattern has 1 to 512 bytes",
-		`{"presets":["email_address"],"exceptions":{"literals":[]}}`:                                   "invalid literal groups",
-		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`:                   "literal text requires a visible character",
-		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[]}],"customPattern":"x+"}}`: "literal groups require 1–1,000 values in total",
+		`{"presets":[]}`:                                `presets` + some,
+		`{"presets":["email"]}`:                         preset,
+		`{"presets":["Email_Address"]}`:                 preset,
+		`{"presets":["email_address","email_address"]}`: `presets.1` + once,
+		`{"literals":[]}`:                               `literals` + some,
+		`{"literals":[{"values":[]}]}`:                  `literals.0.values` + some,
+		`{"literals":[{"values":["Aurora"]},{"values":["Falcon","\u200b"]}]}`:                    `literals.1.values.1: Write a visible character`,
+		`{"literals":[{"values":["` + strings.Repeat("x", redaction.MaxLiteralBytes+1) + `"]}]}`: `literals.0.values.0: Use at most 256 bytes`,
+		`{"literals":[{"values":` + values(redaction.MaxLiterals) + `},{"values":["y"]}]}`:       `literals: Use at most 1,000 values in all groups together`,
+		`{"literals":[{"values":["project falcon","falcon"],"fuzzy":true}]}`:                     fuzzy,
+		`{"literals":[{"values":["project falcon","project falcon!"],"fuzzy":true}]}`:            fuzzy,
+		`{"literals":[{"values":["project falcon"],"fuzzy":true,"wholeWord":false}]}`:            `literals.0.wholeWord: Fuzzy matching finds only whole words, so remove wholeWord or fuzzy`,
+		`{"presets":["email_address"],"parts":[]}`:                                               `parts` + some,
+		`{"presets":["email_address"],"parts":["reply"]}`:                                        part,
+		`{"presets":["email_address"],"parts":["user","user"]}`:                                  `parts.1` + once,
+		`{"presets":["email_address"],"parts":["request","user"]}`:                               `parts.1: "request" already holds this part, so remove "user" or "request"`,
+		`{"presets":["email_address"],"action":"hide"}`:                                          `action: Use "replace" | "restore" | "refuse" | "record"`,
+		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:        `parts: "restore" works on the request, so remove "response"`,
+		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                    unused,
+		`{"customPattern":"x+","placeholder":"employee"}`:                                        `placeholder: Use up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
+		`{"action":"refuse"}`:                                                                          none,
+		`{"parts":["user"]}`:                                                                           none,
+		`{"exceptions":{"customPattern":"x+"}}`:                                                        none,
+		`{"presets":["email_address"],"exceptions":{}}`:                                                `exceptions: Add at least one of "customPattern" | "literals"`,
+		`{"presets":["email_address"],"exceptions":{"literals":[]}}`:                                   `exceptions.literals` + some,
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`:                   `exceptions.literals.0.values.0: Write a visible character`,
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[]}],"customPattern":"x+"}}`: `exceptions.literals.0.values` + some,
 	} {
 		config, err := read[Source](t, source).Config()
 		if err == nil || err.Error() != want || config != nil {
 			t.Errorf("%.120s: %v, want %q", source, err, want)
 		}
-	}
-	if err := (&Config{}).Validate(); err == nil {
-		t.Error("a redaction without its presets was accepted")
-	}
-	if err := (*Config)(nil).Validate(); err != nil {
-		t.Errorf("no redaction: %v", err)
 	}
 }
 
@@ -187,11 +196,11 @@ func TestTheRedactionOfRecordsReadsAndReplacesEverything(t *testing.T) {
 		t.Fatalf("a policy reads back as %s", raw)
 	}
 	for raw, want := range map[string]string{
-		`{}`:                                    "the redaction of a destination needs a preset, a custom pattern or literals",
-		`{"exceptions":{"customPattern":"x+"}}`: "the redaction of a destination needs a preset, a custom pattern or literals",
-		`{"presets":[]}`:                        "redaction presets require at least one preset",
-		`{"literals":[]}`:                       "invalid literal groups",
-		`{"presets":["email"]}`:                 `unknown redaction preset "email"`,
+		`{}`:                                    "presets: Add presets, a custom pattern or literals",
+		`{"exceptions":{"customPattern":"x+"}}`: "presets: Add presets, a custom pattern or literals",
+		`{"presets":[]}`:                        "presets: Add at least one entry",
+		`{"literals":[]}`:                       "literals: Add at least one entry",
+		`{"placeholder":"NAME"}`:                "presets: Add presets, a custom pattern or literals",
 	} {
 		broken := read[Detectors](t, raw)
 		if _, err := broken.ForRecords(); err == nil || err.Error() != want {
