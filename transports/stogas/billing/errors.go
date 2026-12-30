@@ -84,8 +84,11 @@ func credentialRefusal(result, id string) error {
 }
 
 var (
-	ErrAPIKeyDisabled      = &RequestError{"key_disabled", "API key is disabled", 403}
-	ErrAPIKeyExpired       = &RequestError{"key_expired", "API key is expired", 403}
+	ErrAPIKeyDisabled = &RequestError{"key_disabled", "API key is disabled", 403}
+	ErrAPIKeyExpired  = &RequestError{"key_expired", "API key is expired", 403}
+	// A coding agent shows only the message, and a folder alone would be one on the reader's computer.
+	errFolderDisabled      = &RequestError{"folder_disabled", "The API key's folder is disabled", 403}
+	errFolderExpired       = &RequestError{"folder_expired", "The API key's folder is expired", 403}
 	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key", 401}
 	ErrAPIKeyOldSecret     = &RequestError{"key_secret_replaced", "This API key's secret was replaced. Copy the current secret from the dashboard.", 401}
 	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization to retry this request.", 402}
@@ -132,7 +135,7 @@ var policyResultErrors = func() map[string]*RequestError {
 			errors[code] = &RequestError{code, label + " " + reason.message, reason.status}
 		}
 	}
-	for _, err := range []*RequestError{ErrAPIKeyDisabled, ErrAPIKeyExpired} {
+	for _, err := range []*RequestError{ErrAPIKeyDisabled, ErrAPIKeyExpired, errFolderDisabled, errFolderExpired} {
 		errors[err.Code] = err
 	}
 	return errors

@@ -59,8 +59,8 @@ func TestRefusalsNameTheirPolicyAndLimit(t *testing.T) {
 		{"folder_spend_limit", name("monthly"), nil, policy.FolderScope, `Folder spend limit "monthly" exceeded`},
 		{"role_spend_limit", name("monthly"), name("member"), policy.RoleScope, `Role spend limit "monthly" for each member exceeded`},
 		{"organization_token_limit", name("daily"), name("folder"), policy.OrganizationScope, `Organization token limit "daily" for each folder exceeded`},
-		{"folder_disabled", nil, nil, policy.FolderScope, "Folder is disabled"},
-		{"folder_expired", nil, nil, policy.FolderScope, "Folder is expired"},
+		{"folder_disabled", nil, nil, policy.FolderScope, "The API key's folder is disabled"},
+		{"folder_expired", nil, nil, policy.FolderScope, "The API key's folder is expired"},
 		{"key_disabled", nil, nil, policy.KeyScope, "API key is disabled"},
 	} {
 		wait := int64(1000)
