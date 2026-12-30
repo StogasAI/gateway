@@ -272,6 +272,11 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 					// conversation that starts with a call.
 					continue
 				}
+				if provider == "google-ai-studio" && strings.HasSuffix(capture, "function-media") && strings.Contains(name, "image url") {
+					// Only Gemini 4 reads a URL in a result there, so it goes into a message
+					// (TestToolResultAttachmentsReachModelsThatReadThemFromTheUserAlone).
+					continue
+				}
 				for _, at := range []string{geminiChatPath, geminiResponsesPath} {
 					if at == geminiChatPath && strings.HasPrefix(name, "a PDF") {
 						continue // A file has a detail only on Responses.
@@ -399,9 +404,14 @@ func geminiFileParts(t *testing.T, path, deployment, part string) (map[string]gj
 		return nil, err
 	}
 	sent, _ := sentToGoogle(t, state)
+	result := "contents.@reverse.0.parts.0.functionResponse.parts.0"
+	if state.Resolution.Provider == catalog.ProviderGoogleAIStudio && strings.Contains(part, `url":"http`) {
+		// Google AI Studio fetches a URL only in a message, so the file follows the result behind a text that names it.
+		result = "contents.@reverse.0.parts.1"
+	}
 	places := map[string]gjson.Result{
 		"a message":       gjson.GetBytes(sent, "contents.0.parts.0"),
-		"a tool's result": gjson.GetBytes(sent, "contents.@reverse.0.parts.0.functionResponse.parts.0"),
+		"a tool's result": gjson.GetBytes(sent, result),
 	}
 	for place, got := range places {
 		if !got.Exists() {

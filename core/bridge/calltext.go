@@ -81,7 +81,7 @@ func CallAsText(item *schemas.ResponsesMessage, callable bool) (schemas.Response
 			output = fenced("", call.Output.ResponsesToolCallOutputStr)
 			for _, part := range call.Output.ResponsesFunctionToolCallOutputBlocks {
 				output += fenced("", part.Text)
-				if kind := mediaKind(part); kind != "" {
+				if kind, _ := mediaPart(part); kind != "" {
 					media = append(media, part)
 					output += "\n\n[" + kind + " " + strconv.Itoa(len(media)) + " follows this note]"
 				}

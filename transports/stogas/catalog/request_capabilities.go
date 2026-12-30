@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/tidwall/gjson"
 )
 
 // Read only feature selectors. Large prompt strings and tool schemas are skipped
@@ -64,6 +65,23 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	}
 	required.StructuredOutputs = format.Type == "json_schema"
 	return required, nil
+}
+
+// jsonModeField returns the field that asks for a reply of any valid JSON object, or "".
+func jsonModeField(raw map[string]json.RawMessage, route Route) string {
+	path, format := "response_format", gjson.ParseBytes(raw["response_format"])
+	if route == RouteResponses {
+		path, format = "text.format", gjson.GetBytes(raw["text"], "format")
+	}
+	if format.Get("type").Str != "json_object" {
+		return ""
+	}
+	return path + ".type"
+}
+
+func noJSONMode(field string, deployment Deployment) error {
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: field,
+		Message: "Deployment " + deployment.ID + " has no JSON mode. Use the type `json_schema` with a schema, or choose another model."}
 }
 
 // sharedRequestCapabilities returns the features that every candidate has, which cannot narrow the selection, so

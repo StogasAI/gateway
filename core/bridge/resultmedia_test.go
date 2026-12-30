@@ -48,6 +48,8 @@ func TestMediaOfToolResultsGoesIntoAUserMessage(t *testing.T) {
 		{"a file and audio beside an image that stays", "file audio",
 			[]string{chatCalls, result("a", image, file, sound)},
 			[]string{chatCalls, result("a", image, here("file 1"), here("audio 2")), user(from("file 1"), file, from("audio 2"), sound)}},
+		{"an image at a URL beside one that stays", "url", []string{chatCalls, result("a", photo, image)},
+			[]string{chatCalls, result("a", here("image 1"), image), user(from("image 1"), photo)}},
 		{"an image of the user", "image", []string{user(image), chatCalls, `{"role":"tool","tool_call_id":"a","content":"none"}`, next}, nil},
 		{"an image that the model reads in the result", "file audio", []string{hi, chatCalls, result("a", image), next}, nil},
 	} {
@@ -57,7 +59,9 @@ func TestMediaOfToolResultsGoesIntoAUserMessage(t *testing.T) {
 			if test.want != nil {
 				want = "[" + strings.Join(test.want, ",") + "]"
 			}
-			moves := func(kind string) bool { return strings.Contains(test.moves, kind) }
+			moves := func(kind, url string) bool {
+				return strings.Contains(test.moves, kind) || test.moves == "url" && strings.HasPrefix(url, "https:")
+			}
 
 			var messages []schemas.ChatMessage
 			if err := schemas.Unmarshal([]byte(chat), &messages); err != nil {

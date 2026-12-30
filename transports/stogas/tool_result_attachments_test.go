@@ -209,13 +209,16 @@ func TestToolResultAttachmentsReachModelsThatReadThemFromTheUserAlone(t *testing
 			[]string{`{"type":"function_call_output","call_id":"call_1","output":"[image 1 is in the next user message]"}`, `{"type":"message","role":"user","content":[` + in(from, "input_text", "image 1") + `,` + picture + `]}`}},
 		{"GPT on AWS, which reads the image in place", "aws-gpt-6-luna", responsesPath, fmt.Sprintf(call, file+","+picture),
 			[]string{`{"type":"function_call_output","call_id":"call_1","output":[` + in(here, "input_text", "file 1") + `,` + picture + `]}`, `{"type":"message","role":"user","content":[` + in(from, "input_text", "file 1") + `,` + file + `]}`}},
+		{"Gemini on Google AI Studio, whose older models read a URL there alone", "google-ai-studio-gemini-3.8-flash", responsesPath, fmt.Sprintf(call, `{"type":"input_image","image_url":"https://example.com/a.png"}`),
+			[]string{`{"role":"user","parts":[{"functionResponse":{"id":"call_1","name":"get_evidence","response":{"content":"[image 1 is in the next user message]"}}}]}`,
+				`{"role":"user","parts":[{"text":"[image 1, returned by a tool and not sent by the user]"},{"fileData":{"fileUri":"https://example.com/a.png","mimeType":"image/png"}}]}`}},
 	} {
 		field := `"max_tokens":100,"messages"`
 		if test.path == responsesPath {
 			field = `"input"`
 		}
 		sent, _, _ := providerBody(t, test.path, `{"model":"deployment:`+test.deployment+`",`+field+`:[`+test.conversation+`]}`)
-		messages := gjson.ParseBytes(append(append([]byte(nil), sent["messages"]...), sent["input"]...)).Array()
+		messages := gjson.ParseBytes(slices.Concat(sent["messages"], sent["input"], sent["contents"])).Array()
 		if len(messages) < len(test.want) {
 			t.Fatalf("%s gets %v", test.name, messages)
 		}

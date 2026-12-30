@@ -109,6 +109,9 @@ var preferences = map[string]preference{
 	}, chat: func(p *schemas.ChatParameters) { p.ContextManagement = nil }, responses: func(p *schemas.ResponsesParameters) { p.ContextManagement = nil }},
 	// Claude judges the calls of its reply for Claude Code, which judges them itself where a reply says nothing.
 	"safeguards": {carried: (*ResolvedRequest).UsesClaudeWire},
+	// Claude's provider bills a retry of a refused request at the prices of a cached prompt when it holds the credit of
+	// the refusal. The provider judges the token, which only the account of the refusal can use.
+	"fallback_credit_token": {carried: (*ResolvedRequest).UsesClaudeWire},
 	// Only Anthropic's own API says why a request missed its prompt cache. Core leaves the field out elsewhere.
 	"diagnostics": {carried: func(r *ResolvedRequest) bool { return r.Provider == schemas.Anthropic }},
 	// Without automatic truncation, input that exceeds the context window fails as it does by

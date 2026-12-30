@@ -331,6 +331,8 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{noClaude + "|aws-claude-sonnet-4-6", "messages.system.clear_at",
 			"another model and an older Claude get the message only until a user message follows it"},
+		{noClaude, "fallback_credit_token fallback_credit_token.*",
+			"only Claude's provider knows the credit of its refusal"},
 		{"aws-claude-sonnet-4-6|azure-claude-sonnet-5-5-v2|google-cloud-claude-sonnet-5-5", "diagnostics.previous_message_id",
 			"only Anthropic's own API says why its cache missed"},
 		{"google-cloud-claude-sonnet-5-5", "tools.web_search.allowed_callers tools.web_search_20250305.allowed_callers",

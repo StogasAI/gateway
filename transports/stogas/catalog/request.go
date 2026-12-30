@@ -435,10 +435,15 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		return selection.deployment.NoPlace(gap)
 	}
+	jsonMode := sync.OnceValue(func() string { return jsonModeField(raw, route) })
 	kept = selections[:0]
 	limited := len(removed)
 	for _, selection := range selections {
 		err := capabilityRefusal(raw, messages, required, *selection.deployment)
+		// Claude's interface holds a reply to a schema and has no JSON mode without one.
+		if err == nil && selection.deployment.UsesClaudeWire() && jsonMode() != "" {
+			err = noJSONMode(jsonMode(), *selection.deployment)
+		}
 		if err == nil {
 			err = missingPlace(selection)
 		}

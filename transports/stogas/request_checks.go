@@ -95,8 +95,7 @@ func checkPlaces(state *State) error {
 	if claude || gemini {
 		formats := replyFormats(resolution)
 		for _, path := range slices.Sorted(maps.Keys(formats)) {
-			// Claude has no JSON mode without a schema.
-			if kind := rawString(formats[path]["type"]); kind != "text" && kind != "json_schema" && (claude || kind != "json_object") {
+			if kind := rawString(formats[path]["type"]); kind != "text" && kind != "json_schema" && kind != "json_object" {
 				return catalog.ItemError(noPlace(state, path+".type"))
 			}
 		}

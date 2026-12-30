@@ -6,6 +6,7 @@
 	"conversation": false,
 	"diagnostics": true,
 	"encryption_keys": false,
+	"fallback_credit_token": true,
 	"frequency_penalty": true,
 	"image": true,
 	"include": false,

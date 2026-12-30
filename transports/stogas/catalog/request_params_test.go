@@ -102,6 +102,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteMessages, claude, `"max_tokens":9000,"cache_control":{"type":"ephemeral"},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`,
 			"cache_control context_management max_output_tokens model"},
 		{RouteMessages, claude, `"max_tokens":9000,"diagnostics":{"previous_message_id":null},"safeguards":[{"type":"dangerous_tool_use"}]`, "diagnostics max_output_tokens model safeguards"},
+		{RouteMessages, claude, `"max_tokens":9000,"fallback_credit_token":"tok_1"`, "fallback_credit_token max_output_tokens model"},
 		{RouteMessages, claude, `"max_tokens":9000,"container":"container_1","tools":[{"type":"code_execution_20260120","name":"code_execution"}]`, "max_output_tokens model tools"},
 		{RouteMessages, "anthropic-claude-opus-5-fast", `"max_tokens":9000,"speed":"fast"`, "max_output_tokens model service_tier"},
 		{RouteMessages, claude, `"max_tokens":9000,"service_tier":"standard_only"`, "max_output_tokens model service_tier"},

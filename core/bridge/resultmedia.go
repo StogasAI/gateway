@@ -14,7 +14,8 @@ type mediaForm[Message, Part any] struct {
 	with         func(Message, []Part) Message
 	write        func([]Part) Message // write is a message of the user.
 	text         func(string) Part
-	kind         func(Part) string // kind is image, file or audio, or empty for any other part.
+	// media is image, file or audio, with the URL that the part names it by, or empty for any other part.
+	media func(Part) (kind, url string)
 }
 
 // behindResults moves the parts of tool results whose kind a model reads in a message of the user alone. They go into the
@@ -22,7 +23,7 @@ type mediaForm[Message, Part any] struct {
 // and some chat templates take no two messages of the user in a row. A line in either place says which part belongs to
 // which result, and that the user did not send it, because a model trusts the user more than a tool. Bifrost does so for
 // Bedrock's Converse API, and LiteLLM, LLM Gateway, CLIProxyAPI and claude-code-router do for Chat Completions.
-func (f mediaForm[Message, Part]) behindResults(messages []Message, moves func(kind string) bool) []Message {
+func (f mediaForm[Message, Part]) behindResults(messages []Message, moves func(kind, url string) bool) []Message {
 	var written []Message // nil until something moves.
 	var moved []Part
 	count := 0
@@ -33,8 +34,8 @@ func (f mediaForm[Message, Part]) behindResults(messages []Message, moves func(k
 		case result:
 			var kept []Part
 			for at, part := range parts {
-				kind := f.kind(part)
-				if kind == "" || !moves(kind) {
+				kind, url := f.media(part)
+				if kind == "" || !moves(kind, url) {
 					if kept != nil {
 						kept = append(kept, part)
 					}
@@ -73,7 +74,7 @@ func (f mediaForm[Message, Part]) behindResults(messages []Message, moves func(k
 }
 
 // ChatMediaBehindResults is behindResults for a request on Chat Completions.
-func ChatMediaBehindResults(messages []schemas.ChatMessage, moves func(kind string) bool) []schemas.ChatMessage {
+func ChatMediaBehindResults(messages []schemas.ChatMessage, moves func(kind, url string) bool) []schemas.ChatMessage {
 	text := func(value string) schemas.ChatContentBlock {
 		return schemas.ChatContentBlock{Type: schemas.ChatContentBlockTypeText, Text: &value}
 	}
@@ -97,22 +98,28 @@ func ChatMediaBehindResults(messages []schemas.ChatMessage, moves func(kind stri
 		write: func(blocks []schemas.ChatContentBlock) schemas.ChatMessage {
 			return with(schemas.ChatMessage{Role: schemas.ChatMessageRoleUser}, blocks)
 		},
-		kind: func(block schemas.ChatContentBlock) string {
+		media: func(block schemas.ChatContentBlock) (kind, url string) {
 			switch block.Type {
 			case schemas.ChatContentBlockTypeImage:
-				return "image"
+				if block.ImageURLStruct != nil {
+					url = block.ImageURLStruct.URL
+				}
+				return "image", url
 			case schemas.ChatContentBlockTypeFile:
-				return "file"
+				if block.File != nil && block.File.FileURL != nil {
+					url = *block.File.FileURL
+				}
+				return "file", url
 			case schemas.ChatContentBlockTypeInputAudio:
-				return "audio"
+				return "audio", ""
 			}
-			return ""
+			return "", ""
 		},
 	}.behindResults(messages, moves)
 }
 
 // MediaBehindResults is behindResults for a request on Responses.
-func MediaBehindResults(input []schemas.ResponsesMessage, moves func(kind string) bool) []schemas.ResponsesMessage {
+func MediaBehindResults(input []schemas.ResponsesMessage, moves func(kind, url string) bool) []schemas.ResponsesMessage {
 	text := func(value string) schemas.ResponsesMessageContentBlock {
 		return schemas.ResponsesMessageContentBlock{Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: &value}
 	}
@@ -146,19 +153,28 @@ func MediaBehindResults(input []schemas.ResponsesMessage, moves func(kind string
 			return schemas.ResponsesMessage{Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage), Role: schemas.Ptr(schemas.ResponsesInputMessageRoleUser),
 				Content: &schemas.ResponsesMessageContent{ContentBlocks: blocks}}
 		},
-		text: text, kind: mediaKind,
+		text: text, media: mediaPart,
 	}.behindResults(input, moves)
 }
 
-// mediaKind is image, file or audio, or empty for any other part.
-func mediaKind(part schemas.ResponsesMessageContentBlock) string {
+// mediaPart is image, file or audio, with the URL that the part names it by, or empty for any other part.
+func mediaPart(part schemas.ResponsesMessageContentBlock) (kind, url string) {
 	switch part.Type {
 	case schemas.ResponsesInputMessageContentBlockTypeImage:
-		return "image"
+		if part.ResponsesInputMessageContentBlockImage != nil && part.ImageURL != nil {
+			url = *part.ImageURL
+		}
+		return "image", url
 	case schemas.ResponsesInputMessageContentBlockTypeFile:
-		return "file"
+		if part.ResponsesInputMessageContentBlockFile != nil && part.FileURL != nil {
+			url = *part.FileURL
+		}
+		return "file", url
 	case schemas.ResponsesInputMessageContentBlockTypeAudio:
-		return "audio"
+		if part.AudioURL != nil {
+			url = *part.AudioURL
+		}
+		return "audio", url
 	}
-	return ""
+	return "", ""
 }

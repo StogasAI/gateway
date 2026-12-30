@@ -32,7 +32,7 @@ var Certifications = []string{
 // hold no text of a request. A deployment that lacks one of the tools leaves out that tool alone.
 var RequestParams = map[string]bool{
 	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": true,
-	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
+	"conversation": false, "diagnostics": true, "encryption_keys": false, "fallback_credit_token": true, "frequency_penalty": true, "image": true,
 	"include": false, "labels": true, "logit_bias": false, "logprobs": false, "max_output_tokens": false,
 	"max_tool_calls": true, "metadata": false, "model": false, "models": false, "parallel_tool_calls": true, "plugins": false,
 	"policy": false, "prediction": true, "presence_penalty": true, "previous_response_id": false,

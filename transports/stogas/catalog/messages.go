@@ -281,6 +281,8 @@ var (
 		"container":     textOrObject{object: fields{"id": stringValue, "skills": listShape{each(stringValue, "type", "skill_id", "version")}}},
 		"cache_control": cacheControl,
 		"diagnostics":   fields{"previous_message_id": stringValue},
+		// The credit of a refusal, with which a retry on another model costs what it would have there from the start.
+		"fallback_credit_token": textOrObject{object: fields{"token": stringValue, "mode": stringValue}},
 		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
 			"dangerous_tool_use": {"type": stringValue, "classifier_context": objectValue},
 		}}},
@@ -309,7 +311,7 @@ var (
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
 	"model", "models", "fallbacks", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
-	"container", "diagnostics", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
+	"container", "diagnostics", "fallback_credit_token", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
 }
 
 // rawJSONValueSet reports a value that names something: present and not null.

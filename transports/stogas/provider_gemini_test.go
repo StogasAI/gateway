@@ -74,7 +74,8 @@ func googleBody(t *testing.T, path, body string) []byte {
 // sameOnGoogleAIStudio requires that a request for Gemini on Google Cloud has the same body on Google AI
 // Studio, whose generateContent is the same but for the end user, the logs of a project, the penalties, which
 // it refuses for Gemini 3.1 Flash-Lite too (capture google-ai-studio/generate-content-request-fields), and what
-// the API does not have: Gemini 3.5 Flash, two of the hosted tools and the objects of Cloud Storage.
+// the API does not have: Gemini 3.5 Flash, two of the hosted tools, the objects of Cloud Storage and, but for Gemini 4,
+// a URL in a tool's result, which goes into a message there.
 func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 	t.Helper()
 	studio := strings.Replace(body, `"model":"deployment:google-cloud-gemini-`, `"model":"deployment:google-ai-studio-gemini-`, 1)
@@ -88,6 +89,9 @@ func sameOnGoogleAIStudio(t *testing.T, path, body string, sent []byte) {
 		t.Fatalf("Google AI Studio does not take what Google Cloud does: %v", err)
 	}
 	there, _ := sentToGoogle(t, state)
+	if moved := []byte("in the next user message]"); bytes.Contains(there, moved) && !bytes.Contains(sent, moved) {
+		return
+	}
 	for _, penalty := range []string{"frequencyPenalty", "presencePenalty"} {
 		if sent, err = sjson.DeleteBytes(sent, "generationConfig."+penalty); err != nil {
 			t.Fatal(err)

@@ -154,6 +154,39 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 	}
 }
 
+// JSON mode guarantees a reply that is valid JSON, and Claude's interface has it only together with a schema. So the
+// request goes to another model that can serve it, and fails with a way out where Claude alone can.
+func TestJSONModeGoesToAModelThatHasIt(t *testing.T) {
+	loadTestCatalog(t)
+	const (
+		claude, gpt = "anthropic-claude-sonnet-5-5", "openai-gpt-6-luna"
+		ask         = `{"role":"user","content":"Reply in JSON."}`
+		update      = `{"type":"configuration_update","text":{"format":`
+		schema      = `{"type":"json_schema","name":"a","schema":{"type":"object"}}`
+	)
+	for _, test := range []struct{ name, path, fields, want string }{
+		{"no format", "/v1/chat/completions", `"messages":[` + ask + `]`, claude},
+		{"a schema", "/v1/responses", `"input":[` + ask + `],"text":{"format":` + schema + `}`, claude},
+		{"JSON mode on Chat Completions", "/v1/chat/completions", `"messages":[` + ask + `],"response_format":{"type":"json_object"}`, gpt},
+		{"JSON mode on Responses", "/v1/responses", `"input":[` + ask + `],"text":{"format":{"type":"json_object"}}`, gpt},
+		{"JSON mode from an update", "/v1/responses", `"input":[` + ask + `,` + update + `{"type":"json_object"}}},` + ask + `]`, gpt},
+		{"a schema that replaces JSON mode", "/v1/responses", `"text":{"format":{"type":"json_object"}},"input":[` + ask + `,` + update + schema + `}},` + ask + `]`, claude},
+	} {
+		config := policyConfig(1)
+		config.Routing.Nodes = allowDeployments(claude, gpt)
+		config.Routing.Query = orderedQuery(t, "", claude, gpt)
+		resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + test.fields + `}`), Method: "POST", Path: test.path, Policy: config})
+		if err != nil || resolved.Deployment.ID != test.want {
+			t.Errorf("%s: got %v, %v, want %s", test.name, resolved, err, test.want)
+		}
+		_, err = ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:` + claude + `",` + test.fields + `}`), Method: "POST", Path: test.path})
+		if refusal := PublicError(err); (err != nil) != (test.want == gpt) ||
+			err != nil && (refusal.StatusCode != 400 || refusal.Message != "Deployment "+claude+" has no JSON mode. Use the type `json_schema` with a schema, or choose another model.") {
+			t.Errorf("%s on Claude alone: %v", test.name, err)
+		}
+	}
+}
+
 // setTestCapabilities gives every route of a loaded deployment the same capabilities.
 func setTestCapabilities(deployment *compiledDeployment, capabilities Capabilities) {
 	for routeID, route := range deployment.Routes {

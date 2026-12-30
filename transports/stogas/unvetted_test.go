@@ -265,6 +265,32 @@ func TestNewFieldsOfAToolGoToTheProviderThatWritesTheInterface(t *testing.T) {
 	}
 }
 
+// TestARetryCarriesTheCreditOfARefusal: a retry on another Claude model costs less with the credit of the refusal, which
+// Anthropic takes as a text or together with the way to redeem it. Every host of Claude gets the credit and its beta value
+// as the client sent them. A model of another author answers without the credit, and the record says so.
+func TestARetryCarriesTheCreditOfARefusal(t *testing.T) {
+	catalogtest.UseFallback(t)
+	betas := []string{"fallback-credit-2026-07-01"}
+	for _, credit := range []string{`"tok_1"`, `{"token":"tok_1","mode":"best_effort"}`} {
+		for _, deployment := range []string{"anthropic-claude-haiku-5-5", "aws-claude-opus-4-5-anthropic-hosted", "azure-claude-haiku-5-5-v2",
+			"aws-claude-sonnet-4-6", "google-cloud-claude-sonnet-5-5", "openai-gpt-6-luna"} {
+			body, sent, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/messages", AnthropicBeta: betas,
+				Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":64,"messages":[{"role":"user","content":"hi"}],"fallback_credit_token":` + credit + `}`)})
+			if err != nil {
+				t.Errorf("%s with %s: %v", deployment, credit, err)
+				continue
+			}
+			want, wantBetas, lost := credit, betas, []string(nil)
+			if !state.Resolution.UsesClaudeWire() {
+				want, wantBetas, lost = "", nil, []string{"fallback_credit_token"}
+			}
+			if got := body.Get("fallback_credit_token").Raw; got != want || !slices.Equal(sent, wantBetas) || !slices.Equal(state.Resolution.DroppedParams(), lost) {
+				t.Errorf("%s gets the credit %s with %v, want %s, and the record names %v, want %v", deployment, got, sent, want, state.Resolution.DroppedParams(), lost)
+			}
+		}
+	}
+}
+
 // TestAnthropicGetsTheBetasThatAClientSends: a client announces in anthropic-beta what its body may hold, and Claude Code
 // sends its whole set on every request. Where Anthropic runs Claude, it gets the values as the client sent them, a new one
 // and one that asks for something by itself included. Another company's Claude refuses a request over a value that it
@@ -276,15 +302,15 @@ func TestAnthropicGetsTheBetasThatAClientSends(t *testing.T) {
 	claudeCode := []string{"claude-code-20250219", "context-1m-2025-08-07", "interleaved-thinking-2025-05-14", "context-management-2025-06-27",
 		"per-turn-control-2026-07-01", "mid-conversation-tool-changes-2026-07-01", "thinking-token-count-2026-05-13", "advanced-tool-use-2025-11-20",
 		"effort-2025-11-24", "dangerous-tool-use-2026-09-03", "thinking-display-updates-2026-08-18", "afk-mode-2026-01-31"}
-	others := []string{"oracle-2027-01-01", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21"}
+	others := []string{"oracle-2027-01-01", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21", "fallback-credit-2026-07-01"}
 	asked := append(slices.Clone(claudeCode), others...)
 	strict := organizationPolicy(t, `{"routing":{"dropParameters":false}}`)
 	for deployment, want := range map[string][]string{
 		"anthropic-claude-haiku-5-5":           asked,
 		"aws-claude-opus-4-5-anthropic-hosted": asked,
-		"azure-claude-haiku-5-5-v2":            {"interleaved-thinking-2025-05-14", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21"},
-		"aws-claude-sonnet-4-6":                {"interleaved-thinking-2025-05-14"},
-		"google-cloud-claude-sonnet-5-5":       {"interleaved-thinking-2025-05-14"},
+		"azure-claude-haiku-5-5-v2":            {"interleaved-thinking-2025-05-14", "redact-thinking-2026-02-12", "skills-2025-10-02", "mcp-client-2026-11-21", "fallback-credit-2026-07-01"},
+		"aws-claude-sonnet-4-6":                {"interleaved-thinking-2025-05-14", "fallback-credit-2026-07-01"},
+		"google-cloud-claude-sonnet-5-5":       {"interleaved-thinking-2025-05-14", "fallback-credit-2026-07-01"},
 	} {
 		_, betas, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/messages", AnthropicBeta: asked, Policy: strict,
 			Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)})

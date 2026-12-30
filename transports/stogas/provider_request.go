@@ -19,6 +19,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"github.com/tidwall/sjson"
 )
 
 // PrepareProviderRequest applies the final provider-owned body policy, runs the
@@ -215,7 +216,7 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 
 // requestingBetas are the starts of the anthropic-beta values that ask Claude for something by themselves, or for one
 // version of it. Any other value announces a field of the body.
-var requestingBetas = []string{"compact-", "interleaved-thinking-", "mcp-client-", "redact-thinking-", "skills-", "thinking-display-titles-"}
+var requestingBetas = []string{"compact-", "fallback-credit-", "interleaved-thinking-", "mcp-client-", "redact-thinking-", "skills-", "thinking-display-titles-"}
 
 // claudeBetas lists the anthropic-beta values of a Messages request that the hosting gets. Where Anthropic runs Claude, it
 // gets them as the client sent them, as it asks of every gateway
@@ -455,7 +456,16 @@ func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Reso
 	}
 	config := claudeBodyConfig(ctx, resolution, streaming)
 	config.ValidateTools = resolution.Provider == schemas.Azure
-	return prepareAnthropicResponsesBody(ctx, request, config)
+	body, failure := prepareAnthropicResponsesBody(ctx, request, config)
+	// Core knows only the token of a credit, so one that also says how to redeem it goes in as the client wrote it.
+	if credit := resolution.RawBody()["fallback_credit_token"]; failure == nil && resolution.Messages && rawjson.Kind(credit) == '{' {
+		withCredit, err := sjson.SetRawBytes(body, "fallback_credit_token", credit)
+		if err != nil {
+			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
+		}
+		body = withCredit
+	}
+	return body, failure
 }
 
 // prepareAnthropicResponsesBody sends a web search or web fetch that names no

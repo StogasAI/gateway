@@ -94,9 +94,13 @@ const routingSubject = "any deployment that this request can use"
 // movesResultMedia reports whether the deployment reads an image, a file or audio only in a message of the user, into
 // which one of a tool's result then goes (bridge.MediaBehindResults). The interfaces that carry files in a result carry
 // audio too: OpenAI's Responses (capture openai/tool-result-audio) and Gemini's (capture
-// google-cloud/generate-content-file-types).
-func (d *Deployment) movesResultMedia(kind string) bool {
-	if strings.Contains(kind, "image") {
+// google-cloud/generate-content-file-types). Google AI Studio fetches a URL in a result for Gemini 4 alone, and one in a
+// message for every model (captures google-ai-studio/count-tokens-function-media and google-ai-studio/count-tokens-files).
+func (d *Deployment) movesResultMedia(kind, url string) bool {
+	switch {
+	case remoteURL(url) && providerRoutes[d.RouteID].provider == ProviderGoogleAIStudio:
+		return true
+	case strings.Contains(kind, "image"):
 		return !d.Capabilities.ToolResultImages
 	}
 	return !d.Capabilities.ToolResultDocuments
@@ -489,7 +493,7 @@ func deploymentReads(attachments []Attachment, selection routingSelection) bool 
 // readsInPlace reports whether a deployment reads each of these attachments where it stands, a tool's in the result too.
 func readsInPlace(attachments []Attachment, selection routingSelection) bool {
 	return deploymentReads(attachments, selection) && !slices.ContainsFunc(attachments, func(attachment Attachment) bool {
-		return attachment.ToolResult && attachment.extractable.Family == "" && selection.deployment.movesResultMedia(attachment.Kind)
+		return attachment.ToolResult && attachment.extractable.Family == "" && selection.deployment.movesResultMedia(attachment.Kind, attachment.URL)
 	})
 }
 
