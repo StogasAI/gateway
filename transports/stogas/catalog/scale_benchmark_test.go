@@ -197,7 +197,10 @@ func BenchmarkSelection(b *testing.B) {
 			deployment.ModelID = fmt.Sprintf("%s-bench-%05d", original.ModelID, n/8)
 			if _, ok := snap.graph.Models[deployment.ModelID]; !ok {
 				model := snap.graph.Models[original.ModelID]
-				model.Aliases, model.GroupIDs = nil, []string{model.GroupIDs[0] + "-bench"}
+				model.Aliases, model.GroupIDs = nil, slices.Clone(model.GroupIDs)
+				for i := range model.GroupIDs {
+					model.GroupIDs[i] += "-bench"
+				}
 				snap.graph.Models[deployment.ModelID] = model
 			}
 			snap.graph.Deployments[fmt.Sprintf("%s-bench-%06d", ids[n%len(ids)], n)] = &deployment

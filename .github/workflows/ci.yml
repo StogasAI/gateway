@@ -37,25 +37,27 @@ concurrency:
 # a busy machine changes.
 env:
   TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestPreparingARequestTakesTheTimeOfItsSize|TestSettlementBatchesRequestsThatFinishDuringACall)$'
-  DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestEveryRequestFieldReachesEachProvider|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestRecordedRepliesReachTheOtherInterfaces|TestEveryRecordedReplyGoesOnWithEveryModel|TestTheNameOfAModelDecidesNothingThatTheCatalogStates|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly|TestEveryActiveCatalogDeploymentCacheEconomics|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces)$'
+  DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestEveryRequestFieldReachesEachProvider|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestRecordedRepliesReachTheOtherInterfaces|TestEveryRecordedReplyGoesOnWithEveryModel|TestTheNameOfAModelDecidesNothingThatTheCatalogStates|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly|TestEveryActiveCatalogDeploymentCacheEconomics|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces|TestContentThatCannotBeRedactedStaysInTheGateway)$'
   CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestOverheadAccumulatesAcrossAgentLoopTurns|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
   CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTypesafeMultipartBodyPartNames)$'
 
 jobs:
-  # The race detector takes most of the time, so two runners share the packages.
+  # The race detector takes most of the time, so three runners share the packages. The largest one
+  # has a runner of its own: beside others, it once ran out of the 25 minutes that go test gives it.
   race:
     name: Race Tests (${{ matrix.packages }})
     runs-on: ubuntu-26.04
-    # Each part takes about 15 minutes, and a slow runner has taken 10 minutes longer.
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - packages: request path
-            pick: grep -E
+          - packages: requests
+            pick: /transports/stogas$
+          - packages: server, catalog and policies
+            pick: /transports/stogas(-http|/catalog|/policy)$
           - packages: all others
-            pick: grep -vE
+            leave: /transports/stogas(-http|/catalog|/policy)?$
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,9 +88,9 @@ jobs:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
           GOWORK: 'off'
           PICK: ${{ matrix.pick }}
+          LEAVE: ${{ matrix.leave }}
         run: |
-          every=$(go list -tags=stogas_gateway ./...)
-          packages=$($PICK '/transports/stogas(-http|/catalog)?$' <<<"$every")
+          packages=$(go list -tags=stogas_gateway ./... | grep -E "$PICK" | grep -vE "${LEAVE:-^$}")
           go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -timeout 25m -skip "$TIMING_TESTS|$DATA_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" $packages
       # Coverage shows which statements the tests run, not what they check, so it gates nothing.
       - name: Report coverage
@@ -119,7 +121,7 @@ jobs:
         working-directory: transports
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
-        run: GOWORK=off go test -tags=stogas_gateway -shuffle=on -count=1 -run "$DATA_TESTS" ./stogas ./stogas/catalog ./stogas/plugins/redaction
+        run: GOWORK=off go test -tags=stogas_gateway -shuffle=on -count=1 -run "$DATA_TESTS" ./stogas ./stogas/catalog ./stogas/plugins/exporter ./stogas/plugins/redaction
       # The race detector changes allocation; stop-the-world collection exposes short heap peaks.
       - name: Measure request preparation memory
         working-directory: transports
@@ -131,6 +133,12 @@ jobs:
         env:
           CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
         run: GOWORK=off go test -tags=stogas_gateway -p 1 -shuffle=on -count=1 -run "$TIMING_TESTS" ./stogas ./stogas/billing
+      # Nothing else runs the benchmarks, and two of them had stopped working.
+      - name: Run each benchmark once
+        working-directory: transports
+        env:
+          CGO_LDFLAGS: ${{ steps.verifier.outputs.cgo-ldflags }}
+        run: GOWORK=off go test -tags=stogas_gateway -run '^$' -bench . -benchtime 1x ./stogas/... ./stogas-http
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
