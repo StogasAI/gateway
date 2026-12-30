@@ -313,7 +313,6 @@ func TestChutesRejectsUnaccountedAndNonTextFeatures(t *testing.T) {
 	cases := []string{
 		`"modalities":["text","audio"]`,
 		`"n":2`,
-		`"web_search_options":{}`,
 	}
 	// The request passes without the field, so each refusal is the field's.
 	if err := validateResolvedChat(t, chutesBody("")); err != nil {

@@ -145,18 +145,18 @@ func TestAzureGetsTheImageDeploymentInAHeader(t *testing.T) {
 	}
 
 	image := func(model any) map[string]any { return map[string]any{"type": "image_generation", "model": model} }
-	const must = "tools[0].model must name your Azure deployment of an image model"
+	const must, needs = "tools[0].model must name your Azure deployment of an image model", "On Azure, the model of an image_generation tool must name your deployment of an image model."
 	for name, test := range map[string]struct {
 		tools []any
 		want  string
 	}{
-		"no name":                 {[]any{map[string]any{"type": "image_generation"}}, must},
-		"an empty name":           {[]any{image("")}, must},
+		"no name":                 {[]any{map[string]any{"type": "image_generation"}}, needs},
+		"an empty name":           {[]any{image("")}, needs},
 		"a path":                  {[]any{image("a/b")}, must},
 		"a second line":           {[]any{image("a\r\nx-other: b")}, must},
 		"two deployments":         {[]any{image("a"), image("b")}, "tools[1].model must name the same Azure deployment as tools[0].model"},
 		"one deployment, twice":   {[]any{image("a"), image("a")}, ""},
-		"a second without a name": {[]any{image("a"), map[string]any{"type": "image_generation"}}, "tools[1].model must name the same Azure deployment as tools[0].model"},
+		"a second without a name": {[]any{image("a"), map[string]any{"type": "image_generation"}}, ""},
 	} {
 		_, request := recorded("an image")
 		_, err := send("azure-gpt-5.6-luna", request, test.tools...)
@@ -309,9 +309,5 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 				t.Fatalf("got %v, want %q", err, test.want)
 			}
 		})
-	}
-	err := customerRequestError(t, []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"image_generation"}]}`))
-	if err == nil || !strings.Contains(err.Error(), "No deployment for this request runs") {
-		t.Fatalf("Claude with image generation got %v", err)
 	}
 }

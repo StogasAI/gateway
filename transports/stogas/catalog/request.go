@@ -589,9 +589,18 @@ func (r *ResolvedRequest) keeps() bool {
 // EffectiveDataHandling before the call, since nothing tells which tools the model will call.
 func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataHandling {
 	code := called(HostedToolCodeInterpreter) || called(HostedToolShell)
+	ran := func(tool HostedTool) bool {
+		switch tool {
+		case HostedToolCodeInterpreter, HostedToolShell:
+			return called(tool) || r.tools.filled
+		case HostedToolWebSearchCached:
+			return called(HostedToolWebSearch) // No reply says whether a search kept off the live web.
+		}
+		return called(tool)
+	}
 	var tools []HostedTool
 	for _, tool := range r.tools.reached {
-		if called(tool) || slices.Contains(r.tools.first, tool) || r.tools.filled && (tool == HostedToolCodeInterpreter || tool == HostedToolShell) {
+		if ran(tool) || slices.Contains(r.tools.first, tool) {
 			tools = append(tools, tool)
 		}
 	}
@@ -844,6 +853,18 @@ func coreProvider(provider schemas.ModelProvider, routeID string) schemas.ModelP
 	case CoreProviderGoogleCloudGenerateContent, CoreProviderGoogleCloudChatCompletions,
 		CoreProviderGoogleCloudMetaResponses, CoreProviderGoogleCloudOpenAIResponses:
 		return core
+	}
+	return provider
+}
+
+// ResponsesBase returns the provider of core whose adapter writes the Responses requests of a core provider: the cloud
+// itself for the routes of a cloud that take OpenAI's format, or the provider.
+func ResponsesBase(provider schemas.ModelProvider) schemas.ModelProvider {
+	switch provider {
+	case CoreProviderGoogleCloudOpenAIResponses:
+		return schemas.Vertex
+	case CoreProviderAWSResponses, CoreProviderAWSOpenAIResponses:
+		return schemas.BedrockMantle
 	}
 	return provider
 }
@@ -1686,64 +1707,24 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	selections, withoutNative, err := filterNative(selections, input.unvetted, route, input.messages, input.trace)
-	if err != nil {
-		return nil, err
+	planner := groupPlanner{
+		input: input, own: own, model: requested.Terms(), preference: providerPreference, bridgeGap: bridgeGap, tools: readBuiltInTools(route, rawData, input),
+		variants: requestVariants{
+			base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
+			load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), policies: map[credentialCandidate]requestPolicyResult{}, applied: map[*policy.Config]requestPolicyResult{},
+			fields: rawData, route: route, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
+			pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
+			attachments: attachments(), settingItems: taken, updates: updates, routedOut: query.routedOut, tier: base.variant.tier,
+			inputLanguage: sync.OnceValues(func() (string, time.Duration) {
+				startedAt := time.Now()
+				return newestUserLanguage(route, rawData), time.Since(startedAt)
+			}),
+		},
 	}
-	// A hosted tool that only some providers run decides before the provider state that it reads,
-	// such as file search's vector stores, so that a refusal names the tool.
-	tools := readRequestTools(route, rawData)
-	if tools.facts.longName() {
-		return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-			Message: "A tool or MCP server name is longer than " + strconv.Itoa(MaxRequestNameBytes) + " bytes"}
-	}
-	tools.hosted.mcpToolListing = tools.hosted.mcpToolListing || slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion)
-	// Nothing says what the provider runs for what the gateway does not know, so policies see a hosted tool.
-	if input.unvetted.native != nil {
-		tools.hosted.enabled, tools.hosted.reached = addHostedTool(tools.hosted.enabled, HostedToolUnknown), addHostedTool(tools.hosted.reached, HostedToolUnknown)
-	}
-	selections, withoutTools, err := filterHostedTools(selections, tools.hosted, input.trace)
-	if err != nil {
-		return nil, err
-	}
-	providerState := readProviderState(route, rawData)
-	selections, withoutState, err := filterProviderState(selections, providerState, route)
-	input.trace.ruleOut(withoutState)
-	if err != nil {
-		return nil, err
-	}
-	params, err := readRequestParams(rawData, route, input, own, updates)
-	if err != nil {
-		return nil, err
-	}
-	selections, ruledOut, err := filterRequestParameters(selections, rawData, route, input.messages, bridgeGap, params)
-	input.trace.ruleOut(ruledOut)
-	if err != nil {
-		return nil, err
-	}
-	selections, withoutUpdates, err := updates.filter(selections, rawData, providerState)
-	input.trace.ruleOut(withoutUpdates)
-	if err != nil {
-		return nil, err
-	}
-	changes, _ := input.messagesContext[toolChangesKey{}].(toolChanges)
-	selections, withoutChanges, err := changes.filter(selections)
-	input.trace.ruleOut(withoutChanges)
-	if err != nil {
-		return nil, err
-	}
-	var ciphertexts []accountCiphertext
 	if route == RouteResponses {
-		ciphertexts = boundCiphertexts(rawData["input"])
+		planner.variants.ciphertexts = boundCiphertexts(rawData["input"])
 	}
-	variants := &requestVariants{
-		base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
-		load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), fields: rawData, route: route, selections: selections, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
-		pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-		attachments: attachments(), tools: tools.hosted, facts: tools.facts, providerState: providerState, settingItems: taken, ciphertexts: ciphertexts, updates: updates, params: params,
-		ruledOut: slices.Concat(withoutNative, withoutTools, withoutState, ruledOut, withoutUpdates, withoutChanges), routedOut: query.routedOut, tier: base.variant.tier,
-	}
-	return planRequest(input, route, requested.Terms(), providerPreference, variants)
+	return planner.planGroups(selections)
 }
 
 func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, error) {
@@ -2404,9 +2385,7 @@ func twoLetterCode(value string) bool {
 // is omission for every optional top-level request field, and an empty
 // end-user ID names no user. Explicit defaults go too, because some providers
 // reject them, such as parallel_tool_calls: true, which only allows parallel
-// calls and which Codex sends for every model. So do tool controls without
-// tools: OpenAI rejects tool_choice and parallel_tool_calls there, and agent
-// frameworks send them anyway.
+// calls and which Codex sends for every model.
 // Required fields remain so the normal request validator can report them
 // accurately. Meaningful unsupported values remain and are rejected by route
 // policy.
@@ -2420,17 +2399,7 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 	dropRawFieldIf(rawData, "safety_identifier", rawJSONNullOrEmptyString)
 	dropRawFieldIf(rawData, "tools", rawJSONNullOrEmptyArray)
 	dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONTrue)
-	if _, ok := rawData["tools"]; !ok {
-		// The input can bring tools that the request does not declare, which none keeps the model from calling.
-		loaded := len(ResponsesLoadedTools(rawData["input"])) > 0
-		dropRawFieldIf(rawData, "tool_choice", func(raw json.RawMessage) bool {
-			choice := rawStringValue(raw)
-			return choice == "auto" || choice == "none" && !loaded
-		})
-		if !loaded {
-			dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONFalse)
-		}
-	}
+	dropToolControls(rawData)
 	// Every stream is padded whatever a client asks for: by the gateway on its way to the client, and
 	// by OpenAI on its way to the gateway, as long as no request turns that off.
 	if options := struct {
@@ -2461,6 +2430,23 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		}
 		dropCodeImageOutputs(rawData)
 		keepImageCallIDs(rawData)
+	}
+}
+
+// dropToolControls drops the controls that choose between tools from a request without any. OpenAI rejects tool_choice
+// and parallel_tool_calls there, and agent frameworks send them anyway.
+func dropToolControls(rawData map[string]json.RawMessage) {
+	if _, ok := rawData["tools"]; ok {
+		return
+	}
+	// The input can bring tools that the request does not declare, which none keeps the model from calling.
+	loaded := len(ResponsesLoadedTools(rawData["input"])) > 0
+	dropRawFieldIf(rawData, "tool_choice", func(raw json.RawMessage) bool {
+		choice := rawStringValue(raw)
+		return choice == "auto" || choice == "none" && !loaded
+	})
+	if !loaded {
+		dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONFalse)
 	}
 }
 

@@ -433,7 +433,7 @@ type Capabilities struct {
 	// the tool's grammar. Any other model gets them as functions (custom_calls.go).
 	CustomTools bool `json:"customTools"`
 	// ToolSearch says that the model takes tools that a request defers (defer_loading) and a search that
-	// loads them. Deployment.searchesTools says whether its provider runs that search.
+	// loads them. runsToolSearch says whether its provider runs that search.
 	ToolSearch bool `json:"toolSearch"`
 	// ProgrammaticToolCalling says that the model writes programs that call the request's tools, which
 	// its provider runs (HostedToolPrograms).

@@ -10,7 +10,7 @@ func recordDroppedTools(ctx *schemas.BifrostContext, types ...string) {
 	}
 }
 
-// recordUnconvertedTools records the tools that have no form for Claude, such as a web_search_preview.
+// recordUnconvertedTools records the tools that have no form for Claude, such as a file search.
 // Code execution beside a web tool that brings its own runs without a declaration.
 func recordUnconvertedTools(ctx *schemas.BifrostContext, caps schemas.ModelCaps, tools []schemas.ResponsesTool, provider schemas.ModelProvider) {
 	for index := range tools {

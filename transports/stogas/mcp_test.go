@@ -90,8 +90,6 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
 		{"approval without a decision", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1"}]}`, "Missing required parameter: 'input[2].approve'."},
 		{"an image as an earlier result", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_call","id":"mcp_1","server_label":"wiki","name":"ask","arguments":"{}","output":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`, "Invalid value: 'input_image'. Supported values are: 'input_text', 'output_text'."},
-		// Azure's Chat Completions route runs no remote MCP.
-		{"Azure chat model", `{"model":"deployment:azure-mistral-large-2512-v1","input":"hi","tools":[` + mcpServerTool + `]}`, "No deployment for this request runs mcp."},
 		{"replayed item without a deployment that runs MCP", `{"model":"deployment:aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
 			"input[1].type is not supported on deployment aws-claude-haiku-5-5."},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
@@ -493,8 +491,8 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
 			// A call holds no decision, which the provider refuses, so the request goes on without one.
 			body, _, state := providerBody(t, "/v1/responses", cutToolCallRequest(t, exchange(t, capture, "call with a decision")))
-			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.UnknownFields(), []string{"input.approve"}) {
-				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.UnknownFields())
+			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.DroppedFields(), []string{"input.approve"}) {
+				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.DroppedFields())
 			}
 		})
 	}
@@ -683,15 +681,16 @@ func claudeMCPBetas(ctx *schemas.BifrostContext) []string {
 
 // A Messages request that names the connector version that lists a server's tools, or that pins a
 // toolset's tools, reaches each hosting that runs the version as the client sent it and under that
-// version alone, and fails for a hosting that runs only the older one, which refuses both (capture
-// anthropic/mcp-tool-listing).
+// version alone. A hosting that runs only the older one refuses both (capture
+// anthropic/mcp-tool-listing), so it runs the older one without the listing, and a toolset that pins
+// its tools, which the older one would not keep to them, is left out there.
 func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 	capture := providerCapture(t, "anthropic/mcp-tool-listing")
+	const older = anthropicprovider.AnthropicMCPClientBetaHeader
 	for _, item := range []struct {
 		name, beta string
 	}{
 		{"listing", catalog.ClaudeMCPToolListingVersion},
-		{"listing sent back", catalog.ClaudeMCPToolListingVersion},
 		{"tool_choice none", catalog.ClaudeMCPToolListingVersion},
 		{"pinned tools", catalog.ClaudeMCPToolListingVersion},
 		// A pinned list needs the version whether or not the request names it, and an empty one
@@ -703,30 +702,22 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 		recorded := exchange(t, capture, item.name)
 		sent := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
 		for _, deploymentID := range claudeMCPDeployments {
-			record := claudeCodeRequest{Name: item.name, AnthropicBeta: item.beta, Body: recorded.Request.Body}
+			hosting, _, ctx, state := claudeMessagesProviderCall(t, claudeCodeRequest{Name: item.name, AnthropicBeta: item.beta, Body: recorded.Request.Body}, deploymentID)
+			versions, lost := []string{catalog.ClaudeMCPToolListingVersion}, []string(nil)
 			if !slices.Contains(claudeMCPListingDeployments, deploymentID) {
-				var fields map[string]json.RawMessage
-				if err := json.Unmarshal(recorded.Request.Body, &fields); err != nil {
-					t.Fatal(err)
+				if strings.Contains(item.name, "pinned") {
+					if lost = []string{"tools.mcp"}; hosting["mcp_servers"] != nil || hosting["tools"] != nil || len(claudeMCPBetas(ctx)) > 0 || !slices.Equal(state.Resolution.DroppedFields(), lost) {
+						t.Errorf("%s on %s: %v goes without %v", item.name, deploymentID, hosting, state.Resolution.DroppedFields())
+					}
+					continue
 				}
-				fields["model"] = json.RawMessage(strconv.Quote("deployment:" + deploymentID))
-				body, err := json.Marshal(fields)
-				if err != nil {
-					t.Fatal(err)
-				}
-				betas, _ := catalog.Betas([]string{item.beta})
-				_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: body, AnthropicBeta: betas})
-				if err == nil || !strings.Contains(err.Error(), "No deployment for this request runs "+catalog.ClaudeMCPToolListingVersion+".") {
-					t.Errorf("%s on %s: %v", item.name, deploymentID, err)
-				}
-				continue
+				versions, lost = []string{older}, []string{"anthropic-beta." + catalog.ClaudeMCPToolListingVersion}
 			}
-			hosting, _, ctx, _ := claudeMessagesProviderCall(t, record, deploymentID)
 			if differences := claudeMCPDifferences(sent, hosting); len(differences) > 0 {
 				t.Errorf("%s on %s:\n%s", item.name, deploymentID, strings.Join(differences, "\n"))
 			}
-			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{catalog.ClaudeMCPToolListingVersion}) {
-				t.Errorf("%s on %s: MCP betas %v, want only %s", item.name, deploymentID, betas, catalog.ClaudeMCPToolListingVersion)
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, versions) || !slices.Equal(state.Resolution.DroppedFields(), lost) {
+				t.Errorf("%s on %s: MCP betas %v, want %v, without %v", item.name, deploymentID, betas, versions, state.Resolution.DroppedFields())
 			}
 		}
 	}
@@ -734,24 +725,26 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 
 // A listing is only a record of what the connector fetched, so a hosting that runs the older
 // connector version gets a conversation without it, under the older version, and asks the server
-// again. A Responses client holds one from any earlier reply, and a Messages client that names no
-// version sends one back the same way.
+// again. A Responses client holds one from any earlier reply, and a Messages client sends one back
+// with and without the version.
 func TestClaudeMCPToolListingStaysOutWhereTheHostingRunsTheOlderVersion(t *testing.T) {
 	recorded := exchange(t, providerCapture(t, "anthropic/mcp-tool-listing"), "listing sent back")
 	sent := claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body)
 	for _, deploymentID := range claudeMCPDeployments {
-		hosting, _, ctx, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "listing sent back", Body: recorded.Request.Body}, deploymentID)
-		want, version := sent, catalog.ClaudeMCPToolListingVersion
-		if !slices.Contains(claudeMCPListingDeployments, deploymentID) {
-			want, version = claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body), anthropicprovider.AnthropicMCPClientBetaHeader
-			reply := want["messages"].([]any)[1].(map[string]any)
-			reply["content"] = reply["content"].([]any)[1:]
-		}
-		if differences := claudeMCPDifferences(want, hosting); len(differences) > 0 {
-			t.Errorf("%s:\n%s", deploymentID, strings.Join(differences, "\n"))
-		}
-		if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{version}) {
-			t.Errorf("%s: MCP betas %v, want only %s", deploymentID, betas, version)
+		for _, beta := range []string{"", catalog.ClaudeMCPToolListingVersion} {
+			hosting, _, ctx, _ := claudeMessagesProviderCall(t, claudeCodeRequest{Name: "listing sent back", AnthropicBeta: beta, Body: recorded.Request.Body}, deploymentID)
+			want, version := sent, catalog.ClaudeMCPToolListingVersion
+			if !slices.Contains(claudeMCPListingDeployments, deploymentID) {
+				want, version = claudeMCPAsTheGatewaySendsIt(t, recorded.Request.Body), anthropicprovider.AnthropicMCPClientBetaHeader
+				reply := want["messages"].([]any)[1].(map[string]any)
+				reply["content"] = reply["content"].([]any)[1:]
+			}
+			if differences := claudeMCPDifferences(want, hosting); len(differences) > 0 {
+				t.Errorf("%s with %q:\n%s", deploymentID, beta, strings.Join(differences, "\n"))
+			}
+			if betas := claudeMCPBetas(ctx); !slices.Equal(betas, []string{version}) {
+				t.Errorf("%s with %q: MCP betas %v, want only %s", deploymentID, beta, betas, version)
+			}
 		}
 	}
 }
@@ -857,29 +850,6 @@ func TestClaudeReadsEarlierMCPCallsWithoutTheirServer(t *testing.T) {
 	// A conversation without such a call names no version.
 	if _, ctx, _ := providerBody(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[`+look+`]}`); len(claudeMCPBetas(ctx)) != 0 {
 		t.Errorf("a request without MCP names %v", claudeMCPBetas(ctx))
-	}
-}
-
-// Bedrock and Vertex AI run Claude without the MCP connector, so a request that names an MCP
-// server fails before it reaches them, on the Messages route and on the Responses route.
-func TestClaudeMCPFailsWhereTheHostingDoesNotRunIt(t *testing.T) {
-	recorded := exchange(t, providerCapture(t, "anthropic/mcp-connector"), "call")
-	for _, deploymentID := range []string{"aws-claude-haiku-5-5", "google-cloud-claude-fable-5-1"} {
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(recorded.Request.Body, &fields); err != nil {
-			t.Fatal(err)
-		}
-		fields["model"] = json.RawMessage(strconv.Quote("deployment:" + deploymentID))
-		messages, err := json.Marshal(fields)
-		if err != nil {
-			t.Fatal(err)
-		}
-		responses := `{"model":"deployment:` + deploymentID + `","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.deepwiki.com/mcp","require_approval":"never"}]}`
-		for path, body := range map[string]string{"/v1/messages": string(messages), "/v1/responses": responses} {
-			if err := requestCheckError(t, path, body); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs mcp.") {
-				t.Errorf("%s on %s: %v", path, deploymentID, err)
-			}
-		}
 	}
 }
 
@@ -1267,15 +1237,8 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 		}
 	}
 	for _, item := range []struct{ name, body, want string }{
-		{"approval asked", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"always"}]}`, "require_approval must be never"},
-		{"approval left to OpenAI's default", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp"}]}`, "require_approval must be never"},
-		{"approval by tool", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":{"never":{"tool_names":["search"]}}}]}`, "tools[0].require_approval.never is not supported on deployment"},
-		{"headers", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","headers":{"X-Key":"k"}}]}`, "tools[0].headers is not supported"},
-		{"OpenAI connector", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"mail","connector_id":"connector_gmail","require_approval":"never"}]}`, "tools[0].connector_id is not supported"},
-		{"tool filter", `{` + model + `,"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never","allowed_tools":{"tool_names":["search"],"read_only":true}}]}`, "tools[0].allowed_tools is not supported on deployment"},
 		// Claude's tool_choice names no MCP server.
 		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."},
-		{"a cap on calls", `{` + model + `,"input":"hi","max_tool_calls":2,"tools":[` + wiki + `]}`, "max_tool_calls is not supported beside remote MCP tools on Claude"},
 		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "input[2].type is not supported on deployment anthropic-claude-haiku-5-5."},
 		{"a deferred call of an undeclared server", request(wiki+`,`+weather, strings.Replace(clientCall, `"server_label":"wiki"`, `"server_label":"docs"`, 1)), "runs a call to an MCP server that tools does not declare"},
 		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "runs a call to a tool that allowed_tools leaves out"},

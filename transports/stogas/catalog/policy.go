@@ -558,26 +558,30 @@ func routingRefusal(refusals []billing.RefusedBy) APIError {
 
 // lackedParameters are why no deployment serves a request without leaving out a parameter that must take effect.
 type lackedParameters struct {
-	// names are those that the deployment with the fewest of them lacks, so a request without them has one, and
-	// unknown the fields that policy.UnknownFields among them stands for.
-	names, unknown []string
+	// missing are those that the deployment with the fewest of them lacks, so a request without them has one.
+	missing missingParameters
 	// by are the policies that keep what a deployment lacks, and byRequest says that the request's own
 	// provider.require_parameters keeps what another one does.
 	by        []billing.RefusedBy
 	byRequest bool
 }
 
+// missingParameters are parameters that must take effect and that a deployment lacks, with what they stand for in the
+// client's own request (ResolvedRequest.droppedFields).
+type missingParameters struct{ names, known, unknown []string }
+
 // needed returns the parameters that a deployment may not leave out: those that the request's policies keep
 // (routing.dropParameters), and with provider.require_parameters every one that the gateway knows.
-func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPreference) (names []string, origin *policy.Origin) {
+func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPreference) (missing missingParameters, origin *policy.Origin) {
 	setting := config.DropParameters()
 	if setting == nil && !preference.RequireParameters {
-		return nil, nil
+		return missing, nil
 	}
 	under := *r
 	under.checked = checksRequest(config)
 	dropped := under.droppedParams()
-	if names = setting.Refuses(dropped); len(names) > 0 {
+	names := setting.Refuses(dropped)
+	if len(names) > 0 {
 		if found, ok := config.DropParametersOrigin(names); ok {
 			origin = &found
 		}
@@ -585,13 +589,25 @@ func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPrefer
 	if preference.RequireParameters {
 		names = slices.DeleteFunc(dropped, func(name string) bool { return name == policy.UnknownFields && !slices.Contains(names, name) })
 	}
-	return names, origin
+	missing.names = names
+	for _, name := range names {
+		fields := under.droppedFields(name)
+		switch {
+		case name == policy.UnknownFields:
+			missing.unknown = fields
+		case fields == nil:
+			missing.known = append(missing.known, name)
+		default:
+			missing.known = append(missing.known, fields...)
+		}
+	}
+	return missing, origin
 }
 
 // add records the parameters that one deployment lacks, and whether no policy keeps one of them.
-func (l *lackedParameters) add(names []string, byRequest bool) {
-	if l.names == nil || len(names) < len(l.names) {
-		l.names = names
+func (l *lackedParameters) add(missing missingParameters, byRequest bool) {
+	if l.missing.names == nil || len(missing.names) < len(l.missing.names) {
+		l.missing = missing
 	}
 	l.byRequest = l.byRequest || byRequest
 }
@@ -602,12 +618,7 @@ func (l *lackedParameters) refusal() APIError {
 	if !l.byRequest {
 		public.RefusedBy = together(l.by)
 	}
-	var known []string
-	for _, name := range l.names {
-		if name != policy.UnknownFields {
-			known = append(known, name)
-		}
-	}
+	known, unknown := l.missing.known, l.missing.unknown
 	sentence := func(kind string, names []string) string {
 		if len(names) > 1 {
 			kind += "s"
@@ -617,11 +628,10 @@ func (l *lackedParameters) refusal() APIError {
 	if len(known) > 0 {
 		public.Message = sentence("Unsupported parameter", known)
 	}
-	if len(known) < len(l.names) {
-		public.Message += sentence("Unknown parameter", l.unknown)
-		known = append(known, l.unknown...)
+	if len(unknown) > 0 {
+		public.Message += sentence("Unknown parameter", unknown)
 	}
-	public.Param = known[0]
+	public.Param = slices.Concat(known, unknown)[0]
 	var settings []string
 	if len(l.by) > 0 {
 		setting, _ := settingHolders(l.by, "routing.dropParameters")
@@ -679,9 +689,6 @@ func (r *routingCandidates) add(candidate *ResolvedRequest, values *resolvedPoli
 // which keeps each deployment's credential order.
 func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedRequest, []bool, error) {
 	filtered, values := r.filtered, r.values
-	if len(filtered) == 0 {
-		return nil, nil, ErrModelUnavailable
-	}
 	var query *policy.Query
 	required := 0
 	if config := filtered[0].policy.Config; config != nil {

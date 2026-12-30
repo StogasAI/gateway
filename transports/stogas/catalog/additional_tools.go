@@ -62,10 +62,21 @@ func (p toolPlace) path() string {
 	return path
 }
 
-// toolSource is where a client wrote a tool of the merged list and, for a namespace, its members.
+// toolSource is where a client wrote a tool of the request and, for a namespace whose members come from several
+// places or miss one, each of them.
 type toolSource struct {
 	toolPlace
 	members []toolPlace
+}
+
+// memberPlace is where the client wrote a member of a namespace.
+func (s toolSource) memberPlace(member int) toolPlace {
+	if member < len(s.members) {
+		return s.members[member]
+	}
+	place := s.toolPlace
+	place.member = member
+	return place
 }
 
 func invalidInputItem(param, message string) error {

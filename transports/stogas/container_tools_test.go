@@ -235,18 +235,6 @@ func TestOpenAIContainerToolShapes(t *testing.T) {
 	} {
 		customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+tool+`]}`)
 	}
-	// Claude runs code in a container of Anthropic's, which takes no settings, and has no hosted shell. The Claude
-	// that a cloud hosts itself runs neither.
-	for _, test := range []struct{ deployment, tool, want string }{
-		{"anthropic-claude-sonnet-4-6", `{"type":"code_interpreter","container":{"type":"auto","memory_limit":"4g"}}`, `tools[0].container takes no settings for this model; set it to {"type":"auto"}`},
-		{"anthropic-claude-sonnet-4-6", `{"type":"shell","environment":{"type":"container_auto"}}`, "No deployment for this request runs shell."},
-		{"aws-claude-haiku-5-5", `{"type":"code_interpreter","container":{"type":"auto"}}`, "No deployment for this request runs code_interpreter."},
-	} {
-		err := customerRequestError(t, []byte(`{"model":"deployment:`+test.deployment+`","input":"hi","tools":[`+test.tool+`]}`))
-		if err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Errorf("%s with %s got %v, want %q", test.deployment, test.tool, err, test.want)
-		}
-	}
 }
 
 // Claude runs code in a container of Anthropic's, which each request gets anew unless it names one: a Responses request

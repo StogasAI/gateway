@@ -226,8 +226,12 @@ func FlattenNamespaces(ctx *schemas.BifrostContext, request *schemas.BifrostResp
 // tool can have (capture google-cloud/responses-tools). Bedrock documents only function tools for
 // the models on its Responses API, and keeps some namespaces, such as web, for itself.
 func (r *ResolvedRequest) FlattensNamespaces() bool {
-	return r != nil && (r.UsesClaudeWire() || r.RunsMetaModel() ||
-		r.CoreProvider() == CoreProviderAWSResponses)
+	return r != nil && r.Deployment.flattensNamespaces(r.Provider)
+}
+
+func (d *Deployment) flattensNamespaces(provider schemas.ModelProvider) bool {
+	core := coreProvider(provider, d.RouteID)
+	return d.UsesClaudeWire(provider) || core == CoreProviderGoogleCloudMetaResponses || core == CoreProviderAWSResponses
 }
 
 func namespaceToolsError(bifrostErr *schemas.BifrostError) error {
@@ -368,9 +372,11 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 }
 
 // rawResponsesGap returns the path of the part of a Chat Completions body that Responses cannot carry. The reasoning
-// checks normalize the reasoning controls for each deployment, so they stay out.
+// checks normalize the reasoning controls for each deployment, and one without a search on Chat Completions gets no
+// options of it (takesTool), so both stay out.
 func rawResponsesGap(raw map[string]json.RawMessage) string {
 	params := maps.Clone(raw)
+	delete(params, chatSearchOptions)
 	for _, name := range chatReasoningFields {
 		delete(params, name)
 	}

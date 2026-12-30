@@ -207,10 +207,8 @@ func TestComputerRequestChecks(t *testing.T) {
 	withChoice := func(choice string) string {
 		return strings.Replace(request(`{"type":"computer"}`, ""), `"tools"`, `"tool_choice":`+choice+`,"tools"`, 1)
 	}
-	model := func(body, model string) string { return strings.Replace(body, "provider:openai gpt-5.5", model, 1) }
 	for _, test := range []struct{ name, body, want string }{
 		{"the computer tool", request(`{"type":"computer"}`, ""), ""},
-		{"the computer tool on Claude", model(request(`{"type":"computer"}`, ""), "deployment:anthropic-claude-sonnet-4-6"), "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"a forced computer tool", withChoice(`{"type":"computer"}`), ""},
 		{"the computer tool among allowed tools", withChoice(`{"type":"allowed_tools","mode":"required","tools":[{"type":"computer"}]}`), ""},
 		{"a screenshot", answered(screenshot), ""},

@@ -59,12 +59,13 @@ type configurationUpdate struct {
 }
 
 // settingItems are the items that takeSettingItems took out of a client's input: their positions, in
-// order, the path of the one whose format the request takes as its own, and where the client wrote
-// each tool that the request has with theirs.
+// order, and the path of the one whose format the request takes as its own.
 type settingItems struct {
 	positions []int
 	format    string
-	tools     []toolSource
+	// tools are where the client wrote each tool of the request, when it has those of the items too or goes
+	// without a tool that its deployments lack (builtInTools). It is nil while every tool stands in its own place.
+	tools []toolSource
 	// messages holds the places of a Messages request (messagesPlaces), and is nil for any other.
 	messages map[string]string
 }
@@ -93,14 +94,21 @@ var requestPath = regexp.MustCompile(`[a-z_]+(?:\[[0-9]+\]|\.[a-z_]+)+`)
 // indexedPath matches the start of a path to an input item or a tool.
 var indexedPath = regexp.MustCompile(`^(input|tools)\[([0-9]+)\](?:\.tools\[([0-9]+)\])?`)
 
+// source returns where the client wrote a tool of the request.
+func (taken settingItems) source(index int) toolSource {
+	if index < len(taken.tools) {
+		return taken.tools[index]
+	}
+	return toolSource{toolPlace: toolPlace{item: -1, index: index, member: -1}}
+}
+
 // clientPath returns a path that a check names as the client's own request has it. The checks count
 // only the input items that takeSettingItems left, count the tools that those items declared among
-// the request's, and read the format of an update as the request's own.
+// the request's and none that the request goes without, and read the format of an update as the
+// request's own.
 func (taken settingItems) clientPath(path string) string {
 	if place, attached := taken.messages[path]; attached {
 		return place
-	} else if taken.messages != nil && strings.HasPrefix(path, "tools[") {
-		return strings.NewReplacer("[", ".", "]", "").Replace(path)
 	}
 	if rest, ok := strings.CutPrefix(path, "text.format"); ok && taken.format != "" {
 		return taken.format + rest
@@ -118,16 +126,17 @@ func (taken settingItems) clientPath(path string) string {
 		}
 		return "input[" + strconv.Itoa(index) + path[match[5]:]
 	}
-	if index >= len(taken.tools) {
-		return path
-	}
-	source, rest := taken.tools[index], path[match[5]+1:]
+	source := taken.source(index)
+	place, rest := source.toolPlace, path[match[5]+1:]
 	if match[6] >= 0 {
-		if member, _ := strconv.Atoi(path[match[6]:match[7]]); member < len(source.members) {
-			return source.members[member].path() + path[match[1]:]
-		}
+		member, _ := strconv.Atoi(path[match[6]:match[7]])
+		place, rest = source.memberPlace(member), path[match[1]:]
 	}
-	return source.path() + rest
+	path = place.path() + rest
+	if taken.messages != nil {
+		return strings.NewReplacer("[", ".", "]", "").Replace(path)
+	}
+	return path
 }
 
 // clientError returns an error of a check as its client reads it: with the places that it names as
@@ -138,7 +147,7 @@ func (taken settingItems) clientError(err error, fields map[string]json.RawMessa
 		return err
 	}
 	message, param := refusal.Message, refusal.Param
-	if len(taken.positions) > 0 || taken.messages != nil {
+	if len(taken.positions) > 0 || taken.tools != nil || taken.messages != nil {
 		message, param = requestPath.ReplaceAllStringFunc(message, taken.clientPath), taken.clientPath(param)
 	}
 	if param == "" && refusal.StatusCode == http.StatusBadRequest {

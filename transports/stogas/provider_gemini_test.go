@@ -595,7 +595,7 @@ func TestGeminiSendsWhatGoogleTook(t *testing.T) {
 
 // TestGeminiGetsNothingThatItHasNoPlaceFor refuses, before it holds funds, what a request asks for and Gemini's
 // interface or its catalog entry has no place for: a Word document, which Agent Platform refused in the recording,
-// and other providers' tools and tiers. It goes without a preference that the model has no control for, and takes
+// and other providers' tiers. It goes without a preference that the model has no control for, and takes
 // an effort as its nearest thinking level.
 func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 	catalogtest.UseFallback(t)
@@ -607,10 +607,6 @@ func TestGeminiGetsNothingThatItHasNoPlaceFor(t *testing.T) {
 	for name, client := range map[string]string{
 		"a Word document": `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":[` +
 			geminiRecordedPart(t, exchange(t, files, "docx")) + `,{"type":"text","text":"Summarize."}]}]}`,
-		"a function tool on Responses that Claude defines": `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"bash_20250124","name":"bash"}]}`,
-		"a hosted tool that Gemini lacks on Responses":     `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`,
-		// Hosted tools arrive as Responses tools; core would ground a reply with Google Search for this field.
-		"web_search_options":              `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"web_search_options":{}}`,
 		"web_search_options on Responses": `{"model":"deployment:google-cloud-gemini-3.8-flash","input":"Hi","web_search_options":{}}`,
 		"the Flex tier":                   `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"Say OK."}],"service_tier":"flex"}`,
 	} {

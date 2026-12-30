@@ -45,7 +45,8 @@ type changedField struct{ deployments, fields, reason string }
 // gets in another form, or not at all, stands in changedFields with its reason, and so does a value of another type that
 // is neither refused nor sent. Any other change fails, and so does an entry that no request shows. A setting that a
 // body lacks is one that policies and the record name as dropped. A deployment may refuse a request, because then the
-// client knows. The same request always gives the same bytes, which prompt caches need.
+// client knows, and TestEachToolRunsOrIsNamed covers one that goes without a tool. The same request always gives the same
+// bytes, which prompt caches need.
 func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 	data, err := os.ReadFile("testdata/request_fields.json")
 	if err != nil {
@@ -68,6 +69,11 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				if own, _ := request["model"].(string); own != "" && own != deployment || own == "" && !strings.Contains(everyone, deployment) {
 					continue
 				}
+				state, err := stateOf(t, api, deployment, request)
+				if err != nil || slices.Contains(state.Resolution.DroppedParams(), "tools") {
+					continue
+				}
+				dropped := state.Resolution.DroppedParams()
 				whole, body, err := fieldsSent(t, api, deployment, request)
 				if err != nil {
 					continue
@@ -87,7 +93,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				for _, field := range requestFields(request) {
 					without, _, err := fieldsSent(t, api, deployment, field.with(nil))
 					leftOut := err == nil && reflect.DeepEqual(without, whole)
-					if setting := settingAt(api, field.path); field.leaf && policy.RequestParams[setting] {
+					if setting := settingAt(api, field.path); field.leaf && policy.RequestParams[setting] && setting != "tools" {
 						arrives[setting] = arrives[setting] || !leftOut
 					}
 					switch {
@@ -111,17 +117,15 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 						if err != nil || holds(changed, other) {
 							continue
 						}
-						// An object that holds a name that nobody knows goes on without the name, which the record says.
-						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.Contains(state.Resolution.DroppedParams(), policy.UnknownFields) {
+						// An object that holds a name that nobody knows goes on without the name, and a request without a tool
+						// whose limits the provider does not hold. The record says both.
+						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.ContainsFunc(state.Resolution.DroppedParams(), func(param string) bool {
+							return param == policy.UnknownFields || param == "tools"
+						}) {
 							add("lost as another type", field.path)
 						}
 					}
 				}
-				state, err := stateOf(t, api, deployment, request)
-				if err != nil {
-					t.Fatal(err)
-				}
-				dropped := state.Resolution.DroppedParams()
 				for setting, arrives := range arrives {
 					if named := slices.Contains(dropped, setting); named == arrives {
 						add(map[bool]string{false: "left out without a word", true: "sent although it is named as dropped"}[named], "settings."+setting)
@@ -129,7 +133,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				}
 				for _, setting := range dropped {
 					// A model that calls functions reads the grammar of a custom tool in a description.
-					if _, sent := arrives[setting]; !sent && setting != "tool_grammar" {
+					if _, sent := arrives[setting]; !sent && setting != "tool_settings" {
 						add("named as dropped although the request lacks it", "settings."+setting)
 					}
 				}
@@ -257,6 +261,8 @@ var changedFields = map[string][]changedField{
 			"a tool that the model may call too goes to every model, without the list"},
 		{claudeFields, "tools.tool_search tools.tool_search.execution input.tool_search_call.execution input.tool_search_output.execution",
 			"Claude runs a search of its own kinds, and gets one that the client runs as a function"},
+		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.tool_search_call.id",
+			"the ID says whose search it was"},
 		{chatFields + "|" + responsesFields, "input.shell_call.action.*",
 			"the arguments of a function are a text"},
 		{responsesFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "input.computer_call.actions.*",
@@ -375,7 +381,15 @@ var changedFields = map[string][]changedField{
 			"these models show no reasoning unless a request asks for a summary"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "include",
 			"only Responses has more to include"},
+		{geminiFields, "tools.web_search_preview*.search_context_size tools.web_search_preview*.user_location.approximate.*",
+			"Google's search takes no settings, which the record says"},
+		{newClaude, "tools.web_search*.search_context_size tools.web_search*.search_content_types tools.web_search*.image_settings.*",
+			"Claude's search has no such settings, which the record says"},
+		{newClaude, "tools.web_search*.external_web_access",
+			"Claude searches the live web"},
 		{geminiFields + "|" + newClaude, "input.web_search_call.*",
+			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
+		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.tool_search_call.*",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
 		{geminiFields, "input.web_fetch_call.* input.code_interpreter_call.*id tools.code_interpreter.container.auto",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
@@ -484,16 +498,16 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 						if err != nil {
 							return
 						}
-						unknown := state.Resolution.UnknownFields()
-						if slices.Contains(state.Resolution.DroppedParams(), policy.UnknownFields) != (len(unknown) > 0) {
-							t.Errorf("%s of %s: the record holds %v, and the gateway names %v", name, api, state.Resolution.DroppedParams(), unknown)
+						dropped, fields := state.Resolution.DroppedParams(), state.Resolution.DroppedFields()
+						if slices.ContainsFunc([]string{"tools", policy.ToolSettings, policy.UnknownFields}, func(param string) bool { return slices.Contains(dropped, param) }) != (len(fields) > 0) {
+							t.Errorf("%s of %s: the record holds %v, and the gateway names %v", name, api, dropped, fields)
 						}
 						// The client names the members of configs, so the field is a tool's name there.
-						if len(unknown) == 0 || !strings.HasSuffix(unknown[0], "future_field") {
+						if !slices.ContainsFunc(fields, func(field string) bool { return strings.HasSuffix(field, "future_field") }) {
 							return
 						}
 						if _, sent, err := fieldsSent(t, api, deployment, changed); err != nil || sent != body {
-							t.Errorf("%s of %s names %v at %s, and sends %s\ninstead of %s (%v)", name, api, unknown, where, sent, body, err)
+							t.Errorf("%s of %s names %v at %s, and sends %s\ninstead of %s (%v)", name, api, fields, where, sent, body, err)
 						}
 						compared++
 					}
@@ -513,9 +527,9 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 				t.Errorf("%d requests with an unknown field reached a provider's body, want at least 100", compared)
 			}
 			sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"deployment:`+deployment+`","future_field":"text","messages":[{"role":"user","content":"hi","rank":1}]}`)
-			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.Resolution.UnknownFields(), want) ||
+			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.Resolution.DroppedFields(), want) ||
 				!slices.Equal(state.Resolution.DroppedParams(), []string{policy.UnknownFields}) {
-				t.Errorf("the gateway names %v, want %v, and the record holds %v", state.Resolution.UnknownFields(), want, state.Resolution.DroppedParams())
+				t.Errorf("the gateway names %v, want %v, and the record holds %v", state.Resolution.DroppedFields(), want, state.Resolution.DroppedParams())
 			}
 		})
 	}

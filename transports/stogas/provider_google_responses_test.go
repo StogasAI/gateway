@@ -525,10 +525,12 @@ func TestMuseCallsToolsAsGoogleTookThem(t *testing.T) {
 			t.Fatalf("the client gets the call as %+v", restored)
 		}
 	})
-	for _, name := range []string{"web search", "remote MCP server", "tool search"} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := resolveGoogleState(t, "/v1/responses", museClientRequest(t, exchange(t, recorded, "muse-ember-1.1 "+name))); err == nil {
-				t.Fatal("the gateway took a tool that Google refuses")
+	for name, tool := range map[string]string{"web search": "web_search", "remote MCP server": "mcp", "tool search": "tool_search"} {
+		t.Run("without the "+name+" that Google refuses", func(t *testing.T) {
+			refused := answered(t, recorded, "muse-ember-1.1 "+name, http.StatusBadRequest)
+			sent, lost, err := servedRequest(t, "/v1/responses", museClientRequest(t, refused))
+			if err != nil || strings.Contains(sent, tool) || !slices.Contains(lost, "tools."+tool) {
+				t.Errorf("Google gets %s without %v: %v", sent, lost, err)
 			}
 		})
 	}

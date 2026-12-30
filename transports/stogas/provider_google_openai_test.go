@@ -149,8 +149,7 @@ func TestGoogleCloudTakesOpenAIsClientToolsAndCompaction(t *testing.T) {
 	}
 }
 
-// Google serves no hosted tool, stored state, background work, audio or 12-hour cache write for OpenAI's
-// models.
+// Google serves no stored state, background work, audio or 12-hour cache write for OpenAI's models.
 func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const model = `"model":"deployment:google-cloud-gpt-6.3-astra",`
@@ -158,11 +157,6 @@ func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 		t.Fatalf("the plain request: %v", err)
 	}
 	for name, test := range map[string]struct{ body, want string }{
-		"web search":      {`"input":"hi","tools":[{"type":"web_search"}]`, "runs web_search"},
-		"file search":     {`"input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`, "runs file_search"},
-		"code":            {`"input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "runs code_interpreter"},
-		"remote MCP":      {`"input":"hi","tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "runs mcp"},
-		"a hosted shell":  {`"input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, "runs shell"},
 		"stored response": {`"input":"hi","previous_response_id":"resp_1"`, "previous_response_id needs"},
 		"store":           {`"input":"hi","store":true`, "store needs"},
 		"background":      {`"input":"hi","background":true`, "background is not supported"},

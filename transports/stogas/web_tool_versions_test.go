@@ -170,10 +170,9 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 	}
 	for _, item := range []struct {
 		name, deployment, fields string
-		// refusal is part of the request error, and tools are the hosted tools of a request that
-		// the gateway takes.
-		refusal string
-		tools   []string
+		// tools are the hosted tools of the request, and lost the tool that the deployment does not get.
+		tools []string
+		lost  string
 	}{
 		{name: "basic version", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
 		{name: "newer version", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20260209"`,
@@ -190,17 +189,16 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 		{name: "version that this build does not know", deployment: "deployment:anthropic-claude-haiku-5-5", fields: `,"type":"web_fetch_20270101"`,
 			tools: []string{"code_interpreter", "unknown", "web_fetch"}},
 		{name: "model whose code calls no tools", deployment: "deployment:anthropic-claude-haiku-4-5", fields: `,"type":"web_fetch_20260318"`,
-			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
+			lost: "tools.web_fetch_20260318"},
 		{name: "model whose code calls no tools, called directly", deployment: "deployment:anthropic-claude-haiku-4-5",
 			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, tools: []string{"web_fetch"}},
 		{name: "hosting without code execution", deployment: "deployment:azure-claude-haiku-5-5-v2", fields: `,"type":"web_fetch_20260318"`,
-			refusal: "No deployment for this request runs all of web_fetch_20260318, code_interpreter."},
+			lost: "tools.web_fetch_20260318"},
 		{name: "hosting without code execution, basic version", deployment: "deployment:azure-claude-haiku-5-5-v2",
 			fields: `,"type":"web_fetch_20250910"`, tools: []string{"web_fetch"}},
 		// Microsoft's own hosting runs the basic version alone, whoever may call the tool.
 		{name: "hosting that runs the basic version alone", deployment: "deployment:azure-claude-haiku-5-5-v2",
-			fields:  `,"type":"web_fetch_20260318","allowed_callers":["direct"]`,
-			refusal: "No deployment for this request runs web_fetch_20260318."},
+			fields: `,"type":"web_fetch_20260318","allowed_callers":["direct"]`, lost: "tools.web_fetch_20260318"},
 		{name: "hosting that runs the basic version alone, version that this build does not know", deployment: "deployment:azure-claude-haiku-5-5-v2",
 			fields: `,"type":"web_fetch_20270101","allowed_callers":["direct"]`, tools: []string{"unknown", "web_fetch"}},
 	} {
@@ -211,12 +209,6 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 				state := testPair(resolution)
 				err = ValidateRequest(state)
 			}
-			if item.refusal != "" {
-				if err == nil || !strings.Contains(err.Error(), item.refusal) {
-					t.Fatalf("got %v, want a refusal that names %s", err, item.refusal)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -225,8 +217,8 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 				listed = append(listed, string(hosted))
 			}
 			slices.Sort(listed)
-			if !slices.Equal(listed, item.tools) {
-				t.Fatalf("hosted tools %v, want %v", listed, item.tools)
+			if lost := strings.Join(resolution.DroppedFields(), " "); !slices.Equal(listed, item.tools) || lost != item.lost {
+				t.Fatalf("hosted tools %v without %q, want %v without %q", listed, lost, item.tools, item.lost)
 			}
 		})
 	}

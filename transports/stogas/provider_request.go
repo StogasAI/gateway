@@ -156,8 +156,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 }
 
 // droppedToolRefusal refuses the first tool of the types that core left out of the body, because the wire
-// has no place for them. The model would answer without it, and nothing in the reply would say so. Core names
-// a tool of a namespace with the namespace before its type.
+// has no place for them. The gateway has already left out what the catalog says that the deployment lacks
+// (catalog.builtInTools), so nothing would name this loss. Core names a tool of a namespace with the namespace
+// before its type.
 func droppedToolRefusal(state *State, dropped []string) error {
 	for index, tool := range state.Resolution.RawTools() {
 		path := "tools[" + strconv.Itoa(index) + "]"
@@ -214,9 +215,8 @@ func prepareMessagesCall(ctx *schemas.BifrostContext, resolution *catalog.Resolv
 		builder = cloudClaudeBuildConfig(resolution.Model, resolution.Deployment.Hosting, false).Provider
 	}
 	carried := anthropicprovider.FilterBetaHeadersForProvider(resolution.AnthropicBeta, builder, claudeBetaOverrides)
-	// Core knows the connector by its family of values. A hosting that runs only the older version
-	// gets the newer value from a client that names it on every request, also on one without a
-	// server, which routing does not hold to the hostings that run it.
+	// Core knows the connector by its family of values, and names the older version for a server where the
+	// request names none. A hosting that runs only that one refuses the newer value.
 	listsMCPTools := resolution.Deployment.HostedTools[catalog.HostedToolMCP].RunsMCPToolListing()
 	for _, value := range carried {
 		if value != catalog.ClaudeMCPToolListingVersion || listsMCPTools {
@@ -484,10 +484,8 @@ func responsesProviderBody(ctx *schemas.BifrostContext, resolution *catalog.Reso
 		return prepareAnthropicResponsesBody(ctx, request, cloudClaudeBuildConfig(request.Model, resolution.Deployment.Hosting, streaming))
 	case schemas.OpenAI, catalog.CoreProviderGoogleCloudMetaResponses:
 		return prepareOpenAIResponsesBody(ctx, request, streaming)
-	case catalog.CoreProviderGoogleCloudOpenAIResponses:
-		return prepareResponsesBodyAs(ctx, schemas.Vertex, request, streaming)
-	case catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
-		return prepareResponsesBodyAs(ctx, schemas.BedrockMantle, request, streaming)
+	case catalog.CoreProviderGoogleCloudOpenAIResponses, catalog.CoreProviderAWSResponses, catalog.CoreProviderAWSOpenAIResponses:
+		return prepareResponsesBodyAs(ctx, catalog.ResponsesBase(request.Provider), request, streaming)
 	case schemas.Azure:
 		if resolution.UsesClaudeWire() {
 			setCloudClaudeBase(ctx)
@@ -518,7 +516,7 @@ func prepareAnthropicResponsesBody(ctx *schemas.BifrostContext, request *schemas
 	if request.Params != nil {
 		for i := range request.Params.Tools {
 			switch tool := &request.Params.Tools[i]; tool.Type {
-			case schemas.ResponsesToolTypeWebSearch:
+			case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview:
 				if tool.ResponsesToolWebSearch == nil {
 					tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
 				}

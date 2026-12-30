@@ -138,26 +138,17 @@ func TestAWSChatSendsWhatBedrockTook(t *testing.T) {
 }
 
 // TestAWSChatRefusesWhatBedrockLeavesUnapplied replays each recorded request that Bedrock answered
-// 200 without applying a field that decides what the reply holds: a token bias or a web search
-// (capture aws/chat-completions-request-fields). The gateway refuses each before it holds funds. A
-// field that only tunes sampling, or that no interface defines, never reaches Bedrock.
+// 200 without applying a field (capture aws/chat-completions-request-fields). The gateway refuses a
+// token bias, which decides what the reply holds, before it holds funds. A web search, a field that only
+// tunes sampling and one that no interface defines never reach Bedrock.
 func TestAWSChatRefusesWhatBedrockLeavesUnapplied(t *testing.T) {
 	catalogtest.UseFallback(t)
 	fields := providerCapture(t, "aws/chat-completions-request-fields")
-	for _, recorded := range []providerExchange{
-		exchange(t, fields, "logit_bias with a key that names no token"),
-		exchange(t, fields, "web_search_options"),
-	} {
-		t.Run(recorded.Name, func(t *testing.T) {
-			if recorded.Response.Status != http.StatusOK {
-				t.Fatalf("Bedrock answered %d in the recording", recorded.Response.Status)
-			}
-			if _, err := resolveAWSChatState(t, awsChatRequest(t, recorded)); err == nil {
-				t.Fatal("the gateway took the request")
-			}
-		})
+	if _, err := resolveAWSChatState(t, awsChatRequest(t, answered(t, fields, "logit_bias with a key that names no token", http.StatusOK))); err == nil {
+		t.Error("the gateway took a token bias")
 	}
 	for name, field := range map[string]string{
+		"web_search_options":                 "web_search_options",
 		"repetition_penalty as a string":     "repetition_penalty",
 		"a field that Bedrock does not know": "stogas_unknown_field",
 	} {

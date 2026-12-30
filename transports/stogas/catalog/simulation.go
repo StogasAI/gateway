@@ -48,8 +48,8 @@ const (
 	// The request did not send an encryption key that the pair needs. Labels
 	// names the keys.
 	RemovedEncryptionKey = "encryption_key"
-	// The deployment's route does not run every hosted tool that the request lists. Tools names
-	// the missing ones.
+	// The deployment does not take a tool of the request, and one that lacks fewer of them serves it, or
+	// tool_choice asks for the tool. Tools names those that it lacks.
 	RemovedHostedTool = "hosted_tool"
 	// The deployment cannot do what another field of the request asks. Message says what.
 	RemovedRequest = "request"
@@ -253,6 +253,17 @@ func (t *routingTrace) ruleOut(removed []ruledOut) {
 	for _, out := range removed {
 		t.remove(RemovedCandidate{Reason: RemovedRequest, Provider: out.selection.provider, Deployment: out.selection.deployment.ID,
 			Model: out.selection.deployment.ModelID, Message: PublicError(out.err).Message})
+	}
+}
+
+// removeGroup records deployments that lack some of the request's tools.
+func (t *routingTrace) removeGroup(group toolGroup, missing []string) {
+	if t == nil {
+		return
+	}
+	for _, selection := range group.selections {
+		t.remove(RemovedCandidate{Reason: RemovedHostedTool, Provider: selection.provider, Deployment: selection.deployment.ID,
+			Model: selection.deployment.ModelID, Tools: missing})
 	}
 }
 

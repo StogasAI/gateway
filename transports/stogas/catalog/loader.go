@@ -205,8 +205,8 @@ const (
 	// MeterGoogleVertexAISearchCalls counts the requests that Gemini grounds with a data store of
 	// Agent Search, which Google bills each.
 	MeterGoogleVertexAISearchCalls                        = "google_vertex_ai_search_calls"
-	meterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
-	meterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
+	MeterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
+	MeterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
 	meterOpenAIResponsesWebSearchCalls                    = "openai_responses_web_search_calls"
 	meterOpenAIResponsesWebSearchPreviewCalls             = "openai_responses_web_search_preview_calls"
 	meterOpenAIResponsesWebSearchPreviewNonReasoningCalls = "openai_responses_web_search_preview_non_reasoning_calls"
@@ -234,7 +234,7 @@ var callPricingMeters = map[string]bool{
 	MeterGoogleEnterpriseWebSearchCalls:                   true,
 	MeterGoogleMapsCalls:                                  true,
 	MeterGoogleVertexAISearchCalls:                        true,
-	meterOpenAIChatCompletionSearchModelCalls:             true,
+	MeterOpenAIChatCompletionSearchModelCalls:             true,
 	meterOpenAIResponsesWebSearchCalls:                    true,
 	meterOpenAIResponsesWebSearchPreviewCalls:             true,
 	meterOpenAIResponsesWebSearchPreviewNonReasoningCalls: true,
@@ -1784,7 +1784,7 @@ func validateDeploymentPricing(owner, providerID string, claude bool, route comp
 			if !checks.exactRates(rates, billing.RatePerThousandCalls) {
 				return fmt.Errorf("%s has invalid call rates for %s", owner, meterKey)
 			}
-		case meterKey == meterOpenAIChatCompletionSearchPreviewModelCalls:
+		case meterKey == MeterOpenAIChatCompletionSearchPreviewModelCalls:
 			if !checks.exactRates(
 				rates,
 				ratePerThousandSearchContextLowCalls,

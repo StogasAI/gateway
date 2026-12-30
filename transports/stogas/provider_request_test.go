@@ -805,6 +805,7 @@ func TestPrepareProviderRequestSendsBasicAnthropicWebToolVersions(t *testing.T) 
 // provider must receive both lists as the client sent them, and the choice to
 // search only cached pages.
 func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
+	offerCachedSearch(t, "openai-gpt-5.5-2026-04-23")
 	for _, item := range []struct{ filters, cached string }{
 		{filters: `{"blocked_domains":["example.com"]}`},
 		{filters: `{"allowed_domains":["wikipedia.org","britannica.com"],"blocked_domains":["en.wikipedia.org"]}`},

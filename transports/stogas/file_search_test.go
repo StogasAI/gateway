@@ -322,17 +322,6 @@ func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 	}
 }
 
-// A refusal of a deployment that runs no file search names the tool, before the vector stores that its
-// account could not hold.
-func TestFileSearchNeedsADeploymentThatRunsIt(t *testing.T) {
-	for _, model := range []string{"deployment:anthropic-claude-sonnet-4-6", "provider:aws gpt-5.5"} {
-		body := `{"model":"` + model + `","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`
-		if err := customerRequestError(t, []byte(body)); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {
-			t.Fatalf("%s: %v", model, err)
-		}
-	}
-}
-
 // tool_choice can force a search or allow it.
 func TestOpenAIFileSearchToolChoice(t *testing.T) {
 	for _, choice := range []string{`{"type":"file_search"}`, `{"type":"allowed_tools","mode":"required","tools":[{"type":"file_search"}]}`} {

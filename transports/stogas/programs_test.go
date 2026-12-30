@@ -64,8 +64,8 @@ func TestTheCatalogSaysWhichModelsRunPrograms(t *testing.T) {
 	}
 }
 
-// A program, and a tool that only programs may call, need a model that runs programs. Any other tool goes to every
-// model, without what only a program reads.
+// A tool that only programs may call needs a model that runs programs. Any other tool goes to every model, without what
+// only a program reads and without the tool that runs programs.
 func TestProgramsRunWhereTheyCan(t *testing.T) {
 	catalogtest.UseFallback(t)
 	runs := map[string]bool{
@@ -77,7 +77,7 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 		name, tools string
 		needs       bool
 	}{
-		{"a program", stockTool("") + `,` + programTool, true},
+		{"a program", stockTool("") + `,` + programTool, false},
 		{"a tool of programs", stockTool(`["programmatic"]`), true},
 		{"a tool of programs in a namespace", `{"type":"namespace","name":"shop","description":"A shop.","tools":[` + stockTool(`["programmatic"]`) + `]}`, true},
 		{"a tool of the model and programs", stockTool(`["direct","programmatic"]`), false},
@@ -87,7 +87,7 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 			where := test.name + " on " + deployment
 			state, err := recordedState(t, "/v1/responses", programsRequest(deployment, `[`+test.tools+`]`, `"How many A1 are in stock?"`))
 			if test.needs && !capable {
-				if err == nil || !strings.Contains(err.Error(), "programmatic_tool_calling") {
+				if refusal := catalog.PublicError(err); err == nil || refusal.Param != "allowed_callers" || !strings.Contains(refusal.Message, "programmatic_tool_calling") {
 					t.Errorf("%s: error = %v", where, err)
 				}
 				continue
@@ -100,7 +100,7 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 			case capable && !sameJSON(t, []byte(sent.Raw), []byte(`[`+test.tools+`]`)):
 				t.Errorf("%s: sent %s, asked for %s", where, sent.Raw, test.tools)
 			case capable:
-			case !strings.Contains(sent.Raw, "get_stock"), strings.Contains(sent.Raw, callerOfPrograms), strings.Contains(sent.Raw, "output_schema"), strings.Contains(sent.Raw, "code_execution"):
+			case !strings.Contains(sent.Raw, "get_stock"), strings.Contains(sent.Raw, "programmatic"), strings.Contains(sent.Raw, "output_schema"), strings.Contains(sent.Raw, "code_execution"):
 				t.Errorf("%s: sent %s", where, sent.Raw)
 			}
 		}
@@ -109,18 +109,19 @@ func TestProgramsRunWhereTheyCan(t *testing.T) {
 
 const callerOfPrograms = `"programmatic"`
 
-// Claude's own caller, the code that it runs in its container, is no value of this API. Core has no place for it in a
-// request that it translates for Claude, and OpenAI says itself what it makes of the word.
+// Claude's own caller, the code that it runs in its container, is no value of this API, so Claude gets a tool without it,
+// and OpenAI says itself what it makes of the word.
 func TestAToolNamesNoCallerOfClaude(t *testing.T) {
 	catalogtest.UseFallback(t)
-	for _, tool := range []string{
-		stockTool(`["direct","code_execution_20260120"]`), stockTool(`["code_execution_20260120"]`),
-		`{"type":"custom","name":"note","allowed_callers":["code_execution_20260120"]}`,
-		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_callers":["code_execution_20260120"]}`,
+	for tool, lost := range map[string]string{
+		stockTool(`["direct","code_execution_20260120"]`):                               "tools.allowed_callers",
+		stockTool(`["code_execution_20260120"]`):                                        "tools.allowed_callers",
+		`{"type":"custom","name":"note","allowed_callers":["code_execution_20260120"]}`: "tools.allowed_callers",
+		`{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never","allowed_callers":["code_execution_20260120"]}`: "tools.mcp tools.allowed_callers",
 	} {
-		_, err := recordedState(t, "/v1/responses", programsRequest("anthropic-claude-haiku-5-5", `[`+tool+`]`, `"hi"`))
-		if err == nil || !strings.HasPrefix(err.Error(), "Invalid value: 'code_execution_20260120'.") {
-			t.Errorf("%s: error = %v", tool, err)
+		sent, named, err := servedRequest(t, "/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"hi","tools":[`+tool+`]}`)
+		if err != nil || strings.Join(named, " ") != lost || strings.Contains(sent, "code_execution") || gjson.Get(sent, "tools.0").Exists() == strings.Contains(lost, "mcp") {
+			t.Errorf("Claude gets %s without %v for %s: %v", sent, named, tool, err)
 		}
 		state, err := recordedState(t, "/v1/responses", programsRequest("openai-gpt-6-luna", `[`+tool+`]`, `"hi"`))
 		if err != nil {
@@ -144,7 +145,7 @@ func TestAProgramToolGoesOnWithAnUnknownSetting(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if named := state.Resolution.UnknownFields(); !slices.Equal(named, want.names) {
+		if named := state.Resolution.DroppedFields(); !slices.Equal(named, want.names) {
 			t.Errorf("%s: the gateway names %v", deployment, named)
 		}
 		if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+want.tool+`]`)) {

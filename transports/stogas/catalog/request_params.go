@@ -21,6 +21,12 @@ type requestParams struct {
 	names []string
 	// unvetted is what the request holds that the gateway does not know.
 	unvetted unvetted
+	// missing names the request's tools that the deployments lack, and tuning the settings of its hosted tools that
+	// each wire has no place for (tuningLost). grammar reports a custom tool that holds its input to a form, and
+	// listing that the reply should list the tools of an MCP server (ClaudeMCPToolListingVersion).
+	missing          unknownFields
+	tuning           [toolWires]unknownFields
+	grammar, listing bool
 	// fields are the request's top-level fields as routing read them, on route, and limits the names of its output
 	// limit there. thinking is what a Messages request says beside its Responses form, which messages marks.
 	fields   map[string]json.RawMessage
@@ -69,9 +75,9 @@ func saysNothing(field string, value json.RawMessage) bool {
 }
 
 // readRequestParams reads a request's parameters from its fields, whose reasoning controls have one name
-// each. own names those of ownFields that the request sent.
-func readRequestParams(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestParams, error) {
-	params := &requestParams{unvetted: input.unvetted, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
+// each. own names those of ownFields that the request sent, and missing its tools that the fields lack.
+func readRequestParams(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, missing unknownFields, updates *configurationUpdates) (*requestParams, error) {
+	params := &requestParams{unvetted: input.unvetted, missing: missing, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
 		marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
 	if route == RouteChat {
 		params.limits = []string{"max_completion_tokens", "max_tokens"}
@@ -98,8 +104,21 @@ func readRequestParams(raw map[string]json.RawMessage, route Route, input Reques
 	if len(params.unvetted.lost(true, true)) > 0 {
 		sent = append(sent, policy.UnknownFields)
 	}
-	if hasToolGrammar(raw["tools"]) {
-		sent = append(sent, toolGrammar)
+	if len(missing) > 0 {
+		sent = append(sent, "tools")
+	}
+	params.grammar = hasToolGrammar(raw["tools"])
+	if route == RouteResponses {
+		params.tuning = tuningLost(raw["tools"])
+	}
+	if slices.Contains(input.AnthropicBeta, ClaudeMCPToolListingVersion) {
+		for _, entry := range rawjson.Items(raw["tools"]) {
+			tool, _ := rawjson.Object(entry)
+			params.listing = params.listing || rawStringValue(tool["type"]) == string(schemas.ResponsesToolTypeMCP)
+		}
+	}
+	if params.grammar || params.listing || slices.ContainsFunc(params.tuning[:], func(lost unknownFields) bool { return len(lost) > 0 }) {
+		sent = append(sent, policy.ToolSettings)
 	}
 	params.names = paramNames(raw, sent, input.messages)
 	return params, nil
@@ -257,13 +276,59 @@ func (r *ResolvedRequest) DroppedParams() []string {
 	return r.dropped
 }
 
-// UnknownFields names the first of the fields that the deployment gets the request without because the gateway does not
-// know them. They are the client's own text, which goes back to the client alone and into no record.
-func (r *ResolvedRequest) UnknownFields() []string {
+// unknownFields names the first of the fields that the deployment gets the request without because the gateway does not
+// know them.
+func (r *ResolvedRequest) unknownFields() []string {
+	return r.params.unvetted.lost(!r.keepsToolFields(), r.UnvettedBetas() == nil)
+}
+
+// lostToolSettings names the settings of the request's tools that the deployment has no place for. A model that calls
+// only functions is told the grammar of a custom tool, without being held to it.
+func (r *ResolvedRequest) lostToolSettings() []string {
+	lost := slices.Clone(r.params.tuning[r.Deployment.toolWire(r.Provider)])
+	if r.params.grammar && !r.takesCustomTools() {
+		if r.Route == RouteChat {
+			lost.add("tools.custom.format")
+		} else {
+			lost.add("tools.format")
+		}
+	}
+	if r.params.listing && !r.Deployment.HostedTools[HostedToolMCP].RunsMCPToolListing() {
+		lost.add("anthropic-beta." + ClaudeMCPToolListingVersion)
+	}
+	return lost
+}
+
+// droppedFields names what the deployment gets the request without for a parameter that stands for several things: the
+// tools, their settings or the fields that the gateway does not know. Any other parameter is one field.
+func (r *ResolvedRequest) droppedFields(param string) (fields unknownFields) {
+	switch param {
+	case "tools":
+		for _, tool := range r.params.missing {
+			if tool != chatSearchOptions {
+				tool = "tools." + tool
+			}
+			fields.add(tool)
+		}
+	case policy.ToolSettings:
+		return r.lostToolSettings()
+	case policy.UnknownFields:
+		return r.unknownFields()
+	}
+	return fields
+}
+
+// DroppedFields names the first of the tools, settings and unknown fields that DroppedParams stands for. They can hold
+// the client's own text, which goes back to the client alone and into no record.
+func (r *ResolvedRequest) DroppedFields() []string {
 	if r == nil || r.params == nil {
 		return nil
 	}
-	return r.params.unvetted.lost(!r.keepsToolFields(), r.UnvettedBetas() == nil)
+	var fields unknownFields
+	for _, name := range r.dropped {
+		fields.add(r.droppedFields(name)...)
+	}
+	return fields
 }
 
 // CappedParams lists, in order, the parameters that a cap of the request's policies lowered (policy.Output):

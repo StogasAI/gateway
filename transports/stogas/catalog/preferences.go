@@ -14,12 +14,12 @@ import (
 )
 
 // A request field is a requirement or a preference. A requirement is something that its provider
-// documents as a guarantee: what the reply holds and how it is structured, the tools that the
-// model may call, a limit on the output, what the request may cost at most, or where its data is
-// kept. A deployment that cannot meet one does not serve the request. A preference only tunes how
-// the model samples, how much it writes, how fast it answers or how its provider caches the
-// prompt, which providers document as a tendency, as best effort or as advice. A deployment that
-// has no control for a preference serves the request without it, because the reply still means
+// documents as a guarantee: what the reply holds and how it is structured, a limit on the output or
+// on what a tool may do, what the request may cost at most, or where its data is kept. A deployment
+// that cannot meet one does not serve the request. A preference only tunes how the model samples,
+// how much it writes, how fast it answers, how its provider caches the prompt, or which tools the
+// model may use, which providers document as a tendency, as best effort or as advice. A deployment
+// that has no control for a preference serves the request without it, because the reply still means
 // what the client asked for, costs no more than the deployment's own prices and keeps no more
 // data. So one set of parameters works for every model, and one that a provider lacks never
 // costs a request its fallbacks. OpenRouter ignores a parameter that a provider lacks unless the
@@ -119,10 +119,12 @@ var preferences = map[string]preference{
 	"user":              {lost: func(r *ResolvedRequest) bool { return !r.sendsEndUser("user") }},
 	"safety_identifier": {lost: func(r *ResolvedRequest) bool { return !r.sendsEndUser("safety_identifier") }},
 	"labels":            {lost: func(r *ResolvedRequest) bool { return !r.TakesLabels(r.customerAccount()) }},
-	// A model that calls only functions is told the grammar of a custom tool, without being held to it.
-	toolGrammar: {lost: func(r *ResolvedRequest) bool { return !r.takesCustomTools() }},
+	// A tool that the deployment lacks is out of the request already (builtInTools), as core leaves out the settings that
+	// it has no place for.
+	"tools":             {lost: func(r *ResolvedRequest) bool { return len(r.params.missing) > 0 }},
+	policy.ToolSettings: {lost: func(r *ResolvedRequest) bool { return len(r.lostToolSettings()) > 0 }},
 	// A field that the gateway does not know reaches a provider only inside a tool (unvetted).
-	policy.UnknownFields: {lost: func(r *ResolvedRequest) bool { return len(r.UnknownFields()) > 0 }},
+	policy.UnknownFields: {lost: func(r *ResolvedRequest) bool { return len(r.unknownFields()) > 0 }},
 }
 
 // takesTemperature reports whether the model samples at the temperature of a request. OpenAI's models refuse one
@@ -480,6 +482,11 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	if r.responses != nil && !r.Deployment.Capabilities.ProgrammaticToolCalling {
 		r.responses.Tools = withoutProgramFields(r.responses.Tools)
 	}
+	if r.responses != nil && r.Bridged() {
+		// It caps the calls of tools that the provider runs, and a deployment that takes the cap on Chat Completions has
+		// none (toolWire.caps).
+		r.responses.MaxToolCalls = nil
+	}
 }
 
 // withoutProgramFields returns a request's tools without what only a program reads (HostedToolPrograms): the schema of
@@ -567,7 +574,7 @@ func withoutChatPreferences(request *openaiprovider.OpenAIChatRequest) {
 // Completions.
 func withoutResponsesPreferences(request *openaiprovider.OpenAIResponsesRequest) {
 	params := &request.ResponsesParameters
-	params.Truncation, params.Tools = nil, withoutProgramFields(params.Tools)
+	params.Truncation, params.MaxToolCalls, params.Tools = nil, nil, withoutProgramFields(params.Tools)
 	if params.Reasoning != nil && params.Reasoning.Context != nil {
 		reasoning := *params.Reasoning
 		reasoning.Context = nil

@@ -61,7 +61,8 @@ type requestVariants struct {
 	load          func(schemas.ModelProvider, int) (RequestPolicy, error)
 	requestPolicy *policy.Request
 	// names are the names of the catalog that the request reads.
-	names       *policy.Names
+	names *policy.Names
+	// policies and applied keep each policy once it is read, for every group of deployments (groupPlanner).
 	policies    map[credentialCandidate]requestPolicyResult
 	applied     map[*policy.Config]requestPolicyResult
 	fields      map[string]json.RawMessage
@@ -103,30 +104,17 @@ type requestVariants struct {
 	ruledOut []ruledOut
 	// routedOut names the policies that ruled deployments out before the plan (routingQuery.routedOut).
 	routedOut func() []billing.RefusedBy
-	// language is the language of the client's newest user message that holds prose, which every
-	// pair whose policy classifies languages records, and languageTime how long finding it took.
-	languageOnce sync.Once
-	language     string
-	languageTime time.Duration
-}
-
-func (v *requestVariants) inputLanguage() (string, time.Duration) {
-	v.languageOnce.Do(func() {
-		startedAt := time.Now()
-		v.language = newestUserLanguage(v.route, v.fields)
-		v.languageTime = time.Since(startedAt)
-	})
-	return v.language, v.languageTime
+	// inputLanguage finds the language of the client's newest user message that holds prose, which every
+	// pair whose policy classifies languages records, and how long that took, once.
+	inputLanguage func() (string, time.Duration)
 }
 
 // ruledOutError gives the error of the first deployment that the request's own content ruled
 // out and that an available credential reaches, or nil when the credentials reach none.
 func (v *requestVariants) ruledOutError(input RequestInput) error {
 	for _, out := range v.ruledOut {
-		for _, index := range input.credentials(out.selection.provider) {
-			if _, removed := input.credentialTarget(out.selection.provider, index, *out.selection.deployment); removed == "" {
-				return out.err
-			}
+		if input.reaches(out.selection) {
+			return out.err
 		}
 	}
 	return nil
@@ -138,6 +126,21 @@ func (input *RequestInput) credentials(provider schemas.ModelProvider) []int {
 		return []int{0}
 	}
 	return input.AvailableCredentials[string(provider)]
+}
+
+// reaches reports whether the account of an available credential offers a deployment.
+func (input *RequestInput) reaches(selection routingSelection) bool {
+	return slices.ContainsFunc(input.credentials(selection.provider), func(index int) bool {
+		_, removed := input.credentialTarget(selection.provider, index, *selection.deployment)
+		return removed == ""
+	})
+}
+
+// customerCalls reports whether one of the request's credentials of a provider is a customer's own.
+func (input *RequestInput) customerCalls(provider schemas.ModelProvider) bool {
+	return slices.ContainsFunc(input.credentials(provider), func(index int) bool {
+		return input.CredentialKind == nil || input.CredentialKind(provider, index) != CredentialManaged
+	})
 }
 
 // credentialTarget reports what keeps a credential's account from a deployment, or "" when it
@@ -742,11 +745,11 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				}
 				continue
 			}
-			if names, origin := facts.request.needed(value.Config, preference); len(names) > 0 {
-				lacking.add(names, origin == nil)
+			if missing, origin := facts.request.needed(value.Config, preference); len(missing.names) > 0 {
+				lacking.add(missing, origin == nil)
 				routed(&lacking.by, value, origin)
 				if trace != nil {
-					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedParameters, Parameters: names, Origin: origin})
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedParameters, Parameters: missing.names, Origin: origin})
 				}
 				continue
 			}
@@ -828,29 +831,45 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		}
 		return nil, refusalBy(err, failedBy)
 	}
-	// Sending the keys would let a skipped pair serve, so the request names
-	// them when nothing else remains.
-	if len(candidates.filtered) == 0 && len(skipped) > 0 {
-		return nil, input.CheckRoots(skipped, false)
-	}
-	if len(candidates.filtered) == 0 && firstErr != nil {
-		return nil, firstErr
-	}
-	if len(candidates.filtered) == 0 && len(lacking.names) > 0 {
-		lacking.unknown = variants.params.unvetted.lost(true, true)
-		return nil, lacking.refusal()
-	}
-	if len(candidates.filtered) == 0 && len(attachmentPairs) > 0 {
-		return nil, attachmentsRefusal(variants.attachments, attachmentPairs)
-	}
-	if len(candidates.filtered) == 0 && fileIDManaged {
-		return nil, ManagedFileIDRefusal(fileID.Path)
-	}
-	if len(candidates.filtered) == 0 && stateManaged {
-		return nil, variants.providerState.ManagedRefusal()
-	}
-	if len(candidates.filtered) == 0 && unknownManaged {
-		return nil, input.unvetted.managedRefusal()
+	if len(candidates.filtered) == 0 {
+		var err error
+		switch {
+		// Sending the keys would let a skipped pair serve, so the request names them.
+		case len(skipped) > 0:
+			err = input.CheckRoots(skipped, false)
+		case firstErr != nil:
+			err = firstErr
+		case len(lacking.missing.names) > 0:
+			err = lacking.refusal()
+		case len(attachmentPairs) > 0:
+			err = attachmentsRefusal(variants.attachments, attachmentPairs)
+		case fileIDManaged:
+			err = ManagedFileIDRefusal(fileID.Path)
+		case stateManaged:
+			err = variants.providerState.ManagedRefusal()
+		case unknownManaged:
+			err = input.unvetted.managedRefusal()
+		case len(missingOptions) > 0 && !targetPassed:
+			refusal := ErrByokAccountOption
+			refusal.Message = fmt.Sprintf(refusal.Message, strings.Join(missingOptions, " or "))
+			err = refusal
+		case (targetRemoved || accessRemoved) && !targetPassed:
+			if err = variants.ruledOutError(input); err == nil && targetRemoved {
+				err = ErrByokTargetUnavailable
+			} else if err == nil {
+				err = ErrByokModelAccess
+			}
+		case len(routedOut) > 0:
+			for _, by := range variants.routedOut() {
+				routedOut = appendRefusal(routedOut, by)
+			}
+			err = routingRefusal(routedOut)
+		case otherAccount != nil:
+			err = otherAccount
+		default:
+			err = ErrModelUnavailable
+		}
+		return nil, unserved{err}
 	}
 	if fileID != nil {
 		if err := fileIDAccounts(*fileID, candidates.filtered, credentials); err != nil {
@@ -876,29 +895,6 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		}
 	}
 	variants.attachments = nil
-	if len(candidates.filtered) == 0 && len(missingOptions) > 0 && !targetPassed {
-		refusal := ErrByokAccountOption
-		refusal.Message = fmt.Sprintf(refusal.Message, strings.Join(missingOptions, " or "))
-		return nil, refusal
-	}
-	if len(candidates.filtered) == 0 && (targetRemoved || accessRemoved) && !targetPassed {
-		if err := variants.ruledOutError(input); err != nil {
-			return nil, err
-		}
-		if !targetRemoved {
-			return nil, ErrByokModelAccess
-		}
-		return nil, ErrByokTargetUnavailable
-	}
-	if len(candidates.filtered) == 0 && len(routedOut) > 0 {
-		for _, by := range variants.routedOut() {
-			routedOut = appendRefusal(routedOut, by)
-		}
-		return nil, routingRefusal(routedOut)
-	}
-	if len(candidates.filtered) == 0 && otherAccount != nil {
-		return nil, otherAccount
-	}
 	ordered, ties, err := candidates.finish(preference)
 	if err != nil {
 		return nil, err
@@ -1141,9 +1137,6 @@ func (v *requestVariants) applyRequest(value RequestPolicy) (RequestPolicy, erro
 		err = requestPolicyError(err)
 	}
 	value.Config = applied
-	if v.applied == nil {
-		v.applied = make(map[*policy.Config]requestPolicyResult)
-	}
 	v.applied[original] = requestPolicyResult{value, err}
 	return value, err
 }
@@ -1163,9 +1156,6 @@ func (v *requestVariants) policyFor(provider schemas.ModelProvider, index int) (
 	}
 	if err == nil {
 		value, err = v.applyRequest(value)
-	}
-	if v.policies == nil {
-		v.policies = make(map[credentialCandidate]requestPolicyResult)
 	}
 	v.policies[key] = requestPolicyResult{value, err}
 	return value, err

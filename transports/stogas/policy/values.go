@@ -29,8 +29,7 @@ var Certifications = []string{
 // RequestParams names what a request can set beside its prompt, in one name for every API, and says whether a
 // deployment that lacks the parameter serves the request without it (DropParameters). A parameter that the request
 // record holds has its name there (request_params). The names are ours and not the client's, so the records of a call
-// hold no text of a request. tool_grammar is the grammar of a custom tool, and UnknownFields everything that the
-// gateway does not know.
+// hold no text of a request. A deployment that lacks one of the tools leaves out that tool alone.
 var RequestParams = map[string]bool{
 	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": false,
 	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
@@ -42,13 +41,18 @@ var RequestParams = map[string]bool{
 	"reasoning_mode": false, "reasoning_summary": true, "repetition_penalty": true, "request_country": false,
 	"response_format": false, "safeguards": false, "safety_identifier": true, "seed": true, "service_tier": true,
 	"session_id": false, "stop_sequences": false, "store": false, "stream": false, "stream_options": false,
-	"task_budget": true, "temperature": true, "tool_choice": false, "tool_grammar": true, "tools": false, "top_k": true,
+	"task_budget": true, "temperature": true, "tool_choice": false, ToolSettings: true, "tools": true, "top_k": true,
 	"top_logprobs": false, "top_p": true, "truncation": true, UnknownFields: true, "user": true, "verbosity": true,
 }
 
-// UnknownFields is the parameter that a request sets with any field, or any value of anthropic-beta, that the gateway
-// does not know.
-const UnknownFields = "unknown_fields"
+const (
+	// ToolSettings is the parameter that a request sets with what only tunes one of its tools, such as the context size
+	// of a web search or the grammar of a custom tool.
+	ToolSettings = "tool_settings"
+	// UnknownFields is the parameter that a request sets with any field, or any value of anthropic-beta, that the
+	// gateway does not know.
+	UnknownFields = "unknown_fields"
+)
 
 // paramFields are the fields that write a parameter under another name in one of the APIs. A dot stands before a
 // member of an object.
@@ -254,7 +258,7 @@ var fieldDomains = map[string]fieldDomain{
 	"route.acceptedInterfaces":          interfaces,
 	"provider.id":                       catalogID,
 	"provider.headquarteredCountry":     country,
-	"request.hostedTools":               oneOf("web_search", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search", "unknown"),
+	"request.hostedTools":               oneOf("web_search", "web_search_cached", "web_fetch", "mcp", "file_search", "code_interpreter", "shell", "image_generation", "enterprise_web_search", "google_maps", "vertex_ai_search", "unknown"),
 	"credential.accountOptions":         catalogID,
 	"credential.kind":                   oneOf("managed", "stored", "encrypted"),
 	"request.authentication":            oneOf(authentications...),

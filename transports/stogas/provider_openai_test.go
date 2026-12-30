@@ -125,26 +125,26 @@ func TestWebSearchCallsPayTheirToolsPrice(t *testing.T) {
 // request, and at which context size.
 func TestSearchModelsPayTheirPricedMeter(t *testing.T) {
 	pricing := billing.Pricing{
-		MeterOpenAIChatCompletionSearchPreviewModelCalls: {
+		catalog.MeterOpenAIChatCompletionSearchPreviewModelCalls: {
 			RatePerThousandSearchContextLowCalls:    "25",
 			RatePerThousandSearchContextMediumCalls: "27",
 			RatePerThousandSearchContextHighCalls:   "30",
 		},
 	}
-	if got := openAIChatSearchMeter(pricing); got != MeterOpenAIChatCompletionSearchPreviewModelCalls {
+	if got := catalog.ChatSearchMeter(pricing); got != catalog.MeterOpenAIChatCompletionSearchPreviewModelCalls {
 		t.Errorf("a preview search model pays %q", got)
 	}
-	if got := openAIChatSearchMeter(billing.Pricing{MeterOpenAIChatCompletionSearchModelCalls: {billing.RatePerThousandCalls: "10"}}); got != MeterOpenAIChatCompletionSearchModelCalls {
+	if got := catalog.ChatSearchMeter(billing.Pricing{catalog.MeterOpenAIChatCompletionSearchModelCalls: {billing.RatePerThousandCalls: "10"}}); got != catalog.MeterOpenAIChatCompletionSearchModelCalls {
 		t.Errorf("a search model pays %q", got)
 	}
-	if got := openAIChatSearchMeter(billing.Pricing{MeterOpenAIResponsesWebSearchCalls: {billing.RatePerThousandCalls: "10"}}); got != "" {
+	if got := catalog.ChatSearchMeter(billing.Pricing{MeterOpenAIResponsesWebSearchCalls: {billing.RatePerThousandCalls: "10"}}); got != "" {
 		t.Errorf("a model that searches on request pays %q", got)
 	}
 	for size, want := range map[string]string{
 		"low": RatePerThousandSearchContextLowCalls, "": RatePerThousandSearchContextMediumCalls, "medium": RatePerThousandSearchContextMediumCalls,
 		"high": RatePerThousandSearchContextHighCalls, "future": RatePerThousandSearchContextHighCalls,
 	} {
-		if got := searchContextRateKey(pricing, MeterOpenAIChatCompletionSearchPreviewModelCalls, size); got != want {
+		if got := searchContextRateKey(pricing, catalog.MeterOpenAIChatCompletionSearchPreviewModelCalls, size); got != want {
 			t.Errorf("context size %q pays %q, want %q", size, got, want)
 		}
 	}

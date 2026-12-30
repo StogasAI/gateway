@@ -353,7 +353,7 @@ func TestEveryModelCallsACustomTool(t *testing.T) {
 			t.Errorf("logged %+v", logged)
 		}
 		// Nothing holds the model to the grammar, so the record names it.
-		if got := call.state.Resolution.DroppedParams(); !slices.Equal(got, []string{"tool_grammar"}) {
+		if got := call.state.Resolution.DroppedParams(); !slices.Equal(got, []string{"tool_settings"}) {
 			t.Errorf("the record names %q", got)
 		}
 		calls++
@@ -498,7 +498,7 @@ func TestCustomToolsBecomeFunctionsWhereverTheyStand(t *testing.T) {
 	// OpenAI's interfaces differ in the tools that they take, and a route for the other one that a client names
 	// translates custom tools as functions too.
 	state := bridgedState(t, `{"model":"route:azure-chat-completions deployment:azure-gpt-5.6-sol",`+dialRequests["/v1/responses"]+`}`)
-	if tools, dropped := gjson.GetBytes(state.Resolution.WireView().RawBody()["tools"], "#.type").Raw, state.Resolution.DroppedParams(); tools != `["function"]` || !slices.Equal(dropped, []string{"tool_grammar"}) {
+	if tools, dropped := gjson.GetBytes(state.Resolution.WireView().RawBody()["tools"], "#.type").Raw, state.Resolution.DroppedParams(); tools != `["function"]` || !slices.Equal(dropped, []string{"tool_settings"}) {
 		t.Errorf("Azure's Chat Completions gets the tools %s without %q", tools, dropped)
 	}
 }

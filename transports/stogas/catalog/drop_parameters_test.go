@@ -58,7 +58,10 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 			refusal: "Unsupported parameter: 'verbosity'. Unknown parameters: 'alpha', 'zeta'.", param: "verbosity"},
 		{name: "unknown fields may go", setting: `{"allow":["unknown_fields"]}`, settings: `"future_field":1`, served: azure},
 		{name: "only unknown fields may not go", setting: `{"deny":["unknown_fields"]}`, settings: `"verbosity":"low"`, served: azure},
-		{name: "a grammar", setting: `{"deny":["tool_grammar"]}`, settings: grammar, refusal: "Unsupported parameter: 'tool_grammar'.", param: "tool_grammar"},
+		{name: "a grammar", setting: `{"deny":["tool_settings"]}`, settings: grammar, refusal: "Unsupported parameter: 'tools.custom.format'.", param: "tools.custom.format"},
+		{name: "a grammar may go", setting: `{"deny":["tools"]}`, settings: grammar, served: azure},
+		{name: "a search", setting: `{"deny":["tools"]}`, settings: `"web_search_options":{}`, refusal: "Unsupported parameter: 'web_search_options'.", param: "web_search_options"},
+		{name: "a search may go", setting: `{"allow":["tools"]}`, settings: `"web_search_options":{}`, served: azure},
 		{name: "a custom tool without a grammar", setting: `false`, settings: `"tools":[{"type":"custom","custom":{"name":"f"}}]`, served: azure},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -207,7 +207,9 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 	}
 }
 
-func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
+// TestRoutingPrefersDeploymentsThatTakeEveryTool sends the web tools to a model that Bedrock and Anthropic's hosting on
+// AWS serve. Bedrock runs none, so it serves the request without them where nothing else can.
+func TestRoutingPrefersDeploymentsThatTakeEveryTool(t *testing.T) {
 	loadTestCatalog(t)
 	aws := map[string][]int{"aws": {0}}
 	simulation := simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "claude-fable-5-1", toolsOf("function", "web_fetch_20250910"))
@@ -223,7 +225,7 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 	}
 	var removed []string
 	for _, entry := range simulation.Removed {
-		if entry.Reason == RemovedHostedTool && slices.Equal(entry.Tools, []string{"web_fetch"}) {
+		if entry.Reason == RemovedHostedTool && slices.Equal(entry.Tools, []string{"web_fetch_20250910"}) {
 			removed = append(removed, entry.Deployment)
 		}
 	}
@@ -232,19 +234,108 @@ func TestRoutingKeepsDeploymentsThatRunListedHostedTools(t *testing.T) {
 		t.Fatalf("removed %v from %+v", removed, simulation.Removed)
 	}
 
-	// Bedrock runs no hosted tool, and a request that lists them says which, even when
-	// tool_choice lets the model call none, since the deployment refuses their declarations.
-	simulation = simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1",
-		toolsOf("web_fetch", "web_search")+`,"tool_choice":"none"`)
-	var apiErr APIError
-	if !errors.As(simulation.Err, &apiErr) || apiErr.Code != "unsupported_tool" || apiErr.Param != "tools" ||
-		apiErr.Message != "No deployment for this request runs all of web_search, web_fetch. Remove a tool or choose another model." {
-		t.Fatalf("error %#v", simulation.Err)
+	for choice, want := range map[string]string{
+		"": "", `,"tool_choice":"auto"`: "", `,"tool_choice":"none"`: "",
+		`,"tool_choice":"required"`:            "No deployment for this request runs web_fetch or web_search, which tool_choice asks for. Change tool_choice or choose another model.",
+		`,"tool_choice":{"type":"web_search"}`: "No deployment for this request runs web_search, which tool_choice asks for. Change tool_choice or choose another model.",
+	} {
+		simulation = simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", toolsOf("web_fetch", "web_search")+choice)
+		if want == "" {
+			if simulation.Err != nil || len(simulation.Pairs) != 1 || len(describeRemovals(simulation.Removed)) != 0 {
+				t.Errorf("tool_choice %s: %v, pairs %v, removed %v", choice, simulation.Err, simulation.Pairs, describeRemovals(simulation.Removed))
+			}
+			continue
+		}
+		if refusal := PublicError(simulation.Err); refusal.Code != "unsupported_tool" || refusal.Param != "tool_choice" || refusal.Message != want {
+			t.Errorf("tool_choice %s: %+v", choice, refusal)
+		}
 	}
+}
 
-	// Chat Completions takes no hosted tool, so its routing reads none.
-	if simulation := simulate(RequestInput{AvailableCredentials: aws}, RouteChat, "deployment:aws-claude-fable-5-1", ""); simulation.Err != nil {
-		t.Fatal(simulation.Err)
+// Policies judge the request that a deployment gets. A filter that rules out a tool leaves the deployments that lack it,
+// which serve the request without the tool, unless a policy keeps every tool of a request.
+func TestPoliciesJudgeTheRequestThatADeploymentGets(t *testing.T) {
+	loadTestCatalog(t)
+	const bedrock, hosted = "aws-claude-fable-5-1", "aws-claude-fable-5-1-anthropic-hosted"
+	for _, test := range []struct{ name, policy, tools, deployment, lost, refused string }{
+		{"no policy", `{}`, `{"type":"web_fetch"}`, hosted, "", ""},
+		{"a denied tool", `{"routing":{"filter":"!('web_fetch' in request.hostedTools)"}}`, `{"type":"web_fetch"}`, bedrock, "tools.web_fetch", ""},
+		{"another tool", `{"routing":{"filter":"!('web_fetch' in request.hostedTools)"}}`, `{"type":"web_search"}`, hosted, "", ""},
+		{"a denied tool that must stay", `{"routing":{"filter":"!('web_fetch' in request.hostedTools)","dropParameters":{"deny":["tools"]}}}`, `{"type":"web_fetch"}`, "", "", "model_unavailable"},
+		{"a tool that must stay", `{"routing":{"filter":"deployment.id == '` + bedrock + `'","dropParameters":{"deny":["tools"]}}}`, `{"type":"web_fetch"}`, "", "", "model_unavailable"},
+		{"a place where no deployment runs the tool", `{"routing":{"filter":"deployment.dataHandling.processingLocation == 'US'"}}`, `{"type":"web_fetch"}`, bedrock + "-us", "tools.web_fetch", ""},
+	} {
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"aws": {0}},
+			Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, test.policy),
+			Body:   []byte(`{"model":"claude-fable-5-1","input":"hi","tools":[` + test.tools + `]}`)})
+		if test.refused != "" {
+			if refusal := PublicError(err); refusal.Code != test.refused {
+				t.Errorf("%s: %+v", test.name, refusal)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", test.name, err)
+			continue
+		}
+		if lost := strings.Join(resolved.DroppedFields(), " "); resolved.Deployment.ID != test.deployment || lost != test.lost || (len(resolved.HostedTools()) == 0) != (lost != "") {
+			t.Errorf("%s: %s runs %v without %q", test.name, resolved.Deployment.ID, resolved.HostedTools(), lost)
+		}
+	}
+}
+
+// OpenAI's search of pages that it holds already sends nothing to the sites of the live web. So it is a tool of its own:
+// policies tell it from a live search, and only what its own record says joins the data handling of a request.
+func TestASearchOfCachedPagesIsAToolOfItsOwn(t *testing.T) {
+	loadTestCatalog(t)
+	const cached, live = `{"type":"web_search","external_web_access":false}`, `{"type":"web_search"}`
+	resolve := func(tool, document string) (*ResolvedRequest, error) {
+		return ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": {0}},
+			Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document), Body: []byte(`{"model":"gpt-6-luna","input":"hi","tools":[` + tool + `]}`)})
+	}
+	missing, err := resolve(cached, `{}`)
+	if err != nil || len(missing.HostedTools()) > 0 || !slices.Equal(missing.DroppedFields(), []string{"tools.web_search"}) {
+		t.Fatalf("a deployment without the search runs %v without %v: %v", missing.HostedTools(), missing.DroppedFields(), err)
+	}
+	offers := missing.Deployment.HostedTools
+	search := offers[HostedToolWebSearch]
+	search.DataHandling = HostedToolDataHandling{}
+	offers[HostedToolWebSearchCached] = search
+	search.DataHandling = HostedToolDataHandling{ProcessingLocation: "unknown", SharedWith: []string{"unknown"}, Certifications: []string{}}
+	offers[HostedToolWebSearch] = search
+	alone := missing.Deployment.DataHandling
+
+	for _, test := range []struct {
+		tool, policy string
+		runs         HostedTool
+	}{
+		{cached, `{}`, HostedToolWebSearchCached},
+		{live, `{}`, HostedToolWebSearch},
+		{`{"type":"web_search_preview","external_web_access":false}`, `{}`, HostedToolWebSearch}, // OpenAI's first search is always live.
+		{cached, `{"routing":{"filter":"!('web_search' in request.hostedTools)"}}`, HostedToolWebSearchCached},
+		{live, `{"routing":{"filter":"!('web_search_cached' in request.hostedTools)"}}`, HostedToolWebSearch},
+	} {
+		resolved, err := resolve(test.tool, test.policy)
+		if err != nil {
+			t.Errorf("%s under %s: %v", test.tool, test.policy, err)
+			continue
+		}
+		if tools := resolved.HostedTools(); !slices.Equal(tools, []HostedTool{test.runs}) || len(resolved.DroppedParams()) > 0 {
+			t.Errorf("%s under %s runs %v without %v", test.tool, test.policy, tools, resolved.DroppedFields())
+		}
+		// A reply names a call of either search the same.
+		for _, handling := range []DataHandling{resolved.EffectiveDataHandling(), resolved.CalledDataHandling(func(tool HostedTool) bool { return tool == HostedToolWebSearch })} {
+			if keeps := reflect.DeepEqual(handling, alone); keeps != (test.runs == HostedToolWebSearchCached) {
+				t.Errorf("%s: data handling %+v, of the model alone %+v", test.tool, handling, alone)
+			}
+		}
+	}
+	for tool, document := range map[string]string{
+		cached: `{"routing":{"filter":"!('web_search_cached' in request.hostedTools)"}}`, live: `{"routing":{"filter":"!('web_search' in request.hostedTools)"}}`,
+	} {
+		if _, err := resolve(tool, document); PublicError(err).Code != "model_unavailable" {
+			t.Errorf("%s under %s: %v", tool, document, err)
+		}
 	}
 }
 
@@ -299,8 +390,8 @@ func TestPoliciesReadHostedToolDataHandling(t *testing.T) {
 
 func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testing.T) {
 	loadTestCatalog(t)
-	aws := map[string][]int{"aws": {0}}
-	bedrock := func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
+	credentials := map[string][]int{string(ProviderGoogleCloud): {0}}
+	google := func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 		return "", !strings.HasSuffix(deployment.ID, "-anthropic-hosted")
 	}
 	nothing := func(schemas.ModelProvider, int, Deployment) (string, bool) { return "", false }
@@ -309,12 +400,13 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		eligible func(schemas.ModelProvider, int, Deployment) (string, bool)
 		want     string
 	}{
-		{"a credential that reaches only Bedrock", bedrock,
-			"No deployment that your credentials reach runs web_fetch. Remove the tool or check each credential's Region, hostings, model access, account options and Azure deployments."},
+		{"a credential that reaches only Google's own hosting", google,
+			"No deployment that your credentials reach runs web_fetch, which tool_choice asks for. Change tool_choice or check each credential's Region, hostings, model access, account options and Azure deployments."},
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := simulate(RequestInput{AvailableCredentials: aws, CredentialTarget: test.eligible}, RouteResponses, "claude-fable-5-1", toolsOf("web_fetch"))
+			simulation := simulate(RequestInput{AvailableCredentials: credentials, CredentialTarget: test.eligible}, RouteResponses, "claude-haiku-4-5",
+				toolsOf("web_fetch")+`,"tool_choice":{"type":"web_fetch"}`)
 			if simulation.Err == nil || PublicError(simulation.Err).Message != test.want {
 				t.Fatalf("error %v, want %q", simulation.Err, test.want)
 			}
@@ -483,26 +575,6 @@ func TestSnapshotValidationRejectsCallPricesOutsideHostedTools(t *testing.T) {
 				t.Fatalf("catalog was accepted or failed for another reason: %v", err)
 			}
 		})
-	}
-}
-
-// A tool that OpenAI's models call by its type rules out a deployment on another interface, in a simulation
-// as in a request. A provider on OpenAI's Responses API says itself which of them it takes.
-func TestTypedToolsRuleOutOtherInterfaces(t *testing.T) {
-	loadTestCatalog(t)
-	input := RequestInput{AvailableCredentials: map[string][]int{"anthropic": {0}, "azure": {0}, "chutes": {0}, "openai": {0}}}
-	for deployment, takes := range map[string]bool{
-		"openai-gpt-5.6-sol": true, "azure-gpt-5.6-sol": true, "anthropic-claude-opus-5-5": false, "chutes-glm-5.2": false,
-	} {
-		for _, tool := range []string{"apply_patch", "computer", "shell"} {
-			simulation := simulate(input, RouteResponses, "deployment:"+deployment, toolsOf(tool))
-			if (simulation.Err == nil) != takes {
-				t.Errorf("%s on %s: %v", tool, deployment, simulation.Err)
-			}
-			if refusal := PublicError(simulation.Err); simulation.Err != nil && refusal.Param != "tools[0].type" {
-				t.Errorf("%s on %s fails with %+v", tool, deployment, refusal)
-			}
-		}
 	}
 }
 
@@ -721,8 +793,8 @@ func TestClaudeToolVersionsChooseTheHosting(t *testing.T) {
 	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {
 		t.Fatalf("the basic version did not run on Microsoft's hosting: %v", err)
 	}
-	if _, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20260318"); err == nil ||
-		PublicError(err).Message != "No deployment for this request runs web_fetch_20260318. Remove the tool or choose another model." {
+	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20260318"); err != nil || len(resolved.RawTools()) > 0 ||
+		!slices.Equal(resolved.DroppedFields(), []string{"tools.web_fetch_20260318"}) {
 		t.Fatalf("a later version ran on Microsoft's hosting: %v", err)
 	}
 	// The model reaches three deployments on Azure, which tie in the routing order unless the

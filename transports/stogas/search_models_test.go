@@ -86,7 +86,7 @@ func TestRecordedSearchModelUsageBillsOneCallAndThePagesItRead(t *testing.T) {
 		if input == nil || input.Quantity != strconv.Itoa(reported.Usage.PromptTokens) {
 			t.Fatalf("%s: input meter %#v, want %d tokens", name, input, reported.Usage.PromptTokens)
 		}
-		if call := findMeterEstimate(state.FinalMeters, MeterOpenAIChatCompletionSearchModelCalls); call == nil || call.Quantity != "1" {
+		if call := findMeterEstimate(state.FinalMeters, catalog.MeterOpenAIChatCompletionSearchModelCalls); call == nil || call.Quantity != "1" {
 			t.Fatalf("%s: search call meter %#v, want one call", name, call)
 		}
 		if compareMoneyStrings(state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD) < 0 {

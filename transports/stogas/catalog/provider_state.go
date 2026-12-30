@@ -341,10 +341,10 @@ func (s ProviderState) at(provider schemas.ModelProvider, d Deployment, route Ro
 // it. An earlier image goes only to one that keeps provider state (readsHostedCall), so every other reads none.
 //
 // Gemini runs code in a sandbox that lasts for the request, and Claude in a container whose offer states what
-// Anthropic keeps, so a container that the request makes without files, a network policy or anything else at the
-// provider is no state of the account there. Neither goes on in the container of a run that the input sends back,
-// so of what a request reads, only the stores that Gemini searches and the container that a request names for
-// Claude remain.
+// Anthropic keeps, so a container that the request makes is no state of the account there. Neither gets a tool whose
+// container has files, a network or another provider's ID (toolWire.holdsContainer), and neither goes on in the
+// container of a run that the input sends back. So of what a request reads, only the stores that Gemini searches and
+// the container that a request names for Claude remain.
 func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) (ProviderState, bool) {
 	if d.keepsProviderState(provider, route) {
 		if provider == schemas.Azure {
@@ -352,7 +352,7 @@ func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Ro
 			// azure/code-interpreter).
 			s.Network = ""
 		}
-		return s, s.claude.id == ""
+		return s, true
 	}
 	if s.Image != "" {
 		s.Fields = slices.DeleteFunc(slices.Clone(s.Fields), func(field string) bool { return field == imageCallField })
@@ -365,11 +365,8 @@ func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Ro
 		return s, true
 	}
 	_, runsCode := d.HostedTools[HostedToolCodeInterpreter]
-	gemini, claude := d.runsGemini(), runsCode && d.UsesClaudeWire(provider)
-	reads := func(path string) bool {
-		return path != "" && !(claude && path == s.claude.path) && !(strings.HasPrefix(path, "input[") && strings.HasSuffix(path, ".container_id"))
-	}
-	if !gemini && !claude || reads(s.Network) || s.Reads != s.Searched && reads(s.Reads) {
+	gemini := d.runsGemini()
+	if !gemini && !(runsCode && d.UsesClaudeWire(provider)) {
 		return s, false
 	}
 	on := ProviderState{Tunnel: s.Tunnel}

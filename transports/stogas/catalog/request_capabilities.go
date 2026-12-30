@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // Read only feature selectors. Large prompt strings and tool schemas are skipped
@@ -29,16 +28,14 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 			return required, invalidField("tools")
 		}
 		for _, tool := range tools {
-			// A namespace holds function and custom tools, a model without custom tools gets them as functions
-			// (custom_calls.go), and the model calls shell, apply_patch and computer as it calls a function.
+			// A namespace holds function and custom tools, and a model without custom tools gets them as functions
+			// (custom_calls.go). The deployment takes every other tool that is still in the request (takesTool).
 			switch CanonicalResponsesToolType(tool.Type) {
-			case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace,
-				schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
+			case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeNamespace:
 				required.FunctionCalling = true
 			}
 		}
 	}
-	required.ToolSearch = !shared.ToolSearch && route == RouteResponses && clientSearchesTools(raw)
 	// auto works wherever function calling does. Many providers parse no call under none but leave
 	// the model free to write one, and many models do after an earlier call, so none with tools
 	// prefers a deployment that holds its model to it.
@@ -74,30 +71,14 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 	return required, err
 }
 
-// clientSearchesTools reports whether a request declares a tool search that the client runs. A search that the
-// provider runs is a hosted tool (HostedToolToolSearch), and earlier searches are history (readsClientSearches).
-func clientSearchesTools(raw map[string]json.RawMessage) bool {
-	if !bytes.Contains(raw["tools"], []byte("tool_search")) {
-		return false
-	}
-	for _, entry := range rawjson.Items(raw["tools"]) {
-		tool, _ := rawjson.Object(entry)
-		if rawStringValue(tool["type"]) == "tool_search" && rawStringValue(tool["execution"]) == schemas.ToolSearchExecutionClient {
-			return true
-		}
-	}
-	return false
-}
-
 // Features supported by every candidate cannot narrow the selection. Avoid
 // traversing prompt containers merely to rediscover that they are acceptable.
 func sharedRequestCapabilities(selections []routingSelection) Capabilities {
-	shared := Capabilities{Streaming: true, FunctionCalling: true, ToolSearch: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true, SystemMessages: true}
+	shared := Capabilities{Streaming: true, FunctionCalling: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true, SystemMessages: true}
 	for _, selection := range selections {
 		c := selection.deployment.Capabilities
 		shared.Streaming = shared.Streaming && c.Streaming
 		shared.FunctionCalling = shared.FunctionCalling && c.FunctionCalling
-		shared.ToolSearch = shared.ToolSearch && c.ToolSearch
 		shared.ToolChoice = shared.ToolChoice && c.ToolChoice
 		shared.ToolChoiceNone = shared.ToolChoiceNone && c.ToolChoiceNone
 		shared.StructuredOutputs = shared.StructuredOutputs && c.StructuredOutputs
@@ -129,8 +110,6 @@ func capabilityRefusal(raw map[string]json.RawMessage, messages bool, required C
 		return lacks("does not stream", "Leave out `stream`", "stream")
 	case required.FunctionCalling && !supported.FunctionCalling:
 		return lacks("does not take tools", "Leave out the tools", "tools")
-	case required.ToolSearch && !supported.ToolSearch:
-		return lacks("does not take a tool search", "Declare every tool without `defer_loading`", "tools")
 	case required.ToolChoice && !supported.ToolChoice && messages:
 		return refusal(`tool_choice: type "tool" and "any" are not supported for this model.`, "tool_choice")
 	case required.ToolChoice && !supported.ToolChoice:

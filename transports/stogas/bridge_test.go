@@ -161,7 +161,7 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatal(err)
 	}
-	if findMeterEstimate(state.Hold.Meters, MeterOpenAIChatCompletionSearchModelCalls) == nil {
+	if findMeterEstimate(state.Hold.Meters, catalog.MeterOpenAIChatCompletionSearchModelCalls) == nil {
 		t.Fatalf("the hold leaves out the model's search: %#v", state.Hold.Meters)
 	}
 	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
@@ -177,9 +177,7 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 
 func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
-		{"hosted tool", `"tools":[{"type":"web_search"}]`, "web_search"},
 		{"file URL", `"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/a.pdf"}]}]`, "file URLs are not supported"},
-		{"tool that OpenAI's models call by its type", `"tools":[{"type":"computer"}]`, "tools[0].type is not supported on deployment chutes-glm-5.2."},
 		{"OpenAI's compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "input[1].type is not supported on deployment chutes-glm-5.2."},
 		{"part of another role", `"input":[{"role":"user","content":[{"type":"output_text","text":"hi"}]}]`, "input[0].content[0].type is not supported on deployment chutes-glm-5.2."},
 	} {

@@ -51,38 +51,8 @@ type hostedToolUse struct {
 	// network that the container allows, and filled whether a container tool puts files or skills
 	// in its container before any code runs.
 	codeRuns, filled bool
-	// versions holds the version that the request names for each of Claude's tools, such as
-	// web_fetch_20260209, and Claude's kind of tool search, such as tool_search_tool_regex. A tool
-	// without one runs the basic version on Claude's wire, and a tool search without one BM25.
-	versions map[HostedTool]string
 	// altered reports a hosted tool with a field that the gateway does not know, which can change what the tool does.
 	altered bool
-	// mcpToolListing reports a Messages request that names the version of Claude's MCP connector
-	// that lists a server's tools, or that pins a toolset's tools, which only that version takes.
-	mcpToolListing bool
-}
-
-func (u *hostedToolUse) nameVersion(tool HostedTool, version string) {
-	if u.versions == nil {
-		u.versions = map[HostedTool]string{}
-	}
-	u.versions[tool] = version
-}
-
-// names lists the request's hosted tools as a refusal names them: one of Claude's tools by the version
-// that the request names, and Claude's MCP connector by the version that the request needs.
-func (u hostedToolUse) names() []string {
-	names := make([]string, len(u.listed))
-	for i, tool := range u.listed {
-		names[i] = string(tool)
-		if version, named := u.versions[tool]; named {
-			names[i] = version
-		}
-		if tool == HostedToolMCP && u.mcpToolListing {
-			names[i] = ClaudeMCPToolListingVersion
-		}
-	}
-	return names
 }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
@@ -132,14 +102,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 	case RouteResponses:
 		// A tool in a namespace counts by its own name, and so does a tool that a tool search in the
 		// input loaded.
-		list := ResponsesToolList(tools)
-		// A tool that a search loaded goes to every model, which a program need not call there (readableProgramItem).
-		for _, entry := range list {
-			if onlyProgramsCall(entry.Tool) {
-				result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolPrograms)
-			}
-		}
-		list = append(list, ResponsesToolList(ResponsesLoadedTools(raw["input"]))...)
+		list := append(ResponsesToolList(tools), ResponsesToolList(ResponsesLoadedTools(raw["input"]))...)
 		declared := make([]string, 0, len(list))
 		for _, entry := range list {
 			tool := entry.Tool
@@ -167,9 +130,6 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 			hosted, isHosted := HostedToolOf(entry.Tool)
 			if hosted == HostedToolToolSearch || hosted == HostedToolPrograms {
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
-				if rawType := rawStringValue(entry.Tool["type"]); schemas.ToolSearchVariantName(rawType) != "" {
-					result.hosted.nameVersion(hosted, rawType)
-				}
 				continue
 			}
 			if isHosted {
@@ -180,11 +140,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				first := codeFirst || slices.Contains(callsFirst(), hosted)
 				filled := container && containerGetsContent(entry.Tool)
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
-				result.hosted.mcpToolListing = result.hosted.mcpToolListing || hosted == HostedToolMCP && len(entry.Tool["pinned_tools"]) > 0
 				result.hosted.altered = result.hosted.altered || rawJSONValueSet(entry.Tool[asWrittenField])
-				if rawType := rawStringValue(entry.Tool["type"]); ClaudeToolDate(rawType) != "" {
-					result.hosted.nameVersion(hosted, rawType)
-				}
 				if types[kind] || hosted == HostedToolMCP || container || first {
 					result.hosted.enabled = addHostedTool(result.hosted.enabled, hosted)
 				}

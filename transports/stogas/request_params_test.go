@@ -152,8 +152,8 @@ func TestAToolLosesOnlyWhatNobodyKnows(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if sent := body.Get("tools").Raw; !sameJSON(t, []byte(sent), []byte("["+want.tool+"]")) || !slices.Equal(state.Resolution.UnknownFields(), want.names) {
-					t.Errorf("%s gets %s without %v", deployment, sent, state.Resolution.UnknownFields())
+				if sent := body.Get("tools").Raw; !sameJSON(t, []byte(sent), []byte("["+want.tool+"]")) || !slices.Equal(state.Resolution.DroppedFields(), want.names) {
+					t.Errorf("%s gets %s without %v", deployment, sent, state.Resolution.DroppedFields())
 				}
 			}
 		})

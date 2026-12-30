@@ -55,6 +55,12 @@ func (req *OpenAIResponsesRequest) provisionToolSearch(supported bool) {
 	if searchIdx >= 0 {
 		// Anthropic ingress records its regex/bm25 variant in Name; OpenAI has no such field.
 		req.Tools[searchIdx].Name = nil
+		// Stogas: a request can hold both variants, and OpenAI has one search.
+		position := -1
+		req.Tools = slices.DeleteFunc(req.Tools, func(tool schemas.ResponsesTool) bool {
+			position++
+			return position > searchIdx && tool.Type == schemas.ResponsesToolTypeToolSearch && tool.Name != nil
+		})
 	} else if name := schemas.ClientToolSearchFunctionName(req.Tools, req.Input.OpenAIResponsesRequestInputArray); name != "" &&
 		!toolChoiceNamesFunction(req.ToolChoice, name) {
 		req.mapClientToolSearchFunction(name)

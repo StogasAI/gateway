@@ -390,7 +390,7 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 	loadTestCatalog(t)
 	name := func(size int) string { return strings.Repeat("a", size) }
 	mcp := func(path, tool string) string {
-		return `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/` + path + `","allowed_tools":["` + tool + `"]}`
+		return `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/` + path + `","require_approval":"never","allowed_tools":["` + tool + `"]}`
 	}
 	server := MaxRequestNameBytes - len("mcp.example.com/")
 	function := func(name string) string { return `{"type":"function","name":"` + name + `","parameters":{}}` }

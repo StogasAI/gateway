@@ -1,0 +1,311 @@
+package catalog
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+
+	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+)
+
+// Every model that calls functions takes a request's functions and custom tools. Any other tool belongs to some
+// providers: one that the provider runs, one that its models know by the type alone, or one that the gateway does not
+// know. Another provider refuses the type, or runs something else under it.
+//
+// So a deployment gets such a tool as the client wrote it, or not at all. The deployments that take every tool of a
+// request serve it. When none of them can, those that lack the fewest serve it without the tools that they lack: the
+// model may leave a tool unused, so every client reads a reply without its calls. Bifrost, LiteLLM, agentgateway,
+// AxonHub and the AI SDK leave a tool out too. A tool_choice that asks for a missing tool refuses the request, because
+// no reply could hold what it asks for. The record of a call names the loss (tools in policy.RequestParams), and a
+// policy can refuse it (routing.dropParameters).
+
+// toolNeed is what a tool needs of a deployment.
+type toolNeed struct {
+	kind schemas.ResponsesToolType
+	// hosted is the tool that the provider runs, or empty for one that the client runs.
+	hosted HostedTool
+	// version is the version of one of Claude's tools that the request names.
+	version string
+	// wires are those that have a place for every limit that the request sets on the tool.
+	wires [toolWires]bool
+	// code says that Claude's code may call the tool, which runs code execution beside it, programs that only the
+	// model's programs may, and pinned that the request fixes an MCP server's tools (ClaudeMCPToolListingVersion).
+	// enterprise says that the request lists Gemini's enterprise search beside this one, unnamed that an image
+	// generation names no model, nested that a tool of an unknown type stands in a namespace, and strange that a limit of
+	// the tool holds a word that the gateway does not know.
+	code, programs, pinned, enterprise, unnamed, nested, strange bool
+}
+
+// native reports whether only the provider whose interface the request uses may know the tool as the client wrote it.
+func (n toolNeed) native() bool { return n.kind == schemas.ResponsesToolTypeAsWritten || n.strange }
+
+// everyWire holds what sets no limit.
+var everyWire = [toolWires]bool{true, true, true}
+
+// chatSearchOptions is the field of a Chat Completions request that stands for a search tool.
+const chatSearchOptions = "web_search_options"
+
+// takesTool reports whether the deployment gets a tool with these needs as the client wrote it.
+func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, route Route, messages bool) bool {
+	wire := d.toolWire(provider)
+	if !need.wires[wire] || need.programs && !d.Capabilities.ProgrammaticToolCalling || need.native() && !d.takesNative(provider, route, messages) {
+		return false
+	}
+	switch need.kind {
+	case schemas.ResponsesToolTypeAsWritten:
+		return !need.nested || !d.flattensNamespaces(provider) // Only a function has a flat name.
+	case chatSearchOptions:
+		return ChatSearchMeter(d.Pricing) != "" && !d.bridges(route)
+	case schemas.ResponsesToolTypeFunction:
+		return wire == toolWireClaude // Anthropic's own client tools
+	case schemas.ResponsesToolTypeProgrammaticToolCalling:
+		return d.Capabilities.ProgrammaticToolCalling
+	case schemas.ResponsesToolTypeToolSearch:
+		return d.Capabilities.ToolSearch && (need.hosted == "" || runsToolSearch(provider, wire == toolWireClaude))
+	case schemas.ResponsesToolTypeShell, schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
+		if need.hosted == "" {
+			// OpenAI's models call them as they call a function.
+			return d.speaksOpenAIResponses(provider, route) && d.Capabilities.FunctionCalling &&
+				openaiprovider.ServesToolType(need.kind, ResponsesBase(coreProvider(provider, d.RouteID)), d.ModelID)
+		}
+	}
+	offer, offered := d.HostedTools[need.hosted]
+	if !offered || need.version != "" && !slices.Contains(offer.Versions, need.version) ||
+		need.pinned && !offer.RunsMCPToolListing() {
+		return false
+	}
+	if _, runsCode := d.HostedTools[HostedToolCodeInterpreter]; need.code && !runsCode {
+		return false
+	}
+	// Azure makes images with a deployment of the customer's own, which the tool has to name.
+	if need.unnamed && provider == schemas.Azure {
+		return false
+	}
+	// Google calls a search of either by one name (capture google-cloud/generate-content-tool-combination), so no
+	// reply says what each cost.
+	_, other := d.HostedTools[HostedToolEnterpriseWebSearch]
+	return !need.enterprise || !other
+}
+
+// toolSettings are the settings that a wire has, beside their type, of the tools whose settings the wires do not
+// share. external_web_access is one of every wire, because a search that stays off the web is a tool of its own
+// (HostedToolWebSearchCached).
+var toolSettings = [toolWires]map[HostedTool][]string{
+	toolWireOpenAI: {
+		HostedToolWebSearch: {"search_context_size", "user_location", "filters", "external_web_access", "search_content_types", "image_settings"},
+	},
+	toolWireClaude: {
+		HostedToolWebSearch:       {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
+		HostedToolWebFetch:        {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
+		HostedToolCodeInterpreter: {"container"},
+		// A Messages request keeps the settings of its own toolset.
+		HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
+		// Claude knows its own tool search and takes no description of it.
+		HostedToolToolSearch: {"execution"},
+	},
+	toolWireGemini: {
+		HostedToolWebSearch:       {"external_web_access"},
+		HostedToolWebFetch:        {},
+		HostedToolCodeInterpreter: {"container"},
+		HostedToolFileSearch:      {"vector_store_ids", "max_num_results", "filters"},
+	},
+}
+
+// toolLimits are the settings that say what a tool may do, reach or cost. Without one the tool could do what the client
+// ruled out, so a deployment whose wire has no place for one does not get the tool. Every other setting tunes the tool,
+// which goes without it (tuningLost).
+var toolLimits = []string{"allowed_callers", "connector_id", "container", "filters", "headers", "max_content_tokens", "max_uses", "tunnel_id"}
+
+// hasSetting reports whether the wire has a place for a setting of a tool.
+func (w toolWire) hasSetting(hosted HostedTool, name string) bool {
+	settings, own := toolSettings[w][hosted]
+	return !own || slices.Contains(settings, name)
+}
+
+// holdsLimits reports whether the wire has a place for every limit that the request sets on a tool.
+func (w toolWire) holdsLimits(hosted HostedTool, tool map[string]json.RawMessage) bool {
+	for _, name := range toolLimits {
+		if !rawJSONValueSet(tool[name]) || w.hasSetting(hosted, name) {
+			continue
+		}
+		// The model itself calls every tool, which is all that this list may say.
+		if callers, _ := rawStringListValue(tool[name]); name != "allowed_callers" || !slices.Equal(callers, []string{callerModel}) {
+			return false
+		}
+	}
+	switch {
+	case hosted == HostedToolMCP && w == toolWireClaude:
+		// Claude's connector runs each call without asking, and takes the names of a server's tools alone.
+		return rawStringValue(tool["require_approval"]) == "never" && rawjson.Kind(tool["allowed_tools"]) != '{'
+	case hosted == HostedToolCodeInterpreter:
+		return w.holdsContainer(tool["container"])
+	}
+	return true
+}
+
+// holdsContainer reports whether the wire runs code in the container that a request asks for. A container has the ID of
+// the provider that made it. Claude's containers and Gemini's sandbox take no files and reach no network.
+func (w toolWire) holdsContainer(container json.RawMessage) bool {
+	if id := rawStringValue(container); id != "" {
+		return w != toolWireGemini && strings.HasPrefix(id, claudeContainerID) == (w == toolWireClaude)
+	}
+	options, object := rawObjectValue(container)
+	files, _ := rawjson.Array(options["file_ids"])
+	network, _ := rawObjectValue(options["network_policy"])
+	reach := rawStringValue(network["type"])
+	return w == toolWireOpenAI || (object || !rawJSONValueSet(container)) && len(files) == 0 && (reach == "" || reach == "disabled")
+}
+
+// tuningLost lists, for each wire, the settings of a request's hosted tools that it has no place for and that only tune
+// the tools, as paths.
+func tuningLost(tools json.RawMessage) (lost [toolWires]unknownFields) {
+	for _, entry := range rawjson.Items(tools) {
+		tool, _ := rawjson.Object(entry)
+		hosted, runs := HostedToolOf(tool)
+		if !runs {
+			continue
+		}
+		for wire := range toolWires {
+			for _, name := range slices.Sorted(maps.Keys(tool)) {
+				if rawJSONValueSet(tool[name]) && !wire.hasSetting(hosted, name) && !slices.Contains(toolLimits, name) &&
+					!slices.Contains([]string{"type", "name", "cache_control", asWrittenField}, name) {
+					lost[wire].add("tools." + name)
+				}
+			}
+			if options, _ := rawObjectValue(tool["container"]); wire != toolWireOpenAI && rawJSONValueSet(options["memory_limit"]) {
+				lost[wire].add("tools.container.memory_limit")
+			}
+		}
+	}
+	return lost
+}
+
+// caps reports whether the wire holds the calls of a hosted tool to the request's max_tool_calls. Claude caps each web
+// tool by itself (capture anthropic/web-search-and-fetch), so one cap on two of them would let twice the calls run, and
+// neither its MCP connector nor its code execution takes a cap. Gemini has none.
+func (w toolWire) caps(hosted HostedTool, searches bool) bool {
+	switch {
+	case w == toolWireOpenAI || hosted == "" || hosted == HostedToolToolSearch || hosted == HostedToolPrograms:
+		return true
+	case w == toolWireClaude:
+		return hosted == HostedToolWebSearch || hosted == HostedToolWebFetch && !searches
+	}
+	return false
+}
+
+// builtInTools are the tools of a request that not every deployment takes.
+type builtInTools struct {
+	list []builtInTool
+	// needs are the different needs of these tools, and required marks those that the request cannot go without.
+	needs    []toolNeed
+	required []bool
+}
+
+type builtInTool struct {
+	toolSlot
+	// name is the tool's type as errors, simulations and dry runs name it, and need the index of what it needs.
+	name string
+	need int
+}
+
+func (t *builtInTools) add(need toolNeed, required bool) int {
+	index := slices.Index(t.needs, need)
+	if index < 0 {
+		index = len(t.needs)
+		t.needs, t.required = append(t.needs, need), append(t.required, false)
+	}
+	t.required[index] = t.required[index] || required
+	return index
+}
+
+// The needs of what only the provider whose interface the request uses may know, of a function that only the model's
+// programs call, and of the search of Chat Completions.
+var (
+	nativeNeed     = toolNeed{kind: schemas.ResponsesToolTypeAsWritten, wires: everyWire}
+	programsNeed   = toolNeed{kind: schemas.ResponsesToolTypeProgrammaticToolCalling, hosted: HostedToolPrograms, wires: everyWire}
+	chatSearchNeed = toolNeed{kind: chatSearchOptions, wires: everyWire}
+)
+
+// readBuiltInTools reads the tools of a request that not every deployment takes. The input brings only functions of its
+// own (ResponsesLoadedTools).
+func readBuiltInTools(route Route, raw map[string]json.RawMessage, input RequestInput) (tools builtInTools) {
+	if route == RouteChat {
+		if rawJSONValueSet(raw[chatSearchOptions]) {
+			tools.list = []builtInTool{{toolSlot{-1, -1}, chatSearchOptions, tools.add(chatSearchNeed, false)}}
+		}
+		return tools
+	}
+	// A word that only such a provider may know can also stand in the input, which goes whole or not at all, in include
+	// or in tool_choice.
+	if input.unvetted.native != nil {
+		tools.add(nativeNeed, input.unvetted.content)
+	}
+	type listed struct {
+		toolSlot
+		tool map[string]json.RawMessage
+	}
+	var others []listed
+	hosts := map[HostedTool]bool{}
+	list := func(slot toolSlot, tool map[string]json.RawMessage) {
+		switch schemas.ResponsesToolType(rawStringValue(tool["type"])) {
+		case "": // The check of the tools names it.
+		case schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom:
+			if onlyProgramsCall(tool) {
+				tools.add(programsNeed, true)
+			}
+		default:
+			hosted, _ := HostedToolOf(tool)
+			hosts[hosted], others = true, append(others, listed{slot, tool})
+		}
+	}
+	for index, entry := range rawjson.Items(raw["tools"]) {
+		tool, _ := rawjson.Object(entry)
+		if rawStringValue(tool["type"]) != string(schemas.ResponsesToolTypeNamespace) {
+			list(toolSlot{index, -1}, tool)
+			continue
+		}
+		for member, entry := range rawjson.Items(tool["tools"]) {
+			nested, _ := rawjson.Object(entry)
+			list(toolSlot{index, member}, nested)
+		}
+	}
+	capped, stores := rawJSONValueSet(raw["max_tool_calls"]), 0
+	for _, other := range others {
+		tool := other.tool
+		if written, unknown := toolAsWritten(tool); unknown {
+			need := nativeNeed
+			need.nested = other.member >= 0
+			tools.list = append(tools.list, builtInTool{other.toolSlot, shortened(rawStringValue(written["type"])), tools.add(need, false)})
+			continue
+		}
+		rawType := rawStringValue(tool["type"])
+		hosted, _ := HostedToolOf(tool)
+		need := toolNeed{
+			kind: CanonicalResponsesToolType(rawType), hosted: hosted, code: WebToolLetsCodeCall(tool), programs: onlyProgramsCall(tool),
+			pinned:     len(tool["pinned_tools"]) > 0,
+			enterprise: hosted == HostedToolWebSearch && hosts[HostedToolEnterpriseWebSearch],
+			unnamed:    hosted == HostedToolImageGeneration && rawStringValue(tool["model"]) == "",
+		}
+		strange, _ := rawObjectValue(tool[asWrittenField])
+		need.strange = slices.ContainsFunc(toolLimits, func(name string) bool { return rawJSONValueSet(strange[name]) && !rawJSONValueSet(tool[name]) })
+		name := string(need.kind)
+		if ClaudeToolDate(rawType) != "" {
+			need.version, name = rawType, rawType
+		} else if hosted == "" {
+			name = rawType
+		}
+		for wire := range toolWires {
+			need.wires[wire] = wire.holdsLimits(hosted, tool) && (!capped || wire.caps(hosted, hosts[HostedToolWebSearch]))
+		}
+		if hosted == HostedToolFileSearch {
+			// Google runs only the last of several (capture google-ai-studio/generate-content-file-search).
+			stores++
+			need.wires[toolWireGemini] = need.wires[toolWireGemini] && stores == 1
+		}
+		tools.list = append(tools.list, builtInTool{other.toolSlot, name, tools.add(need, false)})
+	}
+	return tools
+}

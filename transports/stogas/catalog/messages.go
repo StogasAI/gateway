@@ -391,7 +391,7 @@ func checkMessagesFields(body map[string]json.RawMessage) (unvetted, error) {
 		return unvetted{}, messagesFieldError(found)
 	}
 	if strange != nil {
-		taken.word, taken.place, taken.native = strange.value, strings.Join(messagesPlace(strange), "."), ItemError(messagesFieldError(strange))
+		taken.nativeRefusal(strange, messagesFieldError(strange), strings.Join(messagesPlace(strange), "."))
 	}
 	return taken, nil
 }

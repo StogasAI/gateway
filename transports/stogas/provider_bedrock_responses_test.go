@@ -438,8 +438,8 @@ func TestBedrockResponsesSendsWhatAWSDocuments(t *testing.T) {
 }
 
 // TestBedrockResponsesRefusesWhatBedrockLacks refuses, before it holds funds, what the catalog or the
-// format has for neither model: tools that the provider would run, stored replies and background work,
-// files by ID, and for Gemma output held to a schema.
+// format has for neither model: stored replies and background work, files by ID, and for Gemma output held
+// to a schema.
 func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -447,8 +447,6 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"web search", ask + `"tools":[{"type":"web_search"}]`, "web_search"},
-		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "mcp"},
 		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
 		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},
 		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},

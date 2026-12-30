@@ -132,7 +132,7 @@ func TestUnknownFieldsAreNamedToTheClientAlone(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := resolved.UnknownFields(); !slices.Equal(names, test.names) {
+			if names := resolved.DroppedFields(); !slices.Equal(names, test.names) {
 				t.Errorf("names = %q, want %q", names, test.names)
 			}
 			var recorded []string
@@ -349,20 +349,28 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 	}
 }
 
-// A Responses and a Messages request with a tool of a type that nobody knows, at deployments that could run it.
+// Responses and Messages requests with a tool or a part of the conversation of a type that nobody knows, at deployments
+// that could take it.
 var unvettedRequests = []struct {
 	path, provider, deployment, body string
 	// place is that of the type, word the type, and refusal the start of a refusal of it.
 	place, word, refusal string
+	// tool is the name of a tool, which a request can go without, or empty for a part of the conversation.
+	tool string
 }{
 	{"/v1/responses", "openai", "openai-gpt-5.6-sol", `"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"clock"}]},{"role":"user","content":"hi"}]`,
-		"input[0].tools[0].type", "clock", "Invalid value: 'clock'. Supported values are: 'apply_patch', "},
+		"input[0].tools[0].type", "clock", "Invalid value: 'clock'. Supported values are: 'apply_patch', ", "tools.clock"},
+	{"/v1/responses", "openai", "openai-gpt-5.6-sol", `"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"clock"}]},{"type":"clock_call","id":"clk_1"},{"role":"user","content":"hi"}]`,
+		"input[1].type", "clock_call", "Invalid value: 'clock_call'. Supported values are: 'additional_tools', ", ""},
 	{"/v1/messages", "anthropic", "anthropic-claude-haiku-5-5", `"max_tokens":16,"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"oracle_20270101","name":"oracle"}]`,
-		"tools.0.type", "oracle_20270101", "tools.0: Input tag 'oracle_20270101' found using 'type' does not match any of the expected tags: "},
+		"tools.0.type", "oracle_20270101", "tools.0: Input tag 'oracle_20270101' found using 'type' does not match any of the expected tags: ", "tools.oracle_20270101"},
+	{"/v1/messages", "anthropic", "anthropic-claude-haiku-5-5", `"max_tokens":16,"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"oracle_use","id":"1"}]},{"role":"user","content":"Go on."}]`,
+		"messages.1.content.0.type", "oracle_use", "messages.1.content.0: Input tag 'oracle_use' found using 'type' does not match any of the expected tags: ", ""},
 }
 
 // TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow calls each kind of credential. Stogas pays for what runs on
-// its own, so they never send a tool that nobody knows, whatever other credential stands beside them.
+// its own, so they serve a request without a tool that nobody knows, and never an item, whatever other credential stands
+// beside them.
 func TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow(t *testing.T) {
 	snap := loadTestCatalog(t)
 	for _, request := range unvettedRequests {
@@ -383,8 +391,14 @@ func TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow(t *testing.T) {
 				AvailableCredentials: map[string][]int{request.provider: indexes}, CredentialKind: func(_ schemas.ModelProvider, index int) string { return test.kinds[index] }}
 			resolved, err := ResolveRequest(input)
 			if test.served >= 0 {
-				if err != nil || resolved.CredentialIndex != test.served {
+				if err != nil || resolved.CredentialIndex != test.served || len(resolved.DroppedParams()) > 0 {
 					t.Errorf("%s with %v: %v, %v", request.path, test.kinds, resolved, err)
+				}
+				continue
+			}
+			if request.tool != "" {
+				if err != nil || len(resolved.responses.Tools) > 0 || !slices.Equal(resolved.DroppedParams(), []string{"tools"}) || !slices.Equal(resolved.DroppedFields(), []string{request.tool}) {
+					t.Errorf("%s with %v: goes without %v, %v", request.path, test.kinds, resolved.DroppedFields(), err)
 				}
 				continue
 			}
@@ -398,10 +412,10 @@ func TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow(t *testing.T) {
 			if request.path == "/v1/responses" && refusal.Param != request.place {
 				t.Errorf("%s names %q, want %s", request.path, refusal.Param, request.place)
 			}
-			// The same credential serves the request without the tool.
+			// The same credential serves the request without it.
 			input.Body = requestBody("deployment:"+request.deployment, map[string]string{"/v1/responses": `"input":"hi"`, "/v1/messages": `"max_tokens":16,"messages":[{"role":"user","content":"hi"}]`}[request.path])
 			if _, err := ResolveRequest(input); err != nil {
-				t.Errorf("%s without the tool: %v", request.path, err)
+				t.Errorf("%s without it: %v", request.path, err)
 			}
 		}
 	}
@@ -461,9 +475,10 @@ func TestPoliciesReadWhatTheGatewayDoesNotKnow(t *testing.T) {
 	}
 }
 
-// TestAPolicyThatChecksARequestReadsAllOfIt: a setting that must read what a request says refuses what the gateway does
-// not know, because it cannot find the text in it, and a tool goes without its new fields, also to the provider that would
-// get them. A screening that gets no content checks none.
+// TestAPolicyThatChecksARequestReadsAllOfIt: a setting that must read what a request says cannot find the text in what the
+// gateway does not know. So the request goes without a tool that nobody knows, and a tool without its new fields, also to
+// the provider that would get them. A part of the conversation refuses the request, and a tool too under a rule, whose
+// condition decides after routing. A screening that gets no content checks none.
 func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	loadTestCatalog(t)
 	redaction, screening := `{"plugins":{"redaction":{"presets":["ip_address"]}}}`, `{"plugins":{"screening":{"services":[{"url":"https://check.example/"%s}]}}}`
@@ -480,8 +495,14 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	} {
 		config := composedPolicy(t, document)
 		for _, request := range unvettedRequests {
-			_, err := ResolveRequest(RequestInput{Method: "POST", Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body), Policy: config,
+			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body), Policy: config,
 				AvailableCredentials: map[string][]int{request.provider: {0}}})
+			if setting != "" && request.tool != "" && !strings.HasPrefix(document, `{"rules"`) {
+				if err != nil || len(resolved.responses.Tools) > 0 || !slices.Equal(resolved.DroppedFields(), []string{request.tool}) {
+					t.Errorf("%s under %s: goes without %v, %v", request.path, document, resolved.DroppedFields(), err)
+				}
+				continue
+			}
 			want := request.place + " has the unknown value '" + request.word + "', which " + setting + " cannot check"
 			if refusal := PublicError(err); setting == "" && err != nil || setting != "" && (refusal.Message != want || refusal.Param != request.place || refusal.StatusCode != 400 || refusal.RefusedBy.Policy.Scope != "organization") {
 				t.Errorf("%s under %s: %+v", request.path, document, refusal)
@@ -500,8 +521,8 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if checked := setting != ""; strings.Contains(string(tool), "1.2.3.4") == checked || slices.Equal(resolved.UnknownFields(), []string{"tools.priority"}) != checked {
-				t.Errorf("%s under %s: the provider gets %s, and the request goes without %v", path, document, tool, resolved.UnknownFields())
+			if checked := setting != ""; strings.Contains(string(tool), "1.2.3.4") == checked || slices.Equal(resolved.DroppedFields(), []string{"tools.priority"}) != checked {
+				t.Errorf("%s under %s: the provider gets %s, and the request goes without %v", path, document, tool, resolved.DroppedFields())
 			}
 			// Both settings together leave no way for the field.
 			input.Policy = composedPolicies(t, policy.OrganizationScope, document, policy.KeyScope, `{"routing":{"dropParameters":false}}`)
@@ -532,15 +553,15 @@ func TestANewFieldOfAToolCanChooseTheDeployment(t *testing.T) {
 	}
 }
 
-// TestAnErrorRepeatsLittleOfAClientsText sends the longest texts that a request can hold where an error names them.
+// TestAnErrorRepeatsLittleOfAClientsText sends the longest texts that a request can hold where an error or a dry run names
+// them.
 func TestAnErrorRepeatsLittleOfAClientsText(t *testing.T) {
 	loadTestCatalog(t)
 	long := strings.Repeat("a", 1<<20)
 	for _, request := range []struct{ path, model, body string }{
-		{"/v1/responses", "deployment:anthropic-claude-haiku-5-5", `"input":"hi","tools":[{"type":"` + long + `"}]`},
-		{"/v1/responses", "deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[{"type":"` + long + `"}]`},
+		{"/v1/responses", "deployment:anthropic-claude-haiku-5-5", `"input":"hi","tools":[{"type":"` + long + `"}],"tool_choice":"required"`},
+		{"/v1/responses", "deployment:anthropic-claude-haiku-5-5", `"input":"hi","tools":[{"type":"function","name":"f"}],"tool_choice":{"type":"` + long + `"}`},
 		{"/v1/responses", "deployment:anthropic-claude-haiku-5-5", `"input":[{"type":"` + long + `"}]`},
-		{"/v1/responses", "deployment:anthropic-claude-haiku-5-5", `"input":"hi","include":["` + long + `"]`},
 		{"/v1/responses", "deployment:openai-gpt-5.6-sol", `"input":[{"role":"` + long + `","content":"hi"}]`},
 		{"/v1/chat/completions", "deployment:openai-gpt-5.6-sol", `"messages":[{"role":"` + long + `","content":"hi"}]`},
 		{"/v1/messages", "deployment:openai-gpt-5.6-sol", `"max_tokens":16,"messages":[{"role":"user","content":[{"type":"` + long + `"}]}]`},
@@ -549,6 +570,18 @@ func TestAnErrorRepeatsLittleOfAClientsText(t *testing.T) {
 		_, err := ResolveRequest(RequestInput{Method: "POST", Path: request.path, Body: requestBody(request.model, request.body)})
 		if refusal := PublicError(err); err == nil || refusal.StatusCode != 400 || len(refusal.Message) > 2048 || len(refusal.Param) > 512 {
 			t.Errorf("%s with %.60s: an error of %d bytes about %d bytes: %.200s", request.path, request.body, len(refusal.Message), len(refusal.Param), refusal.Message)
+		}
+	}
+	for body, name := range map[string]string{
+		`"tools":[{"type":"` + long + `"}]`: "tools." + long[:maxUnknownNameBytes-len("tools.")],
+		`"include":["` + long + `"]`:        "include." + long[:maxUnknownNameBytes-len("include.")],
+	} {
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("deployment:anthropic-claude-haiku-5-5", `"input":"hi",`+body)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fields := resolved.DroppedFields(); len(fields) != 1 || fields[0] != name+"…" {
+			t.Errorf("a dry run of %.20s names %d bytes: %.200q", body, len(strings.Join(fields, "")), fields)
 		}
 	}
 }

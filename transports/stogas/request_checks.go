@@ -106,42 +106,13 @@ func checkCacheLifetimes(route catalog.Route, raw map[string]json.RawMessage) er
 	return nil
 }
 
-// carriedToolSettings lists the settings that a wire carries of the hosted tools whose settings the wires do
-// not share, beside their type. The name of a tool that the provider runs and a mark for its cache change
-// nothing about the reply, so they go without a word where the wire has no place for them.
-var carriedToolSettings = struct {
-	openAI, claude, gemini map[catalog.HostedTool][]string
-}{
-	openAI: map[catalog.HostedTool][]string{
-		catalog.HostedToolWebSearch: {"search_context_size", "user_location", "filters", "external_web_access", "search_content_types", "image_settings"},
-	},
-	claude: map[catalog.HostedTool][]string{
-		catalog.HostedToolWebSearch:       {"max_uses", "filters", "user_location", "allowed_callers", "response_inclusion", "external_web_access"},
-		catalog.HostedToolWebFetch:        {"max_uses", "max_content_tokens", "filters", "allowed_callers", "use_cache", "response_inclusion", "citations"},
-		catalog.HostedToolCodeInterpreter: {"container"},
-		// A Messages request keeps the settings of its own toolset.
-		catalog.HostedToolMCP: {"server_label", "server_url", "authorization", "allowed_tools", "require_approval", "defer_loading", "default_config", "tool_configs", "pinned_tools"},
-		// Claude knows its own tool search and takes no description of it.
-		catalog.HostedToolToolSearch: {"execution"},
-	},
-	gemini: map[catalog.HostedTool][]string{
-		catalog.HostedToolWebSearch:       {"external_web_access"},
-		catalog.HostedToolWebFetch:        {},
-		catalog.HostedToolCodeInterpreter: {"container"},
-		catalog.HostedToolFileSearch:      {"vector_store_ids", "max_num_results", "filters"},
-	},
-}
-
 // checkPlaces refuses what a client asked for and the wire of the deployment has no place for. Core would
-// leave it out, and the client would pay for a reply that lacks it. A setting that only tunes the reply goes
-// without a word instead (catalog.ResolvedRequest.KeepCarriedPreferences).
+// leave it out, and the client would pay for a reply that lacks it. A setting that only tunes the reply is left out
+// instead (catalog.ResolvedRequest.KeepCarriedPreferences), as is a tool that the deployment lacks.
 func checkPlaces(state *State) error {
 	resolution, raw := state.Resolution, state.Resolution.RawBody()
 	claude, gemini := stateUsesClaudeWire(state), stateRunsGemini(state)
-	carried := carriedToolSettings.openAI
-	switch {
-	case claude:
-		carried = carriedToolSettings.claude
+	if claude {
 		for _, name := range []string{"logprobs", "top_logprobs"} {
 			if rawJSONValueSet(raw[name]) {
 				return noPlace(state, name)
@@ -150,11 +121,6 @@ func checkPlaces(state *State) error {
 		if err := checkClaudeToolChoice(state, raw["tool_choice"]); err != nil {
 			return err
 		}
-		if err := checkClaudeCallCap(state); err != nil {
-			return err
-		}
-	case gemini:
-		carried = carriedToolSettings.gemini
 	}
 	if claude || gemini {
 		formats := replyFormats(resolution)
@@ -183,57 +149,11 @@ func checkPlaces(state *State) error {
 	if _, compacts := anthropicCompactionTrigger(raw["context_management"]); compacts && resolution.Route == catalog.RouteChat {
 		return invalidRequest("context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back")
 	}
-	if rawJSONValueSet(raw["web_search_options"]) && openAIChatSearchMeter(resolution.Deployment.Pricing) == "" {
-		return noPlace(state, "web_search_options")
-	}
 	if err := checkInclude(state, raw["include"], claude); err != nil {
 		return err
 	}
-	if _, err := azureImageDeployment(resolution); err != nil {
-		return err
-	}
-	fileSearches := 0
-	for index, tool := range resolution.RawTools() {
-		path := "tools[" + strconv.Itoa(index) + "]"
-		if _, own := catalog.AnthropicClientToolName(rawString(tool["type"])); own && !claude {
-			return noPlace(state, path+".type")
-		}
-		hosted, ok := catalog.HostedToolOf(tool)
-		if !ok {
-			continue
-		}
-		if settings, own := carried[hosted]; own {
-			for _, name := range slices.Sorted(maps.Keys(tool)) {
-				if rawJSONValueSet(tool[name]) && !slices.Contains([]string{"type", "name", "cache_control", "as_written"}, name) && !slices.Contains(settings, name) {
-					return noPlace(state, path+"."+name)
-				}
-			}
-		}
-		// Only OpenAI has a search that keeps away from the live web, and the instructions that it can hold from
-		// the model.
-		if live := tool["external_web_access"]; (claude || gemini) && rawJSONValueSet(live) && !rawBool(live) {
-			return noPlace(state, path+".external_web_access")
-		}
-		// Gemini runs code in a sandbox and Claude in a container that take no settings. Routing lets a request name
-		// a container only for its own provider.
-		if container := tool["container"]; (claude || gemini) && rawJSONValueSet(container) && rawString(container) == "" {
-			if options, _ := rawObject(container); len(options) != 1 || rawString(options["type"]) != "auto" {
-				return invalidRequest(path + `.container takes no settings for this model; set it to {"type":"auto"}`)
-			}
-		}
-		// Google runs only the last of several (capture google-ai-studio/generate-content-file-search).
-		if hosted == catalog.HostedToolFileSearch {
-			if fileSearches++; gemini && fileSearches > 1 {
-				return invalidRequest(path + " is a second file_search, and Gemini runs only one. List every store in the vector_store_ids of one tool")
-			}
-		}
-	}
-	// Google calls a search of either by one name (capture google-cloud/generate-content-tool-combination),
-	// so no reply says what each cost.
-	if hosted := resolution.HostedTools(); gemini && slices.Contains(hosted, catalog.HostedToolWebSearch) && slices.Contains(hosted, catalog.HostedToolEnterpriseWebSearch) {
-		return invalidRequest("Use web_search or enterprise_web_search, not both, for Gemini")
-	}
-	return nil
+	_, err := azureImageDeployment(resolution)
+	return err
 }
 
 // replyFormats yields each format that a request sets for its reply, by its path: its own and those of its
@@ -286,38 +206,16 @@ func checkClaudeToolChoice(state *State, raw json.RawMessage) error {
 	choice, _ := rawObject(raw)
 	switch catalog.CanonicalResponsesToolType(rawString(choice["type"])) {
 	case "", "allowed_tools", schemas.ResponsesToolTypeFunction, schemas.ResponsesToolTypeCustom, schemas.ResponsesToolTypeWebSearch,
-		schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeToolSearch:
+		schemas.ResponsesToolTypeWebSearchPreview, schemas.ResponsesToolTypeWebFetch, schemas.ResponsesToolTypeToolSearch:
 		return nil
 	}
 	return noPlace(state, "tool_choice.type")
 }
 
-// checkClaudeCallCap refuses max_tool_calls where it has nothing to become. Claude caps the calls of each web
-// tool by itself (capture anthropic/web-search-and-fetch), so the same cap on two would let twice the calls
-// run, and neither its MCP connector nor its code execution takes a cap at all.
-func checkClaudeCallCap(state *State) error {
-	resolution := state.Resolution
-	if !rawJSONValueSet(resolution.RawBody()["max_tool_calls"]) {
-		return nil
-	}
-	tools := resolution.HostedTools()
-	if slices.Contains(tools, catalog.HostedToolMCP) {
-		return invalidRequest("max_tool_calls is not supported beside remote MCP tools on Claude, which takes no cap on their calls")
-	}
-	if slices.Contains(resolution.ToolTypes(), string(schemas.ResponsesToolTypeCodeInterpreter)) {
-		return invalidRequest("max_tool_calls is not supported beside code_interpreter on Claude, which takes no cap on its runs")
-	}
-	reached := resolution.ReachedHostedTools()
-	if slices.Contains(reached, catalog.HostedToolWebSearch) && slices.Contains(reached, catalog.HostedToolWebFetch) {
-		return invalidRequest("max_tool_calls is not supported beside both web_search and web_fetch on Claude, which caps each tool's calls separately. Set max_uses on each tool.")
-	}
-	return nil
-}
-
 // checkMCP keeps the remote MCP servers of a request, and the calls that its input makes run, to what the
 // request's policies read: the declared tools.
 func checkMCP(state *State) error {
-	resolution, claude := state.Resolution, stateUsesClaudeWire(state)
+	resolution := state.Resolution
 	declared := map[string]map[string]json.RawMessage{}
 	for index, tool := range resolution.RawTools() {
 		if hosted, _ := catalog.HostedToolOf(tool); hosted != catalog.HostedToolMCP {
@@ -329,16 +227,6 @@ func checkMCP(state *State) error {
 		if slices.Contains(catalog.MCPServerNames(tool), "") {
 			return invalidRequest(path + " must name its server by connector_id, tunnel_id, or an https server_url with a plain host and path: " +
 				"no user name, space, backslash, dot segment, empty segment or encoded slash")
-		}
-		approval, _ := rawObject(tool["require_approval"])
-		for name, raw := range map[string]json.RawMessage{
-			".allowed_tools": tool["allowed_tools"], ".require_approval.always": approval["always"], ".require_approval.never": approval["never"]} {
-			if filter, _ := rawObject(raw); filter != nil && claude {
-				return noPlace(state, path+name)
-			}
-		}
-		if claude && rawString(tool["require_approval"]) != "never" {
-			return invalidRequest(path + ".require_approval must be never, because Claude runs each call without asking")
 		}
 	}
 	return checkMCPCalls(state, declared)

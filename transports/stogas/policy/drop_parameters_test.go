@@ -71,7 +71,7 @@ func TestDropParametersNamesWhatADeploymentCanLeaveOut(t *testing.T) {
 		`{"deny":["seed","seed"]}`:           "routing.dropParameters.deny lists seed twice",
 		`{"deny":["text.verbosity"]}`:        `routing.dropParameters has "text.verbosity"; use "verbosity"`,
 		// A deployment that lacks one of these does not serve the request, so nothing leaves it out.
-		`{"deny":["tools"]}`:              `routing.dropParameters.deny has "tools", which is not a parameter that a deployment can leave out, such as 'seed' or 'unknown_fields'`,
+		`{"deny":["tool_choice"]}`:        `routing.dropParameters.deny has "tool_choice", which is not a parameter that a deployment can leave out, such as 'seed' or 'unknown_fields'`,
 		`{"deny":["stop"]}`:               `routing.dropParameters.deny has "stop", which is not a parameter that a deployment can leave out`,
 		`{"allow":["messages.priority"]}`: `routing.dropParameters.allow has "messages.priority", which is not a parameter that a deployment can leave out`,
 	} {

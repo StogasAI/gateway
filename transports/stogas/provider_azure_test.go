@@ -117,10 +117,6 @@ func TestAzureTakesOnlyToolsThatItOffers(t *testing.T) {
 			path: "/v1/chat/completions",
 			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","name":"shell","format":{"type":"text"}}]}`,
 		},
-		{
-			path: "/v1/responses",
-			body: `{"model":"deployment:azure-gpt-5.6-sol","provider":"azure","input":"hi","tools":[{"type":"web_search"}]}`,
-		},
 	}
 	for _, tc := range invalid {
 		t.Run("invalid "+tc.path+tc.body, func(t *testing.T) {

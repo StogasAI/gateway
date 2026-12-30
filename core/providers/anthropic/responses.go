@@ -11143,7 +11143,7 @@ func webToolsSupplyCodeExecution(caps schemas.ModelCaps, tools []schemas.Respons
 	for i := range tools {
 		var toolType AnthropicToolType
 		switch tools[i].Type {
-		case schemas.ResponsesToolTypeWebSearch:
+		case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview:
 			toolType = resolveWebSearchToolType(caps, &tools[i], provider)
 		case schemas.ResponsesToolTypeWebFetch:
 			toolType = resolveWebFetchToolType(caps, &tools[i], provider)
@@ -11215,12 +11215,16 @@ func convertBifrostToolToAnthropic(caps schemas.ModelCaps, tool *schemas.Respons
 		return &AnthropicTool{Type: schemas.Ptr(AnthropicToolType(tool.Type)), Configs: tool.Configs}
 	case schemas.ResponsesToolTypeAsWritten: // Stogas
 		return &AnthropicTool{}
-	case schemas.ResponsesToolTypeWebSearch:
+	// Stogas: OpenAI's first web search is Claude's search too. Upstream left it out.
+	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview:
 		webSearchType := resolveWebSearchToolType(caps, tool, provider)
 		anthropicTool := &AnthropicTool{
 			Type:                   schemas.Ptr(webSearchType),
 			Name:                   string(AnthropicToolNameWebSearch),
 			AnthropicToolWebSearch: &AnthropicToolWebSearch{},
+		}
+		if preview := tool.ResponsesToolWebSearchPreview; preview != nil && preview.UserLocation != nil {
+			tool = &schemas.ResponsesTool{ResponsesToolWebSearch: &schemas.ResponsesToolWebSearch{UserLocation: preview.UserLocation}}
 		}
 		if tool.ResponsesToolWebSearch != nil {
 			if tool.ResponsesToolWebSearch.MaxUses != nil {
@@ -11428,7 +11432,7 @@ func convertResponsesToolChoiceToAnthropic(toolChoice *schemas.ResponsesToolChoi
 
 	// A web tool or tool search selector carries the tool's type, and Anthropic names the tool.
 	switch schemas.CanonicalResponsesToolType(*toolChoiceType) {
-	case schemas.ResponsesToolTypeWebSearch:
+	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebSearch)}
 	case schemas.ResponsesToolTypeWebFetch:
 		return &AnthropicToolChoice{Type: "tool", Name: string(AnthropicToolNameWebFetch)}

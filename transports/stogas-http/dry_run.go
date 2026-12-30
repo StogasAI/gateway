@@ -47,10 +47,10 @@ type dryRunCall struct {
 	Body       json.RawMessage     `json:"body,omitempty"`
 	Headers    map[string][]string `json:"headers,omitempty"`
 	// DroppedParams names what the body lacks of the request, and CappedParams what a policy's cap lowered in it, as
-	// an attempt in the request log does. UnknownFields are the first of the fields that unknown_fields among them
-	// stands for, which no log names.
+	// an attempt in the request log does. DroppedFields are the first of the tools, tool settings and unknown fields that
+	// tools, tool_settings and unknown_fields among them stand for, which no log names.
 	DroppedParams []string `json:"dropped_params,omitzero"`
-	UnknownFields []string `json:"unknown_fields,omitzero"`
+	DroppedFields []string `json:"dropped_fields,omitzero"`
 	CappedParams  []string `json:"capped_params,omitzero"`
 	Error         any      `json:"error,omitempty"`
 }
@@ -154,7 +154,7 @@ func (s *Server) dryRunCall(run *providerRun, resolution *catalog.ResolvedReques
 	call.Body = bytes.TrimRight(body, " ")
 	// A call that goes whole and as the client sent it says so with empty lists.
 	call.DroppedParams, call.CappedParams = append([]string{}, resolution.DroppedParams()...), append([]string{}, resolution.CappedParams()...)
-	call.UnknownFields = append([]string{}, resolution.UnknownFields()...)
+	call.DroppedFields = append([]string{}, resolution.DroppedFields()...)
 	if headers, ok := pair.ctx.Value(schemas.BifrostContextKeyExtraHeaders).(map[string][]string); ok && len(headers) > 0 {
 		call.Headers = headers
 	}

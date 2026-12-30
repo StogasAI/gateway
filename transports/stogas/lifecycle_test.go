@@ -3338,7 +3338,7 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 		t.Fatalf("expected token meters plus search call meter, got %#v", state.Hold.Meters)
 	}
 	searchMeter := state.Hold.Meters[2]
-	if searchMeter.MeterKey != MeterOpenAIChatCompletionSearchModelCalls || searchMeter.RateKey != billing.RatePerThousandCalls {
+	if searchMeter.MeterKey != catalog.MeterOpenAIChatCompletionSearchModelCalls || searchMeter.RateKey != billing.RatePerThousandCalls {
 		t.Fatalf("expected search model call meter, got %#v", searchMeter)
 	}
 	if state.Hold.EstimatedUpstreamCostUSD == "" || state.Hold.EstimatedUpstreamCostUSD == "0" {
@@ -3381,7 +3381,7 @@ func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {
 		{
 			name:     "search api generic rate",
 			body:     `{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"high"},"max_completion_tokens":100}`,
-			meterKey: MeterOpenAIChatCompletionSearchModelCalls,
+			meterKey: catalog.MeterOpenAIChatCompletionSearchModelCalls,
 			rateKey:  billing.RatePerThousandCalls,
 		},
 	} {

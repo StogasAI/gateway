@@ -311,13 +311,13 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 			t.Errorf("%s: Claude gets the blocks %v under %v, want %s", test.allowed, blocks, claudeMCPBetas(ctx), test.blocks)
 		}
 	}
-	for other, want := range map[string]string{
-		`{"type":"namespace","name":"look"}`: "tool_choice.tools[0].type is not supported on deployment anthropic-claude-haiku-5-5.",
-		`{"type":"computer_20251124"}`:       "Invalid value: 'computer_20251124'.",
-	} {
-		if err := requestCheckError(t, "/v1/responses", claude+other+`]}}`); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %q", other, err, want)
-		}
+	namespace := requestCheckError(t, "/v1/responses", claude+`{"type":"namespace","name":"look"}]}}`)
+	if want := "tool_choice.tools[0].type is not supported on deployment anthropic-claude-haiku-5-5."; namespace == nil || !strings.Contains(namespace.Error(), want) {
+		t.Errorf("a namespace in the list: %v, want %q", namespace, want)
+	}
+	// A list of nothing that Claude has allows no call.
+	if fields, _, _ := providerBody(t, "/v1/responses", claude+`{"type":"computer_20251124"}]}}`); !sameJSON(t, fields["tool_choice"], []byte(`{"type":"none"}`)) {
+		t.Errorf("a list of a tool that Claude does not have gives the choice %s", fields["tool_choice"])
 	}
 	// A choice that forces one tool names a function or a web tool, which is what Claude's own can force.
 	for _, other := range []string{`{"type":"mcp","server_label":"wiki"}`, `{"type":"namespace","name":"look"}`} {

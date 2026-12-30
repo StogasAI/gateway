@@ -175,26 +175,3 @@ func TestClaudeOnMantleKeepsToolsAndAnswersToTheirSchemas(t *testing.T) {
 		t.Errorf("Bedrock gets another request, with %q: %s", notes, strings.Join(differences, "; "))
 	}
 }
-
-// TestClaudeOnBedrockIsNeverAskedForHostedTools refuses each hosted tool of Claude before a call, and names
-// it. Bedrock answered 400 to every one of them for Opus 5.5 at bedrock-mantle, and to code execution for
-// Opus 4.8 at bedrock-runtime (the recordings *_rejected_by_bedrock_*).
-func TestClaudeOnBedrockIsNeverAskedForHostedTools(t *testing.T) {
-	catalogtest.UseFallback(t)
-	tools := map[string]string{
-		"web_search_20250305":     `{"type":"web_search_20250305","name":"web_search"}`,
-		"web_search_20260209":     `{"type":"web_search_20260209","name":"web_search"}`,
-		"web_fetch_20250910":      `{"type":"web_fetch_20250910","name":"web_fetch"}`,
-		"web_fetch_20260209":      `{"type":"web_fetch_20260209","name":"web_fetch"}`,
-		"code_execution_20250825": `{"type":"code_execution_20250825","name":"code_execution"}`,
-		"code_execution_20260120": `{"type":"code_execution_20260120","name":"code_execution"}`,
-	}
-	for _, deployment := range []string{"aws-claude-opus-5-5-us-east-1", "aws-claude-opus-5-5-us", "aws-claude-opus-4-8-us"} {
-		for name, tool := range tools {
-			err := requestCheckError(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":256,"messages":[{"role":"user","content":"What is 2+2?"}],"tools":[`+tool+`]}`)
-			if err == nil || !strings.Contains(err.Error(), name) {
-				t.Errorf("%s with %s: %v", deployment, name, err)
-			}
-		}
-	}
-}

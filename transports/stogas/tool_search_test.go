@@ -304,8 +304,6 @@ func TestToolSearchRequestChecks(t *testing.T) {
 		{"a fraction of an image", request(`{"type":"web_search","image_settings":{"max_results":1.5}}`, ""), "tools[0].image_settings.max_results has an invalid type or value"},
 		{"a caption that is not a boolean", request(`{"type":"web_search","image_settings":{"caption":"short"}}`, ""), "tools[0].image_settings.caption has an invalid type or value"},
 		{"image settings that are not an object", request(`{"type":"web_search","image_settings":3}`, ""), "tools[0].image_settings has an invalid type or value"},
-		{"image settings on Claude", strings.Replace(request(`{"type":"web_search","image_settings":{"max_results":3}}`, ""), "provider:openai gpt-5.5", "deployment:anthropic-claude-sonnet-4-6", 1),
-			"tools[0].image_settings is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)
@@ -385,9 +383,10 @@ const (
 		`{"type":"tool_search_output","call_id":"call_search","execution":"client","status":"completed","tools":[` + loadedWeather + `]}`
 )
 
-// The provider searches the request's own tools at OpenAI and Azure and for Claude. A search that the client runs needs
-// only a model that takes what it loads. The kinds that Claude names run on Claude alone. The catalog says of a model
-// whether it takes a search, as the captures openai/tool-search-models and azure/tool-search-models show.
+// The provider searches the request's own tools at OpenAI and Azure and for Claude, which has a kind of its own of the
+// one search that the others have. A search that the client runs needs only a model that takes what it loads. Any other
+// deployment gets the request without the search. The catalog says of a model whether it takes a search, as the captures
+// openai/tool-search-models and azure/tool-search-models show.
 func TestEachToolSearchRunsWhereItCan(t *testing.T) {
 	catalogtest.UseFallback(t)
 	searches := map[string]string{
@@ -397,18 +396,17 @@ func TestEachToolSearchRunsWhereItCan(t *testing.T) {
 		"bm25":   `{"type":"tool_search_tool_bm25_20251119","name":"tool_search_tool_bm25"}`,
 	}
 	for deployment, runs := range map[string]string{
-		"openai-gpt-6-luna":              "hosted client",
-		"openai-gpt-5.2-2025-12-11":      "hosted client",
-		"openai-gpt-5.3-codex":           "hosted client",
+		"openai-gpt-6-luna":              "hosted client regex bm25",
+		"openai-gpt-5.2-2025-12-11":      "hosted client regex bm25",
+		"openai-gpt-5.3-codex":           "hosted client regex bm25",
 		"openai-gpt-5.4-nano-2026-03-17": "",
 		"openai-gpt-5.2-pro-2025-12-11":  "",
-		"azure-gpt-5.6-sol":              "hosted client",
-		"azure-gpt-5.2-codex":            "hosted client",
+		"azure-gpt-5.6-sol":              "hosted client regex bm25",
+		"azure-gpt-5.2-codex":            "hosted client regex bm25",
 		"azure-gpt-5.1-codex-max":        "",
 		"aws-gpt-6-luna":                 "client",
 		"google-cloud-gpt-6-luna":        "client",
 		"anthropic-claude-haiku-5-5":     "hosted client regex bm25",
-		"anthropic-claude-opus-4-1":      "",
 		"aws-claude-sonnet-4-6":          "hosted client regex bm25",
 		"azure-claude-haiku-5-5-v2":      "hosted client regex bm25",
 		"google-cloud-claude-haiku-5-5":  "hosted client regex bm25",
@@ -419,12 +417,12 @@ func TestEachToolSearchRunsWhereItCan(t *testing.T) {
 		"google-cloud-muse-ember-1.1":    "",
 	} {
 		for kind, search := range searches {
-			_, err := recordedState(t, "/v1/responses", map[string]json.RawMessage{
-				"model": json.RawMessage(`"deployment:` + deployment + `"`), "input": json.RawMessage(`"What is the weather in Paris?"`),
-				"tools": json.RawMessage(`[` + codexExecCommand + `,` + loadedWeather + `,` + search + `]`),
-			})
-			if want := slices.Contains(strings.Fields(runs), kind); (err == nil) != want {
-				t.Errorf("%s takes a %s search: %t, want %t (%v)", deployment, kind, err == nil, want, err)
+			_, lost, err := servedRequest(t, "/v1/responses", `{"model":"deployment:`+deployment+`","input":"What is the weather in Paris?","tools":[`+codexExecCommand+`,`+loadedWeather+`,`+search+`]}`)
+			if err != nil {
+				t.Errorf("%s with a %s search: %v", deployment, kind, err)
+			}
+			if want := slices.Contains(strings.Fields(runs), kind); slices.Contains(lost, "tools.tool_search") == want {
+				t.Errorf("%s takes a %s search: %t, and goes without %v", deployment, kind, want, lost)
 			}
 		}
 	}
@@ -466,9 +464,8 @@ func compareCapability(t *testing.T, deployments gjson.Result, provider, model, 
 
 // TestAConversationWithAClientsSearchGoesOn sends a conversation in which Codex searched for a tool and called it to
 // a deployment of each form. A model that takes such a search gets it with what it loaded. Every other one gets the
-// loaded tool among the tools of the request, without the search. No model loses
-// the call of the tool or its result. Codex declares its search only for the models that it knows, and Claude takes
-// the search back only when the request declares it.
+// loaded tool among the tools of the request, without the search, whether or not the request declares it. No model
+// loses the call of the tool or its result. Claude takes the search back only when the request declares it.
 func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
 	const input = `[{"role":"user","content":"What is the weather in Paris?"},` + codexSearched + `,` +
 		`{"type":"function_call","call_id":"call_weather","name":"get_weather","arguments":"{\"city\":\"Paris\"}"},` +
@@ -482,12 +479,6 @@ func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
 			state, err := recordedState(t, "/v1/responses", map[string]json.RawMessage{
 				"model": json.RawMessage(`"deployment:` + deployment + `"`), "input": json.RawMessage(input), "tools": json.RawMessage(`[` + tools + `]`),
 			})
-			if declared && !claude && !slices.Contains(openAI, deployment) {
-				if err == nil {
-					t.Errorf("%s: no model runs what the client declared", where)
-				}
-				continue
-			}
 			if err != nil {
 				t.Errorf("%s: %v", where, err)
 				continue

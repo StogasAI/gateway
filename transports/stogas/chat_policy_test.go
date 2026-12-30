@@ -66,7 +66,6 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"speed", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
 		{"inference geo", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
 		{"anthropic top logprobs", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"top_logprobs":1}`, "top_logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic web search options", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"low"}}`, "web_search_options is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"openai reasoning display", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
 		{"anthropic json object response format", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`, "response_format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"anthropic stop conflicts with stop sequences", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"stop":["DONE"],"stop_sequences":["END"]}`, "stop conflicts with stop_sequences"},
@@ -1438,21 +1437,8 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai shell in a named container on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1"}}]}`, "tools[0].environment.container_id needs your own provider credential"},
 		{"openai hosted shell that tool_choice forbids on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}],"tool_choice":"none"}`, "tools[0] needs your own provider credential"},
 		{"openai shell environment without type", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{}}]}`, "Missing required parameter: 'tools[0].environment.type'."},
-		{"anthropic shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"shell"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic apply patch", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"apply_patch"}]}`, "tools[0].type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
 		{"shell call commands as text", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":"ls"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].action.commands has an invalid type or value"},
 		{"namespace without name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "Missing required parameter: 'tools[0].name'."},
-		{"openai programmatic tool calling before GPT-5.6", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"programmatic_tool_calling"}]}`, "No deployment for this request runs programmatic_tool_calling. Remove the tool or choose another model."},
-		{"bedrock remote mcp", `{"model":"deployment:aws-claude-haiku-5-5","input":"hi","tools":[{"type":"mcp","server_label":"remote","server_url":"https://example.com/mcp","allowed_tools":["search"],"require_approval":"never"}]}`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
-		{"anthropic local shell", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'."},
-		{"anthropic max tool calls beside both web tools", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","max_tool_calls":2,"tools":[{"type":"web_search_20250305","name":"web_search"},{"type":"web_fetch_20250910","name":"web_fetch"}]}`, "max_tool_calls is not supported beside both web_search and web_fetch on Claude"},
-		{"anthropic code execution", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"code_execution_20250825","name":"code_execution"}],"max_tool_calls":1}`, "max_tool_calls is not supported beside code_interpreter on Claude, which takes no cap on its runs"},
-		{"anthropic computer use", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"computer_20251124","name":"computer"}],"max_tool_calls":1}`, "Invalid value: 'computer_20251124'."},
-		{"openai web fetch", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_fetch_20250910"}],"max_tool_calls":1}`, "No deployment for this request runs web_fetch_20250910."},
-		{"openai code execution version", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_execution_20250825"}],"max_tool_calls":1}`, "No deployment for this request runs code_execution_20250825."},
-		{"anthropic malformed preview web search prefix", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_previewfoo"}],"max_tool_calls":1}`, "Invalid value: 'web_search_previewfoo'."},
-		{"anthropic unknown dated web search", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_2026_01_01"}],"max_tool_calls":1}`, "Invalid value: 'web_search_2026_01_01'."},
-		{"anthropic unknown web search alias", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_latest"}],"max_tool_calls":1}`, "Invalid value: 'web_search_latest'."},
 		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "tools[0].parameters has an invalid type or value"},
 		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "tools[0].external_web_access has an invalid type or value"},
 		{"file id input", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}]}`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
@@ -2657,22 +2643,23 @@ func TestOpenAIChatWebSearchOptionsReachProviderWireRequest(t *testing.T) {
 // TestIncludeTakesWhatOpenAIDocuments sends each value of include that OpenAI documents, some of which SDKs add
 // by themselves, to a deployment of every kind. A provider that reads include gets the list as OpenAI, Azure
 // and Agent Platform took it, without the tools that the values name and with a value twice. A deployment
-// refuses only a value whose addition its reply would lack, and all refuse one that OpenAI does not document.
+// refuses only a value whose addition its reply would lack. One that OpenAI does not document goes to the
+// providers that read include, and any other goes without it.
 func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "openai/include-values")
 	const logprobs, results = `"message.output_text.logprobs"`, `"web_search_call.results"`
 	for _, test := range []struct {
 		deployment, api, fields string
-		// logprobs and results say how the deployment refuses these values, the second beside a web search. One of
-		// OpenAI's interface, which api names, refuses a value that nobody knows itself.
+		// logprobs and results say how the deployment refuses these values, the second beside a web search, which a
+		// deployment without one leaves out. api names one of OpenAI's interface.
 		logprobs, results string
 	}{
 		{"openai-gpt-6-luna", "gpt-6-luna", `"reasoning":{"effort":"none"},`, "", ""},
 		{"azure-gpt-5.6-sol", "gpt-5.6-sol on Azure", `"reasoning":{"effort":"none"},`, "", ""},
-		{"google-cloud-muse-ember-1.1", "muse on Agent Platform", "", "", "runs web_search"},
+		{"google-cloud-muse-ember-1.1", "muse on Agent Platform", "", "", ""},
 		{"google-cloud-gemini-3.1-flash-lite", "", "", "", "include[1] is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
-		{"aws-kimi-k3", "", "", "", "runs web_search"},
+		{"aws-kimi-k3", "", "", "", ""},
 		{"anthropic-claude-sonnet-5-5", "", "", "include[1] is not supported on deployment anthropic-claude-sonnet-5-5.", "include[1] is not supported on deployment anthropic-claude-sonnet-5-5."},
 	} {
 		ask := func(include, rest string) string {
@@ -2707,14 +2694,13 @@ func TestIncludeTakesWhatOpenAIDocuments(t *testing.T) {
 			answered(t, recorded, test.api+": a value twice", http.StatusOK)
 			answered(t, recorded, test.api+": an unknown value", http.StatusBadRequest)
 		}
-		unknown := "Invalid value: 'no.such_value'. Supported values are: 'code_interpreter_call.outputs',"
-		if test.api != "" {
-			unknown = ""
+		sent, lost, err := servedRequest(t, "/v1/responses", ask(`"no.such_value"`, ""))
+		if reads := test.api != ""; err != nil || strings.Contains(sent, "no.such_value") != reads || slices.Contains(lost, "include.no.such_value") == reads {
+			t.Errorf("%s gets %s without %v: %v", test.deployment, sent, lost, err)
 		}
 		for _, refused := range []struct{ include, rest, want string }{
 			{`"reasoning.encrypted_content",` + logprobs, "", test.logprobs},
 			{`"reasoning.encrypted_content",` + results, `,"tools":[{"type":"web_search"}]`, test.results},
-			{`"reasoning.encrypted_content","no.such_value"`, "", unknown},
 		} {
 			err := requestCheckError(t, "/v1/responses", ask(refused.include, refused.rest))
 			if (err == nil) != (refused.want == "") || err != nil && !strings.Contains(err.Error(), refused.want) {
@@ -3107,7 +3093,7 @@ func TestCodexCacheKeyAndParallelCallsWorkOnEveryDeployment(t *testing.T) {
 }
 
 // Codex's web search asks for cached pages unless live search is on. Claude searches only the live
-// web, so it takes the tool only with live access.
+// web, so it gets the tool only with live access.
 func TestClaudeWebSearchTakesOnlyLiveAccess(t *testing.T) {
 	body := func(access string) string {
 		return `{"model":"deployment:anthropic-claude-sonnet-5","input":"hi","tools":[{"type":"web_search","external_web_access":` + access + `}],"max_output_tokens":64}`
@@ -3120,8 +3106,8 @@ func TestClaudeWebSearchTakesOnlyLiveAccess(t *testing.T) {
 	if _, sent := tools[0]["external_web_access"]; sent || string(tools[0]["type"]) != `"web_search_20250305"` {
 		t.Fatalf("web search tool: %v", tools[0])
 	}
-	if err := requestCheckError(t, "/v1/responses", body("false")); err == nil || !strings.Contains(err.Error(), "tools[0].external_web_access is not supported on deployment anthropic-claude-sonnet-5.") {
-		t.Fatalf("cached-only web search on Claude: %v", err)
+	if sent, lost, err := servedRequest(t, "/v1/responses", body("false")); err != nil || strings.Contains(sent, "web_search") || !slices.Equal(lost, []string{"tools.web_search"}) {
+		t.Fatalf("Claude gets %s without %v for a search of cached pages: %v", sent, lost, err)
 	}
 }
 

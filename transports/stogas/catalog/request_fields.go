@@ -472,7 +472,7 @@ func checkRequestFields(rawData map[string]json.RawMessage, route Route) (unvett
 		return unvetted{}, requestFieldError(found)
 	}
 	if strange != nil {
-		taken.word, taken.place, taken.native = strange.value, requestPlace(strange), ItemError(requestFieldError(strange))
+		taken.nativeRefusal(strange, requestFieldError(strange), requestPlace(strange))
 	}
 	maps.DeleteFunc(rawData, func(name string, _ json.RawMessage) bool {
 		_, refused := body[name].(refusedShape)

@@ -24,16 +24,51 @@ import (
 type unvetted struct {
 	// fields are the paths of the first fields that no provider gets, such as messages.content.priority.
 	fields unknownFields
-	// toolFields are those inside tools that the gateway knows. Only the provider that writes the interface gets them
-	// (ResolvedRequest.keepsToolFields), because the others take a new field later, and refuse it until then.
+	// toolFields are those inside tools that the gateway knows, and the fields there that hold a word that it does not.
+	// Only the provider that writes the interface gets them (ResolvedRequest.keepsToolFields), because the others take a
+	// new field later, and refuse it until then.
 	toolFields unknownFields
 	// betas are the anthropic-beta values that the gateway does not know. Anthropic gets them beside a tool that may need
 	// one (ResolvedRequest.UnvettedBetas).
 	betas []string
-	// native is the refusal of the first tool, item, block or word that only the provider whose interface the request
-	// uses may know, for a request that no such deployment can serve. word is that word, and place its path.
+	// native is the refusal of the first item, block, tool or other word that only the provider whose interface the
+	// request uses may know, for a request that no such deployment can serve. word is that word, and place its path.
+	// content says that it stands in the conversation, which goes to a model whole. Any other such word stays out where
+	// the provider does not know it, with the tool that it names (builtInTools).
 	native      error
 	word, place string
+	content     bool
+}
+
+// nativeRefusal records the first word that only the provider whose interface the request uses may know, with its
+// refusal and its path in the words of that interface.
+func (u *unvetted) nativeRefusal(strange *misfit, refusal error, place string) {
+	u.word, u.place, u.native, u.content = strange.value, place, ItemError(refusal), strange.inPrompt()
+}
+
+// isPrompt reports whether a field of a request holds its conversation, on any interface.
+func isPrompt(field string) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Values(promptFields)), func(fields []string) bool { return slices.Contains(fields, field) })
+}
+
+// forOthers takes what only the provider whose interface the request uses may know out of the fields that another one
+// gets, but for its tools (builtInTools.without).
+func (u unvetted) forOthers(fields map[string]json.RawMessage) unvetted {
+	u.native, u.word, u.place, u.fields = nil, "", "", slices.Clone(u.fields)
+	if raw := fields["include"]; rawjson.Kind(raw) == '[' {
+		var known []json.RawMessage
+		for _, value := range rawjson.Items(raw) {
+			if word := rawStringValue(value); slices.Contains(included.oneOf, word) {
+				known = append(known, value)
+			} else {
+				u.fields.add("include." + word)
+			}
+		}
+		if fields["include"] = joinRawArray(known); len(known) == 0 {
+			delete(fields, "include")
+		}
+	}
+	return u
 }
 
 // lost names what a deployment gets the request without: the fields that no provider gets, and those of tools and the
@@ -71,33 +106,6 @@ func (d Deployment) takesNative(provider schemas.ModelProvider, route Route, mes
 		return d.UsesClaudeWire(provider)
 	}
 	return d.speaksOpenAIResponses(provider, route) && !d.runsGemini()
-}
-
-// filterNative keeps the candidates that can take what only a provider may know of a request, and lists the others as
-// ruled out.
-func filterNative(selections []routingSelection, unvetted unvetted, route Route, messages bool, trace *routingTrace) ([]routingSelection, []ruledOut, error) {
-	if unvetted.native == nil {
-		return selections, nil, nil
-	}
-	kept := selections[:0]
-	var removed []ruledOut
-	for _, selection := range selections {
-		if selection.deployment.takesNative(selection.provider, route, messages) {
-			kept = append(kept, selection)
-			continue
-		}
-		removed = append(removed, ruledOut{selection, unvetted.native})
-		if trace != nil {
-			trace.remove(RemovedCandidate{
-				Reason: RemovedHostedTool, Provider: selection.provider, Deployment: selection.deployment.ID,
-				Model: selection.deployment.ModelID, Tools: []string{unvetted.word},
-			})
-		}
-	}
-	if len(kept) == 0 {
-		return nil, nil, unvetted.native
-	}
-	return kept, removed, nil
 }
 
 // keepsToolFields reports whether the provider gets the fields that the gateway does not know in the tools that it does.
@@ -177,12 +185,18 @@ func shortened(text string) string {
 
 // take holds a request to its shape. It removes the fields that no shape lists from the request, puts what only a
 // provider may know into the form in which core carries it, and returns both, or the first place where the request
-// differs from the shape. strange is the first of the words that only a provider may know.
+// differs from the shape. strange is the first of the words that only a provider may know, or the first of the
+// conversation's own, which a request cannot go without.
 func (f fields) take(members map[string]json.RawMessage, kinds bool) (taken unvetted, strange, found *misfit) {
 	rewrite := false
 	found = f.decoded(members, pass{kinds: kinds, rewrite: &rewrite})
 	if found != nil && found.native {
 		strange = found
+		if found.tool {
+			if other := f.decoded(members, pass{kinds: kinds, rewrite: &rewrite, tools: true}); other != nil && other.native && other.inPrompt() {
+				strange = other
+			}
+		}
 		found = f.decoded(members, pass{kinds: kinds, rewrite: &rewrite, native: true})
 	}
 	if found != nil || strange == nil && !rewrite {
@@ -325,6 +339,7 @@ func (u *unvetted) tool(tool toolShape, raw json.RawMessage, path string) (json.
 			written[name] = value
 		}
 		if strange {
+			u.toolFields.add(at)
 			return nil, true
 		}
 		return left, shorter

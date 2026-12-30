@@ -9,11 +9,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// Some parts of a request have a place only in OpenAI's Responses API: the tools that OpenAI's models call
-// by their type, its compaction and what its models encrypt for an agent. They rule out a deployment on
-// another interface. Whether a deployment on this one takes them is its provider's to say, so the gateway
-// sends them as the client wrote them. An earlier call of such a tool rules out nothing, because every other
-// model reads it as one of a function (bridge.CallAsFunction).
+// Some parts of a request have a place only in OpenAI's Responses API: its compaction and what its models
+// encrypt for an agent. They rule out a deployment on another interface. Whether a deployment on this one takes
+// them is its provider's to say, so the gateway sends them as the client wrote them.
 
 // speaksOpenAIResponses reports whether the deployment gets a request on route over OpenAI's Responses API,
 // as the client wrote it.
@@ -34,11 +32,6 @@ func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
 	if compactsAtThreshold(raw) {
 		return "context_management"
 	}
-	for index, entry := range rawjson.Items(raw["tools"]) {
-		if tool, _ := rawjson.Object(entry); calledByType(tool) {
-			return "tools[" + strconv.Itoa(index) + "].type"
-		}
-	}
 	for index, entry := range rawjson.Items(raw["input"]) {
 		item, _ := rawjson.Object(entry)
 		if kind := rawStringValue(item["type"]); kind == CompactionTriggerItem || kind == string(schemas.ResponsesMessageTypeCompaction) {
@@ -51,23 +44,9 @@ func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
 	return ""
 }
 
-// calledByType reports whether a tool is one that OpenAI's models alone call by its type, where they call any
-// other by the name that the request gives it. The client runs each of them, so they cost only their tokens. A
-// hosted shell is none of them, because the provider runs it (HostedToolOf). Claude has a tool search too
-// (Capabilities.ToolSearch).
-func calledByType(tool map[string]json.RawMessage) bool {
-	switch CanonicalResponsesToolType(rawStringValue(tool["type"])) {
-	case schemas.ResponsesToolTypeApplyPatch, schemas.ResponsesToolTypeComputer:
-		return true
-	case schemas.ResponsesToolTypeShell:
-		_, hosted := HostedToolOf(tool)
-		return !hosted
-	}
-	return false
-}
-
-// ClientCallByType reports whether an item of the input is the call of such a tool. The call of a hosted shell
-// names the container that ran it.
+// ClientCallByType reports whether an item of the input is the call of a tool that OpenAI's models call by its type and
+// the client runs. Every other model reads it as the call of a function (bridge.CallAsFunction). The call of a hosted
+// shell names the container that ran it.
 func ClientCallByType(item map[string]json.RawMessage) bool {
 	switch rawStringValue(item["type"]) {
 	case "apply_patch_call", "computer_call":

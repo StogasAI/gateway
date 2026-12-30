@@ -20,8 +20,6 @@ const (
 
 	searchCallQuantity = 1
 
-	MeterOpenAIChatCompletionSearchModelCalls             = "openai_chat_completion_search_model_calls"
-	MeterOpenAIChatCompletionSearchPreviewModelCalls      = "openai_chat_completion_search_preview_model_calls"
 	MeterOpenAIResponsesWebSearchCalls                    = "openai_responses_web_search_calls"
 	MeterOpenAIResponsesWebSearchPreviewCalls             = "openai_responses_web_search_preview_calls"
 	MeterOpenAIResponsesWebSearchPreviewNonReasoningCalls = "openai_responses_web_search_preview_non_reasoning_calls"
@@ -406,7 +404,7 @@ func openAIResponsesHostedToolFinalMeters(req openAIAdapterContext) []billing.Me
 }
 
 func openAIChatSearchModelHoldMeters(req openAIAdapterContext) []billing.MeterEstimate {
-	meterKey := openAIChatSearchMeter(req.Deployment.Pricing)
+	meterKey := catalog.ChatSearchMeter(req.Deployment.Pricing)
 	if meterKey == "" {
 		return nil
 	}
@@ -415,14 +413,14 @@ func openAIChatSearchModelHoldMeters(req openAIAdapterContext) []billing.MeterEs
 	// input price: 16,467 for a 17-word prompt at low context (live, July 28, 2026).
 	// OpenAI states no limit on them but the model's context, so the hold covers
 	// the whole input limit. The preview search models read them free.
-	if contentTokens := req.Deployment.MaxInputTokens - req.InputTokenLimit; contentTokens > 0 && meterKey == MeterOpenAIChatCompletionSearchModelCalls {
+	if contentTokens := req.Deployment.MaxInputTokens - req.InputTokenLimit; contentTokens > 0 && meterKey == catalog.MeterOpenAIChatCompletionSearchModelCalls {
 		meters = billing.AppendTokenMeterCost(meters, req.Deployment.Pricing, billing.MeterInputTokens, contentTokens, true, billing.TokenRateHighest)
 	}
 	return billing.AppendCallMeterCostWithRate(meters, req.Deployment.Pricing, meterKey, chatSearchRate(req, meterKey), searchCallQuantity, true)
 }
 
 func openAIChatSearchModelFinalMeters(req openAIAdapterContext) []billing.MeterEstimate {
-	if meterKey := openAIChatSearchMeter(req.Deployment.Pricing); meterKey != "" {
+	if meterKey := catalog.ChatSearchMeter(req.Deployment.Pricing); meterKey != "" {
 		return billing.AppendCallMeterCostWithRate(nil, req.Deployment.Pricing, meterKey, chatSearchRate(req, meterKey), searchCallQuantity, false)
 	}
 	return nil
@@ -435,17 +433,6 @@ func responsesHostedToolHoldQuantity(req openAIAdapterContext) int {
 		return min(limit, defaultResponsesHostedToolCalls)
 	}
 	return defaultResponsesHostedToolCalls
-}
-
-// openAIChatSearchMeter returns the meter of a model that searches the web in every Chat Completions request,
-// which its prices name, or "" for any other model.
-func openAIChatSearchMeter(pricing billing.Pricing) string {
-	for _, meter := range []string{MeterOpenAIChatCompletionSearchModelCalls, MeterOpenAIChatCompletionSearchPreviewModelCalls} {
-		if _, priced := pricing[meter]; priced {
-			return meter
-		}
-	}
-	return ""
 }
 
 func chatSearchRate(req openAIAdapterContext, meterKey string) string {

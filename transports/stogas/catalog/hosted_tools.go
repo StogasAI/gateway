@@ -23,7 +23,10 @@ import (
 type HostedTool string
 
 const (
-	HostedToolWebSearch       HostedTool = "web_search"
+	HostedToolWebSearch HostedTool = "web_search"
+	// HostedToolWebSearchCached is OpenAI's web search of pages that OpenAI holds already, which a request asks for with
+	// external_web_access false. It sends nothing to the sites of the live web, so its data handling is its own.
+	HostedToolWebSearchCached HostedTool = "web_search_cached"
 	HostedToolWebFetch        HostedTool = "web_fetch"
 	HostedToolMCP             HostedTool = "mcp"
 	HostedToolFileSearch      HostedTool = "file_search"
@@ -43,7 +46,7 @@ const (
 	// HostedToolToolSearch searches the request's own tools for those that it defers, and
 	// HostedToolPrograms runs programs that the model writes to call them, without a network or a
 	// container. Both read nothing else, send nothing to anyone and cost only their tokens. So the
-	// catalog offers them as capabilities (Deployment.searchesTools and
+	// catalog offers them as capabilities (Capabilities.ToolSearch, where runsToolSearch, and
 	// Capabilities.ProgrammaticToolCalling), and neither policies nor data handling count them as
 	// hosted tools.
 	HostedToolToolSearch HostedTool = "tool_search"
@@ -59,8 +62,8 @@ const (
 
 // HostedTools lists every hosted tool in canonical order.
 var HostedTools = []HostedTool{
-	HostedToolWebSearch, HostedToolWebFetch, HostedToolMCP, HostedToolFileSearch, HostedToolCodeInterpreter, HostedToolShell,
-	HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch, HostedToolUnknown,
+	HostedToolWebSearch, HostedToolWebSearchCached, HostedToolWebFetch, HostedToolMCP, HostedToolFileSearch, HostedToolCodeInterpreter,
+	HostedToolShell, HostedToolImageGeneration, HostedToolEnterpriseWebSearch, HostedToolGoogleMaps, HostedToolVertexAISearch, HostedToolUnknown,
 }
 
 func hostedToolRank(tool HostedTool) int { return slices.Index(HostedTools, tool) }
@@ -248,7 +251,20 @@ const (
 	toolWireOpenAI toolWire = iota
 	toolWireClaude
 	toolWireGemini
+	// toolWires counts them.
+	toolWires
 )
+
+// toolWire is the format in which the deployment names its hosted tools.
+func (d *Deployment) toolWire(provider schemas.ModelProvider) toolWire {
+	switch {
+	case d.UsesClaudeWire(provider):
+		return toolWireClaude
+	case d.runsGemini():
+		return toolWireGemini
+	}
+	return toolWireOpenAI
+}
 
 func (w toolWire) String() string {
 	switch w {
@@ -266,6 +282,17 @@ var hostedToolMeters = []string{
 	meterOpenAIResponsesWebSearchCalls, meterOpenAIResponsesWebSearchPreviewCalls,
 	meterOpenAIResponsesWebSearchPreviewNonReasoningCalls, meterOpenAIResponsesFileSearchCalls,
 	MeterGoogleEnterpriseWebSearchCalls, MeterGoogleMapsCalls, MeterGoogleVertexAISearchCalls,
+}
+
+// ChatSearchMeter returns the meter of a model that searches the web in every Chat Completions request, which its prices
+// name, or "" for any other model.
+func ChatSearchMeter(pricing Pricing) string {
+	for _, meter := range []string{MeterOpenAIChatCompletionSearchModelCalls, MeterOpenAIChatCompletionSearchPreviewModelCalls} {
+		if _, priced := pricing[meter]; priced {
+			return meter
+		}
+	}
+	return ""
 }
 
 // webSearchMeters returns the call meters that a provider charges web search on: one of each wire's
@@ -318,7 +345,10 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 		}
 		var meters []string
 		switch tool {
-		case HostedToolWebSearch:
+		case HostedToolWebSearch, HostedToolWebSearchCached:
+			if tool == HostedToolWebSearchCached && wire != toolWireOpenAI {
+				return fmt.Errorf("%s offers a search that stays off the web on %s, which has none", owner, wire)
+			}
 			meters = webSearch
 		case HostedToolFileSearch:
 			switch wire {
@@ -507,75 +537,8 @@ func addHostedTool(tools []HostedTool, tool HostedTool) []HostedTool {
 	return tools
 }
 
-// filterHostedTools keeps the candidates whose route runs every hosted tool that the request
-// lists, at the version that it names, since the others refuse the tool's declaration, and lists
-// the others as ruled out. The tools' data handling is for policies to weigh.
-func filterHostedTools(selections []routingSelection, use hostedToolUse, trace *routingTrace) ([]routingSelection, []ruledOut, error) {
-	if len(use.listed) == 0 {
-		return selections, nil, nil
-	}
-	kept := selections[:0]
-	var removed []ruledOut
-	for _, selection := range selections {
-		missing := selection.deployment.missingHostedTools(selection.provider, use)
-		if len(missing) == 0 {
-			kept = append(kept, selection)
-			continue
-		}
-		removed = append(removed, ruledOut{selection, hostedToolsUnavailable(use.names(), true)})
-		if trace != nil {
-			trace.remove(RemovedCandidate{
-				Reason: RemovedHostedTool, Provider: selection.provider, Deployment: selection.deployment.ID,
-				Model: selection.deployment.ModelID, Tools: missing,
-			})
-		}
-	}
-	if len(kept) == 0 {
-		return nil, nil, hostedToolsUnavailable(use.names(), false)
-	}
-	return kept, removed, nil
-}
-
-// missingHostedTools names each hosted tool of a request that the deployment does not run: a tool
-// that its route lacks, or the version of one of Claude's that its offer does not list.
-func (d Deployment) missingHostedTools(provider schemas.ModelProvider, use hostedToolUse) []string {
-	var missing []string
-	for _, tool := range use.listed {
-		offer, offered := d.HostedTools[tool]
-		version, named := use.versions[tool]
-		switch tool {
-		case HostedToolToolSearch:
-			// Claude alone runs the kinds of search that a request names in Claude's words.
-			if !d.searchesTools(provider) || named && !d.UsesClaudeWire(provider) {
-				missing = append(missing, cmp.Or(version, string(tool)))
-			}
-			continue
-		case HostedToolPrograms:
-			if !d.Capabilities.ProgrammaticToolCalling {
-				missing = append(missing, string(tool))
-			}
-			continue
-		}
-		switch {
-		case !offered:
-			missing = append(missing, string(tool))
-		// An offer with versions is Claude's connector, and one that lacks the listing version
-		// takes neither a listing nor a pinned list.
-		case tool == HostedToolMCP && use.mcpToolListing && len(offer.Versions) > 0 && !offer.RunsMCPToolListing():
-			missing = append(missing, ClaudeMCPToolListingVersion)
-		case named && !slices.Contains(offer.Versions, version):
-			missing = append(missing, version)
-		}
-	}
-	return missing
-}
-
-// searchesTools reports whether the deployment's provider searches a request's deferred tools itself.
-func (d Deployment) searchesTools(provider schemas.ModelProvider) bool {
-	return d.Capabilities.ToolSearch && runsToolSearch(provider, d.UsesClaudeWire(provider))
-}
-
-// SearchesTools reports the same of a model of the active catalog at a provider that core names. Each model that
+// SearchesTools reports whether a provider that core names searches the deferred tools of a request to a model of the
+// active catalog itself. Each model that
 // takes a tool search takes one at every provider that runs it (captures openai/tool-search-models and
 // azure/tool-search-models).
 func SearchesTools(provider schemas.ModelProvider, modelID string) bool {
@@ -603,26 +566,33 @@ func searchedModels(graph compiledGraph) map[string]bool {
 	return searched
 }
 
-// hostedToolsUnavailable is the error for a request whose hosted tools no candidate runs, or,
+// toolsUnavailable is the error for a request whose field asks for one of the named tools, which no candidate runs, or,
 // for credentials, no candidate that the request's credentials reach.
-func hostedToolsUnavailable(names []string, credentials bool) APIError {
+func toolsUnavailable(names []string, field string, credentials bool) APIError {
 	subject, fix := "No deployment for this request runs ", "choose another model."
 	if credentials {
 		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Region, hostings, model access, account options and Azure deployments."
 	}
-	message := subject + names[0] + ". Remove the tool or " + fix
-	if len(names) > 1 {
-		message = subject + "all of " + strings.Join(names, ", ") + ". Remove a tool or " + fix
-	}
-	return APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: "tools"}
+	return APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: field,
+		Message: subject + strings.Join(names, " or ") + ", which " + field + " asks for. Change " + field + " or " + fix}
 }
+
+// errUnnamedImageModel refuses a tool_choice that asks Azure for an image, which it makes with a deployment that the tool
+// does not name (toolNeed.unnamed).
+var errUnnamedImageModel = APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools",
+	Message: "On Azure, the model of an image_generation tool must name your deployment of an image model."}
 
 // HostedToolOf reads a Responses tool as the hosted tool that it runs, if it runs one: by its type,
 // versioned or not, and for a shell by its environment. OpenAI runs a shell in a container, and
 // the client runs one in a local environment or where the tool names none.
 func HostedToolOf(tool map[string]json.RawMessage) (HostedTool, bool) {
 	switch CanonicalResponsesToolType(rawStringValue(tool["type"])) {
-	case schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebSearchPreview:
+	case schemas.ResponsesToolTypeWebSearch:
+		if rawJSONFalse(tool["external_web_access"]) {
+			return HostedToolWebSearchCached, true
+		}
+		return HostedToolWebSearch, true
+	case schemas.ResponsesToolTypeWebSearchPreview:
 		return HostedToolWebSearch, true
 	case schemas.ResponsesToolTypeWebFetch:
 		return HostedToolWebFetch, true

@@ -64,8 +64,8 @@ const (
 
 // TestGeminiRunsItsOwnTools sends a Responses request's web search, web fetch and code interpreter
 // as Google Search, URL context and code execution, after the request's functions and with the
-// request for their calls, as Agent Platform took them for each model, the search under each of
-// OpenAI's names, and refuses the options and tools that Gemini's tools lack.
+// request for their calls, as Agent Platform took them for each model, and the search under each of
+// OpenAI's names.
 func TestGeminiRunsItsOwnTools(t *testing.T) {
 	catalogtest.UseFallback(t)
 	recorded := providerCapture(t, "google-cloud/generate-content-combining-models")
@@ -86,25 +86,10 @@ func TestGeminiRunsItsOwnTools(t *testing.T) {
 			t.Errorf("%s: Gemini gets %s", tool, tools)
 		}
 	}
-	for name, test := range map[string]struct{ tools, rest, message string }{
-		"a search option":            {`{"type":"web_search","search_context_size":"high"}`, "", "tools[0].search_context_size is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
-		"cached pages":               {`{"type":"web_search","external_web_access":false}`, "", "tools[0].external_web_access is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
-		"a fetch option":             {`{"type":"web_fetch","max_uses":2}`, "", "tools[0].max_uses is not supported on deployment google-cloud-gemini-3.1-flash-lite."},
-		"a container of files":       {`{"type":"code_interpreter","container":{"type":"auto","file_ids":["file_1"]}}`, "", "tools[0].container.file_ids needs one of OpenAI's models"},
-		"remote MCP":                 {`{"type":"mcp","server_label":"docs","server_url":"https://example.com/mcp"}`, "", "No deployment for this request runs mcp"},
-		"a container by ID":          {`{"type":"code_interpreter","container":"cntr_1"}`, "", "needs one of OpenAI's models"},
-		"a container's size":         {`{"type":"code_interpreter","container":{"type":"auto","memory_limit":"1g"}}`, "", `tools[0].container takes no settings for this model; set it to {"type":"auto"}`},
-		"Claude's code tool":         {`{"type":"code_execution_20250522","name":"code_execution"}`, "", "Invalid value: 'code_execution_20250522'."},
-		"a cap on tool calls":        {`{"type":"web_search"}`, `,"max_tool_calls":2`, "max_tool_calls"},
-		"both searches":              {`{"type":"web_search"},{"type":"enterprise_web_search"}`, "", "Use web_search or enterprise_web_search, not both"},
-		"a list that allows nothing": {`{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`, "Missing required parameter: 'tool_choice.tools'."},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, test.tools, test.rest))
-			if err == nil || !strings.Contains(err.Error(), test.message) {
-				t.Fatalf("error %v, want %q", err, test.message)
-			}
-		})
+	// A list that allows nothing is a mistake of the client's.
+	_, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest(geminiSearchQuestion, `{"type":"web_search"}`, `,"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[]}`))
+	if want := "Missing required parameter: 'tool_choice.tools'."; err == nil || err.Error() != want {
+		t.Errorf("a list that allows nothing: %v, want %q", err, want)
 	}
 }
 
@@ -653,19 +638,12 @@ func TestGeminiSearchesFiles(t *testing.T) {
 		return err.Error()
 	}
 	for name, test := range map[string]struct{ tools, rest, want string }{
-		"its results": {files, `,"include":["file_search_call.results"]`, ""},
-		"a second search, of which Google would run only the last": {geminiResponsesFunction + "," + files + "," + files, "",
-			"tools[2] is a second file_search, and Gemini runs only one. List every store in the vector_store_ids of one tool"},
-		"ranking":         {strings.Replace(files, "}", `,"ranking_options":{"ranker":"auto"}}`, 1), "", "tools[0].ranking_options is not supported on deployment " + studio + "."},
+		"its results":     {files, `,"include":["file_search_call.results"]`, ""},
 		"a forced search": {files, `,"tool_choice":{"type":"file_search"}`, "Gemini cannot be forced to call file_search."},
-		"a cap on calls":  {files, `,"max_tool_calls":2`, "max_tool_calls"},
 	} {
 		if got := refusal(test.tools, test.rest); !strings.Contains(got, test.want) || (got == "") != (test.want == "") {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
-	}
-	if _, err := resolveGoogleState(t, geminiResponsesPath, geminiToolsRequest("hi", files, "")); err == nil || !strings.Contains(err.Error(), "No deployment for this request runs file_search.") {
-		t.Errorf("Google Cloud, which has no File Search: %v", err)
 	}
 	unsearched := strings.Replace(geminiToolsRequest("hi", geminiResponsesFunction+","+files, `,"tool_choice":{"type":"function","name":"get_weather"}`), "google-cloud-"+geminiToolsModel, studio, 1)
 	if sent := googleBody(t, geminiResponsesPath, unsearched); strings.Contains(string(sent), "fileSearch") {

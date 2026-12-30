@@ -12,7 +12,7 @@ import (
 // form that it has, and undoes in the reply, so that the client sees its own tools alone:
 //
 //   - a custom tool, whose input is a text, becomes a function whose one argument is the text. Its grammar goes into
-//     the argument's description, so the model knows it without being held to it (toolGrammar);
+//     the argument's description, so the model knows it without being held to it (hasToolGrammar);
 //   - the tools of a namespace become functions of their own (FlattenNamespaces);
 //   - a name that the interface refuses becomes one that it takes (ToolNameLimit).
 //
@@ -54,11 +54,8 @@ func (r *ResolvedRequest) ToolNameLimit() providerutils.ToolNameLimit {
 	return limit
 }
 
-// toolGrammar is the parameter that a request sets with the grammar of a custom tool, which holds the tool's input to a
-// form (policy.RequestParams).
-const toolGrammar = "tool_grammar"
-
-// hasToolGrammar reports whether one of a request's custom tools, or of those in a namespace, has a grammar.
+// hasToolGrammar reports whether one of a request's custom tools, or of those in a namespace, has a grammar, which holds
+// the tool's input to a form.
 func hasToolGrammar(tools []byte) bool {
 	if !bytes.Contains(tools, []byte("grammar")) {
 		return false

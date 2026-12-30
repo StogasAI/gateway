@@ -112,12 +112,6 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"a hosted shell", ask + `"tools":[{"type":"shell","environment":{"type":"container_auto"}}]`, "No deployment for this request runs shell. Remove the tool or choose another model."},
-		{"web search", ask + `"tools":[{"type":"web_search"}]`, "No deployment for this request runs web_search. Remove the tool or choose another model."},
-		{"file search", ask + `"tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]`, "No deployment for this request runs file_search. Remove the tool or choose another model."},
-		{"code interpreter", ask + `"tools":[{"type":"code_interpreter","container":{"type":"auto"}}]`, "No deployment for this request runs code_interpreter. Remove the tool or choose another model."},
-		{"image generation", ask + `"tools":[{"type":"image_generation"}]`, "No deployment for this request runs image_generation. Remove the tool or choose another model."},
-		{"a remote MCP server", ask + `"tools":[{"type":"mcp","server_label":"docs","server_url":"https://mcp.example.com"}]`, "No deployment for this request runs mcp. Remove the tool or choose another model."},
 		{"pro mode", ask + `"reasoning":{"mode":"pro"}`, "Your key can use the model only with reasoning.mode standard."},
 		{"Flex", ask + `"service_tier":"flex"`, "Your key can use the model only at service_tier standard."},
 		{"background work", ask + `"background":true`, "background is not supported"},

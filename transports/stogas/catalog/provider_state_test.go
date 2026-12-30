@@ -231,7 +231,7 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 			wantErr: "tools[0].vector_store_ids needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Remove the tool."},
 		{name: "files with two customer credentials", tools: files, credentials: []int{0, 1},
 			wantErr: "tools[0].vector_store_ids names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
-		{name: "files and a policy that checks input", tools: files, policy: `{"input":{"asciiOnly":true}}`,
+		{name: "files and a policy that checks input", model: "deployment:google-cloud-gemini-3.8-flash", tools: files, policy: `{"input":{"asciiOnly":true}}`,
 			wantErr: "tools[0].vector_store_ids names content that your provider account holds, which input.asciiOnly cannot check. Remove the tool."},
 		{name: "files and a stored reply", tools: files, more: `,"store":true`,
 			wantErr: "store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
@@ -245,15 +245,15 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 			wantErr: "tools[1].datastore needs your own provider credential, because Stogas's provider accounts keep nothing for a request. Remove the tool."},
 		{name: "two customer credentials", tools: store, credentials: []int{0, 1},
 			wantErr: "tools[0].datastore names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
-		{name: "a policy that checks input", tools: app, policy: `{"input":{"asciiOnly":true}}`,
+		{name: "a policy that checks input", model: "deployment:google-cloud-gemini-3.8-flash", tools: app, policy: `{"input":{"asciiOnly":true}}`,
 			wantErr: "tools[0].engine names content that your provider account holds, which input.asciiOnly cannot check. Remove the tool."},
-		{name: "a policy that refuses stored input", tools: store, policy: `{"routing":{"filter":"!request.storedInput"}}`,
+		{name: "a policy that refuses stored input", model: "deployment:google-cloud-gemini-3.8-flash", tools: store, policy: `{"routing":{"filter":"!request.storedInput"}}`,
 			wantErr: "The routing lists and filters of the organization policy leave no deployment for this request."},
 		// Gemini keeps no reply, and the refusal names the field that it cannot take.
 		{name: "a stored reply", tools: store, more: `,"store":true`,
 			wantErr: "store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
-		{name: "another provider's model", model: "deployment:anthropic-claude-sonnet-5-5", tools: store,
-			wantErr: "No deployment for this request runs vertex_ai_search. Remove the tool or choose another model."},
+		{name: "another provider's model that must call it", model: "deployment:anthropic-claude-haiku-5-5", tools: store, more: `,"tool_choice":"required"`,
+			wantErr: "No deployment for this request runs vertex_ai_search, which tool_choice asks for. Change tool_choice or choose another model."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := policyConfig(1)
@@ -392,6 +392,8 @@ func TestAContainerGoesToTheProviderThatMadeIt(t *testing.T) {
 		claude, openai                  []int
 		provider                        schemas.ModelProvider
 		reads, wantErr                  string
+		// without says that the provider gets the request without the tool.
+		without bool
 	}{
 		{name: "Anthropic's", body: tool(`"container_1"`), policy: either, claude: []int{0}, openai: []int{0, 1}, provider: schemas.Anthropic, reads: "tools[0].container"},
 		{name: "OpenAI's", body: tool(`"cntr_1"`), policy: either, claude: []int{0, 1}, openai: []int{0}, provider: schemas.OpenAI, reads: "tools[0].container"},
@@ -407,10 +409,10 @@ func TestAContainerGoesToTheProviderThatMadeIt(t *testing.T) {
 			wantErr: "tools[0].container names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
 		{name: "Anthropic's in a Messages request with two accounts", path: "/v1/messages", model: "claude-sonnet-5-5", body: `"container":"container_1"`, claude: []int{0, 1},
 			wantErr: "container names content that one provider account holds, and this request can use 2 credentials; use a key with one credential for this model"},
-		{name: "Anthropic's with GPT", body: tool(`"container_1"`), model: "gpt-5.6-sol", openai: []int{0},
-			wantErr: `tools[0].container names a container of Anthropic's, which only a Claude model that Anthropic runs can use. Set it to {"type":"auto"} to run code in a new container.`},
-		{name: "OpenAI's with Claude", body: tool(`"cntr_1"`), model: "claude-sonnet-5-5", claude: []int{0},
-			wantErr: `tools[0].container needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Set it to {"type":"auto"} to run code in a new container.`},
+		{name: "Anthropic's with GPT", body: tool(`"container_1"`), model: "gpt-5.6-sol", openai: []int{0, 1}, provider: schemas.OpenAI, without: true},
+		{name: "OpenAI's with Claude", body: tool(`"cntr_1"`), model: "claude-sonnet-5-5", claude: []int{0, 1}, provider: schemas.Anthropic, without: true},
+		{name: "Anthropic's with a Claude that a cloud runs, beside its tool", path: "/v1/messages", model: "deployment:aws-claude-haiku-5-5",
+			body: `"container":"container_1","tools":[{"type":"code_execution_20260120","name":"code_execution"}]`, provider: ProviderAWS, without: true},
 		{name: "Anthropic's with a Claude that a cloud runs", path: "/v1/messages", model: "deployment:aws-claude-haiku-5-5", body: `"container":"container_1"`,
 			wantErr: "container names a container of Anthropic's, which only a Claude model that Anthropic runs can use. Omit it to run code in a new container."},
 		{name: "a policy that refuses stored input", body: tool(`"container_1"`), model: "claude-sonnet-5-5", claude: []int{0}, policy: `{"routing":{"filter":"!request.storedInput"}}`,
@@ -450,6 +452,9 @@ func TestAContainerGoesToTheProviderThatMadeIt(t *testing.T) {
 			state := resolved.ProviderState()
 			if resolved.Provider != tc.provider || state.Reads != tc.reads || state.Keeps || state.Store {
 				t.Fatalf("provider state %+v at %s, want reads %q at %s", state, resolved.Provider, tc.reads, tc.provider)
+			}
+			if without := slices.Equal(resolved.DroppedParams(), []string{"tools"}); without != tc.without || without && len(resolved.responses.Tools) > 0 {
+				t.Fatalf("goes without %v, with the tools %+v", resolved.DroppedParams(), resolved.responses.Tools)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -48,8 +49,8 @@ func hostedToolsOf(state *State) string {
 
 // TestOpenAIsProvidersGetWhatTheGatewayDoesNotKnow sends Responses requests with a tool that the gateway does not know,
 // its calls and results, its choice, a field to include, and a new word in a tool that it does know. Every deployment that
-// takes OpenAI's interface gets them as the client wrote them. A deployment of another interface cannot take them, and the
-// refusal names the first word.
+// takes OpenAI's interface gets them as the client wrote them. A deployment of another interface serves the request
+// without them, unless they stand in the conversation or tool_choice asks for them.
 func TestOpenAIsProvidersGetWhatTheGatewayDoesNotKnow(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const clock, lookup = `{"type":"clock","zone":{"name":"UTC","at":[2,1]}}`, `{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}`
@@ -59,53 +60,63 @@ func TestOpenAIsProvidersGetWhatTheGatewayDoesNotKnow(t *testing.T) {
 		// fields are those of the request, and gets the places of the provider's body that hold what the client wrote.
 		fields string
 		gets   map[string]string
-		// refused is the word that no other interface has, and hosted the tools that policies see.
-		refused, hosted string
-		// on lists the deployments that take the rest of the request, where not each does.
-		on []string
+		// lost names what a deployment of another interface serves the request without, or its refusal begins.
+		lost, refusal string
+		// hosted are the tools that policies see, and on the deployments that take the rest of the request, where not each
+		// does.
+		hosted string
+		on     []string
 	}{
 		"a tool": {`"input":"hi","tools":[` + lookup + `,` + clock + `]`,
-			map[string]string{"tools": `[` + lookup + `,` + clock + `]`}, "clock", "unknown", nativeResponses},
+			map[string]string{"tools": `[` + lookup + `,` + clock + `]`}, "tools.clock", "", "unknown", nativeResponses},
 		"a tool in a namespace": {`"input":"hi","tools":[{"type":"namespace","name":"crm","description":"The CRM.","tools":[` + lookup + `,` + clock + `]}]`,
-			map[string]string{"tools.0.tools": `[` + lookup + `,` + clock + `]`}, "clock", "unknown", openAIs},
+			map[string]string{"tools.0.tools": `[` + lookup + `,` + clock + `]`}, "tools.clock", "", "unknown", openAIs},
 		"a hosted tool in a namespace": {`"input":"hi","tools":[{"type":"namespace","name":"crm","description":"The CRM.","tools":[{"type":"web_search"}]}]`,
-			map[string]string{"tools.0.tools": `[{"type":"web_search"}]`}, "web_search", "web_search unknown", openAIs},
+			map[string]string{"tools.0.tools": `[{"type":"web_search"}]`}, "tools.web_search", "", "web_search unknown", openAIs},
 		"a tool that an item declares": {`"input":[{"type":"additional_tools","role":"developer","tools":[` + clock + `]},{"role":"user","content":"hi"}]`,
-			map[string]string{"tools": `[` + clock + `]`}, "clock", "unknown", nativeResponses},
+			map[string]string{"tools": `[` + clock + `]`}, "tools.clock", "", "unknown", nativeResponses},
 		"a later version of a known tool": {`"input":"hi","tools":[{"type":"web_search_2027_01_01","search_context_size":"low"}]`,
-			map[string]string{"tools": `[{"type":"web_search_2027_01_01","search_context_size":"low"}]`}, "web_search_2027_01_01", "web_search unknown", nativeResponses},
+			map[string]string{"tools": `[{"type":"web_search_2027_01_01","search_context_size":"low"}]`}, "tools.web_search_2027_01_01", "", "web_search unknown", nativeResponses},
 		"a misspelled tool": {`"input":"hi","tools":[{"type":"web_search_"}]`,
-			map[string]string{"tools": `[{"type":"web_search_"}]`}, "web_search_", "web_search unknown", nativeResponses},
+			map[string]string{"tools": `[{"type":"web_search_"}]`}, "tools.web_search_", "", "web_search unknown", nativeResponses},
 		"a retired tool": {`"input":"hi","tools":[{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}]`,
-			map[string]string{"tools": `[{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}]`}, "computer_use_preview", "unknown", nativeResponses},
+			map[string]string{"tools": `[{"type":"computer_use_preview","display_width":1024,"display_height":768,"environment":"browser"}]`}, "tools.computer_use_preview", "", "unknown", nativeResponses},
 		"another place for a shell to run": {`"input":"hi","tools":[{"type":"shell","environment":{"type":"container_vm","cores":4}}]`,
-			map[string]string{"tools": `[{"type":"shell","environment":{"type":"container_vm","cores":4}}]`}, "container_vm", "shell unknown", nativeResponses[:1]},
-		"another caller of a tool": {`"input":"hi","tools":[{"type":"function","name":"lookup","allowed_callers":["direct","agent"]}]`,
-			map[string]string{"tools.0.allowed_callers": `["direct","agent"]`}, "agent", "unknown", nativeResponses},
+			map[string]string{"tools": `[{"type":"shell","environment":{"type":"container_vm","cores":4}}]`}, "tools.shell tools.environment", "", "shell unknown", nativeResponses[:1]},
+		"another caller of a function": {`"input":"hi","tools":[{"type":"function","name":"lookup","allowed_callers":["direct","agent"]}]`,
+			map[string]string{"tools.0.allowed_callers": `["direct","agent"]`}, "tools.allowed_callers", "", "unknown", nativeResponses},
+		"another caller of a server's tools": {`"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never","allowed_callers":["agent"]}]`,
+			map[string]string{"tools.0.allowed_callers": `["agent"]`}, "tools.mcp tools.allowed_callers", "", "mcp unknown", nativeResponses[:2]},
 		"a chosen tool": {`"input":"hi","tools":[` + clock + `],"tool_choice":{"type":"clock"}`,
-			map[string]string{"tool_choice": `{"type":"clock"}`}, "clock", "unknown", nativeResponses},
+			map[string]string{"tool_choice": `{"type":"clock"}`}, "", "No deployment for this request runs clock, which tool_choice asks for.", "unknown", nativeResponses},
 		"allowed tools": {`"input":"hi","tools":[` + clock + `,` + lookup + `],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`,
-			map[string]string{"tool_choice": `{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`}, "clock", "unknown", openAIs},
+			map[string]string{"tool_choice": `{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`}, "tools.clock", "", "unknown", openAIs},
 		// Core gives a model whose API takes no such list the allowed tools alone.
 		"allowed tools on another model": {`"input":"hi","tools":[{"type":"function","name":"find"},` + clock + `,` + lookup + `],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`,
-			map[string]string{"tools": `[` + clock + `,` + lookup + `]`, "tool_choice": `"required"`}, "clock", "unknown", nativeResponses[4:]},
+			map[string]string{"tools": `[` + clock + `,` + lookup + `]`, "tool_choice": `"required"`}, "tools.clock", "", "unknown", nativeResponses[4:]},
 		"a field to include": {`"input":"hi","tools":[` + clock + `],"include":["clock_call.outputs"]`,
-			map[string]string{"include.0": `"clock_call.outputs"`}, "clock_call.outputs", "unknown", nativeResponses},
+			map[string]string{"include.0": `"clock_call.outputs"`}, "tools.clock include.clock_call.outputs", "", "unknown", nativeResponses},
 		"the calls of a tool and their results": {`"input":[{"role":"user","content":"What time is it?"},{"type":"clock_reading","id":"cr_1","call_id":"call_1","at":{"b":1,"a":[2,1]}},` +
 			`{"type":"clock_reading_output","call_id":"call_1","output":"12:04"},{"role":"user","content":"Thanks."}]`,
 			map[string]string{"input": `[{"role":"user","content":"What time is it?"},{"type":"clock_reading","id":"cr_1","call_id":"call_1","at":{"b":1,"a":[2,1]}},` +
-				`{"type":"clock_reading_output","call_id":"call_1","output":"12:04"},{"role":"user","content":"Thanks."}]`}, "clock_reading", "unknown", nativeResponses},
+				`{"type":"clock_reading_output","call_id":"call_1","output":"12:04"},{"role":"user","content":"Thanks."}]`},
+			"", "Invalid value: 'clock_reading'. Supported values are: ", "unknown", nativeResponses},
 		"a content part as an item": {`"input":[{"type":"input_text","text":"hi"}]`,
-			map[string]string{"input": `[{"type":"input_text","text":"hi"}]`}, "input_text", "unknown", nativeResponses},
+			map[string]string{"input": `[{"type":"input_text","text":"hi"}]`}, "", "Invalid value: 'input_text'. Supported values are: ", "unknown", nativeResponses},
 		// The form in which core carries such a tool is one more type and one more field to the gateway.
 		"a tool in the form in which core carries one": {`"input":"hi","tools":[{"type":"as_written","as_written":` + lookup + `},{"type":"function","name":"find","as_written":{"name":"other"}}]`,
-			map[string]string{"tools.0": `{"type":"as_written","as_written":` + lookup + `}`, "tools.1.as_written": `{"name":"other"}`, "tools.1.name": `"find"`}, "as_written", "unknown", nativeResponses},
+			map[string]string{"tools.0": `{"type":"as_written","as_written":` + lookup + `}`, "tools.1.as_written": `{"name":"other"}`, "tools.1.name": `"find"`}, "tools.as_written", "", "unknown", nativeResponses},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, deployment := range append(slices.Clone(test.on), bridgedResponses...) {
+			others := bridgedResponses
+			if strings.Contains(test.fields, `"type":"namespace"`) {
+				others = slices.Concat(nativeResponses[4:], others)
+			}
+			for _, deployment := range slices.Concat(test.on, others) {
 				body, _, state, err := sentToProvider(t, catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `",` + test.fields + `}`)})
-				if !slices.Contains(nativeResponses, deployment) {
-					if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || !strings.HasPrefix(refusal.Message, "Invalid value: '"+test.refused+"'. Supported values are: ") {
+				native := slices.Contains(test.on, deployment)
+				if !native && test.refusal != "" {
+					if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || !strings.HasPrefix(refusal.Message, test.refusal) {
 						t.Errorf("%s: %v", deployment, err)
 					}
 					continue
@@ -114,17 +125,33 @@ func TestOpenAIsProvidersGetWhatTheGatewayDoesNotKnow(t *testing.T) {
 					t.Errorf("%s: %v", deployment, err)
 					continue
 				}
+				lost := strings.Join(state.Resolution.DroppedFields(), " ")
+				if !native {
+					// Another provider gets no word that the gateway does not know. Policies still read one of a request whose
+					// deployment takes the interface and only no namespaces.
+					words := regexp.MustCompile(`clock|agent|container_vm|web_search_|computer_use|as_written|other`)
+					reads := slices.Contains(nativeResponses, deployment)
+					if sent := encodeJSON(t, body.Value()); !sameNames(lost, test.lost) || words.MatchString(sent) || strings.Contains(hostedToolsOf(state), "unknown") != reads {
+						t.Errorf("%s gets %s without %q, want without %q, and policies see %q", deployment, sent, lost, test.lost, hostedToolsOf(state))
+					}
+					continue
+				}
 				for place, want := range test.gets {
 					if got := body.Get(place).Raw; got != want {
 						t.Errorf("%s gets %s at %s, want %s", deployment, got, place, want)
 					}
 				}
-				if lost := state.Resolution.DroppedParams(); lost != nil || hostedToolsOf(state) != test.hosted {
-					t.Errorf("%s goes without %v, and policies see %q", deployment, lost, hostedToolsOf(state))
+				if lost != "" || hostedToolsOf(state) != test.hosted {
+					t.Errorf("%s goes without %q, and policies see %q", deployment, lost, hostedToolsOf(state))
 				}
 			}
 		})
 	}
+}
+
+// sameNames reports whether two lists of names, apart by blanks, hold the same.
+func sameNames(a, b string) bool {
+	return slices.Equal(slices.Sorted(strings.FieldsSeq(a)), slices.Sorted(strings.FieldsSeq(b)))
 }
 
 // TestClaudesProvidersGetWhatTheGatewayDoesNotKnow is the same for Messages, where every Claude deployment takes Anthropic's
@@ -231,8 +258,8 @@ func TestNewFieldsOfAToolGoToTheProviderThatWritesTheInterface(t *testing.T) {
 			if slices.Contains(test.drop, deployment) {
 				want, lost = "", []string{test.lost}
 			}
-			if got := body.Get(test.place).Raw; got != want || strings.Contains(body.Raw, "as_written") || !slices.Equal(state.Resolution.UnknownFields(), lost) {
-				t.Errorf("%s gets %q at %s of %s, want %q, and the request goes without %v", deployment, got, test.place, body.Get("tools").Raw, want, state.Resolution.UnknownFields())
+			if got := body.Get(test.place).Raw; got != want || strings.Contains(body.Raw, "as_written") || !slices.Equal(state.Resolution.DroppedFields(), lost) {
+				t.Errorf("%s gets %q at %s of %s, want %q, and the request goes without %v", deployment, got, test.place, body.Get("tools").Raw, want, state.Resolution.DroppedFields())
 			}
 		}
 	}
@@ -258,8 +285,8 @@ func TestAnthropicGetsAnUnknownBetaWithWhatNeedsIt(t *testing.T) {
 				continue
 			}
 			gets := needs && deployment == nativeMessages[0]
-			if slices.Contains(betas, beta) != gets || slices.Contains(state.Resolution.UnknownFields(), "anthropic-beta."+beta) == gets {
-				t.Errorf("%s with %s gets the values %v, and the request goes without %v", deployment, tools, betas, state.Resolution.UnknownFields())
+			if slices.Contains(betas, beta) != gets || slices.Contains(state.Resolution.DroppedFields(), "anthropic-beta."+beta) == gets {
+				t.Errorf("%s with %s gets the values %v, and the request goes without %v", deployment, tools, betas, state.Resolution.DroppedFields())
 			}
 		}
 	}

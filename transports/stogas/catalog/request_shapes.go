@@ -30,15 +30,15 @@ type pass struct {
 	kinds bool
 	// rewrite is set where the request holds something that it goes on without, or that core has no type for.
 	rewrite *bool
-	// tool says that the value is part of a tool, and native goes over the words that only the provider whose
-	// interface this is may know (misfit.native).
-	tool, native bool
+	// tool says that the value is part of a tool. native goes over the words that only the provider whose interface
+	// this is may know (misfit.native), and tools over those of them that stand in a tool.
+	tool, native, tools bool
 }
 
 // strange is the misfit of a word that no shape lists.
 func (p pass) strange(found *misfit, native bool) *misfit {
-	found.native, found.value = native || p.tool, shortened(found.value)
-	if found.native && p.native {
+	found.native, found.tool, found.value = native || p.tool, p.tool, shortened(found.value)
+	if found.native && p.native || found.tool && p.tools {
 		return nil
 	}
 	return found
@@ -56,10 +56,13 @@ type misfit struct {
 	tagged taggedShape
 	// supported are the values of which none is there.
 	supported []string
-	// native says that the provider whose interface the request uses may know the word: any word of a tool, the type
-	// of an item, a block or a chosen tool, and a field to include in the reply.
-	native bool
+	// native says that the provider whose interface the request uses may know the word: any word of a tool, which
+	// tool says it is, the type of an item, a block or a chosen tool, and a field to include in the reply.
+	native, tool bool
 }
+
+// inPrompt reports whether a word stands in the request's conversation, outside the tools that it brings.
+func (m *misfit) inPrompt() bool { return !m.tool && isPrompt(m.path[len(m.path)-1].name) }
 
 type misfitProblem uint8
 
@@ -259,10 +262,19 @@ func (f fields) member(name string, value json.RawMessage, pass pass) *misfit {
 	return nil
 }
 
-// decoded checks an object whose members are apart already, in the order of their names, so that the same
-// request always gets the same refusal.
+// decoded checks a request, whose members are apart already: its conversation, and then its other fields in the order
+// of their names, so that the same request always gets the same refusal.
 func (f fields) decoded(members map[string]json.RawMessage, pass pass) *misfit {
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	promptFirst := func(a, b string) int {
+		if prompt := isPrompt(a); prompt != isPrompt(b) {
+			if prompt {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a, b)
+	}
+	for _, name := range slices.SortedFunc(maps.Keys(members), promptFirst) {
 		if found := f.member(name, members[name], pass); found != nil {
 			return found
 		}

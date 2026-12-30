@@ -125,6 +125,10 @@ func NewCELBudget() *CELBudget {
 	return &CELBudget{policies: make(map[*policyWork]*policyCost), results: make(map[resultKey]ref.Val), activated: make(map[activationKey]*Config)}
 }
 
+// ForgetResults drops what the expressions gave, once the facts of the request
+// change. What they cost still counts.
+func (b *CELBudget) ForgetResults() { clear(b.results) }
+
 // activationKey is a chain and which of its rules and limits matched, a byte
 // for each in the chain's order.
 type activationKey struct {
