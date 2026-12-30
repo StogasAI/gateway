@@ -466,7 +466,7 @@ func compareCapability(t *testing.T, deployments gjson.Result, provider, model, 
 
 // TestAConversationWithAClientsSearchGoesOn sends a conversation in which Codex searched for a tool and called it to
 // a deployment of each form. A model that takes such a search gets it with what it loaded. Every other one gets the
-// loaded tool among the tools of the request, and the record names the search that it goes without. No model loses
+// loaded tool among the tools of the request, without the search. No model loses
 // the call of the tool or its result. Codex declares its search only for the models that it knows, and Claude takes
 // the search back only when the request declares it.
 func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
@@ -510,10 +510,9 @@ func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
 				}
 			}
 			reads := slices.Contains(openAI, deployment) || claude && declared
-			dropped := strings.Join(droppedHistory(state), " ")
 			switch {
-			case reads != (dropped == ""), !reads && dropped != "tool_search":
-				t.Errorf("%s: the record names %q", where, dropped)
+			case reads != strings.Contains(body.Raw, "call_search"):
+				t.Errorf("%s: the model reads searches: %t, and gets %s", where, reads, body.Raw)
 			case slices.Contains(openAI, deployment):
 				// OpenAI's models call the tool from the search's output.
 				if weather.Exists() || body.Get(`input.#(type=="tool_search_output").tools.0.name`).Str != "get_weather" {
@@ -528,8 +527,6 @@ func TestAConversationWithAClientsSearchGoesOn(t *testing.T) {
 				if result := reference[2]; result.Get("tool_use_id").Str != "call_search" || result.Get("content.0.tool_name").Str != "get_weather" {
 					t.Errorf("%s: the search went as %s", where, result.Raw)
 				}
-			case strings.Contains(body.Raw, "call_search"):
-				t.Errorf("%s: the model gets a search that it lacks: %s", where, body.Raw)
 			}
 			if !strings.Contains(body.Raw, "Sunny.") || !strings.Contains(body.Raw, `Paris\"}`) && !strings.Contains(body.Raw, `{"city":"Paris"}`) {
 				t.Errorf("%s: the call of the loaded tool or its result is lost: %s", where, body.Raw)

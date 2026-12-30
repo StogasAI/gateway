@@ -103,9 +103,8 @@ func (s *Server) startRun(ctx *requestContext, startedAt time.Time) *providerRun
 		return nil
 	}
 	var header catalog.RequestInput
-	if header.AnthropicBeta, header.UnknownFields, err = catalog.Betas(ctx.request.Header.Values("anthropic-beta"), isMessagesRequest(ctx.request)); err != nil {
-		s.writeCatalogError(ctx, err)
-		return nil
+	if isMessagesRequest(ctx.request) {
+		header.AnthropicBeta, header.UnknownFields = catalog.Betas(ctx.request.Header.Values("anthropic-beta"))
 	}
 	run, refused := s.planRun(ctx, credential, header, startedAt)
 	if refused != nil && s.settingsChanged(ctx, credential, refused) {

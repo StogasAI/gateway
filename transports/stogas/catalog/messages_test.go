@@ -17,37 +17,22 @@ import (
 // Claude Code sends its whole set of anthropic-beta values on every request, and Anthropic's SDKs
 // send the value of each field that needs one, such as fast-mode-2026-02-01 with speed. The Messages
 // route carries the values that change what a hosting does, once each. A request goes on without a
-// value that nobody knows, and its record names it, so that the next version of Claude Code works.
+// value that nobody knows, so that the next version of Claude Code works.
 func TestBetas(t *testing.T) {
-	carried, unknown, err := Betas([]string{
+	carried, unknown := Betas([]string{
 		"claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,advanced-tool-use-2025-11-20",
 		" effort-2025-11-24 , claude-code-20250219,thinking-token-count-2026-05-13",
 		"fast-mode-2026-02-01,compact-2026-01-12",
 		"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,dangerous-tool-use-2026-09-03",
 		"",
-	}, true)
+	})
 	want := []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "thinking-token-count-2026-05-13", "compact-2026-01-12"}
-	if err != nil || unknown != nil || !reflect.DeepEqual(carried, want) {
-		t.Fatalf("carried = %v, unknown = %v, err = %v, want %v", carried, unknown, err, want)
+	if unknown != nil || !reflect.DeepEqual(carried, want) {
+		t.Fatalf("carried = %v, unknown = %v, want %v", carried, unknown, want)
 	}
-
-	carried, unknown, err = Betas([]string{"claude-code-20250219,context-1m-2025-08-07", "context-1m-2025-08-07"}, true)
-	if err != nil || !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"anthropic-beta.context-1m-2025-08-07"}) {
-		t.Fatalf("carried = %v, unknown = %v, err = %v", carried, unknown, err)
-	}
-	// The other routes turn on Claude's features with their fields, so they take no value.
-	carried, unknown, err = Betas([]string{"claude-code-20250219"}, false)
-	if err != nil || carried != nil || !slices.Equal(unknown, []string{"anthropic-beta.claude-code-20250219"}) {
-		t.Fatalf("on another route: carried = %v, unknown = %v, err = %v", carried, unknown, err)
-	}
-
-	// No record holds a value that reads like none of Anthropic's.
-	for _, value := range []string{"a value with spaces", strings.Repeat("a", 65)} {
-		_, _, err = Betas([]string{value}, true)
-		var refusal APIError
-		if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Code != "unsupported_request" || refusal.Message != "capability_rejected: beta_header:"+value {
-			t.Errorf("%s: refusal = %#v", value, err)
-		}
+	carried, unknown = Betas([]string{"claude-code-20250219,context-1m-2025-08-07", "context-1m-2025-08-07, what the user said"})
+	if !slices.Equal(carried, []string{"claude-code-20250219"}) || !slices.Equal(unknown, []string{"anthropic-beta.context-1m-2025-08-07", "anthropic-beta.what the user said"}) {
+		t.Fatalf("carried = %v, unknown = %v", carried, unknown)
 	}
 }
 
@@ -118,7 +103,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 			}
 			checked++
 			want, _, listed := strings.Cut(recorded.Response.Body.Error.Message, "any of the expected tags: ")
-			if place, extra := strings.CutSuffix(want, ": "+unknownInput); extra && err == nil {
+			if place, extra := strings.CutSuffix(want, ": Extra inputs are not permitted"); extra && err == nil {
 				names, _ := values[unknownFieldsKey{}].([]string)
 				if len(names) != 1 || !strings.HasSuffix("."+place, "."+names[0][strings.LastIndexByte(names[0], '.')+1:]) {
 					t.Errorf("%s: the request goes on without %v, want %s", recorded.Name, names, place)

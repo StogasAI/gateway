@@ -75,15 +75,13 @@ type policyRequestData struct {
 	BodyBytes      int    `json:"bodyBytes"`
 	// ClientCountry is the client's country as the request's record names it, and ClientWithin
 	// lists it with every region that covers it.
-	ClientCountry string   `json:"clientCountry"`
-	ClientTools   []string `json:"clientTools"`
-	ClientWithin  []string `json:"clientWithin"`
-	// DroppedParams lists what the deployment serves the request without.
-	DroppedParams       func() []string `json:"droppedParams"`
-	EstimatedTextTokens func() int      `json:"estimatedTextTokens"`
-	HostedTools         []string        `json:"hostedTools"`
-	Interface           string          `json:"interface"`
-	KeyExchange         string          `json:"keyExchange"`
+	ClientCountry       string     `json:"clientCountry"`
+	ClientTools         []string   `json:"clientTools"`
+	ClientWithin        []string   `json:"clientWithin"`
+	EstimatedTextTokens func() int `json:"estimatedTextTokens"`
+	HostedTools         []string   `json:"hostedTools"`
+	Interface           string     `json:"interface"`
+	KeyExchange         string     `json:"keyExchange"`
 	// MaxOutputTokens is the most that the deployment writes for the request.
 	MaxOutputTokens func() int `json:"maxOutputTokens"`
 	MCPServers      []string   `json:"mcpServers"`
@@ -428,6 +426,9 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, input Requ
 			return ErrModelUnavailable.Code, false
 		}
 	}
+	if setting := config.DropParameters(); setting != nil && len(setting.Refuses(values.candidate.droppedParams())) > 0 {
+		return ErrUnsupportedParameter.Code, false
+	}
 	if config.DeniedAt(input.now) {
 		return ErrScheduleDenied.Code, false
 	}
@@ -542,6 +543,72 @@ func routingRefusal(refusals []billing.RefusedBy) APIError {
 		return public
 	}
 	public.Message = fmt.Sprintf("The routing lists and filters of the %s policies leave no deployment for this request. Change the request or the policies.", policy.Enumerated(scopes, "and"))
+	return public
+}
+
+// lackedParameters are why no deployment serves a request without leaving out a parameter that must take effect.
+type lackedParameters struct {
+	// names are those that the deployment with the fewest of them lacks, so a request without them has one, and
+	// unknown the fields that policy.UnknownFields among them stands for.
+	names, unknown []string
+	by             []billing.RefusedBy
+}
+
+// needed returns the parameters that a deployment may not leave out: those that the request's policies keep
+// (routing.dropParameters), and with provider.require_parameters every one that the gateway knows.
+func (r *ResolvedRequest) needed(config *policy.Config, preference RoutingPreference) (names []string, origin *policy.Origin) {
+	setting := config.DropParameters()
+	if setting == nil && !preference.RequireParameters {
+		return nil, nil
+	}
+	dropped := r.droppedParams()
+	if names = setting.Refuses(dropped); len(names) > 0 {
+		if found, ok := config.DropParametersOrigin(names); ok {
+			origin = &found
+		}
+	}
+	if preference.RequireParameters {
+		names = slices.DeleteFunc(dropped, func(name string) bool { return name == policy.UnknownFields && !slices.Contains(names, name) })
+	}
+	return names, origin
+}
+
+// add records the parameters that one deployment lacks.
+func (l *lackedParameters) add(names []string) {
+	if l.names == nil || len(names) < len(l.names) {
+		l.names = names
+	}
+}
+
+// refusal is the error for such a request, which begins as OpenAI's does.
+func (l *lackedParameters) refusal() APIError {
+	public := ErrUnsupportedParameter
+	public.RefusedBy = together(l.by)
+	var known []string
+	for _, name := range l.names {
+		if name != policy.UnknownFields {
+			known = append(known, name)
+		}
+	}
+	sentence := func(kind string, names []string) string {
+		if len(names) > 1 {
+			kind += "s"
+		}
+		return kind + ": '" + strings.Join(names, "', '") + "'. "
+	}
+	if len(known) > 0 {
+		public.Message = sentence("Unsupported parameter", known)
+	}
+	if len(known) < len(l.names) {
+		public.Message += sentence("Unknown parameter", l.unknown)
+		known = append(known, l.unknown...)
+	}
+	public.Param = known[0]
+	setting := "provider.require_parameters"
+	if len(l.by) > 0 {
+		setting = "routing.dropParameters of the key's policies"
+	}
+	public.Message += "No deployment for this request takes it all, and " + setting + " lets none leave it out."
 	return public
 }
 
@@ -850,7 +917,7 @@ func (r *ResolvedRequest) policyRequestData() policyRequestData {
 		data.MCPServersWithoutApproval, data.EstimatedTextTokens = facts.mcpUnattended, facts.estimatedTextTokens
 	}
 	if r.params != nil {
-		data.Params, data.DroppedParams = r.params.names, r.droppedParams
+		data.Params = r.params.names
 		data.MaxOutputTokens, data.ReasoningEffort = r.maxOutputTokens, r.reasoningLevel
 	}
 	if arrival := r.policyArrival; arrival != nil {

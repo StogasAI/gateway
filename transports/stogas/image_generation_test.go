@@ -214,8 +214,8 @@ func TestOpenAIImageGenerationCallsSentBack(t *testing.T) {
 		}))
 		body := string(preparedProviderBody(t, ctx))
 		if provider := state.Resolution.ProviderState(); strings.Contains(body, "image_generation_call") || strings.Contains(body, "ig_") ||
-			!slices.Equal(droppedHistory(state), []string{"image_generation"}) || len(provider.Fields) != 0 || provider.Reads != "" {
-			t.Errorf("%s gets %s, names %v and reads %+v", model, body, droppedHistory(state), provider)
+			len(provider.Fields) != 0 || provider.Reads != "" {
+			t.Errorf("%s gets %s and reads %+v", model, body, provider)
 		}
 	}
 }

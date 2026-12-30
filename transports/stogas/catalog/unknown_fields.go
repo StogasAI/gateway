@@ -4,81 +4,63 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // The fields of a request are known at every depth (shape), and a request may hold others: one that a provider
 // adds and the next version of a client sends, one of another gateway, or a misspelled one. No provider gets
-// such a field. The request goes on without it, so that a client's new version keeps working, and its record
-// names it (ResolvedRequest.DroppedParams), so that a policy can refuse the request instead. TensorZero offers
-// the same choice as deny_unknown_fields.
+// such a field. The request goes on without it, so that a client's new version keeps working, and its records say
+// that it lost one (policy.UnknownFields) without its name, which is the client's own text. A policy can refuse the
+// request instead, and that error names the fields, as a dry run does. TensorZero offers the same choice as
+// deny_unknown_fields.
 //
-// Two things are refused still. A value that no shape lists, such as another type of message part or tool, is content
-// that the model would miss. And a name that reads like no field of an API could be content, which no record holds
-// (plainName).
+// A value that no shape lists, such as another type of message part or tool, is refused still: it is content that the
+// model would miss.
 
-// maxUnknownBytes is how much the paths of these fields may take of a record, which repeats them for every provider
-// call. About 30 usual names fit.
-const maxUnknownBytes = 800
+// maxUnknownNames bounds what an error and a dry run repeat of a client's text: this many names of at most
+// maxUnknownNameBytes each. A request can hold millions of names, and the first few show what to change.
+const maxUnknownNames, maxUnknownNameBytes = 8, 128
 
-// goWithout adds fields that the request goes on without, and returns the first that its record would not hold.
-func (input *RequestInput) goWithout(names []string) (refused string) {
-	input.UnknownFields = slices.Sorted(slices.Values(slices.Concat(input.UnknownFields, names)))
-	size := 0
-	for _, name := range input.UnknownFields {
-		if size += len(name) + len(`"",`); size > maxUnknownBytes {
-			return name
-		}
-	}
-	return ""
-}
-
-// plainName reports whether a name reads like a field of an API: letters, digits, underscores and hyphens.
-func plainName(name string) bool {
-	for index := range len(name) {
-		switch letter := name[index]; {
-		case 'a' <= letter|0x20 && letter|0x20 <= 'z', '0' <= letter && letter <= '9', letter == '_', letter == '-':
-		default:
-			return false
-		}
-	}
-	return name != "" && len(name) <= 64
-}
-
-// unknownFields are the paths of the fields that a request goes on without, such as messages.content.priority. A
-// path holds no index, because a list repeats a field in each of its elements, and no name that the client chose.
-type unknownFields map[string]struct{}
+// unknownFields are the paths of the first fields that a request goes on without, such as messages.content.priority.
+// A path holds no index, because a list repeats a field in each of its elements, and no name that the client chose.
+type unknownFields []string
 
 // take holds a request to its shape. It removes the names that no shape lists from the request and returns their
-// paths in order, or the first place where the request differs from the shape.
-func (f fields) take(members map[string]json.RawMessage, kinds bool) ([]string, *misfit) {
+// paths, or the first place where the request differs from the shape.
+func (f fields) take(members map[string]json.RawMessage, kinds bool) (unknownFields, *misfit) {
 	unknown := false
 	if found := f.decoded(members, pass{kinds: kinds, unknown: &unknown}); found != nil || !unknown {
 		return nil, found
 	}
-	names := unknownFields{}
-	for name, value := range members {
+	var names unknownFields
+	for _, name := range slices.Sorted(maps.Keys(members)) {
 		member, known := f[name]
 		if !known {
-			names.add(name, value)
+			if !rawJSONNull(members[name]) {
+				names.add(name)
+			}
 			delete(members, name)
 			continue
 		}
-		members[name], _ = names.without(member, value, name)
+		members[name], _ = names.without(member, members[name], name)
 	}
-	return slices.Sorted(maps.Keys(names)), nil
+	return names, nil
 }
 
-func (n unknownFields) add(path string, value json.RawMessage) {
-	if !rawJSONNull(value) {
-		n[path] = struct{}{}
+func (n *unknownFields) add(path string) {
+	if len(path) > maxUnknownNameBytes {
+		path = strings.ToValidUTF8(path[:maxUnknownNameBytes], "") + "…"
+	}
+	if len(*n) < maxUnknownNames && !slices.Contains(*n, path) {
+		*n = append(*n, path)
 	}
 }
 
 // without returns a value of a shape without the names that the shape does not list, and whether it had any.
 // The shapes that it passes over hold no names, or are refused with one.
-func (n unknownFields) without(value shape, raw json.RawMessage, path string) (json.RawMessage, bool) {
+func (n *unknownFields) without(value shape, raw json.RawMessage, path string) (json.RawMessage, bool) {
 	switch value := value.(type) {
 	case exact:
 		return n.without(value.shape, raw, path)
@@ -111,7 +93,7 @@ func (n unknownFields) without(value shape, raw json.RawMessage, path string) (j
 	return raw, false
 }
 
-func (n unknownFields) withoutMembers(object fields, raw json.RawMessage, path string) (json.RawMessage, bool) {
+func (n *unknownFields) withoutMembers(object fields, raw json.RawMessage, path string) (json.RawMessage, bool) {
 	if object == nil {
 		return raw, false
 	}
@@ -120,7 +102,9 @@ func (n unknownFields) withoutMembers(object fields, raw json.RawMessage, path s
 		if member, known := object[name]; known {
 			return n.without(member, value, at)
 		}
-		n.add(at, value)
+		if !rawJSONNull(value) {
+			n.add(at)
+		}
 		return nil, true
 	})
 }
@@ -146,7 +130,7 @@ func eachMember(raw json.RawMessage, take func(name string, value json.RawMessag
 	return append(kept, '}'), true
 }
 
-func (n unknownFields) withoutItems(item shape, raw json.RawMessage, path string) (json.RawMessage, bool) {
+func (n *unknownFields) withoutItems(item shape, raw json.RawMessage, path string) (json.RawMessage, bool) {
 	var items []json.RawMessage
 	changed := false
 	for _, value := range rawjson.Items(raw) {

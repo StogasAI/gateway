@@ -27,8 +27,10 @@ var Certifications = []string{
 }
 
 // RequestParams names what a request can set beside its prompt, in one name for every API, and says whether a
-// deployment that lacks the parameter serves the request without it. A parameter that the request record holds has its
-// name there (request_params).
+// deployment that lacks the parameter serves the request without it (DropParameters). A parameter that the request
+// record holds has its name there (request_params). The names are ours and not the client's, so the records of a call
+// hold no text of a request. tool_grammar is the grammar of a custom tool, and UnknownFields everything that the
+// gateway does not know.
 var RequestParams = map[string]bool{
 	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": false,
 	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
@@ -40,9 +42,13 @@ var RequestParams = map[string]bool{
 	"reasoning_mode": false, "reasoning_summary": true, "repetition_penalty": true, "request_country": false,
 	"response_format": false, "safeguards": false, "safety_identifier": true, "seed": true, "service_tier": true,
 	"session_id": false, "stop_sequences": false, "store": false, "stream": false, "stream_options": false,
-	"task_budget": true, "temperature": true, "tool_choice": false, "tools": false, "top_k": true,
-	"top_logprobs": false, "top_p": true, "truncation": true, "user": true, "verbosity": true,
+	"task_budget": true, "temperature": true, "tool_choice": false, "tool_grammar": true, "tools": false, "top_k": true,
+	"top_logprobs": false, "top_p": true, "truncation": true, UnknownFields: true, "user": true, "verbosity": true,
 }
+
+// UnknownFields is the parameter that a request sets with any field, or any value of anthropic-beta, that the gateway
+// does not know.
+const UnknownFields = "unknown_fields"
 
 // paramFields are the fields that write a parameter under another name in one of the APIs. A dot stands before a
 // member of an object.
@@ -78,16 +84,12 @@ func ParamFields(name string) []string {
 	return append([]string{name}, paramFields[name]...)
 }
 
-// paramDomain holds the parameters, and droppedDomain those that a deployment can lack and the path of any field that
-// the gateway does not know.
+// paramDomain holds the parameters, and droppedDomain those that a deployment can lack.
 var (
 	paramDomain = fieldDomain{func(value string) bool { _, known := RequestParams[value]; return known },
 		"the name of a parameter, such as 'temperature' or 'max_output_tokens'", meantParam}
-	droppedDomain = fieldDomain{func(value string) bool {
-		canLack, known := RequestParams[value]
-		return canLack || !known && ParamOf(value) == value && requestPath.MatchString(value)
-	}, "a parameter that a deployment can lack, such as 'seed', or the path of a field that the gateway does not know, such as 'messages.priority'", meantParam}
-	requestPath = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
+	droppedDomain = fieldDomain{func(value string) bool { return RequestParams[value] },
+		"a parameter that a deployment can leave out, such as 'seed' or 'unknown_fields'", meantParam}
 )
 
 func meantParam(value string) (string, bool) { return ParamOf(value), true }
@@ -255,7 +257,6 @@ var fieldDomains = map[string]fieldDomain{
 	"request.authentication":            oneOf(authentications...),
 	"request.clientCountry":             countryOrUnknown,
 	"request.clientWithin":              clientPlace,
-	"request.droppedParams":             droppedDomain,
 	"request.interface":                 interfaces,
 	"request.keyExchange":               oneOf(keyExchanges...),
 	"request.mcpServers":                mcpServer,

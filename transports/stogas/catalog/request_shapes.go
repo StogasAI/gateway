@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"maps"
 	"math"
@@ -15,8 +14,8 @@ import (
 )
 
 // shape lists the names that one place of a request may hold. No provider gets a name that no shape lists,
-// because it could charge for it or keep data that nobody decided on. The request goes on without the name,
-// and its record says so (unknownFields). A shape says nothing about values. What they may be, which of them a
+// because it could charge for it or keep data that nobody decided on. The request goes on without the name
+// (unknownFields). A shape says nothing about values. What they may be, which of them a
 // request needs and what a model does with them is for the provider to say, in its own error.
 type shape interface {
 	// misfit returns the first place where a value differs from the shape, or nil. A member that is null is
@@ -29,8 +28,7 @@ type pass struct {
 	// kinds also holds objects and lists to their JSON kind. Without it, a value of another kind passes: it
 	// holds no name, and the typed decoding names it.
 	kinds bool
-	// unknown is set where the request goes on without a name that no shape lists. The pass refuses such a
-	// name where unknown is nil.
+	// unknown is set where the request holds a name that no shape lists, which it goes on without.
 	unknown *bool
 }
 
@@ -51,8 +49,7 @@ type misfit struct {
 type misfitProblem uint8
 
 const (
-	unknownName misfitProblem = iota
-	missingTag
+	missingTag misfitProblem = iota
 	unknownTag
 	otherKind
 	refusedName
@@ -161,9 +158,9 @@ func (returnedReasoning) misfit(raw json.RawMessage, _ pass) *misfit {
 }
 
 // refusedShape is a field that an interface names only to refuse it: a control that the gateway does not offer,
-// or another interface's name for one that it does. Its message says what to use instead, and without one the field
-// reads as unknown. A value that asks for nothing passes, because SDKs send fields with their defaults, and the
-// request goes on without it (checkRequestFields).
+// or another interface's name for one that it does. Its message says what to use instead. A value that asks for
+// nothing passes, because SDKs send fields with their defaults, and the request goes on without it
+// (checkRequestFields).
 type refusedShape struct {
 	message string
 	// harmless is one more value that asks for nothing.
@@ -174,9 +171,6 @@ func (f refusedShape) misfit(raw json.RawMessage, _ pass) *misfit {
 	var value bytes.Buffer
 	if json.Compact(&value, raw) == nil && slices.Contains([]string{"false", `""`, "[]", f.harmless}, value.String()) {
 		return nil
-	}
-	if f.message == "" {
-		return &misfit{problem: unknownName}
 	}
 	return &misfit{problem: refusedName, value: f.message}
 }
@@ -233,19 +227,14 @@ func (f fields) member(name string, value json.RawMessage, pass pass) *misfit {
 	if rawJSONNull(value) {
 		return nil
 	}
-	// A step without a name is an index.
-	step := misfitStep{name: cmp.Or(name, `""`)}
 	member, known := f[name]
 	switch {
 	case known:
-		return member.misfit(value, pass).in(step)
-	case f == nil:
-		return nil
-	case pass.unknown != nil && plainName(name):
+		return member.misfit(value, pass).in(misfitStep{name: name})
+	case f != nil:
 		*pass.unknown = true
-		return nil
 	}
-	return (&misfit{problem: unknownName}).in(step)
+	return nil
 }
 
 // decoded checks an object whose members are apart already, in the order of their names, so that the same

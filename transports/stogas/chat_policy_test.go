@@ -329,9 +329,9 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 	}
 	const kinds = "Supported values are: 'clear_thinking_20251015', 'clear_tool_uses_20250919', 'compact_20260112'."
 	for payload, want := range map[string]string{
-		`{"edits":["compact_20260112"]}`:                                        "context_management.edits[0] has an invalid type or value",
-		`{"edits":[{}]}`:                                                        "Missing required parameter: 'context_management.edits[0].type'.",
-		`{"edits":[{"type":"future_edit"}]}`:                                    "Invalid value: 'future_edit'. " + kinds,
+		`{"edits":["compact_20260112"]}`:     "context_management.edits[0] has an invalid type or value",
+		`{"edits":[{}]}`:                     "Missing required parameter: 'context_management.edits[0].type'.",
+		`{"edits":[{"type":"future_edit"}]}`: "Invalid value: 'future_edit'. " + kinds,
 		`{"edits":[` + thinking + `,"keep":{"type":"turns","value":1.5}}]}`:     "context_management.edits[0].keep.value has an invalid type or value",
 		`{"edits":[` + tools + `,"trigger":{"type":"tool_uses","value":1.5}}]}`: "context_management.edits[0].trigger.value has an invalid type or value",
 		`{"edits":[` + tools + `,"clear_tool_inputs":{"lookup":true}}]}`:        "context_management.edits[0].clear_tool_inputs has an invalid type or value",

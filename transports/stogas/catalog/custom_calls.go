@@ -1,7 +1,7 @@
 package catalog
 
 import (
-	"slices"
+	"bytes"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -12,8 +12,7 @@ import (
 // form that it has, and undoes in the reply, so that the client sees its own tools alone:
 //
 //   - a custom tool, whose input is a text, becomes a function whose one argument is the text. Its grammar goes into
-//     the argument's description, so the model knows it without being held to it, and the grammar is one of the
-//     things that the call went without (droppedParams);
+//     the argument's description, so the model knows it without being held to it (toolGrammar);
 //   - the tools of a namespace become functions of their own (FlattenNamespaces);
 //   - a name that the interface refuses becomes one that it takes (ToolNameLimit).
 //
@@ -55,22 +54,26 @@ func (r *ResolvedRequest) ToolNameLimit() providerutils.ToolNameLimit {
 	return limit
 }
 
-// toolGrammars returns the path of the grammar of a request's custom tools, or of those in a namespace, for each place
-// that holds one.
-func toolGrammars(tools []byte) []string {
-	var paths []string
+// toolGrammar is the parameter that a request sets with the grammar of a custom tool, which holds the tool's input to a
+// form (policy.RequestParams).
+const toolGrammar = "tool_grammar"
+
+// hasToolGrammar reports whether one of a request's custom tools, or of those in a namespace, has a grammar.
+func hasToolGrammar(tools []byte) bool {
+	if !bytes.Contains(tools, []byte("grammar")) {
+		return false
+	}
 	for _, entry := range rawjson.Items(tools) {
 		tool, _ := rawjson.Object(entry)
 		custom, _ := rawjson.Object(tool["custom"])
-		for path, format := range map[string][]byte{"tools.format": tool["format"], "tools.custom.format": custom["format"]} {
+		for _, format := range [][]byte{tool["format"], custom["format"]} {
 			if object, _ := rawjson.Object(format); rawStringValue(object["type"]) == "grammar" {
-				paths = append(paths, path)
+				return true
 			}
 		}
-		for _, path := range toolGrammars(tool["tools"]) {
-			paths = append(paths, "tools."+path)
+		if hasToolGrammar(tool["tools"]) {
+			return true
 		}
 	}
-	slices.Sort(paths)
-	return slices.Compact(paths)
+	return false
 }

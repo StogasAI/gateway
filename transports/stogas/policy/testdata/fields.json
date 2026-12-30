@@ -129,7 +129,6 @@
 	"request.clientCountry": "string",
 	"request.clientTools": "string_list",
 	"request.clientWithin": "string_list",
-	"request.droppedParams": "string_list",
 	"request.estimatedTextTokens": "integer",
 	"request.hostedTools": "string_list",
 	"request.interface": "string",

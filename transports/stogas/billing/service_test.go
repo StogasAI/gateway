@@ -683,17 +683,11 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A deployment can lack every parameter that one can, the grammars of the request's custom tools and what other
-	// models left in the conversation, beside the 800 bytes of fields that the gateway may not know.
-	droppedParams := []string{"history.code_interpreter", "history.file_search", "history.image_generation", "history.mcp", "history.reasoning",
-		"history.shell", "history.tool_search", "history.web_fetch", "history.web_search", "tools.custom.format", "tools.format", "tools.tools.format"}
+	var droppedParams []string
 	for name, canLack := range policy.RequestParams {
 		if canLack {
 			droppedParams = append(droppedParams, name)
 		}
-	}
-	for i := range 200 {
-		droppedParams = append(droppedParams, fmt.Sprint(i%10))
 	}
 	for range 12 {
 		status := 599

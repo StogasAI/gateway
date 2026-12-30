@@ -25,8 +25,8 @@ import (
 // costs a request its fallbacks. OpenRouter ignores a parameter that a provider lacks unless the
 // request sets require_parameters, Anthropic's and Google's OpenAI-compatible endpoints ignore
 // these fields, and LiteLLM's proxy drops them with drop_params. The record and the reply name what
-// a deployment went without, and a policy that needs a parameter applied reads the same names before
-// the call (request.droppedParams).
+// a deployment went without, and a policy that needs a parameter applied says so
+// (routing.dropParameters).
 //
 // preference is how deployments serve one of these parameters.
 type preference struct {
@@ -119,6 +119,10 @@ var preferences = map[string]preference{
 	"user":              {lost: func(r *ResolvedRequest) bool { return !r.sendsEndUser("user") }},
 	"safety_identifier": {lost: func(r *ResolvedRequest) bool { return !r.sendsEndUser("safety_identifier") }},
 	"labels":            {lost: func(r *ResolvedRequest) bool { return !r.TakesLabels(r.customerAccount()) }},
+	// A model that calls only functions is told the grammar of a custom tool, without being held to it.
+	toolGrammar: {lost: func(r *ResolvedRequest) bool { return !r.takesCustomTools() }},
+	// No provider gets a field that the gateway does not know (unknownFields).
+	policy.UnknownFields: {lost: func(*ResolvedRequest) bool { return true }},
 }
 
 // takesTemperature reports whether the model samples at the temperature of a request. OpenAI's models refuse one

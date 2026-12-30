@@ -269,6 +269,8 @@ type Routing struct {
 	// MissingEncryptionKeys is "" where no policy sets it, which leaves a pair out as
 	// MissingEncryptionKeysSkip does.
 	MissingEncryptionKeys string `json:"missingEncryptionKeys,omitempty"`
+	// DropParameters is nil where no policy sets it, which lets a deployment leave out any parameter that it lacks.
+	DropParameters *DropParameters `json:"dropParameters,omitempty"`
 }
 
 // Routing affinities. A conversation draws from its session ID, else its prompt cache key,
@@ -1128,7 +1130,7 @@ var exactFieldTypes = map[string]string{
 	"provider.companyId": "string", "provider.headquarteredCountry": "string",
 	"provider.name": "string", "provider.id": "string",
 	"request.authentication": "string", "request.bodyBytes": "integer", "request.clientCountry": "string",
-	"request.clientTools": "string_list", "request.clientWithin": "string_list", "request.droppedParams": "string_list",
+	"request.clientTools": "string_list", "request.clientWithin": "string_list",
 	"request.estimatedTextTokens": "integer", "request.hostedTools": "string_list",
 	"request.interface": "string", "request.keyExchange": "string", "request.maxOutputTokens": "integer",
 	"request.mcpServers": "string_list", "request.mcpServersWithoutApproval": "string_list",

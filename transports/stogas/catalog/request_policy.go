@@ -488,6 +488,8 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	// a request that no credential is left for.
 	var missingOptions []string
 	var routedOut []billing.RefusedBy
+	// lacking are the pairs that would serve the request without a parameter that must take effect.
+	var lacking lackedParameters
 	// A pair whose provider account did not write the request's ciphertext leaves it to the one that did.
 	// otherAccount is the refusal of the first, for a request that no credential of that account is left for.
 	readers := variants.ciphertexts
@@ -678,14 +680,15 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 			}
 			group = &candidateGroup{}
 			groups[key] = group
-			// routed records the setting of the policies' routing that removes the pair.
-			routed := func(value RequestPolicy, origin *policy.Origin) {
+			// routed records, for this pair and the later ones of its group, the setting of the policies'
+			// routing that removes them.
+			routed := func(refusals *[]billing.RefusedBy, value RequestPolicy, origin *policy.Origin) {
 				if origin == nil {
 					return
 				}
 				group.again = func(other RequestPolicy) {
 					other.Config = value.Config
-					routedOut = appendRefusal(routedOut, other.refusedBy(*origin, true))
+					*refusals = appendRefusal(*refusals, other.refusedBy(*origin, true))
 				}
 				group.again(value)
 			}
@@ -697,7 +700,7 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 					return true
 				}
 				origin := values.listsOrigin(value.Config)
-				routed(value, origin)
+				routed(&routedOut, value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedLists, Origin: origin})
 				}
@@ -733,9 +736,17 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 				if found, ok := value.Config.FilterOrigin(failed); ok {
 					origin = &found
 				}
-				routed(value, origin)
+				routed(&routedOut, value, origin)
 				if trace != nil {
 					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedFilter, Expression: value.Config.Routing.Query.Filters[failed].Source, Unknown: !known, Origin: origin})
+				}
+				continue
+			}
+			if names, origin := facts.request.needed(value.Config, preference); len(names) > 0 {
+				lacking.add(names)
+				routed(&lacking.by, value, origin)
+				if trace != nil {
+					trace.removePair(selection, index, original, RemovedCandidate{Reason: RemovedParameters, Parameters: names, Origin: origin})
 				}
 				continue
 			}
@@ -817,6 +828,10 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 	}
 	if len(candidates.filtered) == 0 && firstErr != nil {
 		return nil, firstErr
+	}
+	if len(candidates.filtered) == 0 && len(lacking.names) > 0 {
+		lacking.unknown = variants.params.unknown
+		return nil, lacking.refusal()
 	}
 	if len(candidates.filtered) == 0 && len(attachmentPairs) > 0 {
 		return nil, attachmentsRefusal(variants.attachments, attachmentPairs)

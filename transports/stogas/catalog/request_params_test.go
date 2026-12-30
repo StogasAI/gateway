@@ -50,6 +50,10 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteChat, gpt, `"prompt_cache_key":"k","prompt_cache_retention":"24h","prompt_cache_options":{"mode":"explicit"}`, "model prompt_cache_key prompt_cache_options prompt_cache_retention"},
 		{RouteChat, claude, `"max_tokens":100,"cache_control":{"type":"ephemeral"},"task_budget":{"type":"tokens","total":50000},"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`,
 			"cache_control context_management max_output_tokens model task_budget"},
+		{RouteChat, gpt, `"tools":[{"type":"custom","custom":{"name":"f","format":{"type":"grammar","grammar":{"syntax":"regex","definition":"[a-z]+"}}}}]`, "model tool_grammar tools"},
+		{RouteChat, gpt, `"tools":[{"type":"custom","custom":{"name":"grammar","format":{"type":"text"}}}]`, "model tools"},
+		{RouteChat, gpt, `"future_field":1,"stream":true,"stream_options":{"future_field":1}`, "model stream unknown_fields"},
+		{RouteChat, gpt, `"future_field":null`, "model"},
 		// A web search is a tool on the other interfaces.
 		{RouteChat, "openai-gpt-5-search-api-2025-10-14", `"web_search_options":{"search_context_size":"low"}`, "model tools"},
 
@@ -67,6 +71,9 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteResponses, gpt, `"stream":true,"stream_options":{"include_obfuscation":false},"store":true,"metadata":{"run":"1"},"user":"u-1","safety_identifier":"s-1","service_tier":"default"`,
 			"metadata model safety_identifier service_tier store stream user"},
 		{RouteResponses, gpt, `"tools":[{"type":"function","name":"look"}],"tool_choice":"required","parallel_tool_calls":false,"max_tool_calls":3`, "max_tool_calls model parallel_tool_calls tool_choice tools"},
+		{RouteResponses, gpt, `"tools":[{"type":"namespace","name":"n","description":"d","tools":[{"type":"custom","name":"f","format":{"type":"grammar","syntax":"lark","definition":"start: /a/"}}]}]`,
+			"model tool_grammar tools"},
+		{RouteResponses, gpt, `"reasoning":{"future_field":1}`, "model unknown_fields"},
 		{RouteResponses, gpt, `"previous_response_id":"resp_1"`, "model previous_response_id"},
 		{RouteResponses, gpt, `"conversation":"conv_1"`, "conversation model"},
 		{RouteResponses, gpt, `"prompt_cache_key":"k","prompt_cache_retention":"24h","prompt_cache_options":{"ttl":"30m"},"image":{"context_compression":"disabled"}`,
@@ -93,6 +100,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteMessages, claude, `"max_tokens":9000,"container":"container_1","tools":[{"type":"code_execution_20260120","name":"code_execution"}]`, "max_output_tokens model tools"},
 		{RouteMessages, "anthropic-claude-opus-5-fast", `"max_tokens":9000,"speed":"fast"`, "max_output_tokens model service_tier"},
 		{RouteMessages, claude, `"max_tokens":9000,"service_tier":"standard_only"`, "max_output_tokens model service_tier"},
+		{RouteMessages, claude, `"max_tokens":9000,"future_field":1`, "max_output_tokens model unknown_fields"},
 	} {
 		if got := settingsOf(t, test.route, test.deployment, test.settings); got != test.names {
 			t.Errorf("%s with %s sets %s, want %s", test.route, test.settings, got, test.names)
@@ -183,7 +191,10 @@ func settingsOf(t *testing.T, route Route, deployment, settings string) string {
 // conversation. TestEveryRequestFieldReachesEachProvider covers each field alone.
 func TestDroppedParamsDependOnTheWholeRequest(t *testing.T) {
 	useFallback(t)
-	const claude = "anthropic-claude-sonnet-5-5"
+	const (
+		claude      = "anthropic-claude-sonnet-5-5"
+		grammarTool = `{"type":"custom","name":"f","format":{"type":"grammar","syntax":"regex","definition":"[a-z]+"}}`
+	)
 	turnedOff := `"reasoning":{"effort":"low"},"input":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello."},{"type":"configuration_update","reasoning":{"effort":"none"}},{"role":"user","content":"Again."}]`
 	for _, test := range []struct {
 		name                      string
@@ -191,6 +202,11 @@ func TestDroppedParamsDependOnTheWholeRequest(t *testing.T) {
 		deployment, body, dropped string
 	}{
 		{name: "nothing", route: RouteChat, deployment: "openai-gpt-6-luna", body: `"store":false,"temperature":null`},
+		{name: "fields that nobody knows, under one name", route: RouteChat, deployment: "openai-gpt-6-luna",
+			body: `"future_field":1,"messages":[{"role":"user","content":"hi","rank":1}]`, dropped: "unknown_fields"},
+		{name: "a grammar on Responses", route: RouteResponses, deployment: "openai-gpt-6-luna", body: `"tools":[` + grammarTool + `]`},
+		{name: "a grammar for a model that calls functions", route: RouteResponses, deployment: claude, body: `"tools":[` + grammarTool + `]`, dropped: "tool_grammar"},
+		{name: "a custom tool without a grammar for such a model", route: RouteResponses, deployment: claude, body: `"tools":[{"type":"custom","name":"f"}]`},
 		{name: "Fast on a Fast deployment", route: RouteChat, deployment: "openai-gpt-6-luna-fast", body: `"service_tier":"fast"`},
 		{name: "Fast on a Standard deployment", route: RouteChat, deployment: "openai-gpt-6-luna", body: `"service_tier":"fast"`, dropped: "service_tier"},
 		{name: "Ultrafast at Fast", route: RouteChat, deployment: "openai-gpt-6-luna-fast", body: `"service_tier":"ultrafast"`, dropped: "service_tier"},
@@ -263,16 +279,8 @@ func droppedFrom(t *testing.T, input RequestInput, route Route, deployment, body
 func TestPoliciesDecideByTheParamsOfARequest(t *testing.T) {
 	loadTestCatalog(t)
 	const azure, chutes = "azure-glm-5.2-v1-fireworks-hosted-us", "chutes-glm-5.2"
-	for _, test := range []struct{ name, filter, sort, settings, served string }{
+	for _, test := range []struct{ name, filter, settings, served string }{
 		{name: "without a policy", settings: `"top_k":5,"verbosity":"low"`, served: azure},
-		{name: "every parameter applies", filter: `request.droppedParams == []`, settings: `"top_k":5`, served: chutes},
-		{name: "nothing to drop", filter: `request.droppedParams == []`, settings: `"temperature":0.2`, served: azure},
-		{name: "no deployment applies every parameter", filter: `request.droppedParams == []`, settings: `"top_k":5,"verbosity":"low"`},
-		{name: "every parameter but one applies", filter: `request.droppedParams.all(p, p in ['verbosity'])`, settings: `"top_k":5,"verbosity":"low"`, served: chutes},
-		{name: "one parameter applies", filter: `!('repetition_penalty' in request.droppedParams)`, settings: `"top_k":5,"repetition_penalty":1.1`, served: chutes},
-		{name: "one parameter that the request lacks", filter: `!('repetition_penalty' in request.droppedParams)`, settings: `"top_k":5`, served: azure},
-		{name: "the fewest dropped parameters first", sort: `{"by":"size(request.droppedParams)"},`, settings: `"top_k":5,"verbosity":"low"`, served: chutes},
-		{name: "as many dropped parameters", sort: `{"by":"size(request.droppedParams)"},`, settings: `"verbosity":"low"`, served: azure},
 		{name: "an output cap without a limit", filter: `request.maxOutputTokens <= 100000`, served: chutes},
 		{name: "an output cap with a limit", filter: `request.maxOutputTokens <= 100000`, settings: `"max_tokens":4096`, served: azure},
 		{name: "a limit above the output cap", filter: `request.maxOutputTokens <= 4096`, settings: `"max_completion_tokens":4097`},
@@ -283,19 +291,12 @@ func TestPoliciesDecideByTheParamsOfARequest(t *testing.T) {
 		{name: "a parameter beside them", filter: `request.params.all(p, p in ['model', 'max_output_tokens', 'stream'])`, settings: `"max_tokens":100,"temperature":0.2`},
 		{name: "a required parameter", filter: `'user' in request.params`, settings: `"user":"u-1"`, served: azure},
 		{name: "a required parameter that is empty", filter: `'user' in request.params`, settings: `"user":""`},
-		{name: "an unknown field", filter: `request.droppedParams == []`, settings: `"future_field":1`},
-		{name: "an unknown field in an object", filter: `!('stream_options.future_field' in request.droppedParams)`, settings: `"stream":true,"stream_options":{"future_field":1}`},
-		{name: "an unknown field that may be left out", filter: `request.droppedParams.all(p, p == 'future_field')`, settings: `"future_field":1`, served: azure},
-		{name: "only unknown fields are refused, and a parameter is none", filter: `request.droppedParams.all(p, p in request.params)`, settings: `"verbosity":"low"`, served: azure},
-		{name: "only unknown fields are refused", filter: `request.droppedParams.all(p, p in request.params)`, settings: `"verbosity":"low","future_field":1`},
-		{name: "an unknown field of a tool", filter: `request.droppedParams == []`, settings: `"tools":[{"type":"function","function":{"name":"f","rank":1}}]`},
-		{name: "a grammar that the model is only told of", filter: `request.droppedParams == []`, settings: `"tools":[{"type":"custom","custom":{"name":"f","format":{"type":"grammar","grammar":{"syntax":"regex","definition":"[a-z]+"}}}}]`},
-		{name: "a custom tool without a grammar", filter: `request.droppedParams == []`, settings: `"tools":[{"type":"custom","custom":{"name":"f"}}]`, served: azure},
+		{name: "an unknown field", filter: `!('unknown_fields' in request.params)`, settings: `"future_field":1`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			filter := ""
 			if test.filter != "" {
-				filter = `"filter":` + strconv.Quote(test.filter) + `,`
+				filter = `"filter":` + strconv.Quote(test.filter)
 			}
 			settings := test.settings
 			if settings != "" {
@@ -303,8 +304,8 @@ func TestPoliciesDecideByTheParamsOfARequest(t *testing.T) {
 			}
 			// A rule that applies to each request decides as the filter of the policy itself does.
 			for by, document := range map[string]string{
-				"The routing lists and filters of the organization policy leave": `{"routing":{` + filter + `"sort":[` + test.sort + `{"by":"deployment.id"}]}}`,
-				`Rule "r" of the organization policy leaves`:                     `{"routing":{"sort":[` + test.sort + `{"by":"deployment.id"}]},"rules":{"r":{"routing":{` + strings.TrimSuffix(filter, ",") + `}}}}`,
+				"The routing lists and filters of the organization policy leave": `{"routing":{` + strings.TrimPrefix(filter+`,`, ",") + `"sort":[{"by":"deployment.id"}]}}`,
+				`Rule "r" of the organization policy leaves`:                     `{"routing":{"sort":[{"by":"deployment.id"}]},"rules":{"r":{"routing":{` + filter + `}}}}`,
 			} {
 				if filter == "" && strings.HasPrefix(by, "Rule") {
 					continue

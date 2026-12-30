@@ -67,6 +67,7 @@ type simulationRemoval struct {
 	Message    string                `json:"message,omitempty"`
 	Labels     []string              `json:"labels,omitempty"`
 	Tools      []string              `json:"tools,omitempty"`
+	Parameters []string              `json:"parameters,omitempty"`
 	// AccountOptions are the IDs of the account options that the deployment requires and the
 	// credential does not hold.
 	AccountOptions []string `json:"accountOptions,omitempty"`
@@ -295,7 +296,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		}
 		entry := simulationRemoval{Reason: removed.Reason, Provider: removed.Provider, Deployment: removed.Deployment, Model: removed.Model,
 			Credential: removed.Credential, Expression: removed.Expression, Unknown: removed.Unknown, Code: removed.Code, Message: removed.Message, Labels: removed.Labels,
-			Tools: removed.Tools, AccountOptions: removed.Options}
+			Tools: removed.Tools, Parameters: removed.Parameters, AccountOptions: removed.Options}
 		var hidden bool
 		if entry.Origin, hidden = originFor(removed.Origin, versions, input.Policy); hidden {
 			entry.Expression = ""

@@ -14,7 +14,7 @@ import (
 )
 
 // TestPoliciesReadWhatEachProviderGets sends requests to each deployment of the catalog that the gateway embeds and
-// compares what a policy reads about their settings with the provider's body: the output limit, how much the model
+// compares what a policy decides by their settings with the provider's body: the output limit, how much the model
 // reasons, and whether it samples at the temperature and top_p of the request.
 func TestPoliciesReadWhatEachProviderGets(t *testing.T) {
 	catalogtest.UseFallback(t)
@@ -48,10 +48,13 @@ func TestPoliciesReadWhatEachProviderGets(t *testing.T) {
 						continue
 					}
 					compared++
-					holds := func(condition string) (*catalog.ResolvedRequest, error) {
+					under := func(routing string) (*catalog.ResolvedRequest, error) {
 						request["model"] = "deployment:" + deployment
 						return catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: api, Body: []byte(encodeJSON(t, request)),
-							Policy: organizationPolicy(t, `{"routing":{"filter":`+string(encodeJSON(t, condition))+`}}`)})
+							Policy: organizationPolicy(t, `{"routing":`+routing+`}`)})
+					}
+					holds := func(condition string) (*catalog.ResolvedRequest, error) {
+						return under(`{"filter":` + encodeJSON(t, condition) + `}`)
 					}
 					resolution, err := holds("true")
 					if err != nil {
@@ -63,11 +66,10 @@ func TestPoliciesReadWhatEachProviderGets(t *testing.T) {
 						conditions = append(conditions, fmt.Sprintf("request.reasoningEffort == '%s'", effort))
 					}
 					for name, paths := range map[string][]string{"temperature": {"temperature", "generationConfig.temperature"}, "top_p": {"top_p", "generationConfig.topP"}} {
-						condition := fmt.Sprintf("'%s' in request.droppedParams", name)
-						if slices.ContainsFunc(gjson.GetMany(sent, paths...), gjson.Result.Exists) {
-							condition = "!(" + condition + ")"
+						gets := slices.ContainsFunc(gjson.GetMany(sent, paths...), gjson.Result.Exists)
+						if _, err := under(`{"dropParameters":{"deny":["` + name + `"]}}`); gets != (err == nil) {
+							t.Errorf("%s with %s: the provider gets a %s: %t, and a policy that keeps it answers %v", api, setting, name, gets, err)
 						}
-						conditions = append(conditions, condition)
 					}
 					condition := strings.Join(conditions, " && ")
 					if _, err := holds(condition); err != nil {
@@ -126,7 +128,7 @@ func settingsSent(body gjson.Result, deployment catalog.Deployment) (limit int, 
 }
 
 // TestAToolLosesOnlyWhatNobodyKnows sends tools with an option that no such tool has, one of them at the place of an
-// option that another tool has. OpenAI gets the rest of the tool as the client wrote it, and the record names the
+// option that another tool has. OpenAI gets the rest of the tool as the client wrote it, and a dry run names the
 // option. An approval that nobody knows leaves an MCP server asking before each call.
 func TestAToolLosesOnlyWhatNobodyKnows(t *testing.T) {
 	for name, test := range map[string]struct{ sent, wire, dropped string }{
@@ -142,8 +144,8 @@ func TestAToolLosesOnlyWhatNobodyKnows(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			state := customerFileSearchState(t, `{"model":"provider:openai gpt-5.5","input":"hi","tools":[`+test.sent+`]}`)
 			sent := gjson.GetBytes(fileSearchProviderBody(t, state), "tools").Raw
-			if !sameJSON(t, []byte(sent), []byte("["+test.wire+"]")) || !slices.Equal(state.Resolution.DroppedParams(), []string{test.dropped}) {
-				t.Fatalf("OpenAI gets %s without %v", sent, state.Resolution.DroppedParams())
+			if !sameJSON(t, []byte(sent), []byte("["+test.wire+"]")) || !slices.Equal(state.Resolution.UnknownFields(), []string{test.dropped}) {
+				t.Fatalf("OpenAI gets %s without %v", sent, state.Resolution.UnknownFields())
 			}
 		})
 	}

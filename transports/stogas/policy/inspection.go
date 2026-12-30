@@ -436,6 +436,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		if settings&permissionMissingEncryptionKeys != 0 {
 			routing["missingEncryptionKeys"] = compiled.Routing.MissingEncryptionKeys
 		}
+		if settings&permissionDropParameters != 0 {
+			routing["dropParameters"] = compiled.Routing.DropParameters
+		}
 		for _, plugin := range document.encrypted {
 			// Null when the host restores the plugin as it was saved.
 			var config json.RawMessage
@@ -672,6 +675,9 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 		add("routing.missingEncryptionKeys", permissionMissingEncryptionKeys, false, func(c *Config) bool {
 			return c.Routing.MissingEncryptionKeys == compiled.Routing.MissingEncryptionKeys
 		})
+	}
+	if compiled.Routing.DropParameters != nil {
+		add("routing.dropParameters", permissionDropParameters, true, always)
 	}
 	if query := compiled.Routing.Query; query != nil && len(query.Filters) > 0 {
 		add("routing.filter", permissionFilter, true, func(c *Config) bool { return c.Routing.Query != nil && len(c.Routing.Query.Filters) > 0 })

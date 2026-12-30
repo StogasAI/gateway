@@ -40,6 +40,9 @@ const (
 	RemovedSchedule = "schedule"
 	// A routing filter is false, or reads a fact the deployment does not state.
 	RemovedFilter = "filter"
+	// The deployment would serve the request without a parameter that must take effect
+	// (routing.dropParameters, provider.require_parameters). Parameters names what it lacks.
+	RemovedParameters = "parameters"
 	// A request calls at most 1 + policy.MaxFallbacks credentials of a deployment.
 	RemovedPairLimit = "pair_limit"
 	// The request did not send an encryption key that the pair needs. Labels
@@ -70,6 +73,7 @@ type RemovedCandidate struct {
 	Message    string
 	Labels     []string
 	Tools      []string
+	Parameters []string
 	Options    []string
 }
 

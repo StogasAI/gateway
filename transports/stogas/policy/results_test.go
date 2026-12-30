@@ -43,7 +43,7 @@ func resultFacts() ruleValues {
 		"provider.id": text("anthropic"), "credential.kind": text("stored"), "request.interface": text("responses"),
 		"deployment.contextWindowTokens": {Type: "integer", Integer: big.NewInt(200_000)},
 		"request.clientTools":            {Type: "string_list", Strings: tools}, "request.store": {Type: "boolean", Boolean: true},
-		"request.params": {Type: "string_list", Strings: []string{"model", "seed"}}, "request.droppedParams": {Type: "string_list", Strings: []string{"messages.priority", "seed"}},
+		"request.params": {Type: "string_list", Strings: []string{"model", "seed"}}, "request.maxOutputTokens": {Type: "integer", Integer: big.NewInt(8192)},
 	}
 }
 
@@ -78,7 +78,7 @@ func TestAnExpressionRunsOnceForTheRecordsThatItReads(t *testing.T) {
 		// A deployment that keeps nothing for a container reads request.store as false.
 		{`request.store`, []string{"account", "deployment", "model", "route"}, true},
 		{`'seed' in request.params`, nil, true},
-		{`request.droppedParams == ['messages.priority', 'seed']`, []string{"account", "deployment", "model", "route"}, true},
+		{`request.maxOutputTokens == 8192`, []string{"account", "deployment", "model", "route"}, true},
 	} {
 		expression, err := CompileCEL(test.source)
 		if err != nil {

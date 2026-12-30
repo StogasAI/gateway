@@ -562,8 +562,9 @@ func chatEncryptedReasoningHistory(raw json.RawMessage) bool {
 // (ReadsReasoning), the calls of hosted tools that it does not read (readsHostedCall), and an assistant
 // message that says nothing, which only OpenAI's models get back, on Responses (emptyAssistantMessage). A run
 // of code or a call of an MCP server that it does not read goes as a note (callAsText), and a call of a tool that
-// only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). DroppedParams names what the
-// model misses. The request's checks have refused history that no deployment takes back, and an approval that
+// only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). No record names what goes,
+// because a conversation that moves to another provider loses its reasoning whatever the client sends. The
+// request's checks have refused history that no deployment takes back, and an approval that
 // lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
 // (bridge.ResultsBehindCalls). Translate reads what remains.
@@ -600,19 +601,6 @@ func (r *ResolvedRequest) readsClientSearches() bool {
 	return r.Deployment.Capabilities.ToolSearch && (!r.UsesClaudeWire() || slices.ContainsFunc(r.responses.Tools, func(tool schemas.ResponsesTool) bool {
 		return tool.IsClientToolSearch()
 	}))
-}
-
-// reasoningHistory names left out reasoning for dropHistory, as a hosted tool's name does its calls.
-const reasoningHistory = "reasoning"
-
-// dropHistory names a kind of the conversation's items that the deployment gets the request without, such as
-// history.reasoning (DroppedParams): reasoning, or a hosted tool whose calls or results it does not take back. Another
-// provider, model or account wrote them, or the client kept too little of them. What no model misses gets no name: a
-// list of tools, a summary of reasoning, and the text of reasoning whose signature the model gets.
-func (r *ResolvedRequest) dropHistory(kind string) {
-	if name := "history." + kind; !slices.Contains(r.droppedHistory, name) {
-		r.droppedHistory = append(r.droppedHistory, name)
-	}
 }
 
 // takesUnaskedOutputs reports whether the deployment takes the output of a function that no call asked for
@@ -653,7 +641,6 @@ func (r *ResolvedRequest) readableResponsesInput(input []schemas.ResponsesMessag
 			bound = false
 		case reasoning && bound && claude:
 			keep, changed = false, true
-			r.dropHistory(reasoningHistory)
 		case !reasoning && !mcpToolList(&input[index]) && (changed || !r.Messages):
 			bound = true
 		}
@@ -810,11 +797,9 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 		if note, ran := r.callAsText(&item, tool); ran {
 			return note, true, true
 		}
-		r.dropHistory(string(tool))
 		return item, false, true
 	}
 	if item.IsClientToolSearchItem() && !r.readsClientSearches() {
-		r.dropHistory(string(HostedToolToolSearch))
 		return item, false, true
 	}
 	// A server's tool list is only a record of what the provider fetched, which no model misses.
@@ -861,9 +846,6 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	switch {
 	case bound:
 	case !r.ReadsReasoning(format):
-		if format != 0 {
-			r.dropHistory(reasoningHistory)
-		}
 		return item, false, true
 	case format == ClaudeReasoning, item.ResponsesReasoning == nil || len(item.ResponsesReasoning.Summary) == 0:
 		return item, true, false
@@ -873,7 +855,6 @@ func (r *ResolvedRequest) readableResponsesItem(item schemas.ResponsesMessage, s
 	if bound {
 		content, ok := r.ownBoundReasoning(reasoning.EncryptedContent, format)
 		if !ok {
-			r.dropHistory(reasoningHistory)
 			return item, false, true
 		}
 		reasoning.EncryptedContent = &content
@@ -959,23 +940,12 @@ func (r *ResolvedRequest) readableAssistantReasoning(message *openaiprovider.Ope
 	if !unbound && every && (textKept || message.Reasoning == nil && message.ReasoningAlias == nil) {
 		return message, false
 	}
-	if len(details) == 0 && holdsReasoning(message) {
-		r.dropHistory(reasoningHistory)
-	}
 	readable := *message
 	readable.ReasoningDetails = details
 	if !textKept {
 		readable.Reasoning, readable.ReasoningAlias = nil, nil
 	}
 	return &readable, true
-}
-
-// holdsReasoning reports whether an assistant message holds reasoning that some model reads, unlike a summary.
-func holdsReasoning(message *openaiprovider.OpenAIChatAssistantMessage) bool {
-	return message.Reasoning != nil && *message.Reasoning != "" || message.ReasoningAlias != nil && *message.ReasoningAlias != "" ||
-		slices.ContainsFunc(message.ReasoningDetails, func(detail schemas.ChatReasoningDetails) bool {
-			return detail.Type != schemas.BifrostReasoningDetailsTypeSummary
-		})
 }
 
 // chatAssistantMessageEmpty reports whether an assistant message holds nothing that a provider

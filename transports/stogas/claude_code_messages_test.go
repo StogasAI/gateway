@@ -180,10 +180,7 @@ func claudeCodeHostingBody(t *testing.T, record claudeCodeRequest, deploymentID 
 func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deploymentID string) (map[string]any, []string, *schemas.BifrostContext, *State) {
 	t.Helper()
 	var notes []string
-	betas, _, err := catalog.Betas([]string{record.AnthropicBeta}, true)
-	if err != nil {
-		t.Fatalf("%s: %v", record.Name, err)
-	}
+	betas, _ := catalog.Betas([]string{record.AnthropicBeta})
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(record.Body, &fields); err != nil {
 		t.Fatal(err)

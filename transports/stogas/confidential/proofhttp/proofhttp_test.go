@@ -228,15 +228,11 @@ func TestLargestMetadataFitsTheBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	droppedParams := []string{"history.code_interpreter", "history.file_search", "history.image_generation", "history.mcp", "history.reasoning",
-		"history.shell", "history.tool_search", "history.web_fetch", "history.web_search", "tools.custom.format", "tools.format", "tools.tools.format"}
+	var droppedParams []string
 	for name, canLack := range policy.RequestParams {
 		if canLack {
 			droppedParams = append(droppedParams, name)
 		}
-	}
-	for i := range 200 {
-		droppedParams = append(droppedParams, fmt.Sprint(i%10))
 	}
 	for range 12 {
 		metadata.ProviderAttempts = append(metadata.ProviderAttempts, proof.ProviderAttempt{

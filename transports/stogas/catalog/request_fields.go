@@ -152,7 +152,7 @@ var (
 		"stream_options":     leaves("include_usage", "include_obfuscation"),
 		"web_search_options": leaves("search_context_size").and(fields{"user_location": fields{"type": anyValue, "approximate": approximateLocation}}),
 		// Without prewarm, which only Responses has, the request would generate a reply and be charged for it.
-		"prompt_cache_options": leaves("mode", "ttl").and(fields{"prewarm": refusedShape{}}),
+		"prompt_cache_options": leaves("mode", "ttl").and(fields{"prewarm": refusedShape{message: "Unknown parameter: 'prompt_cache_options.prewarm'."}}),
 		"reasoning":            leaves("effort", "max_tokens", "enabled", "mode").and(fields{"display": reasoningDisplay}),
 		"reasoning_display":    reasoningDisplay,
 		"task_budget":          leaves("type", "total", "remaining"),
@@ -488,13 +488,11 @@ func requestFieldError(found *misfit) error {
 		return invalidInputItem(place, "Missing required parameter: '"+place+"'.")
 	case unknownTag:
 		return invalidInputItem(place, "Invalid value: '"+found.value+"'. Supported values are: "+found.quoted()+".")
-	case refusedName:
-		return invalidInputItem(place, found.value)
 	case otherKind:
 		return invalidField(place)
 	case alteredValue:
 		return invalidInputItem(place, place+" must be sent back unchanged")
 	default:
-		return unknownParameter(place)
+		return invalidInputItem(place, found.value)
 	}
 }

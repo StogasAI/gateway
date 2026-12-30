@@ -297,6 +297,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.nodes":                 {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
 		"routing.retries":               {"candidate", "restriction", "minimum"},
 		"routing.missingEncryptionKeys": {"candidate", "restriction", "refuse when any policy sets it"},
+		"routing.dropParameters":        {"candidate", "restriction", "allowed parameters intersect and denied parameters join"},
 		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},
 		"routing.sort":                  {"request", "order", "every ordering: required from the broadest, then defaults from the closest"},
 		"routing.affinity":              {"request", "order", "one value: broadest required, else closest default"},

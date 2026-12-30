@@ -86,52 +86,67 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 	}
 }
 
-// TestWhatARecordHoldsOfUnknownFields covers the names that a request may go on without: each is a plain name, stands
-// once however often a list repeats it, and a request holds few of them. A field that is null says nothing.
-func TestWhatARecordHoldsOfUnknownFields(t *testing.T) {
-	long := strings.Repeat("a", 64)
-	// 50 names of 13 bytes, each of which takes 16 bytes of the record's 800.
-	many := make([]string, 50)
-	for index := range many {
-		many[index] = fmt.Sprintf(`"future_sent%02d":true`, index)
+// TestUnknownFieldsAreNamedToTheClientAlone covers what an error and a dry run name of the fields that a request goes on
+// without: each once however often a list repeats it, the first few in one order, and as much of each as a name needs.
+// The record says unknown_fields for all of them. A field that is null says nothing.
+func TestUnknownFieldsAreNamedToTheClientAlone(t *testing.T) {
+	long := strings.Repeat("a", maxUnknownNameBytes)
+	many := make([]string, 0, 3000)
+	for index := range cap(many) {
+		many = append(many, fmt.Sprintf(`"future_%04d":true`, cap(many)-1-index))
 	}
 	for name, test := range map[string]struct {
-		body, refused string
+		body          string
 		header, names []string
 	}{
+		"none": {},
 		"in every element of a list": {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","rank":1},{"type":"text","text":"b","rank":2}]},{"role":"user","content":"c","rank":3}]`,
 			names: []string{"messages.content.rank", "messages.rank"}},
 		"in an object that nobody knows": {body: `"future_field":{"limit":1,"other":[{"key":2}]}`, names: []string{"future_field"}},
 		"null":                           {body: `"future_field":null`},
-		"in a header and in the body":    {body: `"zeta":1,"alpha":true`, header: []string{"anthropic-beta.new-2026-12-27"}, names: []string{"alpha", "anthropic-beta.new-2026-12-27", "zeta"}},
-		"as many as a record holds":      {body: strings.Join(many, ","), names: strings.Fields(strings.NewReplacer(`"`, "", ":true", "", ",", " ").Replace(strings.Join(many, ",")))},
-		"one more":                       {body: strings.Join(append(slices.Clone(many), `"z":true`), ","), refused: "z"},
-		"one more beside a header":       {body: strings.Join(many, ","), header: []string{"anthropic-beta.new"}, refused: "future_sent48"},
+		"in a header and in the body":    {body: `"zeta":1,"alpha":true`, header: []string{"anthropic-beta.new-2026-12-27"}, names: []string{"anthropic-beta.new-2026-12-27", "alpha", "zeta"}},
+		"more than an error names":       {body: strings.Join(many, ","), names: strings.Fields("future_0000 future_0001 future_0002 future_0003 future_0004 future_0005 future_0006 future_0007")},
 		"the longest name":               {body: `"` + long + `":1`, names: []string{long}},
-		"a longer name":                  {body: `"` + long + `a":1`, refused: long + "a"},
-		"a long path":                    {body: `"messages":[{"role":"user","content":[{"type":"text","text":"a","` + long + `":1}]}]`, names: []string{"messages.content." + long}},
-		"a name with a space":            {body: `"what the user said":1`, refused: "what the user said"},
-		"a name with a dot":              {body: `"reasoning.level":1`, refused: "reasoning.level"},
-		"a name in another script":       {body: `"größe":1`, refused: "größe"},
-		"an empty name":                  {body: `"":1`, refused: `'""'`},
+		"longer names":                   {body: `"` + long + `b":1,"` + long + `c":1`, names: []string{long + "…"}},
+		"a cut within a letter":          {body: `"` + long[1:] + `ö":1`, names: []string{long[1:] + "…"}},
+		"a text":                         {body: `"what the user said":1,"größe":2`, names: []string{"größe", "what the user said"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(test.body, `"messages":`) {
-				test.body += `,"messages":[{"role":"user","content":"hi"}]`
+				test.body = strings.TrimPrefix(test.body+`,"messages":[{"role":"user","content":"hi"}]`, ",")
 			}
-			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: requestBody("deployment:openai-gpt-5.6-sol", test.body),
-				UnknownFields: test.header, AvailableCredentials: map[string][]int{"openai": {0}}})
-			if test.refused != "" {
-				if err == nil || !strings.Contains(err.Error(), test.refused) {
-					t.Fatalf("err = %v, want one that names %s", err, test.refused)
-				}
-				return
-			}
+			input := RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: requestBody("deployment:openai-gpt-5.6-sol", test.body),
+				UnknownFields: test.header, AvailableCredentials: map[string][]int{"openai": {0}}}
+			resolved, err := ResolveRequest(input)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := resolved.DroppedParams(); !slices.Equal(names, test.names) {
-				t.Fatalf("names = %q, want %q", names, test.names)
+			if names := resolved.UnknownFields(); !slices.Equal(names, test.names) {
+				t.Errorf("names = %q, want %q", names, test.names)
+			}
+			var recorded []string
+			if test.names != nil {
+				recorded = []string{"unknown_fields"}
+			}
+			if dropped := resolved.DroppedParams(); !slices.Equal(dropped, recorded) {
+				t.Errorf("the record holds %q, want %q", dropped, recorded)
+			}
+			input.Policy = composedPolicy(t, `{"routing":{"dropParameters":false}}`)
+			resolved, err = ResolveRequest(input)
+			if test.names == nil {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			refusal := PublicError(err)
+			for _, name := range test.names {
+				if !strings.Contains(refusal.Message, "'"+name+"'") {
+					t.Errorf("the refusal of %v leaves %q out: %s", resolved, name, refusal.Message)
+				}
+			}
+			if refusal.Code != "unsupported_parameter" || refusal.Param != test.names[0] || len(refusal.Message) > 2048 {
+				t.Errorf("refusal = %+v", refusal)
 			}
 		})
 	}

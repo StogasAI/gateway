@@ -181,6 +181,7 @@ var requirementChoices = []struct {
 	{"routing.nodes.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
 		[]string{"route:openai-chat-completions", "deployment:azure-gpt-5.6-sol"}}},
 	{"routing.missingEncryptionKeys", []any{"skip", "refuse"}},
+	{"routing.dropParameters", []any{true, false, map[string]any{"deny": []string{"seed"}}, map[string]any{"allow": []string{"seed", "unknown_fields"}}}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
 	{"timeouts.totalSeconds", []any{30, 600, 3600}},
@@ -275,6 +276,10 @@ var modeRanks = map[string]int{"off": 0, "auto": 1, "always": 2, "5m": 1, "1h": 
 // widened names the first setting that the later policy holds looser than the earlier one, or
 // nothing when every setting is as narrow or narrower.
 func widened(path string, before, after any) string {
+	// true lets a deployment leave out every parameter and false none, and lists stand between them.
+	if path == "routing.dropParameters" && (before == true && after != nil || after == false) {
+		return ""
+	}
 	switch before := before.(type) {
 	case map[string]any:
 		later, _ := after.(map[string]any)
@@ -328,7 +333,7 @@ func widened(path string, before, after any) string {
 		case path == "access.networks.allow":
 		// A candidate must pass each policy's list of catalog IDs, so every list stays, or a shorter
 		// one that it holds whole.
-		case strings.HasPrefix(path, "routing.") && strings.HasSuffix(path, ".allow"):
+		case path == "routing.nodes.allow":
 			for _, member := range before {
 				if !slices.ContainsFunc(later, func(kept any) bool {
 					return !slices.ContainsFunc(kept.([]any), func(id any) bool { return !slices.Contains(member.([]any), id) })

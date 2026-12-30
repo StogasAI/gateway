@@ -493,8 +493,8 @@ func TestRemoteMCPCallsGoBackAsReturned(t *testing.T) {
 			mcpItemsAsTheProviderTook(t, body["input"], tookBody["input"])
 			// A call holds no decision, which the provider refuses, so the request goes on without one.
 			body, _, state := providerBody(t, "/v1/responses", cutToolCallRequest(t, exchange(t, capture, "call with a decision")))
-			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.DroppedParams(), []string{"input.approve"}) {
-				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.DroppedParams())
+			if strings.Contains(string(body["input"]), `"approve"`) || !slices.Equal(state.Resolution.UnknownFields(), []string{"input.approve"}) {
+				t.Fatalf("the provider gets %s without %v", body["input"], state.Resolution.UnknownFields())
 			}
 		})
 	}
@@ -714,10 +714,7 @@ func TestClaudeMCPToolListingReachesOnlyTheHostingsThatRunIt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				betas, _, err := catalog.Betas([]string{item.beta}, true)
-				if err != nil {
-					t.Fatal(err)
-				}
+				betas, _ := catalog.Betas([]string{item.beta})
 				_, err = catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: body, AnthropicBeta: betas})
 				if err == nil || !strings.Contains(err.Error(), "No deployment for this request runs "+catalog.ClaudeMCPToolListingVersion+".") {
 					t.Errorf("%s on %s: %v", item.name, deploymentID, err)

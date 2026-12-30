@@ -112,8 +112,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 							continue
 						}
 						// An object that holds a name that nobody knows goes on without the name, which the record says.
-						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.ContainsFunc(state.Resolution.DroppedParams(),
-							func(name string) bool { return strings.HasSuffix(name, ".other") }) {
+						if state, err := stateOf(t, api, deployment, field.with(other)); err != nil || !slices.Contains(state.Resolution.DroppedParams(), policy.UnknownFields) {
 							add("lost as another type", field.path)
 						}
 					}
@@ -122,14 +121,15 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				dropped := slices.DeleteFunc(state.Resolution.DroppedParams(), func(name string) bool { _, param := policy.RequestParams[name]; return !param })
+				dropped := state.Resolution.DroppedParams()
 				for setting, arrives := range arrives {
 					if named := slices.Contains(dropped, setting); named == arrives {
 						add(map[bool]string{false: "left out without a word", true: "sent although it is named as dropped"}[named], "settings."+setting)
 					}
 				}
 				for _, setting := range dropped {
-					if _, sent := arrives[setting]; !sent {
+					// A model that calls functions reads the grammar of a custom tool in a description.
+					if _, sent := arrives[setting]; !sent && setting != "tool_grammar" {
 						add("named as dropped although the request lacks it", "settings."+setting)
 					}
 				}
@@ -457,7 +457,7 @@ func settingAt(api, at string) string {
 
 // TestAnUnknownFieldReachesNoProvider puts a field that no API has into each object of the requests of
 // testdata/request_fields.json, for one deployment of each form that providers read. Where the gateway names the field
-// as unknown, the provider gets the bytes that it gets without the field, and the record holds the name.
+// as unknown, the provider gets the bytes that it gets without the field, and the record says that one went.
 func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 	data, err := os.ReadFile("testdata/request_fields.json")
 	if err != nil {
@@ -484,8 +484,12 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 						if err != nil {
 							return
 						}
-						unknown := slices.DeleteFunc(state.Resolution.DroppedParams(), func(name string) bool { return !strings.HasSuffix(name, "future_field") })
-						if len(unknown) == 0 {
+						unknown := state.Resolution.UnknownFields()
+						if slices.Contains(state.Resolution.DroppedParams(), policy.UnknownFields) != (len(unknown) > 0) {
+							t.Errorf("%s of %s: the record holds %v, and the gateway names %v", name, api, state.Resolution.DroppedParams(), unknown)
+						}
+						// The client names the members of configs, so the field is a tool's name there.
+						if len(unknown) == 0 || !strings.HasSuffix(unknown[0], "future_field") {
 							return
 						}
 						if _, sent, err := fieldsSent(t, api, deployment, changed); err != nil || sent != body {
@@ -509,8 +513,9 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 				t.Errorf("%d requests with an unknown field reached a provider's body, want at least 100", compared)
 			}
 			sent, _, state := providerBody(t, "/v1/chat/completions", `{"model":"deployment:`+deployment+`","future_field":"text","messages":[{"role":"user","content":"hi","rank":1}]}`)
-			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.Resolution.DroppedParams(), want) {
-				t.Errorf("the record names %v, want %v", state.Resolution.DroppedParams(), want)
+			if want := []string{"future_field", "messages.rank"}; len(sent) == 0 || !slices.Equal(state.Resolution.UnknownFields(), want) ||
+				!slices.Equal(state.Resolution.DroppedParams(), []string{policy.UnknownFields}) {
+				t.Errorf("the gateway names %v, want %v, and the record holds %v", state.Resolution.UnknownFields(), want, state.Resolution.DroppedParams())
 			}
 		})
 	}

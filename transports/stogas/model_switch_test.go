@@ -29,8 +29,8 @@ type earlierReply struct {
 // TestEveryRecordedReplyGoesOnWithEveryModel sends the recorded replies of every provider back as an earlier turn, on
 // each interface, to a deployment of each form, as a client does that changes the model within a conversation. Each
 // model gets every text, every call and result of a tool, and what code and MCP servers returned. It gets its own
-// author's reasoning and no other's, and the record names everything that it did not get. Only a compaction holds a
-// conversation back, because nothing else says what came before it.
+// author's reasoning and no other's. Only a compaction holds a conversation back, because nothing else says what came
+// before it. TestEveryModelGoesOnFromEarlierHostedCalls says which other calls of hosted tools a model gets.
 func TestEveryRecordedReplyGoesOnWithEveryModel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	replies := earlierReplies(t)
@@ -75,7 +75,6 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 	}
 	var sent any
 	decodeExactly(t, []byte(body), &sent)
-	dropped := droppedHistory(state)
 	reasons, reads, hosted := false, false, false
 	for _, part := range partsOf(reply) {
 		arrives := slices.ContainsFunc(append([]string{part.text}, part.asText...), func(text string) bool { return holds(sent, text) })
@@ -87,31 +86,14 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 			if arrives && !sameReader {
 				t.Errorf("%s shows it the reasoning of another author: %.120q", where, part.text)
 			}
-			// Gemini goes on from the last signature of a reply, so an earlier one is no loss.
-			if !arrives && !slices.Contains(dropped, part.kind) && !strings.Contains(reply.from, "gemini") {
-				t.Errorf("%s left out reasoning without a word: %.120q", where, part.text)
-			}
 		case !arrives && part.kind == "":
 			t.Errorf("%s lost %.120q", where, part.text)
-		case !arrives && !slices.Contains(dropped, part.kind):
-			t.Errorf("%s left out %s without a word: %.120q, names %v", where, part.kind, part.text, dropped)
 		}
 	}
 	// Claude does not take the thinking back that is bound to a call which it does not get as it was.
-	if reasons && !reads && (!slices.Contains(dropped, reasoningPart) || sameReader && !hosted) {
-		t.Errorf("%s lost the reply's reasoning, names %v", where, dropped)
+	if reasons && !reads && sameReader && !hosted {
+		t.Errorf("%s lost the reply's reasoning", where)
 	}
-}
-
-// droppedHistory lists the kinds of the conversation's items that a deployment got a request without.
-func droppedHistory(state *State) []string {
-	var kinds []string
-	for _, name := range state.Resolution.DroppedParams() {
-		if kind, history := strings.CutPrefix(name, "history."); history {
-			kinds = append(kinds, kind)
-		}
-	}
-	return kinds
 }
 
 // TestEveryModelGoesOnFromCallsOfOpenAIsTools sends a conversation with calls of OpenAI's shell, apply_patch and computer
@@ -156,9 +138,6 @@ func TestEveryModelGoesOnFromCallsOfOpenAIsTools(t *testing.T) {
 						t.Errorf("a call of %s lost %q: %s", tool, text, body)
 					}
 				}
-				if dropped := droppedHistory(state); len(dropped) > 0 {
-					t.Errorf("a call of %s names %v as left out", tool, dropped)
-				}
 			}
 		})
 	}
@@ -166,7 +145,7 @@ func TestEveryModelGoesOnFromCallsOfOpenAIsTools(t *testing.T) {
 
 // replyPart is something that a reply says.
 type replyPart struct {
-	// kind is what the record names where the deployment does not get the part, or "" for a part that each one gets.
+	// kind is reasoning or the hosted tool of a call, which a model can go without, or "" for a part that each one gets.
 	kind, text string
 	// hosted reports a call that the provider ran, and asText what the call reads as in the place of its ID.
 	hosted bool

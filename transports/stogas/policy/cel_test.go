@@ -107,17 +107,12 @@ func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 	// Some parameters have another name on some interfaces, and a policy names each by one.
-	const lacking = "use a parameter that a deployment can lack, such as 'seed', or the path of a field that the gateway does not know, such as 'messages.priority'"
 	for source, want := range map[string]string{
-		`'max_tokens' in request.params`:                             "request.params cannot be 'max_tokens'; use 'max_output_tokens'",
-		`request.params.exists(p, p == 'stop')`:                      "request.params cannot be 'stop'; use 'stop_sequences'",
-		`request.params.all(p, p in ['model', 'reasoning.effort'])`:  "request.params cannot be 'reasoning.effort'; use 'reasoning_effort'",
-		`'messages' in request.params`:                               "request.params cannot be 'messages'; use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
-		`'text.verbosity' in request.droppedParams`:                  "request.droppedParams cannot be 'text.verbosity'; use 'verbosity'",
-		`request.droppedParams.all(p, p in ['user', 'tool_choice'])`: "request.droppedParams cannot be 'tool_choice'; " + lacking,
-		`request.droppedParams == ['stop']`:                          "request.droppedParams cannot be 'stop'; " + lacking,
-		`request.droppedParams == ['messages[0].priority']`:          "request.droppedParams cannot be 'messages[0].priority'; " + lacking,
-		`request.reasoningEffort == 'extreme'`:                       "request.reasoningEffort cannot be 'extreme'; use",
+		`'max_tokens' in request.params`:                            "request.params cannot be 'max_tokens'; use 'max_output_tokens'",
+		`request.params.exists(p, p == 'stop')`:                     "request.params cannot be 'stop'; use 'stop_sequences'",
+		`request.params.all(p, p in ['model', 'reasoning.effort'])`: "request.params cannot be 'reasoning.effort'; use 'reasoning_effort'",
+		`'messages' in request.params`:                              "request.params cannot be 'messages'; use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
+		`request.reasoningEffort == 'extreme'`:                      "request.reasoningEffort cannot be 'extreme'; use",
 	} {
 		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", source, err, want)

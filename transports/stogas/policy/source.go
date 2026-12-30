@@ -205,7 +205,8 @@ type sourceBody struct {
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder *string `json:"fallbackOrder"`
 		// MissingEncryptionKeys is skip or refuse: see the MissingEncryptionKeys constants.
-		MissingEncryptionKeys *string `json:"missingEncryptionKeys"`
+		MissingEncryptionKeys *string         `json:"missingEncryptionKeys"`
+		DropParameters        *DropParameters `json:"dropParameters"`
 	} `json:"routing"`
 }
 
@@ -576,6 +577,9 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 	decoder := json.NewDecoder(bytes.NewReader(canonical))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&doc); err != nil {
+		if invalid := invalidConfig(""); errors.As(err, &invalid) {
+			return nil, invalid
+		}
 		return nil, configError("invalid source configuration: %v", err)
 	}
 	if doc.Schema != nil && *doc.Schema != "https://stogas.ai/schemas/policy-v1.json" {
@@ -634,6 +638,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 			}
 			config.Routing.MissingEncryptionKeys = *missing
 		}
+		config.Routing.DropParameters = doc.Routing.DropParameters
 	}
 
 	if err := config.validate(); err != nil {
@@ -1410,7 +1415,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	seenPlugins := map[*Plugins]int{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
-	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists []*Lists
+	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists, dropLists []*Lists
 	for index, entry := range sources {
 		scope, source := entry.Scope, entry.Value
 		if !scope.Valid() && scope != RequestScope || source == nil {
@@ -1550,6 +1555,10 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		if set&permissionMissingEncryptionKeys != 0 && missingKeys != MissingEncryptionKeysRefuse {
 			missingKeys = config.Routing.MissingEncryptionKeys
 		}
+		// A deployment may leave out a parameter that every policy lets it leave out.
+		if drops := config.Routing.DropParameters; drops != nil && allowed&permissionDropParameters != 0 {
+			dropLists = append(dropLists, (*Lists)(drops))
+		}
 		if q := config.Routing.Query; q != nil && allowed&permissionFilter != 0 {
 			filters = append(filters, q.Filters...)
 		}
@@ -1585,6 +1594,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 		out.Routing.FallbackOrder = sources[index].Value.Config.Routing.FallbackOrder
 	}
 	out.Routing.MissingEncryptionKeys = missingKeys
+	out.Routing.DropParameters = (*DropParameters)(combineLists(dropLists))
 	if placed := cmp.Or(requiredAffinity, defaultAffinity); placed != nil {
 		out.Routing.Affinity, out.affinityOrigin = placed.value, &placed.origin
 	}

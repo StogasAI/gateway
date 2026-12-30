@@ -81,8 +81,7 @@ func TestHostedCallsGoOnlyToTheProviderThatReadsThem(t *testing.T) {
 // file searches, shell commands and calls of MCP servers of several providers to each kind of model, with the tools
 // and without them. Each model gets the calls that it reads and none of the others, also where the gateway translates the
 // request to Chat Completions, which has no place for them. A run of code, a command of a hosted shell or a call of an MCP
-// server that the model does not read goes as a note, unless the client kept nothing of it. The record names the kinds that
-// a model got none of or not all.
+// server that the model does not read goes as a note, unless the client kept nothing of it.
 func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	catalogtest.UseFallback(t)
 	call := func(kind, id, fields string) string {
@@ -114,31 +113,26 @@ func TestEveryModelGoesOnFromEarlierHostedCalls(t *testing.T) {
 	for _, name := range names {
 		input = append(input, calls[name])
 	}
-	const search, everyCall = `{"type":"web_search"},{"type":"web_fetch"}`, "code_interpreter file_search mcp web_fetch web_search"
+	const search = `{"type":"web_search"},{"type":"web_fetch"}`
 	runs := []string{"gemini-run", "mcp-ran", "openai-run", "shell"}
+	openAIReads := []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"}
 	for deployment, test := range map[string]struct {
 		// tools are those of the request, which change nothing about the calls that the model gets.
-		tools   string
-		want    []string
-		dropped string
+		tools string
+		want  []string
 	}{
-		"deployment:openai-gpt-6-luna": {`{"type":"web_search"}`, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
-			"code_interpreter web_fetch web_search"},
-		"deployment:azure-gpt-5.6-sol": {geminiResponsesFunction, []string{"files", "gemini-run", "gemini-search", "mcp-ran", "mcp-refused", "openai-run", "openai-search", "shell"},
-			"code_interpreter web_fetch web_search"},
-		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run", "shell"}, everyCall},
-		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs, everyCall},
-		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs, everyCall},
-		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, runs, everyCall},
-		"deployment:aws-kimi-k3":                            {geminiResponsesFunction, runs, everyCall},
+		"deployment:openai-gpt-6-luna":                      {`{"type":"web_search"}`, openAIReads},
+		"deployment:azure-gpt-5.6-sol":                      {geminiResponsesFunction, openAIReads},
+		"deployment:anthropic-claude-sonnet-5-5":            {search, []string{"claude-fetch", "claude-search", "gemini-run", "mcp-ran", "openai-run", "shell"}},
+		"deployment:google-cloud-gemini-3.1-flash-lite":     {search + "," + geminiCodeInterpreter, runs},
+		"deployment:google-ai-studio-gemini-3.1-flash-lite": {search + "," + geminiCodeInterpreter, runs},
+		"deployment:google-cloud-muse-ember-1.1":            {geminiResponsesFunction, runs},
+		"deployment:aws-kimi-k3":                            {geminiResponsesFunction, runs},
 	} {
 		t.Run(deployment, func(t *testing.T) {
 			conversation := hostedCallConversation(deployment, input...)
 			for _, request := range []string{conversation, strings.TrimSuffix(conversation, "}") + `,"tools":[` + test.tools + `]}`} {
-				body, _, state := providerBody(t, "/v1/responses", request)
-				if dropped := strings.Join(droppedHistory(state), " "); dropped != test.dropped {
-					t.Errorf("the record names %q, want %q", dropped, test.dropped)
-				}
+				body, _, _ := providerBody(t, "/v1/responses", request)
 				delete(body, "tools")
 				sent := encodeJSON(t, body)
 				var got []string
@@ -259,12 +253,9 @@ func TestAConversationGoesOnBetweenOpenAIAndAzure(t *testing.T) {
 		decodeExactly(t, sent.Request.Body, &request)
 		deployment := map[string]string{"azure": "azure-gpt-5.6-luna", "openai": "openai-gpt-6-luna"}[sent.Provider]
 		request["model"] = json.RawMessage(`"deployment:` + deployment + `"`)
-		body, _, state := providerBody(t, "/v1/responses", encodeJSON(t, request))
+		body, _, _ := providerBody(t, "/v1/responses", encodeJSON(t, request))
 		if got, took := gjson.ParseBytes(body["input"]), gjson.GetBytes(want.Request.Body, "input"); !sameJSON(t, []byte(got.Raw), []byte(took.Raw)) {
 			t.Errorf("%s: the gateway sends %s, and the provider took %s", name, got.Raw, took.Raw)
-		}
-		if dropped := droppedHistory(state); len(dropped) > 0 {
-			t.Errorf("%s: the record names %v", name, dropped)
 		}
 	}
 }

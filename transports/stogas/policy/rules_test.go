@@ -793,7 +793,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "input.asciiOnly", "input.mediaTypes", "output.maxReasoningEffort", "output.maxTokens",
 		"plugins.classification", "plugins.export", "plugins.instructions", "plugins.pacing", "plugins.promptCaching", "plugins.redaction", "plugins.screening", "plugins.textExtraction.office",
-		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.fallbackOrder", "routing.fallbacks",
+		"plugins.textExtraction.pdf", "plugins.textExtraction.text", "routing.dropParameters", "routing.fallbackOrder", "routing.fallbacks",
 		"routing.filter", "routing.missingEncryptionKeys", "routing.nodes", "routing.retries",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
@@ -810,12 +810,11 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"provider.id == 'azure'","routing":{"fallbackOrder":"credentials"}}}}`,
 		`{"rules":{"r":{"when":"request.store","routing":{"fallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"'seed' in request.droppedParams","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
 		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","plugins":{"pacing":{"intervalMilliseconds":100}}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || !strings.Contains(err.Error(), "its condition reads what differs by deployment: author, model, deployment, route, provider or credential fields, or "+
-			"request.droppedParams, request.maxOutputTokens, request.reasoningEffort or request.store") {
+			"request.maxOutputTokens, request.reasoningEffort or request.store") {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
 	}
@@ -933,6 +932,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		`{"access":{"transports":{"allow":["e2ee"]}}}`,
 		`{"when":"provider.id == 'azure'","access":{"countries":{"deny":["US"]},"schedule":{"deny":[{"days":["mon"],"start":"00:00","end":"24:00","timeZone":"UTC"}]}}}`,
 		`{"routing":{"filter":"provider.id == 'azure'","nodes":{"allow":["gpt-5.6-sol"],"deny":["provider:openai"]}}}`,
+		`{"routing":{"dropParameters":{"deny":["seed"]}}}`,
 	} {
 		source, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
 		if err != nil {
@@ -946,7 +946,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if active.Access != nil || active.Routing.Query != nil || active.Routing.Nodes != nil {
+		if active.Access != nil || active.Routing.Query != nil || active.Routing.Nodes != nil || active.Routing.DropParameters != nil {
 			t.Fatalf("%s: a report-only rule changed the settings: %+v", body, active)
 		}
 		if len(active.ReportOnlyRules) != 1 || active.ReportOnlyRules[0].Origin != (Origin{Rule: "trial"}) {

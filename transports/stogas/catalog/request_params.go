@@ -19,10 +19,8 @@ import (
 type requestParams struct {
 	// names are the parameters that the request sends, in order (policy.RequestParams).
 	names []string
-	// unknown are the fields that the gateway does not know, which every deployment serves the request
-	// without (unknownFields), and grammars those of its custom tools, which only some models take (takesCustomTools).
-	unknown  []string
-	grammars func() []string
+	// unknown names the first of the fields that the gateway does not know (unknownFields).
+	unknown unknownFields
 	// fields are the request's top-level fields as routing read them, on route, and limits the names of its output
 	// limit there. thinking is what a Messages request says beside its Responses form, which messages marks.
 	fields   map[string]json.RawMessage
@@ -74,7 +72,6 @@ func saysNothing(field string, value json.RawMessage) bool {
 // each. own names those of ownFields that the request sent.
 func readRequestParams(raw map[string]json.RawMessage, route Route, input RequestInput, own []string, updates *configurationUpdates) (*requestParams, error) {
 	params := &requestParams{unknown: input.UnknownFields, fields: raw, route: route, limits: []string{"max_output_tokens"}, messages: input.messages, updates: updates,
-		grammars:    sync.OnceValue(func() []string { return toolGrammars(raw["tools"]) }),
 		marksPrompt: sync.OnceValue(func() bool { return promptMarked(raw) })}
 	if route == RouteChat {
 		params.limits = []string{"max_completion_tokens", "max_tokens"}
@@ -97,6 +94,12 @@ func readRequestParams(raw map[string]json.RawMessage, route Route, input Reques
 	sent := append(own, params.thinking.names...)
 	if input.standardOnly {
 		sent = append(sent, "service_tier")
+	}
+	if len(params.unknown) > 0 {
+		sent = append(sent, policy.UnknownFields)
+	}
+	if hasToolGrammar(raw["tools"]) {
+		sent = append(sent, toolGrammar)
 	}
 	params.names = paramNames(raw, sent, input.messages)
 	return params, nil
@@ -234,30 +237,33 @@ func (r *ResolvedRequest) reasoningLevel() string {
 	return level
 }
 
-// droppedParams lists, in order, what the candidate's deployment serves the request without, in whole or in part: the
-// parameters that it has no control for, by their names in policies, and by their paths the fields that the gateway does
-// not know and the grammars that the model is only told of.
+// droppedParams lists, in order, the parameters that the candidate's deployment serves the request without, in whole or
+// in part (preferences).
 func (r *ResolvedRequest) droppedParams() []string {
-	dropped := append([]string{}, r.params.unknown...)
+	var dropped []string
 	for _, name := range r.params.names {
 		if preference, ok := preferences[name]; ok && preference.dropped(r) {
 			dropped = append(dropped, name)
 		}
 	}
-	if !r.takesCustomTools() {
-		dropped = append(dropped, r.params.grammars()...)
-	}
-	return sortedNames(dropped)
+	return dropped
 }
 
-// DroppedParams lists, in order, what the deployment got the request without: what policies read as
-// request.droppedParams, and the kinds of the conversation's items that it does not take back (dropHistory). Policies do
-// not read those, because a conversation that goes on with another model loses its reasoning whatever the client sends.
+// DroppedParams lists, in order, the parameters that the deployment got the request without (policy.RequestParams).
 func (r *ResolvedRequest) DroppedParams() []string {
 	if r == nil {
 		return nil
 	}
-	return sortedNames(slices.Concat(r.dropped, r.droppedHistory))
+	return r.dropped
+}
+
+// UnknownFields names the first of the fields that the deployment got the request without because the gateway does not
+// know them. They are the client's own text, which goes back to the client alone and into no record.
+func (r *ResolvedRequest) UnknownFields() []string {
+	if r == nil || r.params == nil {
+		return nil
+	}
+	return r.params.unknown
 }
 
 // CappedParams lists, in order, the parameters that a cap of the request's policies lowered (policy.Output):

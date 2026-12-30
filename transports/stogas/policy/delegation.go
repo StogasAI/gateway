@@ -45,6 +45,7 @@ const (
 	permissionAffinity
 	permissionFallbackOrder
 	permissionMissingEncryptionKeys
+	permissionDropParameters
 	permissionScreening
 	permissionMaxTokens
 	permissionMaxReasoningEffort
@@ -92,7 +93,7 @@ var permissionSections = map[string]Permission{
 	"plugins.redaction":             permissionRedaction,
 	"plugins.screening":             permissionScreening,
 	"plugins.encrypted":             permissionEncryptedPlugins,
-	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys,
+	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys | permissionDropParameters,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
@@ -101,6 +102,7 @@ var permissionSections = map[string]Permission{
 	"routing.fallbacks":             permissionFallbacks,
 	"routing.fallbackOrder":         permissionFallbackOrder,
 	"routing.missingEncryptionKeys": permissionMissingEncryptionKeys,
+	"routing.dropParameters":        permissionDropParameters,
 	"delegation":                    permissionDelegation,
 }
 

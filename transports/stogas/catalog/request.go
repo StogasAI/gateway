@@ -57,6 +57,8 @@ var (
 	ErrProviderSelection        = APIError{Code: "provider_not_allowed", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested provider"}
 	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only at %s %s."}
 	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only with reasoning.mode %s."}
+	// ErrUnsupportedParameter names the parameters (parametersRefusal).
+	ErrUnsupportedParameter     = APIError{Code: "unsupported_parameter", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest}
 	ErrUnsupportedTool          = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Tool is not supported"}
 	ErrUnsupportedServiceTier   = APIError{Code: "unsupported_service_tier", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "service_tier must be auto, default, standard, flex, fast, priority, or ultrafast"}
 	ErrUnsupportedReasoningMode = APIError{Code: "unsupported_reasoning_mode", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.mode must be standard or pro"}
@@ -97,12 +99,6 @@ func refusalBy(err error, by billing.RefusedBy) error {
 		return public
 	}
 	return errors.Join(public, err)
-}
-
-// unknownParameter refuses a top-level field outside the route's contract,
-// with OpenAI's wording.
-func unknownParameter(name string) APIError {
-	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "Unknown parameter: '" + name + "'.", Param: name}
 }
 
 func (e APIError) Error() string {
@@ -224,8 +220,8 @@ type RequestInput struct {
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
 	// AnthropicBeta holds the anthropic-beta values that a Messages request carries to the hostings
-	// that take them, and UnknownFields what the request's headers and body name that the gateway does
-	// not know, which the request goes on without (Betas, unknownFields).
+	// that take them, and UnknownFields names the first of what the request holds that the gateway does
+	// not know and goes on without (Betas, unknownFields).
 	AnthropicBeta []string
 	UnknownFields []string
 	Body          []byte
@@ -446,10 +442,10 @@ type ResolvedRequest struct {
 	// leaves the tier to the model. Fast and Ultrafast run lower where a route lacks them
 	// (servingTiers), so the deployment can name another tier.
 	requestedTier string
-	// params are what the request sets beside its prompt, or nil where no request is served. dropped are those that
-	// the deployment serves it without, and droppedHistory the kinds of the conversation's items (DroppedParams).
-	params                  *requestParams
-	dropped, droppedHistory []string
+	// params are what the request sets beside its prompt, or nil where no request is served, and dropped those that
+	// the deployment serves it without (DroppedParams).
+	params  *requestParams
+	dropped []string
 	// capped are the parameters that a policy's cap lowered (CappedParams), and instructions the text that the
 	// policies put in front of the request's system prompt.
 	capped       []string
@@ -680,11 +676,14 @@ type requestPricingContext struct {
 	ToolTypes []string
 }
 
-// RoutingPreference is what a request asks of routing: the providers of its provider field and
-// the service tier that it prefers.
+// RoutingPreference is what a request asks of routing: its provider field and the service tier that
+// it prefers.
 type RoutingPreference struct {
 	Only  []string
 	Order []string
+	// RequireParameters leaves out the deployments that would serve the request without one of its
+	// parameters, as OpenRouter's require_parameters does. A field that no deployment knows removes none.
+	RequireParameters bool
 	// Tier is a requested tier above Standard, which ranks the deployments that run at it first.
 	Tier string
 }
@@ -744,9 +743,7 @@ func (input RequestInput) inResponsesForm() (RequestInput, error) {
 		return input, err
 	}
 	unknown, _ := values[unknownFieldsKey{}].([]string)
-	if refused := input.goWithout(unknown); refused != "" {
-		return input, messagesError(refused, unknownInput)
-	}
+	input.UnknownFields = slices.Concat(input.UnknownFields, unknown)
 	input.standardOnly = rawStringValue(input.Fields["service_tier"]) == "standard_only"
 	// Nothing reads the client's form again, so the plan keeps one copy of the request.
 	input.Body, input.Fields = nil, responses
@@ -1575,9 +1572,7 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 		if err != nil {
 			return nil, err
 		}
-		if refused := input.goWithout(unknown); refused != "" {
-			return nil, unknownParameter(refused)
-		}
+		input.UnknownFields = slices.Concat(input.UnknownFields, unknown)
 	}
 	return planRoutes(input, route, rawData)
 }
@@ -2089,9 +2084,15 @@ func requestProviderPreference(rawData map[string]json.RawMessage) (RoutingPrefe
 	if err := sonic.Unmarshal(raw, &object); err != nil || object == nil {
 		return RoutingPreference{}, errProviderPreferenceShape
 	}
+	var preference RoutingPreference
+	required := object["require_parameters"]
 	for key := range object {
 		switch key {
 		case "only", "order":
+		case "require_parameters":
+			if err := sonic.Unmarshal(required, &preference.RequireParameters); err != nil {
+				return RoutingPreference{}, errProviderPreferenceShape
+			}
 		default:
 			return RoutingPreference{}, errProviderPreferenceShape
 		}
@@ -2104,10 +2105,11 @@ func requestProviderPreference(rawData map[string]json.RawMessage) (RoutingPrefe
 	if err != nil {
 		return RoutingPreference{}, err
 	}
-	if len(only) == 0 && len(order) == 0 {
+	if len(only) == 0 && len(order) == 0 && required == nil {
 		return RoutingPreference{}, errProviderPreferenceShape
 	}
-	return RoutingPreference{Only: only, Order: order}, nil
+	preference.Only, preference.Order = only, order
+	return preference, nil
 }
 
 func providerStringList(raw json.RawMessage) ([]string, error) {
@@ -2135,7 +2137,7 @@ func providerStringList(raw json.RawMessage) ([]string, error) {
 	return out, nil
 }
 
-var errProviderPreferenceShape = APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "provider must be a non-empty string or an object with provider only/order lists"}
+var errProviderPreferenceShape = APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "provider must be a non-empty string or an object with provider only/order lists and require_parameters"}
 
 func resolvedRequest(
 	route Route,

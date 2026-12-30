@@ -357,36 +357,26 @@ var messagesBetas = map[string]bool{
 	"claude-code-20250219": true,
 }
 
-// Betas reads the anthropic-beta headers of a request. It returns the values that go on to the hostings that
-// take them, and names those that the gateway does not know, which the request goes on without as it does
-// without an unknown field (unknownFields). The other routes take no value, because their fields turn on
-// Claude's features. A value that no record would hold fails with the token that Claude Code reads as a
-// rejected capability, and Claude Code sends the request again without the value.
-func Betas(headers []string, messages bool) (carried, unknown []string, err error) {
+// Betas reads the anthropic-beta headers of a Messages request. It returns the values that go on to the hostings
+// that take them, and names those that the gateway does not know, which the request goes on without as it does
+// without an unknown field (unknownFields).
+func Betas(headers []string) (carried, unknown []string) {
+	var names unknownFields
 	for _, header := range headers {
 		for value := range strings.SplitSeq(header, ",") {
 			value = strings.TrimSpace(value)
 			carry, known := messagesBetas[value]
-			name := "anthropic-beta." + value
 			switch {
 			case value == "":
-			case known && messages:
-				if carry && !slices.Contains(carried, value) {
-					carried = append(carried, value)
-				}
-			case slices.Contains(unknown, name):
-			case !plainName(value):
-				return nil, nil, APIError{StatusCode: http.StatusBadRequest, Code: "unsupported_request", Type: ErrorTypeInvalidRequest, Message: "capability_rejected: beta_header:" + value}
-			default:
-				unknown = append(unknown, name)
+			case !known:
+				names.add("anthropic-beta." + value)
+			case carry && !slices.Contains(carried, value):
+				carried = append(carried, value)
 			}
 		}
 	}
-	return carried, unknown, nil
+	return carried, names
 }
-
-// unknownInput is what Anthropic's API says of a field that it does not take.
-const unknownInput = "Extra inputs are not permitted"
 
 func messagesError(path, message string) error {
 	if path != "" {
@@ -416,8 +406,6 @@ func messagesFieldError(found *misfit) error {
 	}
 	path := strings.Join(steps, ".")
 	switch found.problem {
-	case unknownName:
-		return messagesError(path, unknownInput)
 	case missingTag:
 		return messagesError(path, "Field required")
 	case refusedName:

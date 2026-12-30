@@ -126,15 +126,15 @@ func TestAToolNamesNoCallerOfClaude(t *testing.T) {
 	}
 }
 
-// What the program tool may gain goes on without a setting that nobody knows, and the record names it.
+// What the program tool may gain goes on without a setting that nobody knows, and a dry run names it.
 func TestAProgramToolGoesOnWithoutAnUnknownSetting(t *testing.T) {
 	catalogtest.UseFallback(t)
 	state, err := recordedState(t, "/v1/responses", programsRequest("openai-gpt-6-luna", `[{"type":"programmatic_tool_calling","runtime":"v9"}]`, `"hi"`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if named := state.Resolution.DroppedParams(); !slices.Equal(named, []string{"tools.runtime"}) {
-		t.Errorf("the record names %v", named)
+	if named := state.Resolution.UnknownFields(); !slices.Equal(named, []string{"tools.runtime"}) {
+		t.Errorf("the gateway names %v", named)
 	}
 	if sent := sentBody(t, state).Get("tools").Raw; !sameJSON(t, []byte(sent), []byte(`[`+programTool+`]`)) {
 		t.Errorf("sent %s", sent)
@@ -199,9 +199,6 @@ func TestAProgramGoesOnWithTheAccountThatRanIt(t *testing.T) {
 				if strings.Contains(body.Raw, left) {
 					t.Errorf("sent %s: %s", left, body.Raw)
 				}
-			}
-			if named := droppedHistory(state); len(named) > 0 {
-				t.Errorf("the record names %v, and the model misses nothing", named)
 			}
 		})
 	}

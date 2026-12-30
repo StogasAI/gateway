@@ -101,11 +101,12 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		if rule.Targets, err = parseTargets("rule", name, fields); err != nil {
 			return nil, err
 		}
-		// A report-only rule names what would have refused a request. Only access, the node lists
-		// and the routing filter refuse one by themselves: the body that an input check reads differs from
-		// pair to pair, and the other settings change how a request runs instead of whether it runs.
+		// A report-only rule names what would have refused a request. Only access, the node lists, the
+		// routing filter and the parameters that must take effect refuse one by themselves: the body that an
+		// input check reads differs from pair to pair, and the other settings change how a request runs
+		// instead of whether it runs.
 		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
-			return nil, configError("rule %q with mode report_only can set only access, routing.nodes and routing.filter", name)
+			return nil, configError("rule %q with mode report_only can set only access, routing.nodes, routing.filter and routing.dropParameters", name)
 		}
 		rule.Value, err = document.source.compile(plugins, compiler)
 		if err != nil {
@@ -269,7 +270,7 @@ type ReportOnlyRule struct {
 
 // reportSettings are what a report-only rule can set: the settings that refuse a request by
 // themselves.
-const reportSettings = accessUnits | permissionNodes | permissionFilter
+const reportSettings = accessUnits | permissionNodes | permissionFilter | permissionDropParameters
 
 // One order, fallback count and order, total wait and pacing of the reply apply to every
 // candidate of a request. Each call's output idle wait and retries come from its own pair.

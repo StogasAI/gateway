@@ -514,6 +514,9 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
 	check("missing keys", func(c *Config) bool { return c.Routing.RefusesMissingKeys() }, active.MissingEncryptionKeysOrigin)
 	check("nodes", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.NodesOrigin(anyNames, &candidate) })
+	dropped := [][]string{nil, {"seed"}, {"top_k"}, {"temperature", "unknown_fields"}, {"seed", "top_k"}, {"unknown_fields"}}[rng.IntN(6)]
+	check("dropped parameters "+strings.Join(dropped, " "), func(c *Config) bool { return len(c.DropParameters().Refuses(dropped)) > 0 },
+		func() (Origin, bool) { return active.DropParametersOrigin(dropped) })
 	for index, want := range filters {
 		if got, found := active.FilterOrigin(index); !found || got != want {
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))
@@ -552,8 +555,7 @@ var requestWidePaths = []string{"routing.fallbacks", "routing.fallbackOrder", "t
 
 // refusalPaths are what a report-only rule can hold.
 func refusalPath(path string) bool {
-	return strings.HasPrefix(path, "access.") || path == "routing.filter" || strings.HasSuffix(path, ".allow") && strings.HasPrefix(path, "routing.") ||
-		strings.HasSuffix(path, ".deny") && strings.HasPrefix(path, "routing.")
+	return strings.HasPrefix(path, "access.") || strings.HasPrefix(path, "routing.nodes.") || path == "routing.filter" || path == "routing.dropParameters"
 }
 
 // The random chains below cover every setting, so a new one fails here until it has values.

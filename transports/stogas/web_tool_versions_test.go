@@ -243,8 +243,8 @@ func TestResponsesRouteTakesClaudeToolVersions(t *testing.T) {
 	for tool, want := range map[string]string{
 		`{"type":"web_search_20260318","response_inclusion":"excluded","allowed_callers":["direct"]}`: `{"type":"web_search_20260318","name":"web_search","response_inclusion":"excluded","allowed_callers":["direct"]}`,
 		`{"type":"web_fetch_20260309","use_cache":false}`:                                             `{"type":"web_fetch_20260309","name":"web_fetch","use_cache":false}`,
-		`{"type":"web_search"}`:                                              `{"type":"web_search_20250305","name":"web_search"}`,
-		`{"type":"web_search_20270101"}`:                                     `{"type":"web_search_20270101","name":"web_search"}`,
+		`{"type":"web_search"}`:          `{"type":"web_search_20250305","name":"web_search"}`,
+		`{"type":"web_search_20270101"}`: `{"type":"web_search_20270101","name":"web_search"}`,
 		`{"type":"web_fetch","allowed_callers":["code_execution_20260120"]}`: `{"type":"web_fetch_20250910","name":"web_fetch","allowed_callers":["code_execution_20260120"]}`,
 		`{"type":"code_interpreter","container":{"type":"auto"}}`:            `{"type":"code_execution_20250825","name":"code_execution"}`,
 		`{"type":"code_execution_20260521"}`:                                 `{"type":"code_execution_20260521","name":"code_execution"}`,
