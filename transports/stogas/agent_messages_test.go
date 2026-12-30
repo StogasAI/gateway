@@ -748,7 +748,7 @@ func claudeAgentCalls(t *testing.T, client, name, input string) []*schemas.Respo
 		}
 	}))
 	t.Cleanup(server.Close)
-	implementation, err := newCoreProvider(schemas.Anthropic, schemas.Anthropic, server.URL, &providerTransport{newProviderClients(nil, false, true)})
+	implementation, err := newCoreProvider(schemas.Anthropic, schemas.Anthropic, server.URL, &providerTransport{localClients()})
 	if err != nil {
 		t.Fatal(err)
 	}

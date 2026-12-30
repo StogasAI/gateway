@@ -2,7 +2,6 @@ package stogas
 
 import (
 	"context"
-	"crypto/tls"
 	"time"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
@@ -10,7 +9,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
-	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/valyala/fasthttp"
@@ -91,51 +89,13 @@ func (t *providerTransport) RoundTrip(_ *fasthttp.HostClient, request *fasthttp.
 	return false, t.clients.For(ctx).Do(request, response)
 }
 
-// providerConnectTimeout bounds the name lookup and the TCP connection of a call, and then its TLS
-// handshake, which nothing else ends before the request's own deadline. It leaves time for three
-// repeats of a lost first packet.
-const providerConnectTimeout = 10 * time.Second
-
-// newProviderClients builds the clients that send the calls of every provider. A confidential
-// gateway outside local development has one for each key exchange rule that a route can state, and
-// another gateway has one client for both. tlsConfig is nil, or adds the certificates of a test's
-// server.
-func newProviderClients(tlsConfig *tls.Config, confidential, allowPrivateNetwork bool) providerio.Clients {
-	if !confidential {
-		client := newProviderClient(tlsConfig, allowPrivateNetwork)
-		return providerio.Clients{PostQuantum: client, HybridOrP384: client}
-	}
-	return providerio.Clients{
-		PostQuantum:  preferStrongestHybrid(newProviderClient(keyexchange.RequirePostQuantum(tlsConfig), allowPrivateNetwork)),
-		HybridOrP384: preferStrongestHybrid(newProviderClient(keyexchange.RequireHybridOrP384(tlsConfig), allowPrivateNetwork)),
-	}
-}
-
-// preferStrongestHybrid makes client open its TLS connections with the strongest hybrid that each
-// host takes.
-func preferStrongestHybrid(client *fasthttp.Client) *fasthttp.Client {
-	dialer := keyexchange.NewDialer(client.Dial, client.TLSConfig, providerConnectTimeout)
-	client.ConfigureClient = func(host *fasthttp.HostClient) error {
-		if host.IsTLS {
-			host.Dial = dialer.Dial
-		}
-		return nil
-	}
-	return client
-}
-
 // ProviderConnections is how many connections a client opens to one host, core's own limit. A
 // further call waits for a free one.
 const ProviderConnections = schemas.DefaultMaxConnsPerHost
 
 // newProviderClient builds a client with the connection limits that core gives a provider's own.
-func newProviderClient(tlsConfig *tls.Config, allowPrivateNetwork bool) *fasthttp.Client {
-	// Core's dialer refuses private addresses and takes its timeout from its client's read timeout,
-	// which for calls has to be a whole reply's.
-	dialer := utils.ConfigureDialer(&fasthttp.Client{ReadTimeout: providerConnectTimeout}, allowPrivateNetwork)
+func newProviderClient() *fasthttp.Client {
 	return &fasthttp.Client{
-		Dial:                dialer.Dial,
-		TLSConfig:           tlsConfig,
 		ReadTimeout:         billing.GatewayRequestLifetime,
 		WriteTimeout:        billing.GatewayRequestLifetime,
 		MaxConnWaitTimeout:  billing.GatewayRequestLifetime,

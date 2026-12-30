@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -23,11 +24,22 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/valyala/fasthttp"
+	"golang.org/x/sys/unix"
 )
 
 // sendThrough sends one request through a transport, as the client of a core provider does.
 func sendThrough(ctx context.Context, transport fasthttp.RoundTripper, request *fasthttp.Request, response *fasthttp.Response) error {
 	return providerutils.DoStreamingRequest(ctx, &fasthttp.Client{Transport: transport, RetryIfErr: retryUnsent}, request, response)
+}
+
+// localClients are the clients of a gateway in local development, which reach a test's servers.
+func localClients() providerio.Clients {
+	return providerio.Connections{AllowPrivateNetwork: true}.Clients(newProviderClient)
+}
+
+// confidentialClients are the clients of a confidential gateway, which trust a test's server.
+func confidentialClients(trusted *tls.Config) providerio.Clients {
+	return providerio.Connections{Confidential: true, AllowPrivateNetwork: true, TLS: trusted}.Clients(newProviderClient)
 }
 
 // keyExchangeServer is a provider that offers only the given TLS 1.3 groups, with the TLS
@@ -73,7 +85,7 @@ func TestAConfidentialGatewayRefusesAKeyExchangeBelowTheRoutesRule(t *testing.T)
 			served.Add(1)
 			_, _ = io.WriteString(w, "ok")
 		})
-		transport := &providerTransport{newProviderClients(trusted, true, true)}
+		transport := &providerTransport{confidentialClients(trusted)}
 		for _, test := range server.calls {
 			t.Run(server.name+", "+test.name, func(t *testing.T) {
 				before := served.Load()
@@ -104,7 +116,7 @@ func TestAConfidentialGatewayUsesTheStrongestHybridOfAHost(t *testing.T) {
 		w.Header().Set("Connection", "close")
 		_, _ = io.WriteString(w, request.TLS.CurveID.String())
 	})
-	transport := &providerTransport{newProviderClients(trusted, true, true)}
+	transport := &providerTransport{confidentialClients(trusted)}
 	for _, postQuantum := range []bool{true, false} {
 		ctx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
 		providerio.SetKeyExchange(ctx, postQuantum)
@@ -134,7 +146,7 @@ func TestAConfidentialGatewayUsesTheStrongestHybridOfAHost(t *testing.T) {
 func TestAGatewayOutsideConfidentialProductionRequiresNoKeyExchange(t *testing.T) {
 	var served atomic.Int64
 	url, trusted := keyExchangeServer(t, []tls.CurveID{tls.X25519}, func(http.ResponseWriter, *http.Request) { served.Add(1) })
-	clients := newProviderClients(trusted, false, true)
+	clients := providerio.Connections{AllowPrivateNetwork: true, TLS: trusted}.Clients(newProviderClient)
 	if clients.PostQuantum != clients.HybridOrP384 {
 		t.Fatal("two clients without a key exchange rule")
 	}
@@ -172,7 +184,7 @@ func TestCorePassesARoutesKeyExchangeToItsCall(t *testing.T) {
 			"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\n"+
 			"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
 	})
-	implementation, err := newCoreProvider(schemas.Anthropic, schemas.Anthropic, url, &providerTransport{newProviderClients(trusted, true, true)})
+	implementation, err := newCoreProvider(schemas.Anthropic, schemas.Anthropic, url, &providerTransport{confidentialClients(trusted)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +220,7 @@ func TestCorePassesARoutesKeyExchangeToItsCall(t *testing.T) {
 // A confidential gateway's two clients differ only in the key exchange, and every provider sends
 // its calls through them, Chutes on its standard route.
 func TestConfidentialProviderClientsDifferOnlyInTheKeyExchange(t *testing.T) {
-	clients := newProviderClients(nil, true, false)
+	clients := confidentialClients(nil)
 	for name, test := range map[string]struct {
 		client *fasthttp.Client
 		groups []tls.CurveID
@@ -234,7 +246,7 @@ func (r *recordingEncryptedTransport) RoundTrip(*fasthttp.HostClient, *fasthttp.
 }
 
 func newTestChutesTransport(encrypted fasthttp.RoundTripper) *chutesTransport {
-	return &chutesTransport{encrypted: encrypted, standard: &providerTransport{newProviderClients(nil, false, true)}}
+	return &chutesTransport{encrypted: encrypted, standard: &providerTransport{localClients()}}
 }
 
 func chutesChatRequest(url string) *fasthttp.Request {
@@ -345,4 +357,134 @@ func TestChutesCallWithoutRouteDecisionIsRefusedBeforeSending(t *testing.T) {
 	if !errors.As(err, &refused) || refused.Outcome != outcome.ProviderUnavailable || !chutese2ee.NotSent(ctx) || plain.Load() != 0 {
 		t.Fatalf("the call failed with %v after %d plain requests", err, plain.Load())
 	}
+}
+
+// vanish makes the other end of conn see a machine that is gone. The kernel of conn's side drops each
+// packet without a signature from then on, and the other end signs none.
+func vanish(t *testing.T, conn net.Conn) {
+	t.Helper()
+	raw, err := conn.(*net.TCPConn).SyscallConn()
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	signature := unix.TCPMD5Sig{Keylen: 1}
+	peer := (*unix.RawSockaddrInet4)(unsafe.Pointer(&signature.Addr))
+	peer.Family = unix.AF_INET
+	copy(peer.Addr[:], conn.RemoteAddr().(*net.TCPAddr).IP.To4())
+	if controlled := raw.Control(func(fd uintptr) {
+		err = unix.SetsockoptTCPMD5Sig(int(fd), unix.IPPROTO_TCP, unix.TCP_MD5SIG, &signature)
+	}); controlled != nil || err != nil {
+		t.Errorf("the server cannot vanish: %v, %v", controlled, err)
+	}
+}
+
+type connKey struct{}
+
+// A machine that fails, or a network that does, sends no reset. Whatever a call was doing then, it ends
+// after 25 seconds with a lost connection, so that a retry or a fallback can follow. Linux alone would
+// repeat a request that nobody received for more than 15 minutes.
+func TestACallEndsSoonAfterItsProviderVanished(t *testing.T) {
+	t.Parallel()
+	const reply = `{"id":"chatcmpl-1","object":"chat.completion","created":1,"model":"gpt-5","choices":[{"index":0,"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`
+	const started = `data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-5","choices":[{"index":0,"delta":{"role":"assistant","content":"hi"}}]}` + "\n\n"
+	for _, moment := range []string{"before the request", "before the reply", "in the middle of a stream"} {
+		t.Run(moment, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			conns, ended := make(chan net.Conn, 1), make(chan struct{})
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+				calls.Add(1)
+				_, _ = io.Copy(io.Discard, request.Body)
+				conn := request.Context().Value(connKey{}).(net.Conn)
+				if moment == "before the request" {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, reply)
+					conns <- conn
+					return
+				}
+				if moment == "in the middle of a stream" {
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = io.WriteString(w, started)
+					w.(http.Flusher).Flush()
+				}
+				// What was sent so far arrives first.
+				time.Sleep(200 * time.Millisecond)
+				vanish(t, conn)
+				<-ended
+			}))
+			server.Config.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
+				return context.WithValue(ctx, connKey{}, conn)
+			}
+			server.Start()
+			t.Cleanup(server.Close)
+			t.Cleanup(func() { close(ended) })
+
+			gateway := testProviders(t, schemas.OpenAI, server.URL)
+			call := func() *schemas.BifrostError {
+				// The limits of the request itself come later.
+				ctx, cancel := schemas.NewBifrostContextWithTimeout(t.Context(), time.Minute)
+				t.Cleanup(cancel)
+				if moment != "in the middle of a stream" {
+					SetState(ctx, testCallState(schemas.OpenAI, schemas.ChatCompletionRequest))
+					_, failure := gateway.Call(ctx, testCall(schemas.OpenAI, "gpt-5", false, false))
+					return failure
+				}
+				SetState(ctx, testCallState(schemas.OpenAI, schemas.ChatCompletionStreamRequest))
+				stream, failure := gateway.Stream(ctx, testCall(schemas.OpenAI, "gpt-5", false, true))
+				if failure != nil {
+					t.Fatalf("the stream did not start: %s", failure.GetErrorString())
+				}
+				for chunk := range stream.Chunks {
+					if chunk.BifrostError != nil {
+						failure = chunk.BifrostError
+					}
+				}
+				return failure
+			}
+			if moment == "before the request" {
+				if failure := call(); failure != nil {
+					t.Fatal(failure.GetErrorString())
+				}
+				vanish(t, <-conns)
+			}
+			start := time.Now()
+			failure := call()
+			if took := time.Since(start); took < 20*time.Second || took > 35*time.Second {
+				t.Errorf("the call ended after %s", took)
+			}
+			if got := outcome.Of(failure); got != outcome.ConnectionError || calls.Load() != 1 {
+				t.Errorf("%d requests arrived, and the call ended as %s: %s", calls.Load(), got, failure.GetErrorString())
+			}
+		})
+	}
+}
+
+// A server that takes nothing more of a request for as long gets no more time either. It cannot have
+// run a request that it does not have, so the call may go out again.
+func TestACallEndsWhenItsProviderStopsReading(t *testing.T) {
+	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if conn, err := listener.Accept(); err == nil {
+			accepted <- conn
+		}
+	}()
+	request, response := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
+	defer fasthttp.ReleaseRequest(request)
+	defer fasthttp.ReleaseResponse(response)
+	request.SetRequestURI("http://" + listener.Addr().String())
+	request.Header.SetMethod(http.MethodPost)
+	request.SetBodyRaw(make([]byte, 64<<20)) // more than the kernel takes for a server that does not read
+	start := time.Now()
+	err = sendThrough(t.Context(), &providerTransport{localClients()}, request, response)
+	if took := time.Since(start); !providerutils.RequestNotSent(err) || took < 20*time.Second || took > 35*time.Second {
+		t.Fatalf("the call ended after %s: %v", took, err)
+	}
+	_ = (<-accepted).Close()
 }

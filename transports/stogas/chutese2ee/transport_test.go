@@ -975,8 +975,34 @@ func TestAuthorizationIsStrictlyParsed(t *testing.T) {
 	}
 }
 
+// An invocation moves to the strongest hybrid that its host takes, as every other provider call does.
+func TestAnInvocationUsesTheStrongestHybridOfItsHost(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		_, _ = io.WriteString(response, request.TLS.CurveID.String())
+	}))
+	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024}}
+	server.StartTLS()
+	defer server.Close()
+	trusted := server.Client().Transport.(*http.Transport).TLSClientConfig
+	client := newInvokeClients(providerio.Connections{Confidential: true, TLS: trusted}, false, time.Minute).PostQuantum
+	defer client.CloseIdleConnections()
+	request, response := fasthttp.AcquireRequest(), fasthttp.AcquireResponse()
+	defer fasthttp.ReleaseRequest(request)
+	defer fasthttp.ReleaseResponse(response)
+	request.SetRequestURI(server.URL)
+	request.SetConnectionClose()
+	for deadline := time.Now().Add(10 * time.Second); string(response.Body()) != tls.SecP384r1MLKEM1024.String(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("invocations still use %s", response.Body())
+		}
+		if err := client.Do(request, response); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestInvokeClientKeepsRequestWriteTimeoutForStreams(t *testing.T) {
-	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 10*time.Minute)
+	client := newInvokeClient(true, 10*time.Minute)
 	if client.WriteTimeout != 5*time.Minute {
 		t.Fatalf("stream write timeout = %s, want 5m", client.WriteTimeout)
 	}
@@ -995,7 +1021,7 @@ func TestInvokeClientBoundsAStalledUnaryResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, false, 25*time.Millisecond)
+	client := newInvokeClient(false, 25*time.Millisecond)
 	defer client.CloseIdleConnections()
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()
@@ -1020,7 +1046,7 @@ func TestAStalledStreamEndsWithItsCall(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, true, 10*time.Minute)
+	client := newInvokeClient(true, 10*time.Minute)
 	defer client.CloseIdleConnections()
 	request := fasthttp.AcquireRequest()
 	response := fasthttp.AcquireResponse()

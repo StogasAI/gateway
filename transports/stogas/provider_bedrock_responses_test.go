@@ -197,7 +197,7 @@ func runBedrockTurn(t *testing.T, account, client, reply string) bedrockTurn {
 	}))
 	t.Cleanup(server.Close)
 	core := resolution.CoreProvider()
-	implementation, err := newCoreProvider(core, schemas.OpenAI, server.URL, &providerTransport{newProviderClients(nil, false, true)})
+	implementation, err := newCoreProvider(core, schemas.OpenAI, server.URL, &providerTransport{localClients()})
 	if err != nil {
 		t.Fatal(err)
 	}

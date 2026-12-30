@@ -67,7 +67,7 @@ func googleAIStudioBaseURL(config Config) string {
 // newProviders builds each of core's providers that a route of the catalog names. Chutes has none
 // without the key of Stogas's own account.
 func newProviders(config Config, chutes *chutese2ee.Transport) (providers, error) {
-	transport := &providerTransport{newProviderClients(nil, confidentialProduction(config), config.AllowPrivateProviderNetwork)}
+	transport := &providerTransport{providerConnections(config).Clients(newProviderClient)}
 	baseURLs := map[schemas.ModelProvider]string{
 		schemas.OpenAI:    config.OpenAIBaseURL,
 		schemas.Anthropic: config.AnthropicBaseURL,

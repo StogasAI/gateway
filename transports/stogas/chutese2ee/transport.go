@@ -3,7 +3,6 @@ package chutese2ee
 import (
 	"context"
 	"crypto/sha512"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
-	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
@@ -29,11 +27,10 @@ type Options struct {
 	// NVIDIAServiceKey is NVIDIA's attestation service key, or "" to send GPU evidence without one.
 	NVIDIAServiceKey        string
 	RequireProductionOrigin bool
-	// RequirePostQuantumTLS is set for a confidential gateway outside local development. Its
-	// connections to Chutes' API then require a post-quantum hybrid key exchange, and each
-	// invocation requires what the catalog states for its route (providerio.SetKeyExchange).
-	RequirePostQuantumTLS bool
-	RequestTimeout        time.Duration
+	// Connections carry the invocations. Confidential ones to the rest of Chutes' API require a
+	// post-quantum hybrid key exchange, whatever the catalog states for a route.
+	Connections    providerio.Connections
+	RequestTimeout time.Duration
 }
 
 type invocationMetadataKey struct{}
@@ -168,7 +165,7 @@ func New(options Options) (*Transport, error) {
 		options.APIKey,
 		options.APIBaseURL,
 		options.RequireProductionOrigin,
-		options.RequirePostQuantumTLS,
+		options.Connections.Confidential,
 	)
 	if err != nil {
 		return nil, err
@@ -194,30 +191,21 @@ func New(options Options) (*Transport, error) {
 	}
 	transport.managedFingerprint = fingerprintCredential(api.apiKey)
 	transport.credentials = make(map[credentialFingerprint]*credentialState)
-	transport.unaryClients = newInvokeClients(options.RequirePostQuantumTLS, false, options.RequestTimeout)
-	transport.streamClients = newInvokeClients(options.RequirePostQuantumTLS, true, options.RequestTimeout)
+	transport.unaryClients = newInvokeClients(options.Connections, false, options.RequestTimeout)
+	transport.streamClients = newInvokeClients(options.Connections, true, options.RequestTimeout)
 	transport.credentialCleanupStop = make(chan struct{})
 	transport.credentialCleanupDone = make(chan struct{})
 	go transport.cleanupCredentials()
 	return transport, nil
 }
 
-// newInvokeClients builds the clients that send invocations. A confidential gateway has one for
-// each key exchange rule that a route can state, and another gateway has one client for both.
-func newInvokeClients(confidential, streaming bool, requestTimeout time.Duration) providerio.Clients {
-	if !confidential {
-		client := newInvokeClient(&tls.Config{MinVersion: tls.VersionTLS13}, streaming, requestTimeout)
-		return providerio.Clients{PostQuantum: client, HybridOrP384: client}
-	}
-	return providerio.Clients{
-		PostQuantum:  newInvokeClient(keyexchange.RequirePostQuantum(nil), streaming, requestTimeout),
-		HybridOrP384: newInvokeClient(keyexchange.RequireHybridOrP384(nil), streaming, requestTimeout),
-	}
+// newInvokeClients builds the clients that send invocations.
+func newInvokeClients(connections providerio.Connections, streaming bool, requestTimeout time.Duration) providerio.Clients {
+	return connections.Clients(func() *fasthttp.Client { return newInvokeClient(streaming, requestTimeout) })
 }
 
-func newInvokeClient(tlsConfig *tls.Config, streaming bool, requestTimeout time.Duration) *fasthttp.Client {
+func newInvokeClient(streaming bool, requestTimeout time.Duration) *fasthttp.Client {
 	client := &fasthttp.Client{
-		TLSConfig:                 tlsConfig,
 		MaxConnsPerHost:           5000,
 		MaxIdleConnDuration:       30 * time.Second,
 		MaxConnDuration:           5 * time.Minute,

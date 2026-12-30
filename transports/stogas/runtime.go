@@ -15,6 +15,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/federation"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
 type Runtime struct {
@@ -209,6 +210,11 @@ func confidentialProduction(config Config) bool {
 	return config.Confidential.Enabled && config.Confidential.Environment != "local"
 }
 
+// providerConnections says how the gateway connects to every provider.
+func providerConnections(config Config) providerio.Connections {
+	return providerio.Connections{Confidential: confidentialProduction(config), AllowPrivateNetwork: config.AllowPrivateProviderNetwork}
+}
+
 // newChutesE2EETransport builds the transport of Stogas's own Chutes account, or none for a
 // gateway that holds no key of it.
 func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
@@ -224,7 +230,7 @@ func newChutesE2EETransport(config Config) (*chutese2ee.Transport, error) {
 		APIBaseURL:              apiBaseURL,
 		NVIDIAServiceKey:        config.NVIDIAAttestationServiceKey,
 		RequireProductionOrigin: confidentialProduction(config),
-		RequirePostQuantumTLS:   confidentialProduction(config),
+		Connections:             providerConnections(config),
 		RequestTimeout:          billing.GatewayRequestLifetime,
 	})
 }

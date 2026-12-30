@@ -29,7 +29,7 @@ import (
 // testProviders is a gateway whose one provider is a test's server at url.
 func testProviders(t testing.TB, name schemas.ModelProvider, url string) providers {
 	t.Helper()
-	implementation, err := newCoreProvider(name, name, url, &providerTransport{newProviderClients(nil, false, true)})
+	implementation, err := newCoreProvider(name, name, url, &providerTransport{localClients()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestAStreamsOwnErrorSaysWhatFailed(t *testing.T) {
 					}
 				}))
 				t.Cleanup(server.Close)
-				implementation, err := newCoreProvider(test.name, test.api, server.URL, &providerTransport{newProviderClients(nil, false, true)})
+				implementation, err := newCoreProvider(test.name, test.api, server.URL, &providerTransport{localClients()})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -525,7 +525,7 @@ func TestASignedCallCarriesOnlyItsAccountsSignature(t *testing.T) {
 		_, _ = io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
 	}))
 	t.Cleanup(server.Close)
-	implementation, err := newCoreProvider(catalog.ProviderAWS, schemas.Anthropic, noBaseURL, &providerTransport{newProviderClients(nil, false, true)})
+	implementation, err := newCoreProvider(catalog.ProviderAWS, schemas.Anthropic, noBaseURL, &providerTransport{localClients()})
 	if err != nil {
 		t.Fatal(err)
 	}

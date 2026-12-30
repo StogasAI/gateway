@@ -190,7 +190,7 @@ func TestEveryRecordedRefusalComesOutOfItsCallWhole(t *testing.T) {
 		},
 	}
 	built := map[route]coreProvider{}
-	transport := &providerTransport{newProviderClients(nil, false, true)}
+	transport := &providerTransport{localClients()}
 	key := schemas.Key{Value: literalSecret("test-key"), AzureKeyConfig: &schemas.AzureKeyConfig{Endpoint: literalSecret(server.URL)}}
 	served := 0
 	for capture, exchanges := range providerCaptures(t) {

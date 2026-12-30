@@ -102,7 +102,7 @@ func TestClaudeOnBedrockTakesWhatItTookFromOthers(t *testing.T) {
 				}
 			}))
 			t.Cleanup(server.Close)
-			implementation, err := newCoreProvider(catalog.ProviderAWS, schemas.Anthropic, server.URL, &providerTransport{newProviderClients(nil, false, true)})
+			implementation, err := newCoreProvider(catalog.ProviderAWS, schemas.Anthropic, server.URL, &providerTransport{localClients()})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -32,9 +32,9 @@ func (s *State) PrepareScreening(pause func() error) (screening.Questions, error
 }
 
 // KeepScreened copies the request for the services that check its response, which it can no longer be read for
-// by then. It returns nil when no service does.
+// by then. It returns nil when no service does. The copy counts as the gateway's own time, because a request
+// that gets no response has no check of one.
 func (s *State) KeepScreened() (*screening.Request, error) {
-	defer s.screened(screeningconfig.CheckResponse, time.Now())
 	return screening.KeepRequest(s.Resolution.ScreeningConfig, s.Resolution.RawBody(), s.takesResponses())
 }
 

@@ -27,7 +27,7 @@ var (
 // RequirePostQuantum returns config, or a new configuration, for TLS 1.3 connections that offer
 // only the post-quantum hybrids and fail unless they use one.
 func RequirePostQuantum(config *tls.Config) *tls.Config {
-	config = requireTLS13(config, PostQuantum)
+	config = RequireTLS13(config, PostQuantum)
 	previous := config.VerifyConnection
 	config.VerifyConnection = func(state tls.ConnectionState) error {
 		if previous != nil {
@@ -46,10 +46,12 @@ func RequirePostQuantum(config *tls.Config) *tls.Config {
 // RequireHybridOrP384 returns config, or a new configuration, for TLS 1.3 connections that use one
 // of HybridOrP384.
 func RequireHybridOrP384(config *tls.Config) *tls.Config {
-	return requireTLS13(config, HybridOrP384)
+	return RequireTLS13(config, HybridOrP384)
 }
 
-func requireTLS13(config *tls.Config, groups []tls.CurveID) *tls.Config {
+// RequireTLS13 returns config, or a new configuration, for TLS 1.3 connections that offer groups, or
+// Go's own choice without any.
+func RequireTLS13(config *tls.Config, groups []tls.CurveID) *tls.Config {
 	if config == nil {
 		config = &tls.Config{}
 	} else {
