@@ -14,6 +14,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { snapshotSource } from './snapshot-source.mjs';
 
+// As build-release.sh sets it, because git gives a file its mode through it.
+process.umask(0o022);
+
 function fixture(t) {
 	const directory = mkdtempSync(join(tmpdir(), 'source-capture-'));
 	t.after(() => rmSync(directory, { recursive: true, force: true }));
