@@ -270,7 +270,7 @@ func TestProviderFailuresTellClientsWhenToRetry(t *testing.T) {
 		{"no wait", 503, map[string]string{"Retry-After": "0"}, `{}`, []string{""}, ""},
 		{"overload until a past date", 529, map[string]string{"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}, overloaded, []string{""}, ""},
 		{"invalid delay", 503, map[string]string{"Retry-After": "soon"}, `{}`, []string{""}, ""},
-		{"request error", 400, map[string]string{"Retry-After": "7"}, `{}`, []string{""}, ""},
+		{"request error", 400, map[string]string{"Retry-After": "7"}, `{}`, []string{""}, "false"},
 		{"rejected credential", 401, map[string]string{"Retry-After": "7"}, `{}`, []string{""}, "false"},
 		{"exhausted quota", 429, map[string]string{"Retry-After": "7"}, `{"error":{"message":"quota","code":"insufficient_quota"}}`, []string{""}, "false"},
 	} {

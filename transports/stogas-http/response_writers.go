@@ -71,9 +71,10 @@ func (s *Server) writeRefusal(ctx *requestContext, statusCode int, payload any, 
 			}
 		}
 	}
-	if ctx.providerRan.Load() || providerAccountFailure(code) && ctx.writer.Header().Get("X-Should-Retry") == "" {
-		// A retry of a request that a provider may have run could run it twice,
-		// and a retry cannot fix the provider account.
+	if ctx.providerRan.Load() || ctx.writer.Header().Get("X-Should-Retry") == "" && !retriedBySDKs(code, statusCode) {
+		// A retry of a request that a provider may have run could run it twice. One that a retry
+		// cannot pass says so to clients with rules of their own: Claude Code repeats a 401 for
+		// minutes.
 		ctx.writer.Header().Set("X-Should-Retry", "false")
 	}
 	if len(ctx.writer.Header().Get("X-Request-ID")) == 0 {
@@ -136,20 +137,17 @@ func (r errorResponse) code() string {
 	return stogasbilling.NormalizeStogasErrorCode(code, r.status)
 }
 
-// retried reports whether the OpenAI and Anthropic SDKs retry the response by
-// themselves: they read X-Should-Retry, and otherwise retry 408, 409, 429 and
-// server errors.
+// retried reports whether clients retry the response by themselves: X-Should-Retry decides where
+// the response has one, and the status elsewhere.
 func (r errorResponse) retried() bool {
-	switch {
-	case r.final:
-		return false
-	case r.retry:
-		return true
-	case providerAccountFailure(r.code()):
-		return false
-	}
-	return r.status == http.StatusRequestTimeout || r.status == http.StatusConflict ||
-		r.status == http.StatusTooManyRequests || r.status >= http.StatusInternalServerError
+	return !r.final && (r.retry || retriedBySDKs(r.code(), r.status))
+}
+
+// retriedBySDKs reports an error that the OpenAI and Anthropic SDKs retry without X-Should-Retry,
+// by its status, and that a retry can pass: only a change to a provider account passes its failure.
+func retriedBySDKs(code string, status int) bool {
+	return !providerAccountFailure(code) && (status == http.StatusRequestTimeout || status == http.StatusConflict ||
+		status == http.StatusTooManyRequests || status >= http.StatusInternalServerError)
 }
 
 // gone reports a response that says the requested model is gone. Another pair

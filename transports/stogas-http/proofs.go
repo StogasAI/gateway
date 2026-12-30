@@ -97,6 +97,9 @@ func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.Bif
 		}
 	}
 	state.MarkResponseReady()
+	// The provider ran the request, and SDKs that lose the connection while they read a reply send
+	// its request again.
+	ctx.writer.Header().Set("X-Should-Retry", "false")
 	s.writeResponse(ctx, statusCode, data)
 }
 
