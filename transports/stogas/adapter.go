@@ -107,7 +107,7 @@ func (DefaultAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChun
 		if err := observeChatReply(state, response, true); err != nil {
 			return err
 		}
-		observeExecution(state, response.Model, response.ServiceTier, response.Speed, response.ExtraFields.RoutingInfo)
+		observeExecution(state, response.Model, response.ServiceTier, response.Speed, response.InferenceGeo, response.ExtraFields.RoutingInfo)
 		state.observeProviderOutput(arrived)
 		state.observeChatTextMaterial(response)
 		state.classifyChatOutput(response)
@@ -230,7 +230,7 @@ func bindEncryptedArguments(state *State, item *schemas.ResponsesMessage) *schem
 func ingestReportedUsage(state *State, usage *schemas.BifrostLLMUsage) {
 	includeReasoningInCompletion(usage)
 	setSignalsFromUsage(state, usage)
-	observeActualExecution(state, nil, usage.Speed)
+	observeActualExecution(state, nil, usage.Speed, usage.InferenceGeo)
 	observeFallbackModel(state, usage.ServerSideFallbackModel)
 }
 
@@ -353,10 +353,10 @@ func observeReplyExecution(state *State, resp *schemas.BifrostResponse) {
 	case resp == nil:
 	case resp.ChatResponse != nil:
 		reply := resp.ChatResponse
-		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.ExtraFields.RoutingInfo)
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
 	case resp.ResponsesResponse != nil:
 		reply := resp.ResponsesResponse
-		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.ExtraFields.RoutingInfo)
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
 	case resp.ResponsesStreamResponse != nil:
 		observeStreamExecution(state, resp.ResponsesStreamResponse)
 	}
@@ -364,7 +364,7 @@ func observeReplyExecution(state *State, resp *schemas.BifrostResponse) {
 
 func observeStreamExecution(state *State, event *schemas.BifrostResponsesStreamResponse) {
 	if reply := event.Response; reply != nil {
-		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.ExtraFields.RoutingInfo)
+		observeExecution(state, reply.Model, reply.ServiceTier, reply.Speed, reply.InferenceGeo, reply.ExtraFields.RoutingInfo)
 	}
 	observeFallbackModel(state, event.ExtraFields.RoutingInfo.ServerSideFallbackModel)
 }

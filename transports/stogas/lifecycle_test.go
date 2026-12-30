@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1055,90 +1056,100 @@ func TestCalculateUpstreamCostUsesActualOpenAIServiceTierWhenExplicitTierReturne
 	}
 }
 
-func TestOpenAIFastDowngradeUsesActualDeploymentForBillingAndEvidence(t *testing.T) {
-	for _, attemptCount := range []int{1, 2} {
-		t.Run(strconv.Itoa(attemptCount), func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
-			})
-			if err != nil {
-				t.Fatalf("ResolveRequest returned error: %v", err)
-			}
-			actualTier := schemas.BifrostServiceTierDefault
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			if err := state.Adapter.EstimateHold(state); err != nil {
-				t.Fatalf("EstimateHold returned error: %v", err)
-			}
-			inputTokens, hasInputHold := tokenHoldCapacity(state, true)
-			if !hasInputHold || inputTokens <= 0 {
-				t.Fatalf("missing input-token authorization: %#v", state.Hold.Meters)
-			}
-			response := validUnaryChatProviderResponse()
-			response.Model = resolution.Model
-			response.ServiceTier = &actualTier
-			response.Usage = &schemas.BifrostLLMUsage{PromptTokens: inputTokens, TotalTokens: inputTokens}
-			response.ExtraFields = schemas.BifrostResponseExtraFields{
-				OriginalModelRequested: "unpriced-alias",
-				ResolvedModelUsed:      "unpriced-alias",
-			}
-			if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: response}, nil); err != nil {
-				t.Fatalf("IngestResponse returned error: %v", err)
-			}
-			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
-				t.Fatalf("CalculateUpstreamCost returned error: %v", err)
-			}
-			input := findMeterEstimate(state.FinalMeters, billing.MeterInputTokens)
-			if input == nil || input.RateUSD != "5" || input.Quantity != strconv.Itoa(inputTokens) {
-				t.Fatalf("expected downgraded standard input pricing, got %#v", state.FinalMeters)
-			}
-			actual := ExecutionDeployment(state)
-			if actual.ID != "openai-gpt-5.5-2026-04-23" {
-				t.Fatalf("actual deployment = %q, want standard", actual.ID)
-			}
+// TestARequestFollowsTheDeploymentThatRan settles replies that say that another tier, model or geography ran than the
+// request resolved to. The client gets every one. The charge, the record, the receipt and the model that the reply names
+// are those of what ran, and the record keeps what the request resolved to.
+func TestARequestFollowsTheDeploymentThatRan(t *testing.T) {
+	for name, test := range map[string]struct {
+		chosen string
+		says   schemas.BifrostChatResponse
+		// ran is the deployment that ran, model the one that the reply names, and rate its price for a million
+		// input tokens.
+		ran, model, rate string
+	}{
+		"nothing else":             {chosen: "openai-gpt-5.5-2026-04-23-fast", ran: "openai-gpt-5.5-2026-04-23-fast", model: "gpt-5.5-2026-04-23", rate: "12.5"},
+		"a cheaper tier":           {chosen: "openai-gpt-5.5-2026-04-23-fast", says: schemas.BifrostChatResponse{ServiceTier: new(schemas.BifrostServiceTierDefault)}, ran: "openai-gpt-5.5-2026-04-23", model: "gpt-5.5-2026-04-23", rate: "5"},
+		"a dearer tier":            {chosen: "openai-gpt-5.5-2026-04-23-flex", says: schemas.BifrostChatResponse{ServiceTier: new(schemas.BifrostServiceTierPriority)}, ran: "openai-gpt-5.5-2026-04-23-fast", model: "gpt-5.5-2026-04-23", rate: "12.5"},
+		"Claude at Standard speed": {chosen: "anthropic-claude-opus-5-fast-us", says: schemas.BifrostChatResponse{Speed: new("standard")}, ran: "anthropic-claude-opus-5-us", model: "claude-opus-5", rate: "5.5"},
+		"another geography":        {chosen: "anthropic-claude-opus-5-us", says: schemas.BifrostChatResponse{InferenceGeo: new("global")}, ran: "anthropic-claude-opus-5", model: "claude-opus-5", rate: "5"},
+		"a geography that Claude does not know": {chosen: "anthropic-claude-opus-5-us", says: schemas.BifrostChatResponse{InferenceGeo: new("not_available")},
+			ran: "anthropic-claude-opus-5-us", model: "claude-opus-5", rate: "5.5"},
+		"another model":                  {chosen: "openai-gpt-5.6-sol", says: schemas.BifrostChatResponse{Model: "gpt-5.6-luna"}, ran: "openai-gpt-5.6-luna", model: "gpt-5.6-luna", rate: "0.2"},
+		"a model that the catalog lacks": {chosen: "openai-gpt-5.6-sol", says: schemas.BifrostChatResponse{Model: "gpt-3.5-turbo"}, ran: "openai-gpt-5.6-sol", model: "gpt-3.5-turbo", rate: "4"},
+	} {
+		for _, attemptCount := range []int{1, 2} {
+			t.Run(fmt.Sprintf("%s after %d attempts", name, attemptCount), func(t *testing.T) {
+				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+					Method: "POST",
+					Path:   "/v1/chat/completions",
+					Body:   []byte(`{"model":"deployment:` + test.chosen + `","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
+				if err := state.Adapter.EstimateHold(state); err != nil {
+					t.Fatal(err)
+				}
+				inputTokens, held := tokenHoldCapacity(state, true)
+				if !held || inputTokens <= 0 {
+					t.Fatalf("no input tokens are held: %#v", state.Hold.Meters)
+				}
+				authorized, err := billing.ParseUSD(state.Hold.EstimatedUpstreamCostUSD)
+				if err != nil {
+					t.Fatal(err)
+				}
+				state.Authorization = &billing.Authorization{
+					AuthorizedBilledCostUSD: authorized, CreatedAt: time.Now().UTC(), ProviderKey: string(resolution.Provider),
+					ProductKey: resolution.Deployment.ID, RequestID: "what-ran",
+				}
+				state.RequestType, state.StartedAt = string(schemas.ChatCompletionRequest), time.Now().UTC()
+				if attemptCount == 2 {
+					first := state.beginProviderAttempt(state.StartedAt)
+					state.finishProviderAttempt(first, state.StartedAt.Add(time.Millisecond), nil, &schemas.BifrostError{Error: &schemas.ErrorField{Message: "retry"}})
+				}
+				state.beginProviderAttempt(state.StartedAt.Add(2 * time.Millisecond))
 
-			authorizer := &fakeBillingAuthorizer{}
-			authorizedBilledCostUSD, err := billing.ParseUSD(state.Hold.EstimatedUpstreamCostUSD)
-			if err != nil {
-				t.Fatalf("invalid hold amount %q", state.Hold.EstimatedUpstreamCostUSD)
-			}
-			state.Authorization = &billing.Authorization{
-				AuthorizedBilledCostUSD: authorizedBilledCostUSD,
-				CreatedAt:               time.Now().UTC(),
-				ProviderKey:             "openai",
-				ProductKey:              resolution.Deployment.ID,
-				RequestID:               "fast-downgrade",
-			}
-			state.RequestType = string(schemas.ChatCompletionRequest)
-			state.StartedAt = time.Now().UTC()
-			if attemptCount == 2 {
-				first := state.beginProviderAttempt(state.StartedAt)
-				state.finishProviderAttempt(first, state.StartedAt.Add(time.Millisecond), nil, &schemas.BifrostError{Error: &schemas.ErrorField{Message: "retry"}})
-			}
-			state.beginProviderAttempt(state.StartedAt.Add(2 * time.Millisecond))
-			FinalizeState(context.Background(), authorizer, state)
-			if len(authorizer.finalEvents) != 1 {
-				t.Fatalf("final events = %d, want 1", len(authorizer.finalEvents))
-			}
-			if got := authorizer.finalEvents[0].ProviderAttempts[attemptCount-1].CatalogChainHash; string(got) != actual.ChainHash || string(got) == resolution.Deployment.ChainHash {
-				t.Fatalf("final chain = %v, want the actual standard-tier chain %s", got, actual.ChainHash)
-			}
-			if served := FinalMetadata(state).ProviderAttempts; len(served) != attemptCount || string(served[attemptCount-1].CatalogChainHash) != actual.ChainHash {
-				t.Fatalf("response metadata lost the catalog identity: %#v", served)
-			}
-			attempts := authorizer.finalEvents[0].ProviderAttempts
-			if len(attempts) != attemptCount || string(attempts[attemptCount-1].ResolvedCatalogChainHash) != resolution.Deployment.ChainHash {
-				t.Fatalf("original Fast selection was lost: %#v", attempts)
-			}
-			// Each attempt names the deployment of its own chain.
-			if ran := attempts[attemptCount-1].Deployment; string(ran) != actual.ID {
-				t.Fatalf("final deployment = %q, want the actual standard-tier deployment %s", ran, actual.ID)
-			}
-			if attemptCount == 2 && (attempts[0].ResolvedCatalogChainHash != "" || string(attempts[0].Deployment) != resolution.Deployment.ID) {
-				t.Fatalf("the first attempt changed its selection: %#v", attempts[0])
-			}
-		})
+				reply := validUnaryChatProviderResponse()
+				reply.Model = cmp.Or(test.says.Model, resolution.Model)
+				reply.ServiceTier, reply.Speed, reply.InferenceGeo = test.says.ServiceTier, test.says.Speed, test.says.InferenceGeo
+				reply.Usage = &schemas.BifrostLLMUsage{PromptTokens: inputTokens, TotalTokens: inputTokens}
+				if err := state.Adapter.IngestResponse(state, &schemas.BifrostResponse{ChatResponse: reply}, nil); err != nil {
+					t.Fatalf("the reply is refused: %v", err)
+				}
+				if state.ServedModel() != test.model {
+					t.Errorf("the reply names %q, want %q", state.ServedModel(), test.model)
+				}
+				if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
+					t.Fatal(err)
+				}
+				if input := findMeterEstimate(state.FinalMeters, billing.MeterInputTokens); input == nil || input.RateUSD != test.rate || input.Quantity != strconv.Itoa(inputTokens) {
+					t.Errorf("the charge is %#v, want %d tokens at %s", state.FinalMeters, inputTokens, test.rate)
+				}
+
+				authorizer := &fakeBillingAuthorizer{}
+				FinalizeState(context.Background(), authorizer, state)
+				if len(authorizer.finalEvents) != 1 || len(authorizer.finalEvents[0].ProviderAttempts) != attemptCount {
+					t.Fatalf("the request settled as %+v", authorizer.finalEvents)
+				}
+				ran, attempts := ExecutionDeployment(state), authorizer.finalEvents[0].ProviderAttempts
+				last := attempts[attemptCount-1]
+				resolved := ""
+				if test.ran != test.chosen {
+					resolved = resolution.Deployment.ChainHash
+				}
+				if ran.ID != test.ran || string(last.Deployment) != ran.ID || string(last.CatalogChainHash) != ran.ChainHash || string(last.ResolvedCatalogChainHash) != resolved {
+					t.Errorf("the record names %s with the chain %.16s, resolved to %.16s; want %s, %.16s, %.16s",
+						last.Deployment, last.CatalogChainHash, last.ResolvedCatalogChainHash, test.ran, ran.ChainHash, resolved)
+				}
+				if served := FinalMetadata(state).ProviderAttempts; len(served) != attemptCount || string(served[attemptCount-1].CatalogChainHash) != ran.ChainHash {
+					t.Errorf("the receipt names %#v", served)
+				}
+				if attemptCount == 2 && (attempts[0].ResolvedCatalogChainHash != "" || string(attempts[0].Deployment) != test.chosen) {
+					t.Errorf("the first attempt changed its deployment: %#v", attempts[0])
+				}
+			})
+		}
 	}
 }
 
@@ -1820,68 +1831,13 @@ func TestCalculateUpstreamCostUsesSelectedDeploymentForUnknownActualTier(t *test
 	}
 	actualTier := schemas.BifrostServiceTier("unexpected_vendor_tier")
 	state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-	observeActualExecution(state, &actualTier, nil)
+	observeActualExecution(state, &actualTier, nil, nil)
 	state.Signals = &StandardSignals{Prompt: 1000}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
 	}
 	if state.UpstreamCostUSD != "0.005" {
 		t.Fatalf("expected selected default deployment pricing for unknown actual tier, got %s", state.UpstreamCostUSD)
-	}
-}
-
-func TestProviderExecutionMetadataCannotRetargetUnauthorizedDeployment(t *testing.T) {
-	tests := []struct {
-		name        string
-		path        string
-		body        string
-		actualTier  string
-		actualModel string
-	}{
-		{
-			name:       "OpenAI Flex cannot become Fast",
-			path:       "/v1/chat/completions",
-			body:       `{"model":"deployment:openai-gpt-5.5-2026-04-23-flex","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
-			actualTier: catalog.TierFast,
-		},
-		{
-			name:       "Azure Standard cannot become Fast",
-			path:       "/v1/chat/completions",
-			body:       `{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
-			actualTier: catalog.TierFast,
-		},
-		{
-			name:       "Anthropic Standard cannot become Fast",
-			path:       "/v1/chat/completions",
-			body:       `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
-			actualTier: catalog.TierFast,
-		},
-		{
-			name:        "reported fallback model is diagnostic only",
-			path:        "/v1/chat/completions",
-			body:        `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`,
-			actualModel: "gpt-5-nano-2025-08-07",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
-			})
-			if err != nil {
-				t.Fatalf("ResolveRequest returned error: %v", err)
-			}
-			state := NewState(resolution, "sk-test", nil, AdapterFor(resolution.Provider))
-			state.ActualTier = tc.actualTier
-			state.ActualModel = tc.actualModel
-			actual := ExecutionDeployment(state)
-			if actual.ID != resolution.Deployment.ID {
-				t.Fatalf("execution metadata retargeted deployment from %q to %q", resolution.Deployment.ID, actual.ID)
-			}
-		})
 	}
 }
 

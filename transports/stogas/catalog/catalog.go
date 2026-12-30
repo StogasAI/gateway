@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -60,53 +59,6 @@ func deploymentAvailableAt(deployment *compiledDeployment, now time.Time) bool {
 // already; one that another route serves too goes on through that one.
 func servesAt(deployment *compiledDeployment, route compiledRoute, now time.Time) bool {
 	return deploymentAvailableAt(deployment, now) && !retiredAt(route.RetirementDate, now)
-}
-
-// sibling returns the deployment available at an instant on the route that differs from current
-// only in its tier and reasoning mode. The provider's model name can differ, because Azure sells
-// Claude Fast as its own model; the catalog allows one such deployment.
-func (s *snapshot) sibling(routeNode compiledRoute, current *compiledDeployment, tier, mode string, at time.Time) string {
-	for _, candidateID := range s.index.deployments[current.ModelID][routeNode.ID] {
-		candidate := s.graph.Deployments[candidateID]
-		if servesAt(candidate, routeNode, at) &&
-			candidate.Upstream.ServiceTier == tier &&
-			candidate.Upstream.ReasoningMode == mode &&
-			candidate.Hosting == current.Hosting &&
-			candidate.Upstream.ModelFormat == current.Upstream.ModelFormat &&
-			candidate.Upstream.ModelVersion == current.Upstream.ModelVersion &&
-			candidate.Upstream.DeploymentType == current.Upstream.DeploymentType &&
-			candidate.Upstream.InferenceGeo == current.Upstream.InferenceGeo &&
-			slices.Equal(candidate.Upstream.Regions, current.Upstream.Regions) {
-			return candidateID
-		}
-	}
-	return ""
-}
-
-// StandardTierDeployment returns the Standard tier sibling of current, which prices a Fast or
-// Ultrafast request that the provider ran at Standard.
-func StandardTierDeployment(provider schemas.ModelProvider, route Route, current Deployment) (Deployment, bool) {
-	snap, at := current.snapshot, current.startedAt
-	if snap == nil {
-		return Deployment{}, false
-	}
-	currentCompiled, ok := snap.graph.Deployments[current.ID]
-	if !ok {
-		return Deployment{}, false
-	}
-	for _, routeNode := range snap.routes(provider, route) {
-		if routeNode.ProviderID != string(provider) {
-			continue
-		}
-		standardID := snap.sibling(routeNode, currentCompiled, TierStandard, currentCompiled.Upstream.ReasoningMode, at)
-		if standardID == "" {
-			continue
-		}
-		if resolved, ok := snap.deploymentFromCompiledAt(standardID, routeNode, at); ok {
-			return resolved, true
-		}
-	}
-	return Deployment{}, false
 }
 
 func (s *snapshot) resolveProviderPreferences(preferences []string) ([]schemas.ModelProvider, error) {

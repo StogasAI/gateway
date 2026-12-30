@@ -7,15 +7,14 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// A reply can say which model ran the request. The provider has read the prompt by then, so a reply that names
-// another model than the deployment's reaches the client all the same, at the deployment's price, and names the model
-// that ran (ServedModel). The record keeps the provider's own name for it (billing.ProviderAttempt), which Control
-// compares with what the deployment's earlier calls named.
+// A reply can say which tier, model and place ran the request. The provider has read the prompt by then, so whatever ran
+// reaches the client, and everything after the call follows the deployment that ran (ExecutionDeployment): the charge,
+// the request record, the receipt and the model that the reply names.
 
 // Execution is what a pair's reply says about its own execution.
 type Execution struct {
-	// ActualTier is the service tier that ran, which ExecutionDeployment prices.
-	ActualTier string
+	// ActualTier is the service tier that ran, and ActualGeo the geography, which only Claude's replies report.
+	ActualTier, ActualGeo string
 	// ReservedCapacity is set when the reply says that the account's reserved capacity ran the
 	// call (catalog.ReservedCapacity).
 	ReservedCapacity bool
@@ -24,32 +23,49 @@ type Execution struct {
 	ActualModel, OtherModel string
 }
 
-// ServedModel is the model that the client's reply names: the catalog's ID for the deployment's model, which the
-// client can send, whatever its provider calls it, or the provider's name for another model that it ran.
-func (s *State) ServedModel() string {
-	switch {
-	case s == nil || s.Resolution == nil:
-		return ""
-	case s.OtherModel != "":
-		return s.OtherModel
+// ExecutionDeployment returns the deployment that ran the request: the one that the request resolved to, or the one that
+// the reply names in its place (catalog.ResolvedRequest.RanDeployment).
+func ExecutionDeployment(state *State) catalog.Deployment {
+	if state == nil || state.Resolution == nil {
+		return catalog.Deployment{}
 	}
-	return s.Resolution.Deployment.ModelID
+	return state.Resolution.RanDeployment(catalog.Ran{Tier: state.ActualTier, Geo: state.ActualGeo, Model: state.OtherModel})
+}
+
+// ServedModel is the model that the client's reply names: the catalog's ID for the model that ran, which the client can
+// send, whatever its provider calls it, or the provider's name of a model that the catalog does not offer there.
+func (s *State) ServedModel() string {
+	if s == nil || s.Resolution == nil {
+		return ""
+	}
+	chosen := s.Resolution.Deployment.ModelID
+	if s.OtherModel == "" {
+		return chosen
+	}
+	if ran := ExecutionDeployment(s).ModelID; ran != chosen {
+		return ran
+	}
+	return s.OtherModel
 }
 
 // observeExecution reads what a reply, or an event of a stream, says about its own execution. Anthropic names a
 // model that stepped in for the request's own in usage.
-func observeExecution(state *State, model string, tier *schemas.BifrostServiceTier, speed *string, routing schemas.RoutingInfo) {
-	observeActualExecution(state, tier, speed)
+func observeExecution(state *State, model string, tier *schemas.BifrostServiceTier, speed, geo *string, routing schemas.RoutingInfo) {
+	observeActualExecution(state, tier, speed, geo)
 	observeModel(state, model)
 	observeFallbackModel(state, routing.ServerSideFallbackModel)
 }
 
-func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTier, speed *string) {
+func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTier, speed, geo *string) {
 	if state == nil || state.Resolution == nil {
 		return
 	}
 	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
 		state.ActualTier = reported
+	}
+	// Claude says not_available for a model that runs wherever Anthropic has capacity.
+	if geo != nil && *geo != "" && *geo != "not_available" {
+		state.ActualGeo = *geo
 	}
 	if catalog.ReservedCapacity(state.Resolution.Provider, state.Resolution.Deployment, serviceTier) {
 		state.ReservedCapacity = true
@@ -90,36 +106,5 @@ func (s *State) runsModel(model string) bool {
 		// model for a reply.
 		return s.ActualModel == "" || s.ActualModel == model
 	}
-	expected := resolution.BareModel(strings.TrimSpace(resolution.ReportedModel()))
-	return expected == "" || providerModelMatchesSelected(expected, resolution.BareModel(model))
-}
-
-// providerModelMatchesSelected accepts the selected model alone or with a revision date.
-func providerModelMatchesSelected(expected, actual string) bool {
-	if actual == expected {
-		return true
-	}
-	prefix := expected + "-"
-	return strings.HasPrefix(actual, prefix) && revisionDate(strings.TrimPrefix(actual, prefix))
-}
-
-// revisionDate reports whether value is a date as providers suffix it: YYYYMMDD or YYYY-MM-DD.
-func revisionDate(value string) bool {
-	if len(value) == 8 {
-		return asciiDigits(value)
-	}
-	return len(value) == 10 && value[4] == '-' && value[7] == '-' &&
-		asciiDigits(value[:4]) && asciiDigits(value[5:7]) && asciiDigits(value[8:])
-}
-
-func asciiDigits(value string) bool {
-	if value == "" {
-		return false
-	}
-	for index := range len(value) {
-		if value[index] < '0' || value[index] > '9' {
-			return false
-		}
-	}
-	return true
+	return resolution.RunsModel(model)
 }

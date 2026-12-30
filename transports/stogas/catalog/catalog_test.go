@@ -466,8 +466,7 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 	if !ok {
 		t.Fatal("GPT-5.6 Sol Pro Flex is missing")
 	}
-	actual, ok := StandardTierDeployment(schemas.OpenAI, RouteResponses, flex)
-	if !ok || actual.ID != "openai-gpt-5.6-sol-pro" {
+	if actual := ranAtStandard(schemas.OpenAI, flex); actual.ID != "openai-gpt-5.6-sol-pro" {
 		t.Fatalf("Standard tier lookup did not preserve Pro mode: %#v", actual)
 	}
 	if _, err := ResolveRequest(RequestInput{
@@ -1172,8 +1171,8 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 			t.Fatalf("Azure Pro Priority axes did not reach the provider request: request=%#v err=%v", request, err)
 		}
 
-		actual, ok := StandardTierDeployment(schemas.Azure, RouteResponses, resolution.Deployment)
-		if !ok || actual.ID != "azure-"+model+"-pro" ||
+		actual := ranAtStandard(schemas.Azure, resolution.Deployment)
+		if actual.ID != "azure-"+model+"-pro" ||
 			actual.Hosting != resolution.Deployment.Hosting ||
 			actual.Upstream.DeploymentType != resolution.Deployment.Upstream.DeploymentType {
 			t.Fatalf("Azure Priority downgrade lost Pro, host, or deployment type: %#v", actual)
@@ -1330,7 +1329,7 @@ func TestRequestedTierMovesOnlyModelSelectors(t *testing.T) {
 	if !ok {
 		t.Fatal("Claude Opus 5 Fast US is missing")
 	}
-	if standardUS, ok := StandardTierDeployment(schemas.Anthropic, RouteResponses, fastUS); !ok || standardUS.ID != "anthropic-claude-opus-5-us" {
+	if standardUS := ranAtStandard(schemas.Anthropic, fastUS); standardUS.ID != "anthropic-claude-opus-5-us" {
 		t.Fatalf("Standard sibling of %s = %#v, want anthropic-claude-opus-5-us", fastUS.ID, standardUS)
 	}
 	// Azure's Claude Fast model has its own name but is the same deployment at another tier.
@@ -1338,7 +1337,7 @@ func TestRequestedTierMovesOnlyModelSelectors(t *testing.T) {
 	if !ok {
 		t.Fatal("Azure Claude Opus 5.5 Fast US is missing")
 	}
-	if standardUS, ok := StandardTierDeployment(schemas.Azure, RouteResponses, azureFastUS); !ok || standardUS.ID != "azure-claude-opus-5-5-v2-us" {
+	if standardUS := ranAtStandard(schemas.Azure, azureFastUS); standardUS.ID != "azure-claude-opus-5-5-v2-us" {
 		t.Fatalf("Standard sibling of %s = %#v, want azure-claude-opus-5-5-v2-us", azureFastUS.ID, standardUS)
 	}
 }

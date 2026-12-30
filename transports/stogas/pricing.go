@@ -324,9 +324,8 @@ func effectivePricingForDeployment(deployment catalog.Deployment) catalog.Pricin
 	return billing.WithReasoningTokenFallback(clonePricing(deployment.Pricing))
 }
 
-// Authorization uses the deployment selected by the request. Paid execution
-// upgrades are explicit deployments; documented Fast-to-Standard fallback can
-// only reduce the final charge.
+// holdPricingForState is the price list of the deployment that the request resolved to, because nobody knows
+// before the reply whether another one runs.
 func holdPricingForState(state *State) catalog.Pricing {
 	if state == nil || state.Resolution == nil {
 		return nil
@@ -362,23 +361,6 @@ func copyRates(rates map[string]string) map[string]string {
 		return nil
 	}
 	return maps.Clone(rates)
-}
-
-// ExecutionDeployment returns the deployment that prices the request. A Fast or Ultrafast request that
-// the provider ran at Standard gets the Standard price; any other report keeps the authorized
-// deployment, so provider metadata cannot raise the price or retarget the request.
-func ExecutionDeployment(state *State) catalog.Deployment {
-	if state == nil || state.Resolution == nil {
-		return catalog.Deployment{}
-	}
-	selected := state.Resolution.Deployment
-	if state.ActualTier != catalog.TierStandard || !catalog.FallsBackToStandard(selected.Upstream.ServiceTier) {
-		return selected
-	}
-	if standard, ok := catalog.StandardTierDeployment(state.Resolution.Provider, state.Resolution.WireRoute(), selected); ok {
-		return standard
-	}
-	return selected
 }
 
 // heldTokens is the input and output that meters hold.

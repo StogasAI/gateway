@@ -112,8 +112,8 @@ func TestChangesApplyFromTheirStartUntilALaterEntryChangesTheNodeAgain(t *testin
 	if !ok {
 		t.Fatal("Fast deployment unavailable")
 	}
-	standard, ok := StandardTierDeployment(schemas.OpenAI, RouteResponses, fastDeployment)
-	if !ok || standard.ID != sol || outputRate(standard) != "10" || standard.ChainHash != promotedChainHash {
+	standard := ranAtStandard(schemas.OpenAI, fastDeployment)
+	if standard.ID != sol || outputRate(standard) != "10" || standard.ChainHash != promotedChainHash {
 		t.Fatalf("Standard settlement ignored the state the request started in: %#v", standard)
 	}
 }

@@ -998,7 +998,7 @@ func TestOnlyADocumentedFallbackMovesThePrice(t *testing.T) {
 		state := &State{Resolution: &catalog.ResolvedRequest{Provider: test.provider, Deployment: catalog.Deployment{
 			Hosting: test.hosting, RouteID: test.route, Upstream: catalog.Upstream{ServiceTier: test.chose, ModelFormat: test.format},
 		}}}
-		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed)
+		observeActualExecution(state, (*schemas.BifrostServiceTier)(&test.tier), &test.speed, nil)
 		if state.ActualTier != test.ran {
 			t.Errorf("%s: ran at %q, want %q", name, state.ActualTier, test.ran)
 		}
@@ -1050,7 +1050,7 @@ func TestUnknownExecutionMetadataCannotRetargetPricing(t *testing.T) {
 	state := &State{Resolution: &catalog.ResolvedRequest{Provider: schemas.OpenAI}}
 	unknownTier := schemas.BifrostServiceTier("future-tier")
 	unknownSpeed := "future-speed"
-	observeActualExecution(state, &unknownTier, &unknownSpeed)
+	observeActualExecution(state, &unknownTier, &unknownSpeed, nil)
 	if state.ActualTier != "" {
 		t.Fatalf("unknown metadata changed pricing selection: tier=%q", state.ActualTier)
 	}
@@ -1148,25 +1148,6 @@ func TestAReplyOfAnotherModelIsDeliveredAndNamed(t *testing.T) {
 			}
 			check(t, state, (DefaultAdapter{}).IngestChunk(state, &schemas.BifrostStreamChunk{BifrostChatResponse: last}))
 		})
-	}
-}
-
-func TestProviderModelRevisionCompatibility(t *testing.T) {
-	for _, test := range []struct {
-		expected string
-		actual   string
-		want     bool
-	}{
-		{expected: "claude-sonnet-4-6", actual: "claude-sonnet-4-6-20251112", want: true},
-		{expected: "gpt-5.5", actual: "gpt-5.5-2026-04-23", want: true},
-		{expected: "gpt-5.5", actual: "gpt-5.5", want: true},
-		{expected: "gpt-5.5", actual: "gpt-5.5-mini"},
-		{expected: "gpt-5.5", actual: "gpt-5.5-2026-04-23-extra"},
-		{expected: "gpt-5.5", actual: "gpt-5-nano-2025-08-07"},
-	} {
-		if got := providerModelMatchesSelected(test.expected, test.actual); got != test.want {
-			t.Fatalf("providerModelMatchesSelected(%q, %q) = %t, want %t", test.expected, test.actual, got, test.want)
-		}
 	}
 }
 

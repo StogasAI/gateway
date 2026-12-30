@@ -474,20 +474,12 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	}
 	// The final outcome belongs to the last call, which ran on the bound pair.
 	finalAttempt := &attempts[len(attempts)-1]
-	if s.Resolution != nil && finalAttempt.CatalogChainHash == s.Resolution.Deployment.ChainHash {
-		ran := ExecutionDeployment(s)
-		finalAttempt.Deployment, finalAttempt.CatalogChainHash = ran.ID, ran.ChainHash
-	}
 	if finalAttempt.CompletedAt.IsZero() {
 		finalAttempt.CompletedAt = maxProviderAttemptTime(s.ProviderCompletedAt, finalAttempt.StartedAt)
 	}
 	finalAttempt.OutputObserved = s.ProviderOutputObserved
 	if s.Response != nil {
 		finalAttempt.Response = s.Response
-	}
-	if s.repliedWithEveryCall() {
-		handling := s.Resolution.CalledDataHandling(func(tool catalog.HostedTool) bool { return s.hostedCalls[tool] })
-		finalAttempt.DataHandling = loggedDataHandling(&handling)
 	}
 	finalAttempt.Refusal = s.responseRefusal()
 	finalAttempt.ReservedCapacity = s.ReservedCapacity
@@ -502,6 +494,16 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	}
 	if s.OtherModel != "" {
 		finalAttempt.Upstream.Model = s.OtherModel
+	}
+	if s.Resolution != nil && finalAttempt.CatalogChainHash == s.Resolution.Deployment.ChainHash {
+		ran := *s.Resolution
+		ran.Deployment = ExecutionDeployment(s)
+		handling := ran.EffectiveDataHandling()
+		if s.repliedWithEveryCall() {
+			handling = ran.CalledDataHandling(func(tool catalog.HostedTool) bool { return s.hostedCalls[tool] })
+		}
+		finalAttempt.DataHandling = loggedDataHandling(&handling)
+		finalAttempt.Deployment, finalAttempt.CatalogChainHash = ran.Deployment.ID, ran.Deployment.ChainHash
 	}
 	if s.BifrostError != nil {
 		finalAttempt.Error = s.BifrostError

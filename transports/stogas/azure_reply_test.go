@@ -140,8 +140,8 @@ func TestFinalizeStateStopsAnAzureTargetWhoseReplyNamesAnotherModel(t *testing.T
 	if len(authorizer.finalEvents) != 5 {
 		t.Fatalf("%d of 5 requests settled", len(authorizer.finalEvents))
 	}
-	// A reply cannot retarget a request or raise its price, so the record keeps the deployment and
-	// chain that the request held, which state its price and data handling, and names what Azure ran.
+	// The catalog has no deployment of this version, so the record keeps the one that the request
+	// resolved to, which states its price and data handling, and names what Azure ran.
 	for _, event := range authorizer.finalEvents[2:] {
 		attempts := event.ProviderAttempts
 		if len(attempts) != 1 || attempts[0].Deployment != "azure-gpt-5.6-sol" ||

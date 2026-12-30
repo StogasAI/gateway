@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 // A customer states which model and version each of their Azure deployments runs, and nothing
@@ -14,7 +15,7 @@ import (
 // version of a deployment whose upgrade option allows it, and its owner can put another model
 // under the same name. A reply that names the model is the only proof of what ran, so a reply
 // that names another model or version than the target declares stops the target. The request that
-// found it is delivered and charged as its hold priced it, because the reply had already run. Every
+// found it is delivered and charged for what ran, because the reply had already run. Every
 // gateway's next hold refuses the target (billing.Service.StopAzureTarget), the dashboard shows
 // what the reply named, and the owner starts the target again by saving the credential's targets.
 // Nothing moves a target to another model by itself.
@@ -26,25 +27,13 @@ import (
 // and its version, which is a date or a number.
 var azureVersionedModel = regexp.MustCompile(`^.+-(?:\d{4}-\d{2}-\d{2}|\d+)$`)
 
-// claudeSnapshot is the date that Anthropic puts into the name of an older Claude model. Azure lists
-// it as the version of the model that Anthropic hosts, and a number for the one that Microsoft hosts,
-// whose reply names the date too: claude-haiku-4-5-20251001 for version 2.
-var claudeSnapshot = regexp.MustCompile(`^\d{8}$`)
-
 // azureServedOther reports whether served, the model that an Azure reply names, is another model
 // or version than the declared one. Only a name in Azure's own form is proof: a reply that names
 // the model without a version, as Claude's does, or in a form that Azure adopts later, changes
 // nothing, so a change of Azure's naming cannot stop every target.
 func azureServedOther(name, version, served string) bool {
 	served = strings.TrimSpace(served)
-	if served == "" || strings.EqualFold(served, name) || strings.EqualFold(served, name+"-"+version) {
-		return false
-	}
-	if date, found := strings.CutPrefix(strings.ToLower(served), strings.ToLower(name)+"-"); found &&
-		claudeSnapshot.MatchString(date) && !claudeSnapshot.MatchString(version) {
-		return false
-	}
-	return azureVersionedModel.MatchString(served)
+	return !catalog.NamesAzureModel(served, name, version) && azureVersionedModel.MatchString(served)
 }
 
 // azureModel is the model that a reply of Azure's names: that of its header, which states the version, or of a
