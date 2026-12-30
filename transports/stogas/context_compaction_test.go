@@ -176,7 +176,7 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item that no reply of the gateway returned", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."},
-		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "context_management has an invalid type or value"},
+		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "Invalid type for 'context_management': expected an object, but got an array instead."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := test.path

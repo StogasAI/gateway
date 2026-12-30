@@ -3,7 +3,6 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"strconv"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
@@ -28,7 +27,7 @@ func addDeclaredTools(rawData map[string]json.RawMessage, declared []declaredToo
 	if rawTools, ok := rawData["tools"]; ok && !rawJSONNull(rawTools) {
 		var err error
 		if top, err = rawjson.Array(rawTools); err != nil {
-			return nil, invalidField("tools")
+			return nil, invalidField("tools", rawTools, "an array")
 		}
 	}
 	merged, sources, err := mergeToolDeclarations(top, declared)
@@ -77,10 +76,6 @@ func (s toolSource) memberPlace(member int) toolPlace {
 	place := s.toolPlace
 	place.member = member
 	return place
-}
-
-func invalidInputItem(param, message string) error {
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: param}
 }
 
 // toolSlot is where a declared tool sits in the merged list: its index there, and its index among

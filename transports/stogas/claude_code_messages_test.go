@@ -136,7 +136,7 @@ func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
 			`"tools":[{"name":"look","input_schema":{"type":"object"}}]`, "messages.2.content.1.content.1 URLs are not supported"},
 		"a server that no policy can name": {`"messages":[{"role":"user","content":"hi"}],"mcp_servers":[{"type":"url","url":"https://user@example.com/mcp","name":"docs"}],` +
 			`"tools":[{"name":"look","input_schema":{"type":"object"}},{"type":"mcp_toolset","mcp_server_name":"docs"}]`,
-			"tools.1 must name its server by"},
+			"mcp_servers.0.url: Input should be an https URL with a plain host and path"},
 	} {
 		deployment := "aws-claude-sonnet-4-6"
 		if strings.HasPrefix(test.want, "tools") {

@@ -301,7 +301,7 @@ func TestOpenAIImageGenerationToolShapes(t *testing.T) {
 	}
 	for _, test := range []struct{ name, tools, want string }{
 		// Core reads each setting as its type, and the body does not parse.
-		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "tools[0].partial_images has an invalid type or value"},
+		{"partial images as text", `[{"type":"image_generation","partial_images":"2"}]`, "Invalid type for 'tools[0].partial_images': expected an integer, but got a string instead."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := customerRequestError(t, []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":`+test.tools+`}`))

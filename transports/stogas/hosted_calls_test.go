@@ -265,7 +265,7 @@ func TestHostedCallInputChecks(t *testing.T) {
 		return `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":"hi"},` + item + `]}`
 	}
 	for _, tc := range []struct{ name, item, want string }{
-		{"results not an array", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":{"type":"image_result"}}`, "input[1].results has an invalid type or value"},
+		{"results not an array", `{"type":"web_search_call","id":"ws_a1","status":"completed","results":{"type":"image_result"}}`, "Invalid type for 'input[1].results': expected an array, but got an object instead."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := validateResolvedResponses(t, call(tc.item)); err == nil || err.Error() != tc.want {

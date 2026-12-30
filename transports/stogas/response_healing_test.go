@@ -247,7 +247,7 @@ func TestRequestPluginsAcceptOnlyResponseHealing(t *testing.T) {
 	for plugins, param := range map[string]string{
 		`{"id":"response-healing"}`: "plugins",
 		`"response-healing"`:        "plugins",
-		`["response-healing"]`:      "plugins",
+		`["response-healing"]`:      "plugins[0]",
 		`[null]`:                    "plugins[0]",
 		`[{"id":"web"}]`:            "plugins[0].id",
 		`[{}]`:                      "plugins[0].id",

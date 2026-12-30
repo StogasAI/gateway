@@ -44,6 +44,14 @@ func (p pass) strange(found *misfit, native bool) *misfit {
 	return found
 }
 
+// another is the misfit of an object or a list whose place holds a value of another kind.
+func (p pass) another(there json.RawMessage, wanted shape, expected string) *misfit {
+	if !p.kinds {
+		return nil
+	}
+	return ofKind(there, wanted, expected)
+}
+
 // misfit is a place where a request differs from its shape. Each interface writes it in the words of its own
 // API.
 type misfit struct {
@@ -56,6 +64,9 @@ type misfit struct {
 	tagged taggedShape
 	// supported are the values of which none is there.
 	supported []string
+	// there is the value of another kind, a tag's too, and wanted the shape that belongs in its place.
+	there  json.RawMessage
+	wanted shape
 	// native says that the provider whose interface the request uses may know the word: any word of a tool, which
 	// tool says it is, the type of an item, a block or a chosen tool, and a field to include in the reply.
 	native, tool bool
@@ -90,9 +101,27 @@ func (m *misfit) in(step misfitStep) *misfit {
 	return m
 }
 
-// quoted lists the supported values, each in quotes.
-func (m *misfit) quoted() string {
-	return "'" + strings.Join(m.supported, "', '") + "'"
+// ofKind is a value of another kind than the one that belongs in its place, which expected names in the words of
+// Anthropic's API.
+func ofKind(there json.RawMessage, wanted shape, expected string) *misfit {
+	return &misfit{problem: otherKind, value: expected, there: there, wanted: wanted}
+}
+
+// or names what else may stand in the place of a value that is of none of its kinds.
+func (m *misfit) or(wanted shape) *misfit {
+	if m != nil && m.problem == otherKind && len(m.path) == 0 {
+		m.wanted = wanted
+	}
+	return m
+}
+
+// types are the types of the values that belong in the place of one of another kind.
+func (m *misfit) types() []string {
+	return typesTaken(func(sample json.RawMessage) bool {
+		rewrite := false
+		found := m.wanted.misfit(sample, pass{kinds: true, native: true, rewrite: &rewrite})
+		return found == nil || found.problem != otherKind || len(found.path) > 0
+	})
 }
 
 // valueShape is a value that holds no names of the gateway's: a scalar, a list of texts, or JSON that goes
@@ -146,7 +175,17 @@ func (s valueShape) misfit(raw json.RawMessage, _ pass) *misfit {
 	if expected == "" {
 		return nil
 	}
-	return &misfit{problem: otherKind, value: expected}
+	return ofKind(raw, s, expected)
+}
+
+// orTexts is a single value, or a list of texts.
+type orTexts struct{ single valueShape }
+
+func (s orTexts) misfit(raw json.RawMessage, pass pass) *misfit {
+	if rawjson.Kind(raw) == '[' {
+		return stringValues.misfit(raw, pass)
+	}
+	return s.single.misfit(raw, pass).or(s)
 }
 
 // oneOf is a text that is one of the values that the gateway itself gives a meaning, or that name more fields
@@ -159,7 +198,7 @@ func (s oneOf) find(raw json.RawMessage, pass pass, native bool) *misfit {
 	value, text := rawjson.String(raw)
 	switch {
 	case !text:
-		return &misfit{problem: otherKind, value: "a valid string"}
+		return ofKind(raw, s, "a valid string")
 	case !slices.Contains(s, value):
 		return pass.strange(&misfit{problem: unknownTag, value: value, supported: s}, native)
 	}
@@ -171,12 +210,12 @@ type nativeWords struct{ oneOf }
 
 func (s nativeWords) misfit(raw json.RawMessage, pass pass) *misfit { return s.find(raw, pass, true) }
 
-// returnedReasoning is encrypted reasoning that a reply gave the client. The gateway alone can tell that it was
-// altered on the way back, and no provider would get it.
-type returnedReasoning struct{}
+// returned is a text that a reply gave the client. It reports whether the text came back as it was, because the gateway
+// alone can tell, and no provider would get an altered one.
+type returned func(text string) (intact bool)
 
-func (returnedReasoning) misfit(raw json.RawMessage, _ pass) *misfit {
-	if content, _ := rawjson.String(raw); intactReasoning(content) {
+func (intact returned) misfit(raw json.RawMessage, _ pass) *misfit {
+	if text, _ := rawjson.String(raw); intact(text) {
 		return nil
 	}
 	return &misfit{problem: alteredValue}
@@ -238,7 +277,7 @@ var anyFields fields
 
 func (f fields) misfit(raw json.RawMessage, pass pass) *misfit {
 	if rawjson.Kind(raw) != '{' {
-		return anotherKind(pass.kinds, "")
+		return pass.another(raw, f, "")
 	}
 	for name, value := range rawjson.Fields(raw) {
 		if found := f.member(name, value, pass); found != nil {
@@ -287,13 +326,13 @@ type listShape struct{ item shape }
 
 func (s listShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	if rawjson.Kind(raw) != '[' {
-		return anotherKind(pass.kinds, "a valid array")
+		return pass.another(raw, s, "a valid array")
 	}
 	for index, item := range rawjson.Items(raw) {
 		found := s.item.misfit(item, pass)
 		if rawJSONNull(item) {
 			// The typed decoding would make an empty element of it.
-			found = &misfit{problem: otherKind}
+			found = ofKind(item, s.item, "")
 		}
 		if found != nil {
 			return found.in(misfitStep{index: index})
@@ -312,7 +351,7 @@ func (s eitherShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	if rawjson.Kind(raw) == '[' {
 		return s.list.misfit(raw, pass)
 	}
-	return s.object.misfit(raw, pass)
+	return s.object.misfit(raw, pass).or(s)
 }
 
 // textOrObject is a text, any where words is empty, or an object.
@@ -328,7 +367,7 @@ func (s textOrObject) misfit(raw json.RawMessage, pass pass) *misfit {
 	case text:
 		return s.words.misfit(raw, pass)
 	}
-	return s.object.misfit(raw, pass)
+	return s.object.misfit(raw, pass).or(s)
 }
 
 // mapShape is an object whose names the client chooses, such as the tools of an MCP server.
@@ -336,7 +375,7 @@ type mapShape struct{ value shape }
 
 func (s mapShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	if rawjson.Kind(raw) != '{' {
-		return anotherKind(pass.kinds, "an object")
+		return pass.another(raw, s, "an object")
 	}
 	for name, value := range rawjson.Fields(raw) {
 		if rawJSONNull(value) {
@@ -372,6 +411,9 @@ type taggedShape struct {
 	untagged string
 	// plain marks an object that Anthropic's errors name without its tag (misfitStep.tag).
 	plain bool
+	// priced marks an object whose words the catalog prices. Another one could cost more, so none goes on, not even
+	// in a tool.
+	priced bool
 }
 
 // nativeForm is how an object with a tag that no shape lists goes to the provider whose interface the request uses.
@@ -387,6 +429,9 @@ const (
 )
 
 func (s taggedShape) misfit(raw json.RawMessage, pass pass) *misfit {
+	if s.priced {
+		pass.kinds, pass.tool = true, false
+	}
 	name, object, found := s.choose(raw, pass)
 	if slices.Contains(s.untyped, name) {
 		*pass.rewrite = true
@@ -411,11 +456,12 @@ func (s taggedShape) misfit(raw json.RawMessage, pass pass) *misfit {
 func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *misfit) {
 	if rawjson.Kind(raw) != '{' {
 		if s.plain {
-			return "", nil, anotherKind(pass.kinds, "")
+			return "", nil, pass.another(raw, s, "")
 		}
-		return "", nil, anotherKind(pass.kinds, "an object")
+		return "", nil, pass.another(raw, s, "an object")
 	}
 	name, own, tagged := s.untagged, "", false
+	var other json.RawMessage // A tag that is no text.
 	for member, value := range rawjson.Fields(raw) {
 		if member == "name" {
 			own, _ = rawjson.String(value)
@@ -428,7 +474,7 @@ func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *mi
 			if !pass.kinds {
 				return "", nil, nil
 			}
-			name = strings.TrimSpace(string(value))
+			name, other = strings.TrimSpace(string(value)), value
 		}
 		tagged = true
 	}
@@ -444,7 +490,7 @@ func (s taggedShape) choose(raw json.RawMessage, pass pass) (string, fields, *mi
 	case known:
 		return name, object, nil
 	case s.open == nil:
-		return "", nil, pass.strange(&misfit{problem: unknownTag, value: name, tagged: s, supported: slices.Sorted(slices.Values(supported))}, s.native != notNative).in(misfitStep{name: step})
+		return "", nil, pass.strange(&misfit{problem: unknownTag, value: name, there: other, tagged: s, supported: slices.Sorted(slices.Values(supported))}, s.native != notNative).in(misfitStep{name: step})
 	}
 	return name, s.open, nil
 }
@@ -485,12 +531,5 @@ func (s contentShape) misfit(raw json.RawMessage, pass pass) *misfit {
 	case s.single && kind == '{':
 		return s.taggedShape.misfit(raw, pass)
 	}
-	return listShape{s.taggedShape}.misfit(raw, pass)
-}
-
-func anotherKind(kinds bool, expected string) *misfit {
-	if !kinds {
-		return nil
-	}
-	return &misfit{problem: otherKind, value: expected}
+	return listShape{s.taggedShape}.misfit(raw, pass).or(s)
 }

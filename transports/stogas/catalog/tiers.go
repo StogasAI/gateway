@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 
-	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -23,7 +21,7 @@ var tierOrder = []string{TierStandard, TierFlex, TierFast, TierUltrafast}
 
 // serviceTierNames maps the service_tier spellings that clients send and providers report to
 // tiers. OpenAI renamed Priority to Fast and accepts both names.
-var serviceTierNames = map[schemas.BifrostServiceTier]string{
+var serviceTierNames = map[string]string{
 	"default":   TierStandard,
 	"standard":  TierStandard,
 	"flex":      TierFlex,
@@ -113,18 +111,6 @@ func FallsBackToStandard(tier string) bool {
 	return tier == TierFast || tier == TierUltrafast
 }
 
-// requestedTier parses a client service_tier. An omitted value and auto leave the tier to the
-// model selector.
-func requestedTier(value *schemas.BifrostServiceTier) (string, error) {
-	if value == nil || *value == schemas.BifrostServiceTierAuto {
-		return "", nil
-	}
-	if tier, ok := serviceTierNames[*value]; ok {
-		return tier, nil
-	}
-	return "", ErrUnsupportedServiceTier
-}
-
 // ReportedTier returns the tier that a provider response reports, or "" when it reports none.
 // Claude reports Fast mode in speed wherever it can run at Fast: on Anthropic, on Azure and on
 // Google Cloud. Its service_tier describes Priority Tier capacity instead.
@@ -143,7 +129,7 @@ func ReportedTier(provider schemas.ModelProvider, deployment Deployment, service
 	if serviceTier == nil {
 		return ""
 	}
-	return serviceTierNames[*serviceTier]
+	return serviceTierNames[string(*serviceTier)]
 }
 
 // ReservedCapacity reports whether a reply says that capacity which the account reserved ahead ran
@@ -228,18 +214,9 @@ func (v variant) unavailable(tierField string, tiers func(mode string) []string)
 	return ErrModelUnavailable
 }
 
-// requestedMode parses a client reasoning.mode. An omitted value leaves the mode to the model
-// selector.
-func requestedMode(raw json.RawMessage) (string, error) {
-	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return "", nil
-	}
-	var mode string
-	if err := sonic.Unmarshal(raw, &mode); err != nil {
-		return "", invalidField("reasoning.mode")
-	}
-	if mode != ModeStandard && mode != ModePro {
-		return "", ErrUnsupportedReasoningMode
-	}
-	return mode, nil
+// requestedVariant is the variant that a request asks for, whose words its shape has checked. An omitted value and the
+// tier auto leave each part to the model selector.
+func requestedVariant(raw map[string]json.RawMessage) variant {
+	reasoning, _ := rawObjectValue(raw["reasoning"])
+	return variant{tier: serviceTierNames[rawStringValue(raw["service_tier"])], mode: rawStringValue(reasoning["mode"])}
 }

@@ -1407,14 +1407,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	if err != nil {
 		// The body is valid JSON, so a value has a type that the request does not take.
-		return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
-			if v.route == RouteChat {
-				_, err := typedChat(part)
-				return err == nil
-			}
-			_, err := typedResponses(part)
-			return err == nil
-		})
+		return nil, invalidRequestField(v.route, fields)
 	}
 	return variant, nil
 }

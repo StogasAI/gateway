@@ -213,7 +213,7 @@ func (u *unvetted) without(value shape, raw json.RawMessage, path string) (json.
 			return u.without(value.value, member, path)
 		})
 	case fileFilter:
-		return u.withoutMembers(value.of(raw), raw, path)
+		return u.without(fileFilters, raw, path)
 	case eitherShape:
 		if rawjson.Kind(raw) == '[' {
 			return u.withoutItems(value.list.item, raw, path)

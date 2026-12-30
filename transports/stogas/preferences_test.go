@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
@@ -133,21 +135,68 @@ func TestDeploymentsServeRequestsWithoutThePreferencesTheyLack(t *testing.T) {
 // whatever deployment serves it, and a cache write keeps the lifetimes that the catalog prices.
 func TestEveryDeploymentChecksTheFormOfAPreference(t *testing.T) {
 	for _, test := range []struct{ name, path, body, want string }{
-		{"a task budget for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","task_budget":{"type":"tokens","total":"5"}}`, "task_budget.total has an invalid type or value"},
-		{"a cache mark for an OpenAI model", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"2h"}}`, "cache_control.ttl must be 5m or 1h"},
-		{"a cache mark in a message for Chutes", "/v1/chat/completions", `{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"forever"}}]}]}`, "cache_control.type must be ephemeral"},
-		{"a cache mark on a tool call", "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"look","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"24h"}}]},{"role":"tool","tool_call_id":"a","content":"x"}]}`, "messages[].tool_calls[].cache_control.ttl must be 5m or 1h"},
-		{"a cache mark in a tool's result", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "input[].output[].cache_control.ttl must be 5m or 1h"},
-		{"cache options for Claude", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "prompt_cache_options.ttl must be 30m or 12h"},
-		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "top_k has an invalid type or value"},
-		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "stop conflicts with stop_sequences"},
-		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "reasoning effort conflicts with a manual reasoning token limit"},
+		{"a task budget for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","task_budget":{"type":"tokens","total":"5"}}`, "Invalid type for 'task_budget.total': expected an integer, but got a string instead."},
+		{"a cache mark for an OpenAI model", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"2h"}}`, "Invalid value: '2h'. Supported values are: '5m' and '1h'."},
+		{"a cache mark in a message for Chutes", "/v1/chat/completions", `{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"forever"}}]}]}`, "Invalid value: 'forever'. Supported values are: 'ephemeral'."},
+		{"a cache mark on a tool call", "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","type":"function","function":{"name":"look","arguments":"{}"},"cache_control":{"type":"ephemeral","ttl":"24h"}}]},{"role":"tool","tool_call_id":"a","content":"x"}]}`, "Invalid value: '24h'. Supported values are: '5m' and '1h'."},
+		{"a cache mark in a tool's result", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "Invalid value: '24h'. Supported values are: '5m' and '1h'."},
+		{"cache options for Claude", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
+		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "Invalid type for 'top_k': expected an integer, but got a string instead."},
+		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "stop_sequences conflicts with stop"},
+		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "reasoning.max_tokens conflicts with reasoning.effort"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := requestCheckError(t, test.path, test.body); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+// Agents that write the dialects of several providers at once send one value under two names, and the provider gets it
+// as from either name alone. Two different values would lose one, and a null sets nothing.
+func TestAControlMayStandUnderTwoNames(t *testing.T) {
+	const responses, chat = "/v1/responses", "/v1/chat/completions"
+	const luna, haiku = "openai-gpt-6-luna", "anthropic-claude-haiku-4-5"
+	prompts := map[string]string{responses: `"input":"hi"`, chat: `"messages":[{"role":"user","content":"hi"}]`}
+	for _, test := range []struct{ path, deployment, first, second, different, null, message, param string }{
+		{chat, haiku, `"stop":["a"]`, `"stop_sequences":["a"]`, `"stop_sequences":["b"]`, `"stop_sequences":null`, "stop_sequences conflicts with stop", "stop_sequences"},
+		{chat, haiku, `"stop":"a"`, `"stop_sequences":["a"]`, `"stop_sequences":["a","b"]`, `"stop_sequences":null`, "stop_sequences conflicts with stop", "stop_sequences"},
+		{chat, luna, `"max_completion_tokens":64`, `"max_tokens":64`, `"max_tokens":65`, `"max_tokens":null`, "max_tokens conflicts with max_completion_tokens", "max_tokens"},
+		{chat, luna, `"reasoning":{"effort":"low"}`, `"reasoning_effort":"low"`, `"reasoning_effort":"high"`, `"reasoning_effort":null`, "reasoning_effort conflicts with reasoning.effort", "reasoning_effort"},
+		{chat, haiku, `"reasoning":{"max_tokens":2048}`, `"reasoning_max_tokens":2048`, `"reasoning_max_tokens":4096`, `"reasoning_max_tokens":null`, "reasoning_max_tokens conflicts with reasoning.max_tokens", "reasoning_max_tokens"},
+		{chat, haiku, `"reasoning":{"max_tokens":2048,"display":"omitted"}`, `"reasoning_display":"omitted"`, `"reasoning_display":"summarized"`, `"reasoning_display":null`, "reasoning_display conflicts with reasoning.display", "reasoning_display"},
+		{responses, luna, `"reasoning":{"effort":"low"}`, `"reasoning.effort":"low"`, `"reasoning.effort":"high"`, `"reasoning.effort":null`, "reasoning.effort conflicts with effort in reasoning", "reasoning.effort"},
+	} {
+		sent := func(fields ...string) (any, error) {
+			var request map[string]any
+			decodeExactly(t, []byte(`{`+strings.Join(append(fields, prompts[test.path]), ",")+`}`), &request)
+			body, _, err := fieldsSent(t, test.path, test.deployment, request)
+			return body, err
+		}
+		alone, err := sent(test.first)
+		if err != nil {
+			t.Fatalf("%s: %v", test.first, err)
+		}
+		for _, fields := range [][]string{{test.second}, {test.first, test.second}, {test.first, test.null}} {
+			if test.param == "reasoning_display" && len(fields) == 1 {
+				continue // It says how to show a reasoning that the request does not ask for.
+			}
+			if body, err := sent(fields...); err != nil || !reflect.DeepEqual(body, alone) {
+				t.Errorf("%v: %v, %v, want %v", fields, body, err, alone)
+			}
+		}
+		_, err = sent(test.first, test.different)
+		if refusal := catalog.PublicError(err); err == nil || refusal.Message != test.message || refusal.Param != test.param || refusal.StatusCode != 400 {
+			t.Errorf("%s and %s: %v, want %q", test.first, test.different, err, test.message)
+		}
+	}
+	// The former name of a member stands in the same object.
+	for summary, want := range map[string]string{`"summary":"auto","generate_summary":"auto"`: "", `"summary":"auto","generate_summary":"concise"`: "reasoning.generate_summary conflicts with reasoning.summary"} {
+		err := requestCheckError(t, responses, `{"model":"deployment:`+luna+`","input":"hi","reasoning":{`+summary+`}}`)
+		if (err == nil) != (want == "") || err != nil && err.Error() != want {
+			t.Errorf("%s: %v, want %q", summary, err, want)
+		}
 	}
 }
 

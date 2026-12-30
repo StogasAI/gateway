@@ -271,8 +271,8 @@ func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 	}); !errors.Is(err, onlyAtTier("standard or fast")) {
 		t.Fatalf("Azure-only Flex error = %v", err)
 	}
-	if _, err := resolvePolicyChat(t, config, `,"service_tier":"unknown"`); !errors.Is(err, ErrUnsupportedServiceTier) {
-		t.Fatalf("unknown tier error = %v, want ErrUnsupportedServiceTier", err)
+	if _, err := resolvePolicyChat(t, config, `,"service_tier":"unknown"`); !errors.Is(err, unsupportedValue("service_tier", "unknown", tierWords)) {
+		t.Fatalf("unknown tier error = %v", err)
 	}
 
 	config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol")

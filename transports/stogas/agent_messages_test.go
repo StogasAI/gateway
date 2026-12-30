@@ -808,8 +808,8 @@ func TestAgentMessageChecks(t *testing.T) {
 		{"null names", openAI, `{"type":"agent_message","author":null,"recipient":null,` + text + `}`, ""},
 		{"no names, for Claude", claude, `{"type":"agent_message",` + text + `}`, ""},
 		{"an empty text", openAI, `{"type":"agent_message","content":[{"type":"input_text","text":""}]}`, ""},
-		{"a part that is no object", openAI, `{"type":"agent_message","content":["hi"]}`, "input[1].content[0] has an invalid type or value"},
-		{"an image", openAI, `{"type":"agent_message","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}`, "Invalid value: 'input_image'. Supported values are: 'encrypted_content', 'input_text'."},
+		{"a part that is no object", openAI, `{"type":"agent_message","content":["hi"]}`, "Invalid type for 'input[1].content[0]': expected an object, but got a string instead."},
+		{"an image", openAI, `{"type":"agent_message","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="}]}`, "Invalid value: 'input_image'. Supported values are: 'encrypted_content' and 'input_text'."},
 		{"no ciphertext", openAI, `{"type":"agent_message","content":[{"type":"encrypted_content"}]}`, "input[1].content[0].encrypted_content"},
 		{"an ID that is no string", openAI, `{"type":"agent_message","id":1,` + text + `}`, "input[1].id"},
 	} {
@@ -834,7 +834,7 @@ func TestEncryptedFunctionArgsInARequest(t *testing.T) {
 	}
 	for names, valid := range map[string]bool{`[]`: true, `["message"]`: true, `null`: true, `"message"`: false, `[1]`: false, `{}`: false} {
 		_, err := agentCheck(t, agentAccount, request(function(names)))
-		if valid && err != nil || !valid && (err == nil || !strings.Contains(err.Error(), "has an invalid type or value")) {
+		if valid && err != nil || !valid && (err == nil || !strings.HasPrefix(err.Error(), "Invalid type for 'input[1].encrypted_function_args")) {
 			t.Errorf("%s: error = %v", names, err)
 		}
 	}

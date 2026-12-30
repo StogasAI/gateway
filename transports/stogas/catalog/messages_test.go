@@ -145,6 +145,8 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 			"messages.0.content.1.image.source: Field required"},
 		{"a document without a source in a tool's result", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"document","title":"a"}]}]}]}`,
 			"messages.0.content.0.tool_result.content.0.document.source: Field required"},
+		{"a fetched document without a source", `{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"web_fetch_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"web_fetch_result","url":"https://example.com","content":{"type":"document"}}}]}]}`,
+			"messages.0.content.0.web_fetch_tool_result.content.web_fetch_result.content.source: Field required"},
 		{"a call without an ID", `{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"tool_use","name":"a","input":{}}]}]}`,
 			"messages.0.content.0.tool_use.id: Field required"},
 		{"a call without a name", `{"model":"m","max_tokens":1,"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"a","input":{}}]}]}`,
@@ -156,9 +158,11 @@ func TestMessagesRefusesWhatTheGatewayDoesNotTake(t *testing.T) {
 		// These are the gateway's own to read: it prices each lifetime, and gives a deployment the nearest effort
 		// and budget that it has.
 		{"a cache lifetime without a price", `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"a","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`,
-			"messages.0.content.0.text.cache_control.ephemeral.ttl: Input should be '5m', '1h'"},
+			"messages.0.content.0.text.cache_control.ephemeral.ttl: Input should be '5m' or '1h'"},
+		{"an MCP server at an address that no policy can name", `{"model":"m","max_tokens":1,` + message + `,"mcp_servers":[{"type":"url","name":"a","url":"http://mcp.example.com"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"a"}]}`,
+			"mcp_servers.0.url: Input should be an https URL with a plain host and path, "},
 		{"an effort off the scale", `{"model":"m","max_tokens":1,` + message + `,"output_config":{"effort":"huge"}}`,
-			"output_config.effort: Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'"},
+			"output_config.effort: Input should be 'none', 'minimal', 'low', 'medium', 'high', 'xhigh' or 'max'"},
 		{"a thinking budget of nothing", `{"model":"m","max_tokens":1,` + message + `,"thinking":{"type":"enabled","budget_tokens":0}}`,
 			"thinking.enabled.budget_tokens: Input should be greater than or equal to 1024"},
 		// Claude writes an MCP call and its result in its own message, and Anthropic refuses them in

@@ -130,7 +130,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 		"memory":                     {claude + `"tools":[{"type":"memory_20250818","name":"memory"}]}`, ""},
 		"a selector by type":         {claude + `"tools":[` + anthropicBashTool + `],"tool_choice":{"type":"bash_20250124"}}`, "Invalid value: 'bash_20250124'. Supported values are:"},
 		"a shell call in history":    {`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":["ls"]}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, ""},
-		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom', 'function'."},
+		"Chat Completions on Claude": {"chat", "Invalid value: 'bash_20250124'. Supported values are: 'custom' and 'function'."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, body := "/v1/responses", test.body

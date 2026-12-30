@@ -227,16 +227,16 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"a message before the answer", request(`{"type":"computer"}`, `,`+call+`,{"role":"user","content":"again"},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
 		{"a call of the preview's single action", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":{"type":"click","button":"left","x":1,"y":2}},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
 		{"actions that are not a list", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":{"type":"wait"}}`),
-			"input[1].actions has an invalid type or value"},
+			"Invalid type for 'input[1].actions': expected an array, but got an object instead."},
 		{"an action that is null", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[null]}`),
-			"input[1].actions[0] has an invalid type or value"},
+			"Invalid type for 'input[1].actions[0]': expected an object, but got null instead."},
 		{"null instead of optional fields", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","action":null,"actions":[{"type":"wait"}],"pending_safety_checks":null},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`}`), ""},
 		{"acknowledged safety checks", request(`{"type":"computer"}`, `,{"type":"computer_call","call_id":"call_1","actions":[{"type":"wait"}],"pending_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":"Check."}]},{"type":"computer_call_output","call_id":"call_1","output":`+screenshot+`,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":"malicious_instructions","message":null}]}`), ""},
 		{"no safety checks as null", answered(screenshot + `,"acknowledged_safety_checks":null`), ""},
-		{"safety checks that are not a list", answered(screenshot + `,"acknowledged_safety_checks":{"id":"cu_sc_1"}`), "input[2].acknowledged_safety_checks has an invalid type or value"},
+		{"safety checks that are not a list", answered(screenshot + `,"acknowledged_safety_checks":{"id":"cu_sc_1"}`), "Invalid type for 'input[2].acknowledged_safety_checks': expected an array, but got an object instead."},
 		{"a safety check that is null", answered(screenshot + `,"acknowledged_safety_checks":[null]`),
-			"input[2].acknowledged_safety_checks[0] has an invalid type or value"},
-		{"a safety check code that is not text", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":7}]`), "input[2].acknowledged_safety_checks[0].code has an invalid type or value"},
+			"Invalid type for 'input[2].acknowledged_safety_checks[0]': expected an object, but got null instead."},
+		{"a safety check code that is not text", answered(screenshot + `,"acknowledged_safety_checks":[{"id":"cu_sc_1","code":7}]`), "Invalid type for 'input[2].acknowledged_safety_checks[0].code': expected a string, but got an integer instead."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, test.body)

@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -146,10 +148,9 @@ func requestJSONError(err error) error {
 	return ErrInvalidJSON
 }
 
-// ValidateJSONObjectText applies the request JSON ambiguity and resource limits
-// to an object encoded inside a string, such as function-call arguments.
-func ValidateJSONObjectText(value string) bool {
-	body := bytes.TrimSpace([]byte(value))
+// isJSONObject reports whether a text holds a JSON object within the limits of a request, and with one meaning.
+func isJSONObject(text string) bool {
+	body := bytes.TrimSpace([]byte(text))
 	if len(body) == 0 || body[0] != '{' {
 		return false
 	}
@@ -246,97 +247,193 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (values, objects int
 	return values, objects, fields, nil
 }
 
-// invalidField refuses a field whose JSON is valid but which holds a value that the request does
-// not take there, such as a number where a string goes.
-func invalidField(path string) APIError {
-	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-		Message: path + " has an invalid type or value", Param: path}
+// jsonTypes are the types of JSON values in the words of OpenAI's errors, each with a small value of it.
+var jsonTypes = []struct{ name, sample string }{
+	{"a string", `""`}, {"a number", "1.5"}, {"an integer", "1"}, {"a boolean", "true"}, {"an object", "{}"}, {"an array", "[]"},
+}
+
+// typesTaken names the types of which a place takes a value.
+func typesTaken(takes func(sample json.RawMessage) bool) (taken []string) {
+	for _, each := range jsonTypes {
+		if (each.name != "an integer" || !slices.Contains(taken, "a number")) && takes(json.RawMessage(each.sample)) {
+			taken = append(taken, each.name)
+		}
+	}
+	return taken
+}
+
+// invalidField refuses a value that its field does not take, in the words of OpenAI's API. taken are the types that
+// the field takes, as jsonTypes names them, where they are known.
+func invalidField(path string, value json.RawMessage, taken ...string) APIError {
+	got := ""
+	switch rawjson.Kind(value) {
+	case 0:
+		return invalidRequest(path, "Missing required parameter: '"+path+"'.")
+	case '"':
+		got = "a string"
+	case '{':
+		got = "an object"
+	case '[':
+		got = "an array"
+	case 't', 'f':
+		got = "a boolean"
+	case 'n':
+		got = "null"
+	default:
+		if got = "an integer"; bytes.ContainsAny(value, ".eE") {
+			got = "a decimal number"
+		}
+		if slices.Contains(taken, "a number") {
+			taken = nil
+		}
+	}
+	if len(taken) == 0 || slices.Contains(taken, got) {
+		return invalidRequest(path, "Invalid value for '"+path+"'.")
+	}
+	return invalidRequest(path, "Invalid type for '"+path+"': expected "+policy.Enumerated(taken, "or")+", but got "+got+" instead.")
+}
+
+// unsupportedValue refuses a word that is none of those that its field takes, in the words of OpenAI's API.
+func unsupportedValue(path, value string, supported []string) APIError {
+	quoted := quotedWords(supported)
+	list := policy.Enumerated(quoted, "and")
+	if last := len(quoted) - 1; last > 1 {
+		list = strings.Join(quoted[:last], ", ") + ", and " + quoted[last]
+	}
+	return invalidRequest(path, "Invalid value: '"+value+"'. Supported values are: "+list+".")
+}
+
+func quotedWords(words []string) []string {
+	quoted := make([]string, len(words))
+	for index, word := range words {
+		quoted[index] = "'" + word + "'"
+	}
+	return quoted
+}
+
+func invalidRequest(path, message string) APIError {
+	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: message, Param: path}
 }
 
 const (
-	// maxLocatedBytes bounds what the search for an invalid value decodes again, since it decodes an
-	// object once for each of its members. An error past it names the part that the search has reached.
+	// maxLocatedBytes bounds what the search for an invalid value decodes besides the request itself and the
+	// elements of its lists, since it decodes an object once for each of its members. An error past it names the
+	// part that the search has reached.
 	maxLocatedBytes      = 16 << 20
-	maxLocatedFieldDepth = 6
+	maxLocatedFieldDepth = 10
 )
 
-// invalidTypedField names the field that keeps a request of valid JSON from decoding. decodes
-// reports whether a set of fields decodes into the request's type. The search decodes one field
+// shapeError is a problem that the request's shape finds with a part that does not decode.
+type shapeError misfitProblem
+
+func (shapeError) Error() string { return "the request differs from its shape" }
+
+// invalidRequestField names the field that keeps the typed decoding from reading fields of a request on route, whose
+// JSON is valid.
+func invalidRequestField(route Route, fields map[string]json.RawMessage) APIError {
+	return invalidTypedField(fields, func(part map[string]json.RawMessage) (err error) {
+		if route == RouteChat {
+			_, err = typedChat(part)
+		} else {
+			_, err = typedResponses(part)
+		}
+		if err != nil {
+			rewrite := false
+			if found := requestBodies[route].decoded(part, pass{kinds: true, native: true, rewrite: &rewrite}); found != nil {
+				return shapeError(found.problem)
+			}
+		}
+		return err
+	})
+}
+
+// invalidTypedField names the field that keeps a request of valid JSON from decoding. decode
+// decodes a set of fields into the request's type. The search decodes one field
 // at a time, then the elements of an array and the members of an object inside the field that
 // fails, and names the smallest part without which the rest decodes.
-func invalidTypedField(fields map[string]json.RawMessage, decodes func(map[string]json.RawMessage) bool) APIError {
+func invalidTypedField(fields map[string]json.RawMessage, decode func(map[string]json.RawMessage) error) APIError {
 	left := maxLocatedBytes
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		alone := func(value json.RawMessage) bool {
+		alone := func(value json.RawMessage) error {
 			left -= len(value)
-			return decodes(map[string]json.RawMessage{name: value})
+			return decode(map[string]json.RawMessage{name: value})
 		}
-		if len(fields[name]) > left {
-			break
-		}
-		if !alone(fields[name]) {
-			return invalidField(locateInvalidValue(name, fields[name], alone, &left, 1))
+		left += 2 * len(fields[name]) // The field, and the elements of a list in it.
+		if alone(fields[name]) != nil {
+			return locateInvalidValue(name, fields[name], alone, &left, 1)
 		}
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-		Message: "A request field has an invalid type or value"}
+		Message: "The request holds a value of a type that its field does not take"}
 }
 
-// locateInvalidValue returns the path of the smallest part of value that keeps it from decoding.
-// decodes reports whether the field decodes with another value in the place of value, and takes the
+// locateInvalidValue refuses the smallest part of value that keeps it from decoding.
+// decode decodes the field with another value in the place of value, and takes the
 // bytes that it decodes from left.
-func locateInvalidValue(path string, value json.RawMessage, decodes func(json.RawMessage) bool, left *int, depth int) string {
-	if depth == maxLocatedFieldDepth {
-		return path
-	}
-	if elements, err := rawjson.Array(value); err == nil {
-		if !decodes(json.RawMessage("[]")) {
-			return path // The field takes no list.
-		}
+func locateInvalidValue(path string, value json.RawMessage, decode func(json.RawMessage) error, left *int, depth int) APIError {
+	if elements, err := rawjson.Array(value); err == nil && depth < maxLocatedFieldDepth && decode(json.RawMessage("[]")) == nil {
 		for index, element := range elements {
-			alone := func(replacement json.RawMessage) bool {
-				return decodes(slices.Concat([]byte{'['}, replacement, []byte{']'}))
+			alone := func(replacement json.RawMessage) error {
+				return decode(slices.Concat([]byte{'['}, replacement, []byte{']'}))
 			}
 			if *left < 0 {
 				break
 			}
-			if !alone(element) {
+			if alone(element) != nil {
 				return locateInvalidValue(path+"["+strconv.Itoa(index)+"]", element, alone, left, depth+1)
 			}
 		}
-		return path
 	}
-	members, err := rawjson.Object(value)
-	if err != nil {
-		return path
-	}
-	with := func(name string, replacement json.RawMessage) bool {
-		changed := maps.Clone(members)
-		if replacement == nil {
-			delete(changed, name)
-		} else {
-			changed[name] = replacement
+	if members, err := rawjson.Object(value); err == nil && depth < maxLocatedFieldDepth {
+		with := func(name string, replacement json.RawMessage) error {
+			changed := maps.Clone(members)
+			if replacement == nil {
+				delete(changed, name)
+			} else {
+				changed[name] = replacement
+			}
+			encoded, err := sonic.Marshal(changed)
+			if err != nil {
+				return err
+			}
+			return decode(encoded)
 		}
-		encoded, err := sonic.Marshal(changed)
-		return err == nil && decodes(encoded)
+		names, isTag := slices.Sorted(maps.Keys(members)), func(name string) bool { return name == "type" || name == "role" }
+		decodes := func(name string, replacement json.RawMessage) bool {
+			return *left >= 0 && with(name, replacement) == nil
+		}
+		invalid := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !decodes(name, nil) })
+		// An object's type and role decide how its other members decode, so the object can decode
+		// without them while another member holds the invalid value.
+		if len(invalid) > 1 {
+			invalid = slices.DeleteFunc(invalid, isTag)
+		}
+		// Another member can decide it too, and the object may need the one that holds the invalid value. With a
+		// value of the right type in its place, the object decodes.
+		if len(invalid) != 1 {
+			invalid = slices.DeleteFunc(names, func(name string) bool {
+				if isTag(name) {
+					return rawjson.Kind(members[name]) == '"'
+				}
+				return typesTaken(func(sample json.RawMessage) bool { return decodes(name, sample) }) == nil
+			})
+		}
+		if *left >= 0 && len(invalid) == 1 {
+			name := invalid[0]
+			return locateInvalidValue(path+"."+name, members[name], func(replacement json.RawMessage) error { return with(name, replacement) }, left, depth+1)
+		}
 	}
-	var invalid []string
-	for _, name := range slices.Sorted(maps.Keys(members)) {
+	return invalidField(path, value, typesTaken(func(sample json.RawMessage) bool {
 		if *left < 0 {
-			return path
+			return false
 		}
-		if with(name, nil) {
-			invalid = append(invalid, name)
+		switch err := decode(sample); err {
+		case shapeError(missingTag):
+			return sample[0] == '{' // An object goes there, with a member that this one lacks.
+		case shapeError(unknownTag):
+			return sample[0] == '"' // A text goes there, but one of a few words.
+		default:
+			return err == nil
 		}
-	}
-	// An object's type and role decide how its other members decode, so the object can decode
-	// without them while another member holds the invalid value.
-	if len(invalid) > 1 {
-		invalid = slices.DeleteFunc(invalid, func(name string) bool { return name == "type" || name == "role" })
-	}
-	if len(invalid) != 1 {
-		return path
-	}
-	name := invalid[0]
-	return locateInvalidValue(path+"."+name, members[name], func(replacement json.RawMessage) bool { return with(name, replacement) }, left, depth+1)
+	})...)
 }

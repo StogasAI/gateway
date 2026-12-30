@@ -19,15 +19,17 @@ func TestEveryRequestFieldHasARequest(t *testing.T) {
 		// The gateway's own fields.
 		own     = ".policy .encryption_keys .provider .labels .session_id "
 		plugins = ".plugins plugins.id plugins.enabled "
+		// The words that select a deployment or one of its settings.
+		words = "service_tier=* effort=* mode=* ttl=* "
 	)
 	elsewhere := map[string]string{
-		"/v1/messages": own + ".model",
+		"/v1/messages": own + ".model service_tier=standard_only",
 		// Ciphertext goes back only to the account that it came from.
-		"/v1/responses": own + plugins +
+		"/v1/responses": own + plugins + words + "reasoning.effort=* " +
 			"reasoning.encrypted_content reasoning.signature agent_message.* encrypted_content.* function_call.encrypted_function_args " +
 			"compaction.encrypted_content compaction.id compaction.created_by",
 		// A reply on Chat Completions has no place for the summary of a compaction.
-		"/v1/chat/completions": own + plugins + "reasoning.encrypted.* reasoning.text.signature compact_20260112.*",
+		"/v1/chat/completions": own + plugins + words + "reasoning_effort=* reasoning.encrypted.* reasoning.text.signature compact_20260112.*",
 	}
 	data, err := os.ReadFile("../testdata/request_fields.json")
 	if err != nil {
@@ -146,10 +148,8 @@ func namesIn(s shape, in string, value any, found map[string]bool) {
 			found[in+"="+word] = true
 		}
 	case fileFilter:
-		filter := leaves("type", "key", "value", "filters")
-		if !every {
-			filter["filters"] = listShape{s}
+		if !every || !found["and.filters"] { // Filters hold filters.
+			namesIn(fileFilters, in, value, found)
 		}
-		namesIn(filter, in, value, found)
 	}
 }

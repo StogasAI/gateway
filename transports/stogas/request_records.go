@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // MetadataHeader carries metadata for clients that can add headers but not body fields, such as
@@ -26,24 +26,16 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 	if len(header) > 1 {
 		return nil, invalidRequest(MetadataHeader + " must appear at most once")
 	}
-	var metadata map[string]any
+	metadata, _ := rawObject(raw)
 	if len(header) == 1 {
-		if err := sonic.UnmarshalString(header[0], &metadata); err != nil || metadata == nil {
+		sent, ok := rawObject(json.RawMessage(header[0]))
+		if !ok || sent == nil {
 			return nil, invalidRequest(MetadataHeader + " must be a JSON object")
 		}
+		maps.Copy(sent, metadata)
+		metadata = sent
 	}
-	if len(raw) != 0 {
-		var body map[string]any
-		if err := sonic.Unmarshal(raw, &body); err != nil {
-			return nil, invalidRequest("metadata must be an object")
-		}
-		if metadata == nil {
-			metadata = body
-		} else {
-			maps.Copy(metadata, body)
-		}
-	}
-	if metadata == nil && len(raw) == 0 {
+	if metadata == nil {
 		return nil, nil
 	}
 	if len(metadata) > billing.MaxMetadataEntries {
@@ -58,7 +50,7 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 			return nil, invalidRequest("metadata keys must be valid strings up to 64 bytes without control characters")
 		}
 		// The key passed the checks above, so the error can name it.
-		text, ok := value.(string)
+		text, ok := rawjson.String(value)
 		if !ok {
 			return nil, invalidRequest("metadata." + key + " must be a string")
 		}
@@ -73,23 +65,12 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 // parseLabels reads Google Cloud's request labels. Google decides which keys and values it takes
 // and refuses the others itself, so the gateway checks only that they are strings.
 func parseLabels(raw json.RawMessage) (map[string]string, error) {
-	if !rawJSONValueSet(raw) {
-		return nil, nil
-	}
-	values, ok := rawObject(raw)
-	if !ok {
-		return nil, invalidRequest("labels must be an object")
-	}
+	values, _ := rawObject(raw)
 	labels := make(map[string]string, len(values))
 	for key, value := range values {
-		if !rawJSONValueSet(value) {
-			continue
+		if text, ok := rawjson.String(value); ok {
+			labels[key] = text
 		}
-		text, ok := rawStringValue(value)
-		if !ok {
-			return nil, invalidRequest("labels values must be strings")
-		}
-		labels[key] = text
 	}
 	if len(labels) == 0 {
 		return nil, nil

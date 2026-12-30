@@ -220,8 +220,8 @@ func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 		{"several choices", `"n":2`, "n must be 1; send one request for each reply"},
 		{"stop sequences", `"stop":["END"]`, "stop is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
 		{"logit bias", `"logit_bias":{"50256":-100}`, "logit_bias is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
-		{"reasoning display", `"reasoning":{"display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
-		{"prompt cache breakpoint member", `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "prompt_cache_breakpoint.ttl must be 30m or 12h"},
+		{"reasoning display", `"reasoning":{"display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', and 'updates'."},
+		{"prompt cache breakpoint member", `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"deployment:openai-gpt-5.6-sol-pro","messages":[{"role":"user","content":"hi"}],` + test.fields + `}`

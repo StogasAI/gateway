@@ -58,10 +58,8 @@ var (
 	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only at %s %s."}
 	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only with reasoning.mode %s."}
 	// ErrUnsupportedParameter names the parameters (parametersRefusal).
-	ErrUnsupportedParameter     = APIError{Code: "unsupported_parameter", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest}
-	ErrUnsupportedTool          = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Tool is not supported"}
-	ErrUnsupportedServiceTier   = APIError{Code: "unsupported_service_tier", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "service_tier must be auto, default, standard, flex, fast, priority, or ultrafast"}
-	ErrUnsupportedReasoningMode = APIError{Code: "unsupported_reasoning_mode", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.mode must be standard or pro"}
+	ErrUnsupportedParameter = APIError{Code: "unsupported_parameter", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest}
+	ErrUnsupportedTool      = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Tool is not supported"}
 )
 
 // modelRetired is the error for a request whose model field names what has retired: a model, a
@@ -1641,35 +1639,38 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		return nil, partRefusal(err)
 	}
 	if route == RouteChat {
-		if err := foldStopSequences(rawData); err != nil {
-			return nil, err
+		// Every deployment takes a list of stop sequences under OpenAI's name, so a client of either API can write
+		// them as it knows them.
+		if stop := rawData["stop"]; rawjson.Kind(stop) == '"' {
+			rawData["stop"] = joinRawArray([]json.RawMessage{stop})
 		}
-		if _, err := normalizeChatStopString(rawData); err != nil {
-			return nil, err
+		if contradict(rawData["stop"], rawData["stop_sequences"]) {
+			return nil, invalidRequest("stop_sequences", "stop_sequences conflicts with stop")
 		}
+		if sequences := rawData["stop_sequences"]; rawJSONValueSet(sequences) {
+			rawData["stop"] = sequences
+		}
+		delete(rawData, "stop_sequences")
 		if err := joinStreamedReasoningDetails(rawData); err != nil {
 			return nil, err
 		}
-		if err := validateChatRawAliases(rawData); err != nil {
-			return nil, err
+		if contradict(rawData["max_tokens"], rawData["max_completion_tokens"]) {
+			return nil, invalidRequest("max_tokens", "max_tokens conflicts with max_completion_tokens")
 		}
 	}
 	updates, err := applyConfigurationUpdates(rawData, updateItems)
 	if err != nil {
 		return nil, err
 	}
-	base, err := requestRoutingFields(rawData)
-	if err != nil {
-		return nil, err
-	}
-	if _, supplied := rawData["model"]; supplied && strings.TrimSpace(base.Model) == "" {
+	model, asked := rawStringValue(rawData["model"]), requestedVariant(rawData)
+	if _, supplied := rawData["model"]; supplied && strings.TrimSpace(model) == "" {
 		return nil, ErrModelUnavailable
 	}
 	providerPreference, err := requestProviderPreference(rawData)
 	if err != nil {
 		return nil, err
 	}
-	if tiers := servingTiers(base.variant.tier); len(tiers) > 1 {
+	if tiers := servingTiers(asked.tier); len(tiers) > 1 {
 		providerPreference.Tier = tiers[0]
 	}
 	// A bridged deployment serves a request only when the other interface carries it whole.
@@ -1684,12 +1685,12 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if input.messages {
 		selectionRoute = RouteMessages
 	}
-	requested, err := input.state.parseModelSelection(base.Model)
+	requested, err := input.state.parseModelSelection(model)
 	if err != nil {
 		return nil, err
 	}
 	query := routingQuery{
-		now: input.now, state: input.state, route: selectionRoute, selection: requested, variant: base.variant, throughResponses: throughResponses,
+		now: input.now, state: input.state, route: selectionRoute, selection: requested, variant: asked, throughResponses: throughResponses,
 		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
 	}
 	selections, err := query.selections()
@@ -1700,7 +1701,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		// The variant, a credential, the interface or the key's allowed nodes left no deployment. Try
 		// the model's other variants to find which field to name, then name the policies whose lists
 		// removed the deployments, or the interfaces that would serve.
-		err := base.variant.unavailable(tierField(selectionRoute), query.tiers)
+		err := asked.unavailable(tierField(selectionRoute), query.tiers)
 		routedOut := query.routedOut()
 		switch {
 		case !errors.Is(err, ErrModelUnavailable):
@@ -1721,7 +1722,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), policies: map[credentialCandidate]requestPolicyResult{}, applied: map[*policy.Config]requestPolicyResult{},
 			fields: rawData, route: route, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
 			pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-			attachments: attachments(), settingItems: taken, updates: updates, routedOut: query.routedOut, tier: base.variant.tier,
+			attachments: attachments(), settingItems: taken, updates: updates, routedOut: query.routedOut, tier: asked.tier,
 			inputLanguage: sync.OnceValues(func() (string, time.Duration) {
 				startedAt := time.Now()
 				return newestUserLanguage(route, rawData), time.Since(startedAt)
@@ -1787,40 +1788,10 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 	return plan.take(nil, AccountFailure)
 }
 
-// foldStopSequences reads Claude's name for stop sequences as stop, which every deployment takes
-// on Chat Completions, so a client of either API writes them the way it knows.
-func foldStopSequences(rawData map[string]json.RawMessage) error {
-	sequences, ok := rawData["stop_sequences"]
-	if !ok {
-		return nil
-	}
-	if stop := rawData["stop"]; len(stop) != 0 && !rawJSONNull(stop) {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "stop conflicts with stop_sequences"}
-	}
-	delete(rawData, "stop_sequences")
-	rawData["stop"] = sequences
-	return nil
-}
-
-func normalizeChatStopString(rawData map[string]json.RawMessage) (bool, error) {
-	rawStop, ok := rawData["stop"]
-	if !ok || len(rawStop) == 0 || string(rawStop) == "null" {
-		return false, nil
-	}
-	var stop string
-	if err := sonic.Unmarshal(rawStop, &stop); err != nil {
-		var stops []string
-		if err := sonic.Unmarshal(rawStop, &stops); err != nil {
-			return false, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "stop must be a string or array of strings"}
-		}
-		return false, nil
-	}
-	encoded, err := sonic.Marshal([]string{stop})
-	if err != nil {
-		return false, ErrInvalidJSON
-	}
-	rawData["stop"] = encoded
-	return true, nil
+// contradict reports whether a request sets one control under two of its names with different values. Agents that write
+// the dialects of several providers at once send one value under both.
+func contradict(one, other json.RawMessage) bool {
+	return rawJSONValueSet(one) && rawJSONValueSet(other) && !bytes.Equal(bytes.TrimSpace(one), bytes.TrimSpace(other))
 }
 
 func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest, error) {
@@ -2160,36 +2131,6 @@ func resolvedRequest(
 	}
 }
 
-type routingFields struct {
-	Model   string
-	variant variant
-}
-
-// requestRoutingFields parses the fields that select deployments.
-func requestRoutingFields(raw map[string]json.RawMessage) (routingFields, error) {
-	var fields routingFields
-	if value, ok := raw["model"]; ok {
-		if err := json.Unmarshal(value, &fields.Model); err != nil {
-			return fields, invalidField("model")
-		}
-	}
-	if value, ok := raw["service_tier"]; ok {
-		var serviceTier *schemas.BifrostServiceTier
-		if err := json.Unmarshal(value, &serviceTier); err != nil {
-			return fields, invalidField("service_tier")
-		}
-		tier, err := requestedTier(serviceTier)
-		if err != nil {
-			return fields, err
-		}
-		fields.variant.tier = tier
-	}
-	reasoning, _ := rawObjectValue(raw["reasoning"])
-	var err error
-	fields.variant.mode, err = requestedMode(reasoning["mode"])
-	return fields, err
-}
-
 func rawStringValue(raw json.RawMessage) string {
 	value, _ := rawjson.String(raw)
 	return value
@@ -2275,7 +2216,7 @@ func readOutputLimit(raw json.RawMessage, field string) (int, error) {
 	case !ok && beyond > 0:
 		return 0, outputLimitError(field, "must be at most "+strconv.Itoa(math.MaxInt))
 	case !ok && beyond == 0:
-		return 0, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: field + " must be an integer", Param: field}
+		return 0, invalidField(field, raw, "an integer")
 	case limit < 0 || beyond < 0:
 		return 0, outputLimitError(field, "cannot be negative")
 	}
@@ -2330,18 +2271,12 @@ func filterRequestExtraParams(rawData map[string]json.RawMessage, provider schem
 // change no output, price or data handling, and the gateway cannot trust a
 // country that a client states, so neither reaches a provider.
 func dropClientMetadata(rawData map[string]json.RawMessage) error {
-	if raw, ok := rawData["client_metadata"]; ok {
-		delete(rawData, "client_metadata")
-		var metadata map[string]*string
-		if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) || json.Unmarshal(raw, &metadata) != nil {
-			return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "client_metadata must be an object of strings", Param: "client_metadata"}
-		}
-	}
+	delete(rawData, "client_metadata")
 	if raw, ok := rawData["request_country"]; ok {
 		delete(rawData, "request_country")
 		var country *string
 		if json.Unmarshal(raw, &country) != nil || country != nil && !twoLetterCode(*country) {
-			return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Message: "request_country must be two letters or null", Param: "request_country"}
+			return invalidRequest("request_country", "request_country must be two letters or null")
 		}
 	}
 	return nil
@@ -2362,21 +2297,21 @@ func takeRequestPlugins(rawData map[string]json.RawMessage) (bool, error) {
 		return false, nil
 	}
 	delete(rawData, "plugins")
-	var plugins []*struct {
+	var plugins []struct {
 		ID      string `json:"id"`
 		Enabled *bool  `json:"enabled"`
 	}
-	if json.Unmarshal(raw, &plugins) != nil || slices.Contains(plugins, nil) {
-		return false, invalidInputItem("plugins", "plugins must be an array of {id, enabled} objects")
+	if err := json.Unmarshal(raw, &plugins); err != nil {
+		return false, err
 	}
 	healing := false
 	for index, plugin := range plugins {
 		path := "plugins[" + strconv.Itoa(index) + "].id"
 		switch {
 		case plugin.ID != responseHealingPlugin:
-			return false, invalidInputItem(path, path+" must be "+responseHealingPlugin+", the one plugin that requests can turn on")
+			return false, invalidRequest(path, path+" must be "+responseHealingPlugin+", the one plugin that requests can turn on")
 		case index > 0:
-			return false, invalidInputItem(path, path+" repeats a plugin")
+			return false, invalidRequest(path, path+" repeats a plugin")
 		}
 		healing = plugin.Enabled == nil || *plugin.Enabled
 	}
@@ -2719,56 +2654,6 @@ func applyResponsesAliases(rawData map[string]json.RawMessage, request *openaipr
 		request.ResponsesParameters.Reasoning = &schemas.ResponsesParametersReasoning{}
 	}
 	request.ResponsesParameters.Reasoning.Effort = &effort
-}
-
-func validateChatTokenAliases(rawData map[string]json.RawMessage) error {
-	maxTokensRaw, hasMaxTokens := rawData["max_tokens"]
-	maxCompletionTokensRaw, hasMaxCompletionTokens := rawData["max_completion_tokens"]
-	if !hasMaxTokens || !hasMaxCompletionTokens {
-		return nil
-	}
-	maxTokens, ok := rawInteger(maxTokensRaw)
-	if !ok {
-		return nil
-	}
-	maxCompletionTokens, ok := rawInteger(maxCompletionTokensRaw)
-	if !ok {
-		return nil
-	}
-	if maxTokens == maxCompletionTokens {
-		return nil
-	}
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "max_tokens conflicts with max_completion_tokens"}
-}
-
-func validateChatRawAliases(rawData map[string]json.RawMessage) error {
-	if err := validateChatTokenAliases(rawData); err != nil {
-		return err
-	}
-	reasoningRaw, hasReasoning := rawData["reasoning"]
-	if !hasReasoning {
-		return nil
-	}
-	var reasoning map[string]json.RawMessage
-	if err := sonic.Unmarshal(reasoningRaw, &reasoning); err != nil {
-		return nil
-	}
-	for _, item := range []struct {
-		alias string
-		field string
-	}{
-		{"reasoning_effort", "effort"},
-		{"reasoning_max_tokens", "max_tokens"},
-		{"reasoning_display", "display"},
-	} {
-		if _, ok := rawData[item.alias]; !ok {
-			continue
-		}
-		if _, ok := reasoning[item.field]; ok {
-			return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: item.alias + " conflicts with reasoning." + item.field}
-		}
-	}
-	return nil
 }
 
 func rawInteger(raw json.RawMessage) (int, bool) {

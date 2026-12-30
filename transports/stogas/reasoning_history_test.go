@@ -367,7 +367,7 @@ func TestReasoningHistoryChecksAreTheSameOnEveryDeployment(t *testing.T) {
 		{"altered Claude block", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"bifrost:rt1:signature:anthropic-claude-v1:"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
 		{"unknown detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
-			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "Invalid value: 'reasoning.plan'. Supported values are: 'reasoning.encrypted', 'reasoning.summary', 'reasoning.text'."},
+			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "Invalid value: 'reasoning.plan'. Supported values are: 'reasoning.encrypted', 'reasoning.summary', and 'reasoning.text'."},
 		{"altered account item", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"openai:acct-test"},` +
 			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
 		{"altered account detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +

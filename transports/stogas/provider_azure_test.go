@@ -79,9 +79,9 @@ func TestAzureCacheParametersThatNoPriceCoversAreRefused(t *testing.T) {
 		t.Fatalf("the Azure request without a cache field was refused: %v", err)
 	}
 	for field, want := range map[string]string{
-		`"prompt_cache_key":1`:                                  "prompt_cache_key has an invalid type or value",
-		`"prompt_cache_retention":{"ttl":"24h"}`:                "prompt_cache_retention has an invalid type or value",
-		`"prompt_cache_options":{"mode":"explicit","ttl":"1h"}`: "prompt_cache_options.ttl must be 30m or 12h",
+		`"prompt_cache_key":1`:                                  "Invalid type for 'prompt_cache_key': expected a string, but got an integer instead.",
+		`"prompt_cache_retention":{"ttl":"24h"}`:                "Invalid type for 'prompt_cache_retention': expected a string, but got an object instead.",
+		`"prompt_cache_options":{"mode":"explicit","ttl":"1h"}`: "Invalid value: '1h'. Supported values are: '30m' and '12h'.",
 	} {
 		if err := validateResolvedChat(t, request+`,`+field+`}`); err == nil || err.Error() != want {
 			t.Errorf("%s: got %v, want %q", field, err, want)

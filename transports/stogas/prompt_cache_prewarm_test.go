@@ -29,7 +29,7 @@ func TestPromptCachePrewarmNeverRunsAsAnOrdinaryRequest(t *testing.T) {
 		{name: "Azure without an off prewarm", model: "deployment:azure-gpt-5.6-luna", options: `{"prewarm":false}`},
 		{name: "Azure keeps the other options", model: "deployment:azure-gpt-5.6-luna", options: `{"mode":"explicit","prewarm":false}`, want: `{"mode":"explicit"}`},
 		{name: "OpenAI without an off prewarm", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":false}`},
-		{name: "not a boolean", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":"yes"}`, err: "prompt_cache_options.prewarm has an invalid type or value"},
+		{name: "not a boolean", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":"yes"}`, err: "Invalid type for 'prompt_cache_options.prewarm': expected a boolean, but got a string instead."},
 		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", options: `{"prewarm":true}`, err: "Unknown parameter: 'prompt_cache_options.prewarm'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {

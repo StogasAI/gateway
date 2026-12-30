@@ -454,20 +454,20 @@ func TestTheHoldCountsReplacedFormats(t *testing.T) {
 // A malformed update is refused by its place in the client's input, whatever the gateway takes out
 // of the input before it. The request's own settings must be valid too, though none stays in effect.
 func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
-	const efforts = " must be one of: none, minimal, low, medium, high, xhigh, max"
+	const effort = "'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'."
 	for _, test := range []struct{ item, fields, want string }{
 		{item: ``, want: "input[2] must set reasoning.effort or text.format"},
 		{item: `,"reasoning":{"effort":null},"text":{}`, want: "input[2] must set reasoning.effort or text.format"},
-		{item: `,"reasoning":"high"`, want: "input[2].reasoning has an invalid type or value"},
-		{item: `,"text":"json"`, want: "input[2].text has an invalid type or value"},
-		{item: `,"reasoning":{"effort":"ultra"}`, want: "input[2].reasoning.effort" + efforts},
-		{item: `,"reasoning":{"effort":3}`, want: "input[2].reasoning.effort" + efforts},
+		{item: `,"reasoning":"high"`, want: "Invalid type for 'input[2].reasoning': expected an object, but got a string instead."},
+		{item: `,"text":"json"`, want: "Invalid type for 'input[2].text': expected an object, but got a string instead."},
+		{item: `,"reasoning":{"effort":"ultra"}`, want: "Invalid value: 'ultra'. Supported values are: " + effort},
+		{item: `,"reasoning":{"effort":3}`, want: "Invalid type for 'input[2].reasoning.effort': expected a string, but got an integer instead."},
 		{item: `,"reasoning":{"max_tokens":2000}`, want: "input[2] must set reasoning.effort or text.format"},
-		{item: `,"text":{"format":"json"}`, want: "input[2].text.format has an invalid type or value"},
-		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"ultra"},`, want: "reasoning.effort" + efforts},
-		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":"low",`, want: "reasoning has an invalid type or value"},
-		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "reasoning effort conflicts with a manual reasoning token limit"},
-		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":"json",`, want: "text has an invalid type or value"},
+		{item: `,"text":{"format":"json"}`, want: "Invalid type for 'input[2].text.format': expected an object, but got a string instead."},
+		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"ultra"},`, want: "Invalid value: 'ultra'. Supported values are: " + effort},
+		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":"low",`, want: "Invalid type for 'reasoning': expected an object, but got a string instead."},
+		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "reasoning.max_tokens conflicts with reasoning.effort"},
+		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":"json",`, want: "Invalid type for 'text': expected an object, but got a string instead."},
 	} {
 		for _, model := range []string{"provider:openai gpt-6-luna", "deployment:azure-deepseek-v4-flash-0423", "deployment:anthropic-claude-opus-5-5"} {
 			err := requestCheckError(t, "/v1/responses", `{"model":"`+model+`",`+test.fields+`"input":[{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"look"}]},`+

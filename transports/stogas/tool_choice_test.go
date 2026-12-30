@@ -362,7 +362,7 @@ func TestAllowedToolsAreCheckedAsOpenAITakesThem(t *testing.T) {
 			checked++
 			_, list, _ := strings.Cut(name, ": ")
 			path, body := allowedToolsRequest(t, recorded)
-			if refusal := map[string]string{"the mode none": "Invalid value: 'none'. Supported values are: 'auto', 'required'.", "no tools": "Missing required parameter: "}[list]; refusal != "" {
+			if refusal := map[string]string{"the mode none": "Invalid value: 'none'. Supported values are: 'auto' and 'required'.", "no tools": "Missing required parameter: "}[list]; refusal != "" {
 				if err := requestCheckError(t, path, body); err == nil || !strings.HasPrefix(err.Error(), refusal) || recorded.Response.Status != 400 {
 					t.Errorf("%s, %s: the provider answered %d and the checks %v", id, name, recorded.Response.Status, err)
 				}
@@ -387,12 +387,12 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 	const look = `{"type":"function","function":{"name":"look"}}`
 	missing := func(path string) string { return "Missing required parameter: 'tool_choice." + path + "'." }
 	mode := func(word string) string {
-		return "Invalid value: '" + word + "'. Supported values are: 'auto', 'required'."
+		return "Invalid value: '" + word + "'. Supported values are: 'auto' and 'required'."
 	}
 	for _, test := range []struct{ choice, want string }{
 		{`{"type":"allowed_tools"}`, missing("allowed_tools")},
 		{`{"type":"allowed_tools","allowed_tools":null}`, missing("allowed_tools")},
-		{`{"type":"allowed_tools","allowed_tools":["look"]}`, "tool_choice.allowed_tools has an invalid type or value"},
+		{`{"type":"allowed_tools","allowed_tools":["look"]}`, "Invalid type for 'tool_choice.allowed_tools': expected an object, but got an array instead."},
 		// The form of the Responses API.
 		{`{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"look"}]}`, missing("allowed_tools")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","name":"look"}]}}`, missing("allowed_tools.tools[0].function")},
@@ -400,14 +400,14 @@ func TestMalformedAllowedToolsAreRefused(t *testing.T) {
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"validated","tools":[` + look + `]}}`, mode("validated")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto"}}`, missing("allowed_tools.tools")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":null}}`, missing("allowed_tools.tools")},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":5}}`, "tool_choice.allowed_tools.tools has an invalid type or value"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":5}}`, "Invalid type for 'tool_choice.allowed_tools.tools': expected an array, but got an integer instead."},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[]}}`, missing("allowed_tools.tools")},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":["look"]}}`, "tool_choice.allowed_tools.tools[0] has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `,null]}}`, "tool_choice.allowed_tools.tools[1] has an invalid type or value"},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"web_search"}]}}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":["look"]}}`, "Invalid type for 'tool_choice.allowed_tools.tools[0]': expected an object, but got a string instead."},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[` + look + `,null]}}`, "Invalid type for 'tool_choice.allowed_tools.tools[1]': expected an object, but got null instead."},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"web_search"}]}}`, "Invalid value: 'web_search'. Supported values are: 'custom' and 'function'."},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function"}]}}`, missing("allowed_tools.tools[0].function")},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{}}]}}`, missing("allowed_tools.tools[0].function.name")},
-		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":5}}]}}`, "tool_choice.allowed_tools.tools[0].function.name has an invalid type or value"},
+		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"function","function":{"name":5}}]}}`, "Invalid type for 'tool_choice.allowed_tools.tools[0].function.name': expected a string, but got an integer instead."},
 		{`{"type":"allowed_tools","allowed_tools":{"mode":"auto","tools":[{"type":"custom","function":{"name":"look"}}]}}`, missing("allowed_tools.tools[0].custom")},
 	} {
 		for _, model := range []string{"provider:openai gpt-5.5", "deployment:anthropic-claude-haiku-5-5", "deployment:google-ai-studio-gemini-3.8-flash", "deployment:google-cloud-deepseek-v4.1-flash-1017"} {

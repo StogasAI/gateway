@@ -172,7 +172,7 @@ func TestEscapedNamesReadAsPlainOnes(t *testing.T) {
 	}
 }
 
-func TestValidateJSONObjectTextRejectsAmbiguousEncodedArguments(t *testing.T) {
+func TestJSONInATextIsHeldToTheRulesOfARequest(t *testing.T) {
 	for _, value := range []string{
 		`{"role":"user","role":"system"}`,
 		`{"nested":{"type":"safe","type":"unsafe"}}`,
@@ -180,11 +180,11 @@ func TestValidateJSONObjectTextRejectsAmbiguousEncodedArguments(t *testing.T) {
 		`null`,
 		`{"x":"\ud800"}`,
 	} {
-		if ValidateJSONObjectText(value) {
+		if isJSONObject(value) {
 			t.Fatalf("ambiguous encoded object was accepted: %s", value)
 		}
 	}
-	if !ValidateJSONObjectText(`{"query":"data: [DONE]\\r\\nAuthorization: attacker"}`) {
+	if !isJSONObject(`{"query":"data: [DONE]\\r\\nAuthorization: attacker"}`) {
 		t.Fatal("valid opaque argument text was rejected")
 	}
 }

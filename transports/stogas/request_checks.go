@@ -41,9 +41,6 @@ func ValidateRequest(state *State) error {
 	if state.Labels, err = parseLabels(raw["labels"]); err != nil {
 		return err
 	}
-	if err := checkCacheLifetimes(resolution.Route, raw); err != nil {
-		return err
-	}
 	if err := resolution.CheckCiphertexts(); err != nil {
 		return err
 	}
@@ -77,30 +74,6 @@ func invalidRequest(message string) error {
 // noPlace refuses what the deployment's interface cannot carry, at its path in the request.
 func noPlace(state *State, path string) error {
 	return state.Resolution.Deployment.NoPlace(path)
-}
-
-// checkCacheLifetimes keeps the prompt cache entries that a request writes to the kinds and the lifetimes
-// that the catalog prices, since another could cost more to write. The provider decides which parts may
-// carry a mark and how many it takes.
-func checkCacheLifetimes(route catalog.Route, raw map[string]json.RawMessage) error {
-	for _, mark := range cacheControls(route, raw) {
-		if fields, _ := rawObject(mark.value); rawString(fields["type"]) != "ephemeral" {
-			return invalidRequest(mark.path + ".type must be ephemeral")
-		} else if !slices.Contains([]string{"", "5m", "1h"}, rawString(fields["ttl"])) {
-			return invalidRequest(mark.path + ".ttl must be 5m or 1h")
-		}
-	}
-	if _, err := readPromptCacheBreakpoints(rawPromptContent(route, raw)); err != nil {
-		return err
-	}
-	options, _ := rawObject(raw["prompt_cache_options"])
-	if !slices.Contains([]string{"", "implicit", "explicit"}, rawString(options["mode"])) {
-		return invalidRequest("prompt_cache_options.mode must be implicit or explicit")
-	}
-	if ttl := rawString(options["ttl"]); ttl != "" && !validPromptCacheTTL(ttl) {
-		return invalidRequest("prompt_cache_options.ttl must be 30m or 12h")
-	}
-	return nil
 }
 
 // checkPlaces refuses what a client asked for and the wire of the deployment has no place for. Core would
@@ -220,10 +193,8 @@ func checkMCP(state *State) error {
 		}
 		path := "tools[" + strconv.Itoa(index) + "]"
 		declared[rawString(tool["server_label"])] = tool
-		// A server that a policy cannot name would pass every rule that denies servers by name.
-		if slices.Contains(catalog.MCPServerNames(tool), "") {
-			return invalidRequest(path + " must name its server by connector_id, tunnel_id, or an https server_url with a plain host and path: " +
-				"no user name, space, backslash, dot segment, empty segment or encoded slash")
+		if err := catalog.CheckMCPServer(tool, path); err != nil {
+			return err
 		}
 	}
 	return checkMCPCalls(state, declared)

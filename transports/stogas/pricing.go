@@ -272,8 +272,8 @@ func openAICacheWriteHoldMeters(state *State) []string {
 		return nil
 	}
 	raw := state.Resolution.RawBody()
-	breakpoints, err := readPromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
-	if err != nil || state.promptCache == policy.PromptCaching12h {
+	breakpoints := countPromptCacheBreakpoints(rawPromptContent(state.Resolution.Route, raw))
+	if state.promptCache == policy.PromptCaching12h {
 		return []string{billing.MeterCacheWriteInputTokens, billing.MeterCacheWrite12hInputTokens}
 	}
 	mode, ttl := "implicit", ""

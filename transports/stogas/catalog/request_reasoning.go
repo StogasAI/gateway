@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/bytedance/sonic"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
@@ -53,9 +52,6 @@ func normalizeReasoningEffort(
 	deployment Deployment,
 	outputTokenLimit int,
 ) (normalizedReasoning, error) {
-	if err := checkReasoningEffort(requested, "reasoning effort"); err != nil {
-		return normalizedReasoning{}, err
-	}
 	optional := deployment.Reasoning == "optional"
 	requested = cmp.Or(deployment.ReasoningEffortAliases[requested], requested)
 	switch {
@@ -86,15 +82,6 @@ func normalizeReasoningEffort(
 	}
 	// The model always reasons and has no setting for how much.
 	return normalizedReasoning{}, nil
-}
-
-// checkReasoningEffort refuses an effort that is not on the portable scale.
-func checkReasoningEffort(effort, name string) error {
-	if effort == "none" || reasoningEffortIndex(effort) >= 0 {
-		return nil
-	}
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest,
-		Message: name + " must be one of: none, " + strings.Join(policy.ReasoningEfforts, ", ")}
 }
 
 // reasoningBudget is the effort's share of the output token limit above the deployment minimum, in
@@ -171,7 +158,7 @@ func givenChatReasoning(reasoning *schemas.ChatReasoning, deployment Deployment,
 	effort, enabled, maxTokens := reasoning.Effort, reasoning.Enabled, reasoning.MaxTokens
 	if effort != nil && enabled != nil {
 		if (*effort == "none") == *enabled {
-			return normalizedReasoning{}, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning.enabled conflicts with reasoning.effort"}
+			return normalizedReasoning{}, invalidRequest("reasoning.enabled", "reasoning.enabled conflicts with reasoning.effort")
 		}
 		enabled = nil
 	}
@@ -332,20 +319,20 @@ func validateReasoningMaxTokens(effort *string, enabled *bool, maxTokens *int) e
 		return nil
 	}
 	if *maxTokens < 1 {
-		return invalidInputItem("reasoning.max_tokens", "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none")
+		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none")
 	}
 	if effort != nil {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "reasoning effort conflicts with a manual reasoning token limit"}
+		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens conflicts with reasoning.effort")
 	}
 	if enabled != nil && !*enabled {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "disabled reasoning conflicts with a manual reasoning token limit"}
+		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens conflicts with reasoning.enabled")
 	}
 	return nil
 }
 
 // foldReasoningNames moves reasoning.generate_summary, OpenAI's former name of reasoning.summary, into
-// reasoning.summary, so that every check and provider reads one field, and refuses a control that a request sets
-// under two of its names, of which one would be lost.
+// reasoning.summary, so that every check and provider reads one field, and refuses a control to which a request gives
+// two values under two of its names, of which one would be lost.
 func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 	reasoning, ok := rawObjectValue(rawData["reasoning"])
 	if !ok {
@@ -356,9 +343,15 @@ func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 		names = map[string]string{"reasoning.effort": "effort"}
 	}
 	for _, name := range slices.Sorted(maps.Keys(names)) {
-		if member := names[name]; rawJSONValueSet(rawData[name]) && rawJSONValueSet(reasoning[member]) {
-			return invalidInputItem(name, name+" conflicts with "+member+" in reasoning")
+		member := names[name]
+		if !contradict(rawData[name], reasoning[member]) {
+			continue
 		}
+		other := "reasoning." + member
+		if name == other { // Responses has a field of this name beside the object.
+			other = member + " in reasoning"
+		}
+		return invalidRequest(name, name+" conflicts with "+other)
 	}
 	former, found := reasoning["generate_summary"]
 	if !found {
@@ -366,8 +359,8 @@ func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 	}
 	delete(reasoning, "generate_summary")
 	if rawJSONValueSet(former) {
-		if rawJSONValueSet(reasoning["summary"]) {
-			return invalidInputItem("reasoning.generate_summary", "reasoning.generate_summary conflicts with reasoning.summary")
+		if contradict(former, reasoning["summary"]) {
+			return invalidRequest("reasoning.generate_summary", "reasoning.generate_summary conflicts with reasoning.summary")
 		}
 		reasoning["summary"] = former
 	}
@@ -406,10 +399,7 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 	}
 	var parameters schemas.ChatParameters
 	if err := sonic.Unmarshal(data, &parameters); err != nil {
-		return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
-			encoded, err := sonic.Marshal(part)
-			return err == nil && sonic.Unmarshal(encoded, new(schemas.ChatParameters)) == nil
-		})
+		return nil, invalidRequestField(RouteChat, fields)
 	}
 	return parameters.Reasoning, nil
 }
@@ -476,20 +466,15 @@ func requestReasoning(raw map[string]json.RawMessage, route Route, messages bool
 	var parameters schemas.ResponsesParameters
 	if data != nil {
 		if err := sonic.Unmarshal(data, &parameters); err != nil {
-			return nil, invalidTypedField(fields, func(part map[string]json.RawMessage) bool {
-				encoded, err := sonic.Marshal(part)
-				return err == nil && sonic.Unmarshal(encoded, new(schemas.ResponsesParameters)) == nil
-			})
+			return nil, invalidRequestField(RouteResponses, fields)
 		}
 	}
 	reasoning := parameters.Reasoning
 	if reasoning == nil {
 		reasoning = &schemas.ResponsesParametersReasoning{}
 	}
-	if value, ok := fields["reasoning.effort"]; ok {
-		if err := sonic.Unmarshal(value, &reasoning.Effort); err != nil {
-			return nil, invalidField("reasoning.effort")
-		}
+	if effort := rawStringValue(fields["reasoning.effort"]); effort != "" {
+		reasoning.Effort = &effort
 	}
 	if own.effort != "" {
 		reasoning.Effort = &own.effort

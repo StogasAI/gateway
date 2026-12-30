@@ -389,9 +389,9 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 		}
 	}
 	for body, refusal := range map[string]string{
-		`"labels":["team"],`:    "labels must be an object",
-		`"labels":{"team":1},`:  "labels values must be strings",
-		`"labels":{"team":{}},`: "labels values must be strings",
+		`"labels":["team"],`:    "Invalid type for 'labels': expected an object, but got an array instead.",
+		`"labels":{"team":1},`:  "Invalid type for 'labels.team': expected a string, but got an integer instead.",
+		`"labels":{"team":{}},`: "Invalid type for 'labels.team': expected a string, but got an object instead.",
 	} {
 		if _, err := resolveGoogleState(t, "/v1/chat/completions", `{"model":"deployment:google-cloud-gemini-3.8-flash","messages":[{"role":"user","content":"hi"}],`+body+`"max_completion_tokens":16}`); err == nil || !strings.Contains(err.Error(), refusal) {
 			t.Errorf("%s: %v, want %q", body, err, refusal)

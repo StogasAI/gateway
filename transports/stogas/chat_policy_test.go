@@ -33,31 +33,31 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"responses instructions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"instructions":"be brief"}`, "instructions is a Responses field; use a system or developer message"},
 		{"responses output limit", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"max_output_tokens":16}`, "max_output_tokens is a Responses field; use max_completion_tokens"},
 		{"empty messages", `{"model":"provider:openai gpt-5.5","messages":[]}`, "Invalid 'messages': empty array. Expected an array with minimum length 1, but got an empty array instead."},
-		{"null message", `{"model":"provider:openai gpt-5.5","messages":[null]}`, "messages[0] has an invalid type or value"},
+		{"null message", `{"model":"provider:openai gpt-5.5","messages":[null]}`, "Invalid type for 'messages[0]': expected an object, but got null instead."},
 		{"missing role", `{"model":"provider:openai gpt-5.5","messages":[{"content":"hi"}]}`, "Missing required parameter: 'messages[0].role'."},
 		{"unknown role", `{"model":"provider:openai gpt-5.5","messages":[{"role":"owner","content":"hi"}]}`, "Invalid value: 'owner'."},
-		{"tool call non-string arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{}}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "messages[1].tool_calls[0].function.arguments has an invalid type or value"},
+		{"tool call non-string arguments", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":{}}}]},{"role":"tool","tool_call_id":"call_1","content":"done"}]}`, "Invalid type for 'messages[1].tool_calls[0].function.arguments': expected a string, but got an object instead."},
 		{"input file content block", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":[{"type":"input_file","file_data":"data:text/plain;base64,aGk="}]}]}`, "Invalid value: 'input_file'."},
 		{"modalities", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"modalities":["text","audio"]}`, "modalities"},
 		{"n", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"n":2}`, "n must be 1"},
-		{"hosted tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"local shell tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'. Supported values are: 'custom', 'function'."},
-		{"apply patch tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"apply_patch"}]}`, "Invalid value: 'apply_patch'. Supported values are: 'custom', 'function'."},
+		{"hosted tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom' and 'function'."},
+		{"local shell tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'. Supported values are: 'custom' and 'function'."},
+		{"apply patch tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"apply_patch"}]}`, "Invalid value: 'apply_patch'. Supported values are: 'custom' and 'function'."},
 		{"fallbacks", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"fallbacks":["openai-gpt-5.5-2026-04-23-flex"]}`, "Fallbacks are not supported"},
 		{"custom tool in the Responses form", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","name":"custom_tool"}]}`, "Missing required parameter: 'tools[0].custom'."},
 		{"custom tool without a definition", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom"}]}`, "Missing required parameter: 'tools[0].custom'."},
 		{"custom tool choice in the Responses form", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"dial"}}],"tool_choice":{"type":"custom","name":"dial"}}`, "Missing required parameter: 'tool_choice.custom'."},
 		{"function tool missing name", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{}}]}`, "Missing required parameter: 'tools[0].function.name'."},
 		{"function tool shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","name":"lookup"}]}`, "Missing required parameter: 'tools[0].function'."},
-		{"function parameters array", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":[]}}]}`, "tools[0].function.parameters has an invalid type or value"},
-		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "tools[0].function.strict has an invalid type or value"},
+		{"function parameters array", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":[]}}]}`, "Invalid type for 'tools[0].function.parameters': expected an object, but got an array instead."},
+		{"function strict string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","strict":"true"}}]}`, "Invalid type for 'tools[0].function.strict': expected a boolean, but got a string instead."},
 		{"tool choice shorthand", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":{"type":"function","name":"lookup"}}`, "Missing required parameter: 'tool_choice.function'."},
-		{"anthropic hosted tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom', 'function'."},
-		{"metadata non-string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a":1}}`, "metadata.a must be a string"},
+		{"anthropic hosted tool", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom' and 'function'."},
+		{"metadata non-string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a":1}}`, "Invalid type for 'metadata.a': expected a string, but got an integer instead."},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"team":"a\nb"}}`, "metadata.team must be a valid string up to 512 bytes without control characters"},
 		{"metadata NUL key", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"a\u0000":"b"}}`, "metadata keys must be valid strings up to 64 bytes without control characters"},
-		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
-		{"anthropic cache control bad type", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"persisted","ttl":"1h"}}`, "cache_control.type must be ephemeral"},
+		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"ephemeral","ttl":"24h"}}`, "Invalid value: '24h'. Supported values are: '5m' and '1h'."},
+		{"anthropic cache control bad type", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"cache_control":{"type":"persisted","ttl":"1h"}}`, "Invalid value: 'persisted'. Supported values are: 'ephemeral'."},
 		{"openai context management", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"context_management":{"edits":[{"type":"compact_20260112"}]}}`, "context_management is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
 		{"anthropic logit bias", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logit_bias":{"123":1}}`, "logit_bias is not supported on deployment anthropic-claude-sonnet-4-6."},
 		{"anthropic logprobs", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"logprobs":true}`, "logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
@@ -66,21 +66,21 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"speed", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
 		{"inference geo", `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi"}],"inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
 		{"anthropic top logprobs", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"top_logprobs":1}`, "top_logprobs is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"openai reasoning display", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', 'updates'."},
+		{"openai reasoning display", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', and 'updates'."},
 		{"anthropic json object response format", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`, "response_format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"anthropic stop conflicts with stop sequences", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"stop":["DONE"],"stop_sequences":["END"]}`, "stop conflicts with stop_sequences"},
-		{"conflicting reasoning alias", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"minimal"},"reasoning_effort":"minimal"}`, "conflicts"},
-		{"bad reasoning object", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":"low"}`, "reasoning has an invalid type or value"},
+		{"anthropic stop conflicts with stop sequences", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"stop":["DONE"],"stop_sequences":["END"]}`, "stop_sequences conflicts with stop"},
+		{"conflicting reasoning alias", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"effort":"minimal"},"reasoning_effort":"low"}`, "reasoning_effort conflicts with reasoning.effort"},
+		{"bad reasoning object", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":"low"}`, "Invalid type for 'reasoning': expected an object, but got a string instead."},
 		{"bad reasoning max tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_max_tokens":0}`, "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none"},
-		{"bad nested reasoning max tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"max_tokens":"many"}}`, "reasoning.max_tokens has an invalid type or value"},
-		{"conflicting reasoning controls", `{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":4096,"reasoning":{"effort":"high","max_tokens":1024}}`, "reasoning effort conflicts"},
-		{"bad reasoning enabled type", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"enabled":"yes"}}`, "reasoning.enabled has an invalid type or value"},
-		{"unknown reasoning effort", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"ultra"}`, "must be one of"},
+		{"bad nested reasoning max tokens", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"max_tokens":"many"}}`, "Invalid type for 'reasoning.max_tokens': expected an integer, but got a string instead."},
+		{"conflicting reasoning controls", `{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":4096,"reasoning":{"effort":"high","max_tokens":1024}}`, "reasoning.max_tokens conflicts with reasoning.effort"},
+		{"bad reasoning enabled type", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning":{"enabled":"yes"}}`, "Invalid type for 'reasoning.enabled': expected a boolean, but got a string instead."},
+		{"unknown reasoning effort", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"ultra"}`, "Invalid value: 'ultra'. Supported values are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'."},
 		{"store true", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":true}`, "store needs your own provider credential"},
-		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "store has an invalid type or value"},
-		{"stream obfuscation string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
-		{"anthropic mcp toolset", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom', 'function'."},
-		{"openai mcp toolset", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom', 'function'."},
+		{"store string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"store":"false"}`, "Invalid type for 'store': expected a boolean, but got a string instead."},
+		{"stream obfuscation string", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "Invalid type for 'stream_options.include_obfuscation': expected a boolean, but got a string instead."},
+		{"anthropic mcp toolset", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom' and 'function'."},
+		{"openai mcp toolset", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"mcp_toolset","mcp_server_name":"remote"}]}`, "Invalid value: 'mcp_toolset'. Supported values are: 'custom' and 'function'."},
 	}
 
 	for _, tc := range cases {
@@ -251,9 +251,9 @@ func TestAnthropicTaskBudgetValidation(t *testing.T) {
 		"no type":                      {opus, `{"total":20000}`, ""},
 		"another type":                 {opus, `{"type":"future","total":20000}`, ""},
 		"no total":                     {opus, `{"type":"tokens"}`, ""},
-		"an array":                     {opus, `[]`, "task_budget has an invalid type or value"},
-		"a fractional total":           {opus, `{"type":"tokens","total":20000.5}`, "task_budget.total has an invalid type or value"},
-		"a fractional rest":            {opus, `{"type":"tokens","total":20000,"remaining":1.5}`, "task_budget.remaining has an invalid type or value"},
+		"an array":                     {opus, `[]`, "Invalid type for 'task_budget': expected an object, but got an array instead."},
+		"a fractional total":           {opus, `{"type":"tokens","total":20000.5}`, "Invalid type for 'task_budget.total': expected an integer, but got a decimal number instead."},
+		"a fractional rest":            {opus, `{"type":"tokens","total":20000,"remaining":1.5}`, "Invalid type for 'task_budget.remaining': expected an integer, but got a decimal number instead."},
 	} {
 		for path, prompt := range map[string]string{
 			"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`,
@@ -326,15 +326,15 @@ func TestAnthropicContextManagementValidation(t *testing.T) {
 			t.Errorf("%s became %v", none, sent)
 		}
 	}
-	const kinds = "Supported values are: 'clear_thinking_20251015', 'clear_tool_uses_20250919', 'compact_20260112'."
+	const kinds = "Supported values are: 'clear_thinking_20251015', 'clear_tool_uses_20250919', and 'compact_20260112'."
 	for payload, want := range map[string]string{
-		`{"edits":["compact_20260112"]}`:                                        "context_management.edits[0] has an invalid type or value",
+		`{"edits":["compact_20260112"]}`:                                        "Invalid type for 'context_management.edits[0]': expected an object, but got a string instead.",
 		`{"edits":[{}]}`:                                                        "Missing required parameter: 'context_management.edits[0].type'.",
 		`{"edits":[{"type":"future_edit"}]}`:                                    "Invalid value: 'future_edit'. " + kinds,
-		`{"edits":[` + thinking + `,"keep":{"type":"turns","value":1.5}}]}`:     "context_management.edits[0].keep.value has an invalid type or value",
-		`{"edits":[` + tools + `,"trigger":{"type":"tool_uses","value":1.5}}]}`: "context_management.edits[0].trigger.value has an invalid type or value",
-		`{"edits":[` + tools + `,"clear_tool_inputs":{"lookup":true}}]}`:        "context_management.edits[0].clear_tool_inputs has an invalid type or value",
-		`{"edits":[` + compact + `,"instructions":true}]}`:                      "context_management.edits[0].instructions has an invalid type or value",
+		`{"edits":[` + thinking + `,"keep":{"type":"turns","value":1.5}}]}`:     "Invalid type for 'context_management.edits[0].keep.value': expected an integer, but got a decimal number instead.",
+		`{"edits":[` + tools + `,"trigger":{"type":"tool_uses","value":1.5}}]}`: "Invalid type for 'context_management.edits[0].trigger.value': expected an integer, but got a decimal number instead.",
+		`{"edits":[` + tools + `,"clear_tool_inputs":{"lookup":true}}]}`:        "Invalid type for 'context_management.edits[0].clear_tool_inputs': expected a boolean or an array, but got an object instead.",
+		`{"edits":[` + compact + `,"instructions":true}]}`:                      "Invalid type for 'context_management.edits[0].instructions': expected a string, but got a boolean instead.",
 	} {
 		for _, path := range []string{chat, "/v1/responses"} {
 			if err := requestCheckError(t, path, `{"model":"`+opus+`",`+prompts[path]+`,"context_management":`+payload+`}`); err == nil || err.Error() != want {
@@ -927,10 +927,12 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 }
 
 func TestClientMetadataMustBeAStringMap(t *testing.T) {
-	for _, value := range []string{`"codex"`, `[]`, `{"turn":1}`, `{"turn":{"id":"1"}}`} {
+	for value, param := range map[string]string{
+		`"codex"`: "client_metadata", `[]`: "client_metadata", `{"turn":1}`: "client_metadata.turn", `{"turn":{"id":"1"}}`: "client_metadata.turn",
+	} {
 		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","client_metadata":` + value + `}`)})
 		var apiErr catalog.APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != "client_metadata" {
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != param {
 			t.Fatalf("client_metadata %s: expected 400 naming the field, got %v", value, err)
 		}
 	}
@@ -1403,9 +1405,9 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 	}{
 		{"missing input", `{"model":"provider:openai gpt-5.5"}`, "Missing required parameter: 'input'."},
 		{"empty input array", `{"model":"provider:openai gpt-5.5","input":[]}`, "Invalid 'input': empty array. Expected an array with minimum length 1, but got an empty array instead."},
-		{"null input item", `{"model":"provider:openai gpt-5.5","input":[null]}`, "input[0] has an invalid type or value"},
-		{"null tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[null]}`, "tools[0] has an invalid type or value"},
-		{"numeric message type", `{"model":"provider:openai gpt-5.5","input":[{"type":1,"role":"user","content":"hi"}]}`, "input[0].type has an invalid type or value"},
+		{"null input item", `{"model":"provider:openai gpt-5.5","input":[null]}`, "Invalid type for 'input[0]': expected an object, but got null instead."},
+		{"null tool", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[null]}`, "Invalid type for 'tools[0]': expected an object, but got null instead."},
+		{"numeric message type", `{"model":"provider:openai gpt-5.5","input":[{"type":1,"role":"user","content":"hi"}]}`, "Invalid type for 'input[0].type': expected a string, but got an integer instead."},
 		{"a video in OpenAI's instructions", `{"model":"provider:openai gpt-5.5","input":[{"role":"developer","content":[{"type":"input_video","video_url":"https://example.com/a.mp4"}]},{"role":"user","content":"hi"}]}`, "input[0].content[0] video input is not supported by any deployment that this request can use"},
 		{"non-text function output", `{"model":"provider:openai gpt-5.5","input":[{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[{"type":"output_text","text":"done"}]}]}`, "Invalid value: 'output_text'."},
 		{"background", `{"model":"provider:openai gpt-5.5","input":"hi","background":true}`, "background is not supported"},
@@ -1418,18 +1420,18 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"speed", `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","speed":"fast"}`, `speed is not supported; use service_tier "fast"`},
 		{"inference geo", `{"model":"deployment:anthropic-claude-opus-4-8","input":"hi","inference_geo":"us"}`, "inference_geo is not supported; use a regional deployment ID or a routing filter"},
 		{"moderation", `{"model":"provider:openai gpt-5.5","input":"hi","moderation":{"model":"omni-moderation-latest","policy":{"output":{"mode":"block"}}}}`, "moderation is not supported; no request or response is moderated"},
-		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"24h"}}`, "cache_control.ttl must be 5m or 1h"},
+		{"anthropic cache control bad ttl", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"24h"}}`, "Invalid value: '24h'. Supported values are: '5m' and '1h'."},
 		{"anthropic responses json object format", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","text":{"format":{"type":"json_object"}}}`, "text.format.type is not supported on deployment anthropic-claude-sonnet-4-6. Remove it or choose another deployment."},
-		{"stream obfuscation string", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "stream_options.include_obfuscation has an invalid type or value"},
+		{"stream obfuscation string", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","stream":true,"stream_options":{"include_obfuscation":"yes"}}`, "Invalid type for 'stream_options.include_obfuscation': expected a boolean, but got a string instead."},
 		{"responses stop unsupported before stop sequences conflict", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","stop":["DONE"],"stop_sequences":["END"]}`, "stop is a Chat Completions field, which the Responses API does not have"},
 		{"openai context management", `{"model":"provider:openai gpt-5.5","input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}}`, "context_management is not supported on deployment openai-gpt-5.5-2026-04-23. Remove it or choose another deployment."},
-		{"reasoning effort bad type", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":3}`, "reasoning.effort has an invalid type or value"},
-		{"responses bad reasoning object", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":"low"}`, "reasoning has an invalid type or value"},
+		{"reasoning effort bad type", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":3}`, "Invalid type for 'reasoning.effort': expected a string, but got an integer instead."},
+		{"responses bad reasoning object", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":"low"}`, "Invalid type for 'reasoning': expected an object, but got a string instead."},
 		{"responses bad reasoning max tokens", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"max_tokens":0}}`, "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none"},
 		{"reasoning effort conflict", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low"},"reasoning.effort":"medium"}`, "reasoning.effort conflicts"},
 		{"store true", `{"model":"provider:openai gpt-5.5","input":"hi","store":true}`, "store needs your own provider credential"},
-		{"store string", `{"model":"provider:openai gpt-5.5","input":"hi","store":"false"}`, "store has an invalid type or value"},
-		{"metadata non-string", `{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":1}}`, "metadata.tenant must be a string"},
+		{"store string", `{"model":"provider:openai gpt-5.5","input":"hi","store":"false"}`, "Invalid type for 'store': expected a boolean, but got a string instead."},
+		{"metadata non-string", `{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":1}}`, "Invalid type for 'metadata.tenant': expected a string, but got an integer instead."},
 		{"metadata control character", `{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":"\u001f"}}`, "without control characters"},
 		{"openai file search on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search","vector_store_ids":["vs_1"]}]}`, "tools[0].vector_store_ids needs your own provider credential"},
 		{"openai code interpreter on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`, "tools[0] needs your own provider credential"},
@@ -1437,10 +1439,10 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"openai shell in a named container on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_reference","container_id":"cntr_1"}}]}`, "tools[0].environment.container_id needs your own provider credential"},
 		{"openai hosted shell that tool_choice forbids on a managed credential", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto"}}],"tool_choice":"none"}`, "tools[0] needs your own provider credential"},
 		{"openai shell environment without type", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"shell","environment":{}}]}`, "Missing required parameter: 'tools[0].environment.type'."},
-		{"shell call commands as text", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":"ls"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "input[0].action.commands has an invalid type or value"},
+		{"shell call commands as text", `{"model":"provider:openai gpt-5.5","input":[{"type":"shell_call","call_id":"call_1","action":{"commands":"ls"}},{"type":"shell_call_output","call_id":"call_1","output":[]}]}`, "Invalid type for 'input[0].action.commands': expected an array, but got a string instead."},
 		{"namespace without name", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"namespace","description":"CRM","tools":[{"type":"function","name":"find"}]}]}`, "Missing required parameter: 'tools[0].name'."},
-		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "tools[0].parameters has an invalid type or value"},
-		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "tools[0].external_web_access has an invalid type or value"},
+		{"responses function parameters array", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup","parameters":[]}]}`, "Invalid type for 'tools[0].parameters': expected an object, but got an array instead."},
+		{"openai web search cached access not boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search","external_web_access":"no"}]}`, "Invalid type for 'tools[0].external_web_access': expected a boolean, but got a string instead."},
 		{"file id input", `{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}]}`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
 	}
 
@@ -2110,7 +2112,7 @@ func TestResponsesInputRejectsUnknownAndMisplacedParts(t *testing.T) {
 		{
 			name: "Chat's image_url part",
 			body: `[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]`,
-			want: "Invalid value: 'image_url'. Supported values are: 'compaction', 'input_audio', 'input_file', 'input_image', 'input_text', 'input_video', 'input_video_reference', 'output_text', 'refusal'.",
+			want: "Invalid value: 'image_url'. Supported values are: 'compaction', 'input_audio', 'input_file', 'input_image', 'input_text', 'input_video', 'input_video_reference', 'output_text', and 'refusal'.",
 		},
 		{
 			name: "audio in an assistant message",
@@ -3040,14 +3042,14 @@ func TestOpenAIPromptCachingRejectsUnrepresentableShapes(t *testing.T) {
 	const chat, responses = "/v1/chat/completions", "/v1/responses"
 	const luna, claude = "provider:openai gpt-5.6-luna", "deployment:anthropic-claude-sonnet-5"
 	for _, tc := range []struct{ path, model, fields, want string }{
-		{responses, luna, `"input":"hi","prompt_cache_options":{"mode":1}`, "prompt_cache_options.mode has an invalid type or value"},
-		{chat, luna, `"messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"ttl":30}`, "prompt_cache_options.ttl has an invalid type or value"},
-		{responses, luna, `"input":"hi","prompt_cache_options":{"mode":"future"}`, "mode must be implicit or explicit"},
-		{chat, luna, `"messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"ttl":"2h"}`, "prompt_cache_options.ttl must be 30m or 12h"},
-		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"future"}}]}]`, "breakpoint.mode must be explicit"},
-		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "prompt_cache_breakpoint.ttl must be 30m or 12h"},
-		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":1}}]}]`, "prompt_cache_breakpoint"},
-		{chat, claude, `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "prompt_cache_breakpoint.ttl must be 30m or 12h"},
+		{responses, luna, `"input":"hi","prompt_cache_options":{"mode":1}`, "Invalid type for 'prompt_cache_options.mode': expected a string, but got an integer instead."},
+		{chat, luna, `"messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"ttl":30}`, "Invalid type for 'prompt_cache_options.ttl': expected a string, but got an integer instead."},
+		{responses, luna, `"input":"hi","prompt_cache_options":{"mode":"future"}`, "Invalid value: 'future'. Supported values are: 'implicit' and 'explicit'."},
+		{chat, luna, `"messages":[{"role":"user","content":"hi"}],"prompt_cache_options":{"ttl":"2h"}`, "Invalid value: '2h'. Supported values are: '30m' and '12h'."},
+		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"future"}}]}]`, "Invalid value: 'future'. Supported values are: 'explicit'."},
+		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
+		{responses, luna, `"input":[{"role":"user","content":[{"type":"input_text","text":"hi","prompt_cache_breakpoint":{"mode":1}}]}]`, "Invalid type for 'input[0].content[0].prompt_cache_breakpoint.mode': expected a string, but got an integer instead."},
+		{chat, claude, `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
 	} {
 		if err := requestCheckError(t, tc.path, `{"model":"`+tc.model+`",`+tc.fields+`}`); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s on %s: got %v, want %q", tc.fields, tc.model, err, tc.want)

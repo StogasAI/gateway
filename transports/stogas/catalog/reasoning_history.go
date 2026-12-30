@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -578,7 +579,7 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 		if reads := r.readsClientSearches(); !reads || r.UsesClaudeWire() {
 			tools, err := bridge.WithLoadedTools(r.responses.Tools, input, reads)
 			if err != nil {
-				return invalidField("input")
+				return invalidLoadedTool(input)
 			}
 			r.responses.Tools = tools
 		}
@@ -592,6 +593,24 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
 	return nil
+}
+
+// invalidLoadedTool names the value that keeps a tool of the client's own searches from decoding.
+func invalidLoadedTool(input []schemas.ResponsesMessage) error {
+	loaded := map[string]json.RawMessage{}
+	for index, item := range input {
+		if len(item.ToolSearchOutputTools) > 0 {
+			loaded["input["+strconv.Itoa(index)+"].tools"] = item.ToolSearchOutputTools
+		}
+	}
+	return invalidTypedField(loaded, func(part map[string]json.RawMessage) error {
+		for _, tools := range part {
+			if err := schemas.Unmarshal(tools, new([]schemas.ResponsesTool)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // readsClientSearches reports whether the deployment takes back the tool searches that the client ran. Claude

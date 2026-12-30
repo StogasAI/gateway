@@ -93,12 +93,12 @@ func TestRequestsWithoutAdditionalToolsStayAsSent(t *testing.T) {
 func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 	loadTestCatalog(t)
 	for _, tc := range []struct{ name, body, message string }{
-		{"tools not an array", `"input":[{"type":"additional_tools","role":"developer","tools":{}}]`, "input[0].tools has an invalid type or value"},
-		{"tools missing", `"input":[{"type":"additional_tools","role":"developer"}]`, "input[0].tools has an invalid type or value"},
-		{"tool not an object", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]`, "input[1].tools[0] has an invalid type or value"},
+		{"tools not an array", `"input":[{"type":"additional_tools","role":"developer","tools":{}}]`, "Invalid type for 'input[0].tools': expected an array, but got an object instead."},
+		{"tools missing", `"input":[{"type":"additional_tools","role":"developer"}]`, "Missing required parameter: 'input[0].tools'."},
+		{"tool not an object", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]`, "Invalid type for 'input[1].tools[0]': expected an object, but got a string instead."},
 		{"tool without a name", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":[{"type":"function"}]}]`, "Missing required parameter: 'input[1].tools[0].name'."},
 		{"nothing to answer", `"input":[{"type":"additional_tools","tools":[]}]`, "input must contain at least one item besides additional_tools and configuration_update"},
-		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "tools has an invalid type or value"},
+		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "Invalid type for 'tools': expected an array, but got an object instead."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})

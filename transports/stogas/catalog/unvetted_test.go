@@ -60,7 +60,11 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 		}
 		for name, request := range named {
 			for _, object := range objectsOf(request) {
-				changed := object.with("future_field", map[string]any{"limit": 1})
+				value := any(map[string]any{"limit": 1})
+				if strings.HasSuffix(object.place, "metadata") { // An object of texts.
+					value = "new"
+				}
+				changed := object.with("future_field", value)
 				raw := rawFieldsOf(t, changed)
 				unknown, err := checkedFields(api, raw)
 				left, fields := withoutAsWritten(t, raw)

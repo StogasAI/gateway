@@ -67,40 +67,30 @@ func rawPromptContent(route catalog.Route, raw map[string]json.RawMessage) json.
 // the default 30 minutes', and only a deployment that prices them gets it.
 const promptCacheTTL12h = catalog.PromptCacheTTL12h
 
-func validPromptCacheTTL(ttl string) bool {
-	return ttl == "30m" || ttl == promptCacheTTL12h
-}
-
 // promptCacheBreakpoints counts a prompt's cache breakpoints: all of them, those that last 12 hours,
 // and those without a lifetime of their own, which take the request's.
 type promptCacheBreakpoints struct {
 	total, twelveHours, inherited int
 }
 
-// readPromptCacheBreakpoints counts a prompt's cache breakpoints, and refuses a mode or a lifetime that the
-// catalog does not price.
-func readPromptCacheBreakpoints(raw json.RawMessage) (promptCacheBreakpoints, error) {
-	var count promptCacheBreakpoints
+// countPromptCacheBreakpoints counts a prompt's cache breakpoints. An item that only the provider knows can give one
+// another lifetime, which counts as the longest.
+func countPromptCacheBreakpoints(raw json.RawMessage) (count promptCacheBreakpoints) {
 	for _, mark := range rawjson.Members(raw, "prompt_cache_breakpoint") {
 		if !rawJSONValueSet(mark) {
 			continue
 		}
-		breakpoint, _ := rawObject(mark)
-		if rawString(breakpoint["mode"]) != "explicit" {
-			return count, invalidRequest("prompt_cache_breakpoint.mode must be explicit")
-		}
 		count.total++
+		breakpoint, _ := rawObject(mark)
 		switch rawString(breakpoint["ttl"]) {
 		case "":
 			count.inherited++
 		case "30m":
-		case promptCacheTTL12h:
-			count.twelveHours++
 		default:
-			return count, invalidRequest("prompt_cache_breakpoint.ttl must be 30m or 12h")
+			count.twelveHours++
 		}
 	}
-	return count, nil
+	return count
 }
 
 func (a OpenAIAdapter) EstimateHold(state *State) error {

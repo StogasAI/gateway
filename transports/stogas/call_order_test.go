@@ -248,7 +248,7 @@ func TestEveryModelReadsAnOutputThatNoCallAskedFor(t *testing.T) {
 	}
 	for request, want := range map[string]string{
 		client(t, openAIModels["openai"], "openai: a custom tool's output without a call", http.StatusBadRequest):     "Missing required parameter: 'input[1].call_id'.",
-		`{"model":"deployment:openai-gpt-5.6-luna","input":[` + strings.Replace(mail, `"check_inbox"`, `7`, 1) + `]}`: "input[0].name has an invalid type or value",
+		`{"model":"deployment:openai-gpt-5.6-luna","input":[` + strings.Replace(mail, `"check_inbox"`, `7`, 1) + `]}`: "Invalid type for 'input[0].name': expected a string, but got an integer instead.",
 	} {
 		if err := requestCheckError(t, "/v1/responses", request); err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want %q", request, err, want)

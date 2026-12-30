@@ -221,7 +221,7 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 			// top-level ones.
 			tools, err := rawjson.Array(item["tools"])
 			if err != nil {
-				return nil, settingItems{}, invalidField(path() + ".tools")
+				return nil, settingItems{}, invalidField(path()+".tools", item["tools"], "an array")
 			}
 			for position, tool := range tools {
 				declared = append(declared, declaredTool{raw: tool, place: toolPlace{item: index, index: position, member: -1}})
@@ -245,7 +245,7 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 	case len(items):
 		return nil, settingItems{}, nil
 	case 0:
-		return nil, settingItems{}, invalidInputItem("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
+		return nil, settingItems{}, invalidRequest("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
 	}
 	rawData["input"] = joinRawArray(kept)
 	taken.tools, err = addDeclaredTools(rawData, declared)
@@ -256,28 +256,14 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 // nothing.
 func configurationUpdateOf(item map[string]json.RawMessage, path string) (configurationUpdate, error) {
 	update := configurationUpdate{path: path}
-	reasoning, ok := rawObjectValue(item["reasoning"])
-	if !ok && rawJSONValueSet(item["reasoning"]) {
-		return update, invalidField(path + ".reasoning")
-	}
-	if effort := reasoning["effort"]; rawJSONValueSet(effort) {
-		update.effort = rawStringValue(effort)
-		if err := checkReasoningEffort(update.effort, path+".reasoning.effort"); err != nil {
-			return update, err
-		}
-	}
-	text, ok := rawObjectValue(item["text"])
-	if !ok && rawJSONValueSet(item["text"]) {
-		return update, invalidField(path + ".text")
-	}
+	reasoning, _ := rawObjectValue(item["reasoning"])
+	update.effort = rawStringValue(reasoning["effort"])
+	text, _ := rawObjectValue(item["text"])
 	if format := text["format"]; rawJSONValueSet(format) {
-		if _, ok := rawObjectValue(format); !ok {
-			return update, invalidField(path + ".text.format")
-		}
 		update.format = format
 	}
 	if update.effort == "" && update.format == nil {
-		return update, invalidInputItem(path, path+" must set reasoning.effort or text.format")
+		return update, invalidRequest(path, path+" must set reasoning.effort or text.format")
 	}
 	return update, nil
 }
@@ -301,8 +287,7 @@ func applyConfigurationUpdates(rawData map[string]json.RawMessage, items []confi
 			return nil, err
 		}
 	}
-	// The check of text names one that is no object.
-	if text, ok := rawObjectValue(rawData["text"]); format != nil && (ok || len(rawData["text"]) == 0) {
+	if text, _ := rawObjectValue(rawData["text"]); format != nil {
 		updates.changed.format = true
 		if rawJSONValueSet(text["format"]) {
 			updates.ownFormat = text["format"]
@@ -323,18 +308,10 @@ func applyConfigurationUpdates(rawData map[string]json.RawMessage, items []confi
 }
 
 func (u *configurationUpdates) applyEffort(rawData map[string]json.RawMessage, effort string) error {
-	reasoning, ok := rawObjectValue(rawData["reasoning"])
-	if !ok && len(rawData["reasoning"]) > 0 {
-		return invalidField("reasoning")
-	}
+	reasoning, _ := rawObjectValue(rawData["reasoning"])
 	u.changed.effort = true
-	for _, raw := range []json.RawMessage{reasoning["effort"], rawData["reasoning.effort"]} {
-		if own := rawStringValue(raw); own != "" {
-			if err := checkReasoningEffort(own, "reasoning.effort"); err != nil {
-				return err
-			}
-			u.ownEffort = &own
-		}
+	if own := cmp.Or(rawStringValue(reasoning["effort"]), rawStringValue(rawData["reasoning.effort"])); own != "" {
+		u.ownEffort = &own
 	}
 	if budget, set := rawIntValue(reasoning["max_tokens"]); set {
 		u.ownMaxTokens = &budget
@@ -562,7 +539,7 @@ func (u *configurationUpdates) own(stay updatedSettings) (*ownSettings, error) {
 	if stay.format {
 		own.text = &schemas.ResponsesTextConfig{}
 		if u.ownFormat != nil && sonic.Unmarshal(u.ownFormat, &own.text.Format) != nil {
-			return nil, invalidField("text.format")
+			return nil, invalidRequestField(RouteResponses, map[string]json.RawMessage{"text": joinRawObject(map[string]json.RawMessage{"format": u.ownFormat})})
 		}
 	}
 	return own, nil

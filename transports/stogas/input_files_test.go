@@ -122,23 +122,33 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 	const (
 		one = " requires exactly one inline payload, URL or provider file ID"
 		url = " requires an HTTP(S) URL or base64 data URL"
+		// The part's place stands at the percent sign, and otherwise first.
+		missing = "Missing required parameter: '%"
+		kind    = "Invalid type for '%"
 	)
 	for path, tests := range map[string]map[string]string{
 		"/v1/chat/completions": {
-			`{"type":"image_url"}`: " image_url must be an object",
-			`{"type":"image_url","image_url":"https://example.com/a.png"}`: " image_url must be an object",
-			`{"type":"image_url","image_url":{"detail":"high"}}`:           one,
-			`{"type":"image_url","image_url":{"url":""}}`:                  one,
-			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:        one,
+			`{"type":"image_url"}`: missing + ".image_url'.",
+			`{"type":"image_url","image_url":"https://example.com/a.png"}`: kind + ".image_url': expected an object, but got a string instead.",
+			`{"type":"image_url","image_url":{"url":["a.png"]}}`:           kind + ".image_url.url': expected a string, but got an array instead.",
+			`{"type":"image_url","image_url":{"detail":"high"}}`:           missing + ".image_url.url'.",
+			`{"type":"image_url","image_url":{"url":""}}`:                  missing + ".image_url.url'.",
+			`{"type":"image_url","image_url":{"file_id":"file-1"}}`:        missing + ".image_url.url'.",
 			`{"type":"image_url","image_url":{"url":"iVBORw0KGgo="}}`:      url,
 			`{"type":"image_url","image_url":{"url":"file:///tmp/a.png"}}`: url,
-			`{"type":"file","file":"a.pdf"}`:                               " file must be an object",
-			`{"type":"file","file":{"filename":"a.pdf"}}`:                  one,
-			`{"type":"input_audio","input_audio":"AAAA"}`:                  " input_audio must be an object",
+			`{"type":"file"}`:                               missing + ".file'.",
+			`{"type":"file","file":"a.pdf"}`:                kind + ".file': expected an object, but got a string instead.",
+			`{"type":"file","file":{"filename":"a.pdf"}}`:   one,
+			`{"type":"input_audio","input_audio":"AAAA"}`:   kind + ".input_audio': expected an object, but got a string instead.",
+			`{"type":"input_audio","input_audio":{}}`:       missing + ".input_audio.data'.",
+			`{"type":"video_url","video_url":{"url":5}}`:    kind + ".video_url.url': expected a string, but got an integer instead.",
+			`{"type":"video_url","video_url":{"url":null}}`: missing + ".video_url.url'.",
 		},
 		"/v1/responses": {
 			`{"type":"input_image"}`: one,
-			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`: one,
+			`{"type":"input_image","image_url":{"url":"https://example.com/a.png"}}`: kind + ".image_url': expected a string, but got an object instead.",
+			`{"type":"input_file","file_id":7}`:                                      kind + ".file_id': expected a string, but got an integer instead.",
+			`{"type":"input_video","video_url":""}`:                                  missing + ".video_url'.",
 			`{"type":"input_image","image_url":"ftp://example.com/a.png"}`:           url,
 			`{"type":"input_file","filename":"a.pdf"}`:                               one,
 			`{"type":"input_file","file":{"file_data":"JVBERi0xLjQK"}}`:              one,
@@ -149,10 +159,15 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			if path == "/v1/responses" {
 				body, place = `"input":[{"role":"user","content":[`+part+`]}]}`, "input[0].content[0]"
 			}
+			if before, after, named := strings.Cut(want, "%"); named {
+				want = before + place + after
+			} else {
+				want = place + want
+			}
 			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
 				err := requestCheckError(t, path, `{"model":"deployment:`+model+`",`+body)
-				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != place+want {
-					t.Errorf("%s, %s: %v, want %q", model, part, err, place+want)
+				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != want {
+					t.Errorf("%s, %s: %v, want %q", model, part, err, want)
 				}
 			}
 		}

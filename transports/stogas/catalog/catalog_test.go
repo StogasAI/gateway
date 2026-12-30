@@ -1009,8 +1009,8 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		{fields: `"model":"deployment:openai-gpt-5.5-2026-04-23","service_tier":"fast"`, deployment: "openai-gpt-5.5-2026-04-23", wire: "default", requested: "fast"},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"flex"`, err: onlyAtTier("standard")},
 		{fields: `"model":"deployment:openai-gpt-5.5-2026-04-23-flex","service_tier":"fast"`, err: onlyAtTier("flex")},
-		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: ErrUnsupportedServiceTier},
-		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"standard_only"`, err: ErrUnsupportedServiceTier},
+		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: unsupportedValue("service_tier", "scale", tierWords)},
+		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"standard_only"`, err: unsupportedValue("service_tier", "standard_only", tierWords)},
 	} {
 		resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello",` + test.fields + `}`), Policy: config})
 		if test.err != nil {
@@ -1074,8 +1074,8 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		// The mode applies before the tier.
 		{fields: `"model":"provider:openai gpt-5.5","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, err: onlyInMode(ModeStandard)},
 		{fields: `"model":"provider:openai gpt-6-astra","reasoning":{"mode":"pro"},"service_tier":"ultrafast"`, deployment: "openai-gpt-6-astra-pro-fast"},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: ErrUnsupportedReasoningMode},
-		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: invalidField("reasoning.mode")},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"turbo"}`, err: unsupportedValue("reasoning.mode", "turbo", modeWords)},
+		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":1}`, err: invalidField("reasoning.mode", json.RawMessage("1"), "a string")},
 		// A key that allows only some deployments names the field that its allowed nodes exclude.
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("deployment:openai-gpt-5.6-sol-pro"), err: onlyAtTier("standard")},
 		{fields: `"model":"provider:openai gpt-5.6-sol","reasoning":{"mode":"pro"},"service_tier":"flex"`, config: allowing("deployment:openai-gpt-5.6-sol-flex"), err: onlyInMode(ModeStandard)},
@@ -1565,9 +1565,6 @@ func TestEffortsRunAsTheTableSays(t *testing.T) {
 			deployment.ReasoningMaxTokens = &ReasoningMaxTokens{Minimum: 1024, Maximum: 32000}
 		}
 		check(model.Name, deployment, model.Runs)
-	}
-	if _, err := normalizeReasoningEffort("ultra", Deployment{Reasoning: "optional", ReasoningEfforts: []string{"high"}}, 64000); err == nil {
-		t.Error("an effort off the scale was taken")
 	}
 }
 

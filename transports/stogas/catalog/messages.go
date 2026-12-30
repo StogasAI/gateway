@@ -28,20 +28,15 @@ import (
 // without the capability. The values are checked in the Responses form, as on the Responses route.
 
 var (
-	messagesCacheControl = taggedShape{tag: "type", shapes: map[string]fields{
-		"ephemeral": {"type": stringValue, "ttl": oneOf{"5m", "1h"}},
-	}}
-	// Every deployment gets the nearest effort that it has, so the scale is the gateway's own.
-	messagesEffort = oneOf(append([]string{"none"}, policy.ReasoningEfforts...))
-	messagesText   = fields{"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl}
-	messagesImage  = fields{"type": stringValue, "cache_control": messagesCacheControl,
+	messagesText  = fields{"type": stringValue, "text": stringValue, "cache_control": cacheControl}
+	messagesImage = fields{"type": stringValue, "cache_control": cacheControl,
 		"transformations": refusedShape{message: "transformations is not supported; scale the image before you send it",
 			harmless: `{"oversized_image":"downsize"}`},
 		"source": taggedShape{tag: "type", shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
 		}}}
-	messagesDocument = fields{"type": stringValue, "title": stringValue, "cache_control": messagesCacheControl,
+	messagesDocument = fields{"type": stringValue, "title": stringValue, "cache_control": cacheControl,
 		// Core carries a document without it.
 		"context":   refusedShape{message: "context is not supported; send it in a text block"},
 		"citations": fields{"enabled": boolValue},
@@ -72,12 +67,12 @@ var (
 	messagesTurnContent = contentShape{text: true, tag: "type",
 		needs: map[string][]string{"tool_addition": {"tool"}, "tool_removal": {"tool"}}, shapes: map[string]fields{
 			"text": messagesText,
-			"tool_addition": {"type": stringValue, "cache_control": messagesCacheControl,
+			"tool_addition": {"type": stringValue, "cache_control": cacheControl,
 				"tool": taggedShape{tag: "type", shapes: joinShapes(messagesToolReferences, map[string]fields{
 					"tool_definition": {"type": stringValue, "definition": taggedShape{tag: "type", untagged: "custom", plain: true,
 						needs: map[string][]string{"custom": {"name"}}, shapes: map[string]fields{"custom": messagesFunction}}},
 				})}},
-			"tool_removal": {"type": stringValue, "cache_control": messagesCacheControl,
+			"tool_removal": {"type": stringValue, "cache_control": cacheControl,
 				"tool": taggedShape{tag: "type", shapes: messagesToolReferences}},
 		}}
 	// Claude names who made each tool call, which the client sends back with its message: Claude itself, or
@@ -86,7 +81,7 @@ var (
 	messagesLoadedTool  = fields{"type": stringValue, "tool_name": stringValue}
 	messagesDownload    = fields{"type": stringValue, "download_id": stringValue, "url": stringValue}
 	messagesBlockShapes = map[string]fields{
-		"text": {"type": stringValue, "text": stringValue, "cache_control": messagesCacheControl,
+		"text": {"type": stringValue, "text": stringValue, "cache_control": cacheControl,
 			"citations": listShape{taggedShape{tag: "type", shapes: map[string]fields{
 				"char_location":          messagesDocumentCitation.and(fields{"start_char_index": integerValue, "end_char_index": integerValue}),
 				"page_location":          messagesDocumentCitation.and(fields{"start_page_number": integerValue, "end_page_number": integerValue}),
@@ -102,11 +97,11 @@ var (
 		"thinking":          {"type": stringValue, "thinking": stringValue, "signature": stringValue},
 		"redacted_thinking": {"type": stringValue, "data": stringValue},
 		"compaction": {"type": stringValue, "content": stringValue, "encrypted_content": stringValue,
-			"cache_control": messagesCacheControl},
+			"cache_control": cacheControl},
 		"tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
-			"cache_control": messagesCacheControl, "caller": messagesCaller, "toolset_name": stringValue},
+			"cache_control": cacheControl, "caller": messagesCaller, "toolset_name": stringValue},
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
-			"cache_control": messagesCacheControl, "toolset_name": stringValue,
+			"cache_control": cacheControl, "toolset_name": stringValue,
 			"status": stringValue, // Whether the call still runs (AnthropicWaitToolType).
 			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: []string{"browser_state"}, shapes: map[string]fields{
 				"text":           messagesText,
@@ -124,32 +119,32 @@ var (
 					}}}},
 			}}}},
 		// A search of Claude's own for tools that the request defers, and the tools that it loaded.
-		"tool_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+		"tool_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"tool_search_tool_search_result": {"type": stringValue,
 					"tool_references": listShape{taggedShape{tag: "type", shapes: map[string]fields{"tool_reference": messagesLoadedTool}}}},
 				"tool_search_tool_result_error": {"type": stringValue, "error_code": stringValue, "error_message": stringValue},
 			}}},
 		"server_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "input": objectValue,
-			"cache_control": messagesCacheControl, "caller": messagesCaller},
-		"web_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+			"cache_control": cacheControl, "caller": messagesCaller},
+		"web_search_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"caller": messagesCaller,
 			"content": contentShape{single: true, taggedShape: taggedShape{tag: "type", shapes: map[string]fields{
 				"web_search_result": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_content": stringValue, "page_age": stringValue},
 				"web_search_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}}},
-		"web_fetch_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+		"web_fetch_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"caller": messagesCaller,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"web_fetch_result": {"type": stringValue, "url": stringValue, "retrieved_at": stringValue,
-					"content": messagesDocument},
+					"content": taggedShape{tag: "type", plain: true, needs: messagesBlockNeeds, shapes: map[string]fields{"document": messagesDocument}}},
 				"web_fetch_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}},
 		// The results of code execution (captures anthropic/code-execution and
 		// anthropic/web-dynamic-filtering). Anthropic encrypts the output of code that read search
 		// results.
-		"code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+		"code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"code_execution_result": {"type": stringValue, "stdout": stringValue, "stderr": stringValue,
 					"return_code": integerValue, "abort_reason": stringValue, "content": messagesCodeExecutionFiles},
@@ -157,13 +152,13 @@ var (
 					"return_code": integerValue, "content": messagesCodeExecutionFiles},
 				"code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}},
-		"bash_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+		"bash_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"bash_code_execution_result": {"type": stringValue, "stdout": stringValue, "stderr": stringValue,
 					"return_code": integerValue, "content": messagesCodeExecutionFiles},
 				"bash_code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue},
 			}}},
-		"text_editor_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": messagesCacheControl,
+		"text_editor_code_execution_tool_result": {"type": stringValue, "tool_use_id": stringValue, "cache_control": cacheControl,
 			"content": taggedShape{tag: "type", shapes: map[string]fields{
 				"text_editor_code_execution_view_result": {"type": stringValue, "file_type": stringValue, "content": stringValue,
 					"start_line": integerValue, "num_lines": integerValue, "total_lines": integerValue},
@@ -185,8 +180,8 @@ var (
 	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
-				"input": objectValue, "cache_control": messagesCacheControl},
-			"mcp_tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue, "cache_control": messagesCacheControl,
+				"input": objectValue, "cache_control": cacheControl},
+			"mcp_tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue, "cache_control": cacheControl,
 				"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, shapes: map[string]fields{
 					"text":  {"type": stringValue, "text": stringValue},
 					"image": messagesImage, // From mcp-client-2026-11-21 on (capture anthropic/mcp-tool-images).
@@ -198,24 +193,24 @@ var (
 	messagesMCPToolConfig = fields{"enabled": boolValue, "defer_loading": boolValue}
 	// A server's tools as the connector lists them and as a toolset pins them.
 	messagesMCPListedTools = listShape{fields{"name": stringValue, "description": stringValue,
-		"input_schema": anyValue, "annotations": anyValue}}
+		"input_schema": objectValue, "annotations": objectValue}}
 	// Anthropic decides which version takes use_cache and response_inclusion. The gateway holds
 	// allowed_callers to the versions that bring their own code (checkPlaces).
 	messagesWebSearchTool = fields{"type": stringValue, "name": stringValue, "max_uses": integerValue,
-		"allowed_domains": stringValues, "blocked_domains": stringValues, "cache_control": messagesCacheControl,
+		"allowed_domains": stringValues, "blocked_domains": stringValues, "cache_control": cacheControl,
 		"allowed_callers": stringValues, "response_inclusion": stringValue,
 		"user_location": fields{"type": stringValue, "city": stringValue, "region": stringValue,
 			"country": stringValue, "timezone": stringValue}}
 	messagesWebFetchTool = fields{"type": stringValue, "name": stringValue, "max_uses": integerValue,
 		"allowed_domains": stringValues, "blocked_domains": stringValues, "max_content_tokens": integerValue,
-		"cache_control": messagesCacheControl, "allowed_callers": stringValues, "use_cache": boolValue,
+		"cache_control": cacheControl, "allowed_callers": stringValues, "use_cache": boolValue,
 		"response_inclusion": stringValue, "citations": fields{"enabled": boolValue}}
-	messagesFunction = fields{"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": anyValue,
-		"cache_control": messagesCacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue,
+	messagesFunction = fields{"type": stringValue, "name": stringValue, "description": stringValue, "input_schema": objectValue,
+		"cache_control": cacheControl, "defer_loading": boolValue, "strict": boolValue, "eager_input_streaming": boolValue,
 		"input_examples": listShape{objectValue}}
-	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": messagesCacheControl}
+	messagesToolSearch = fields{"type": stringValue, "name": stringValue, "cache_control": cacheControl}
 	messagesClientTool = messagesToolSearch.and(fields{"defer_loading": boolValue, "input_examples": listShape{objectValue}})
-	messagesToolset    = fields{"type": stringValue, "cache_control": messagesCacheControl, "configs": mapShape{messagesMCPToolConfig}}
+	messagesToolset    = fields{"type": stringValue, "cache_control": cacheControl, "configs": mapShape{messagesMCPToolConfig}}
 	messagesTools      = listShape{toolShape{taggedShape{tag: "type", untagged: "custom", needs: map[string][]string{"custom": {"name"}, "mcp_toolset": {"mcp_server_name"}},
 		shapes: joinShapes(claudeVersions(messagesWebSearchTool, messagesWebFetchTool, messagesToolSearch), map[string]fields{
 			"custom":                          messagesFunction,
@@ -229,17 +224,18 @@ var (
 			AnthropicWaitToolType:             messagesToolSearch.and(fields{"max_wait_seconds": integerValue}),
 			AnthropicComputerToolsetType:      messagesToolset,
 			AnthropicBrowserToolsetType:       messagesToolset,
-			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": messagesCacheControl,
+			"mcp_toolset": {"type": stringValue, "mcp_server_name": stringValue, "cache_control": cacheControl,
 				"default_config": messagesMCPToolConfig, "configs": mapShape{messagesMCPToolConfig}, "tools": messagesMCPListedTools},
 		})}}}
-	claudeAmount = leaves("type", "value")
+	claudeAmount = fields{"type": stringValue, "value": integerValue}
+	taskBudget   = fields{"type": stringValue, "total": integerValue, "remaining": integerValue}
 	// Another kind of edit could cost what no hold covers, as a compaction does. The Responses route takes the
 	// edits too, beside the compaction of OpenAI, a list.
 	contextEdits = fields{"edits": listShape{taggedShape{tag: "type", shapes: map[string]fields{
 		"clear_thinking_20251015": {"type": anyValue, "keep": textOrObject{object: claudeAmount}}, // "all", or an amount
-		"clear_tool_uses_20250919": leaves("type", "clear_tool_inputs", "exclude_tools").and(fields{
-			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount}),
-		"compact_20260112": leaves("type", "instructions", "pause_after_compaction").and(fields{"trigger": claudeAmount}),
+		"clear_tool_uses_20250919": {"type": anyValue, "clear_tool_inputs": orTexts{boolValue}, "exclude_tools": stringValues,
+			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount},
+		"compact_20260112": {"type": anyValue, "instructions": stringValue, "pause_after_compaction": boolValue, "trigger": claudeAmount},
 	}}}}
 	// What Claude does with thinking that no longer fits the conversation before it.
 	messagesBlockBinding = fields{"prefix_mismatch_behavior": stringValue}
@@ -251,7 +247,7 @@ var (
 			"user":      {"role": stringValue, "content": messagesBlocks},
 			"assistant": {"role": stringValue, "content": messagesAssistantBlocks},
 			"system": {"role": stringValue, "content": messagesTurnContent, "clear_at": stringValue,
-				"output_config": fields{"effort": messagesEffort}},
+				"output_config": fields{"effort": effortWords}},
 		}}},
 		"max_tokens":     integerValue,
 		"system":         messagesSystemContent,
@@ -274,18 +270,20 @@ var (
 			"tool": {"type": stringValue, "name": stringValue, "disable_parallel_tool_use": boolValue},
 			"none": {"type": stringValue},
 		}},
-		"output_config": fields{"effort": messagesEffort, "task_budget": leaves("type", "total", "remaining"),
+		"output_config": fields{"effort": effortWords, "task_budget": taskBudget,
 			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
 		"context_management": contextEdits,
 		// The container of an earlier reply, in which the request's code goes on, by its ID, or an object that also
 		// lists the skills which the container loads.
 		"container":     textOrObject{object: fields{"id": stringValue, "skills": listShape{each(stringValue, "type", "skill_id", "version")}}},
-		"cache_control": messagesCacheControl,
+		"cache_control": cacheControl,
 		"diagnostics":   fields{"previous_message_id": stringValue},
 		"safeguards": listShape{taggedShape{tag: "type", plain: true, shapes: map[string]fields{
 			"dangerous_tool_use": {"type": stringValue, "classifier_context": objectValue},
 		}}},
-		"service_tier": stringValue,
+		// auto runs a Standard request on a Priority Tier commitment of the account first, and standard_only keeps
+		// it off one (StandardOnly).
+		"service_tier": oneOf{"auto", "standard_only"},
 		"speed":        stringValue,
 		// Fields of Anthropic's that decide what a request holds, what its reply is or who pays for it.
 		"billing_policy": refusedShape{message: "billing_policy is not supported; the credential that sends a request pays for it"},
@@ -297,7 +295,7 @@ var (
 		}}},
 		"policy":          anyValue,
 		"encryption_keys": anyValue,
-		"labels":          anyValue,
+		"labels":          textMap,
 		"provider":        anyValue,
 		"session_id":      anyValue,
 	}.and(refusedOnMessages)
@@ -379,10 +377,10 @@ func messagesFieldError(found *misfit) error {
 	case tag == "role":
 		return messagesError("messages", `Unexpected role "`+found.value+`". Allowed roles are "user", "assistant" or "system".`)
 	case found.tagged.plain, tag == "":
-		return messagesError(path, "Input should be "+found.quoted())
+		return messagesError(path, "Input should be "+policy.Enumerated(quotedWords(found.supported), "or"))
 	default:
 		return messagesError(strings.TrimSuffix(path, "."+tag), fmt.Sprintf("Input tag '%s' found using '%s' does not match any of the expected tags: %s",
-			found.value, tag, found.quoted()))
+			found.value, tag, strings.Join(quotedWords(found.supported), ", ")))
 	}
 }
 
@@ -505,12 +503,6 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	if rawJSONNullOrEmptyArray(fields["messages"]) {
 		return nil, nil, messagesError("messages", "at least one message is required")
-	}
-	// auto runs a Standard request on a Priority Tier commitment of the account first, and
-	// standard_only keeps it off one (StandardOnly).
-	switch tier := fields["service_tier"]; {
-	case rawJSONValueSet(tier) && rawStringValue(tier) != "auto" && rawStringValue(tier) != "standard_only":
-		return nil, nil, messagesError("service_tier", "Input should be 'auto' or 'standard_only'")
 	}
 	speed := rawStringValue(fields["speed"])
 	if rawJSONValueSet(fields["speed"]) && speed != "standard" && speed != "fast" {
@@ -653,7 +645,10 @@ func messagesToolChoice(raw json.RawMessage, tools []anthropicprovider.Anthropic
 // its server nor a server without a toolset, which Anthropic refuses too.
 func messagesMCPServers(request *anthropicprovider.AnthropicMessageRequest) (map[string]anthropicprovider.AnthropicMCPServerV2, error) {
 	servers := make(map[string]anthropicprovider.AnthropicMCPServerV2, len(request.MCPServers))
-	for _, server := range request.MCPServers {
+	for index, server := range request.MCPServers {
+		if mcpServerName(server.URL) == "" {
+			return nil, messagesError("mcp_servers."+strconv.Itoa(index)+".url", "Input should be "+mcpServerAddress)
+		}
 		if _, repeated := servers[server.Name]; repeated {
 			return nil, messagesError("mcp_servers", "MCP server names must be unique")
 		}

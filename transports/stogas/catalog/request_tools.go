@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"net/netip"
 	"net/url"
 	"slices"
@@ -356,18 +357,51 @@ func (f *requestFacts) addMCPServer(tool map[string]json.RawMessage) {
 // gateway refuses the request that sends it.
 func MCPServerNames(tool map[string]json.RawMessage) []string {
 	var names []string
-	if address := rawStringValue(tool["server_url"]); address != "" {
-		names = append(names, mcpServerName(address))
-	}
-	for _, field := range [][2]string{{"connector_id", "connector:"}, {"tunnel_id", "tunnel:"}} {
-		if id := rawStringValue(tool[field[0]]); id != "" {
-			names = append(names, mcpServerID(field[1], id))
-		}
+	for _, name := range mcpServers(tool) {
+		names = append(names, name)
 	}
 	if len(names) == 0 {
 		return []string{""}
 	}
 	return names
+}
+
+// mcpServers yields each field of an MCP tool that names its server, with the name.
+func mcpServers(tool map[string]json.RawMessage) iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		if address := rawStringValue(tool["server_url"]); address != "" && !yield("server_url", mcpServerName(address)) {
+			return
+		}
+		for _, field := range [][2]string{{"connector_id", "connector:"}, {"tunnel_id", "tunnel:"}} {
+			if id := rawStringValue(tool[field[0]]); id != "" && !yield(field[0], mcpServerID(field[1], id)) {
+				return
+			}
+		}
+	}
+}
+
+// mcpServerAddress says which URLs name an MCP server (mcpServerName).
+const mcpServerAddress = "an https URL with a plain host and path, without a user name, space, backslash, dot segment, empty segment or encoded slash"
+
+// CheckMCPServer refuses a remote MCP tool, at its path, whose server has no name, because it would pass every rule that
+// denies servers by name.
+func CheckMCPServer(tool map[string]json.RawMessage, path string) error {
+	named := false
+	for field, name := range mcpServers(tool) {
+		at := path + "." + field
+		switch {
+		case name != "":
+			named = true
+		case field == "server_url":
+			return invalidRequest(at, at+" must be "+mcpServerAddress)
+		default:
+			return invalidRequest(at, at+" must hold only letters, digits, '.', '_' and '-'")
+		}
+	}
+	if !named {
+		return invalidRequest(path, path+" must name its server by server_url, connector_id or tunnel_id")
+	}
+	return nil
 }
 
 // mcpServerID names a connector or a tunnel by its ID in lowercase, after its field's prefix. An
@@ -575,7 +609,7 @@ func requestSendsSystemMessages(route Route, raw map[string]json.RawMessage) (bo
 	}
 	var messages []struct{ Role string }
 	if err := json.Unmarshal(value, &messages); err != nil {
-		return false, invalidField(messageField)
+		return false, invalidRequestField(route, map[string]json.RawMessage{messageField: value})
 	}
 	return slices.ContainsFunc(messages, func(message struct{ Role string }) bool {
 		return message.Role == "system" || message.Role == "developer"

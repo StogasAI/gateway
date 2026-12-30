@@ -471,7 +471,7 @@ func anthropicCacheWriteHoldMeter(req anthropicAdapterContext) string {
 	if len(marks) == 0 {
 		// Claude gets OpenAI's breakpoints as marks of its default lifetime in a request without its own
 		// (catalog.ResolvedRequest.KeepCarriedPreferences).
-		if breakpoints, err := readPromptCacheBreakpoints(rawPromptContent(route, req.RawBody)); err != nil || breakpoints.total > 0 {
+		if countPromptCacheBreakpoints(rawPromptContent(route, req.RawBody)).total > 0 {
 			return billing.MeterCacheWrite5mInputTokens
 		}
 		return ""

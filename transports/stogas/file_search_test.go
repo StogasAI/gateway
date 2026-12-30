@@ -279,7 +279,10 @@ func TestOpenAIFileSearchToolReachesOpenAIExactly(t *testing.T) {
 			`{"type":"gte","key":"a","value":2},{"type":"and","filters":[{"type":"lt","key":"a","value":3},` +
 			`{"type":"lte","key":"a","value":4},{"type":"in","key":"a","value":["x",1]},{"type":"nin","key":"a","value":["y"]}]}]}`)
 	})
-	for name, request := range map[string]string{"recorded": recorded, "every operator": operators} {
+	unknown := changedRequest(t, recorded, func(body map[string]any) {
+		body["tools"].([]any)[0].(map[string]any)["filters"] = json.RawMessage(`{"type":"contains","key":"a","value":"x"}`)
+	})
+	for name, request := range map[string]string{"recorded": recorded, "every operator": operators, "an operator that only OpenAI may know": unknown} {
 		t.Run(name, func(t *testing.T) {
 			var sent, wire struct {
 				Tools []json.RawMessage `json:"tools"`
@@ -299,20 +302,18 @@ func TestOpenAIFileSearchToolReachesOpenAIExactly(t *testing.T) {
 }
 
 // Core rebuilds the tool, and its parse refuses a value of the wrong kind and a filter without its
-// parts or with an operator that OpenAI does not document. OpenAI's own rules on the values stay
-// OpenAI's.
+// parts. OpenAI's own rules on the values stay OpenAI's.
 func TestOpenAIFileSearchRefusesWhatCoreWouldChange(t *testing.T) {
 	tool := func(fields string) []byte {
 		return []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"file_search",` + fields + `}]}`)
 	}
 	for _, test := range []struct{ name, fields, want string }{
-		{"a filter without a type", `"vector_store_ids":["vs_1"],"filters":{"key":"a","value":1}`, "tools[0].filters has an invalid type or value"},
-		{"an operator that OpenAI does not document", `"vector_store_ids":["vs_1"],"filters":{"type":"contains","key":"a","value":"x"}`, "tools[0].filters has an invalid type or value"},
-		{"a vector store that is not a string", `"vector_store_ids":[1]`, "tools[0].vector_store_ids[0] has an invalid type or value"},
-		{"a fractional result count", `"vector_store_ids":["vs_1"],"max_num_results":2.5`, "tools[0].max_num_results has an invalid type or value"},
-		{"a ranker that is not a string", `"vector_store_ids":["vs_1"],"ranking_options":{"ranker":1}`, "tools[0].ranking_options.ranker has an invalid type or value"},
-		{"a compound filter of nothing", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[]}`, "tools[0].filters has an invalid type or value"},
-		{"a comparison without a value", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a"}`, "tools[0].filters has an invalid type or value"},
+		{"a filter without a type", `"vector_store_ids":["vs_1"],"filters":{"key":"a","value":1}`, "Missing required parameter: 'tools[0].filters.type'."},
+		{"a vector store that is not a string", `"vector_store_ids":[1]`, "Invalid type for 'tools[0].vector_store_ids[0]': expected a string, but got an integer instead."},
+		{"a fractional result count", `"vector_store_ids":["vs_1"],"max_num_results":2.5`, "Invalid type for 'tools[0].max_num_results': expected an integer, but got a decimal number instead."},
+		{"a ranker that is not a string", `"vector_store_ids":["vs_1"],"ranking_options":{"ranker":1}`, "Invalid type for 'tools[0].ranking_options.ranker': expected a string, but got an integer instead."},
+		{"a compound filter of nothing", `"vector_store_ids":["vs_1"],"filters":{"type":"and","filters":[]}`, "Missing required parameter: 'tools[0].filters.filters'."},
+		{"a comparison without a value", `"vector_store_ids":["vs_1"],"filters":{"type":"eq","key":"a"}`, "Missing required parameter: 'tools[0].filters.value'."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := customerRequestError(t, tool(test.fields)); err == nil || !strings.Contains(err.Error(), test.want) {
