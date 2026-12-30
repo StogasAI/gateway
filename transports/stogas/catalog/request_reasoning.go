@@ -493,3 +493,63 @@ func requestReasoning(raw map[string]json.RawMessage, route Route, messages bool
 		return givenResponsesReasoning(reasoning, messages, deployment, outputLimit)
 	}, nil
 }
+
+// ReasoningEffort returns the admitted canonical reasoning effort.
+func (r *ResolvedRequest) ReasoningEffort() (string, bool) {
+	if r == nil || r.chat == nil || r.chat.ChatParameters.Reasoning == nil ||
+		r.chat.ChatParameters.Reasoning.Effort == nil {
+		return "", false
+	}
+	return *r.chat.ChatParameters.Reasoning.Effort, true
+}
+
+// ReasoningEnabled returns an admitted binary reasoning control.
+func (r *ResolvedRequest) ReasoningEnabled() (bool, bool) {
+	if r == nil || r.chat == nil || r.chat.ChatParameters.Reasoning == nil ||
+		r.chat.ChatParameters.Reasoning.Enabled == nil {
+		return false, false
+	}
+	return *r.chat.ChatParameters.Reasoning.Enabled, true
+}
+
+// ReasoningOff reports whether the request turns reasoning off, with the effort none or enabled
+// false.
+func (r *ResolvedRequest) ReasoningOff() bool {
+	effort, _ := r.ReasoningEffort()
+	enabled, set := r.ReasoningEnabled()
+	return effort == "none" || set && !enabled
+}
+
+// MayReason reports whether the request can spend output on reasoning: its deployment reasons,
+// and the request leaves reasoning on or the deployment cannot turn it off.
+func (r *ResolvedRequest) MayReason() bool {
+	if r == nil || !r.Deployment.ReasoningSupported {
+		return false
+	}
+	return r.Deployment.Reasoning == "required" || !r.ReasoningOff()
+}
+
+// SendReasoningSwitchAsEffort sends a binary reasoning control as an effort, for a wire format that
+// carries reasoning only as an effort (Deployment.switchEffort).
+func (r *ResolvedRequest) SendReasoningSwitchAsEffort() {
+	if enabled, ok := r.ReasoningEnabled(); ok {
+		reasoning := r.chat.ChatParameters.Reasoning
+		reasoning.Effort, reasoning.Enabled = r.Deployment.switchEffort(enabled), nil
+	}
+}
+
+// SendReasoningOffAsSwitch turns reasoning off with the switch instead of the effort none, for a provider that
+// serves open models through their own chat templates, because some of them refuse that effort (captures
+// google-cloud/chat-completions-reasoning and chutes/tee-reasoning-controls). An effort turns reasoning on by
+// itself, unless besideEffort says that some models of the provider reason only with the switch on (capture
+// chutes/reasoning-switch).
+func (r *ResolvedRequest) SendReasoningOffAsSwitch(besideEffort bool) {
+	_, levels := r.ReasoningEffort()
+	switch {
+	case r.ReasoningOff():
+		reasoning := r.chat.ChatParameters.Reasoning
+		reasoning.Effort, reasoning.Enabled = nil, new(false)
+	case levels && besideEffort:
+		r.chat.ChatParameters.Reasoning.Enabled = new(true)
+	}
+}

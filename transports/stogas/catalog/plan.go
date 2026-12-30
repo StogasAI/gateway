@@ -248,3 +248,52 @@ func reachable(choices []pairChoice, slots int, order string) map[pairChoice]boo
 	walk(choices, nil, slots)
 	return reached
 }
+
+// NextPair resolves the deployment and credential pair that follows a failure of this pair.
+// failure is the local error that stopped this pair before its provider call, or nil after a
+// provider failure, and cause is what the failure rules out. With no pair left, it returns the
+// request's first local error, or a later one that ends sooner by waiting, or an error no other
+// pair can avoid.
+func (r *ResolvedRequest) NextPair(failure error, cause FailureCause) (*ResolvedRequest, error) {
+	if r == nil || r.plan == nil {
+		if failure == nil {
+			failure = ErrModelUnavailable
+		}
+		return nil, failure
+	}
+	return r.plan.take(failure, cause)
+}
+
+// HasNextPair reports whether NextPair can still resolve another pair. Only
+// the request's owner calls NextPair, so the answer holds until it does.
+func (r *ResolvedRequest) HasNextPair() bool {
+	return r != nil && r.plan != nil && r.plan.slots > 0 && len(r.plan.choices) > 0
+}
+
+// TakeEveryPair lets NextPair hand out every pair that the request can reach, in routing order
+// when each failure is an AccountFailure, so that a dry run shows each body that the request
+// could send.
+func (r *ResolvedRequest) TakeEveryPair() {
+	if r != nil && r.plan != nil {
+		r.plan.slots = len(r.plan.choices)
+	}
+}
+
+// ReportOnlyRefusals returns the report-only rules that would have refused the request. It reads the plan,
+// so it answers only until ReleasePlan.
+func (r *ResolvedRequest) ReportOnlyRefusals() []billing.ReportOnlyRefusal {
+	if r == nil || r.plan == nil {
+		return nil
+	}
+	return r.plan.reports
+}
+
+// ReleasePlan drops the decoded input and routing state kept for later pairs.
+// Every pair from the same plan shares it.
+func (r *ResolvedRequest) ReleasePlan() {
+	if r == nil || r.plan == nil {
+		return
+	}
+	*r.plan = requestPlan{}
+	r.plan = nil
+}

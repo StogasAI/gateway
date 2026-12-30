@@ -615,3 +615,128 @@ func requestSendsSystemMessages(route Route, raw map[string]json.RawMessage) (bo
 		return message.Role == "system" || message.Role == "developer"
 	}), nil
 }
+
+// HostedTools lists, in canonical order, the hosted tools that the request lets the model call,
+// with every remote MCP server, code interpreter and hosted shell that it lists.
+func (r *ResolvedRequest) HostedTools() []HostedTool {
+	if r == nil {
+		return nil
+	}
+	return r.tools.enabled
+}
+
+// ReachedHostedTools lists, in canonical order, the hosted tools that the request's content can
+// reach, whose data handling EffectiveDataHandling joins.
+func (r *ResolvedRequest) ReachedHostedTools() []HostedTool {
+	if r == nil {
+		return nil
+	}
+	return r.tools.reached
+}
+
+// HoldsClientCalls reports whether the conversation holds a call of a function or a custom tool, or can hold
+// one in the turns that its provider keeps.
+func (r *ResolvedRequest) HoldsClientCalls() bool {
+	return r != nil && (r.clientCalls || r.providerState.Held != "")
+}
+
+// CapHostedToolUses lowers the max_uses of each hosted tool of the given types to most, the cap that the
+// client set for the whole request, which the hold then reserves.
+func (r *ResolvedRequest) CapHostedToolUses(most int, toolTypes ...schemas.ResponsesToolType) {
+	if r == nil || r.responses == nil {
+		return
+	}
+	lowered := func(uses *int) *int {
+		if uses != nil && *uses <= most {
+			return uses
+		}
+		return &most
+	}
+	for i := range r.responses.ResponsesParameters.Tools {
+		tool := &r.responses.ResponsesParameters.Tools[i]
+		if !slices.Contains(toolTypes, tool.Type) {
+			continue
+		}
+		switch tool.Type {
+		case schemas.ResponsesToolTypeWebSearch:
+			if tool.ResponsesToolWebSearch == nil {
+				tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
+			}
+			tool.ResponsesToolWebSearch.MaxUses = lowered(tool.ResponsesToolWebSearch.MaxUses)
+		case schemas.ResponsesToolTypeWebFetch:
+			if tool.ResponsesToolWebFetch == nil {
+				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
+			}
+			tool.ResponsesToolWebFetch.MaxUses = lowered(tool.ResponsesToolWebFetch.MaxUses)
+		}
+	}
+	for _, tool := range r.pricing.RawTools {
+		if !slices.Contains(toolTypes, CanonicalResponsesToolType(rawjson.NormalizedStringField(tool, "type"))) {
+			continue
+		}
+		if uses, set := rawIntValue(tool["max_uses"]); !set || uses > most {
+			tool["max_uses"] = json.RawMessage(strconv.Itoa(most))
+		}
+	}
+}
+
+// keepClaudeToolVersions gives each parsed web search, web fetch and code interpreter the version of
+// Claude's tool that its type names, such as web_fetch_20260209. Core reads every dated type as the
+// unversioned tool and would pick a version of its own for it.
+func (r *ResolvedRequest) keepClaudeToolVersions() {
+	versions := map[schemas.ResponsesToolType][]*string{}
+	for _, tool := range r.pricing.RawTools {
+		rawType := rawjson.NormalizedStringField(tool, "type")
+		kind := CanonicalResponsesToolType(rawType)
+		var version *string
+		if ClaudeToolDate(rawType) != "" {
+			version = &rawType
+		}
+		versions[kind] = append(versions[kind], version)
+	}
+	for i := range r.responses.ResponsesParameters.Tools {
+		tool := &r.responses.ResponsesParameters.Tools[i]
+		listed := versions[tool.Type]
+		if len(listed) == 0 {
+			continue
+		}
+		version := listed[0]
+		versions[tool.Type] = listed[1:]
+		switch {
+		case version == nil:
+		case tool.Type == schemas.ResponsesToolTypeWebSearch:
+			if tool.ResponsesToolWebSearch == nil {
+				tool.ResponsesToolWebSearch = &schemas.ResponsesToolWebSearch{}
+			}
+			tool.ResponsesToolWebSearch.Version = version
+		case tool.Type == schemas.ResponsesToolTypeWebFetch:
+			if tool.ResponsesToolWebFetch == nil {
+				tool.ResponsesToolWebFetch = &schemas.ResponsesToolWebFetch{}
+			}
+			tool.ResponsesToolWebFetch.Version = version
+		case tool.Type == schemas.ResponsesToolTypeCodeInterpreter:
+			if tool.ResponsesToolCodeInterpreter == nil {
+				tool.ResponsesToolCodeInterpreter = &schemas.ResponsesToolCodeInterpreter{}
+			}
+			tool.ResponsesToolCodeInterpreter.Version = version
+		}
+	}
+}
+
+// splitTools splits a tools field into its tools, which borrow it, and reports whether it failed.
+func splitTools(raw json.RawMessage) ([]map[string]json.RawMessage, bool) {
+	entries, err := rawjson.Array(raw)
+	if err != nil {
+		return nil, true
+	}
+	tools := make([]map[string]json.RawMessage, len(entries))
+	for i, entry := range entries {
+		if rawJSONNull(entry) {
+			continue
+		}
+		if tools[i], err = rawjson.Object(entry); err != nil {
+			return nil, true
+		}
+	}
+	return tools, false
+}

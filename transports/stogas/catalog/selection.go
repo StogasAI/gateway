@@ -4,14 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"iter"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -330,129 +327,3 @@ func (s *snapshot) models(sel policy.Selection) []string {
 // 6.4 KB for each, and up to 60 µs under the longest chain of policies, so without a bound the cost
 // of a request that names no model would grow with the catalog.
 const maxSelections = 8192
-
-// selections returns the deployments that the query reaches (candidates) and that its policy does
-// not leave out whatever credential calls them (screen), in the order of their IDs and then of
-// their routes, since stable ties must not depend on Go map iteration or catalog serialization. It
-// returns none when the variant, a credential, the interface or the policy leaves none, and the
-// caller names which.
-func (q routingQuery) selections() ([]routingSelection, error) {
-	screened := q.screen()
-	selections := make([]routingSelection, 0)
-	for path := range q.candidates() {
-		if by := screened(&path); by != admitted {
-			q.trace.removePath(q, &path, by)
-			continue
-		}
-		routeNode := q.state.graph.Routes[path.Selection[policy.RouteKind]]
-		deployment, ok := q.state.deploymentFromCompiledAt(path.Selection[policy.DeploymentKind], routeNode, q.now)
-		if !ok {
-			continue
-		}
-		if len(selections) == maxSelections {
-			return nil, invalidModel("More than %d deployments can serve this request. Name a model, a group, an author or a provider in the model field, or limit the models in a policy.", maxSelections)
-		}
-		selections = append(selections, routingSelection{deployment: &deployment, provider: schemas.ModelProvider(routeNode.ProviderID)})
-	}
-	if len(selections) == 0 {
-		return nil, q.state.unservedSelection(q.selection, q.now)
-	}
-	slices.SortFunc(selections, func(a, b routingSelection) int {
-		return cmp.Or(cmp.Compare(a.deployment.ID, b.deployment.ID), cmp.Compare(a.deployment.RouteID, b.deployment.RouteID))
-	})
-	return selections, nil
-}
-
-// candidates yields each deployment that the query's selection reaches on its interface at its
-// variant, through the route that serves it, whatever the policy says. A named deployment keeps its
-// own tier and reasoning mode unless the request sets one; other selections use the Standard tier,
-// or the request's, which each route serves at the first of its servingTiers that it offers for the
-// model. A deployment joins on one route (servedElsewhere).
-//
-// A trace names providers without a credential or the interface and, for a selection that names a
-// model, group or deployment, providers that serve it only at another tier or reasoning mode. A
-// selection without a name leaves out providers without the interface, since every provider would
-// show.
-func (q routingQuery) candidates() iter.Seq[policy.Path] {
-	return func(yield func(policy.Path) bool) {
-		s, sel, want, trace := q.state, q.selection, q.variant, q.trace
-		pinned := sel[policy.DeploymentKind]
-		named := !broad(sel) || sel[policy.GroupKind] != ""
-		// The records above a deployment decide for every deployment of a model on a route.
-		above := sel
-		above[policy.DeploymentKind] = ""
-		tiers, mode := servingTiers(cmp.Or(want.tier, TierStandard)), want.upstreamMode()
-		skipped := providerSkips{trace: trace}
-		// otherVariant holds the providers that serve the selection only at another variant, and
-		// whether they serve it in the requested mode.
-		otherVariant := map[schemas.ModelProvider]bool{}
-		served := map[schemas.ModelProvider]bool{}
-		var eligible []string
-		for _, modelID := range s.models(sel) {
-			for routeID, ids := range s.index.deployments[modelID] {
-				routeNode := s.graph.Routes[routeID]
-				path := s.path(ids[0], routeNode)
-				if !above.Selects(&path) {
-					continue
-				}
-				provider := schemas.ModelProvider(routeNode.ProviderID)
-				supported := routeBridges(routeNode, q.route) || routeSupportsInterface(routeNode, q.route)
-				credentialed := q.credentials == nil || len(q.credentials[routeNode.ProviderID]) > 0
-				if trace == nil && (!supported || !credentialed) || trace != nil && !supported && !named {
-					continue
-				}
-				// best is the position in tiers of the tier that the route runs the model at.
-				best := len(tiers)
-				eligible = eligible[:0]
-				for _, id := range ids {
-					compiled := s.graph.Deployments[id]
-					if pinned != "" && id != pinned || !servesAt(compiled, routeNode, q.now) || q.servedElsewhere(routeNode, id, compiled) {
-						continue
-					}
-					eligible = append(eligible, id)
-					if rank := slices.Index(tiers, compiled.Upstream.ServiceTier); rank >= 0 && compiled.Upstream.ReasoningMode == mode {
-						best = min(best, rank)
-					}
-				}
-				for _, id := range eligible {
-					compiled := s.graph.Deployments[id]
-					inMode := compiled.Upstream.ReasoningMode == mode
-					atTier := best < len(tiers) && tiers[best] == compiled.Upstream.ServiceTier
-					if pinned != "" {
-						inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
-					}
-					if !inMode || !atTier {
-						if supported && credentialed {
-							otherVariant[provider] = otherVariant[provider] || inMode
-						}
-						continue
-					}
-					if !supported || !credentialed {
-						skipped.add(provider, supported)
-						break
-					}
-					served[provider] = true
-					skipped.served(provider)
-					path.Selection[policy.DeploymentKind] = id
-					if !yield(path) {
-						return
-					}
-				}
-			}
-		}
-		skipped.record()
-		if trace == nil || !named {
-			return
-		}
-		for _, provider := range slices.Sorted(maps.Keys(otherVariant)) {
-			if served[provider] {
-				continue
-			}
-			if otherVariant[provider] {
-				trace.removeProvider(provider, RemovedServiceTier)
-			} else if want.mode != "" {
-				trace.removeProvider(provider, RemovedReasoningMode)
-			}
-		}
-	}
-}

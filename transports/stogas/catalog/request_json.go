@@ -437,3 +437,121 @@ func locateInvalidValue(path string, value json.RawMessage, decode func(json.Raw
 		}
 	})...)
 }
+
+func rawIntValue(raw json.RawMessage) (int, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0, false
+	}
+	var value int
+	if err := sonic.Unmarshal(raw, &value); err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+func rawStringListValue(raw json.RawMessage) ([]string, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, false
+	}
+	var values []string
+	if err := sonic.Unmarshal(raw, &values); err != nil {
+		return nil, false
+	}
+	return values, true
+}
+
+func rawStringValue(raw json.RawMessage) string {
+	value, _ := rawjson.String(raw)
+	return value
+}
+
+func rawInteger(raw json.RawMessage) (int, bool) {
+	var value int
+	if err := sonic.Unmarshal(raw, &value); err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+// rawIntegerBeyondRange gives the sign of raw when it is a JSON integer that an int cannot hold:
+// 1 above math.MaxInt, -1 below math.MinInt, and 0 for every other value.
+func rawIntegerBeyondRange(raw json.RawMessage) int {
+	text := string(bytes.TrimSpace(raw))
+	if strings.Trim(strings.TrimPrefix(text, "-"), "0123456789") != "" {
+		return 0
+	}
+	if _, err := strconv.Atoi(text); !errors.Is(err, strconv.ErrRange) {
+		return 0
+	}
+	if strings.HasPrefix(text, "-") {
+		return -1
+	}
+	return 1
+}
+
+func copyRawRequestData(source map[string]json.RawMessage) map[string]json.RawMessage {
+	if source == nil {
+		return nil
+	}
+	copy := make(map[string]json.RawMessage, len(source))
+	maps.Copy(copy, source)
+	return copy
+}
+
+// cloneParameters copies a request's fields except the one that holds its input.
+func cloneParameters(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	parameters := maps.Clone(fields)
+	delete(parameters, "messages")
+	delete(parameters, "input")
+	return cloneFields(parameters)
+}
+
+func cloneFields(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	clone := make(map[string]json.RawMessage, len(fields))
+	for name, value := range fields {
+		clone[strings.Clone(name)] = bytes.Clone(value)
+	}
+	return clone
+}
+
+func rawJSONNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+func rawJSONFalse(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("false"))
+}
+
+func rawJSONTrue(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("true"))
+}
+
+// rawJSONTextFormat reports a plain-text output format, every provider's
+// default.
+func rawJSONTextFormat(raw json.RawMessage) bool {
+	var format map[string]json.RawMessage
+	return json.Unmarshal(raw, &format) == nil && len(format) == 1 && rawStringValue(format["type"]) == "text"
+}
+
+func rawJSONNullOrEmptyArray(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte("[]"))
+}
+
+func rawJSONNullOrEmptyString(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(`""`))
+}
+
+// rawObjectValue reads a JSON object as the gateway's request checks do: null reads as an empty
+// object, and a repeated member name fails.
+func rawObjectValue(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	if len(raw) == 0 {
+		return nil, false
+	}
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, true
+	}
+	object, err := rawjson.Object(raw)
+	return object, err == nil
+}

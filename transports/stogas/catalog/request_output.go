@@ -3,6 +3,8 @@ package catalog
 import (
 	"encoding/json"
 	"maps"
+	"math"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,3 +140,83 @@ func (d *Deployment) capReasoning(effort string, outputLimit int) (lowered bool)
 }
 
 func equalValue[T comparable](a, b *T) bool { return a == b || a != nil && b != nil && *a == *b }
+
+func (r *ResolvedRequest) OutputTokenLimit() int {
+	if r == nil {
+		return 0
+	}
+	return r.outputTokenLimit
+}
+
+// HeldOutputTokens is the most output that the request can produce: the deployment's maximum for a model that reasons
+// past the limit of a request, whatever limit it sets.
+func (r *ResolvedRequest) HeldOutputTokens() int {
+	if r == nil {
+		return 0
+	}
+	if r.Deployment.ReasonsPastOutputLimit {
+		return r.Deployment.MaxOutputTokens
+	}
+	// OpenAI generates nothing for a prewarm (capture openai/prompt-cache-prewarm).
+	if r.Prewarms() {
+		return 0
+	}
+	// Only Claude answers a limit of 0 with nothing, to write its prompt cache. Others refuse it, or read it as
+	// none, as Chutes does.
+	if r.outputTokenLimit == 0 && !r.UsesClaudeWire() {
+		return r.Deployment.MaxOutputTokens
+	}
+	return r.outputTokenLimit
+}
+
+// Prewarms reports whether the request only writes the prompt cache and generates nothing:
+// prompt_cache_options.prewarm on Responses, which reaches only a deployment that takes it
+// (filterRequestParameters).
+func (r *ResolvedRequest) Prewarms() bool {
+	if r == nil || r.responses == nil {
+		return false
+	}
+	options := r.responses.PromptCacheOptions
+	return options != nil && options.Prewarm != nil && *options.Prewarm
+}
+
+// effectiveOutputTokenLimit is the most that one deployment writes for the request: the client's
+// limit, or the deployment's maximum when the client set none or set more.
+func effectiveOutputTokenLimit(requested *int, max int) (int, error) {
+	if max <= 0 {
+		return 0, ErrCatalogUnavailable
+	}
+	if requested == nil {
+		return max, nil
+	}
+	return min(*requested, max), nil
+}
+
+// readOutputLimit reads the output limit that the client set in field, its own name for the
+// limit. Routing has dropped a null limit as unset.
+func readOutputLimit(raw json.RawMessage, field string) (int, error) {
+	limit, ok := rawInteger(raw)
+	switch beyond := rawIntegerBeyondRange(raw); {
+	case !ok && beyond > 0:
+		return 0, outputLimitError(field, "must be at most "+strconv.Itoa(math.MaxInt))
+	case !ok && beyond == 0:
+		return 0, invalidField(field, raw, "an integer")
+	case limit < 0 || beyond < 0:
+		return 0, outputLimitError(field, "cannot be negative")
+	}
+	return limit, nil
+}
+
+// outputLimitName is the client's name for the output limit field of its request: a Messages
+// request names max_tokens what its Responses form names max_output_tokens.
+func outputLimitName(field string, messages bool) string {
+	if messages && field == "max_output_tokens" {
+		return "max_tokens"
+	}
+	return field
+}
+
+// outputLimitError refuses the output limit that field names.
+func outputLimitError(field, message string) APIError {
+	return APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: ErrorTypeInvalidRequest, Message: field + " " + message, Param: field}
+}

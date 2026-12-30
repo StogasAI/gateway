@@ -721,28 +721,6 @@ func (p *planner) checkRoots(choices []pairChoice) error {
 	return p.input.CheckRoots(pairs, true)
 }
 
-// candidateFacts are what policies read about a pair besides its deployment: its credential's kind
-// and account options, and the place where the credential's target keeps data.
-type candidateFacts struct{ kind, options, storage string }
-
-// key returns the facts as one string, which is the kind alone for most credentials.
-func (f candidateFacts) key() string {
-	if f.options == "" && f.storage == "" {
-		return f.kind
-	}
-	return f.kind + "\x00" + f.options + "\x00" + f.storage
-}
-
-// factsCandidate is a deployment under one set of these facts, with the values that policies read.
-type factsCandidate struct {
-	request ResolvedRequest
-	values  *resolvedPolicyValues
-	// retained counts its candidates. A sort ranks credentials only by these facts, so those that
-	// share them are tried in assignment order, and later ones cannot fit within the request's
-	// pairs once they are full.
-	retained int
-}
-
 // MissingKeysError locates, for a simulation, the policy that fails a request
 // for a pair whose encryption key the request did not send.
 type MissingKeysError struct {
