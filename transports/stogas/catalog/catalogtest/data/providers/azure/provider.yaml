@@ -3,10 +3,23 @@ websiteUrl: https://azure.example
 aliases: [azure-ai-foundry, azure-openai]
 stogasByok: true
 companyId: microsoft
+services:
+  claude-in-foundry:
+    hosting: anthropic
+    dataHandling:
+      processingLocation: world
+      storageLocation: unknown
+      retentionDays: 0
+      trainingUse: false
+  foundry-models:
+    dataHandling:
+      processingLocation: world
+      storageLocation: unknown
+      retentionDays: 0
+      trainingUse: false
 accountOptions:
   - id: claude-mythos-access
     name: Anthropic Claude Mythos access
-    routes: [azure-anthropic-messages]
 # A resource keeps data at rest in its Azure geography, so a credential's binding narrows storage
 # to the geography of its resource. These are the geographies that offer Foundry models.
 accountLocations:

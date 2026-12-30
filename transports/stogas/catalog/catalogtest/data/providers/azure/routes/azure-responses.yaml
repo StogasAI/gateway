@@ -1,3 +1,4 @@
+service: foundry-models
 interface: responses
 acceptedInterfaces: [chat_completions, responses]
 inputModalities: [text, image]
@@ -29,11 +30,6 @@ sampling:
 documentFormats:
   extensions: [.pdf]
   mediaTypes: [application/pdf]
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: 0
-  trainingUse: false
 hostedTools:
   - tool: mcp
   - tool: file_search

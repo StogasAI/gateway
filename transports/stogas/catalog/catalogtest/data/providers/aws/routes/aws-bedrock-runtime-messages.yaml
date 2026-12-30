@@ -4,6 +4,7 @@
 # Reviewed 2026-10-31: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
 # and https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html
 
+service: bedrock
 interface: messages
 acceptedInterfaces: [chat_completions, responses, messages]
 inputModalities: [text, image]
@@ -34,8 +35,3 @@ sampling:
 documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
-dataHandling:
-  processingLocation: world
-  storageLocation: none
-  retentionDays: 0
-  trainingUse: false

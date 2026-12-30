@@ -4,6 +4,7 @@
 # Reviewed 2026-12-23: https://developers.openai.com/api/docs/guides/amazon-bedrock and
 # https://docs.aws.amazon.com/bedrock/latest/userguide/inference-responses-api.html
 
+service: bedrock
 interface: responses
 acceptedInterfaces: [chat_completions, responses]
 inputModalities: [text, image]
@@ -34,8 +35,3 @@ sampling:
   repetitionPenalty: false
   seed: false
   logitBias: false
-dataHandling:
-  processingLocation: world
-  storageLocation: none
-  retentionDays: 0
-  trainingUse: false

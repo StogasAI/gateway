@@ -1,3 +1,4 @@
+service: foundry-models
 interface: chat_completions
 acceptedInterfaces: [chat_completions, responses]
 inputModalities: [text, image, audio]
@@ -25,8 +26,3 @@ sampling:
   repetitionPenalty: false
   seed: true
   logitBias: true
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: 0
-  trainingUse: false

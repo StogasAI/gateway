@@ -1,5 +1,6 @@
 # A route that Stogas does not serve, which the gateway never reads.
 
+service: api
 interface: responses
 acceptedInterfaces: [responses]
 batch: true
@@ -28,8 +29,3 @@ sampling:
   repetitionPenalty: false
   seed: true
   logitBias: true
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: 30
-  trainingUse: false

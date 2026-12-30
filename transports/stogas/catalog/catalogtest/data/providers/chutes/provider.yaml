@@ -3,3 +3,13 @@ websiteUrl: https://chutes.example
 stogasByok: true
 stogasManaged: true
 companyId: chutes
+services:
+  tee:
+    dataHandling:
+      processingLocation: world
+      storageLocation: none
+      retentionDays: 0
+      trainingUse: false
+      zeroDataRetention: true
+      endToEndEncrypted: true
+      tee: true

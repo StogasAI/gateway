@@ -1,3 +1,4 @@
+service: api
 interface: chat_completions
 acceptedInterfaces: [chat_completions]
 postQuantumTls: true
@@ -37,8 +38,3 @@ inputLimits:
 documentFormats:
   extensions: [.pdf]
   mediaTypes: [application/pdf]
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: 30
-  trainingUse: false

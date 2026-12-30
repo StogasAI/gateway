@@ -7,7 +7,7 @@
 # outputs within 30 days. inference_geo covers model inference only, so a search or a fetch can run
 # anywhere. Website publishers can keep the URLs that web fetch requests.
 
-hosting: anthropic
+service: claude-platform
 interface: messages
 acceptedInterfaces: [chat_completions, responses, messages]
 postQuantumTls: true
@@ -39,11 +39,6 @@ sampling:
 documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: 30
-  trainingUse: false
 hostedTools:
   - tool: web_search
     versions: [web_search_20250305, web_search_20260209, web_search_20260318]

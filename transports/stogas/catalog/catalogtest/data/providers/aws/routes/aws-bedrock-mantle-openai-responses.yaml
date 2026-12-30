@@ -4,6 +4,7 @@
 # Reviewed 2026-12-23: https://developers.openai.com/api/docs/guides/amazon-bedrock and
 # https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html
 
+service: bedrock
 interface: responses
 acceptedInterfaces: [chat_completions, responses]
 postQuantumTls: true
@@ -35,8 +36,3 @@ sampling:
   repetitionPenalty: false
   seed: false
   logitBias: false
-dataHandling:
-  processingLocation: world
-  storageLocation: none
-  retentionDays: 0
-  trainingUse: false

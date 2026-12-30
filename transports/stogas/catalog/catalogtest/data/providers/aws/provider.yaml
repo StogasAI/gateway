@@ -3,3 +3,17 @@ websiteUrl: https://aws.example
 aliases: [amazon-bedrock, bedrock, claude-platform-on-aws]
 stogasByok: true
 companyId: amazon
+services:
+  bedrock:
+    dataHandling:
+      processingLocation: world
+      storageLocation: none
+      retentionDays: 0
+      trainingUse: false
+  claude-platform:
+    hosting: anthropic
+    dataHandling:
+      processingLocation: world
+      storageLocation: unknown
+      retentionDays: 30
+      trainingUse: false

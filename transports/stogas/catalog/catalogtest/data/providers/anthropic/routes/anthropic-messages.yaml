@@ -1,3 +1,4 @@
+service: api
 interface: messages
 acceptedInterfaces: [chat_completions, responses, messages]
 postQuantumTls: true
@@ -30,12 +31,6 @@ sampling:
 documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
-dataHandling:
-  processingLocation: world
-  storageLocation: none
-  retentionDays: 0
-  trainingUse: false
-  certifications: [soc2-type2, iso-27001, iso-42001, hipaa-eligible]
 # Prices reviewed 2026-10-11: https://platform.claude.com/docs/en/about-claude/pricing
 # Data handling reviewed 2026-11-03: https://platform.claude.com/docs/en/manage-claude/api-and-data-retention
 # and https://platform.claude.com/docs/en/manage-claude/data-residency. inference_geo covers model inference

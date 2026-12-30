@@ -6,6 +6,7 @@
 # Reviewed 2026-10-31: https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed
 # and https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/web-search
 
+service: agent-platform
 interface: messages
 acceptedInterfaces: [chat_completions, responses, messages]
 postQuantumTls: true
@@ -37,8 +38,3 @@ sampling:
 documentFormats:
   extensions: [.csv, .md, .pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: null
-  trainingUse: false

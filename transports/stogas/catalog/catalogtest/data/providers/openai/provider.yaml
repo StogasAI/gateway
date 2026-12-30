@@ -3,6 +3,13 @@ websiteUrl: https://openai.example
 aliases: [open-ai]
 stogasByok: true
 companyId: openai
+services:
+  api:
+    dataHandling:
+      processingLocation: world
+      storageLocation: unknown
+      retentionDays: 30
+      trainingUse: false
 accountOptions:
   - id: zero-data-retention
     name: Zero Data Retention
@@ -19,4 +26,3 @@ accountOptions:
       trainingUse: true
   - id: daybreak-cyber-access
     name: Daybreak cyber access
-    routes: [openai-responses]

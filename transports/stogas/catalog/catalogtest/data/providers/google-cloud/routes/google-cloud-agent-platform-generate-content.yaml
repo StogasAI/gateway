@@ -7,6 +7,7 @@
 # Reviewed 2026-11-20: https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-flash-lite
 # and https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention
 
+service: agent-platform
 interface: generate_content
 acceptedInterfaces: [chat_completions, responses]
 postQuantumTls: true
@@ -68,8 +69,3 @@ inputLimits:
 documentFormats:
   extensions: [.pdf, .txt]
   mediaTypes: [application/pdf, text/plain]
-dataHandling:
-  processingLocation: world
-  storageLocation: unknown
-  retentionDays: null
-  trainingUse: false

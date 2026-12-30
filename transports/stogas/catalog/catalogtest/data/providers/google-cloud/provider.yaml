@@ -3,3 +3,17 @@ websiteUrl: https://google-cloud.example
 aliases: [vertex, vertex-ai, agent-platform, gcp]
 stogasByok: true
 companyId: google
+services:
+  agent-platform:
+    dataHandling:
+      processingLocation: world
+      storageLocation: unknown
+      retentionDays: null
+      trainingUse: false
+  anthropic-managed:
+    hosting: anthropic
+    dataHandling:
+      processingLocation: world
+      storageLocation: US
+      retentionDays: 30
+      trainingUse: false
