@@ -312,15 +312,13 @@ func withoutToolChanges(input json.RawMessage, removed []leftOut) json.RawMessag
 	if !bytes.Contains(input, []byte("tool_reference")) && !bytes.Contains(input, []byte("mcp_toolset_reference")) {
 		return input
 	}
-	// An MCP server and a tool can have the same name.
-	type named struct{ server, name string }
-	gone := map[named]bool{}
+	gone := map[toolName]bool{}
 	for _, tool := range removed {
 		written, _ := toolAsWritten(tool.tool)
 		if server := rawStringValue(tool.tool["server_label"]); server != "" {
-			gone[named{server: server}] = true
+			gone[toolName{server: server}] = true
 		} else {
-			gone[named{name: cmp.Or(rawStringValue(tool.tool["name"]), rawStringValue(written["name"]))}] = true
+			gone[toolName{name: cmp.Or(rawStringValue(tool.tool["name"]), rawStringValue(written["name"]))}] = true
 		}
 	}
 	items, err := rawjson.Array(input)
@@ -337,9 +335,9 @@ func withoutToolChanges(input json.RawMessage, removed []leftOut) json.RawMessag
 			block, _ := rawjson.Object(raw)
 			reference, _ := rawObjectValue(block["tool"])
 			if server := rawStringValue(reference["server_name"]); server != "" {
-				return gone[named{server: server}]
+				return gone[toolName{server: server}]
 			}
-			return reference != nil && gone[named{name: rawStringValue(reference["name"])}]
+			return reference != nil && gone[toolName{name: rawStringValue(reference["name"])}]
 		})
 		if len(kept) < len(blocks) {
 			item["content"] = joinRawArray(kept)

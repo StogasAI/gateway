@@ -19,8 +19,9 @@ import (
 // only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). No record names what goes,
 // because a conversation that moves to another provider loses its reasoning whatever the client sends. The
 // request's checks have refused history that no deployment takes back, and an approval that
-// lets a call run where no server can (checkMCPCalls). Any model but Claude also gets none of what only Claude takes
-// out of a conversation (withoutClaudesOwn). It also puts each output behind a call
+// lets a call run where no server can (checkMCPCalls). Any model but Claude also gets the tools that hold at the end of a
+// conversation that changes them (bridge.ApplyToolChanges), and none of what only Claude takes out of one
+// (withoutClaudesOwn). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
 // (bridge.ResultsBehindCalls). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() error {
@@ -38,6 +39,10 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 			r.responses.Tools = tools
 		}
 		if !r.UsesClaudeWire() {
+			if r.Messages {
+				changes, _ := r.messagesContext[toolChangesKey{}].(toolChanges)
+				input = bridge.ApplyToolChanges(&r.responses.ResponsesParameters, input, changes.searched)
+			}
 			input = withoutClaudesOwn(input)
 		}
 		// On OpenAI's Responses core does so, once it has made a search of OpenAI's own of what it can.
@@ -57,7 +62,8 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 }
 
 // withoutClaudesOwn is an input as another author's model reads it, without what only Claude's API knows:
-//   - A system message for one turn (clear_at) goes once a user message follows it.
+//   - A system message for one turn (clear_at) goes once a user message follows it, and so does one that only offered or
+//     withdrew tools that this model lacks (withoutToolChanges).
 //   - A call of Claude's computer or browser toolset becomes one of a function.
 //   - A summary of Claude's (compact_20260112) stands for everything before it but the system prompt
 //     (https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), so it is the message with which the
@@ -66,6 +72,11 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 //     provider's prompt cache could read the system prompt and the tools after it again.
 func withoutClaudesOwn(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
 	input = bridge.ToolsetCallsAsFunctions(anthropicprovider.WithoutClearedMessages(input))
+	if empty := func(item schemas.ResponsesMessage) bool {
+		return systemMessage(&item) && item.OutputConfig == nil && item.Content != nil && item.Content.ContentStr == nil && len(item.Content.ContentBlocks) == 0
+	}; slices.ContainsFunc(input, empty) {
+		input = slices.DeleteFunc(slices.Clone(input), empty)
+	}
 	for index, item := range slices.Backward(input) {
 		if item.Content == nil {
 			continue

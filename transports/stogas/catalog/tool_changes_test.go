@@ -22,10 +22,10 @@ func changedTools(model, blocks, more string) RequestInput {
 }
 
 // Claude reads a tool change in its place from Opus 4.8 on, and a tool that a message defines wherever Anthropic runs
-// it (captures anthropic/tool-changes and azure/claude-tool-changes). Core would leave the change out for any other
-// deployment, which then knows other tools than the client thinks, so routing refuses it at the change's own place.
-func TestToolChangesReachOnlyDeploymentsThatReadThem(t *testing.T) {
-	loadTestCatalog(t)
+// it (captures anthropic/tool-changes and azure/claude-tool-changes). An older Claude refuses the change, as routing does
+// at the change's own place. Another author's model gets the tools that the changes leave it with.
+func TestToolChangesReachDeploymentsThatFollowThem(t *testing.T) {
+	useFallback(t)
 	const tools = `,"tools":[{"name":"get_time","input_schema":{"type":"object"}}]`
 	const reference, definition = "messages.1.content.1.tool_addition", "messages.1.content.1.tool_addition.tool.tool_definition"
 	for deployment, places := range map[string][3]string{
@@ -36,6 +36,9 @@ func TestToolChangesReachOnlyDeploymentsThatReadThem(t *testing.T) {
 		"aws-claude-fable-5-1":                           {"", "", definition},
 		"google-cloud-claude-fable-5-1":                  {"", "", definition},
 		"anthropic-claude-haiku-4-5":                     {reference, "messages.1.content.1.tool_removal", reference},
+		"openai-gpt-5.6-sol":                             {},
+		"google-cloud-gemini-3.8-flash":                  {},
+		"azure-kimi-k3.1-pro":                            {},
 	} {
 		for index, blocks := range []string{offeredTool, withdrawnTool, definedOrders} {
 			_, err := ResolveRequest(changedTools("deployment:"+deployment, blocks, tools))
@@ -55,6 +58,38 @@ func TestToolChangesReachOnlyDeploymentsThatReadThem(t *testing.T) {
 	resolution, err := ResolveRequest(input)
 	if err != nil || resolution.Deployment.ID != "aws-claude-fable-5-1-anthropic-hosted" {
 		t.Errorf("resolved %+v, %v", resolution, err)
+	}
+}
+
+// A hosted tool that a conversation takes away, or an MCP server that loses one of its tools, does not reach a model that
+// reads no such change. One that comes back does.
+func TestATakenAwayToolReachesNoOtherModel(t *testing.T) {
+	useFallback(t)
+	const more = `,"mcp_servers":[{"type":"url","name":"crm","url":"https://crm.example.com/mcp"}],
+		"tools":[{"name":"crm","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search"},{"type":"mcp_toolset","mcp_server_name":"crm"}]`
+	change := func(kind, tool string) string { return `{"type":"tool_` + kind + `","tool":{"type":` + tool + `}}` }
+	const function, search = `"tool_reference","name":"crm"`, `"tool_reference","name":"web_search"`
+	const server, one = `"mcp_toolset_reference","server_name":"crm"`, `"mcp_tool_reference","server_name":"crm","name":"delete"`
+	for _, test := range []struct{ changes, lost string }{
+		{change("removal", function), ""},
+		{change("removal", search), "tools.web_search_20250305"},
+		{change("removal", search) + "," + change("addition", search), ""},
+		{change("addition", search) + "," + change("removal", search), "tools.web_search_20250305"},
+		{change("removal", server), "tools.mcp"},
+		{change("removal", server) + "," + change("addition", server), ""},
+		{change("removal", one), "tools.mcp"},
+		{change("removal", one) + "," + change("addition", one), ""},
+		{change("addition", one), ""},
+		{change("removal", one) + "," + change("removal", search), "tools.web_search_20250305,tools.mcp"},
+	} {
+		resolution, err := ResolveRequest(changedTools("deployment:openai-gpt-5.6-sol", test.changes, more))
+		if err != nil {
+			t.Errorf("%s: %v", test.changes, err)
+			continue
+		}
+		if lost := strings.Join(resolution.DroppedFields(), ","); lost != test.lost {
+			t.Errorf("%s: goes without %q, want %q", test.changes, lost, test.lost)
+		}
 	}
 }
 

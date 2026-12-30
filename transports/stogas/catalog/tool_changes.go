@@ -1,21 +1,39 @@
 package catalog
 
 import (
+	"cmp"
+	"encoding/json"
+	"slices"
 	"strconv"
 
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// toolChanges holds where the system messages of a Messages request first offer or withdraw a tool, and where
-// they first define one. Claude reads each change in its place, which keeps the prompt cache of the
-// conversation before it, and core leaves the changes out for a model that knows none.
-type toolChanges struct{ first, definition string }
+// toolChanges is what a Messages request says about when the model may call its tools. Claude reads each change in its
+// place, which keeps the prompt cache of the conversation before it. Another model gets the tools that hold at the end
+// (bridge.ApplyToolChanges).
+type toolChanges struct {
+	// first is where a system message first offers or withdraws a tool, and definition where one first defines a tool.
+	first, definition string
+	// withdrawn holds what the end of the conversation takes away from the model.
+	withdrawn map[toolName]bool
+	// searched says that the request has a search for the tools that it holds back (defer_loading), the client's own or
+	// Claude's.
+	searched bool
+}
 
 type toolChangesKey struct{}
 
-func messagesToolChanges(messages []anthropicprovider.AnthropicMessage) toolChanges {
-	var changes toolChanges
+// toolName names a tool, an MCP server, or one tool of an MCP server. A server and a tool can have the same name.
+type toolName struct{ server, name string }
+
+func messagesToolChanges(messages []anthropicprovider.AnthropicMessage, converted *schemas.BifrostResponsesRequest) toolChanges {
+	changes := toolChanges{withdrawn: map[toolName]bool{}}
+	if params := converted.Params; params != nil {
+		changes.searched = schemas.ClientToolSearchFunctionName(params.Tools, converted.Input) != "" ||
+			slices.ContainsFunc(params.Tools, func(tool schemas.ResponsesTool) bool { return tool.Type == schemas.ResponsesToolTypeToolSearch })
+	}
 	for index, message := range messages {
 		if message.Role != anthropicprovider.AnthropicMessageRoleSystem {
 			continue
@@ -25,19 +43,38 @@ func messagesToolChanges(messages []anthropicprovider.AnthropicMessage) toolChan
 				continue
 			}
 			place := "messages." + strconv.Itoa(index) + ".content." + strconv.Itoa(position) + "." + string(block.Type)
-			if changes.first == "" {
-				changes.first = place
-			}
+			changes.first = cmp.Or(changes.first, place)
 			if block.Tool.Definition != nil {
-				changes.definition = place + ".tool." + block.Tool.Type
-				return changes
+				changes.definition = cmp.Or(changes.definition, place+".tool."+block.Tool.Type)
+			}
+			var changed toolName
+			if block.Tool.ServerName != nil {
+				changed.server = *block.Tool.ServerName
+			}
+			if block.Tool.Name != nil {
+				changed.name = *block.Tool.Name
+			}
+			if delete(changes.withdrawn, changed); block.Type == anthropicprovider.AnthropicContentBlockTypeToolRemoval {
+				changes.withdrawn[changed] = true
 			}
 		}
 	}
 	return changes
 }
 
-// filter keeps the deployments that read the request's tool changes.
+// withdraws reports whether the conversation ends without a tool that a provider runs, or without a tool of an MCP server.
+func (c toolChanges) withdraws(tool map[string]json.RawMessage) bool {
+	server, name := rawStringValue(tool["server_label"]), rawStringValue(tool["name"])
+	for withdrawn := range c.withdrawn {
+		if withdrawn.server == server && (server != "" || withdrawn.name == name) {
+			return true
+		}
+	}
+	return false
+}
+
+// filter keeps the deployments that can follow the request's tool changes. A Claude model gets the request as the client
+// wrote it, and an older one refuses the changes.
 func (c toolChanges) filter(selections []routingSelection) ([]routingSelection, []ruledOut, error) {
 	if c.first == "" {
 		return selections, nil, nil
@@ -47,6 +84,8 @@ func (c toolChanges) filter(selections []routingSelection) ([]routingSelection, 
 	for _, selection := range selections {
 		deployment := selection.deployment
 		switch {
+		case deployment.toolWire() != toolWireClaude:
+			kept = append(kept, selection)
 		case !anthropicprovider.DefaultSupportsMidConversationSystem(schemas.Anthropic, deployment.ModelID):
 			removed = append(removed, ruledOut{selection, deployment.NoPlace(c.first)})
 		case c.definition != "" && !deployment.takesToolDefinitions():

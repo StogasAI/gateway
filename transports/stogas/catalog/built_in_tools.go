@@ -352,6 +352,7 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 	}
 	stores := 0
 	ownContainer := readClaudeContainer(raw[containerField]).sent != nil
+	changes, _ := input.messagesContext[toolChangesKey{}].(toolChanges)
 	for _, other := range others {
 		tool := other.tool
 		if written, unknown := toolAsWritten(tool); unknown {
@@ -380,8 +381,9 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 		for wire := range toolWires {
 			need.wires[wire] = wire.holdsLimits(hosted, tool)
 		}
-		if hosted == HostedToolCodeInterpreter && ownContainer {
-			// Only Claude runs code in the container of a Messages request, beside the skills in it.
+		if hosted == HostedToolCodeInterpreter && ownContainer || changes.withdraws(tool) {
+			// Only Claude runs code in the container of a Messages request, beside the skills in it, and reads a message
+			// that withdraws a tool.
 			need.wires[toolWireOpenAI], need.wires[toolWireGemini] = false, false
 		}
 		if hosted == HostedToolFileSearch {

@@ -580,7 +580,7 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	responses["input"] = input
 	ctx.SetValue(unvettedKey{}, unvetted)
 	ctx.SetValue(messagesPlacesKey{}, messagesPlaces(request.Messages, converted.Input))
-	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages))
+	ctx.SetValue(toolChangesKey{}, messagesToolChanges(request.Messages, converted))
 	ctx.SetValue(messagesReasoningKey{}, messagesReasoningOf(request, converted.Input))
 	put := func(name string, value any) {
 		if err == nil {

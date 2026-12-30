@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -217,6 +218,84 @@ func TestADocumentGetsTheNameThatItsTypeGives(t *testing.T) {
 	for _, title := range []string{"notes", "notes.log"} {
 		if err := requestCheckError(t, "/v1/messages", `{"model":"deployment:aws-kimi-k3","max_tokens":100,"messages":[{"role":"user","content":[{"type":"document","title":"`+title+`","source":`+text+`}]}]}`); err == nil || !strings.HasPrefix(err.Error(), unnamed) {
 			t.Errorf("a text named %s: %v, want %q", title, err, unnamed)
+		}
+	}
+}
+
+// TestToolsThatChangeInAConversation gives other models the tools that a conversation leaves them with. The last case is LLM
+// Gateway's, with the messages that Claude Code sends when a server connects after the first turn.
+func TestToolsThatChangeInAConversation(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const (
+		clock        = `{"name":"get_time","input_schema":{"type":"object","properties":{}}}`
+		waiting      = `{"name":"lookup","defer_loading":true,"input_schema":{"type":"object","properties":{}}}`
+		search       = `{"type":"web_search_20250305","name":"web_search"}`
+		crm          = `{"type":"mcp_toolset","mcp_server_name":"crm"}`
+		server       = `,"mcp_servers":[{"type":"url","name":"crm","url":"https://crm.example.com/mcp"}]`
+		withdrawsOne = `{"type":"tool_removal","tool":{"type":"mcp_tool_reference","server_name":"crm","name":"delete"}}`
+		offers       = `{"type":"tool_addition","tool":{"type":"tool_reference","name":"lookup"}}`
+		defines      = `{"type":"tool_addition","tool":{"type":"tool_definition","definition":{"name":"count_orders","description":"Counts them.","input_schema":{"type":"object","properties":{}}}}}`
+		searcher     = `{"name":"ToolSearch","description":"Finds tools.","input_schema":{"type":"object","properties":{}}}`
+	)
+	withdraws := func(name string) string {
+		return `{"type":"tool_removal","tool":{"type":"tool_reference","name":"` + name + `"}}`
+	}
+	for name, test := range map[string]struct {
+		tools, changes, more string
+		names, has, lacks    []string
+		lost                 string
+	}{
+		"a tool that waits for an offer": {tools: clock + "," + waiting, names: []string{"get_time"}, lacks: []string{"lookup"}},
+		"an offered tool":                {tools: clock + "," + waiting, changes: offers, names: []string{"get_time", "lookup"}, has: []string{"Tool now available: lookup"}},
+		"a withdrawn tool": {tools: clock + "," + waiting, changes: offers + "," + withdraws("get_time"), more: `,"tool_choice":{"type":"auto"}`,
+			names: []string{"lookup"}, has: []string{"Tool now available: lookup", "Tool no longer available: get_time"}},
+		"a defined tool": {changes: defines, names: []string{"count_orders"}, has: []string{"Tool now available: count_orders", "Counts them."}},
+		"no tool left": {tools: clock, changes: withdraws("get_time"), more: `,"tool_choice":{"type":"auto","disable_parallel_tool_use":true}`,
+			has: []string{"Tool no longer available: get_time"}, lacks: []string{"tool_choice", "parallel_tool_calls", "tools"}},
+		"a tool that a search finds":    {tools: searcher + "," + waiting, names: []string{"ToolSearch", "lookup"}},
+		"a withdrawn search of the web": {tools: clock + "," + search, changes: withdraws("web_search"), names: []string{"get_time"}, lacks: []string{"web_search", "googleSearch"}, lost: "tools.web_search_20250305"},
+		// Only Claude's interface can take one tool of a server away, so the server goes whole.
+		"a withdrawn tool of a server": {tools: clock + "," + crm, more: server, changes: withdrawsOne, names: []string{"get_time"}, lacks: []string{"crm", "delete"}, lost: "tools.mcp"},
+		"what Claude Code sends for a new server": {tools: `{"name":"mcp__late__lookup","input_schema":{"type":"object","properties":{}}}`,
+			changes: `{"type":"text","text":"An MCP server connected."},{"type":"tool_addition","tool":{"type":"tool_reference","name":"mcp__late__lookup"}},` +
+				`{"type":"tool_addition","tool":{"type":"tool_definition","definition":{"name":"mcp__late__inline","description":"Defined inline","input_schema":{"type":"object","properties":{}}}}},` + withdraws("mcp__gone__tool"),
+			names: []string{"mcp__late__lookup", "mcp__late__inline"},
+			has:   []string{"An MCP server connected.", "Tool now available: mcp__late__lookup", "Tool now available: mcp__late__inline", "Tool no longer available: mcp__gone__tool"}},
+	} {
+		request := `{"model":"deployment:%s","max_tokens":2048,"messages":[{"role":"user","content":"Go on."}`
+		if test.changes != "" {
+			request += `,{"role":"system","content":[` + test.changes + `]}`
+		}
+		request += `]`
+		if test.tools != "" {
+			request += `,"tools":[` + test.tools + `]`
+		}
+		for _, deployment := range messagesReaders {
+			sent, lost, err := servedRequest(t, "/v1/messages", fmt.Sprintf(request, deployment)+test.more+`}`)
+			if err != nil {
+				t.Errorf("%s on %s: %v", name, deployment, err)
+				continue
+			}
+			if strings.Join(lost, ",") != test.lost {
+				t.Errorf("%s on %s goes without %v, want %q", name, deployment, lost, test.lost)
+			}
+			names := test.names
+			if name == "a tool that a search finds" && (deployment == "openai-gpt-5.6-sol" || deployment == "azure-gpt-5.6-sol") {
+				names = []string{"lookup"} // The search is one of their own kind.
+			}
+			if got := toolNames([]byte(sent)); !slices.Equal(got, names) {
+				t.Errorf("%s on %s offers %v, want %v", name, deployment, got, names)
+			}
+			for _, text := range test.has {
+				if !strings.Contains(sent, text) {
+					t.Errorf("%s on %s: no %q in %s", name, deployment, text, sent)
+				}
+			}
+			for _, text := range append(test.lacks, "tool_addition", "tool_removal", `"content":[]`, `"parts":[]`) {
+				if strings.Contains(sent, text) {
+					t.Errorf("%s on %s: %q in %s", name, deployment, text, sent)
+				}
+			}
 		}
 	}
 }
