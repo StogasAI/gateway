@@ -12,6 +12,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
 
 type exportTestLease struct{}
@@ -25,14 +27,17 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	var received atomic.Int32
 	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { received.Add(1) }))
 	defer receiver.Close()
-	engine := exporter.New(context.Background(), exporter.Options{Local: true, NewLease: func() exporter.Lease { return exportTestLease{} }})
+	engine := exporter.New(context.Background(), exporter.Options{
+		Receivers: webhookclient.Options{Gateway: webhooktest.Gateway{}, Local: true},
+		NewLease:  func(string) exporter.Lease { return exportTestLease{} },
+	})
 	defer engine.Close()
 	failures := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL, Sample: &exportconfig.Sample{0, 1, 0, 1, 0}}}}
 	served := []billing.ProviderAttempt{{Status: "success"}}
 	failed := []billing.ProviderAttempt{{Status: "timeout"}}
 
 	finish := func(attempts []billing.ProviderAttempt) *billing.RequestEvent {
-		state := &State{RequestID: "request", Export: engine.Start(failures, "request", "", exporter.Trace{})}
+		state := &State{RequestID: "request", Export: engine.Start(failures, "organization", "request", "", exporter.Trace{})}
 		// An earlier pass over the same event may have marked it.
 		state.FinalEvent = &billing.RequestEvent{RequestID: "request", ProviderAttempts: attempts, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}
 		finalizeExportMetrics(state)

@@ -37,7 +37,7 @@ const (
 // and encrypted sessions, and dealing with what a connection sends. The first gets half of the
 // processors at most and the second a quarter. So the rest stays for the requests that are
 // admitted, whatever clients send and from however many addresses. What the gateway sends to
-// strangers gets only a part of the network.
+// strangers, and to the services that customers name, gets only a part of the network.
 //
 // Those that find no room wait in two queues, one for clients that have paid for a request and one
 // for all others. While both wait, each gets the same time, so no number of strangers can keep
@@ -53,6 +53,7 @@ type Turns struct {
 	exchanges exchanges
 	reading   reading
 	traffic   traffic
+	receivers receivers
 	// until is when the recent work of a client for a step stops counting against it.
 	until *recent.Map[clientStep, time.Time]
 	// customers are the organizations that have paid for a request, and payers those that paid for one
@@ -68,7 +69,7 @@ func NewTurns() *Turns { return newTurns(runtime.GOMAXPROCS(0)) }
 
 func newTurns(processors int) *Turns {
 	return &Turns{
-		exchanges: newExchanges(processors), reading: newReading(processors), traffic: newTraffic(),
+		exchanges: newExchanges(processors), reading: newReading(processors), traffic: newTraffic(), receivers: newReceivers(),
 		until:     recent.NewMap[clientStep, time.Time](rememberedSteps),
 		customers: recent.NewMap[string, bool](rememberedCustomers), payers: recent.NewMap[netip.Addr, string](rememberedPayers),
 		crowds: recent.NewMap[netip.Addr, time.Time](rememberedNetworks),
@@ -80,6 +81,7 @@ type Diagnostics struct {
 	KeyExchanges ExchangeDiagnostics `json:"keyExchanges"`
 	Reading      ReadingDiagnostics  `json:"reading"`
 	Traffic      TrafficDiagnostics  `json:"traffic"`
+	Receivers    ReceiverDiagnostics `json:"receivers"`
 }
 
 // ReadingDiagnostics are about what connections send, the new ones of strangers on their own.
@@ -102,6 +104,7 @@ func (t *Turns) Diagnostics() Diagnostics {
 		KeyExchanges: ExchangeDiagnostics{Places: t.exchanges.places, Running: t.exchanges.running, QueuesDiagnostics: t.exchanges.diagnostics()},
 		Reading:      ReadingDiagnostics{QueuesDiagnostics: t.reading.diagnostics(), Arrivals: t.reading.arrivals.stats},
 		Traffic:      TrafficDiagnostics{Greetings: t.traffic.greetings.stats, Answers: t.traffic.answers.stats},
+		Receivers:    ReceiverDiagnostics{Questions: t.receivers.questions.stats, Exports: t.receivers.exports.stats, Answers: t.receivers.answers.stats},
 	}
 }
 

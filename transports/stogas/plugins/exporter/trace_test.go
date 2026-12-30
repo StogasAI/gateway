@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -971,7 +972,7 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 		mu.Unlock()
 	}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 1<<20))
+	e := New(context.Background(), testOptions(1<<20))
 	defer e.Close()
 	none := exportconfig.Content{}
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
@@ -980,7 +981,7 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 		{URL: receiver.URL + "/metadata/v1/traces", Format: exportconfig.FormatOTLPGenAI141, Content: &none},
 		{URL: receiver.URL + "/latest/v1/traces", Format: exportconfig.FormatOTLPGenAI01},
 	}}
-	c := e.Start(config, "req_trace", "", Trace{Model: "gpt-5.6-sol", TraceID: testTraceID, ParentSpanID: testParentID})
+	c := e.Start(config, "organization", "req_trace", "", Trace{Model: "gpt-5.6-sol", TraceID: testTraceID, ParentSpanID: testParentID})
 	c.Input(map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"Hi"}]`)}, false)
 	c.Response([]byte(`{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Hello"}}]}`))
 	c.Finish("req_trace", "success", traceEvent())
@@ -1014,7 +1015,7 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 	}
 
 	// A rejection's export keeps the trace until its record is complete.
-	c = e.Start(&exportconfig.Config{Destinations: config.Destinations[1:2]}, "req_rejected", "", Trace{Model: "gpt-5.6-sol", TraceID: testTraceID, ParentSpanID: testParentID})
+	c = e.Start(&exportconfig.Config{Destinations: config.Destinations[1:2]}, "organization", "req_rejected", "", Trace{Model: "gpt-5.6-sol", TraceID: testTraceID, ParentSpanID: testParentID})
 	rejected := traceEvent()
 	rejected.RequestID, rejected.ProviderAttempts, rejected.GatewayError = "req_rejected", nil, &billing.EventError{Code: "insufficient_balance", Status: 402}
 	c.Hold().Finish("req_rejected", "rejected", rejected)
@@ -1044,7 +1045,7 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 		mu.Unlock()
 	}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 4*batchBytes))
+	e := New(context.Background(), testOptions(4*batchBytes))
 	defer e.Close()
 	none := exportconfig.Content{}
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
@@ -1055,23 +1056,27 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	for _, id := range ids {
 		event := traceEvent()
 		event.RequestID = id
-		e.Start(config, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+		e.Start(config, "organization", id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
 	}
 	await(t, func() bool { return e.Diagnostics().Delivered == 6 })
 	mu.Lock()
 	plain, traces := got["/json"], got["/v1/traces"]
 	mu.Unlock()
-	if len(plain) != 3 || len(traces) != 1 || traces[0].key != "req_a" {
+	if len(plain) != 3 || len(traces) != 1 {
 		t.Fatalf("got %d JSON and %d trace requests", len(plain), len(traces))
 	}
 	batch := decodeTrace(t, traces[0].body)
-	var traced []any
+	var traced []string
 	for _, span := range batch.spans {
 		if span.parentID == "" {
-			traced = append(traced, span.attributes["stogas.request_id"])
+			traced = append(traced, span.attributes["stogas.request_id"].(string))
 		}
 	}
-	if batch.resourceSpansCount != 3 || !reflect.DeepEqual(traced, []any{"req_a", "req_b", "req_c"}) {
+	// The first record names the request, and records that finish together come in any order.
+	if traces[0].key != traced[0] {
+		t.Fatalf("a request named %s starts with %s", traces[0].key, traced[0])
+	}
+	if slices.Sort(traced); batch.resourceSpansCount != 3 || !slices.Equal(traced, ids) {
 		t.Fatalf("one request holds %d traces of %v", batch.resourceSpansCount, traced)
 	}
 
@@ -1080,7 +1085,7 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	large := &exportconfig.Config{Destinations: config.Destinations[1:]}
 	event := traceEvent()
 	event.RequestID, event.Metadata = "req_large", map[string]string{"note": strings.Repeat("x", batchBytes)}
-	e.Start(large, "req_large", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_large", "success", event)
+	e.Start(large, "organization", "req_large", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_large", "success", event)
 	await(t, func() bool { return e.Diagnostics().Delivered == 7 })
 	mu.Lock()
 	requests := len(got["/v1/traces"])
@@ -1090,17 +1095,18 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	}
 
 	// Reclaim takes the oldest record that waits, and the others still go.
-	for _, id := range []string{"req_d", "req_e"} {
+	for i, id := range []string{"req_d", "req_e"} {
 		event := traceEvent()
 		event.RequestID = id
-		e.Start(large, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+		e.Start(large, "organization", id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+		await(t, func() bool { return waiting(e, "organization") == i+1 })
 	}
-	if e.Reclaim(1) == 0 {
+	if e.Reclaim("", 1) == 0 {
 		t.Fatal("reclaim freed nothing")
 	}
 	await(t, func() bool {
 		d := e.Diagnostics()
-		return d.Delivered == 8 && d.MemoryDropped == 1 && d.PendingDeliveries == 0
+		return d.Delivered == 8 && d.Dropped == 1 && d.PendingDeliveries == 0
 	})
 	mu.Lock()
 	last := decodeTrace(t, got["/v1/traces"][2].body)
@@ -1112,7 +1118,7 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	// Closing sends a batch that waits.
 	event = traceEvent()
 	event.RequestID = "req_closing"
-	e.Start(large, "req_closing", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_closing", "success", event)
+	e.Start(large, "organization", "req_closing", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_closing", "success", event)
 	e.Close()
 	if e.Diagnostics().Delivered != 9 || e.Diagnostics().PendingDeliveries != 0 {
 		t.Fatalf("close left %d deliveries and delivered %d", e.Diagnostics().PendingDeliveries, e.Diagnostics().Delivered)
@@ -1124,15 +1130,15 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 func TestTraceExportDropsWithoutMemory(t *testing.T) {
 	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 64<<10))
+	e := New(context.Background(), testOptions(64<<10))
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: receiver.URL}, {URL: receiver.URL, Format: exportconfig.FormatOTLPGenAI141}, {URL: receiver.URL, Format: exportconfig.FormatOTLPGenAI01},
 	}}
-	c := e.Start(config, "id", "", Trace{})
+	c := e.Start(config, "organization", "id", "", Trace{})
 	c.Response([]byte(`{"choices":[{"message":{"role":"assistant","content":"` + strings.Repeat("x", 16<<10) + `"}}]}`))
 	c.Finish("id", "success", traceEvent())
-	if d := e.Diagnostics(); d.MemoryDropped != 3 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 || c.held() {
+	if d := e.Diagnostics(); d.Dropped != 3 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 || c.held() {
 		t.Fatalf("unexpected diagnostics: %+v", d)
 	}
 }

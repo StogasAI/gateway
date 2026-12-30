@@ -6,10 +6,11 @@ import (
 	"time"
 )
 
-// Two things come back at a steady rate, and queues of clients share them: the processors' time for
-// what connections send, and the network's time for what strangers get. A connection takes it before
-// the gateway works on something that has arrived or sends something. Until then flow control holds
-// the client back, so nothing is refused, and nothing piles up in the gateway's memory.
+// Some things come back at a steady rate, and queues of clients share them: the processors' time for
+// what connections send, and the network's time for what strangers and the services of customers get. A
+// connection takes it before the gateway works on something that has arrived or sends something. Until
+// then flow control holds the client back, so nothing is refused, and nothing piles up in the gateway's
+// memory.
 //
 // Each queue has a part that it is sure of. What one of them leaves goes to the others.
 

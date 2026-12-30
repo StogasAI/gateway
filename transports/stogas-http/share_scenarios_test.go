@@ -141,7 +141,7 @@ func (s *shareScenario) prepare(org string, work shareWork) (lease *requestMemor
 	if err := lease.resize(work.bytes); err != nil {
 		return lease, err
 	}
-	ticket, err := s.server.share.enter(ctx, org)
+	ticket, err := s.server.share.enter(ctx, org, len(ctx.body))
 	if err != nil {
 		return lease, err
 	}

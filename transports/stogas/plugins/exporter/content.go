@@ -26,8 +26,7 @@ func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 		err = inputfiles.AsWritten(body)
 	}
 	if err != nil {
-		c.engine.failed.Add(uint64(len(c.destinations)))
-		c.Discard()
+		c.end(&c.engine.failed)
 		return
 	}
 	size := 2
@@ -60,8 +59,7 @@ func (c *Capture) Response(body []byte) {
 	defer c.measure(time.Now())
 	body, err := describeGeneratedFiles(body)
 	if err != nil {
-		c.engine.failed.Add(uint64(len(c.destinations)))
-		c.Discard()
+		c.end(&c.engine.failed)
 		return
 	}
 	if !c.grow(len(body)) {
@@ -78,8 +76,7 @@ func (c *Capture) Event(body []byte) {
 	defer c.measure(time.Now())
 	body, err := describeGeneratedFiles(body)
 	if err != nil {
-		c.engine.failed.Add(uint64(len(c.destinations)))
-		c.Discard()
+		c.end(&c.engine.failed)
 		return
 	}
 	capacity := cap(c.events)

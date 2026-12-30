@@ -71,6 +71,7 @@ var (
 type Server struct {
 	exports               *exporter.Engine
 	screening             *webhookclient.Client
+	receivers             *receivers
 	config                stogas.Config
 	runtime               *stogas.Runtime
 	server                *http.Server
@@ -151,7 +152,9 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		runtime.Billing().SetLogSigner(secure.Proofs)
 	}
 	share := newCPUShare()
-	runtime.Billing().ShareCPU(share.run)
+	runtime.Billing().ShareCPU(func(organization string, compile func()) error {
+		return share.run(context.Background(), organization, 0, func(*shareTicket) error { compile(); return nil })
+	})
 	lists := startNetworkLists(ctx, confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin))
 
 	s := &Server{
@@ -168,16 +171,18 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	}
 	localReceivers := config.Confidential.Environment == "local" && config.AllowPrivateProviderNetwork
 	userAgent := "stogas-gateway/" + strings.TrimPrefix(stogas.GatewayVersion, "v")
-	s.exports = exporter.New(context.Background(), exporter.Options{Local: localReceivers, NewLease: s.newWebhookLease, UserAgent: userAgent, RoleCredentials: runtime.AWSRoleCredentials})
-	// Each question belongs to a request that admission counts, and waiting for another
-	// organization's connection to the same host could fail it, so the connections have no bound.
-	s.screening = webhookclient.New(webhookclient.Options{Local: localReceivers, NewLease: s.newWebhookLease, UserAgent: userAgent})
+	s.receivers = newReceivers(memory, share, turns, localReceivers)
+	s.exports = exporter.New(context.Background(), exporter.Options{
+		Receivers: webhookclient.Options{Gateway: s.receivers.exports(), Local: localReceivers, UserAgent: userAgent},
+		NewLease:  memory.newExportLease, RoleCredentials: runtime.AWSRoleCredentials,
+	})
+	s.screening = webhookclient.New(webhookclient.Options{Gateway: s.receivers.questions(), Local: localReceivers, UserAgent: userAgent})
 	if secure != nil {
 		s.proofs = secure.Proofs
 		s.sessions = secure.Sessions
 		s.sessionNodeID = secure.NodeID()
 	}
-	memory.reclaim = s.reclaimIdleMemory
+	memory.reclaim, memory.reclaimExports = s.reclaimIdleMemory, s.reclaimExports
 	if err := s.routes(); err != nil {
 		lists.close()
 		s.exports.Close()

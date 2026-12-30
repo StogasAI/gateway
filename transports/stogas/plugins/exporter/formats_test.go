@@ -166,7 +166,7 @@ func verifySigV4(t *testing.T, got received, credentials aws.Credentials, servic
 func finish(e *Engine, config *exportconfig.Config, id string) {
 	event := traceEvent()
 	event.RequestID = id
-	e.Start(config, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+	e.Start(config, "organization", id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
 }
 
 // A URL whose path names the record makes an object for each: a PUT that the record's day and hour
@@ -179,7 +179,7 @@ func TestObjectStoreGetsEachRecordAsASignedObject(t *testing.T) {
 		}
 		return http.StatusOK
 	})
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	none := exportconfig.Content{}
 	destination := exportconfig.Destination{
@@ -215,7 +215,7 @@ func TestObjectStoreGetsEachRecordAsASignedObject(t *testing.T) {
 		t.Fatalf("unsigned, or memory kept: %+v", e.Diagnostics())
 	}
 	// A record that states no time it started still goes, under the first day there is.
-	e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "req_b", "", Trace{}).
+	e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "organization", "req_b", "", Trace{}).
 		Finish("req_b", "success", map[string]any{"request_id": "req_b", "created_at": 7, "organization_id": []string{"org"}})
 	await(t, func() bool { return e.Diagnostics().Delivered == 2 })
 	if last := got()[2]; last.path != "/bucket/stogas/dt=0001-01-01/hour=00/req_b.json" || !bytes.Contains(last.body, []byte(`"created_at":7`)) {
@@ -231,7 +231,7 @@ func TestRoleSignsForTheRecordsOrganization(t *testing.T) {
 	role := aws.Credentials{AccessKeyID: "ASIAROLE", SecretAccessKey: "role-secret", SessionToken: "session-token"}
 	var failure atomic.Pointer[error]
 	var asked atomic.Value
-	options := testOptions(true, 16<<20)
+	options := testOptions(16 << 20)
 	options.RoleCredentials = func(_ context.Context, organizationID, region, roleARN string) (aws.Credentials, error) {
 		asked.Store([]string{organizationID, region, roleARN})
 		if err := failure.Load(); err != nil {
@@ -252,12 +252,12 @@ func TestRoleSignsForTheRecordsOrganization(t *testing.T) {
 	finish(e, config, "req_a")
 	await(t, func() bool { return e.Diagnostics().Delivered == 1 })
 	request := got()[0]
-	if !reflect.DeepEqual(asked.Load(), []string{"org_1", "eu-central-1", "arn:aws:iam::123456789012:role/stogas-export"}) || request.headers.Get("X-Amz-Security-Token") != "session-token" {
+	if !reflect.DeepEqual(asked.Load(), []string{"organization", "eu-central-1", "arn:aws:iam::123456789012:role/stogas-export"}) || request.headers.Get("X-Amz-Security-Token") != "session-token" {
 		t.Fatalf("asked for %v, sent token %q", asked.Load(), request.headers.Get("X-Amz-Security-Token"))
 	}
 	verifySigV4(t, request, role, "s3", "eu-central-1")
 
-	r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", fields: recordFields{OrganizationID: "org_1"}, reservation: e.reserve()}
+	r := &record{ctx: context.Background(), cancel: func() {}, organization: "organization", requestID: "id", reservation: e.reserve("organization")}
 	r.payloads[formJSONContent].parts = [][]byte{[]byte(`{}`)}
 	r.seal()
 	defer r.release()
@@ -276,7 +276,7 @@ func TestRoleSignsForTheRecordsOrganization(t *testing.T) {
 		}
 	}
 	// A gateway that cannot sign in to AWS sends nothing unsigned.
-	unsigned := New(context.Background(), testOptions(true, 16<<20))
+	unsigned := New(context.Background(), testOptions(16<<20))
 	defer unsigned.Close()
 	if result, _ := unsigned.client.send(context.Background(), d, []entry{r.entry(d)}); result.delivered || len(got()) != 1 {
 		t.Fatalf("%+v after %d requests", result, len(got()))
@@ -292,7 +292,7 @@ func destination0(d exportconfig.Destination) destination {
 // record as an object of its own, under its own name and day.
 func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 	server, got := receiver(t, nil)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/insert?query=INSERT%20INTO%20requests%20FORMAT%20JSONEachRow", Format: exportconfig.FormatNDJSON},
@@ -309,7 +309,7 @@ func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 	for _, id := range ids {
 		event := traceEvent()
 		event.RequestID = id
-		c := e.Start(config, id, "", Trace{Model: "gpt-5.6-sol"})
+		c := e.Start(config, "organization", id, "", Trace{Model: "gpt-5.6-sol"})
 		c.Input(map[string]json.RawMessage{"messages": json.RawMessage("[\n  {\"role\": \"user\",\r\n   \"content\": \"a line\\nbreak\"}\n]")}, true)
 		c.Response([]byte("{\n\"choices\": []\n}"))
 		c.Finish(id, "success", event)
@@ -362,7 +362,7 @@ func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 // memory is admitted, and a refusal counts the records as dropped for memory.
 func TestCompressionSendsOneGzipMember(t *testing.T) {
 	server, got := receiver(t, nil)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	gz := exportconfig.CompressionGzip
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
@@ -377,10 +377,11 @@ func TestCompressionSendsOneGzipMember(t *testing.T) {
 		}
 	}
 	note := strings.Repeat("a note that repeats ", 4096)
-	for _, id := range []string{"req_a", "req_b"} {
+	for i, id := range []string{"req_a", "req_b"} {
 		event := traceEvent()
 		event.RequestID, event.Metadata = id, map[string]string{"note": note}
-		e.Start(config, id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+		e.Start(config, "organization", id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
+		await(t, func() bool { return waiting(e, "organization") == i+1 })
 	}
 	await(t, func() bool { return e.Diagnostics().Delivered == 8 })
 	count := map[string]int{}
@@ -418,13 +419,13 @@ func TestCompressionSendsOneGzipMember(t *testing.T) {
 
 	// The compressed body needs memory of its own beside the record's.
 	var spent atomic.Int64
-	tight := New(context.Background(), Options{Local: true, NewLease: func() Lease { return &budgetLease{spent: &spent, budget: deliveryStateBytes + 96<<10} }})
+	tight := New(context.Background(), Options{Receivers: testReceivers, NewLease: func(string) Lease { return &budgetLease{spent: &spent, budget: deliveryStateBytes + 96<<10} }})
 	defer tight.Close()
 	event := traceEvent()
 	event.Metadata = map[string]string{"note": note}
-	tight.Start(&exportconfig.Config{Destinations: config.Destinations[:1]}, "req_tight", "", Trace{}).Finish("req_tight", "success", event)
+	tight.Start(&exportconfig.Config{Destinations: config.Destinations[:1]}, "organization", "req_tight", "", Trace{}).Finish("req_tight", "success", event)
 	await(t, func() bool { return tight.Diagnostics().PendingDeliveries == 0 })
-	if d := tight.Diagnostics(); d.MemoryDropped != 1 || d.Delivered != 0 || d.Failed != 0 || d.ReservedBytes != 0 || spent.Load() != 0 || len(got()) != 6 {
+	if d := tight.Diagnostics(); d.Dropped != 1 || d.Delivered != 0 || d.Failed != 0 || d.ReservedBytes != 0 || spent.Load() != 0 || len(got()) != 6 {
 		t.Fatalf("%+v, %d bytes spent, %d requests", d, spent.Load(), len(got()))
 	}
 }
@@ -433,7 +434,7 @@ func TestCompressionSendsOneGzipMember(t *testing.T) {
 // service, with its version, unless the destination names one.
 func TestTraceResourceHoldsTheDestinationsAttributes(t *testing.T) {
 	server, got := receiver(t, nil)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/own", Format: exportconfig.FormatOTLPGenAI141, ResourceAttributes: map[string]string{"service.name": "support-bot", "deployment.environment.name": "production"}},
@@ -474,7 +475,7 @@ func TestTraceResourceHoldsTheDestinationsAttributes(t *testing.T) {
 // destinations alone. Every other destination still gets it.
 func TestARecordWithoutATraceFormReachesItsOtherDestinations(t *testing.T) {
 	server, got := receiver(t, nil)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/traces", Format: exportconfig.FormatOTLPGenAI141},
@@ -482,7 +483,7 @@ func TestARecordWithoutATraceFormReachesItsOtherDestinations(t *testing.T) {
 		{URL: server.URL + "/other-traces", Format: exportconfig.FormatOTLPGenAI141, Content: &exportconfig.Content{}},
 		{URL: server.URL + "/lines", Format: exportconfig.FormatNDJSON},
 	}}
-	e.Start(config, "req_a", "", Trace{}).Finish("req_a", "success", map[string]any{"request_id": "req_a"})
+	e.Start(config, "organization", "req_a", "", Trace{}).Finish("req_a", "success", map[string]any{"request_id": "req_a"})
 	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 && e.Diagnostics().Delivered == 2 })
 	paths := map[string]bool{}
 	for _, request := range got() {
@@ -492,7 +493,8 @@ func TestARecordWithoutATraceFormReachesItsOtherDestinations(t *testing.T) {
 		t.Fatalf("requests to %v, %+v", paths, d)
 	}
 	// With only trace destinations, the record ends and keeps no memory.
-	e.Start(&exportconfig.Config{Destinations: config.Destinations[:1]}, "req_b", "", Trace{}).Finish("req_b", "success", map[string]any{"request_id": "req_b"})
+	e.Start(&exportconfig.Config{Destinations: config.Destinations[:1]}, "organization", "req_b", "", Trace{}).Finish("req_b", "success", map[string]any{"request_id": "req_b"})
+	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
 	if d := e.Diagnostics(); d.Failed != 3 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 || len(got()) != 2 {
 		t.Fatalf("%+v after %d requests", d, len(got()))
 	}

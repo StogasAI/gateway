@@ -3,17 +3,22 @@ package stogashttp
 import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 )
 
-// webhookLease charges what outlives a request: the records of exports, and the connections to the
-// receivers of exports and screening.
-type webhookLease struct{ lease *requestMemoryLease }
+// exportLease charges what an export keeps, which stays until its receivers have it.
+type exportLease struct{ *requestMemoryLease }
 
-func (l webhookLease) Grow(n int) bool { return l.lease.grow(n) }
-func (l webhookLease) Release()        { l.lease.release() }
-func (s *Server) newWebhookLease() webhookclient.Lease {
-	return webhookLease{s.memory.newLease(requestLifetimeMemory)}
+func (l exportLease) Grow(bytes int) bool { return l.charge(heldByteCost*int64(bytes)) == nil }
+func (l exportLease) Release()            { l.release() }
+
+func (a *requestMemoryAdmission) newExportLease(organization string) exporter.Lease {
+	return exportLease{a.newLeaseFor(organization, exportMemory)}
+}
+
+// reclaimExports ends old exports until their cost of needed bytes is free (exporter.Engine.Reclaim).
+func (s *Server) reclaimExports(organization string, needed int64) int64 {
+	return heldByteCost * s.exports.Reclaim(organization, (needed+heldByteCost-1)/heldByteCost)
 }
 
 // Unary exports keep the provider result even when the caller stopped waiting

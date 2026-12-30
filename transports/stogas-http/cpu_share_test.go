@@ -74,7 +74,7 @@ func (e *events) list() []string {
 func (s shareTest) start(org string, bytes int) *shareTicket {
 	s.t.Helper()
 	ctx, _ := shareRequest(bytes)
-	ticket, err := s.enter(ctx, org)
+	ticket, err := s.enter(ctx, org, len(ctx.body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestCPUShareBoundsTheWait(t *testing.T) {
 		ends := make(chan error, 64)
 		enter := func(bytes int) context.CancelFunc {
 			ctx, leave := shareRequest(bytes)
-			go func() { _, err := share.enter(ctx, "busy"); ends <- err }()
+			go func() { _, err := share.enter(ctx, "busy", len(ctx.body)); ends <- err }()
 			synctest.Wait()
 			return leave
 		}
@@ -415,7 +415,7 @@ func TestCPUShareSpreadsTheReturnOfRefusedRequests(t *testing.T) {
 			enter := func(org string) {
 				ctx, leave := shareRequest(largeRequest)
 				callers = append(callers, leave)
-				go func() { _, _ = share.enter(ctx, org) }()
+				go func() { _, _ = share.enter(ctx, org, len(ctx.body)) }()
 				synctest.Wait()
 			}
 			for range others {
@@ -426,7 +426,7 @@ func TestCPUShareSpreadsTheReturnOfRefusedRequests(t *testing.T) {
 			}
 			refused := func() time.Duration {
 				ctx, _ := shareRequest(largeRequest)
-				_, err := share.enter(ctx, "busy")
+				_, err := share.enter(ctx, "busy", len(ctx.body))
 				return retryAfter(t, err)
 			}
 			for i := range 100 {
@@ -459,7 +459,7 @@ func TestCPUShareResumes(t *testing.T) {
 		ctx, _ := shareRequest(largeRequest)
 		started := time.Now()
 		ctx.responseWait = newResponseDeadline(started, time.Minute)
-		admitted, err := share.enter(ctx, "busy")
+		admitted, err := share.enter(ctx, "busy", len(ctx.body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -486,7 +486,7 @@ func TestCPUShareResumes(t *testing.T) {
 		}
 		// A preparation whose caller left ends at its next pause, though nobody waits.
 		gone, leave := shareRequest(smallRequest)
-		ticket, _ := share.enter(gone, "busy")
+		ticket, _ := share.enter(gone, "busy", len(gone.body))
 		leave()
 		if err := ticket.pause(); !errors.Is(err, context.Canceled) {
 			t.Fatalf("a caller that left: %v", err)
@@ -631,7 +631,7 @@ func TestCPUShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 							t.Errorf("seed %d: %v", seed, err)
 						}
 					}
-					ticket, err := share.enter(ctx, org)
+					ticket, err := share.enter(ctx, org, len(ctx.body))
 					if err != nil {
 						failed(err)
 						return
@@ -848,7 +848,7 @@ func BenchmarkCPUShare(b *testing.B) {
 			for index := range organizations {
 				ctx, leave := shareRequest(smallRequest)
 				defer leave()
-				ticket, err := share.enter(ctx, fmt.Sprint(index))
+				ticket, err := share.enter(ctx, fmt.Sprint(index), len(ctx.body))
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -868,7 +868,7 @@ func BenchmarkCPUShare(b *testing.B) {
 			ctx, _ := shareRequest(smallRequest)
 			b.ReportAllocs()
 			for b.Loop() {
-				ticket, err := share.enter(ctx, "measured")
+				ticket, err := share.enter(ctx, "measured", len(ctx.body))
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -213,7 +213,7 @@ func TestCompressedBodyWaitsForItsPlace(t *testing.T) {
 		share := server.share
 		share.places, share.beside = 1, 0
 		other, _ := shareRequest(smallRequest)
-		held, err := share.enter(other, "other")
+		held, err := share.enter(other, "other", len(other.body))
 		if err != nil {
 			t.Fatal(err)
 		}

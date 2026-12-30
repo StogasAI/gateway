@@ -18,45 +18,64 @@ import (
 )
 
 // Lease accounts retained export allocations in the gateway's shared budget.
-// Export admission is nonwaiting; a failed Grow drops capture, never inference.
-type Lease = webhookclient.Lease
+// Grow never waits, and one that fails drops the export, never inference.
+type Lease interface {
+	Grow(int) bool
+	Release()
+}
 
 type Options struct {
-	Local    bool
-	NewLease func() Lease
-	// UserAgent names the gateway to receivers (webhookclient.Options).
-	UserAgent string
+	// Receivers is how deliveries call their destinations.
+	Receivers webhookclient.Options
+	// NewLease returns a lease that counts for an organization.
+	NewLease func(organization string) Lease
 	// RoleCredentials signs an organization in to AWS as a role that trusts it.
 	RoleCredentials func(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error)
 }
 
-// Counts are per destination delivery. Memory drops separate gateway capacity
-// from receiver failures, which also include expiry and shutdown.
+// Counts are per destination delivery. Dropped are those that the gateway had
+// no room for, and Failed those of receivers, of expiry and of shutdown.
 type Diagnostics struct {
 	ReservedBytes     int64  `json:"reservedBytes"`
 	PendingDeliveries int64  `json:"pendingDeliveries"`
 	Delivered         uint64 `json:"delivered"`
 	Retried           uint64 `json:"retried"`
 	Failed            uint64 `json:"failed"`
-	MemoryDropped     uint64 `json:"memoryDropped"`
+	Dropped           uint64 `json:"dropped"`
 }
 
 // Each destination delivery runs independently, so a slow receiver delays only
 // its own records. Memory admission bounds retained records, and Reclaim gives
-// that memory back to inference, oldest record first.
+// that memory back to inference. Two organizations that name the same receiver
+// share nothing: a batch goes out under the signature of one of them, and the
+// receiver could refuse or accept the records of the other with it.
 type Engine struct {
-	options                                   Options
-	client                                    deliveryClient
-	ctx                                       context.Context
-	cancel                                    context.CancelFunc
-	mu                                        sync.Mutex
-	closed                                    bool
-	records                                   list.List
-	batches                                   map[batchKey]*batch
-	gates                                     map[[64]byte]*gate
-	deliveries                                sync.WaitGroup
-	bytes, pending                            atomic.Int64
-	delivered, retried, failed, memoryDropped atomic.Uint64
+	options Options
+	client  deliveryClient
+	ctx     context.Context
+	cancel  context.CancelFunc
+	closed  atomic.Bool
+	mu      sync.Mutex
+	// records are the finished records of each organization.
+	records                             map[string]*records
+	batches                             map[batchKey]*batch
+	gates                               map[receiverKey]*gate
+	deliveries                          sync.WaitGroup
+	bytes, pending                      atomic.Int64
+	delivered, retried, failed, dropped atomic.Uint64
+}
+
+// records are those of one organization, the oldest first, and the bytes that
+// they reserve.
+type records struct {
+	list.List
+	bytes int64
+}
+
+// receiverKey names a receiver of an organization.
+type receiverKey struct {
+	organization string
+	receiver     [64]byte
 }
 
 // batch is the records that one receiver gets in one request, at the URL that
@@ -69,8 +88,8 @@ type batch struct {
 }
 
 type batchKey struct {
-	receiver [64]byte
-	target   string
+	receiverKey
+	target string
 }
 
 // gate holds the attempts in flight to one receiver, at most
@@ -103,24 +122,18 @@ func (r *reservation) release() {
 	r.bytes = 0
 }
 
-func (e *Engine) reserve() *reservation {
-	return &reservation{engine: e, lease: e.options.NewLease()}
+func (e *Engine) reserve(organization string) *reservation {
+	return &reservation{engine: e, lease: e.options.NewLease(organization)}
 }
 
 // destination is one receiver of a capture, with the request's sample position
-// for it. take decides whether it gets bodies, once the outcome is known.
+// for it. Once the outcome is known, take decides whether it gets bodies and
+// names where its records go, whichever share of them it takes.
 type destination struct {
 	exportconfig.Destination
 	position float64
 	content  bool
-}
-
-// receiver identifies where the destination's records go, whichever share of
-// them it takes.
-func (d destination) receiver() [64]byte {
-	receiver := d.Destination
-	receiver.SampleBy = ""
-	return receiver.Identity()
+	receiver [64]byte
 }
 
 // form is the shape of a record that a destination takes: its format, with or
@@ -174,6 +187,7 @@ type Trace struct {
 // Its methods run on the request's single processing goroutine.
 type Capture struct {
 	engine       *Engine
+	organization string
 	destinations []destination
 	// The outcomes whose record a destination gets, in the order of
 	// exportconfig.Outcomes. It outlives a dropped capture.
@@ -214,11 +228,9 @@ type payload struct {
 	size  int64
 }
 
-// recordFields are the fields of a record that its deliveries use: the
-// organization whose AWS role signs them, the time that names an object, and
-// the version of the gateway that a trace comes from.
+// recordFields are the fields of a record that its deliveries use: the time that
+// names an object, and the version of the gateway that a trace comes from.
 type recordFields struct {
-	OrganizationID string `json:"organization_id"`
 	CreatedAt      string `json:"created_at"`
 	GatewayVersion string `json:"gateway_version"`
 }
@@ -234,14 +246,15 @@ func (f recordFields) started() time.Time {
 // deliveries take. The JSON form without bodies shares the buffers of the
 // form with them.
 type record struct {
-	ctx         context.Context
-	cancel      context.CancelFunc
-	requestID   string
-	fields      recordFields
-	mu          sync.Mutex
-	payloads    [forms]payload
-	released    bool
-	reservation *reservation
+	ctx          context.Context
+	cancel       context.CancelFunc
+	organization string
+	requestID    string
+	fields       recordFields
+	mu           sync.Mutex
+	payloads     [forms]payload
+	released     bool
+	reservation  *reservation
 	// Guarded by Engine.mu.
 	remaining int
 	element   *list.Element
@@ -295,7 +308,7 @@ func (r *record) release() int64 {
 }
 
 func New(ctx context.Context, options Options) *Engine {
-	e := &Engine{options: options, client: newDeliveryClient(options), batches: map[batchKey]*batch{}, gates: map[[64]byte]*gate{}}
+	e := &Engine{options: options, client: newDeliveryClient(options), records: map[string]*records{}, batches: map[batchKey]*batch{}, gates: map[receiverKey]*gate{}}
 	e.ctx, e.cancel = context.WithCancel(ctx)
 	return e
 }
@@ -305,7 +318,7 @@ func New(ctx context.Context, options Options) *Engine {
 // capture dropped here still marks the request record as exported, so receivers
 // can find the records that never arrived. sessionID is empty for a request
 // that names no session.
-func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string, trace Trace) *Capture {
+func (e *Engine) Start(config *exportconfig.Config, organization, requestID, sessionID string, trace Trace) *Capture {
 	if e == nil || config == nil || len(config.Destinations) == 0 {
 		return nil
 	}
@@ -326,20 +339,17 @@ func (e *Engine) Start(config *exportconfig.Config, requestID, sessionID string,
 	if reached == 0 {
 		return nil
 	}
-	e.mu.Lock()
-	closed := e.closed || e.ctx.Err() != nil
-	e.mu.Unlock()
-	if closed {
+	if e.closed.Load() || e.ctx.Err() != nil {
 		e.failed.Add(uint64(reached))
 		return dropped
 	}
-	r := e.reserve()
+	r := e.reserve(organization)
 	if !r.grow(size) {
 		r.release()
-		e.memoryDropped.Add(uint64(reached))
+		e.dropped.Add(uint64(reached))
 		return dropped
 	}
-	c := &Capture{engine: e, due: dropped.due, trace: trace, reservation: r}
+	c := &Capture{engine: e, organization: organization, due: dropped.due, trace: trace, reservation: r}
 	for _, d := range config.Destinations {
 		position := d.Position(requestID, sessionID)
 		if position >= d.Reach() {
@@ -367,31 +377,32 @@ func (c *Capture) Due(outcome string) bool {
 	return false
 }
 
-// take keeps the destinations that get this outcome's record, decides which
-// of them get its bodies, and reports whether one is left. A receiver that two
-// destinations name, one sampling by request and one by session, gets the
-// record once, with bodies if either sends them. The capture's content stays
-// as captured.
-func (c *Capture) take(outcome string) bool {
+// take keeps the destinations that get this outcome's record, and decides
+// which of them get its bodies. A receiver that two destinations name, one
+// sampling by request and one by session, gets the record once, with bodies if
+// either sends them. The capture's content stays as captured.
+func (c *Capture) take(outcome string) {
 	due := c.destinations[:0]
-next:
+	named := make(map[[64]byte]int, len(c.destinations))
 	for _, d := range c.destinations {
 		if d.position >= d.Rate(outcome) {
 			continue
 		}
 		d.content = d.position < d.ContentRate(outcome)
-		for i := range due {
-			if due[i].SampleBy != d.SampleBy && due[i].SameReceiver(d.Destination) {
-				due[i].content = due[i].content || d.content
-				continue next
-			}
+		receiver := d.Destination
+		receiver.SampleBy = ""
+		d.receiver = receiver.Identity()
+		if i, found := named[d.receiver]; found && due[i].SampleBy != d.SampleBy {
+			due[i].content = due[i].content || d.content
+			continue
 		}
+		named[d.receiver] = len(due)
 		due = append(due, d)
 	}
 	clear(c.destinations[len(due):])
 	c.destinations = due
-	return len(due) > 0
 }
+
 func (c *Capture) Discard() {
 	if !c.held() {
 		return
@@ -410,14 +421,7 @@ func (c *Capture) Discard() {
 // Held is an export kept for a record that is not complete yet. It keeps the
 // capture's destinations and response, and memory admission for those bytes
 // alone: delivery state is admitted again when it leaves.
-type Held struct {
-	engine       *Engine
-	destinations []destination
-	content      bool
-	trace        Trace
-	response     []byte
-	reservation  *reservation
-}
+type Held struct{ capture Capture }
 
 // Hold ends the capture and keeps its export for Held.Finish. It returns nil
 // when the capture holds nothing or admission refuses the bytes it keeps.
@@ -425,17 +429,15 @@ func (c *Capture) Hold() *Held {
 	if !c.held() {
 		return nil
 	}
-	h := &Held{engine: c.engine, destinations: c.destinations, content: c.content, trace: c.trace, response: c.response}
+	h := &Held{Capture{engine: c.engine, organization: c.organization, destinations: c.destinations, due: c.due, content: c.content, trace: c.trace, response: c.response}}
 	c.destinations, c.response = nil, nil
 	c.Discard()
-	size := len(h.response)
-	for _, d := range h.destinations {
+	size := len(h.capture.response)
+	for _, d := range h.capture.destinations {
 		size += d.Size()
 	}
-	h.reservation = h.engine.reserve()
-	if !h.reservation.grow(size) {
-		h.engine.memoryDropped.Add(uint64(len(h.destinations)))
-		h.Discard()
+	h.capture.reservation = c.engine.reserve(c.organization)
+	if !h.capture.grow(size) {
 		return nil
 	}
 	return h
@@ -443,28 +445,15 @@ func (c *Capture) Hold() *Held {
 
 // Finish sends the export with the record, as Capture.Finish does.
 func (h *Held) Finish(requestID, outcome string, event any) {
-	if h == nil || h.reservation == nil {
-		return
-	}
-	c := &Capture{engine: h.engine, destinations: h.destinations, content: h.content, trace: h.trace, response: h.response, reservation: h.reservation}
-	h.destinations, h.response, h.reservation = nil, nil, nil
-	if !c.take(outcome) {
-		c.Discard()
-		return
-	}
-	if c.grow(len(c.destinations) * deliveryStateBytes) {
-		c.finish(requestID, event)
+	if h != nil {
+		h.capture.finish(requestID, outcome, event, deliveryStateBytes)
 	}
 }
 
 func (h *Held) Discard() {
-	if h == nil || h.reservation == nil {
-		return
+	if h != nil {
+		h.capture.Discard()
 	}
-	clear(h.response)
-	h.destinations, h.response = nil, nil
-	h.reservation.release()
-	h.reservation = nil
 }
 
 func (c *Capture) grow(n int) bool {
@@ -474,9 +463,14 @@ func (c *Capture) grow(n int) bool {
 	if c.reservation.grow(n) {
 		return true
 	}
-	c.engine.memoryDropped.Add(uint64(len(c.destinations)))
-	c.Discard()
+	c.end(&c.engine.dropped)
 	return false
+}
+
+// end discards the capture and counts its deliveries.
+func (c *Capture) end(as *atomic.Uint64) {
+	as.Add(uint64(len(c.destinations)))
+	c.Discard()
 }
 
 // Finish sends the record to the destinations that get this outcome's, and
@@ -484,23 +478,55 @@ func (c *Capture) grow(n int) bool {
 // response that carried a receipt goes with it as the client received it; any
 // other record needs none, because the metadata only repeats the record.
 func (c *Capture) Finish(requestID, outcome string, event any) {
+	if c != nil {
+		c.finish(requestID, outcome, event, 0)
+	}
+}
+
+// finish encodes the event before it returns. What its destinations get of it
+// is made once the organization has a place among all work, as a large record
+// in several forms takes a processor for a second. state is the memory of a
+// delivery that the capture has not admitted yet.
+func (c *Capture) finish(requestID, outcome string, event any, state int) {
 	if !c.held() {
 		return
 	}
-	if !c.take(outcome) {
+	if !c.Due(outcome) {
 		c.Discard()
 		return
 	}
-	c.finish(requestID, event)
+	e := c.engine
+	encoded, fields, err := encodeRecord(event)
+	if err != nil || !e.begin() {
+		clear(encoded)
+		c.take(outcome)
+		c.end(&e.failed)
+		return
+	}
+	record := *c
+	*c = Capture{engine: e, due: c.due}
+	go func() {
+		defer e.end()
+		if err := e.client.Work(e.ctx, record.organization, record.reservation.bytes, func(webhookclient.Place) error {
+			record.take(outcome)
+			if record.grow(len(record.destinations) * state) {
+				record.deliver(requestID, encoded, fields)
+			}
+			return nil
+		}); err != nil {
+			record.take(outcome)
+			if errors.Is(err, webhookclient.ErrCapacity) {
+				record.end(&e.dropped)
+			} else {
+				record.end(&e.failed)
+			}
+		}
+	}()
 }
 
-func (c *Capture) finish(requestID string, event any) {
-	encoded, fields, err := encodeRecord(event)
-	if err != nil {
-		c.engine.failed.Add(uint64(len(c.destinations)))
-		c.Discard()
-		return
-	}
+// deliver makes the forms of the record that its destinations take, and starts
+// their deliveries.
+func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields) {
 	// Parts retain the original JSON buffers without copying the whole body.
 	// Each trace starts with the resource of its destination.
 	capacity, resources := len(c.events)*2+10, 0
@@ -541,7 +567,7 @@ func (c *Capture) finish(requestID string, event any) {
 		}
 	}
 	parts = append(parts, []byte{'}'})
-	r := &record{requestID: requestID, fields: fields, reservation: c.reservation}
+	r := &record{organization: c.organization, requestID: requestID, fields: fields, reservation: c.reservation}
 	r.payloads[formJSON].parts, r.payloads[formJSONContent].parts = metadataParts, parts
 	var lined [formTrace141]bool
 	// A record that has no trace form fails for the destinations of that form
@@ -556,7 +582,7 @@ func (c *Capture) finish(requestID string, event any) {
 		}
 		if d.Trace() && r.payloads[f].parts == nil && !formless[f] {
 			trace, err := c.traceForm(encoded, f)
-			if errors.Is(err, webhookclient.ErrMemory) {
+			if err == errMemory {
 				clear(encoded)
 				for _, built := range r.payloads[formTrace141:] {
 					for _, part := range built.parts {
@@ -612,25 +638,49 @@ func oneLine(parts [][]byte) {
 	}
 }
 
+// begin counts work that Close waits for, and reports whether the engine still
+// takes any. end ends it.
+func (e *Engine) begin() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed.Load() || e.ctx.Err() != nil {
+		return false
+	}
+	e.pending.Add(1)
+	e.deliveries.Add(1)
+	return true
+}
+
+func (e *Engine) end() {
+	e.pending.Add(-1)
+	e.deliveries.Done()
+}
+
+// start begins the deliveries of a record while other work of the engine
+// lasts, so that Close waits for them.
 func (e *Engine) start(r *record, destinations []destination) {
 	r.ctx, r.cancel = context.WithTimeout(e.ctx, deliveryWindow)
-	e.mu.Lock()
-	if e.closed || e.ctx.Err() != nil {
-		e.mu.Unlock()
-		e.failed.Add(uint64(len(destinations)))
-		r.cancel()
-		r.release()
-		return
-	}
-	r.element = e.records.PushBack(r)
 	e.pending.Add(int64(len(destinations)))
 	e.deliveries.Add(len(destinations))
-	var full []*batch
-	entries := make([]entry, len(destinations))
+	entries, targets := make([]entry, len(destinations)), make([]string, len(destinations))
 	for i, d := range destinations {
 		entries[i] = r.entry(d)
 		if d.Batches() {
-			full = append(full, e.batch(entries[i], d, batchKey{d.receiver(), d.Target("", r.fields.started())})...)
+			targets[i] = d.Target("", r.fields.started())
+		}
+	}
+	var full []*batch
+	e.mu.Lock()
+	of := e.records[r.organization]
+	if of == nil {
+		of = &records{}
+		e.records[r.organization] = of
+	}
+	r.element = of.PushBack(r)
+	of.bytes += int64(r.reservation.bytes)
+	for i, d := range destinations {
+		if d.Batches() {
+			full = append(full, e.batch(entries[i], d, batchKey{receiverKey{r.organization, d.receiver}, targets[i]})...)
 		}
 	}
 	e.mu.Unlock()
@@ -707,7 +757,7 @@ func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	var result attempt
 	var sent []entry
 	defer func() { e.finishDeliveries(entries, sent, result) }()
-	receiver := d.receiver()
+	receiver := receiverKey{entries[0].record.organization, d.receiver}
 	interval := retryDelay
 	for again := false; ; again = true {
 		leave := e.enter(ctx, receiver)
@@ -745,9 +795,13 @@ func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (a
 	if d.Compression == "" {
 		return e.client.send(ctx, d, entries)
 	}
-	whole, held, err := e.pack(entries)
-	if err != nil {
-		return attempt{memoryDropped: errors.Is(err, webhookclient.ErrMemory)}, held
+	var whole *record
+	held, size := unreleased(entries)
+	if err := e.client.Work(ctx, entries[0].record.organization, int(size), func(place webhookclient.Place) (err error) {
+		whole, held, err = e.pack(entries, place.Pause)
+		return err
+	}); err != nil {
+		return failedAttempt(ctx, err), held
 	}
 	defer whole.release()
 	result, sent := e.client.send(ctx, d, []entry{whole.entry(destination{})})
@@ -759,7 +813,7 @@ func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (a
 
 // enter waits for a slot of the receiver's gate and returns the function that
 // gives it back, or nil when ctx ends first.
-func (e *Engine) enter(ctx context.Context, receiver [64]byte) func() {
+func (e *Engine) enter(ctx context.Context, receiver receiverKey) func() {
 	e.mu.Lock()
 	g := e.gates[receiver]
 	if g == nil {
@@ -803,8 +857,8 @@ func (e *Engine) finishDelivery(r *record, result attempt) {
 	switch {
 	case result.delivered:
 		e.delivered.Add(1)
-	case r.reclaimed || result.memoryDropped:
-		e.memoryDropped.Add(1)
+	case r.reclaimed || result.dropped:
+		e.dropped.Add(1)
 	default:
 		e.failed.Add(1)
 	}
@@ -813,8 +867,7 @@ func (e *Engine) finishDelivery(r *record, result attempt) {
 	// Reclaim releases the records it takes, so that it reports every byte it frees.
 	release := last && !r.reclaimed
 	if last && r.element != nil {
-		e.records.Remove(r.element)
-		r.element = nil
+		e.forget(r)
 	}
 	e.mu.Unlock()
 	if last {
@@ -823,24 +876,45 @@ func (e *Engine) finishDelivery(r *record, result attempt) {
 	if release {
 		r.release()
 	}
-	e.pending.Add(-1)
-	e.deliveries.Done()
+	e.end()
 }
 
-// Reclaim ends delivery of the oldest finished records until needed bytes are
-// free. Captures for active requests stay with those requests.
-func (e *Engine) Reclaim(needed int64) int64 {
+// forget takes a record from those of its organization, and returns the bytes
+// that it reserves. The caller holds e.mu.
+func (e *Engine) forget(r *record) int64 {
+	of, bytes := e.records[r.organization], int64(r.reservation.bytes)
+	of.Remove(r.element)
+	r.element = nil
+	if of.bytes -= bytes; of.Len() == 0 {
+		delete(e.records, r.organization)
+	}
+	return bytes
+}
+
+// Reclaim ends the delivery of finished records until needed bytes are free:
+// the oldest of the organization, or without one, of whichever organization
+// holds the most. Captures for active requests stay with those requests.
+func (e *Engine) Reclaim(organization string, needed int64) int64 {
 	if e == nil {
 		return 0
 	}
 	var reclaimed []*record
 	var selected int64
 	e.mu.Lock()
-	for selected < needed && e.records.Len() > 0 {
-		r := e.records.Remove(e.records.Front()).(*record)
-		r.element, r.reclaimed = nil, true
-		selected += int64(r.reservation.bytes)
-		reclaimed = append(reclaimed, r)
+	for selected < needed {
+		of, others := e.records[organization], int64(0)
+		if organization == "" {
+			of, others = e.most()
+		}
+		if of == nil {
+			break
+		}
+		for selected < needed && of.Len() > 0 && of.bytes >= others {
+			r := of.Front().Value.(*record)
+			r.reclaimed = true
+			selected += e.forget(r)
+			reclaimed = append(reclaimed, r)
+		}
 	}
 	e.mu.Unlock()
 	var freed int64
@@ -851,12 +925,26 @@ func (e *Engine) Reclaim(needed int64) int64 {
 	return freed
 }
 
+// most are the records of the organization whose records reserve the most, and
+// how much those of the next one do. The caller holds e.mu.
+func (e *Engine) most() (of *records, next int64) {
+	for _, other := range e.records {
+		if of == nil || other.bytes > of.bytes {
+			of, other = other, of
+		}
+		if other != nil {
+			next = max(next, other.bytes)
+		}
+	}
+	return of, next
+}
+
 func (e *Engine) Close() {
 	if e == nil {
 		return
 	}
 	e.mu.Lock()
-	e.closed = true
+	e.closed.Store(true)
 	for key, b := range e.batches {
 		e.take(key, b)
 		go e.deliverBatch(b)
@@ -874,5 +962,5 @@ func (e *Engine) Diagnostics() Diagnostics {
 	if e == nil {
 		return Diagnostics{}
 	}
-	return Diagnostics{ReservedBytes: e.bytes.Load(), PendingDeliveries: e.pending.Load(), Delivered: e.delivered.Load(), Retried: e.retried.Load(), Failed: e.failed.Load(), MemoryDropped: e.memoryDropped.Load()}
+	return Diagnostics{ReservedBytes: e.bytes.Load(), PendingDeliveries: e.pending.Load(), Delivered: e.delivered.Load(), Retried: e.retried.Load(), Failed: e.failed.Load(), Dropped: e.dropped.Load()}
 }

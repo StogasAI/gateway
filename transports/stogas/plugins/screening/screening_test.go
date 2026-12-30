@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -21,31 +23,43 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
 
-// lease counts the connection memory of a test's client.
-type lease struct {
-	spent, budget *atomic.Int64
-	held          int64
-}
-
-func (l *lease) Grow(n int) bool {
-	if l.spent.Add(int64(n)) > l.budget.Load() {
-		l.spent.Add(-int64(n))
-		return false
-	}
-	l.held += int64(n)
-	return true
-}
-func (l *lease) Release() { l.spent.Add(-l.held); l.held = 0 }
-
-func testClient(t *testing.T, local bool) (*webhookclient.Client, *atomic.Int64) {
+func testClient(t *testing.T, local bool, gateway webhookclient.Gateway) *webhookclient.Client {
 	t.Helper()
-	spent, budget := new(atomic.Int64), new(atomic.Int64)
-	budget.Store(64 << 20)
-	client := webhookclient.New(webhookclient.Options{Local: local, UserAgent: "stogas-gateway/test", NewLease: func() webhookclient.Lease { return &lease{spent: spent, budget: budget} }})
+	client := webhookclient.New(webhookclient.Options{Gateway: gateway, Local: local, UserAgent: "stogas-gateway/test"})
 	t.Cleanup(client.Close)
-	return client, budget
+	return client
+}
+
+// refusing is a gateway that refuses what it has an error for.
+type refusing struct {
+	webhooktest.Gateway
+	dial, send, work error
+}
+
+func (g refusing) Dial(ctx context.Context, organization, address string) (net.Conn, error) {
+	if g.dial != nil {
+		return nil, g.dial
+	}
+	return g.Gateway.Dial(ctx, organization, address)
+}
+func (g refusing) Send(context.Context, string, int64) error { return g.send }
+func (g refusing) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {
+	if g.work != nil {
+		return g.work
+	}
+	return g.Gateway.Work(ctx, organization, bytes, do)
+}
+
+// ask has the services of a request answer.
+func ask(ctx context.Context, run *Run, client *webhookclient.Client, services []screeningconfig.Service, message *Message) error {
+	questions, err := run.Prepare(services, message, func() error { return ctx.Err() })
+	if err != nil {
+		return err
+	}
+	return run.Ask(ctx, client, "organization", questions)
 }
 
 // service answers each question as handle says, once it has read the question.
@@ -97,7 +111,7 @@ const chat = `{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"Hello
 // Every service must allow a request. A no always refuses it, and where a service gives no answer
 // that decides, its setting does.
 func TestWhatAnAnswerDecides(t *testing.T) {
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	elsewhere := service(t, says(`{"allowed":true}`))
 	for _, tc := range []struct {
 		name   string
@@ -142,7 +156,7 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 					want = nil
 				}
 				run, asked := &Run{}, screeningconfig.Service{URL: url, OnFailure: onFailure}
-				err := run.Ask(t.Context(), client, []screeningconfig.Service{asked}, testMessage(t, chat))
+				err := ask(t.Context(), run, client, []screeningconfig.Service{asked}, testMessage(t, chat))
 				if want = by(asked, want); err != want {
 					t.Errorf("on failure %q: %#v, want %#v", onFailure, err, want)
 				}
@@ -161,8 +175,8 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 // A service that the gateway cannot reach is one that gives no answer, whether it is down, answers
 // too late or has an address that the gateway does not call.
 func TestServicesThatCannotBeReached(t *testing.T) {
-	client, _ := testClient(t, true)
-	hosted, _ := testClient(t, false)
+	client := testClient(t, true, webhooktest.Gateway{})
+	hosted := testClient(t, false, refusing{dial: fmt.Errorf("%w: localhost", webhookclient.ErrAddress)})
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	silent := service(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
@@ -187,14 +201,14 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 			t.Parallel()
 			at := time.Now()
 			services := []screeningconfig.Service{{URL: tc.url, TimeoutSeconds: new(1)}}
-			if err := (&Run{}).Ask(t.Context(), tc.client, services, testMessage(t, chat)); err != by(services[0], noAnswer) {
+			if err := ask(t.Context(), &Run{}, tc.client, services, testMessage(t, chat)); err != by(services[0], noAnswer) {
 				t.Errorf("required: %v", err)
 			}
 			if took := time.Since(at); took > 5*time.Second {
 				t.Errorf("the question took %s", took)
 			}
 			services[0].OnFailure = screeningconfig.FailureAllow
-			if err := (&Run{}).Ask(t.Context(), tc.client, services, testMessage(t, chat)); err != nil {
+			if err := ask(t.Context(), &Run{}, tc.client, services, testMessage(t, chat)); err != nil {
 				t.Errorf("optional: %v", err)
 			}
 		})
@@ -204,7 +218,7 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 // All services get their question at the same time, and the first answer that decides against the
 // request ends the others'.
 func TestServicesAreAskedTogether(t *testing.T) {
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	var waiting sync.WaitGroup
 	waiting.Add(3)
 	together := func(answer string) screeningconfig.Service {
@@ -215,7 +229,7 @@ func TestServicesAreAskedTogether(t *testing.T) {
 		})}
 	}
 	run := &Run{}
-	if err := run.Ask(t.Context(), client, []screeningconfig.Service{together(`{"allowed":true}`), together(`{"allowed":true}`), together(`{"allowed":true}`)}, testMessage(t, chat)); err != nil {
+	if err := ask(t.Context(), run, client, []screeningconfig.Service{together(`{"allowed":true}`), together(`{"allowed":true}`), together(`{"allowed":true}`)}, testMessage(t, chat)); err != nil {
 		t.Fatalf("three services allow the request: %v", err)
 	}
 	if metrics := run.Metrics(); metrics.Asked != 3 || metrics.Unanswered != 0 {
@@ -225,7 +239,7 @@ func TestServicesAreAskedTogether(t *testing.T) {
 	slow := service(t, func(_ http.ResponseWriter, r *http.Request) { close(asked); <-r.Context().Done(); close(ended) })
 	refuses := service(t, func(w http.ResponseWriter, _ *http.Request) { <-asked; io.WriteString(w, `{"allowed":false}`) })
 	services := []screeningconfig.Service{{URL: slow, TimeoutSeconds: new(30)}, {URL: refuses}}
-	if err := (&Run{}).Ask(t.Context(), client, services, testMessage(t, chat)); err != by(services[1], Refusal{Answered: true}) {
+	if err := ask(t.Context(), &Run{}, client, services, testMessage(t, chat)); err != by(services[1], Refusal{Answered: true}) {
 		t.Fatalf("a refusal waited for the other service: %#v", err)
 	}
 	select {
@@ -237,36 +251,108 @@ func TestServicesAreAskedTogether(t *testing.T) {
 
 // A caller that leaves or runs out of time ends the question, and no setting turns that into a yes.
 func TestACallerEndsTheQuestion(t *testing.T) {
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	asked := make(chan struct{}, 1)
 	silent := service(t, func(_ http.ResponseWriter, r *http.Request) { asked <- struct{}{}; <-r.Context().Done() })
 	services := []screeningconfig.Service{{URL: silent, OnFailure: screeningconfig.FailureAllow, TimeoutSeconds: new(30)}}
 	leaving, leave := context.WithCancel(t.Context())
 	go func() { <-asked; leave() }()
-	if err := (&Run{}).Ask(leaving, client, services, testMessage(t, chat)); err != context.Canceled {
+	if err := ask(leaving, &Run{}, client, services, testMessage(t, chat)); err != context.Canceled {
 		t.Errorf("a caller that left: %v", err)
 	}
 	late, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	if err := (&Run{}).Ask(late, client, services, testMessage(t, chat)); err != context.DeadlineExceeded {
+	if err := ask(late, &Run{}, client, services, testMessage(t, chat)); err != context.DeadlineExceeded {
 		t.Errorf("a caller out of time: %v", err)
 	}
 }
 
-// The gateway's own lack of memory is no answer of the service, so it never lets a request pass.
-func TestQuestionsNeedMemory(t *testing.T) {
-	client, budget := testClient(t, true)
-	budget.Store(webhookclient.ConnectionBytes - 1)
-	services := []screeningconfig.Service{{URL: service(t, says(`{"allowed":true}`)), OnFailure: screeningconfig.FailureAllow}}
-	if err := (&Run{}).Ask(t.Context(), client, services, testMessage(t, chat)); err != webhookclient.ErrMemory {
-		t.Errorf("a question without memory: %v", err)
+// The gateway's own lack of room is no answer of the service, so it never lets a request pass.
+func TestAGatewayWithoutRoomLetsNoRequestPass(t *testing.T) {
+	plain, secured := service(t, says(`{"allowed":true}`)), httptest.NewTLSServer(says(`{"allowed":true}`))
+	defer secured.Close()
+	refusal := fmt.Errorf("%w: %w", webhookclient.ErrCapacity, errors.New("full"))
+	for name, tc := range map[string]struct {
+		gateway refusing
+		url     string
+	}{
+		"for a connection": {refusing{dial: refusal}, plain},
+		"on the network":   {refusing{send: refusal}, plain},
+		"for a handshake":  {refusing{work: refusal}, secured.URL},
+	} {
+		run, services := &Run{}, []screeningconfig.Service{{URL: tc.url, OnFailure: screeningconfig.FailureAllow}}
+		if err := ask(t.Context(), run, testClient(t, true, tc.gateway), services, testMessage(t, chat)); err != refusal {
+			t.Errorf("no room %s: %v", name, err)
+		}
+		// A lack of room says nothing about the service, so the next pair may ask it.
+		if err := ask(t.Context(), run, testClient(t, true, webhooktest.Gateway{}), []screeningconfig.Service{{URL: plain, OnFailure: screeningconfig.FailureAllow}}, testMessage(t, chat)); err != nil {
+			t.Errorf("room again %s: %v", name, err)
+		}
+	}
+}
+
+// slowNetwork has room for a question only after a while.
+type slowNetwork struct{ webhooktest.Gateway }
+
+func (slowNetwork) Send(ctx context.Context, organization string, bytes int64) error {
+	if organization != "organization" || bytes < int64(len(chat)) {
+		return fmt.Errorf("%d bytes for %q", bytes, organization)
+	}
+	select {
+	case <-time.After(1200 * time.Millisecond):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Others can keep the network busy, so a service has its whole time from when its question leaves. A
+// caller that does not wait as long ends it.
+func TestAWaitForTheNetworkTakesNoTimeOfAService(t *testing.T) {
+	client := testClient(t, true, slowNetwork{})
+	services := []screeningconfig.Service{{URL: service(t, says(`{"allowed":true}`)), TimeoutSeconds: new(1)}}
+	if err := ask(t.Context(), &Run{}, client, services, testMessage(t, chat)); err != nil {
+		t.Errorf("a service that answers at once: %v", err)
+	}
+	late, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	run := &Run{}
+	if err := ask(late, run, client, services, testMessage(t, chat)); err != context.DeadlineExceeded || run.Metrics() != nil {
+		t.Errorf("a caller out of time: %v, %+v", err, run.Metrics())
+	}
+}
+
+// Hashing and signing a large request for many services takes a processor for seconds, so others go
+// first between the steps, and a caller that leaves ends the work.
+func TestPreparingQuestionsLetsOthersGoFirst(t *testing.T) {
+	const secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	services := []screeningconfig.Service{
+		{URL: "https://a.example/", SigningSecret: secret}, {URL: "https://b.example/", Content: screeningconfig.ContentNone}, {URL: "https://c.example/", SigningSecret: secret},
+	}
+	steps := 0
+	questions, err := (&Run{}).Prepare(services, testMessage(t, chat), func() error { steps++; return nil })
+	if err != nil || len(questions) != len(services) || steps != 2*len(services) {
+		t.Fatalf("%d questions in %d steps: %v", len(questions), steps, err)
+	}
+	for last := range steps {
+		left := errors.New("the caller left")
+		step := 0
+		questions, err := (&Run{}).Prepare(services, testMessage(t, chat), func() error {
+			if step++; step > last {
+				return left
+			}
+			return nil
+		})
+		if err != left || questions != nil || step != last+1 {
+			t.Errorf("a caller that left after %d steps: %v after %d", last, err, step)
+		}
 	}
 }
 
 // A fallback asks a service again only when the service would get something else, so a service that
 // is down holds a request once, and one that refused it is not asked to change its mind.
 func TestAnswersLastForTheRequest(t *testing.T) {
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	var calls atomic.Int32
 	counted := func(answer string) string {
 		return service(t, func(w http.ResponseWriter, _ *http.Request) { calls.Add(1); io.WriteString(w, answer) })
@@ -287,14 +373,14 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 		calls.Store(0)
 		run := &Run{}
 		for range 3 {
-			if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, chat)); err != by(tc.service, tc.want) {
+			if err := ask(t.Context(), run, client, []screeningconfig.Service{tc.service}, testMessage(t, chat)); err != by(tc.service, tc.want) {
 				t.Fatalf("%s: %#v, want %#v", tc.name, err, tc.want)
 			}
 		}
 		if calls.Load() != tc.first {
 			t.Errorf("%s: %d calls for one body", tc.name, calls.Load())
 		}
-		if err := run.Ask(t.Context(), client, []screeningconfig.Service{tc.service}, testMessage(t, other)); err != by(tc.service, tc.want) {
+		if err := ask(t.Context(), run, client, []screeningconfig.Service{tc.service}, testMessage(t, other)); err != by(tc.service, tc.want) {
 			t.Fatalf("%s: %#v, want %#v", tc.name, err, tc.want)
 		}
 		if calls.Load() != tc.second || run.Metrics().Asked != uint32(tc.second) {
@@ -303,7 +389,7 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 		// The same URL with another setting is a check of its own.
 		stricter := tc.service
 		stricter.TimeoutSeconds = new(9)
-		if err := run.Ask(t.Context(), client, []screeningconfig.Service{stricter}, testMessage(t, other)); err != by(stricter, tc.want) || calls.Load() != tc.second+1 {
+		if err := ask(t.Context(), run, client, []screeningconfig.Service{stricter}, testMessage(t, other)); err != by(stricter, tc.want) || calls.Load() != tc.second+1 {
 			t.Errorf("%s: another setting took the other check's answer: %v", tc.name, err)
 		}
 	}
@@ -315,7 +401,7 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 // A service gets the facts of the record, and the request in one of three forms, over a message
 // that it can verify.
 func TestWhatAServiceGets(t *testing.T) {
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	const (
 		secret = "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 		// A rotation signs with the previous secret too, which writes 32 bytes of 0x10.
@@ -362,7 +448,7 @@ func TestWhatAServiceGets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := (&Run{}).Ask(t.Context(), client, []screeningconfig.Service{{URL: url, Content: tc.content, SigningSecret: secret, PreviousSigningSecret: previous, Headers: map[string]string{"authorization": "Bearer gateway"}}}, message); err != nil {
+			if err := ask(t.Context(), &Run{}, client, []screeningconfig.Service{{URL: url, Content: tc.content, SigningSecret: secret, PreviousSigningSecret: previous, Headers: map[string]string{"authorization": "Bearer gateway"}}}, message); err != nil {
 				t.Fatal(err)
 			}
 			var said Facts
@@ -392,12 +478,12 @@ func TestWhatAServiceGets(t *testing.T) {
 	}
 }
 
-// Another service's answer can end a question whose message is still to be signed or sent. The
-// gateway reuses the request's memory then, so nothing may read it.
+// Another service's answer can end a question whose message is still to be sent. The gateway reuses the
+// request's memory then, so nothing may read it.
 func TestNothingReadsTheRequestOnceTheQuestionEnds(t *testing.T) {
 	source, parts := &source{}, [][]byte{[]byte(`{"a":`), []byte(`1}`)}
 	sending, chunk := source.body(parts), make([]byte, 3)
-	if n, err := sending.Read(chunk); n != 3 || err != nil || source.sign([][]byte{{1}}, "id", parts) == nil {
+	if n, err := sending.Read(chunk); n != 3 || err != nil {
 		t.Fatalf("a question under way read %d bytes: %v", n, err)
 	}
 	source.stop()
@@ -406,11 +492,8 @@ func TestNothingReadsTheRequestOnceTheQuestionEnds(t *testing.T) {
 			t.Errorf("%s read %d bytes: %v", name, n, err)
 		}
 	}
-	if source.sign([][]byte{{1}}, "id", parts) != nil {
-		t.Error("a question that ended was signed")
-	}
 	// The race detector checks the same of whole questions.
-	client, _ := testClient(t, true)
+	client := testClient(t, true, webhooktest.Gateway{})
 	refuses := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// It answers before it has read the message.
 		io.ReadFull(r.Body, make([]byte, 16))
@@ -433,7 +516,7 @@ func TestNothingReadsTheRequestOnceTheQuestionEnds(t *testing.T) {
 			t.Fatal(err)
 		}
 		services := []screeningconfig.Service{{URL: refuses.URL}, {URL: slow.URL}, {URL: slow.URL + "/signed", SigningSecret: "whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}
-		if err := (&Run{}).Ask(t.Context(), client, services, message); err != by(services[0], Refusal{Answered: true}) {
+		if err := ask(t.Context(), &Run{}, client, services, message); err != by(services[0], Refusal{Answered: true}) {
 			t.Fatal(err)
 		}
 		clear(text)

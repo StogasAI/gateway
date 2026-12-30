@@ -71,7 +71,7 @@ type Conn struct {
 // from ForClients.
 func (t *Turns) Server(socket net.Conn, config *tls.Config) *Conn {
 	c := &Conn{turns: t}
-	below := &wire{Conn: socket, above: c, records: messages{header: make([]byte, 0, 5), length: recordLength}}
+	below := &wire{Conn: socket, above: c, inflow: newInflow()}
 	c.open, below.closed = context.WithCancelCause(context.Background())
 	c.Conn = tls.Server(below, config)
 	return c
@@ -276,9 +276,6 @@ func (m *messages) next(data []byte) (header, rest []byte) {
 	return header, data
 }
 
-// recordLength is for TLS, where the length comes after the type and the version.
-func recordLength(header []byte) int { return int(header[3])<<8 | int(header[4]) }
-
 const (
 	prefaceBytes      = 24 // that begin a connection over HTTP/2
 	headersFrame      = 1
@@ -293,13 +290,54 @@ func frameLength(header []byte) int {
 	return int(header[0])<<16 | int(header[1])<<8 | int(header[2])
 }
 
+// inflow is what arrives beneath TLS, which gets it a slice's worth of records at a time: TLS may deal
+// with all that it has without a pause, and a few bytes make it change its keys.
+type inflow struct {
+	records messages
+	later   []byte // has arrived, and TLS gets it with the next turns
+}
+
+func newInflow() inflow {
+	return inflow{records: messages{header: make([]byte, 0, 5), length: recordLength}}
+}
+
+// recordLength is for TLS, where the length comes after the type and the version.
+func recordLength(header []byte) int { return int(header[3])<<8 | int(header[4]) }
+
+// read returns what TLS gets next, which receive waits for once nothing is left of what has arrived.
+// It adds the work on it to owes.
+func (i *inflow) read(data []byte, owes *time.Duration, receive func([]byte) (int, error)) (int, error) {
+	arrived := i.later
+	if len(arrived) == 0 {
+		n, err := receive(data)
+		if n == 0 {
+			return n, err
+		}
+		*owes += messageWork
+		arrived = data[:n]
+	}
+	now := arrived[:min(len(arrived), len(data))]
+	for header, rest := i.records.next(now); header != nil; header, rest = i.records.next(rest) {
+		if *owes += recordWork; *owes >= slice {
+			now = now[:len(now)-len(rest)]
+			break
+		}
+	}
+	if later := arrived[len(now):]; len(i.later) > 0 {
+		copy(data, now)
+		i.later = later
+	} else {
+		i.later = bytes.Clone(later)
+	}
+	return len(now), nil
+}
+
 // wire is the connection beneath the TLS of a client's.
 type wire struct {
 	net.Conn
+	inflow
 	above     *Conn
 	closed    context.CancelCauseFunc
-	records   messages
-	later     []byte          // has arrived, and TLS gets it with the next turns
 	handshake context.Context // of the TLS handshake while it runs
 	// leave frees the place that the handshake has. Whoever closes the connection writes an alert
 	// from another goroutine, perhaps in the moment in which the handshake ends.
@@ -322,34 +360,11 @@ func Pause(ctx context.Context) (resume func() error) {
 	return w.take
 }
 
-// Read returns what has arrived, a slice's worth of records at a time: TLS may deal with all that
-// it has without a pause, and a few bytes make it change its keys.
 func (w *wire) Read(data []byte) (int, error) {
 	w.free()
-	arrived := w.later
-	if len(arrived) == 0 {
-		w.above.asked.Store(time.Now().UnixNano())
-		n, err := w.Conn.Read(data)
-		w.above.asked.Store(0)
-		if n == 0 {
-			return n, err
-		}
-		w.above.received.Add(int64(n))
-		w.above.owes += messageWork
-		arrived = data[:n]
-	}
-	now := arrived[:min(len(arrived), len(data))]
-	for header, rest := w.records.next(now); header != nil; header, rest = w.records.next(rest) {
-		if w.above.owes += recordWork; w.above.owes >= slice {
-			now = now[:len(now)-len(rest)]
-			break
-		}
-	}
-	if later := arrived[len(now):]; len(w.later) > 0 {
-		copy(data, now)
-		w.later = later
-	} else {
-		w.later = bytes.Clone(later)
+	n, err := w.inflow.read(data, &w.above.owes, w.receive)
+	if n == 0 {
+		return n, err
 	}
 	if err := w.above.pay(); err != nil {
 		return 0, err
@@ -359,7 +374,16 @@ func (w *wire) Read(data []byte) (int, error) {
 			return 0, err
 		}
 	}
-	return len(now), nil
+	return n, nil
+}
+
+// receive waits for what the client sends.
+func (w *wire) receive(data []byte) (int, error) {
+	w.above.asked.Store(time.Now().UnixNano())
+	defer w.above.asked.Store(0)
+	n, err := w.Conn.Read(data)
+	w.above.received.Add(int64(n))
+	return n, err
 }
 
 func (w *wire) Write(data []byte) (int, error) {

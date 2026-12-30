@@ -139,13 +139,13 @@ func shareClass(bytes int) int {
 	return min(shareClasses-1, (bits.Len(uint(bytes)>>16)+1)/2)
 }
 
-// enter waits for the place of a request's first preparation.
-func (c *cpuShare) enter(ctx *requestContext, org string) (*shareTicket, error) {
+// enter waits for the place of a request's first preparation, which works on bytes.
+func (c *cpuShare) enter(ctx *requestContext, org string, bytes int) (*shareTicket, error) {
 	if c == nil || org == "" {
 		return nil, nil
 	}
 	now := time.Now()
-	t := &shareTicket{share: c, ctx: ctx, org: org, class: shareClass(len(ctx.body)), arrived: now, fresh: true}
+	t := &shareTicket{share: c, ctx: ctx, org: org, class: shareClass(bytes), arrived: now, fresh: true}
 	c.mu.Lock()
 	c.sweep(now)
 	o := c.org(org)
@@ -288,16 +288,16 @@ func (t *shareTicket) resize(bytes int) {
 	c.release(time.Now())
 }
 
-// run does work of an organization that several requests wait for, such as
-// compiling their policies, in a place of its own.
-func (c *cpuShare) run(org string, do func()) error {
-	t, err := c.enter(&requestContext{request: new(http.Request)}, org)
+// run does work of an organization in a place of its own: what several requests
+// wait for, such as compiling their policies, or what outlives one, such as its
+// export. The work waits at most as long as a request, and ctx ends its waits.
+func (c *cpuShare) run(ctx context.Context, org string, bytes int, do func(*shareTicket) error) error {
+	t, err := c.enter(&requestContext{request: new(http.Request).WithContext(ctx)}, org, bytes)
 	if err != nil {
 		return err
 	}
 	defer t.leave()
-	do()
-	return nil
+	return do(t)
 }
 
 // charged adds the turn so far to the organization's work and starts a new one.
@@ -659,7 +659,7 @@ func (s *Server) enterShare(ctx *requestContext, owner string) bool {
 		err = errRequestMemoryShare
 	default:
 		ctx.share.leave()
-		ctx.share, err = s.share.enter(ctx, owner)
+		ctx.share, err = s.share.enter(ctx, owner, len(ctx.body))
 	}
 	if err == nil {
 		return true

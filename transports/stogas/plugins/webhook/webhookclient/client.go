@@ -5,135 +5,227 @@ package webhookclient
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
-	"fmt"
+	"maps"
 	"net"
 	"net/http"
-	"net/netip"
 	"sync"
 	"time"
-
-	"github.com/maximhq/bifrost/core/network"
-	"github.com/maximhq/bifrost/transports/stogas/http2health"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
 )
 
 const (
 	// AnswerLimit bounds the headers of a receiver's answer, and the part of its body that the
 	// gateway reads.
 	AnswerLimit = 64 << 10
-	// OpenTelemetry's default export timeout and Kong HTTP Log's default timeout, for connecting
-	// and for the TLS handshake.
+	// connectTimeout is for connecting and the TLS handshake together. OpenTelemetry's exporters and
+	// Kong's HTTP Log plugin wait as long by default.
 	connectTimeout = 10 * time.Second
-	// Idle connections stay charged until they close. This keeps enough of them
-	// for one host to take an organization's requests as they come, and for the
-	// receivers of one policy, each on a host of its own.
+	// maxConnecting is how many connections to one address begin at once for an organization. A
+	// receiver that is down then takes few of the connections that the network has room for, and one
+	// that answers within 300 ms still gets 200 new ones a second.
+	maxConnecting = 64
+	// Idle connections stay charged until they close. This keeps enough of them for one receiver to
+	// take an organization's requests as they come.
 	maxIdlePerHost = 128
-	maxIdle        = webhook.MaxReceivers * maxIdlePerHost
 	idleTimeout    = time.Minute
-	// ConnectionBytes is the memory that an open connection spends. Go 1.27
-	// measured about 40 KiB per idle HTTP/1.1 connection and 55 KiB per HTTP/2
-	// connection, including TLS buffers and goroutine stacks.
-	ConnectionBytes = 64 << 10
+	// A receiver chooses the work of its handshake. Go tries up to a hundred signatures to build a
+	// chain of the certificates that it sends, which take a processor a third of a second in 64 KiB.
+	// Usual chains have less than 8 KiB, which arrive in a few pieces.
+	handshakeBytes  = 64 << 10
+	handshakePieces = 256
 )
 
 var (
-	// ErrMemory is the gateway's shared memory refusing a connection or a message, as it refuses a
-	// request.
-	ErrMemory = errors.New("webhook memory unavailable")
+	// ErrCapacity is the gateway's own lack of room for a call. It says nothing about the receiver, and
+	// wraps the refusal that a caller gets.
+	ErrCapacity = errors.New("the gateway has no room to call a receiver")
 	// ErrAddress is a URL that the gateway may not call.
 	ErrAddress = errors.New("webhook address refused")
+
+	errHandshake = errors.New("the receiver's TLS handshake is too long")
 )
 
-// Lease accounts memory in the gateway's shared budget. Grow never waits, and reports false when
-// the budget has no room.
-type Lease interface {
-	Grow(int) bool
-	Release()
+// Gateway is what the calls take of the gateway, each for the organization whose policy names the
+// receiver. Its own refusals are ErrCapacity.
+type Gateway interface {
+	// Dial connects to an address, a host and a port. It refuses one that is not public with ErrAddress.
+	Dial(ctx context.Context, organization, address string) (net.Conn, error)
+	// Send returns once the network has time for some bytes that receivers get.
+	Send(ctx context.Context, organization string, bytes int64) error
+	// Work runs do, which works on something of a size, once the organization has a place among all
+	// work that the processors do.
+	Work(ctx context.Context, organization string, bytes int, do func(Place) error) error
+}
+
+// Place is a place among the work that the processors do.
+type Place interface {
+	// Pause lets others go first once the work has had its turn. Work calls it between its steps, and
+	// ends with its error.
+	Pause() error
+	// Outside gives the place back while wait waits for something other than a processor.
+	Outside(wait func() error) error
 }
 
 type Options struct {
-	// Local permits plain HTTP to loopback addresses, for receivers in local development.
-	Local    bool
-	NewLease func() Lease
+	Gateway Gateway
+	// Local permits plain HTTP, for receivers in local development.
+	Local bool
 	// UserAgent names the gateway to a receiver whose own headers name no other. Web application
 	// firewalls often refuse the name that Go sends by itself.
 	UserAgent string
 	// AnswerTimeout bounds the wait for an answer once the request is sent, or is zero when the
 	// context of each call bounds the whole of it.
 	AnswerTimeout time.Duration
+	// Roots are the authorities that receivers may have their certificates from, or nil for those of
+	// the system.
+	Roots *x509.CertPool
 }
 
 // Client calls receivers over HTTPS. It connects to public addresses alone, follows no redirect and
-// keeps no cookie.
+// keeps no cookie. It speaks HTTP/1.1, because each of the frames of HTTP/2 that a receiver may send
+// costs the gateway a thousand times as much as the receiver.
 type Client struct {
-	http      *http.Client
-	transport *http.Transport
-	options   Options
+	Gateway
+	options Options
+	mu      sync.Mutex
+	pools   map[string]*pool
+	swept   time.Time
 }
 
-// New returns a client whose open connections each spend the shared budget, so receivers cannot
-// hold memory that admission does not see.
 func New(options Options) *Client {
-	if options.NewLease == nil {
-		panic("webhooks require shared memory admission")
+	if options.Gateway == nil {
+		panic("webhooks take their share of the gateway")
 	}
-	safeDial := network.SSRFSafeDialContext(connectTimeout)
-	dial := func(ctx context.Context, networkName, address string) (net.Conn, error) {
-		host, _, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		lease := options.NewLease()
-		if !lease.Grow(ConnectionBytes) {
-			lease.Release()
-			return nil, ErrMemory
-		}
-		var conn net.Conn
-		if ip, parseErr := netip.ParseAddr(host); options.Local && parseErr == nil && ip.IsLoopback() {
-			conn, err = (&net.Dialer{Timeout: connectTimeout}).DialContext(ctx, networkName, address)
-		} else {
-			conn, err = safeDial(ctx, networkName, address)
-		}
-		if err != nil {
-			lease.Release()
-			if blocked := (*network.PrivateTargetNotAllowedError)(nil); errors.As(err, &blocked) {
-				err = fmt.Errorf("%w: %w", ErrAddress, err)
-			}
-			return nil, err
-		}
-		return &chargedConn{Conn: conn, release: sync.OnceFunc(lease.Release)}, nil
-	}
-	transport := &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, ForceAttemptHTTP2: true, MaxIdleConns: maxIdle, MaxIdleConnsPerHost: maxIdlePerHost, IdleConnTimeout: idleTimeout, TLSHandshakeTimeout: connectTimeout, ResponseHeaderTimeout: options.AnswerTimeout, MaxResponseHeaderBytes: AnswerLimit, DisableCompression: true, HTTP2: http2health.Config()}
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &Client{http: client, transport: transport, options: options}
+	return &Client{Gateway: options.Gateway, options: options, pools: make(map[string]*pool)}
 }
 
-// Transport is the client's transport, where a test adds the certificate of its receiver.
-func (c *Client) Transport() *http.Transport { return c.transport }
+// pool holds the connections of one organization. A receiver that mixes up the answers on a connection
+// then mixes up only its own.
+type pool struct {
+	*http.Transport
+	used time.Time // guarded by Client.mu
 
-// Close closes the connections that carry no call.
-func (c *Client) Close() { c.transport.CloseIdleConnections() }
-
-type chargedConn struct {
-	net.Conn
-	release func()
+	mu         sync.Mutex
+	connecting map[string]chan struct{} // the connections to an address that begin
 }
 
-func (c *chargedConn) Close() error {
-	c.release()
-	return c.Conn.Close()
-}
-
-// Do sends a request. It refuses plain HTTP outside local development with ErrAddress, and returns
-// ErrMemory when the gateway has no memory for a connection. A caller reads at most AnswerLimit
-// bytes of the answer.
-func (c *Client) Do(request *http.Request) (*http.Response, error) {
+// Do sends a request of an organization. It refuses plain HTTP outside local development with
+// ErrAddress. A caller reads at most AnswerLimit bytes of the answer.
+func (c *Client) Do(organization string, request *http.Request) (*http.Response, error) {
 	if !c.options.Local && request.URL.Scheme != "https" {
 		return nil, ErrAddress
 	}
 	if request.Header.Get("User-Agent") == "" {
 		request.Header.Set("User-Agent", c.options.UserAgent)
 	}
-	return c.http.Do(request)
+	call := request.Context()
+	return c.pool(organization).RoundTrip(request.WithContext(context.WithValue(call, callKey{}, call)))
+}
+
+func (c *Client) pool(organization string) *pool {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if now.Sub(c.swept) > idleTimeout {
+		// The connections of a pool that nobody uses have closed by then, or close within as long.
+		maps.DeleteFunc(c.pools, func(_ string, p *pool) bool { return now.Sub(p.used) > idleTimeout })
+		c.swept = now
+	}
+	p := c.pools[organization]
+	if p == nil {
+		p = &pool{connecting: make(map[string]chan struct{})}
+		dial := func(secure bool) func(context.Context, string, string) (net.Conn, error) {
+			return func(ctx context.Context, _, address string) (net.Conn, error) {
+				return c.connect(ctx, p, organization, address, secure)
+			}
+		}
+		protocols := new(http.Protocols)
+		protocols.SetHTTP1(true)
+		p.Transport = &http.Transport{
+			DialContext: dial(false), DialTLSContext: dial(true), Protocols: protocols, DisableCompression: true,
+			MaxIdleConnsPerHost: maxIdlePerHost, IdleConnTimeout: idleTimeout,
+			ResponseHeaderTimeout: c.options.AnswerTimeout, MaxResponseHeaderBytes: AnswerLimit,
+		}
+		c.pools[organization] = p
+	}
+	p.used = now
+	return p
+}
+
+// Close closes the connections that carry no call.
+func (c *Client) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, p := range c.pools {
+		p.CloseIdleConnections()
+	}
+}
+
+// callKey holds the context of the call for which net/http wants a connection.
+type callKey struct{}
+
+// connect opens a connection for a call. net/http does not end this with the call, because a later
+// call can use the connection. But one that has not begun yet ends then, as each call begins its own.
+func (c *Client) connect(ctx context.Context, p *pool, organization, address string, secure bool) (net.Conn, error) {
+	call := ctx.Value(callKey{}).(context.Context)
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	p.mu.Lock()
+	places := p.connecting[address]
+	if places == nil {
+		places = make(chan struct{}, maxConnecting)
+		p.connecting[address] = places
+	}
+	p.mu.Unlock()
+	select {
+	case places <- struct{}{}:
+		defer func() { <-places }()
+	case <-call.Done():
+		return nil, context.Cause(call)
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+	conn, err := c.Dial(ctx, organization, address)
+	if err != nil || !secure {
+		return conn, err
+	}
+	host, _, _ := net.SplitHostPort(address)
+	beneath := &handshake{Conn: conn, bytes: handshakeBytes, pieces: handshakePieces}
+	secured := tls.Client(beneath, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}, RootCAs: c.options.Roots})
+	err = c.Work(ctx, organization, 0, func(place Place) error {
+		beneath.place = place
+		return secured.HandshakeContext(ctx)
+	})
+	beneath.place = nil
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return secured, nil
+}
+
+// handshake is the connection beneath TLS, which bounds what a receiver sends during the handshake. The
+// organization's place is another's while the gateway waits for that.
+type handshake struct {
+	net.Conn
+	place         Place // or nil once the handshake is over
+	bytes, pieces int
+}
+
+func (h *handshake) Read(data []byte) (n int, err error) {
+	if h.place == nil {
+		return h.Conn.Read(data)
+	}
+	if h.bytes == 0 || h.pieces == 0 {
+		return 0, errHandshake
+	}
+	data = data[:min(len(data), h.bytes)]
+	err = h.place.Outside(func() (err error) {
+		n, err = h.Conn.Read(data)
+		return err
+	})
+	h.bytes -= n
+	h.pieces--
+	return n, err
 }

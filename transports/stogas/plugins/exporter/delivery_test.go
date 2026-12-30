@@ -24,7 +24,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
 
 // A receiver must offer TLS 1.2 or later, which OpenTelemetry collectors and log receivers do by
@@ -46,12 +46,12 @@ func TestDeliveryNeedsTLS12OrLater(t *testing.T) {
 			}}
 			receiver.StartTLS()
 			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, 16<<20))
+			options := testOptions(16 << 20)
+			options.Receivers.Roots = x509.NewCertPool()
+			options.Receivers.Roots.AddCert(receiver.Certificate())
+			e := New(context.Background(), options)
 			defer e.Close()
-			roots := x509.NewCertPool()
-			roots.AddCert(receiver.Certificate())
-			e.client.Transport().TLSClientConfig.RootCAs = roots
-			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
+			e.Start(testConfig(receiver.URL), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 			// A refused handshake earns retries, so the exporter's end ends them.
 			await(t, func() bool { return e.Diagnostics().Delivered == 1 || !tc.want && hellos.Load() > 0 })
 			e.cancel()
@@ -73,9 +73,9 @@ func TestSignedRecordsVerifyAsStandardWebhooks(t *testing.T) {
 	if err := destination.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
-	capture := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "request-id", "", Trace{})
+	capture := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "organization", "request-id", "", Trace{})
 	capture.Finish("request-id", "success", testRecord("request-id"))
 	await(t, func() bool { return e.Diagnostics().Delivered == 1 })
 	got := requests()
@@ -112,9 +112,9 @@ func TestPreviousSecretSignsBesideTheNewOne(t *testing.T) {
 	if err := destination.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
-	capture := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "request-id", "", Trace{})
+	capture := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{destination}}, "organization", "request-id", "", Trace{})
 	capture.Finish("request-id", "success", testRecord("request-id"))
 	await(t, func() bool { return e.Diagnostics().Delivered == 1 })
 	got := requests()
@@ -159,7 +159,7 @@ func (l *pipeListener) Close() error {
 
 func (l *pipeListener) Addr() net.Addr { return &net.UnixAddr{Name: "receiver", Net: "pipe"} }
 
-func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+func (l *pipeListener) connect(ctx context.Context, _ string) (net.Conn, error) {
 	client, server := net.Pipe()
 	select {
 	case l.conns <- server:
@@ -171,14 +171,15 @@ func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) 
 	}
 }
 
-// memoryReceiver serves every request of the engine in memory. The caller
-// closes the server after the engine.
-func memoryReceiver(e *Engine, handler http.HandlerFunc) *http.Server {
+// memoryReceiver serves every request of an engine with the options in memory.
+// The caller closes the server after the engine.
+func memoryReceiver(handler http.HandlerFunc) (*http.Server, Options) {
 	listener := &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 	server := &http.Server{Handler: handler}
 	go server.Serve(listener)
-	e.client.Transport().DialContext = listener.dial
-	return server
+	options := testOptions(64 << 20)
+	options.Receivers.Gateway = webhooktest.Gateway{Connect: listener.connect}
+	return server, options
 }
 
 // attempts records the time of each request that a receiver gets.
@@ -239,8 +240,7 @@ func TestRetryPolicyAndNoRedirect(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var seen attempts
 				var keys sync.Map
-				e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
-				server := memoryReceiver(e, func(w http.ResponseWriter, r *http.Request) {
+				server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
 					io.Copy(io.Discard, r.Body)
 					keys.Store(r.Header.Get("Idempotency-Key"), true)
 					status := tc.answers[min(seen.add(), len(tc.answers))-1]
@@ -257,8 +257,9 @@ func TestRetryPolicyAndNoRedirect(t *testing.T) {
 					}
 					w.WriteHeader(status)
 				})
+				e := New(context.Background(), options)
 				start := time.Now()
-				e.Start(testConfig("http://receiver.example/"), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
+				e.Start(testConfig("http://receiver.example/"), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 				time.Sleep(2 * deliveryWindow)
 				e.Close()
 				server.Close()
@@ -290,8 +291,7 @@ func TestRetryLeavesOutARecordThatReclaimTook(t *testing.T) {
 		var seen attempts
 		var mu sync.Mutex
 		var bodies [][]byte
-		e := New(context.Background(), testOptions(true, 16<<20))
-		server := memoryReceiver(e, func(w http.ResponseWriter, r *http.Request) {
+		server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
 			body, _ := io.ReadAll(r.Body)
 			if seen.add() == 1 {
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -301,13 +301,15 @@ func TestRetryLeavesOutARecordThatReclaimTook(t *testing.T) {
 			bodies = append(bodies, body)
 			mu.Unlock()
 		})
+		e := New(context.Background(), options)
 		destination := exportconfig.Destination{URL: "http://receiver.example/", Format: exportconfig.FormatNDJSON, Compression: exportconfig.CompressionGzip}
 		config := &exportconfig.Config{Destinations: []exportconfig.Destination{destination}}
 		for _, id := range []string{"first", "second"} {
-			e.Start(config, id, "", Trace{}).Finish(id, "success", testRecord(id))
+			e.Start(config, "organization", id, "", Trace{}).Finish(id, "success", testRecord(id))
+			synctest.Wait()
 		}
 		time.Sleep(time.Second)
-		if len(seen.get()) != 1 || e.Reclaim(1) == 0 {
+		if len(seen.get()) != 1 || e.Reclaim("", 1) == 0 {
 			t.Fatalf("%d attempts before the reclaim", len(seen.get()))
 		}
 		time.Sleep(2 * deliveryWindow)
@@ -323,7 +325,7 @@ func TestRetryLeavesOutARecordThatReclaimTook(t *testing.T) {
 		if len(lines) != 1 || json.Unmarshal(lines[0], &record) != nil || record["request_id"] != "second" {
 			t.Fatalf("the retry sent %q", lines)
 		}
-		if d := e.Diagnostics(); d.Delivered != 1 || d.MemoryDropped != 1 || d.Failed != 0 || d.Retried != 1 || d.ReservedBytes != 0 {
+		if d := e.Diagnostics(); d.Delivered != 1 || d.Dropped != 1 || d.Failed != 0 || d.Retried != 1 || d.ReservedBytes != 0 {
 			t.Fatalf("diagnostics %+v", d)
 		}
 	})
@@ -337,8 +339,7 @@ func TestReclaimDuringAnUploadRetriesAtOnce(t *testing.T) {
 		uploading, reclaimed := make(chan struct{}), make(chan struct{})
 		var mu sync.Mutex
 		var delivered []byte
-		e := New(context.Background(), testOptions(true, 64<<20))
-		server := memoryReceiver(e, func(w http.ResponseWriter, r *http.Request) {
+		server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
 			if seen.add() == 1 {
 				io.ReadFull(r.Body, make([]byte, 1<<10))
 				close(uploading)
@@ -352,15 +353,17 @@ func TestReclaimDuringAnUploadRetriesAtOnce(t *testing.T) {
 			mu.Unlock()
 		})
 		config := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: "http://receiver.example/", Format: exportconfig.FormatNDJSON}}}
+		e := New(context.Background(), options)
 		// Both records fit one request, and neither fits the buffers of a connection.
 		for _, id := range []string{"first", "second"} {
-			c := e.Start(config, id, "", Trace{})
+			c := e.Start(config, "organization", id, "", Trace{})
 			c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("x", batchBytes/3) + `"`)}, true)
 			c.Finish(id, "success", testRecord(id))
+			synctest.Wait()
 		}
 		<-uploading
 		cut := time.Now()
-		if e.Reclaim(1) == 0 {
+		if e.Reclaim("", 1) == 0 {
 			t.Fatal("nothing to reclaim")
 		}
 		close(reclaimed)
@@ -377,7 +380,7 @@ func TestReclaimDuringAnUploadRetriesAtOnce(t *testing.T) {
 		if lines := bytes.Split(bytes.TrimSpace(delivered), []byte("\n")); len(lines) != 1 || json.Unmarshal(lines[0], &record) != nil || record["request_id"] != "second" {
 			t.Fatalf("the retry sent %d bytes", len(delivered))
 		}
-		if d := e.Diagnostics(); d.Delivered != 1 || d.MemoryDropped != 1 || d.Failed != 0 || d.ReservedBytes != 0 {
+		if d := e.Diagnostics(); d.Delivered != 1 || d.Dropped != 1 || d.Failed != 0 || d.ReservedBytes != 0 {
 			t.Fatalf("diagnostics %+v", d)
 		}
 	})
@@ -387,13 +390,13 @@ func TestReclaimDuringAnUploadRetriesAtOnce(t *testing.T) {
 // at that hour's URL, also when they finish together.
 func TestBatchesFollowTheURLOfEachHour(t *testing.T) {
 	server, requests := receiver(t, nil)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL + "/logs/{date}/{hour}.ndjson", Format: exportconfig.FormatNDJSON}}}
 	for id, createdAt := range map[string]string{"late": "2026-11-20T10:59:59.900Z", "early": "2026-11-20T11:00:00.050Z", "also-early": "2026-11-20T11:00:00.100Z"} {
 		record := testRecord(id)
 		record["created_at"] = createdAt
-		e.Start(config, id, "", Trace{}).Finish(id, "success", record)
+		e.Start(config, "organization", id, "", Trace{}).Finish(id, "success", record)
 	}
 	await(t, func() bool { return e.Diagnostics().Delivered == 3 })
 	lines := map[string]int{}

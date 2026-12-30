@@ -13,8 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"time"
-
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 const (
@@ -283,7 +281,7 @@ func (b *traceBodies) textSize() int {
 // itself, while a stream's deltas are joined, their text, which is no longer
 // than the events, and for structured messages, the text of each list.
 // Refused memory ends the capture, as every refused admission does, and
-// returns webhookclient.ErrMemory. A record that has no trace form returns another error and
+// returns errMemory. A record that has no trace form returns another error and
 // leaves the capture to its other forms, with the memory that the trace was
 // admitted, which the record releases.
 func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
@@ -300,15 +298,14 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 		}
 	}
 	size := traceSize(len(event)+len(c.metadata), bodies)
-	scratch := &reservation{engine: c.engine, lease: c.engine.options.NewLease()}
+	scratch := c.engine.reserve(c.organization)
 	defer scratch.release()
 	if !scratch.grow(joined) {
-		c.engine.memoryDropped.Add(uint64(len(c.destinations)))
-		c.Discard()
-		return nil, webhookclient.ErrMemory
+		c.end(&c.engine.dropped)
+		return nil, errMemory
 	}
 	if !c.grow(size) {
-		return nil, webhookclient.ErrMemory
+		return nil, errMemory
 	}
 	trace, err := traceSpans(event, c.metadata, c.trace, bodies, v)
 	if err != nil {
@@ -316,7 +313,7 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	}
 	if !c.grow(cap(trace) - size) {
 		clear(trace)
-		return nil, webhookclient.ErrMemory
+		return nil, errMemory
 	}
 	return trace, nil
 }

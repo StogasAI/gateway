@@ -48,7 +48,7 @@ const (
 // organization with the most. The slowest upload goes last, because its client
 // must send the request again.
 func (s *Server) reclaimIdleMemory(needed int64) bool {
-	remaining := needed - s.exports.Reclaim(needed)
+	remaining := needed - s.reclaimExports("", needed)
 	reclaimEach := func(reclaim func() int64) {
 		for remaining > 0 {
 			freed := reclaim()

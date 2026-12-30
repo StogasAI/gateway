@@ -20,7 +20,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
@@ -158,7 +157,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 				return err
 			}
 		}
-		state.Export = r.server.exports.Start(pair.exports, state.RequestID, state.SessionID, exporter.Trace{
+		state.Export = r.server.exports.Start(pair.exports, r.keyConfig.Claims.OrganizationID, state.RequestID, state.SessionID, exporter.Trace{
 			Model: resolution.Deployment.ModelID, Provider: string(catalog.CatalogProvider(resolution.Provider)),
 			TraceID: state.Trace.TraceID, ParentSpanID: state.Trace.ParentSpanID, TraceFlags: state.Trace.Flags, TraceState: state.Trace.State,
 		}).Timed(resolution.PluginClock())
@@ -184,8 +183,13 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 		r.server.markHeld(r.client, state.Authorization.OrganizationID)
 	}
 	// A request without a hold costs nothing, so its export never copies it.
-	if state.Authorization != nil {
-		state.Export.Input(resolution.RawBody(), resolution.Route == catalog.RouteResponses)
+	if state.Authorization != nil && state.Export.Active() {
+		if ended := r.work(func() error {
+			state.Export.Input(resolution.RawBody(), resolution.Route == catalog.RouteResponses)
+			return nil
+		}); ended != nil && err == nil {
+			return ended
+		}
 	}
 	if err != nil {
 		return billingFailure{err}
@@ -199,20 +203,27 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	}
 	// The body names the Azure deployment that the hold chose.
 	if stogas.BindHeldAccount(r.keyConfig, state, wireModel) {
-		if err := r.share.resume(); err != nil {
+		if err := r.work(func() (err error) {
+			if request, err = resolution.ToBifrost(pair.ctx); err == nil {
+				err = stogas.PrepareProviderRequest(pair.ctx, state, request)
+			}
+			return resolution.ClientError(err)
+		}); err != nil {
 			return err
-		}
-		defer r.share.leave()
-		if request, err = resolution.ToBifrost(pair.ctx); err != nil {
-			return resolution.ClientError(err)
-		}
-		if err := stogas.PrepareProviderRequest(pair.ctx, state, request); err != nil {
-			return resolution.ClientError(err)
 		}
 	}
 	pair.request = request
 	pair.releaseInput(resolution)
 	return nil
+}
+
+// work does more of a pair's preparation in the request's place.
+func (r *providerRun) work(do func() error) error {
+	if err := r.share.resume(); err != nil {
+		return err
+	}
+	defer r.share.leave()
+	return do()
 }
 
 // releaseInput drops the input of a pair whose preparation ended.
@@ -253,9 +264,14 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 	if resolution.ScreeningConfig == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(r.client.request.Context(), r.client.responseWait.remaining())
-	defer cancel()
-	err := r.state.Screen(ctx, r.server.screening, resolution.ScreeningConfig)
+	var questions screening.Questions
+	err := r.work(func() (err error) {
+		questions, err = r.state.PrepareScreening(resolution.ScreeningConfig, r.share.pause)
+		return err
+	})
+	if err == nil {
+		err = r.ask(questions)
+	}
 	if err == nil {
 		return nil
 	}
@@ -273,10 +289,22 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 		public.RefusedBy = resolution.RefusedBy(refusal.Service)
 		return screeningFailure{public}
 	}
-	if errors.Is(err, webhookclient.ErrMemory) {
-		return errRequestMemoryCapacity
-	}
 	return err
+}
+
+// ask waits for the answers, and holds the memory that the questions take meanwhile.
+func (r *providerRun) ask(questions screening.Questions) error {
+	if len(questions) == 0 {
+		return nil
+	}
+	bytes := int64(len(questions) * screening.QuestionBytes)
+	if err := r.client.memory.update(func(h *requestHolding) { h.held += bytes }); err != nil {
+		return err
+	}
+	defer func() { _ = r.client.memory.update(func(h *requestHolding) { h.held -= bytes }) }()
+	ctx, cancel := context.WithTimeout(r.client.request.Context(), r.client.responseWait.remaining())
+	defer cancel()
+	return r.state.Screen(ctx, r.server.screening, questions)
 }
 
 // prepareBody runs the pair's local steps up to its provider body: its credential's policy, its

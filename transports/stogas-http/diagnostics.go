@@ -25,6 +25,7 @@ import (
 
 type privateNodeDiagnostics struct {
 	Exports                exporter.Diagnostics           `json:"exports"`
+	Receivers              receiverDiagnostics            `json:"receivers"`
 	OmittedOperationalLogs int                            `json:"omittedOperationalLogs"`
 	OmittedChutes          int                            `json:"omittedChutes"`
 	DetailsUnavailable     bool                           `json:"detailsUnavailable"`
@@ -119,6 +120,7 @@ func (s *Server) privateDiagnosticsSnapshot(details bool) privateNodeDiagnostics
 	}
 	result.Process = currentProcessDiagnostics(s.startedAt)
 	result.Exports = s.exports.Diagnostics()
+	result.Receivers = s.receivers.diagnostics()
 	result.NetworkLists = s.networkLists.diagnostics()
 	if s.httpErrors != nil {
 		result.HTTPServerErrors = s.httpErrors.errors.Load()

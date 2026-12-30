@@ -32,6 +32,9 @@ const (
 	messageType         = "request.screening"
 	// maxReasonBytes bounds what a service tells the caller, which an error message holds.
 	maxReasonBytes = 500
+	// QuestionBytes is the memory that a question takes until it has its answer, beside the message that
+	// it shares with others. Go 1.27 measured 13 KiB, mostly goroutine stacks.
+	QuestionBytes = 20 << 10
 )
 
 // Refusal is a service's no, or the lack of an answer from one that must allow the request.
@@ -192,36 +195,77 @@ func (r *Run) Metrics() *plugins.ScreeningMetrics {
 	return &plugins.ScreeningMetrics{Asked: r.asked, Unanswered: r.unanswered}
 }
 
-// Ask asks every service at once and returns nil when all of them allow the request. The first
-// answer that decides against it ends the question with a Refusal, as does a service that must allow
-// the request and gives no answer. When ctx ends first, the error is the context's.
-// webhookclient.ErrMemory is the gateway's own lack of memory, which lets no request pass
-// unchecked.
-func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []screeningconfig.Service, message *Message) error {
-	if len(services) == 0 {
-		return nil
-	}
-	type question struct {
-		service screeningconfig.Service
-		payload payload
-		key     questionKey
-	}
-	var questions []question
+// Questions are what the services of a pair still have to answer about a request.
+type Questions []question
+
+type question struct {
+	service screeningconfig.Service
+	payload payload
+	key     questionKey
+	header  http.Header
+}
+
+// Prepare readies the questions, which hashes and signs the message for each service. That is work for
+// a processor, so pause lets others go first between its steps, and ends it with an error. An answer
+// that the request has already can refuse it, with a Refusal.
+func (r *Run) Prepare(services []screeningconfig.Service, message *Message, pause func() error) (Questions, error) {
+	var questions Questions
 	for _, service := range services {
 		payload, err := message.payload(service)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		q := question{service: service, payload: payload, key: questionKey{service.Identity(), payload.hash}}
 		known, asked := r.answers[q.key]
 		if !asked {
 			questions = append(questions, q)
 		} else if err := known.verdict(service); err != nil {
-			return err
+			return nil, err
+		}
+		if err := pause(); err != nil {
+			return nil, err
 		}
 	}
+	for i := range questions {
+		questions[i].sign()
+		if err := pause(); err != nil {
+			return nil, err
+		}
+	}
+	return questions, nil
+}
+
+// sign sets the headers that a service gets with its message.
+func (q *question) sign() {
+	q.header = make(http.Header, len(q.service.Headers)+5)
+	for name, value := range q.service.Headers {
+		q.header.Set(name, value)
+	}
+	q.header.Set("Content-Type", "application/json")
+	// The key lets net/http send a question again when a reused connection closed before the
+	// service saw it, and lets the service tell the two apart from two questions.
+	id := "msg_" + rand.Text()
+	q.header.Set("Idempotency-Key", id)
+	if keys := webhook.SigningKeys(q.service.SigningSecret, q.service.PreviousSigningSecret); keys != nil {
+		maps.Copy(q.header, webhook.Sign(keys, id, time.Now(), q.payload.parts...))
+	}
+}
+
+// Ask asks every service at once and returns nil when all of them allow the request. The first
+// answer that decides against it ends the questions with a Refusal, as does a service that must allow
+// the request and gives no answer. When ctx ends first, the error is the context's.
+// webhookclient.ErrCapacity is the gateway's own lack of room, which lets no request pass unchecked.
+func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organization string, questions Questions) error {
 	if len(questions) == 0 {
 		return nil
+	}
+	var bytes int64
+	for _, q := range questions {
+		bytes += q.payload.size
+	}
+	// The network belongs to all organizations, so waiting for it takes nothing of a service's time.
+	if err := client.Send(ctx, organization, bytes); err != nil {
+		return err
 	}
 	asking, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -235,7 +279,7 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []
 	results := make(chan result, len(questions))
 	for _, q := range questions {
 		go func() {
-			said, err := ask(asking, client, q.service, source, q.payload)
+			said, err := q.ask(asking, client, organization, source)
 			results <- result{q, said, err}
 		}()
 	}
@@ -264,32 +308,21 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, services []
 
 // ask sends a service its message once. A caller whose request fails sends it again, so a question
 // is never repeated here, beyond what net/http does when a reused connection has closed. A service
-// that gives no answer decides nothing, and the error is webhookclient.ErrMemory alone, which is
+// that gives no answer decides nothing, and the error is webhookclient.ErrCapacity alone, which is
 // the gateway's failure and not the service's.
-func ask(ctx context.Context, client *webhookclient.Client, service screeningconfig.Service, source *source, message payload) (answer, error) {
-	ctx, cancel := context.WithTimeout(ctx, service.Timeout())
+func (q question) ask(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {
+	ctx, cancel := context.WithTimeout(ctx, q.service.Timeout())
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, service.URL, source.body(message.parts))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, q.service.URL, source.body(q.payload.parts))
 	if err != nil {
 		return answer{}, nil
 	}
-	request.GetBody = func() (io.ReadCloser, error) { return source.body(message.parts), nil }
-	request.ContentLength = message.size
-	for name, value := range service.Headers {
-		request.Header.Set(name, value)
-	}
-	request.Header.Set("Content-Type", "application/json")
-	// The key lets net/http send a question again when a reused connection closed before the
-	// service saw it, and lets the service tell the two apart from two questions.
-	id := "msg_" + rand.Text()
-	request.Header.Set("Idempotency-Key", id)
-	if keys := webhook.SigningKeys(service.SigningSecret, service.PreviousSigningSecret); keys != nil {
-		maps.Copy(request.Header, source.sign(keys, id, message.parts))
-	}
-	response, err := client.Do(request)
+	request.GetBody = func() (io.ReadCloser, error) { return source.body(q.payload.parts), nil }
+	request.ContentLength, request.Header = q.payload.size, q.header
+	response, err := client.Do(organization, request)
 	switch {
-	case errors.Is(err, webhookclient.ErrMemory):
-		return answer{}, webhookclient.ErrMemory
+	case errors.Is(err, webhookclient.ErrCapacity):
+		return answer{}, err
 	case err != nil:
 		return answer{}, nil
 	}
@@ -370,16 +403,6 @@ func (s *source) stop() {
 	s.mu.Lock()
 	s.stopped = true
 	s.mu.Unlock()
-}
-
-// sign returns the signature headers of a message, or none when its question has ended.
-func (s *source) sign(keys [][]byte, id string, parts [][]byte) map[string][]string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.stopped {
-		return nil
-	}
-	return webhook.Sign(keys, id, time.Now(), parts...)
 }
 
 func (s *source) body(parts [][]byte) io.ReadCloser { return &body{source: s, parts: parts} }

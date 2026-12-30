@@ -19,9 +19,9 @@ func TestCapturedResponsesDescribeGeneratedFiles(t *testing.T) {
 		stopped   = `{"id":"ig_2","type":"image_generation_call","status":"generating"}`
 		message   = `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"aGVsbG8="}]}`
 	)
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
-	c := e.Start(testConfig("https://example.com/webhook"), "id", "", Trace{})
+	c := e.Start(testConfig("https://example.com/webhook"), "organization", "id", "", Trace{})
 	defer c.Discard()
 	c.Response([]byte(`{"id":"resp_1","output":[` + generated + `,` + stopped + `,` + message + `]}`))
 	same(t, c.response, `{"id":"resp_1","output":[`+described+`,`+stopped+`,`+message+`]}`)

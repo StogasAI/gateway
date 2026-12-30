@@ -325,7 +325,7 @@ func TestPreparationIsChargedOnceTheRequestHasItsPlace(t *testing.T) {
 		body, prepared := heldByteCost*int64(cap(ctx.body)), heldByteCost*int64(cap(ctx.body))+(preparationByteCost-heldByteCost)*int64(len(ctx.body))
 		ctx.memory, _ = server.memory.acquire(cap(ctx.body))
 		other, _ := shareRequest(smallRequest)
-		held, err := server.share.enter(other, "other")
+		held, err := server.share.enter(other, "other", len(other.body))
 		if err != nil {
 			t.Fatal(err)
 		}

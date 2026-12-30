@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -22,6 +23,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
 
 type testLease struct {
@@ -45,10 +47,12 @@ func (l *testLease) Release() {
 	l.mu.Unlock()
 }
 
-// Each lease, including each connection's, gets the same limit.
-func testOptions(local bool, limit int) Options {
-	return Options{Local: local, NewLease: func() Lease { return &testLease{limit: limit} }}
+// Each lease gets the same limit.
+func testOptions(limit int) Options {
+	return Options{Receivers: testReceivers, NewLease: func(string) Lease { return &testLease{limit: limit} }}
 }
+
+var testReceivers = webhookclient.Options{Gateway: webhooktest.Gateway{}, Local: true}
 
 // budgetLease spends one budget shared by every lease.
 type budgetLease struct {
@@ -119,12 +123,12 @@ func TestFullJSONDeliveryAndDetachedOwnership(t *testing.T) {
 				io.WriteString(w, "accepted")
 			}))
 			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, 16<<20))
+			e := New(context.Background(), testOptions(16<<20))
 			defer e.Close()
 			config := testConfig(receiver.URL + "/webhook")
 			config.Destinations[0].Headers = map[string]string{"Authorization": "Bearer destination-secret"}
 			config.Destinations = append(config.Destinations, config.Destinations[0])
-			c := e.Start(config, "id", "", Trace{})
+			c := e.Start(config, "organization", "id", "", Trace{})
 			config.Destinations[0].Headers["Authorization"] = "changed"
 			message, _ := json.Marshal(strings.Repeat("large prompt 世界 ", 65536))
 			body := map[string]json.RawMessage{"input": message, "temperature": json.RawMessage(`0.25`), "tools": json.RawMessage(`[{"type":"custom","name":"freeform"}]`)}
@@ -212,8 +216,8 @@ func TestDestinationsWithoutContent(t *testing.T) {
 	}
 	for _, streaming := range []bool{false, true} {
 		clear(received)
-		e := New(context.Background(), testOptions(true, 16<<20))
-		c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL + "/content"}, withoutContent}}, "id", "", Trace{})
+		e := New(context.Background(), testOptions(16<<20))
+		c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL + "/content"}, withoutContent}}, "organization", "id", "", Trace{})
 		c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"prompt"`)}, true)
 		output, field := `{"output":"answer"}`, "response"
 		if streaming {
@@ -234,8 +238,8 @@ func TestDestinationsWithoutContent(t *testing.T) {
 		checkMetadataOnly()
 	}
 	clear(received)
-	e := New(context.Background(), testOptions(true, 16<<20))
-	c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{withoutContent}}, "id", "", Trace{})
+	e := New(context.Background(), testOptions(16<<20))
+	c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{withoutContent}}, "organization", "id", "", Trace{})
 	reserved := e.Diagnostics().ReservedBytes
 	c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("prompt ", 4096) + `"`)}, true)
 	c.Response([]byte(`{"output":"answer"}`))
@@ -251,15 +255,15 @@ func TestMemoryPressureDropsWholeCapture(t *testing.T) {
 	var received atomic.Int32
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 8192+deliveryStateBytes))
+	e := New(context.Background(), testOptions(8192+deliveryStateBytes))
 	defer e.Close()
-	c := e.Start(testConfig(receiver.URL), "id", "", Trace{})
+	c := e.Start(testConfig(receiver.URL), "organization", "id", "", Trace{})
 	c.Input(map[string]json.RawMessage{"model": json.RawMessage(`"model"`)}, false)
 	c.Event([]byte(`{"delta":"hello"}`))
 	c.Event([]byte(`{"delta":"` + strings.Repeat("x", 8192) + `"}`))
 	c.Finish("dropped", "success", testRecord("dropped"))
 	e.Close()
-	if d := e.Diagnostics(); received.Load() != 0 || d.MemoryDropped != 1 || d.ReservedBytes != 0 {
+	if d := e.Diagnostics(); received.Load() != 0 || d.Dropped != 1 || d.ReservedBytes != 0 {
 		t.Fatalf("partial export or leak: %+v", d)
 	}
 }
@@ -267,10 +271,10 @@ func TestMemoryPressureDropsWholeCapture(t *testing.T) {
 // A capture dropped at the start keeps the request record's export section,
 // which receivers need to find the records that never arrived.
 func TestMemoryPressureAtStartKeepsExportCoverage(t *testing.T) {
-	e := New(context.Background(), testOptions(true, deliveryStateBytes))
+	e := New(context.Background(), testOptions(deliveryStateBytes))
 	defer e.Close()
 	clock := &plugins.Clock{}
-	c := e.Start(testConfig("http://127.0.0.1:1"), "id", "", Trace{}).Timed(clock)
+	c := e.Start(testConfig("http://127.0.0.1:1"), "organization", "id", "", Trace{}).Timed(clock)
 	if c == nil || c.Active() {
 		t.Fatalf("dropped capture = %+v, want an inactive capture", c)
 	}
@@ -279,39 +283,8 @@ func TestMemoryPressureAtStartKeepsExportCoverage(t *testing.T) {
 		t.Fatalf("a dropped capture took %v", took)
 	}
 	c.Finish("dropped", "success", testRecord("dropped"))
-	if d := e.Diagnostics(); d.MemoryDropped != 1 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
+	if d := e.Diagnostics(); d.Dropped != 1 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
 		t.Fatalf("diagnostics = %+v, want one memory drop and nothing retained", d)
-	}
-}
-
-func TestConnectionsSpendSharedMemoryUntilClosed(t *testing.T) {
-	var received atomic.Int32
-	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
-		received.Add(1)
-	}))
-	defer receiver.Close()
-	var spent atomic.Int64
-	export := func(budget int64) Diagnostics {
-		e := New(context.Background(), Options{Local: true, NewLease: func() Lease { return &budgetLease{spent: &spent, budget: budget} }})
-		e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-		await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-		// The finished record is released; only the idle connection stays charged.
-		if budget > webhookclient.ConnectionBytes && spent.Load() != webhookclient.ConnectionBytes {
-			t.Fatalf("idle connection charge = %d", spent.Load())
-		}
-		e.Close()
-		if spent.Load() != 0 {
-			t.Fatalf("closed exporter kept %d bytes", spent.Load())
-		}
-		return e.Diagnostics()
-	}
-	// The record fits, but its connection does not.
-	if d := export(16384 + deliveryStateBytes); received.Load() != 0 || d.MemoryDropped != 1 || d.Failed != 0 {
-		t.Fatalf("connection opened without memory: %+v", d)
-	}
-	if d := export(1 << 20); received.Load() != 1 || d.Delivered != 1 {
-		t.Fatalf("charged connection did not deliver: %+v", d)
 	}
 }
 
@@ -331,16 +304,16 @@ func TestSlowReceiverDoesNotDelayOtherDestinations(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	e := New(context.Background(), testOptions(true, 1<<20))
+	e := New(context.Background(), testOptions(1<<20))
 	defer e.Close()
 	defer close(release)
 	slow := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL, Headers: map[string]string{"Authorization": "Bearer slow"}}}}
 	fast := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL, Headers: map[string]string{"Authorization": "Bearer fast"}}}}
 	for i := range 4 * destinationAttempts {
-		e.Start(slow, "id", "", Trace{}).Finish(fmt.Sprint("slow", i), "success", testRecord("slow"))
+		e.Start(slow, "organization", "id", "", Trace{}).Finish(fmt.Sprint("slow", i), "success", testRecord("slow"))
 	}
 	for i := range 20 {
-		e.Start(fast, "id", "", Trace{}).Finish(fmt.Sprint("fast", i), "success", testRecord("fast"))
+		e.Start(fast, "organization", "id", "", Trace{}).Finish(fmt.Sprint("fast", i), "success", testRecord("fast"))
 	}
 	// Wait for the exporter's own counts: the receiver sees a request before its response is
 	// recorded, and a delivery counts as delivered before it stops being pending.
@@ -360,28 +333,38 @@ func TestReclaimReleasesOldestRecordsFirst(t *testing.T) {
 		<-done
 	}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 64<<20))
+	e := New(context.Background(), testOptions(64<<20))
 	defer e.Close()
 	defer close(done)
 	reserved := make([]int64, 3)
 	for i := range reserved {
 		before := e.Diagnostics().ReservedBytes
-		c := e.Start(testConfig(receiver.URL), "id", "", Trace{})
+		c := e.Start(testConfig(receiver.URL), "organization", "id", "", Trace{})
 		c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("x", 16<<20) + `"`)}, true)
 		c.Finish(fmt.Sprint(i), "success", testRecord(fmt.Sprint(i)))
-		reserved[i] = e.Diagnostics().ReservedBytes - before
 		<-uploading
+		reserved[i] = e.Diagnostics().ReservedBytes - before
 	}
-	if freed := e.Reclaim(1); freed != reserved[0] || e.Diagnostics().ReservedBytes != reserved[1]+reserved[2] {
+	if freed := e.Reclaim("", 1); freed != reserved[0] || e.Diagnostics().ReservedBytes != reserved[1]+reserved[2] {
 		t.Fatalf("reclaimed %d of %v, diagnostics %+v", freed, reserved, e.Diagnostics())
 	}
-	if freed := e.Reclaim(reserved[1] + 1); freed != reserved[1]+reserved[2] || e.Diagnostics().ReservedBytes != 0 {
+	if freed := e.Reclaim("", reserved[1]+1); freed != reserved[1]+reserved[2] || e.Diagnostics().ReservedBytes != 0 {
 		t.Fatalf("reclaimed %d, diagnostics %+v", freed, e.Diagnostics())
 	}
 	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-	if d := e.Diagnostics(); d.MemoryDropped != 3 || d.Failed != 0 || d.Delivered != 0 || e.Reclaim(1) != 0 {
+	if d := e.Diagnostics(); d.Dropped != 3 || d.Failed != 0 || d.Delivered != 0 || e.Reclaim("", 1) != 0 {
 		t.Fatalf("reclaimed deliveries: %+v", d)
 	}
+}
+
+// waiting counts the finished records of an organization that the engine holds.
+func waiting(e *Engine, organization string) int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if of := e.records[organization]; of != nil {
+		return of.Len()
+	}
+	return 0
 }
 
 func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
@@ -395,7 +378,7 @@ func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
 	}))
 	defer receiver.Close()
 	defer close(release)
-	e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
+	e := New(context.Background(), testOptions(64<<10))
 	config := testConfig(receiver.URL)
 	var workers sync.WaitGroup
 	for w := range 6 {
@@ -403,7 +386,7 @@ func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
 		go func(w int) {
 			defer workers.Done()
 			for i := range 120 {
-				e.Start(config, "id", "", Trace{}).Finish(fmt.Sprint(w, i), "success", testRecord(fmt.Sprint(w, i)))
+				e.Start(config, "organization", "id", "", Trace{}).Finish(fmt.Sprint(w, i), "success", testRecord(fmt.Sprint(w, i)))
 			}
 		}(w)
 	}
@@ -413,71 +396,74 @@ func TestConcurrentDeliveryAndShutdownRelease(t *testing.T) {
 		workers.Go(func() { ; e.Close() })
 	}
 	workers.Wait()
-	if d := e.Diagnostics(); d.PendingDeliveries != 0 || d.ReservedBytes != 0 || d.Failed != 720 || e.Start(config, "id", "", Trace{}).Active() {
+	if d := e.Diagnostics(); d.PendingDeliveries != 0 || d.ReservedBytes != 0 || d.Failed != 720 || e.Start(config, "organization", "id", "", Trace{}).Active() {
 		t.Fatalf("shutdown leak: %+v", d)
 	}
 }
 
-func TestHTTPSCertificateValidationAndPublicNetworkBoundary(t *testing.T) {
+// securedReceiver serves over TLS, and returns the options of an engine that trusts it.
+func securedReceiver(t *testing.T, handler http.HandlerFunc) (*httptest.Server, Options) {
+	receiver := httptest.NewTLSServer(handler)
+	t.Cleanup(receiver.Close)
+	options := testOptions(16 << 20)
+	options.Receivers.Roots = x509.NewCertPool()
+	options.Receivers.Roots.AddCert(receiver.Certificate())
+	return receiver, options
+}
+
+// What keeps a receiver from getting a record as long as it stands ends the delivery at once.
+func TestLastingRefusalsGetNoRetry(t *testing.T) {
 	var received atomic.Int32
-	receiver := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		received.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(200)
-	}))
-	defer receiver.Close()
-	for _, tc := range []struct{ local, trust, want bool }{{true, true, true}, {true, false, false}, {false, true, false}} {
-		t.Run(fmt.Sprint(tc), func(t *testing.T) {
-			e := New(context.Background(), testOptions(tc.local, 16<<20))
-			defer e.Close()
-			if tc.trust {
-				roots := x509.NewCertPool()
-				roots.AddCert(receiver.Certificate())
-				e.client.Transport().TLSClientConfig.RootCAs = roots
-			}
-			e.Start(testConfig(receiver.URL), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-			await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-			if (e.Diagnostics().Delivered == 1) != tc.want {
-				t.Fatalf("TLS delivery %+v", e.Diagnostics())
-			}
-		})
+	receiver, trusts := securedReceiver(t, func(w http.ResponseWriter, r *http.Request) { received.Add(1) })
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
+	defer plain.Close()
+	hosted := testOptions(16 << 20)
+	hosted.Receivers.Local = false
+	inside := testOptions(16 << 20)
+	inside.Receivers.Gateway = webhooktest.Gateway{Connect: func(context.Context, string) (net.Conn, error) {
+		return nil, fmt.Errorf("%w: localhost", webhookclient.ErrAddress)
+	}}
+	for name, tc := range map[string]struct {
+		options Options
+		url     string
+	}{
+		"a certificate of an unknown authority": {testOptions(16 << 20), receiver.URL},
+		"a certificate for another name":        {trusts, strings.Replace(receiver.URL, "127.0.0.1", "localhost", 1)},
+		"no TLS":                                {trusts, strings.Replace(plain.URL, "http://", "https://", 1)},
+		"plain HTTP outside local development":  {hosted, plain.URL},
+		"an address inside the network":         {inside, plain.URL},
+	} {
+		e := New(context.Background(), tc.options)
+		e.Start(testConfig(tc.url), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
+		await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
+		e.Close()
+		if d := e.Diagnostics(); d.Failed != 1 || d.Delivered != 0 || d.Retried != 0 {
+			t.Errorf("%s: %+v", name, d)
+		}
 	}
-	if received.Load() != 1 {
-		t.Fatalf("invalid TLS/private request reached receiver: %d", received.Load())
+	if received.Load() != 0 {
+		t.Errorf("%d records arrived", received.Load())
 	}
 }
 
 func TestHTTPEarlyRejectionReleasesRequestBody(t *testing.T) {
-	for _, http2 := range []bool{false, true} {
-		t.Run(fmt.Sprintf("http2=%v", http2), func(t *testing.T) {
-			receiver := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if (r.ProtoMajor == 2) != http2 {
-					t.Error("wrong HTTP protocol")
-				}
-				// Reject credentials before reading a potentially large upload.
-				w.WriteHeader(http.StatusUnauthorized)
-			}))
-			receiver.EnableHTTP2 = http2
-			receiver.StartTLS()
-			defer receiver.Close()
-			e := New(context.Background(), testOptions(true, 1))
-			defer e.Close()
-			roots := x509.NewCertPool()
-			roots.AddCert(receiver.Certificate())
-			e.client.Transport().TLSClientConfig.RootCAs = roots
-			for range 32 {
-				body := []byte(strings.Repeat("x", 2<<20))
-				r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", reservation: &reservation{engine: e, lease: &testLease{}}}
-				r.payloads[formJSONContent] = payload{parts: [][]byte{body}, size: int64(len(body))}
-				d := destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}
-				result, _ := e.client.send(context.Background(), d, []entry{r.entry(d)})
-				// The last delivery can erase the payload while the transport still reads.
-				r.release()
-				if result.delivered || result.retryable {
-					t.Fatal("authentication rejection accepted or retried")
-				}
-			}
-		})
+	receiver, options := securedReceiver(t, func(w http.ResponseWriter, r *http.Request) {
+		// Reject credentials before reading a potentially large upload.
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	e := New(context.Background(), options)
+	defer e.Close()
+	for range 32 {
+		body := []byte(strings.Repeat("x", 2<<20))
+		r := &record{ctx: context.Background(), cancel: func() {}, requestID: "id", reservation: &reservation{engine: e, lease: &testLease{}}}
+		r.payloads[formJSONContent] = payload{parts: [][]byte{body}, size: int64(len(body))}
+		d := destination{Destination: testConfig(receiver.URL).Destinations[0], content: true}
+		result, _ := e.client.send(context.Background(), d, []entry{r.entry(d)})
+		// The last delivery can erase the payload while the transport still reads.
+		r.release()
+		if result.delivered || result.retryable {
+			t.Fatal("authentication rejection accepted or retried")
+		}
 	}
 }
 
@@ -500,7 +486,7 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 			}
 		}},
 		// A body that never ends holds the attempt no longer than an answer may take.
-		{name: "stalled body", attempts: [2]int{1, 1}, took: AttemptTimeout, delivered: true, respond: func(w http.ResponseWriter, r *http.Request) {
+		{name: "stalled body", attempts: [2]int{1, 1}, took: attemptTimeout, delivered: true, respond: func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			w.(http.Flusher).Flush()
 			<-r.Context().Done()
@@ -525,14 +511,14 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				var attempts atomic.Int32
-				e := New(context.Background(), testOptions(true, webhookclient.ConnectionBytes))
-				server := memoryReceiver(e, func(w http.ResponseWriter, r *http.Request) {
+				server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
 					io.Copy(io.Discard, r.Body)
 					attempts.Add(1)
 					tc.respond(w, r)
 				})
+				e := New(context.Background(), options)
 				start := time.Now()
-				e.Start(testConfig("http://receiver.example/"), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
+				e.Start(testConfig("http://receiver.example/"), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 				for e.Diagnostics().PendingDeliveries != 0 {
 					time.Sleep(10 * time.Millisecond)
 				}
@@ -547,36 +533,6 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 				}
 			})
 		})
-	}
-}
-
-func TestHostedDeliveryRejectsLoopbackHostnames(t *testing.T) {
-	var received atomic.Int32
-	receiver := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
-	defer receiver.Close()
-	e := New(context.Background(), testOptions(false, webhookclient.ConnectionBytes))
-	defer e.Close()
-	roots := x509.NewCertPool()
-	roots.AddCert(receiver.Certificate())
-	e.client.Transport().TLSClientConfig.RootCAs = roots
-	url := strings.Replace(receiver.URL, "127.0.0.1", "localhost", 1)
-	e.Start(testConfig(url), "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
-	if received.Load() != 0 || e.Diagnostics().Delivered != 0 {
-		t.Fatal("hosted delivery reached a loopback receiver through its hostname")
-	}
-	// The address stays refused, so the record fails without a retry.
-	if diagnostics := e.Diagnostics(); diagnostics.Retried != 0 || diagnostics.Failed != 1 {
-		t.Fatalf("a refused address ended with %+v", diagnostics)
-	}
-}
-
-// A retry must not wait on an HTTP/2 connection that stopped answering.
-func TestDeliveryChecksItsHTTP2Connections(t *testing.T) {
-	client := newDeliveryClient(testOptions(false, 1<<20))
-	defer client.Close()
-	if client.Transport().HTTP2 == nil || client.Transport().HTTP2.SendPingTimeout == 0 {
-		t.Fatal("export delivery does not check its HTTP/2 connections")
 	}
 }
 
@@ -604,11 +560,11 @@ func TestHeldExportKeepsOnlyWhatItSendsLater(t *testing.T) {
 	started := kept - int64(len(response)) + deliveryStateBytes
 	spent := &atomic.Int64{}
 	budget := func(bytes int64) Options {
-		return Options{Local: true, NewLease: func() Lease { return &budgetLease{spent: spent, budget: bytes} }}
+		return Options{Receivers: testReceivers, NewLease: func(string) Lease { return &budgetLease{spent: spent, budget: bytes} }}
 	}
 	hold := func(e *Engine) *Held {
 		t.Helper()
-		c := e.Start(config, "id", "", Trace{})
+		c := e.Start(config, "organization", "id", "", Trace{})
 		c.Response(response)
 		held := c.Hold()
 		if held == nil || c.Active() {
@@ -632,7 +588,7 @@ func TestHeldExportKeepsOnlyWhatItSendsLater(t *testing.T) {
 	if d := e.Diagnostics(); d.ReservedBytes != 0 {
 		t.Fatalf("a discarded export kept memory: %+v", d)
 	}
-	if e.Start(&exportconfig.Config{}, "id", "", Trace{}).Hold() != nil {
+	if e.Start(&exportconfig.Config{}, "organization", "id", "", Trace{}).Hold() != nil {
 		t.Fatal("a capture without destinations holds nothing")
 	}
 
@@ -641,14 +597,15 @@ func TestHeldExportKeepsOnlyWhatItSendsLater(t *testing.T) {
 	pressed := New(context.Background(), budget(kept+started+deliveryStateBytes/2))
 	defer pressed.Close()
 	held := hold(pressed)
-	other := pressed.Start(config, "id", "", Trace{})
+	other := pressed.Start(config, "organization", "id", "", Trace{})
 	held.Finish("first-repeat", "success", testRecord("first-repeat"))
-	if d := pressed.Diagnostics(); d.MemoryDropped != 1 || d.ReservedBytes != started || d.PendingDeliveries != 0 {
+	await(t, func() bool { return pressed.Diagnostics().PendingDeliveries == 0 })
+	if d := pressed.Diagnostics(); d.Dropped != 1 || d.ReservedBytes != started {
 		t.Fatalf("memory pressure: %+v", d)
 	}
 	other.Discard()
 
-	closed := New(context.Background(), testOptions(true, 1<<20))
+	closed := New(context.Background(), testOptions(1<<20))
 	held = hold(closed)
 	closed.Close()
 	held.Finish("first-repeat", "success", testRecord("first-repeat"))
@@ -727,7 +684,7 @@ func TestSampleChoosesRecordsByRequestAndOutcome(t *testing.T) {
 		}
 		config.Destinations = append(config.Destinations, d)
 	}
-	e := New(context.Background(), testOptions(true, 64<<20))
+	e := New(context.Background(), testOptions(64<<20))
 	want := map[string]map[string]bool{}
 	deliveries := 0
 	for i := range 240 {
@@ -743,7 +700,7 @@ func TestSampleChoosesRecordsByRequestAndOutcome(t *testing.T) {
 				want[path][id], deliveries = true, deliveries+1
 			}
 		}
-		c := e.Start(config, id, "", Trace{})
+		c := e.Start(config, "organization", id, "", Trace{})
 		c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"prompt"`)}, true)
 		c.Response([]byte(`{"output":"answer"}`))
 		if !c.Due(outcome) {
@@ -761,7 +718,7 @@ func TestSampleChoosesRecordsByRequestAndOutcome(t *testing.T) {
 	if len(want["/tenth"]) == 0 || len(want["/tenth"]) == 240 || len(want["/failures"]) != 96 || len(want["/every"]) != 240 {
 		t.Fatalf("the test's requests do not exercise the samples: %d, %d, %d", len(want["/tenth"]), len(want["/failures"]), len(want["/every"]))
 	}
-	if d := e.Diagnostics(); d.Delivered != uint64(deliveries) || d.Failed != 0 || d.MemoryDropped != 0 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
+	if d := e.Diagnostics(); d.Delivered != uint64(deliveries) || d.Failed != 0 || d.Dropped != 0 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
 		t.Fatalf("diagnostics = %+v, want %d deliveries and nothing else", d, deliveries)
 	}
 }
@@ -806,7 +763,7 @@ func TestSampleBySessionKeepsSessionsWhole(t *testing.T) {
 	if err != nil || len(config.Destinations) != 3 {
 		t.Fatalf("combined = %+v, %v", config, err)
 	}
-	e := New(context.Background(), testOptions(true, 64<<20))
+	e := New(context.Background(), testOptions(64<<20))
 	want := map[string]map[string]got{"/sessions": {}, "/both": {}}
 	whole, absent, alone := 0, 0, 0
 	// Sessions 0 to 39 send twelve requests each; the last sixty requests name no session.
@@ -840,7 +797,7 @@ func TestSampleBySessionKeepsSessionsWhole(t *testing.T) {
 		case i%12 == 0:
 			absent++
 		}
-		c := e.Start(config, id, session, Trace{})
+		c := e.Start(config, "organization", id, session, Trace{})
 		if c.Due(outcome) != due {
 			t.Fatalf("%s in %q: due = %v, want %v", id, session, c.Due(outcome), due)
 		}
@@ -871,7 +828,7 @@ func TestSampleBySessionKeepsSessionsWhole(t *testing.T) {
 		t.Fatalf("the shared receiver got %d records with bodies and %d without", bodies, bare)
 	}
 	deliveries := uint64(len(want["/sessions"]) + len(want["/both"]))
-	if d := e.Diagnostics(); d.Delivered != deliveries || d.Failed != 0 || d.MemoryDropped != 0 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
+	if d := e.Diagnostics(); d.Delivered != deliveries || d.Failed != 0 || d.Dropped != 0 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 {
 		t.Fatalf("diagnostics = %+v, want %d deliveries and nothing else", d, deliveries)
 	}
 }
@@ -884,13 +841,13 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 	var received atomic.Int32
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { received.Add(1) }))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	off := exportconfig.Content{}
 	inside, outside := requestAt(t, 0, 0.1), requestAt(t, 0.3, 1)
 	tenth := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL, Sample: &exportconfig.Sample{0.1, 0.1, 0.1, 0.1, 0.1}}}}
 
-	c := e.Start(tenth, outside, "", Trace{})
+	c := e.Start(tenth, "organization", outside, "", Trace{})
 	if c != nil || c.Active() || c.Timed(&plugins.Clock{}) != nil || c.Hold() != nil || e.Diagnostics().ReservedBytes != 0 {
 		t.Fatalf("a request outside every sample started a capture: %+v", e.Diagnostics())
 	}
@@ -907,17 +864,17 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 
 	// The highest rate of any outcome decides whether the request starts a capture.
 	successes := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL, Sample: &exportconfig.Sample{0.3, 0, 0, 0, 0}}}}
-	if e.Start(successes, outside, "", Trace{}) != nil {
+	if e.Start(successes, "organization", outside, "", Trace{}) != nil {
 		t.Fatal("a request outside the highest rate started a capture")
 	}
-	c = e.Start(successes, inside, "", Trace{})
+	c = e.Start(successes, "organization", inside, "", Trace{})
 	c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"prompt"`)}, true)
 	c.Response([]byte(`{"error":{}}`))
 	if !c.Active() || !c.Due("success") || c.Due("failed") || c.Due("rejected") || c.Due("cancelled") || c.Due("unknown") || c.Due("") {
 		t.Fatal("the capture is due only the outcome that its destination gets")
 	}
 	c.Finish(inside, "failed", testRecord(inside))
-	if d := e.Diagnostics(); d.ReservedBytes != 0 || d.PendingDeliveries != 0 || d.Failed != 0 || d.MemoryDropped != 0 || c.Active() {
+	if d := e.Diagnostics(); d.ReservedBytes != 0 || d.PendingDeliveries != 0 || d.Failed != 0 || d.Dropped != 0 || c.Active() {
 		t.Fatalf("an outcome that no destination gets left something behind: %+v", d)
 	}
 
@@ -927,14 +884,14 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 		{URL: receiver.URL + "/content", Sample: &exportconfig.Sample{0.1, 0.1, 0.1, 0.1, 0.1}},
 		{URL: receiver.URL + "/metadata", Content: &off},
 	}}
-	c = e.Start(mixed, outside, "", Trace{})
+	c = e.Start(mixed, "organization", outside, "", Trace{})
 	reserved := e.Diagnostics().ReservedBytes
 	c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("prompt ", 4096) + `"`)}, true)
 	if c == nil || c.Active() || e.Diagnostics().ReservedBytes != reserved || reserved >= 2*deliveryStateBytes {
 		t.Fatalf("a request outside the content destination's sample copied content or reserved its delivery: %+v", e.Diagnostics())
 	}
 	c.Finish(outside, "success", testRecord(outside))
-	if both := e.Start(mixed, inside, "", Trace{}); !both.Active() {
+	if both := e.Start(mixed, "organization", inside, "", Trace{}); !both.Active() {
 		t.Fatal("a request inside the content destination's sample copies content")
 	} else {
 		both.Finish(inside, "success", testRecord(inside))
@@ -946,18 +903,18 @@ func TestRecordsThatNoDestinationGetsCostNothing(t *testing.T) {
 
 	// A capture that memory refused still says whether its record was due, so that the
 	// request record marks only records that a destination should hold.
-	pressed := New(context.Background(), testOptions(true, deliveryStateBytes))
+	pressed := New(context.Background(), testOptions(deliveryStateBytes))
 	defer pressed.Close()
 	failures := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: receiver.URL, Sample: &exportconfig.Sample{0, 1, 0, 1, 0}},
 		{URL: receiver.URL + "/tenth", Sample: &exportconfig.Sample{0.1, 0.1, 0.1, 0.1, 0.1}},
 	}}
-	c = pressed.Start(failures, outside, "", Trace{})
+	c = pressed.Start(failures, "organization", outside, "", Trace{})
 	if c == nil || c.held() || !c.Due("failed") || !c.Due("rejected") || c.Due("success") {
 		t.Fatalf("dropped capture = %+v", c)
 	}
 	// Only the destination that the request reaches counts as dropped.
-	if d := pressed.Diagnostics(); d.MemoryDropped != 1 || d.ReservedBytes != 0 {
+	if d := pressed.Diagnostics(); d.Dropped != 1 || d.ReservedBytes != 0 {
 		t.Fatalf("diagnostics = %+v", d)
 	}
 }
@@ -978,9 +935,9 @@ func TestHeldExportFollowsTheSample(t *testing.T) {
 		{URL: receiver.URL + "/successes", Sample: &exportconfig.Sample{1, 0, 0, 0, 0}},
 		{URL: receiver.URL + "/rejections", Sample: &exportconfig.Sample{0, 0, 0, 0.5, 0}},
 	}}
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	for _, id := range []string{inside, outside} {
-		c := e.Start(config, id, "", Trace{})
+		c := e.Start(config, "organization", id, "", Trace{})
 		c.Response([]byte(`{"error":{}}`))
 		held := c.Hold()
 		if held == nil {
@@ -990,7 +947,7 @@ func TestHeldExportFollowsTheSample(t *testing.T) {
 		held.Finish(id, "rejected", testRecord(id))
 	}
 	e.Close()
-	if d := e.Diagnostics(); !slices.Equal(paths, []string{"/rejections " + inside}) || d.Delivered != 1 || d.Failed != 0 || d.MemoryDropped != 0 || d.ReservedBytes != 0 {
+	if d := e.Diagnostics(); !slices.Equal(paths, []string{"/rejections " + inside}) || d.Delivered != 1 || d.Failed != 0 || d.Dropped != 0 || d.ReservedBytes != 0 {
 		t.Fatalf("deliveries = %v, diagnostics = %+v", paths, d)
 	}
 }
@@ -998,9 +955,9 @@ func TestHeldExportFollowsTheSample(t *testing.T) {
 // TestCapturedInputReadsAsTheClientWroteIt exports a request with a tool and with blocks that nobody knows. A block is
 // what the client wrote. Of the tool the export has the type and the name, because the rest can hold a credential.
 func TestCapturedInputReadsAsTheClientWroteIt(t *testing.T) {
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
-	c := e.Start(testConfig("https://example.com/webhook"), "id", "", Trace{})
+	c := e.Start(testConfig("https://example.com/webhook"), "organization", "id", "", Trace{})
 	defer c.Discard()
 	c.Input(map[string]json.RawMessage{
 		"input": json.RawMessage(`[{"role":"user","content":[{"type":"as_written","as_written":{"type":"search_result","source":"s","rank":[2,1]}},{"type":"input_text","text":"hi"}]},` +
@@ -1022,9 +979,9 @@ func TestCapturedInputReadsAsTheClientWroteIt(t *testing.T) {
 // A remote MCP tool's credentials reach the provider but never an export, including a token
 // in the server URL's user information, path or query.
 func TestCapturedInputOmitsToolCredentials(t *testing.T) {
-	e := New(context.Background(), testOptions(true, 16<<20))
+	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
-	c := e.Start(testConfig("https://example.com/webhook"), "id", "", Trace{})
+	c := e.Start(testConfig("https://example.com/webhook"), "organization", "id", "", Trace{})
 	defer c.Discard()
 	tools := json.RawMessage(`[{"type":"mcp","server_label":"wiki","server_url":"https://user:pass@mcp.example.com:8443/s/path-secret/mcp?api_key=query-secret#x","authorization":"token-secret","headers":{"X-Api-Key":"header-secret"}},{"type":"mcp","server_label":"odd","server_url":"not a url"},{"type":"function","name":"lookup"}]`)
 	body := map[string]json.RawMessage{"input": json.RawMessage(`"hi"`), "tools": tools}

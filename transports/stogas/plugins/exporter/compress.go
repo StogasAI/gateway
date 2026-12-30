@@ -4,7 +4,6 @@ import (
 	"io"
 
 	"github.com/klauspost/compress/gzip"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 )
 
 const (
@@ -20,24 +19,26 @@ const (
 
 // pack compresses what a delivery sends into one gzip member, held by a record
 // of its own that every attempt sends, and returns it with the entries that it
-// holds. It fails when no record is left or memory admission refuses it.
-func (e *Engine) pack(entries []entry) (*record, []entry, error) {
-	scratch := e.reserve()
+// holds. It fails when no record is left or memory admission refuses it. pause
+// lets others go first between two pieces of a large record, and ends the work
+// with its error.
+func (e *Engine) pack(entries []entry, pause func() error) (*record, []entry, error) {
+	first := entries[0].record
+	scratch := e.reserve(first.organization)
 	defer scratch.release()
 	if !scratch.grow(compressorBytes) {
-		return nil, entries, webhookclient.ErrMemory
+		return nil, entries, errMemory
 	}
-	first := entries[0].record
 	for {
 		live, _ := unreleased(entries)
 		if len(live) == 0 {
 			return nil, nil, errRecordReleased
 		}
-		packed := &record{requestID: first.requestID, fields: first.fields, reservation: e.reserve()}
+		packed := &record{organization: first.organization, requestID: first.requestID, fields: first.fields, reservation: e.reserve(first.organization)}
 		output := pieces{reservation: packed.reservation}
 		writer, err := gzip.NewWriterLevel(&output, gzip.StatelessCompression)
 		if err == nil {
-			_, err = io.Copy(writer, &deliveryBody{entries: live})
+			_, err = io.Copy(writer, pausedReader{&deliveryBody{entries: live}, pause})
 		}
 		if err == nil {
 			err = writer.Close()
@@ -55,6 +56,19 @@ func (e *Engine) pack(entries []entry) (*record, []entry, error) {
 	}
 }
 
+// pausedReader pauses before each piece that it reads.
+type pausedReader struct {
+	io.Reader
+	pause func() error
+}
+
+func (r pausedReader) Read(data []byte) (int, error) {
+	if err := r.pause(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(data)
+}
+
 // pieces collects output in admitted memory.
 type pieces struct {
 	reservation *reservation
@@ -67,7 +81,7 @@ func (p *pieces) Write(data []byte) (int, error) {
 		last := len(p.parts) - 1
 		if last < 0 || len(p.parts[last]) == compressedPiece {
 			if !p.reservation.grow(compressedPiece) {
-				return written, webhookclient.ErrMemory
+				return written, errMemory
 			}
 			p.parts = append(p.parts, make([]byte, 0, compressedPiece))
 			last++

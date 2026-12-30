@@ -58,6 +58,7 @@ const (
 	requestLifetimeMemory memoryReservationClass = iota
 	// scratchMemory is for the decoders of compressed replies and for snapshots of the diagnostics.
 	scratchMemory
+	exportMemory
 	downstreamDeliveryMemory
 	confidentialStateMemory
 )
@@ -68,12 +69,16 @@ type requestMemoryAdmission struct {
 	// Installed before serving. It only releases independently owned idle state.
 	reclaim   func(needed int64) bool
 	reclaimMu sync.Mutex
+	// reclaimExports ends old exports and returns the bytes that it freed. It takes those of an
+	// organization, or without one, of whichever organization's exports hold the most.
+	reclaimExports func(organization string, needed int64) int64
 
 	reserved     atomic.Int64
 	peakReserved atomic.Int64
 
 	requestReserved      atomic.Int64
 	scratchReserved      atomic.Int64
+	exportReserved       atomic.Int64
 	downstreamReserved   atomic.Int64
 	confidentialReserved atomic.Int64
 	// What requests hold for their preparations and for their replies, as part of the classes above.
@@ -87,6 +92,7 @@ type requestMemoryAdmission struct {
 	requestFailures      atomic.Uint64
 	responseFailures     atomic.Uint64
 	scratchFailures      atomic.Uint64
+	exportFailures       atomic.Uint64
 	downstreamFailures   atomic.Uint64
 	confidentialFailures atomic.Uint64
 
@@ -149,6 +155,8 @@ type requestMemoryDiagnostics struct {
 	DatabaseWaitReservedBytes        int64  `json:"databaseWaitReservedBytes"`
 	DownstreamReservationFailures    uint64 `json:"downstreamReservationFailures"`
 	DownstreamReservedBytes          int64  `json:"downstreamReservedBytes"`
+	ExportReservationFailures        uint64 `json:"exportReservationFailures"`
+	ExportReservedBytes              int64  `json:"exportReservedBytes"`
 	PeakReservedBytes                int64  `json:"peakReservedBytes"`
 	ProviderResponseCapacityFailures uint64 `json:"providerResponseCapacityFailures"`
 	RequestReservationFailures       uint64 `json:"requestReservationFailures"`
@@ -247,9 +255,8 @@ func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, byt
 	// A request can hold a lock that reclamation needs, so it tries once and only while no other
 	// caller reclaims. A connection, a quote and an encrypted session hold none when they start.
 	// They wait for their turn, and again while something was freed, because a flood of others
-	// can take it first.
-	patient := class == confidentialStateMemory
-	reclaimed := false
+	// can take it first. An export ends nothing but older exports (replaceExports).
+	patient, reclaimed := class == confidentialStateMemory, class == exportMemory
 	for {
 		current := a.reserved.Load()
 		if bytes > budget || current > budget-bytes {
@@ -306,6 +313,8 @@ func (a *requestMemoryAdmission) reservedCounter(class memoryReservationClass) *
 		return &a.requestReserved
 	case scratchMemory:
 		return &a.scratchReserved
+	case exportMemory:
+		return &a.exportReserved
 	case downstreamDeliveryMemory:
 		return &a.downstreamReserved
 	case confidentialStateMemory:
@@ -321,6 +330,8 @@ func (a *requestMemoryAdmission) failureCounter(class memoryReservationClass) *a
 		return &a.requestFailures
 	case scratchMemory:
 		return &a.scratchFailures
+	case exportMemory:
+		return &a.exportFailures
 	case downstreamDeliveryMemory:
 		return &a.downstreamFailures
 	case confidentialStateMemory:
@@ -488,12 +499,36 @@ func (l *requestMemoryLease) shrink(bytes int) {
 
 func (l *requestMemoryLease) release() { l.reclaim() }
 
+// charge takes bytes more for what is no request's own, such as a connection to a service of a
+// customer or an export. It counts for the lease's organization, and gets no more than a request that
+// has not started.
+func (l *requestMemoryLease) charge(bytes int64) error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.released.Load() {
+		return errRequestMemoryCapacity
+	}
+	if err := l.admit(bytes, false); err != nil {
+		return err
+	}
+	l.weight += bytes
+	return nil
+}
+
 // admit takes bytes more for a request. Until its first provider body is ready, it gets nothing
 // beyond its organization's part, nor what the budget keeps for the requests that run. Callers hold
 // l.mu.
 func (l *requestMemoryLease) admit(bytes int64, runs bool) error {
 	budget := l.admission.budgetBytes()
-	if !runs {
+	switch {
+	case l.class == exportMemory:
+		if !l.admission.replaceExports(bytes) {
+			return errRequestMemoryCapacity
+		}
+	case !runs:
 		if !l.admission.fitsPart(l.owner, bytes) {
 			return errRequestMemoryShare
 		}
@@ -743,6 +778,8 @@ func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 	out.DatabaseWaitReservedBytes = a.databaseWaitReserved.Load()
 	out.DownstreamReservationFailures = a.downstreamFailures.Load()
 	out.DownstreamReservedBytes = a.downstreamReserved.Load()
+	out.ExportReservationFailures = a.exportFailures.Load()
+	out.ExportReservedBytes = a.exportReserved.Load()
 	out.PeakReservedBytes = a.peakReserved.Load()
 	out.PreparingReservedBytes = a.preparingReserved.Load()
 	out.ProviderResponseCapacityFailures = a.responseFailures.Load()

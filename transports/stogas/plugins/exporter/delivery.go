@@ -25,9 +25,9 @@ const (
 	// APISIX's buffer duration all bound in-memory delivery to one minute.
 	deliveryWindow = time.Minute
 	// OpenTelemetry's default export timeout and Kong HTTP Log's default timeout.
-	// It bounds connecting, TLS, waiting for response headers and reading the
-	// answer; large uploads are bounded by the delivery window instead.
-	AttemptTimeout = 10 * time.Second
+	// It bounds the wait for an answer and reading it, as the client bounds
+	// connecting; large uploads are bounded by the delivery window instead.
+	attemptTimeout = 10 * time.Second
 	// OpenTelemetry's exporters retry until their one minute ends, after 5
 	// seconds and then 1.5 times longer each time, up to 30 seconds, each wait
 	// randomized by half in either direction.
@@ -36,12 +36,11 @@ const (
 	shutdownDrain = 5 * time.Second
 	// An organization's requests start at its platform rate, 120 a second by
 	// default and at most 240, and its rejections add at most 416 records a
-	// minute on each gateway. HTTP/1.1 carries one attempt per connection, so
+	// minute on each gateway. A connection carries one attempt at a time, so
 	// 128 attempts at once keep up at 240 a second while a receiver answers
-	// within about 530 ms, as one on another continent does. HTTP/2 multiplexes
-	// them within each connection. Receivers of several organizations can share
-	// a host, so each destination has its own bound, and an attempt that waits
-	// delays only its destination's records.
+	// within about 530 ms, as one on another continent does. Each destination
+	// has its own bound, and an attempt that waits delays only its
+	// destination's records.
 	destinationAttempts = 128
 	// A receiver of batches gets the records that finish within the
 	// OpenTelemetry Collector batch processor's default timeout of the first in
@@ -50,14 +49,16 @@ const (
 	// the size that Activity streams send, a fifth of Langfuse Cloud's limit.
 	batchDelay = 200 * time.Millisecond
 	batchBytes = 1_000_000
-	// Go 1.27 measured about 13 KiB per delivery waiting for an HTTP/1.1
-	// connection and 19 KiB per HTTP/2 stream, mostly goroutine stacks.
+	// Go 1.27 measured about 13 KiB per delivery waiting for a connection,
+	// mostly goroutine stacks.
 	deliveryStateBytes = 20 << 10
 )
 
 var (
 	errRecordReleased = errors.New("export record released")
 	errCredentials    = errors.New("export credentials refused")
+	// errMemory is the shared budget refusing memory for a record.
+	errMemory = errors.New("export memory unavailable")
 )
 
 type deliveryClient struct {
@@ -66,7 +67,8 @@ type deliveryClient struct {
 }
 
 func newDeliveryClient(options Options) deliveryClient {
-	return deliveryClient{webhookclient.New(webhookclient.Options{Local: options.Local, NewLease: options.NewLease, UserAgent: options.UserAgent, AnswerTimeout: AttemptTimeout}), options}
+	options.Receivers.AnswerTimeout = attemptTimeout
+	return deliveryClient{webhookclient.New(options.Receivers), options}
 }
 
 // entry is a record in the form that a delivery sends it, between what the
@@ -149,10 +151,11 @@ func (b *deliveryBody) Read(dst []byte) (int, error) {
 func (b *deliveryBody) Close() error { return nil }
 
 // attempt is the result of one attempt. released marks one that failed
-// because reclaim took one of its records, which the next attempt leaves out.
+// because reclaim took one of its records, which the next attempt leaves out,
+// and dropped one that the gateway had no room for.
 type attempt struct {
-	delivered, retryable, released, memoryDropped bool
-	retryAfter                                    *time.Duration
+	delivered, retryable, released, dropped bool
+	retryAfter                              *time.Duration
 }
 
 // request builds one attempt's request of the records that are not released,
@@ -160,8 +163,8 @@ type attempt struct {
 // of JSON, or OTLP export requests, which are one export request of all their
 // spans when they follow one another. The first record names the request, also
 // when it is released since, so that a retry keeps the name. It returns no
-// records when none is left.
-func (c deliveryClient) request(ctx context.Context, d destination, entries []entry) (*http.Request, []entry, error) {
+// records when none is left. Signing hashes them all, which place is for.
+func (c deliveryClient) request(ctx context.Context, place webhookclient.Place, d destination, entries []entry) (*http.Request, []entry, error) {
 	live, size := unreleased(entries)
 	if len(live) == 0 {
 		return nil, nil, errRecordReleased
@@ -200,7 +203,7 @@ func (c deliveryClient) request(ctx context.Context, d destination, entries []en
 		}
 	}
 	if d.SigV4 != nil {
-		if err := c.signAWS(ctx, req, d.SigV4, first.fields.OrganizationID); err != nil {
+		if err := c.signAWS(ctx, place, req, d.SigV4, first.organization); err != nil {
 			return nil, live, err
 		}
 	}
@@ -221,14 +224,16 @@ func signWebhook(req *http.Request, keys [][]byte, e entry) error {
 
 // signAWS signs the request as complete: every header and the body that it
 // sends.
-func (c deliveryClient) signAWS(ctx context.Context, req *http.Request, s *exportconfig.SigV4, organizationID string) error {
+func (c deliveryClient) signAWS(ctx context.Context, place webhookclient.Place, req *http.Request, s *exportconfig.SigV4, organization string) error {
 	credentials := aws.Credentials{AccessKeyID: s.AccessKeyID, SecretAccessKey: s.SecretAccessKey}
 	if s.RoleARN != "" {
 		if c.options.RoleCredentials == nil {
 			return errCredentials
 		}
-		var err error
-		if credentials, err = c.options.RoleCredentials(ctx, organizationID, s.Region, s.RoleARN); err != nil {
+		if err := place.Outside(func() (err error) {
+			credentials, err = c.options.RoleCredentials(ctx, organization, s.Region, s.RoleARN)
+			return err
+		}); err != nil {
 			return fmt.Errorf("%w: %w", errCredentials, err)
 		}
 	}
@@ -253,29 +258,26 @@ func (c deliveryClient) signAWS(ctx context.Context, req *http.Request, s *expor
 func (c deliveryClient) send(ctx context.Context, d destination, entries []entry) (attempt, []entry) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	req, sent, err := c.request(ctx, d, entries)
-	if sent == nil {
-		return attempt{}, nil
+	organization := entries[0].record.organization
+	sent, size := unreleased(entries)
+	if err := c.Send(ctx, organization, size); err != nil {
+		return failedAttempt(ctx, err), sent
+	}
+	var req *http.Request
+	var response *http.Response
+	err := c.Work(ctx, organization, int(size), func(place webhookclient.Place) (err error) {
+		req, sent, err = c.request(ctx, place, d, entries)
+		return err
+	})
+	if err == nil {
+		response, err = c.Do(organization, req)
 	}
 	if err != nil {
-		// AWS refuses the role until its owner changes it. Any other failure passes.
-		return attempt{retryable: ctx.Err() == nil && !errors.Is(err, accesstoken.ErrCredential), released: errors.Is(err, errRecordReleased)}, sent
-	}
-	response, err := c.Do(req)
-	switch {
-	case errors.Is(err, webhookclient.ErrMemory):
-		return attempt{memoryDropped: true}, sent
-	case err != nil:
-		// A refused address stays refused, and a receiver whose certificate fails verification
-		// or that does not speak TLS keeps doing so.
-		var certificate *tls.CertificateVerificationError
-		var header tls.RecordHeaderError
-		lasting := errors.Is(err, webhookclient.ErrAddress) || errors.As(err, &certificate) || errors.As(err, &header)
-		return attempt{retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased)}, sent
+		return failedAttempt(ctx, err), sent
 	}
 	// Reading the answer lets the connection carry another attempt, for as long
 	// as a receiver gets to answer.
-	stop := time.AfterFunc(AttemptTimeout, cancel)
+	stop := time.AfterFunc(attemptTimeout, cancel)
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookclient.AnswerLimit))
 	stop.Stop()
 	response.Body.Close()
@@ -291,6 +293,21 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 		return attempt{retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
 	}
 	return attempt{delivered: response.StatusCode >= 200 && response.StatusCode < 300}, sent
+}
+
+// failedAttempt is the result of an attempt that got no answer. AWS refuses a
+// role until its owner changes it, a refused address stays refused, and a
+// receiver whose certificate fails verification or that does not speak TLS
+// keeps doing so. Anything else passes, but for the memory that a record needs.
+func failedAttempt(ctx context.Context, err error) attempt {
+	var certificate *tls.CertificateVerificationError
+	var header tls.RecordHeaderError
+	lasting := errors.Is(err, accesstoken.ErrCredential) || errors.Is(err, webhookclient.ErrAddress) ||
+		errors.As(err, &certificate) || errors.As(err, &header) || errors.Is(err, errMemory)
+	return attempt{
+		retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased),
+		dropped: errors.Is(err, errMemory) || errors.Is(err, webhookclient.ErrCapacity),
+	}
 }
 
 // retryAfter is the wait that a destination asks for, nil without one.

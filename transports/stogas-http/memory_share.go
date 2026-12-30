@@ -77,6 +77,20 @@ func (a *requestMemoryAdmission) admitOrganization(org string, lease *requestMem
 	if a == nil || org == "" || lease == nil || lease.admission != a || lease.countsFor(org) {
 		return true
 	}
+	return a.fitsPart(a.count(org, lease), 0)
+}
+
+// newLeaseFor returns a lease that counts for an organization until it is released, for what is no
+// request's own.
+func (a *requestMemoryAdmission) newLeaseFor(org string, class memoryReservationClass) *requestMemoryLease {
+	lease := a.newLease(class)
+	if lease != nil && org != "" {
+		a.count(org, lease)
+	}
+	return lease
+}
+
+func (a *requestMemoryAdmission) count(org string, lease *requestMemoryLease) *memoryOwner {
 	s := &a.share
 	s.mu.Lock()
 	o := s.owners[org]
@@ -90,24 +104,39 @@ func (a *requestMemoryAdmission) admitOrganization(org string, lease *requestMem
 	o.leases++
 	s.mu.Unlock()
 	lease.attach(o)
-	return a.fitsPart(o, 0)
+	return o
 }
 
-// fitsPart reports whether an organization may hold bytes more than it does.
+// fitsPart reports whether an organization may hold bytes more than it does. Its exports give way to
+// its requests.
 func (a *requestMemoryAdmission) fitsPart(o *memoryOwner, bytes int64) bool {
 	if o == nil || a.reserved.Load()+bytes <= a.sharedBytes() {
 		return true
 	}
 	s := &a.share
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now()
-	if o.held.Load()+bytes <= a.shareLevel(now) {
+	s.mu.Lock()
+	over := o.held.Load() + bytes - a.shareLevel(now)
+	s.mu.Unlock()
+	if over <= 0 || a.endExports(o.id, over) {
 		return true
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.refused++
 	s.lastRefusedAt = now
 	return false
+}
+
+// replaceExports makes room for bytes of an export. An export gets only what nobody else needs: while
+// the guest holds more than the shared part, a new one takes the place of older ones.
+func (a *requestMemoryAdmission) replaceExports(bytes int64) bool {
+	over := min(bytes, a.reserved.Load()+bytes-a.sharedBytes())
+	return over <= 0 || a.endExports("", over)
+}
+
+func (a *requestMemoryAdmission) endExports(org string, bytes int64) bool {
+	return a.reclaimExports != nil && a.reclaimExports(org, bytes) >= bytes
 }
 
 // detach ends one lease's count for o, and forgets o once no lease counts for
