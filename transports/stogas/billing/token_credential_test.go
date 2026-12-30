@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/ed448"
 	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/transports/stogas/recent"
 )
@@ -79,7 +78,7 @@ func TestParseDashboardCredentialRejectsExpiredAndWrongSignature(t *testing.T) {
 	}
 }
 
-func TestATokenNeedsAllThreeSignatures(t *testing.T) {
+func TestATokenNeedsBothSignatures(t *testing.T) {
 	control, attacker := newInferenceTokenTestKey(t), newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
 	claims := dashboardTestClaims(t, now)
@@ -102,18 +101,17 @@ func TestATokenNeedsAllThreeSignatures(t *testing.T) {
 	other := claims
 	other.Subject = mustUUIDV7(t)
 	forged := map[string]string{
-		"claims of another token":            strings.Join([]string{parts[0], strings.Split(signDashboardToken(t, attacker, other), ".")[1], parts[2], parts[3], parts[4]}, "."),
+		"claims of another token":            strings.Join([]string{parts[0], strings.Split(signDashboardToken(t, attacker, other), ".")[1], parts[2], parts[3]}, "."),
 		"an ML-DSA-87 signature of others":   of(func(k *inferenceTokenTestKey) { k.mldsa = attacker.mldsa }),
 		"an ES384 signature of others":       of(func(k *inferenceTokenTestKey) { k.ecdsa = attacker.ecdsa }),
-		"an Ed448 signature of others":       of(func(k *inferenceTokenTestKey) { k.ed448 = attacker.ed448 }),
-		"no Ed448 signature":                 strings.Join(parts[:4], "."),
-		"no signature":                       strings.Join(parts[:2], ".") + "...",
-		"its curve signatures in reverse":    strings.Join([]string{parts[0], parts[1], parts[2], parts[4], parts[3]}, "."),
-		"a sixth part":                       token + "." + parts[4],
+		"no ES384 signature":                 strings.Join(parts[:3], "."),
+		"no signature":                       strings.Join(parts[:2], ".") + "..",
+		"its signatures in reverse":          strings.Join([]string{parts[0], parts[1], parts[3], parts[2]}, "."),
+		"a fifth part":                       token + "." + parts[3],
 		"another header":                     part(0, func([]byte) []byte { return []byte(`{"alg":"ES384","typ":"JWT"}`) }),
 		"claims with a changed first letter": part(1, func(raw []byte) []byte { raw[2] ^= 1; return raw }),
 	}
-	for number, name := range map[int]string{2: "ML-DSA-87", 3: "ES384", 4: "Ed448"} {
+	for number, name := range map[int]string{2: "ML-DSA-87", 3: "ES384"} {
 		forged["a changed "+name+" signature"] = part(number, func(raw []byte) []byte { raw[len(raw)/3] ^= 1; return raw })
 		forged["a "+name+" signature without its last byte"] = part(number, func(raw []byte) []byte { return raw[:len(raw)-1] })
 		forged["a "+name+" signature of zeros"] = part(number, func(raw []byte) []byte { return make([]byte, len(raw)) })
@@ -160,10 +158,10 @@ func TestTheSignaturesOfATokenAreCheckedOnce(t *testing.T) {
 	}
 	// What cannot be a token takes no turn from anyone, and a forged one takes its own each time.
 	parts := strings.Split(token, ".")
-	if err := open(strings.Join(parts[:4], ".")+".AAAA", now, turn); err == nil || turns != 1 {
+	if err := open(strings.Join(parts[:3], ".")+".AAAA", now, turn); err == nil || turns != 1 {
 		t.Fatalf("a token without a whole signature: %v, %d checks", err, turns)
 	}
-	parts[4] = base64.RawURLEncoding.EncodeToString(make([]byte, ed448.SignatureSize))
+	parts[3] = base64.RawURLEncoding.EncodeToString(make([]byte, p384SignatureSize))
 	for range 2 {
 		if err := open(strings.Join(parts, "."), now, turn); err == nil {
 			t.Fatal("a forged token was accepted")
@@ -175,18 +173,18 @@ func TestTheSignaturesOfATokenAreCheckedOnce(t *testing.T) {
 
 	// Requests that wait with the same new token need one check. This key would fail another.
 	next := signDashboardToken(t, control, dashboardTestClaims(t, now))
-	genuine := control.public.ed448
+	genuine := control.public.ecdsa
 	if err := open(next, now, func(do func()) error {
 		if err := open(next, now, nil); err != nil {
 			t.Fatal(err)
 		}
-		control.public.ed448 = make([]byte, ed448.PublicKeySize)
+		control.public.ecdsa = newInferenceTokenTestKey(t).public.ecdsa
 		do()
 		return nil
 	}); err != nil {
 		t.Fatalf("a token that another request brought meanwhile: %v", err)
 	}
-	control.public.ed448 = genuine
+	control.public.ecdsa = genuine
 
 	// A gateway that forgot a token checks it again.
 	control.public.genuine = recent.NewMap[[sha512.Size]byte, bool](1)
@@ -203,7 +201,7 @@ func BenchmarkOpenToken(b *testing.B) {
 	now := time.Now()
 	token := signDashboardToken(b, control, dashboardTestClaims(b, now))
 	parts := strings.Split(token, ".")
-	parts[4] = base64.RawURLEncoding.EncodeToString(make([]byte, ed448.SignatureSize))
+	parts[3] = base64.RawURLEncoding.EncodeToString(make([]byte, p384SignatureSize))
 	for name, input := range map[string]struct {
 		token string
 		size  int
@@ -374,7 +372,6 @@ func TestParseWorkloadCredential(t *testing.T) {
 type inferenceTokenTestKey struct {
 	mldsa  *mldsa.PrivateKey
 	ecdsa  *ecdsa.PrivateKey
-	ed448  ed448.PrivateKey
 	public *inferenceTokenKey
 }
 
@@ -392,17 +389,13 @@ func newInferenceTokenTestKey(t testing.TB) inferenceTokenTestKey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edwards, ed448Key, err := ed448.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
 	public, err := parseInferenceTokenPublicKey(
-		base64.RawURLEncoding.EncodeToString(slices.Concat(mldsaKey.PublicKey().Bytes(), point, edwards)),
+		base64.RawURLEncoding.EncodeToString(slices.Concat(mldsaKey.PublicKey().Bytes(), point)),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, ed448: ed448Key, public: public}
+	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, public: public}
 }
 
 // signDashboardToken signs claims as Control signs every token it gives the gateway.
@@ -428,7 +421,7 @@ func signDashboardToken(t testing.TB, privateKey inferenceTokenTestKey, claims a
 	ecdsaSignature := make([]byte, p384SignatureSize)
 	r.FillBytes(ecdsaSignature[:p384SignatureSize/2])
 	s.FillBytes(ecdsaSignature[p384SignatureSize/2:])
-	for _, signature := range [][]byte{mldsaSignature, ecdsaSignature, ed448.Sign(privateKey.ed448, []byte(signed), "")} {
+	for _, signature := range [][]byte{mldsaSignature, ecdsaSignature} {
 		signed += "." + base64.RawURLEncoding.EncodeToString(signature)
 	}
 	return signed

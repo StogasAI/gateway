@@ -11,13 +11,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/cloudflare/circl/sign/ed448"
 	"github.com/maximhq/bifrost/transports/stogas/recent"
 )
 
-// A token that Control signs is a JWT with ML-DSA-87 (RFC 9964). Two signatures over the same bytes
-// follow it: ES384 (RFC 7518) and Ed448 (RFC 8032). A gateway requires all three, so a forgery must
-// break every one of the algorithms.
+// A token that Control signs is a JWT with ML-DSA-87 (RFC 9964), and an ES384 signature (RFC 7518)
+// over the same bytes follows it. A gateway requires both, so a forgery must break both algorithms.
 const (
 	inferenceTokenAlgorithm = "ML-DSA-87"
 	// An uncompressed P-384 point, and an ES384 signature: r and s, 48 bytes each.
@@ -45,7 +43,6 @@ func (t Turn) run(do func()) error {
 type inferenceTokenKey struct {
 	mldsa *mldsa.PublicKey
 	ecdsa *ecdsa.PublicKey
-	ed448 ed448.PublicKey
 
 	mu      sync.Mutex
 	genuine *recent.Map[[sha512.Size]byte, bool]
@@ -58,17 +55,17 @@ type signedTokenHeader struct {
 
 // signedToken holds what is signed, as it was sent, and each part of the token.
 type signedToken struct {
-	message                     string
-	claims, mldsa, ecdsa, ed448 []byte
+	message              string
+	claims, mldsa, ecdsa []byte
 }
 
 func readSignedToken(raw string) (token signedToken, ok bool) {
 	encoded := strings.Split(raw, ".")
-	if len(encoded) != 5 {
+	if len(encoded) != 4 {
 		return signedToken{}, false
 	}
 	var header []byte
-	for i, part := range []*[]byte{&header, &token.claims, &token.mldsa, &token.ecdsa, &token.ed448} {
+	for i, part := range []*[]byte{&header, &token.claims, &token.mldsa, &token.ecdsa} {
 		decoded, err := base64.RawURLEncoding.DecodeString(encoded[i])
 		if err != nil {
 			return signedToken{}, false
@@ -78,28 +75,26 @@ func readSignedToken(raw string) (token signedToken, ok bool) {
 	token.message = encoded[0] + "." + encoded[1]
 	var names signedTokenHeader
 	return token, decodeStrictJSON(header, &names) == nil && names.Algorithm == inferenceTokenAlgorithm && names.Type == "JWT" &&
-		len(token.mldsa) == mldsa.MLDSA87SignatureSize && len(token.ecdsa) == p384SignatureSize && len(token.ed448) == ed448.SignatureSize
+		len(token.mldsa) == mldsa.MLDSA87SignatureSize && len(token.ecdsa) == p384SignatureSize
 }
 
-// parseInferenceTokenPublicKey reads the ML-DSA-87 public key, the uncompressed P-384 point and the
-// Ed448 public key.
+// parseInferenceTokenPublicKey reads the ML-DSA-87 public key and the uncompressed P-384 point.
 func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
 	invalid := errors.New("invalid inference-token public key")
 	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize+ed448.PublicKeySize {
+	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize {
 		return nil, invalid
 	}
-	lattice, curves := decoded[:mldsa.MLDSA87PublicKeySize], decoded[mldsa.MLDSA87PublicKeySize:]
-	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), lattice)
+	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
 	if err != nil {
 		return nil, invalid
 	}
-	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), curves[:p384PointSize])
+	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), decoded[mldsa.MLDSA87PublicKeySize:])
 	if err != nil {
 		return nil, invalid
 	}
 	return &inferenceTokenKey{
-		mldsa: mldsaKey, ecdsa: ecdsaKey, ed448: curves[p384PointSize:],
+		mldsa: mldsaKey, ecdsa: ecdsaKey,
 		genuine: recent.NewMap[[sha512.Size]byte, bool](rememberedTokens),
 	}, nil
 }
@@ -143,11 +138,10 @@ func (k *inferenceTokenKey) remember(name [sha512.Size]byte) {
 	k.genuine.Put(name, true)
 }
 
-// signed requires all three signatures. The quickest check comes first, because a forged token fails
-// there.
+// signed requires both signatures. The quicker check comes first, because a forged token fails there.
 func (k *inferenceTokenKey) signed(token signedToken) bool {
 	message := []byte(token.message)
-	if !ed448.Verify(k.ed448, message, token.ed448, "") || mldsa.Verify(k.mldsa, message, token.mldsa, nil) != nil {
+	if mldsa.Verify(k.mldsa, message, token.mldsa, nil) != nil {
 		return false
 	}
 	digest := sha512.Sum384(message)

@@ -6,13 +6,12 @@ require (
 	cel.dev/cel-go v0.33.5
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
-	github.com/StogasAI/stogas/go v0.0.0-20261227193225-1ce47737cff6
-	github.com/StogasAI/stogas/go/reference v0.0.0-20261227193225-1ce47737cff6
+	github.com/StogasAI/stogas/go v0.0.0-20261230032321-0acc9f040c81
+	github.com/StogasAI/stogas/go/reference v0.0.0-20261230032321-0acc9f040c81
 	github.com/andybalholm/brotli v1.3.0
 	github.com/aws/aws-sdk-go-v2 v1.51.2
 	github.com/aws/smithy-go v1.32.1
 	github.com/bytedance/sonic v1.16.0
-	github.com/cloudflare/circl v1.6.5
 	github.com/cyberphone/json-canonicalization v0.0.0-20261011152517-32a48195b9b2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-tdx-guest v0.3.2-0.20261221231250-5e6d11c8f058
