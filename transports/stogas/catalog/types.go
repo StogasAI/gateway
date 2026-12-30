@@ -522,10 +522,9 @@ type compiledProvider struct {
 type compiledRoute struct {
 	// Readers show these. A route's capabilities, modalities and hosted tools are defaults and
 	// offers that each deployment's route already holds.
-	AcceptedInterfaces shown `json:"acceptedInterfaces"`
-	Capabilities       shown `json:"capabilities"`
-	Batch              shown `json:"batch"`
-	HostedTools        shown `json:"hostedTools"`
+	Capabilities shown `json:"capabilities"`
+	Batch        shown `json:"batch"`
+	HostedTools  shown `json:"hostedTools"`
 	// Endpoint is the URL that every account calls for the route. The gateway calls the hosts
 	// in its own code, so a catalog cannot send requests elsewhere.
 	Endpoint        shown `json:"endpoint"`

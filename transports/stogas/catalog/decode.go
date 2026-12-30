@@ -49,11 +49,10 @@ type rootSummaries struct {
 // which still name it once it retires, and what links it to the others: a model's author and
 // groups, a route's provider, and a deployment's model and routes. The rest repeat the record.
 type summary struct {
-	AcceptedInterfaces shown `json:"acceptedInterfaces"`
-	Interface          shown `json:"interface"`
-	Name               shown `json:"name"`
-	ReleaseDate        shown `json:"releaseDate"`
-	Succeeds           shown `json:"succeeds"`
+	Interface   shown `json:"interface"`
+	Name        shown `json:"name"`
+	ReleaseDate shown `json:"releaseDate"`
+	Succeeds    shown `json:"succeeds"`
 
 	Aliases        []string `json:"aliases"`
 	AuthorID       string   `json:"authorId"`
