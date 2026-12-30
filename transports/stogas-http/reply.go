@@ -46,7 +46,7 @@ func unaryReplyPayload(state *stogas.State, memory *requestMemoryLease, reply *s
 	// A repaired text is JSON, which the redaction of a JSON reply expects.
 	reply = stogas.HealReply(state, reply, replyGrowth(memory))
 	var err error
-	if usesMessages(state) {
+	if state.Resolution.Messages {
 		encoded, err = messagesReply(reply.ResponsesResponse, state.ServedModel())
 	} else {
 		encoded, err = marshalPayload(unaryResponsePayload(reply, state.ServedModel()))

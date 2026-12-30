@@ -31,7 +31,7 @@ func (r *openedResponse) told(event *schemas.BifrostResponsesStreamResponse) {
 }
 
 func usesResponses(state *stogas.State) bool {
-	return state.Resolution.Route == catalog.RouteResponses && !usesMessages(state)
+	return state.Resolution.Route == catalog.RouteResponses && !state.Resolution.Messages
 }
 
 // streamErrorPayload is an error as the event that ends the client's stream states it.

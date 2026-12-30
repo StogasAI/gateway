@@ -96,7 +96,7 @@ var stoppedAzureTargets azureStops
 // than the target declares. The write runs beside the request's settlement and outlives the
 // request. A write that fails is tried again by the next such reply.
 func stopMismatchedAzureTarget(billing billingAuthorizer, state *State, served string) {
-	if state.Resolution == nil || !state.azureRunsOther(served) {
+	if !state.azureRunsOther(served) {
 		return
 	}
 	binding := state.Authorization.AzureBinding

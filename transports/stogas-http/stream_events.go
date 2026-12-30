@@ -43,7 +43,7 @@ func clientStreamChunks(bridge *stogas.BridgedStream, chunk *schemas.BifrostStre
 
 // clientStreamEvents returns the events of the client's chunks.
 func clientStreamEvents(state *stogas.State, chunks []*schemas.BifrostStreamChunk, includeChatUsage bool) []streamEvent {
-	model, messages := state.ServedModel(), usesMessages(state)
+	model, messages := state.ServedModel(), state.Resolution.Messages
 	events := make([]streamEvent, 0, len(chunks))
 	for _, chunk := range chunks {
 		var event streamEvent
@@ -101,7 +101,7 @@ func responsesStreamPayload(event *schemas.BifrostResponsesStreamResponse, model
 }
 
 func clientRequestedChatStreamUsage(state *stogas.State) bool {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteChat {
+	if state.Resolution.Route != catalog.RouteChat {
 		return false
 	}
 	optionsRaw := state.Resolution.RawBody()["stream_options"]

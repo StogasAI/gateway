@@ -53,18 +53,12 @@ func AdapterFor(provider schemas.ModelProvider) Adapter {
 }
 
 func (DefaultAdapter) SanitizeRequest(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	state.Resolution.SanitizeClientMetadata()
 	state.Resolution.RequireUpstreamUsage()
 	return nil
 }
 
 func (DefaultAdapter) EstimateHold(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	hold, err := baseHoldEstimate(state)
 	if err != nil {
 		return err
@@ -205,9 +199,6 @@ func unambiguousResponseUsage(resp *schemas.BifrostResponse) *schemas.BifrostLLM
 }
 
 func (DefaultAdapter) CalculateUpstreamCost(state *State) error {
-	if state == nil {
-		return nil
-	}
 	upstreamCostUSD, err := calculateBaseUpstreamCost(state, nil)
 	if err != nil {
 		return err
@@ -217,7 +208,7 @@ func (DefaultAdapter) CalculateUpstreamCost(state *State) error {
 }
 
 func observePricedResponsesWebSearchChunk(state *State, chunk *schemas.BifrostStreamChunk) {
-	if state == nil || chunk == nil || chunk.BifrostResponsesStreamResponse == nil {
+	if chunk == nil || chunk.BifrostResponsesStreamResponse == nil {
 		return
 	}
 	event := chunk.BifrostResponsesStreamResponse
@@ -329,9 +320,6 @@ func responsesMessageWebSearchCallID(item schemas.ResponsesMessage) string {
 }
 
 func actualWebSearchCalls(state *State) int {
-	if state == nil || state.Signals == nil {
-		return 0
-	}
 	signals, ok := state.Signals.(SearchUsageSignals)
 	if !ok {
 		return 0
@@ -340,9 +328,6 @@ func actualWebSearchCalls(state *State) int {
 }
 
 func actualFileSearchCalls(state *State) int {
-	if state == nil || state.Signals == nil {
-		return 0
-	}
 	signals, ok := state.Signals.(SearchUsageSignals)
 	if !ok {
 		return 0
@@ -353,8 +338,5 @@ func actualFileSearchCalls(state *State) int {
 // The hosted tool call cap that the caller supplied, if any, which the hold covers. Without one
 // the hold covers defaultResponsesHostedToolCalls and the provider receives no cap.
 func responsesExplicitMaxToolCalls(state *State) (int, bool) {
-	if state == nil || state.Resolution == nil {
-		return 0, false
-	}
 	return rawIntegerValue(state.Resolution.RawBody()["max_tool_calls"])
 }

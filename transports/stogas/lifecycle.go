@@ -86,9 +86,6 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 	if billing == nil {
 		return gatewaybilling.ErrGatewayUnavailable
 	}
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	defer func() {
 		// Long inference streams retain only the selected dispatch credential.
 		state.PreparedCredential.Clear()
@@ -183,7 +180,7 @@ func applyUpstreamCredentials(
 	azureTokens azureTokenSource,
 	signIns cloudSignIns,
 ) error {
-	if ctx == nil || state == nil || state.Authorization == nil || state.Resolution == nil {
+	if ctx == nil || state.Authorization == nil {
 		return gatewaybilling.ErrByok
 	}
 	authorization := state.Authorization
@@ -231,7 +228,7 @@ func literalSecret(value string) schemas.SecretVar {
 // FinalizeState settles a request that has ended, and returns whether its organization has paid for it.
 func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State) (paid bool) {
 	defer FinalizeExportState(state)
-	if billing == nil || state == nil || state.Authorization == nil || state.BillingFinalized {
+	if billing == nil || state.Authorization == nil || state.BillingFinalized {
 		return false
 	}
 	state.BillingFinalized = true
@@ -268,7 +265,7 @@ func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State)
 // PrepareFinalState captures the upstream cost and request timing once. The same
 // immutable values are used by the signed response proof and billing telemetry.
 func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
-	if state == nil || state.Authorization == nil {
+	if state.Authorization == nil {
 		return nil
 	}
 	if state.FinalEvent != nil {

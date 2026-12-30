@@ -26,18 +26,12 @@ type Execution struct {
 // ExecutionDeployment returns the deployment that ran the request: the one that the request resolved to, or the one that
 // the reply names in its place (catalog.ResolvedRequest.RanDeployment).
 func ExecutionDeployment(state *State) catalog.Deployment {
-	if state == nil || state.Resolution == nil {
-		return catalog.Deployment{}
-	}
 	return state.Resolution.RanDeployment(catalog.Ran{Tier: state.ActualTier, Geo: state.ActualGeo, Model: state.OtherModel})
 }
 
 // ServedModel is the model that the client's reply names: the catalog's ID for the model that ran, which the client can
 // send, whatever its provider calls it, or the provider's name of a model that the catalog does not offer there.
 func (s *State) ServedModel() string {
-	if s == nil || s.Resolution == nil {
-		return ""
-	}
 	chosen := s.Resolution.Deployment.ModelID
 	if s.OtherModel == "" {
 		return chosen
@@ -57,9 +51,6 @@ func observeExecution(state *State, model string, tier *schemas.BifrostServiceTi
 }
 
 func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTier, speed, geo *string) {
-	if state == nil || state.Resolution == nil {
-		return
-	}
 	if reported := catalog.ReportedTier(state.Resolution.Provider, state.Resolution.Deployment, serviceTier, speed); reported != "" {
 		state.ActualTier = reported
 	}
@@ -73,9 +64,6 @@ func observeActualExecution(state *State, serviceTier *schemas.BifrostServiceTie
 }
 
 func observeModel(state *State, model string) {
-	if state == nil || state.Resolution == nil {
-		return
-	}
 	model = strings.TrimSpace(model)
 	if state.Resolution.Provider == schemas.Azure {
 		model = state.azureModel(model)

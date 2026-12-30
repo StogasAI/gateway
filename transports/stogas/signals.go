@@ -72,7 +72,7 @@ func hasMeasuredUsage(signals Signals) bool {
 }
 
 func HasMeasuredUsage(state *State) bool {
-	return state != nil && hasMeasuredUsage(state.Signals)
+	return hasMeasuredUsage(state.Signals)
 }
 
 // MarkRunningUsage records that the stream of a route that supports cancellation in the catalog has
@@ -457,17 +457,12 @@ func addTokenCounts(values ...int) (int, bool) {
 }
 
 func setSignalsFromUsage(state *State, usage *schemas.BifrostLLMUsage) {
-	if state == nil {
-		return
-	}
 	next := signalsFromUsage(usage)
 	if next == nil {
 		return
 	}
 	normalizeUsagePartitions(next)
-	if state.Resolution != nil &&
-		stateUsesClaudeWire(state) &&
-		next.CacheWrite > 0 {
+	if state.Resolution.UsesClaudeWire() && next.CacheWrite > 0 {
 		combined, ok := addTokenCounts(next.CacheWrite5m, next.CacheWrite)
 		if !ok {
 			return
@@ -503,7 +498,7 @@ func mergeUsageSignals(current, next *StandardSignals) {
 }
 
 func setWebSearchSignals(state *State, count int) {
-	if state == nil || count <= 0 {
+	if count <= 0 {
 		return
 	}
 	signals := standardSignals(state)
@@ -513,9 +508,6 @@ func setWebSearchSignals(state *State, count int) {
 }
 
 func observeWebSearchCall(state *State, id string) {
-	if state == nil {
-		return
-	}
 	signals := standardSignals(state)
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -536,7 +528,7 @@ func observeWebSearchCall(state *State, id string) {
 
 // observeFileSearchCall counts a file search that completed, once by its item ID.
 func observeFileSearchCall(state *State, id string) {
-	if state == nil || id == "" {
+	if id == "" {
 		return
 	}
 	signals := standardSignals(state)

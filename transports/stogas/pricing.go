@@ -28,9 +28,6 @@ const (
 )
 
 func baseHoldEstimate(state *State) (HoldEstimate, error) {
-	if state == nil || state.Resolution == nil {
-		return HoldEstimate{}, nil
-	}
 	resolution := state.Resolution
 	deployment := resolution.Deployment
 	inputTokenLimit := resolution.InputTokenLimit()
@@ -61,9 +58,6 @@ func baseHoldEstimate(state *State) (HoldEstimate, error) {
 }
 
 func calculateBaseUpstreamCost(state *State, extraMeters []catalog.MeterEstimate) (string, error) {
-	if state == nil {
-		return billing.ZeroChargeUSD, nil
-	}
 	return calculateUpstreamCost(state, state.Signals, extraMeters)
 }
 
@@ -73,13 +67,8 @@ func calculateUpstreamCost(state *State, billed Signals, extraMeters []catalog.M
 		state.FinalMeters = nil
 		return billing.ZeroChargeUSD, nil
 	}
-	pricing := catalog.Pricing{}
-	var meters []catalog.MeterEstimate
-	if state.Resolution != nil {
-		pricing = effectivePricingForState(state)
-		meters = appendUsageCost(meters, pricing, billed)
-	}
-	meters = append(meters, extraMeters...)
+	pricing := effectivePricingForState(state)
+	meters := append(appendUsageCost(nil, pricing, billed), extraMeters...)
 	meters, upstreamCostUSD, err := canonicalizeMeters(meters, pricing)
 	if err != nil {
 		return "", err
@@ -140,9 +129,6 @@ func appendUsageCost(meters []catalog.MeterEstimate, pricing catalog.Pricing, bi
 }
 
 func cacheReadSavingsUSD(state *State) (*string, error) {
-	if state == nil || state.Resolution == nil {
-		return nil, nil
-	}
 	quantity, cachedCost, err := cacheMeterTotals(
 		state.FinalMeters,
 		func(meterKey string) bool { return meterKey == billing.MeterCachedInputTokens },
@@ -166,9 +152,6 @@ func cacheReadSavingsUSD(state *State) (*string, error) {
 // creation compared with sending the same tokens as ordinary input. The full
 // cache-write charge remains in FinalMeters and the request pricing bag.
 func cacheWriteOverheadUSD(state *State) (*string, error) {
-	if state == nil || state.Resolution == nil {
-		return nil, nil
-	}
 	quantity, writeCost, err := cacheMeterTotals(
 		state.FinalMeters,
 		func(meterKey string) bool {
@@ -285,9 +268,7 @@ func highestInputHoldMeter(pricing catalog.Pricing, alternatives ...string) stri
 // one. A write lasts 12 hours where a breakpoint, the request or the policy asks for it and the
 // deployment writes that lifetime.
 func openAICacheWriteHoldMeters(state *State) []string {
-	if state == nil ||
-		state.Resolution == nil ||
-		state.Resolution.UsesClaudeWire() {
+	if state.Resolution.UsesClaudeWire() {
 		return nil
 	}
 	raw := state.Resolution.RawBody()
@@ -313,9 +294,6 @@ func openAICacheWriteHoldMeters(state *State) []string {
 }
 
 func effectivePricingForState(state *State) catalog.Pricing {
-	if state == nil || state.Resolution == nil {
-		return nil
-	}
 	return effectivePricingForDeployment(ExecutionDeployment(state))
 }
 
@@ -327,9 +305,6 @@ func effectivePricingForDeployment(deployment catalog.Deployment) catalog.Pricin
 // holdPricingForState is the price list of the deployment that the request resolved to, because nobody knows
 // before the reply whether another one runs.
 func holdPricingForState(state *State) catalog.Pricing {
-	if state == nil || state.Resolution == nil {
-		return nil
-	}
 	return effectivePricingForDeployment(state.Resolution.Deployment)
 }
 

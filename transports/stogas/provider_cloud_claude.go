@@ -14,9 +14,9 @@ type CloudAdapter struct {
 
 func (a CloudAdapter) format(state *State) Adapter {
 	switch {
-	case stateUsesClaudeWire(state):
+	case state.Resolution.UsesClaudeWire():
 		return CloudClaudeAdapter{AnthropicAdapter(a)}
-	case stateRunsGemini(state):
+	case state.Resolution.RunsGeminiModel():
 		return GeminiAdapter{OpenAIAdapter(a)}
 	}
 	return OpenAIFormatAdapter{OpenAIAdapter(a)}
@@ -48,17 +48,10 @@ type CloudClaudeAdapter struct {
 	AnthropicAdapter
 }
 
-// stateUsesClaudeWire reports whether the selected deployment takes Anthropic's
-// Messages API.
-func stateUsesClaudeWire(state *State) bool {
-	return state != nil && state.Resolution.UsesClaudeWire()
-}
-
 // cloudRunsClaude reports whether AWS or Google runs the model itself rather
 // than Anthropic.
 func cloudRunsClaude(state *State) bool {
-	return state != nil && state.Resolution != nil &&
-		catalog.CloudRunsModel(state.Resolution.Provider, state.Resolution.Deployment)
+	return catalog.CloudRunsModel(state.Resolution.Provider, state.Resolution.Deployment)
 }
 
 // SanitizeRequest sends speed only for Fast, which Google Cloud offers and AWS

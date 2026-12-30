@@ -13,7 +13,7 @@ import (
 // format bills, such as Claude's web search, is billed on Azure too. Azure differs only where its
 // methods below say so.
 func (a AzureAdapter) format(state *State) Adapter {
-	if stateUsesClaudeWire(state) {
+	if state.Resolution.UsesClaudeWire() {
 		return AnthropicAdapter(a)
 	}
 	return OpenAIFormatAdapter{OpenAIAdapter(a)}
@@ -22,7 +22,7 @@ func (a AzureAdapter) format(state *State) Adapter {
 // SanitizeRequest sends Claude neither speed nor inference_geo, which Anthropic's adapter sets for
 // Anthropic's own API.
 func (a AzureAdapter) SanitizeRequest(state *State) error {
-	if !stateUsesClaudeWire(state) {
+	if !state.Resolution.UsesClaudeWire() {
 		return a.format(state).SanitizeRequest(state)
 	}
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {

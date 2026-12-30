@@ -518,10 +518,8 @@ func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State
 	failure = streamMemoryCapacityError()
 	// The transport stopped reading for local capacity, so core's resulting
 	// network/decode error is not evidence of an upstream service failure.
-	if state != nil {
-		state.BifrostError = nil
-		retainResponseFailure(state, failure)
-	}
+	state.BifrostError = nil
+	retainResponseFailure(state, failure)
 	return failure
 }
 

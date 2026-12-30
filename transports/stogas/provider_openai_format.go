@@ -30,7 +30,7 @@ func (a OpenAIFormatAdapter) SanitizeRequest(state *State) error {
 
 // IngestResponse and IngestChunk give a reply of Bedrock the form of every other provider's.
 func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
-	if state != nil && resp != nil {
+	if resp != nil {
 		state.reply.bedrock.ReadChat(resp.ChatResponse)
 		state.reply.bedrock.ReadResponses(resp.ResponsesResponse)
 	}
@@ -38,7 +38,7 @@ func (a OpenAIFormatAdapter) IngestResponse(state *State, resp *schemas.BifrostR
 }
 
 func (a OpenAIFormatAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	if state != nil && chunk != nil {
+	if chunk != nil {
 		state.reply.bedrock.ReadChatChunk(chunk.BifrostChatResponse)
 		state.reply.bedrock.ReadResponsesEvent(chunk.BifrostResponsesStreamResponse)
 	}

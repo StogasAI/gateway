@@ -36,9 +36,6 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	ctx.ClearValue(schemas.BifrostContextKeySendBackRawResponse)
 	request.SetRawRequestBody(nil)
 
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	resolution := state.Resolution
 	// A bridged request reaches its provider as Chat Completions.
 	if request.RequestType != resolution.WireRequestType() {

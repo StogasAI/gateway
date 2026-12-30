@@ -107,9 +107,6 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 	if err := a.DefaultAdapter.EstimateHold(state); err != nil {
 		return err
 	}
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	added := openAIHoldMeters(openAIAdapterContextForHold(state))
 	meters, total, err := canonicalizeHoldMeters(append(state.Hold.Meters, added...), holdPricingForState(state))
 	if err != nil {
@@ -173,9 +170,6 @@ func observeCompletedFileSearch(state *State, item *schemas.ResponsesMessage) {
 }
 
 func (OpenAIAdapter) CalculateUpstreamCost(state *State) error {
-	if state == nil {
-		return nil
-	}
 	var meters []billing.MeterEstimate
 	if req := openAIAdapterContextForState(state); req.wireRoute() != openAIAdapterRouteChat || hasMeasuredUsage(state.Signals) {
 		// A search model searches only in a request that OpenAI ran, which reports usage.
@@ -194,18 +188,12 @@ func openAIAdapterContextForState(state *State) openAIAdapterContext {
 }
 
 func openAIAdapterContextForHold(state *State) openAIAdapterContext {
-	if state == nil || state.Resolution == nil {
-		return openAIAdapterContext{}
-	}
 	req := openAIAdapterContextForDeployment(state, state.Resolution.Deployment)
 	req.Deployment.Pricing = holdPricingForState(state)
 	return req
 }
 
 func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployment) openAIAdapterContext {
-	if state == nil || state.Resolution == nil {
-		return openAIAdapterContext{}
-	}
 	resolution := state.Resolution
 	pricing := clonePricing(deployment.Pricing)
 	inputTokenLimit := resolution.InputTokenLimit()

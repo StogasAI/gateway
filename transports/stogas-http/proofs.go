@@ -32,9 +32,6 @@ func responseEncodingFailure() *schemas.BifrostError {
 // discard that event so settlement records failed Stogas processing while
 // retaining the provider's independently observed outcome.
 func retainResponseFailure(state *stogas.State, failure *schemas.BifrostError) {
-	if state == nil {
-		return
-	}
 	state.ProcessingError = failure
 	state.FinalEvent = nil
 }
@@ -43,9 +40,6 @@ func retainResponseFailure(state *stogas.State, failure *schemas.BifrostError) {
 // commitments with the request's log row, which the boot's key also signs. Neither
 // holds the salts.
 func recordCommitments(state *stogas.State, output *proofhttp.Output) {
-	if state == nil {
-		return
-	}
 	if output.JSON != nil {
 		state.Export.Metadata(output.Export)
 	}
@@ -128,9 +122,6 @@ func (s *Server) newStreamProof(requestCtx *requestContext, ctx *schemas.Bifrost
 }
 
 func (s *Server) proofInput(ctx *requestContext, bifrostCtx *schemas.BifrostContext, state *stogas.State, responseJSON []byte) (proofhttp.Input, error) {
-	if state == nil || state.Resolution == nil {
-		return proofhttp.Input{}, catalog.ErrUnsupportedRequest
-	}
 	digest, err := ctx.receiptRequestDigest()
 	if err != nil {
 		return proofhttp.Input{}, err

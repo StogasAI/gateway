@@ -22,11 +22,6 @@ type GeminiAdapter struct {
 	OpenAIAdapter
 }
 
-// stateRunsGemini reports whether the pair runs Gemini.
-func stateRunsGemini(state *State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.RunsGeminiModel()
-}
-
 // geminiStoreTools returns the tool of generateContent for each of the request's tools that searches stores,
 // as wanted names them, in the request's order. The same request always gets the same text, which Google's
 // prompt cache finds again.
@@ -142,9 +137,6 @@ func (a GeminiAdapter) EstimateHold(state *State) error {
 // says whether Google counted one in which Gemini searched nothing, so every one that reports usage is
 // charged. What the other tools read is in the input tokens.
 func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
-	if state == nil {
-		return nil
-	}
 	pricing := effectivePricingForState(state)
 	meters := billing.AppendCallMeterCost(nil, pricing, geminiSearchMeter(state), actualWebSearchCalls(state), false)
 	meters = billing.AppendCallMeterCost(meters, pricing, catalog.MeterGoogleMapsCalls, state.reply.gemini.BilledPlaceQueries(), false)
@@ -162,7 +154,7 @@ func (GeminiAdapter) CalculateUpstreamCost(state *State) error {
 // IngestResponse and IngestChunk have core complete its conversion of Gemini's reply (newGeminiReplies), and
 // record what the reply says of the calls that the client does not run.
 func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostResponse, bifrostErr *schemas.BifrostError) error {
-	if state != nil && resp != nil && resp.ChatResponse != nil {
+	if resp != nil && resp.ChatResponse != nil {
 		if state.reply.gemini.ReadReply(resp.ChatResponse) != nil {
 			return ErrProviderResponseMalformed
 		}
@@ -172,7 +164,7 @@ func (a GeminiAdapter) IngestResponse(state *State, resp *schemas.BifrostRespons
 }
 
 func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
-	if state != nil && chunk != nil && chunk.BifrostChatResponse != nil {
+	if chunk != nil && chunk.BifrostChatResponse != nil {
 		if state.reply.gemini.ReadChunk(chunk.BifrostChatResponse) != nil {
 			return ErrProviderResponseMalformed
 		}

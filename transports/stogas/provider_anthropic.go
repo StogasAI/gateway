@@ -54,9 +54,6 @@ func (a AnthropicAdapter) SanitizeRequest(state *State) error {
 	if err := a.DefaultAdapter.SanitizeRequest(state); err != nil {
 		return err
 	}
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	state.Resolution.ApplyProviderSamplingParameters()
 	if state.Resolution.Deployment.Upstream.ServiceTier == catalog.TierFast {
 		state.Resolution.SetSpeed("fast")
@@ -81,9 +78,6 @@ func (a AnthropicAdapter) EstimateHold(state *State) error {
 }
 
 func estimateAnthropicWireHold(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	req := anthropicAdapterContextForState(state)
 	inputTokens, outputTokens, err := anthropicTokenHoldQuantities(req)
 	if err != nil {
@@ -125,9 +119,6 @@ func (a AnthropicAdapter) IngestResponse(state *State, resp *schemas.BifrostResp
 }
 
 func (AnthropicAdapter) CalculateUpstreamCost(state *State) error {
-	if state == nil {
-		return nil
-	}
 	if anthropicRefusalUnbilled(state) {
 		settleUnbilledRefusal(state)
 		return nil
@@ -211,7 +202,7 @@ func anthropicResponsesResult(response *schemas.BifrostResponse) *schemas.Bifros
 // Messages has no cap across tools, so a max_tool_calls that the client set becomes each hosted
 // tool's max_uses, unless the tool's own is lower. A request without one sends none.
 func applyAnthropicResponsesToolCap(state *State) {
-	if state == nil || state.Resolution == nil || state.Resolution.Route != catalog.RouteResponses {
+	if state.Resolution.Route != catalog.RouteResponses {
 		return
 	}
 	cap, supplied := responsesExplicitMaxToolCalls(state)
@@ -232,9 +223,6 @@ func anthropicAdapterContextForState(state *State) anthropicAdapterContext {
 }
 
 func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deployment) anthropicAdapterContext {
-	if state == nil || state.Resolution == nil {
-		return anthropicAdapterContext{}
-	}
 	pricing := clonePricing(deployment.Pricing)
 	return anthropicAdapterContext{
 		Route:                 anthropicAdapterRoute(state.Resolution.Route),

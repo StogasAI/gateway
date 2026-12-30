@@ -21,7 +21,7 @@ func (s *State) ExportRedaction() exporter.Redaction {
 // receipt, are the only export-specific fields. A request without that event has
 // no export.
 func FinalizeExportState(state *State) {
-	if state == nil || state.Export == nil {
+	if state.Export == nil {
 		return
 	}
 	if state.FinalEvent == nil {
@@ -37,7 +37,7 @@ func FinalizeExportState(state *State) {
 // the gateway send more records than the request log shows. Its content was
 // never captured, because capture copies the request only after its hold.
 func HoldRejectedExport(state *State) billing.RejectionExport {
-	if state == nil || state.Export == nil {
+	if state.Export == nil {
 		return nil
 	}
 	held := state.Export.Hold()
@@ -68,7 +68,7 @@ func finishExport(state *State) {
 // finalizeExportMetrics marks the record of a request whose record a
 // destination gets, so that a receiver can tell the records it should hold.
 func finalizeExportMetrics(state *State) {
-	if state == nil || state.FinalEvent == nil {
+	if state.FinalEvent == nil {
 		return
 	}
 	state.FinalEvent.Plugins.Export = nil

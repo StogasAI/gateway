@@ -32,11 +32,6 @@ func acceptedInferenceQuery(request *http.Request) bool {
 	return request.URL.RawQuery == "" || request.URL.RawQuery == "beta=true" && isMessagesRequest(request)
 }
 
-// usesMessages reports whether the state's request calls Anthropic's Messages API.
-func usesMessages(state *stogas.State) bool {
-	return state != nil && state.Resolution != nil && state.Resolution.Messages
-}
-
 // anthropicErrorType is the type that Anthropic's API gives an error of the status
 // (https://platform.claude.com/docs/en/api/errors): invalid_request_error for any other 4xx
 // status, and api_error for any other 5xx.
@@ -89,7 +84,7 @@ func anthropicError(status int, payload map[string]any, requestID string) map[st
 
 // clientErrorPayload is an error as the state's client gets it.
 func clientErrorPayload(state *stogas.State, status int, payload map[string]any) map[string]any {
-	if !usesMessages(state) {
+	if !state.Resolution.Messages {
 		return payload
 	}
 	return anthropicError(status, payload, state.RequestID)

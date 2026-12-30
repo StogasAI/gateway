@@ -23,9 +23,6 @@ import (
 // ValidateRequest checks a request against the pair that is about to serve it, and gives its typed form the
 // history and the preferences that the pair reads.
 func ValidateRequest(state *State) error {
-	if state == nil || state.Resolution == nil {
-		return catalog.ErrUnsupportedRequest
-	}
 	resolution, raw := state.Resolution, state.Resolution.RawBody()
 	// Routing gives no managed credential to a request that names state or a file of an account, and this holds
 	// it to that.
@@ -111,7 +108,7 @@ func checkCacheLifetimes(route catalog.Route, raw map[string]json.RawMessage) er
 // instead (catalog.ResolvedRequest.KeepCarriedPreferences), as is a tool that the deployment lacks.
 func checkPlaces(state *State) error {
 	resolution, raw := state.Resolution, state.Resolution.RawBody()
-	claude, gemini := stateUsesClaudeWire(state), stateRunsGemini(state)
+	claude, gemini := state.Resolution.UsesClaudeWire(), state.Resolution.RunsGeminiModel()
 	if claude {
 		for _, name := range []string{"logprobs", "top_logprobs"} {
 			if rawJSONValueSet(raw[name]) {

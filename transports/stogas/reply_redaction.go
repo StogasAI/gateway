@@ -84,9 +84,6 @@ type liveDelta struct {
 // NewReplyRedaction returns the redaction of the reply of the pair that serves the request, or
 // nil when no policy changes the reply. reserve admits the bytes that the reply has grown by.
 func NewReplyRedaction(state *State, reserve func(int) error) *ReplyRedaction {
-	if state == nil {
-		return nil
-	}
 	resolution := state.Resolution
 	reply := newReplyRedaction(state, resolution.ReplyRedactor, reserve)
 	if reply != nil {

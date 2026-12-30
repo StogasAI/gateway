@@ -140,27 +140,18 @@ func NewPair(resolution *catalog.ResolvedRequest) Pair {
 	return pair
 }
 
-func SetState(ctx *schemas.BifrostContext, state *State) {
-	if ctx == nil || state == nil {
-		return
-	}
-	ctx.SetValue(stateContextKey, state)
-}
+func SetState(ctx *schemas.BifrostContext, state *State) { ctx.SetValue(stateContextKey, state) }
 
+// StateFrom returns the state of the request that ctx serves. A call that serves none, such as the check of a
+// customer's credential, has no state.
 func StateFrom(ctx *schemas.BifrostContext) (*State, bool) {
-	if ctx == nil {
-		return nil, false
-	}
 	state, ok := ctx.Value(stateContextKey).(*State)
-	return state, ok && state != nil
+	return state, ok
 }
 
 // ResponseError preserves an upstream failure when final Stogas processing also
 // fails. Processing errors never become evidence about the provider's outcome.
 func (s *State) ResponseError() *schemas.BifrostError {
-	if s == nil {
-		return nil
-	}
 	if s.BifrostError != nil {
 		return s.BifrostError
 	}

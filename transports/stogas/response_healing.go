@@ -25,7 +25,7 @@ import (
 // changes a copy, because the record's output checks read the provider's reply as it came.
 // reserve admits the bytes that the reply grows by; a text whose growth it refuses stays as it is.
 func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) error) *schemas.BifrostResponse {
-	if state == nil || reply == nil || state.Resolution == nil || !state.Resolution.ResponseHealing ||
+	if reply == nil || !state.Resolution.ResponseHealing ||
 		!readStructuredOutput(state.Resolution).json {
 		return reply
 	}
