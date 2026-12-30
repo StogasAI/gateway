@@ -174,7 +174,10 @@ func TestDecodeBody(t *testing.T) {
 		{"no encoding", "", []byte(body), http.StatusOK, ""},
 		{"spaces and capitals around the encoding", " GZIP ", gzipBody(t, body), http.StatusOK, ""},
 		{"a body in another encoding than it names", "gzip", []byte(body), http.StatusBadRequest, "Invalid compressed request body"},
-		{"a body over the size limit", "gzip", gzipBody(t, strings.Repeat("a", 1<<20+1)), http.StatusRequestEntityTooLarge, "exceeds max allowed size"},
+		{"a body over the size limit", "gzip", gzipBody(t, strings.Repeat("a", 4<<20+1)), http.StatusRequestEntityTooLarge, "A request body can hold at most 4 MiB after decompression."},
+		{"too many messages", "", []byte(`{"messages":[` + strings.Repeat("0,", 100_000) + `0]}`), http.StatusRequestEntityTooLarge, "A request can hold at most 100000 messages or input items."},
+		{"too many JSON values", "", []byte(`{"tools":[` + strings.Repeat("0,", 1_000_000) + `0]}`), http.StatusRequestEntityTooLarge, "A request can hold at most 1000000 JSON values."},
+		{"JSON that nests too deep", "", []byte(`{"tools":` + strings.Repeat("[", 128) + "0" + strings.Repeat("]", 128) + `}`), http.StatusRequestEntityTooLarge, "A request can nest JSON at most 128 levels deep."},
 		{"an empty body", "gzip", gzipBody(t, ""), http.StatusBadRequest, "invalid_json"},
 		{"JSON without fields", "gzip", gzipBody(t, `[]`), http.StatusBadRequest, "invalid_json"},
 	}
@@ -187,7 +190,8 @@ func TestDecodeBody(t *testing.T) {
 		}{encoding, encoding, encodeBody(t, encoding, []byte(body)), http.StatusOK, ""})
 	}
 	for _, test := range tests {
-		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, share: newCPUShare()}
+		server := &Server{config: stogas.Config{MaxRequestBodyMiB: 4}, share: newCPUShare()}
+		refused := aboveLimits()
 		ctx := newTestRequest(t)
 		testRequestBody(ctx, test.body)
 		ctx.request.Header.Set("Content-Encoding", test.encoding)
@@ -202,7 +206,20 @@ func TestDecodeBody(t *testing.T) {
 		if response := testResponse(ctx); ok || working != 0 || response.Code != test.status || !strings.Contains(response.Body.String(), test.message) {
 			t.Errorf("%s: read: %t, %d places taken, answer %d %s", test.name, ok, working, response.Code, response.Body)
 		}
+		if counted := aboveLimits() - refused; counted == 1 != (test.status == http.StatusRequestEntityTooLarge) {
+			t.Errorf("%s: counted %d requests above a limit", test.name, counted)
+		}
 	}
+}
+
+// aboveLimits is how many requests the diagnostics count above a limit on the size of a request.
+func aboveLimits() (count uint64) {
+	for _, series := range stogas.OperationalLogDiagnostics() {
+		if series.Event == "request_above_limit" {
+			count += series.Occurrences
+		}
+	}
+	return count
 }
 
 // A compressed body of a few bytes can hold megabytes, so the request decompresses it only once it

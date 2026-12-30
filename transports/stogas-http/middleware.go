@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
@@ -272,7 +273,9 @@ func (s *Server) writeBodyReadError(ctx *requestContext, err error, maxBytes int
 }
 
 func (s *Server) writeRequestBodyTooLarge(ctx *requestContext, maxBytes int) {
-	s.writeError(ctx, http.StatusRequestEntityTooLarge, map[string]any{"error": map[string]any{"message": fmt.Sprintf("Decompressed request body exceeds max allowed size of %d bytes", maxBytes), "type": "invalid_request_error"}})
+	message := fmt.Sprintf("A request body can hold at most %d MiB after decompression.", maxBytes>>20)
+	s.writeError(ctx, http.StatusRequestEntityTooLarge, map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error"}})
+	stogas.RecordRefusedLimit("body_bytes", ctx.requestID)
 }
 
 // decodeBody gives a request its place and reads its body there. Only the upload comes before the
@@ -299,6 +302,9 @@ func (s *Server) decodeBody(ctx *requestContext, credential apiCredential) (map[
 	if err != nil {
 		ctx.share.leave()
 		s.writeLocalError(ctx, err)
+		if limit := catalog.RefusedLimit(err); limit != "" {
+			stogas.RecordRefusedLimit(limit, ctx.requestID)
+		}
 		return nil, false
 	}
 	return fields, true

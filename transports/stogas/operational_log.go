@@ -131,6 +131,12 @@ func RecordHTTP2Error(reason string) {
 	writeOperationalLog(operationalLogEvent{Event: "http2_error", ReasonCode: reason, Severity: "warn"})
 }
 
+// RecordRefusedLimit counts a request that was above a limit of the gateway on the size of a request, by the
+// limit's fixed name, so that a limit that is too low for real requests shows.
+func RecordRefusedLimit(limit, requestID string) {
+	writeOperationalLog(operationalLogEvent{Event: "request_above_limit", ReasonCode: limit, RequestID: requestID, Severity: "warn"})
+}
+
 func writeOperationalLog(event operationalLogEvent) {
 	now := time.Now()
 	event, emit := operationalLogs.record(event, now)

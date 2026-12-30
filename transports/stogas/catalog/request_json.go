@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -29,9 +30,27 @@ const (
 )
 
 var (
-	errRequestMessageLimit   = APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: "Request exceeds the messages/input item limit"}
-	errRequestJSONValueLimit = APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: "Request exceeds the JSON structure limit"}
+	errRequestMessageLimit   = requestLimitError("A request can hold at most %d messages or input items.", maxRequestMessages)
+	errRequestJSONValueLimit = requestLimitError("A request can hold at most %d JSON values.", MaxRequestJSONValues)
+	errRequestJSONDepthLimit = requestLimitError("A request can nest JSON at most %d levels deep.", maxRequestJSONDepth)
 )
+
+func requestLimitError(message string, limit int) APIError {
+	return APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: fmt.Sprintf(message, limit)}
+}
+
+// RefusedLimit names the limit at which DecodeRequestBody refused a request, and is empty for any other error.
+func RefusedLimit(err error) string {
+	switch {
+	case errors.Is(err, errRequestMessageLimit):
+		return "messages"
+	case errors.Is(err, errRequestJSONValueLimit):
+		return "json_values"
+	case errors.Is(err, errRequestJSONDepthLimit):
+		return "json_depth"
+	}
+	return ""
+}
 
 // admit, when supplied, reserves the decoded JSON structure before duplicate-name
 // bookkeeping, request fields or typed message arrays are materialized. It
@@ -144,7 +163,7 @@ func fieldsBytes(fields map[string]json.RawMessage) int {
 }
 
 func requestJSONError(err error) error {
-	if errors.Is(err, errRequestMessageLimit) || errors.Is(err, errRequestJSONValueLimit) {
+	if RefusedLimit(err) != "" {
 		return err
 	}
 	return ErrInvalidJSON
@@ -195,7 +214,7 @@ func scanRequestJSON(body []byte, mode requestJSONScanMode) (values, objects int
 		// An empty container at the boundary is valid; its child values are not.
 		if decoder.StackDepth() > maxRequestJSONDepth {
 			if kind := decoder.PeekKind(); kind != '}' && kind != ']' {
-				return 0, 0, nil, errors.New("JSON nesting exceeds limit")
+				return 0, 0, nil, errRequestJSONDepthLimit
 			}
 		}
 		depth := decoder.StackDepth()

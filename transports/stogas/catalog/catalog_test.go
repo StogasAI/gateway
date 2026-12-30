@@ -388,8 +388,8 @@ func TestResolveRequestRejectsAmbiguousOrPathologicalJSON(t *testing.T) {
 		Method: "POST",
 		Path:   "/v1/responses",
 		Body:   []byte(`{"model":"gpt-5.6-sol","input":` + deepInput + `}`),
-	}); !errors.Is(err, ErrInvalidJSON) {
-		t.Fatalf("deeply nested request error = %v, want invalid JSON", err)
+	}); !errors.Is(err, errRequestJSONDepthLimit) {
+		t.Fatalf("deeply nested request error = %v, want %v", err, errRequestJSONDepthLimit)
 	}
 }
 

@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/maximhq/bifrost/core/bridge"
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -410,6 +412,102 @@ func TestMessagesReplyOfAnotherModel(t *testing.T) {
 		`"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}}}`
 	if !sameJSON(t, json.RawMessage(payload), json.RawMessage(want)) {
 		t.Fatalf("reply = %s\nwant %s", payload, want)
+	}
+}
+
+// A redaction reads the reply of another model as it reads one of Claude's: the text and the input of a tool get the
+// request's values back and lose what the policy replaces, also where the provider's stream cuts them. Thinking stays.
+func TestMessagesReplyOfAnotherModelIsRedacted(t *testing.T) {
+	const (
+		text  = "<EMAIL_ADDRESS_1> or +44 20 7123 4567"
+		input = `{"to":"<EMAIL_ADDRESS_1>"}`
+		want  = `[{"type":"thinking","thinking":"<EMAIL_ADDRESS_1>","signature":""},{"type":"text","text":"ana@contoso.com or <PHONE_NUMBER>"},` +
+			`{"type":"tool_use","id":"call_1","name":"send","input":{"to":"ana@contoso.com"}}]`
+	)
+	state := func(more string) *stogas.State {
+		return heldReplyStateFor(t, catalog.RouteMessages, `{"model":"deployment:chutes-glm-5.2","max_tokens":64,"messages":[{"role":"user","content":"I am ana@contoso.com"}],`+
+			`"tools":[{"name":"send","input_schema":{"type":"object"}}]`+more+`}`, restoreEmails, replacePhones)
+	}
+	call := func(name, arguments string) []schemas.ChatAssistantMessageToolCall {
+		called := schemas.ChatAssistantMessageToolCall{Index: 0, Function: schemas.ChatAssistantMessageToolCallFunction{Arguments: arguments}}
+		if name != "" {
+			called.ID, called.Type, called.Function.Name = new("call_1"), new("function"), new(name)
+		}
+		return []schemas.ChatAssistantMessageToolCall{called}
+	}
+
+	streamed := state(`,"stream":true`)
+	chunk := func(delta schemas.ChatStreamResponseChoiceDelta, finish *string, usage *schemas.BifrostLLMUsage) *schemas.BifrostStreamChunk {
+		return &schemas.BifrostStreamChunk{BifrostChatResponse: &schemas.BifrostChatResponse{ID: "chatcmpl-1", Object: "chat.completion.chunk", Model: "glm-5.2", Usage: usage,
+			Choices: []schemas.BifrostResponseChoice{{FinishReason: finish, ChatStreamResponseChoice: &schemas.ChatStreamResponseChoice{Delta: &delta}}}}}
+	}
+	chunks := []*schemas.BifrostStreamChunk{chunk(schemas.ChatStreamResponseChoiceDelta{Reasoning: new("<EMAIL_ADDRESS_1>")}, nil, nil)}
+	for piece := range slices.Chunk([]byte(text), 7) {
+		chunks = append(chunks, chunk(schemas.ChatStreamResponseChoiceDelta{Content: new(string(piece))}, nil, nil))
+	}
+	chunks = append(chunks, chunk(schemas.ChatStreamResponseChoiceDelta{ToolCalls: call("send", "")}, nil, nil))
+	for piece := range slices.Chunk([]byte(input), 7) {
+		chunks = append(chunks, chunk(schemas.ChatStreamResponseChoiceDelta{ToolCalls: call("", string(piece))}, nil, nil))
+	}
+	usage := &schemas.BifrostLLMUsage{PromptTokens: 3, CompletionTokens: 4, TotalTokens: 7}
+	chunks = append(chunks, chunk(schemas.ChatStreamResponseChoiceDelta{}, new("tool_calls"), usage))
+	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+	stream := make(chan *schemas.BifrostStreamChunk, len(chunks))
+	for _, chunk := range chunks {
+		stream <- chunk
+	}
+	close(stream)
+	reader := startTestStream(&Server{}, newTestRequest(t), request, streamed, stream, cancel, nil)
+	defer reader.Close()
+	body := readResponseBodyStream(t, reader)
+	var blocks []map[string]any
+	for _, event := range parseSSEEvents(t, body) {
+		var block struct {
+			ContentBlock map[string]any    `json:"content_block"`
+			Delta        map[string]string `json:"delta"`
+		}
+		encoded, _ := json.Marshal(event.data)
+		switch _ = json.Unmarshal(encoded, &block); event.name {
+		case "content_block_start":
+			blocks = append(blocks, block.ContentBlock)
+		case "content_block_delta":
+			last := blocks[len(blocks)-1]
+			for name, text := range block.Delta {
+				if name == "partial_json" {
+					before, _ := last["input"].(string)
+					last["input"] = before + text
+				} else if name != "type" {
+					before, _ := last[name].(string)
+					last[name] = before + text
+				}
+			}
+		}
+	}
+	if len(blocks) == 3 {
+		input, _ := blocks[2]["input"].(string)
+		blocks[2]["input"] = json.RawMessage(input)
+	}
+	if !sameJSON(t, blocks, json.RawMessage(want)) {
+		t.Fatalf("stream = %v in %s", blocks, body)
+	}
+
+	memory, _ := newRequestMemoryAdmission().acquire(0)
+	defer memory.release()
+	_, payload, failure := unaryReplyPayload(state(""), memory, &schemas.BifrostResponse{ResponsesResponse: bridge.ResponsesReply(&schemas.BifrostChatResponse{
+		ID: "chatcmpl-1", Object: "chat.completion", Model: "glm-5.2", Usage: usage,
+		Choices: []schemas.BifrostResponseChoice{{FinishReason: new("tool_calls"), ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{Message: &schemas.ChatMessage{
+			Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new(text)},
+			ChatAssistantMessage: &schemas.ChatAssistantMessage{Reasoning: new("<EMAIL_ADDRESS_1>"), ToolCalls: call("send", input)},
+		}}}},
+	})})
+	if failure != nil {
+		t.Fatal(failure.Error.Message)
+	}
+	var message struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(payload, &message); err != nil || !sameJSON(t, message.Content, json.RawMessage(want)) {
+		t.Fatalf("reply = %s", payload)
 	}
 }
 

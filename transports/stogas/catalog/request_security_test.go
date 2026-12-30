@@ -81,6 +81,12 @@ func TestRequestStructureLimitsRejectBeforeAdmission(t *testing.T) {
 	}); !errors.Is(err, errRequestJSONValueLimit) {
 		t.Fatalf("JSON structure overflow = %v", err)
 	}
+	if _, err := DecodeRequestBody(nestedRequestJSON(maxRequestJSONDepth), func(int, int) error {
+		t.Fatal("deeply nested JSON reached decoded-memory admission")
+		return nil
+	}); !errors.Is(err, errRequestJSONDepthLimit) {
+		t.Fatalf("JSON depth overflow = %v", err)
+	}
 	// A single large text value may contain arbitrary JSON-looking prompt text.
 	large, _ := json.Marshal(map[string]string{"input": strings.Repeat("{},[]", MaxRequestJSONValues)})
 	if _, err := DecodeRequestBody(large, nil); err != nil {
@@ -119,7 +125,6 @@ func TestRawRequestBodyRejectsAmbiguousOrMalformedJSON(t *testing.T) {
 		{name: "lone high surrogate", body: []byte(`{"x":"\ud800"}`)},
 		{name: "lone low surrogate", body: []byte(`{"x":"\udc00"}`)},
 		{name: "mismatched surrogate pair", body: []byte(`{"x":"\ud800\u0041"}`)},
-		{name: "nesting above limit", body: nestedRequestJSON(maxRequestJSONDepth)},
 	}
 
 	for _, tc := range tests {
