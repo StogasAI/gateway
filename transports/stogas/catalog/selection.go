@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -190,8 +189,8 @@ func (s *snapshot) parseModelSelection(field string) (policy.Selection, error) {
 	return selection, nil
 }
 
-// errUnservedTerm says that a term names only what Stogas does not serve.
-var errUnservedTerm = errors.New("Stogas does not serve what the term names")
+// errUnservedTerm refuses a term that names only what Stogas does not serve.
+var errUnservedTerm error = unserved{modelUnsupported()}
 
 // namingError is the error for a model field with a term that names nothing in the catalog. A term
 // that names only what Stogas does not serve comes last, so that one that retired, or that names
@@ -205,7 +204,7 @@ func (s *snapshot) namingError(terms []policy.Term) error {
 			return err
 		}
 	}
-	return modelUnsupported()
+	return errUnservedTerm
 }
 
 // termError says why a term names nothing in the catalog, and what to write where the name is one
@@ -251,7 +250,7 @@ func (index *selectorIndex) goneByAuthor(term policy.Term, author string) error 
 func (index *selectorIndex) gone(kind, name string) error {
 	key := recordKey(kind, nameKey(name))
 	if date, retired := index.retired[key]; retired {
-		return modelRetired(date)
+		return unserved{modelRetired(date)}
 	}
 	if index.unsupported[key] {
 		return errUnservedTerm
@@ -301,9 +300,9 @@ func (s *snapshot) unservedSelection(sel policy.Selection, now time.Time) error 
 	}, now)
 	switch {
 	case date != "":
-		return modelRetired(date)
+		return unserved{modelRetired(date)}
 	case gone:
-		return modelUnsupported()
+		return errUnservedTerm
 	}
 	return nil
 }
@@ -327,3 +326,7 @@ func (s *snapshot) models(sel policy.Selection) []string {
 // 6.4 KB for each, and up to 60 µs under the longest chain of policies, so without a bound the cost
 // of a request that names no model would grow with the catalog.
 const maxSelections = 8192
+
+func tooManyDeployments() APIError {
+	return invalidModel("More than %d deployments can serve this request. Name a model, a group, an author or a provider in the model field, or limit the models in a policy.", maxSelections)
+}

@@ -46,7 +46,8 @@ func inferenceRequestID(ctx *requestContext) (string, error) {
 
 func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *catalog.ResolvedRequest, credential apiCredential, nodeID string) (*schemas.BifrostContext, *stogas.State, context.CancelFunc, error) {
 	// Every pair has the first pair's total: credential policies, and rules
-	// whose condition reads the candidate, cannot set it.
+	// whose condition reads the candidate, cannot set it. The first of the
+	// models that a request lists sets it for all.
 	total := resolution.RequestTimeouts().Total()
 	responseDeadline := startedAt.Add(total)
 	if !time.Now().Before(responseDeadline) {

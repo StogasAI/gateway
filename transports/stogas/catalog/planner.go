@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,9 +13,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// planner finds the pairs of a deployment and a credential that can serve a request, as the catalog, the request and
-// the policies of each pair say. It reads metadata and complete policies alone: it changes no body, counts no tokens
-// and decrypts no credential.
+// planner finds the pairs of a deployment and a credential that can serve a request as one of its models, as the
+// catalog, the request and the policies of each pair say. It reads metadata and complete policies alone: it changes no
+// body, counts no tokens and decrypts no credential.
 type planner struct {
 	input      RequestInput
 	route      Route
@@ -24,6 +25,9 @@ type planner struct {
 	trace      *routingTrace
 	pools      map[schemas.ModelProvider]*credentialPool
 	candidates routingCandidates
+	// ordered are the candidates in routing order and ties says which of them tie the one before (routingCandidates.finish).
+	ordered [][]*ResolvedRequest
+	ties    []bool
 	// credentials gives the places of each candidate's credentials in their provider's pool.
 	credentials map[*ResolvedRequest][]int
 	// keyless are the candidates of which every credential so far needs an encryption key that the request did not
@@ -40,8 +44,9 @@ type planner struct {
 	reportBudget *policy.CELBudget
 }
 
-// planRequest plans the pairs that a request can try, in the order of its policies.
-func planRequest(input RequestInput, route Route, model []string, preference RoutingPreference, variants *requestVariants) (*requestPlan, error) {
+// planRequest finds the deployments and credentials that can serve a request as one of its models, in the order of its
+// policies.
+func planRequest(input RequestInput, route Route, model []string, preference RoutingPreference, variants *requestVariants) (*planner, error) {
 	seed := variants.orderSeed(input.OrderSeed)
 	p := &planner{
 		input: input, route: route, model: model, preference: preference, variants: variants, trace: input.trace,
@@ -78,7 +83,9 @@ func planRequest(input RequestInput, route Route, model []string, preference Rou
 		}
 	}
 	variants.attachments = nil
-	return p.plan()
+	var err error
+	p.ordered, p.ties, err = p.candidates.finish(preference)
+	return p, err
 }
 
 // plannedDeployment examines the credentials of one deployment after another. Those of a deployment that share a policy
@@ -621,52 +628,71 @@ type orderedPair struct {
 	deployment, place int
 }
 
-// plan puts the pairs of the candidates in routing order and keeps those that a request can reach.
-func (p *planner) plan() (*requestPlan, error) {
-	ordered, ties, err := p.candidates.finish(p.preference)
-	if err != nil {
-		return nil, err
-	}
-	plan := &requestPlan{input: p.input, variants: p.variants, slots: 1 + policy.DefaultFallbacks, reports: reportOnlyRefused(p.candidates.filtered, p.credentials)}
-	plan.input.OrderSeed = nil // The order is drawn, and the seed reads the client's body.
-	// The fallback count and order cannot differ between candidates, so any one carries them.
+// calls returns how many pairs the request can call, and the order of its fallbacks (routing.fallbackOrder). Neither can
+// differ between the candidates of a model, so any one carries them. A request that asks for fallbacks gets as many as a
+// policy can allow, unless a policy sets their number.
+func (p *planner) calls(asks bool) (slots int, order string) {
+	set := false
+	slots = 1 + policy.DefaultFallbacks
 	if config := p.candidates.filtered[0].policy.Config; config != nil {
-		plan.slots, plan.order = 1+config.Routing.Fallbacks, config.Routing.FallbackOrder
+		slots, order = 1+config.Routing.Fallbacks, config.Routing.FallbackOrder
+		_, set = config.FallbacksOrigin()
 	}
-	pairs := p.pairs(ordered, plan.slots, plan.order)
-	choices := make([]pairChoice, len(pairs))
-	for i, pair := range pairs {
-		choices[i] = pair.pairChoice
+	if asks && !set {
+		slots = maxPairs
 	}
-	reached, tried := reachable(choices, plan.slots, plan.order), make([]bool, len(ordered))
-	for _, pair := range pairs {
-		if reached[pair.pairChoice] {
-			tried[pair.deployment] = true
+	return slots, order
+}
+
+// newPlan puts the pairs of a request's models in routing order, one model after the other, and keeps those that the
+// request can reach.
+func newPlan(models []*planner, slots int, order string) (*requestPlan, error) {
+	first := models[0]
+	plan := &requestPlan{pairQueue: pairQueue{slots: slots, order: order}, input: first.input, variants: first.variants}
+	plan.input.OrderSeed = nil // The order is drawn, and the seed reads the client's body.
+	pairs, candidates, credentials := make([][]orderedPair, len(models)), first.candidates.filtered, first.credentials
+	for i, p := range models {
+		pairs[i] = p.pairs(slots, order)
+		for _, pair := range pairs[i] {
 			plan.choices = append(plan.choices, pair.pairChoice)
 		}
+		if i > 0 {
+			candidates = append(candidates, p.candidates.filtered...)
+			maps.Copy(credentials, p.credentials)
+		}
 	}
-	if err := p.tied(ordered, ties, tried); err != nil {
+	plan.reports = reportOnlyRefused(candidates, credentials)
+	reached := plan.reachable()
+	for i, p := range models {
+		if err := p.tied(pairs[i], reached); err != nil {
+			return nil, err
+		}
+	}
+	choices := slices.DeleteFunc(slices.Clone(plan.choices), func(choice pairChoice) bool { return !reached[choice] })
+	if err := first.checkRoots(choices); err != nil {
 		return nil, err
 	}
-	if err := p.checkRoots(plan.choices); err != nil {
-		return nil, err
+	if first.trace != nil {
+		first.trace.reached = reached // A simulation lists the pairs beyond too.
+		return plan, nil
 	}
-	if p.trace != nil {
-		p.trace.reached, plan.choices = reached, choices
-	}
+	plan.choices = choices
 	return plan, nil
 }
 
 // pairs lists the pairs in routing order: the sort orders the deployments, and a deployment's credential list orders
 // its credentials, which the sort can also rank apart.
-func (p *planner) pairs(ordered [][]*ResolvedRequest, slots int, order string) (pairs []orderedPair) {
+func (p *planner) pairs(slots int, order string) (pairs []orderedPair) {
 	var nodes []nodeKey
-	for i, group := range ordered {
+	for i, group := range p.ordered {
+		if p.preference.OneProvider && group[0].Provider != p.ordered[0][0].Provider {
+			continue
+		}
 		// Equal policies share routing work. Their credentials go back into the preference order of the deployment.
 		start := len(pairs)
 		for _, candidate := range group {
 			for _, place := range p.credentials[candidate] {
-				pairs = append(pairs, orderedPair{pairChoice{candidate, p.pools[candidate.Provider].indexes[place]}, i, place})
+				pairs = append(pairs, orderedPair{pairChoice{candidate, p.pools[candidate.Provider].indexes[place], p.variants}, i, place})
 			}
 		}
 		slices.SortFunc(pairs[start:], func(a, b orderedPair) int { return a.place - b.place })
@@ -686,19 +712,23 @@ func (p *planner) pairs(ordered [][]*ResolvedRequest, slots int, order string) (
 
 // tied refuses a request that can reach a tie, where the order of its input would choose what the policies left open.
 // Ties among deployments that no request reaches change nothing.
-func (p *planner) tied(ordered [][]*ResolvedRequest, ties, tried []bool) error {
-	for last := 1; last < len(ordered); last++ {
-		if !ties[last] {
+func (p *planner) tied(pairs []orderedPair, reached map[pairChoice]bool) error {
+	tried := make([]bool, len(p.ordered))
+	for _, pair := range pairs {
+		tried[pair.deployment] = tried[pair.deployment] || reached[pair.pairChoice]
+	}
+	for last := 1; last < len(p.ordered); last++ {
+		if !p.ties[last] {
 			continue
 		}
 		first := last - 1
-		for last+1 < len(ordered) && ties[last+1] {
+		for last+1 < len(p.ordered) && p.ties[last+1] {
 			last++
 		}
 		if !slices.Contains(tried[first:last+1], true) {
 			continue
 		}
-		err, ids := ambiguousError(ordered[first : last+1])
+		err, ids := ambiguousError(p.ordered[first : last+1])
 		if p.trace != nil {
 			p.trace.ambiguous = ids
 		}

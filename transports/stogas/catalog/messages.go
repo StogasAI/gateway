@@ -299,6 +299,8 @@ var (
 		"policy":          anyValue,
 		"encryption_keys": anyValue,
 		"labels":          textMap,
+		"models":          stringValues,
+		"fallbacks":       textOrObject{oneOf{"default"}, fallbackModels},
 		"provider":        anyValue,
 		"session_id":      anyValue,
 	}.and(refusedOnMessages)
@@ -306,7 +308,7 @@ var (
 
 // messagesPassedFields keep their name in the Responses form, whose checks read them.
 var messagesPassedFields = []string{
-	"model", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
+	"model", "models", "fallbacks", "stream", "temperature", "top_p", "top_k", "stop_sequences", "context_management", "cache_control",
 	"container", "diagnostics", "safeguards", "policy", "encryption_keys", "labels", "provider", "session_id",
 }
 
@@ -511,6 +513,11 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	if rawJSONValueSet(fields["speed"]) && speed != "standard" && speed != "fast" {
 		return nil, nil, messagesError("speed", "Input should be 'fast' or 'standard', got '"+speed+"'")
 	}
+	if rawjson.Kind(fields["fallbacks"]) == '"' {
+		// Anthropic would choose the model by the reason for which Claude declines, and bill two models in one call.
+		unvetted.fields.add("fallbacks")
+		delete(fields, "fallbacks")
+	}
 	request, err := typedMessages(fields)
 	if err != nil {
 		return nil, nil, messagesError("", "Input should be a valid Messages request")
@@ -550,7 +557,8 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	responses := make(map[string]json.RawMessage, len(fields))
 	for _, name := range messagesPassedFields {
-		if raw := fields[name]; rawJSONValueSet(raw) {
+		// A model that is null is a mistake (requestedModels), and every other null is a field that is not set.
+		if raw := fields[name]; rawJSONValueSet(raw) || name == "model" && raw != nil {
 			responses[name] = bytes.Clone(raw)
 		}
 	}

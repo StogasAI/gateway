@@ -160,6 +160,11 @@ func (taken settingItems) clientError(err error, fields map[string]json.RawMessa
 	return clientRefusal{err, refusal}
 }
 
+// clientError returns an error of a check on the request of these variants as its client reads it (settingItems).
+func (v *requestVariants) clientError(err error) error {
+	return v.settingItems.clientError(err, v.fields)
+}
+
 // refusedField returns the field that a refusal starts with, such as tools[0].name, or "" where the
 // text starts with a word that is none of the request's fields.
 func refusedField(message string, fields map[string]json.RawMessage) string {

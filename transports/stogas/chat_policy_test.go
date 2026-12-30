@@ -43,7 +43,6 @@ func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
 		{"hosted tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "Invalid value: 'web_search'. Supported values are: 'custom' and 'function'."},
 		{"local shell tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"local_shell"}]}`, "Invalid value: 'local_shell'. Supported values are: 'custom' and 'function'."},
 		{"apply patch tool", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"apply_patch"}]}`, "Invalid value: 'apply_patch'. Supported values are: 'custom' and 'function'."},
-		{"fallbacks", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"fallbacks":["openai-gpt-5.5-2026-04-23-flex"]}`, "Fallbacks are not supported"},
 		{"custom tool in the Responses form", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","name":"custom_tool"}]}`, "Missing required parameter: 'tools[0].custom'."},
 		{"custom tool without a definition", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom"}]}`, "Missing required parameter: 'tools[0].custom'."},
 		{"custom tool choice in the Responses form", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"custom","custom":{"name":"dial"}}],"tool_choice":{"type":"custom","name":"dial"}}`, "Missing required parameter: 'tool_choice.custom'."},
@@ -804,14 +803,14 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 			deployment: "anthropic-claude-opus-4-8",
 			outputCap:  "max_tokens",
 			path:       "/v1/chat/completions",
-			body:       `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi","audio":null,"image_url":null,"sdk_extension":null}],"max_completion_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","audio":null,"function_call":null,"functions":[],"fallbacks":[],"container":null,"modalities":["text"],"n":1,"response_format":{"type":"text"},"tools":[],"tool_choice":"none","parallel_tool_calls":false,"prompt_cache_isolation_key":"","store":null,"stream_options":null}`,
+			body:       `{"model":"deployment:anthropic-claude-opus-4-8","messages":[{"role":"user","content":"hi","audio":null,"image_url":null,"sdk_extension":null}],"max_completion_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","audio":null,"function_call":null,"functions":[],"models":["deployment:anthropic-claude-haiku-5-5"],"fallbacks":["deployment:anthropic-claude-haiku-5-5"],"container":null,"modalities":["text"],"n":1,"response_format":{"type":"text"},"tools":[],"tool_choice":"none","parallel_tool_calls":false,"prompt_cache_isolation_key":"","store":null,"stream_options":null}`,
 		},
 		{
 			name:       "anthropic responses",
 			deployment: "anthropic-claude-opus-4-8",
 			outputCap:  "max_tokens",
 			path:       "/v1/responses",
-			body:       `{"model":"deployment:anthropic-claude-opus-4-8","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi","image_url":null,"sdk_extension":null}],"sdk_extension":null}],"max_output_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","background":false,"conversation":null,"previous_response_id":"","fallbacks":[],"container":null,"store":null,"stream_options":null,"truncation":"disabled","text":{"format":{"type":"text"}},"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"client_metadata":{"x-codex-turn":"1","trace":null},"request_country":"US"}`,
+			body:       `{"model":"deployment:anthropic-claude-opus-4-8","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi","image_url":null,"sdk_extension":null}],"sdk_extension":null}],"max_output_tokens":16,"sdk_trace":null,"user":"caller","safety_identifier":"caller","background":false,"conversation":null,"previous_response_id":"","fallbacks":["deployment:anthropic-claude-haiku-5-5"],"container":null,"store":null,"stream_options":null,"truncation":"disabled","text":{"format":{"type":"text"}},"tools":[],"tool_choice":"auto","parallel_tool_calls":true,"client_metadata":{"x-codex-turn":"1","trace":null},"request_country":"US"}`,
 		},
 		{
 			name:       "openai chat SDK defaults",
@@ -867,7 +866,7 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 			}
 			for _, field := range []string{
 				"sdk_trace", "client_metadata", "request_country",
-				"user", "safety_identifier", "audio", "function_call", "functions", "fallbacks", "container",
+				"user", "safety_identifier", "audio", "function_call", "functions", "models", "fallbacks", "container",
 				"background", "conversation", "previous_response_id", "tools",
 				"n", "modalities", "response_format", "text", "truncation", "tool_choice", "parallel_tool_calls",
 			} {
@@ -916,11 +915,9 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 		}
 	}
 	for path, prompt := range bodies {
-		for _, field := range []string{"models", "functions", "fallbacks"} {
-			_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + prompt + `,"` + field + `":["x"]}`)})
-			if err == nil || !strings.Contains(strings.ToLower(err.Error()), field+" ") {
-				t.Errorf("%s on %s: %v", field, path, err)
-			}
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + prompt + `,"functions":["x"]}`)})
+		if err == nil || !strings.Contains(err.Error(), "functions ") {
+			t.Errorf("functions on %s: %v", path, err)
 		}
 	}
 }
@@ -1411,7 +1408,6 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 		{"non-text function output", `{"model":"provider:openai gpt-5.5","input":[{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":[{"type":"output_text","text":"done"}]}]}`, "Invalid value: 'output_text'."},
 		{"background", `{"model":"provider:openai gpt-5.5","input":"hi","background":true}`, "background is not supported"},
 		{"conversation", `{"model":"provider:openai gpt-5.5","input":"hi","conversation":"conv_123"}`, "conversation needs your own provider credential"},
-		{"fallbacks", `{"model":"provider:openai gpt-5.5","input":"hi","fallbacks":["openai-gpt-5-nano-2025-08-07-flex"]}`, "Fallbacks are not supported"},
 		{"previous response", `{"model":"provider:openai gpt-5.5","input":"hi","previous_response_id":"resp_123"}`, "previous_response_id needs your own provider credential"},
 		{"stored prompt", `{"model":"provider:openai gpt-5.5","input":"hi","prompt":{"id":"pmpt_123"}}`, "prompt is not supported; send the prompt text in instructions and input"},
 		{"chat output limit", `{"model":"provider:openai gpt-5.5","input":"hi","max_tokens":16}`, "max_tokens is a Chat Completions field; use max_output_tokens"},

@@ -110,7 +110,8 @@ func decodeClaudeSettings(fields map[string]json.RawMessage, route Route) error 
 
 func typedMessages(fields map[string]json.RawMessage) (*anthropicprovider.AnthropicMessageRequest, error) {
 	request := &anthropicprovider.AnthropicMessageRequest{}
-	return request, decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "system": &request.System, "tools": &request.Tools})
+	return request, decodeApart(fields, request.UnmarshalJSON, map[string]any{"messages": &request.Messages, "system": &request.System, "tools": &request.Tools,
+		"fallbacks": new(json.RawMessage)}) // Core would send Claude the list that the gateway reads (modelLists).
 }
 
 // decodeApart decodes the fields that apart names each into its value, after decode has read the

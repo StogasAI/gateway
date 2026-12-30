@@ -3,7 +3,6 @@ package catalog
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -124,7 +123,7 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
 	var taken settingItems
 	defer func() { err = taken.clientError(err, rawData) }()
-	own := sentFields(rawData, ownFields)
+	own := ownParams(rawData)
 	delete(rawData, "encryption_keys")
 	requestPolicy, err := compileRequestPolicy(rawData, input)
 	if err != nil {
@@ -176,14 +175,11 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	model, asked := rawStringValue(rawData["model"]), requestedVariant(rawData)
-	if _, supplied := rawData["model"]; supplied && strings.TrimSpace(model) == "" {
-		return nil, ErrModelUnavailable
-	}
-	providerPreference, err := requestProviderPreference(rawData)
+	providerPreference, err := input.state.providerPreference(rawData, input.messages)
 	if err != nil {
 		return nil, err
 	}
+	asked := requestedVariant(rawData)
 	if tiers := servingTiers(asked.tier); len(tiers) > 1 {
 		providerPreference.Tier = tiers[0]
 	}
@@ -194,44 +190,26 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if route == RouteChat {
 		throughResponses = input.state.chatThroughResponses(rawData, input.now, attachments, bridgeGap)
 	}
-	requested, err := input.state.parseModelSelection(model)
+	models, err := input.state.requestedModels(rawData, input.messages)
 	if err != nil {
 		return nil, err
+	}
+	for _, name := range modelLists {
+		delete(rawData, name)
 	}
 	query := routingQuery{
-		now: input.now, state: input.state, route: route, selection: requested, variant: asked, throughResponses: throughResponses,
+		now: input.now, state: input.state, route: route, variant: asked, throughResponses: throughResponses,
 		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
 	}
-	selections, err := query.selections()
-	if err != nil {
-		return nil, err
-	}
-	if len(selections) == 0 {
-		// The variant, a credential or the key's allowed nodes left no deployment. Try the model's
-		// other variants to find which field to name, then name the policies whose lists removed the
-		// deployments.
-		err := asked.unavailable(tierField(input.messages), query.tiers)
-		routedOut := query.routedOut()
-		switch {
-		case !errors.Is(err, ErrModelUnavailable):
-			return nil, refusalBy(err, together(routedOut))
-		case len(routedOut) > 0:
-			return nil, routingRefusal(routedOut)
-		}
-		return nil, ErrModelUnavailable
-	}
-	selections, err = filterProviderSelections(input.state, selections, providerPreference, input.trace)
-	if err != nil {
-		return nil, err
-	}
+	pdfTime := inputfiles.PDFTime
 	planner := groupPlanner{
-		input: input, own: own, model: requested.Terms(), preference: providerPreference, bridgeGap: bridgeGap, tools: readBuiltInTools(route, rawData, input),
+		input: input, own: own, preference: providerPreference, bridgeGap: bridgeGap, tools: readBuiltInTools(route, rawData, input),
 		variants: requestVariants{
 			base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 			load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), policies: map[credentialCandidate]requestPolicyResult{}, applied: map[*policy.Config]requestPolicyResult{},
 			fields: rawData, route: route, reserveBody: input.ReserveBody, inputBytes: input.bodyBytes, clock: input.clock,
-			pause: input.Pause, readPDF: input.ReadPDF, pdfTime: inputfiles.PDFTime,
-			attachments: attachments(), settingItems: taken, updates: updates, routedOut: query.routedOut, tier: asked.tier,
+			pause: input.Pause, readPDF: input.ReadPDF, pdfTime: &pdfTime,
+			attachments: attachments(), settingItems: taken, updates: updates, tier: asked.tier,
 			inputLanguage: sync.OnceValues(func() (string, time.Duration) {
 				startedAt := time.Now()
 				return newestUserLanguage(route, rawData), time.Since(startedAt)
@@ -241,7 +219,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if route == RouteResponses {
 		planner.variants.ciphertexts = boundCiphertexts(rawData["input"])
 	}
-	return planner.planGroups(selections)
+	return planner.planModels(models, query)
 }
 
 func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, error) {
@@ -249,8 +227,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 	if err != nil {
 		return nil, err
 	}
-	variants := plan.variants
-	plan.resolve = func(selection routingSelection, candidatePolicy RequestPolicy) (*ResolvedRequest, error) {
+	plan.resolve = func(variants *requestVariants, selection routingSelection, candidatePolicy RequestPolicy) (*ResolvedRequest, error) {
 		variant, err := variants.bodyFor(selection, candidatePolicy)
 		if err != nil {
 			return nil, err
@@ -308,8 +285,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 	if err != nil {
 		return nil, err
 	}
-	variants := plan.variants
-	plan.resolve = func(selection routingSelection, candidatePolicy RequestPolicy) (*ResolvedRequest, error) {
+	plan.resolve = func(variants *requestVariants, selection routingSelection, candidatePolicy RequestPolicy) (*ResolvedRequest, error) {
 		variant, err := variants.bodyFor(selection, candidatePolicy)
 		if err != nil {
 			return nil, err

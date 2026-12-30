@@ -260,9 +260,16 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 // planFirstPair plans routing and takes the first pair without preparing a body.
 func planFirstPair(input RequestInput, model []string, variants *requestVariants) error {
 	variants.policies, variants.applied, variants.params = map[credentialCandidate]requestPolicyResult{}, map[*policy.Config]requestPolicyResult{}, &requestParams{}
-	plan, err := planRequest(input, RouteChat, model, RoutingPreference{}, variants)
+	candidates, err := planRequest(input, RouteChat, model, RoutingPreference{}, variants)
+	if err != nil {
+		return err
+	}
+	slots, order := candidates.calls(false)
+	plan, err := newPlan([]*planner{candidates}, slots, order)
 	if err == nil {
-		plan.resolve = func(routingSelection, RequestPolicy) (*ResolvedRequest, error) { return &ResolvedRequest{}, nil }
+		plan.resolve = func(*requestVariants, routingSelection, RequestPolicy) (*ResolvedRequest, error) {
+			return &ResolvedRequest{}, nil
+		}
 		_, err = plan.take(nil, AccountFailure)
 	}
 	return err

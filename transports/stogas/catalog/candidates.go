@@ -77,15 +77,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 		query, required = config.Routing.Query, config.RequiredSorts()
 	}
 	if len(preference.Order) > 0 {
-		providers, err := r.state.resolveProviderPreferences(preference.Order)
-		if err != nil {
-			return nil, nil, err
-		}
-		ids := make([]string, len(providers))
-		for i, provider := range providers {
-			ids[i] = string(provider)
-		}
-		query = query.WithSort(required, policy.ProviderOrder(ids))
+		query = query.WithSort(required, policy.ProviderOrder(preference.Order))
 		required++
 	}
 	if preference.Tier != "" {

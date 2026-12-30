@@ -170,7 +170,7 @@ func TestRoutingFallbacksFollowCandidateOrderWithinTheirSlots(t *testing.T) {
 		{"policy order with fallback", policyConfig(2), "", []schemas.ModelProvider{schemas.Azure, schemas.OpenAI}, true, false},
 		{"explicit order without fallback", policyConfig(3), `,"provider":{"order":["openai","azure"]}`, []schemas.ModelProvider{schemas.OpenAI}, false, false},
 		{"explicit order falls back by default", policyConfig(3), `,"provider":{"order":["openai","azure"]}`, []schemas.ModelProvider{schemas.OpenAI, schemas.Azure}, true, false},
-		{"one pair never falls back", policyConfig(1), `,"provider":{"order":["openai","azure"]}`, []schemas.ModelProvider{schemas.OpenAI}, true, true},
+		{"one pair never falls back", policyConfig(1), `,"provider":{"order":["openai"]}`, []schemas.ModelProvider{schemas.OpenAI}, true, true},
 		{"explicit fallback", policyConfig(2), `,"provider":{"order":["openai","azure"]}`, []schemas.ModelProvider{schemas.OpenAI, schemas.Azure}, true, false},
 		{"client order", policyConfig(2), `,"provider":{"order":["azure","openai"]}`, []schemas.ModelProvider{schemas.Azure, schemas.OpenAI}, true, false},
 		// Provider names match as model field IDs do.
@@ -697,12 +697,11 @@ func TestPoliciesReadTheCompaniesThatReceiveARequest(t *testing.T) {
 
 func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 	loadTestCatalog(t)
-	for _, path := range []string{"/v1/chat/completions", "/v1/responses"} {
+	for path, content := range map[string]string{
+		"/v1/chat/completions": `"messages":[{"role":"user","content":"hello"}]`, "/v1/responses": `"input":"hello"`,
+		"/v1/messages": `"max_tokens":100,"messages":[{"role":"user","content":"hello"}]`,
+	} {
 		t.Run(path, func(t *testing.T) {
-			content := `"messages":[{"role":"user","content":"hello"}]`
-			if path == "/v1/responses" {
-				content = `"input":"hello"`
-			}
 			resolve := func(config *policy.Config, extra string) (*ResolvedRequest, error) {
 				return ResolveRequest(RequestInput{Body: []byte(`{` + content + extra + `}`), Method: "POST", Path: path, Policy: config})
 			}

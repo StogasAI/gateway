@@ -12,23 +12,16 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// requestPlan hands out the request's deployment and credential pairs. Every pair uses one
-// of 1 + routing.fallbacks slots, whether its provider is called or its local preparation
-// fails, and the cause of each failure decides the pair that follows.
+// requestPlan hands out the request's deployment and credential pairs. Every pair uses one of the
+// queue's slots, whether its provider is called or its local preparation fails, and the cause of
+// each failure decides the pair that follows.
 type requestPlan struct {
-	input    RequestInput
+	pairQueue
+	input RequestInput
+	// variants are those of the model of the pair handed out last, and of the first model before that.
 	variants *requestVariants
-	// choices are the pairs that the request can still reach, in routing order.
-	choices []pairChoice
-	// taken is the node of the pair handed out last at the order's level, and failed lists
-	// those whose failure set their other pairs back.
-	taken  nodeKey
-	failed []nodeKey
-	slots  int
-	// order is the routing.fallbackOrder of the request's policies.
-	order    string
 	firstErr error
-	resolve  func(routingSelection, RequestPolicy) (*ResolvedRequest, error)
+	resolve  func(*requestVariants, routingSelection, RequestPolicy) (*ResolvedRequest, error)
 	// reports are the report-only rules that would have refused the request.
 	reports []billing.ReportOnlyRefusal
 }
@@ -36,11 +29,9 @@ type requestPlan struct {
 // take resolves the pair that follows a failure of the given cause, recording failure as the
 // previous pair's local error. A pair that waits, or fails its credential check or body
 // preparation, uses its slot. With no pair left, take returns the error that fail kept.
-func (p *requestPlan) take(failure error, cause FailureCause) (resolved *ResolvedRequest, err error) {
-	taken, fields := p.variants.settingItems, p.variants.fields
-	defer func() { err = taken.clientError(err, fields) }()
+func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest, error) {
 	if failure != nil && StopsPlan(failure) {
-		return nil, failure
+		return nil, p.variants.clientError(failure)
 	}
 	p.fail(failure)
 	for {
@@ -50,10 +41,8 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		if p.slots == 0 || len(p.choices) == 0 {
 			break
 		}
-		i := following(p.choices, p.failed, p.order)
-		choice := p.choices[i]
-		p.choices, p.slots = slices.Delete(p.choices, i, i+1), p.slots-1
-		p.taken = choice.node(p.order)
+		choice := p.call(p.next())
+		p.variants = choice.variants
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
 			var timeouts *policy.Timeouts
@@ -71,7 +60,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		if p.input.CheckCandidate != nil {
 			if err := p.input.CheckCandidate(candidate.Provider, choice.index, candidate.Deployment); err != nil {
 				if StopsPlan(err) {
-					return nil, err
+					return nil, p.variants.clientError(err)
 				}
 				p.skip(candidate.Deployment, err)
 				continue
@@ -83,7 +72,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 		resolved, capped, err := (*ResolvedRequest)(nil), []string(nil), error(nil)
 		if selection, capped, err = p.variants.params.under(value.Config.OutputCaps(), selection); err == nil {
 			p.variants.selections = []routingSelection{selection}
-			resolved, err = p.resolve(selection, value)
+			resolved, err = p.resolve(p.variants, selection, value)
 		}
 		if err == nil {
 			resolved.plan, resolved.params, resolved.capped = p, selection.params, capped
@@ -93,7 +82,7 @@ func (p *requestPlan) take(failure error, cause FailureCause) (resolved *Resolve
 			return resolved, nil
 		}
 		if StopsPlan(err) {
-			return nil, err
+			return nil, p.variants.clientError(err)
 		}
 		// The deployment cannot take the request as its policies leave it.
 		p.skip(candidate.Deployment, err)
@@ -117,6 +106,7 @@ func (p *requestPlan) skip(deployment Deployment, err error) {
 
 // fail keeps the first local error, unless the input prefers a later one.
 func (p *requestPlan) fail(err error) {
+	err = p.variants.clientError(err)
 	if p.firstErr == nil || p.input.prefers(err, p.firstErr) {
 		p.firstErr = err
 	}
@@ -168,10 +158,12 @@ const (
 	DeploymentFailure
 )
 
-// pairChoice is one deployment and credential in routing order.
+// pairChoice is one deployment and credential in routing order. variants belongs to the model of the
+// request that the pair serves.
 type pairChoice struct {
 	candidate *ResolvedRequest
 	index     int
+	variants  *requestVariants
 }
 
 // nodeKey names the catalog node whose other pairs wait after one of its pairs fails: a
@@ -201,15 +193,55 @@ func (c pairChoice) node(order string) nodeKey {
 	return nodeKey{id: id}
 }
 
-// following is the index of the pair that follows among choices: the first whose node at the
-// order's level has not failed, else the first.
-func following(choices []pairChoice, failed []nodeKey, order string) int {
-	for i, choice := range choices {
-		if !slices.Contains(failed, choice.node(order)) {
-			return i
+// pairQueue holds the pairs that a request can still call, in routing order, and what decides among
+// them.
+type pairQueue struct {
+	choices []pairChoice
+	// slots is how many more pairs the request can call.
+	slots int
+	// order is the routing.fallbackOrder of the request's policies.
+	order string
+	// taken is the node of the pair handed out last at the order's level, and failed lists
+	// those whose failure set their other pairs back.
+	taken  nodeKey
+	failed []nodeKey
+	// called lists the variants of the models that had a call.
+	called []*requestVariants
+}
+
+// next is the index of the pair that follows: the first whose node at the order's level has not
+// failed, else the first. Each model that the request lists gets a call, so once no more calls are
+// left than models without one, only the pairs of those models count.
+func (q *pairQueue) next() int {
+	var waiting []*requestVariants
+	for _, choice := range q.choices {
+		if !slices.Contains(q.called, choice.variants) && !slices.Contains(waiting, choice.variants) {
+			waiting = append(waiting, choice.variants)
 		}
 	}
-	return 0
+	first := -1
+	for i, choice := range q.choices {
+		if len(waiting) >= q.slots && !slices.Contains(waiting, choice.variants) {
+			continue
+		}
+		if !slices.Contains(q.failed, choice.node(q.order)) {
+			return i
+		}
+		if first < 0 {
+			first = i
+		}
+	}
+	return first
+}
+
+// call takes the pair at an index out of the queue, under every model of the request that reaches it.
+func (q *pairQueue) call(i int) pairChoice {
+	choice := q.choices[i]
+	q.choices = slices.DeleteFunc(q.choices, func(other pairChoice) bool {
+		return other.index == choice.index && other.node("") == choice.node("")
+	})
+	q.slots, q.taken, q.called = q.slots-1, choice.node(q.order), append(slices.Clip(q.called), choice.variants)
+	return choice
 }
 
 // setsBack reports whether a failure of this cause makes the other pairs of the failed pair's
@@ -224,28 +256,28 @@ func setsBack(order string, cause FailureCause) bool {
 	return true
 }
 
-// reachable marks the pairs that a request of this many calls reaches after some run of
-// failures. Where what failed decides the order, each failure has one of two causes, so a
-// request of three calls follows one of four paths; a fixed order leaves one path.
-func reachable(choices []pairChoice, slots int, order string) map[pairChoice]bool {
-	reached := make(map[pairChoice]bool, len(choices))
-	keeps, moves := !setsBack(order, AccountFailure), setsBack(order, DeploymentFailure)
-	var walk func(left []pairChoice, failed []nodeKey, slots int)
-	walk = func(left []pairChoice, failed []nodeKey, slots int) {
-		if slots == 0 || len(left) == 0 {
+// reachable marks the pairs that the request reaches after some run of failures. Where what failed
+// decides the order, each failure has one of two causes, so a request of three calls follows one
+// of four paths; a fixed order leaves one path.
+func (q pairQueue) reachable() map[pairChoice]bool {
+	reached := make(map[pairChoice]bool, len(q.choices))
+	keeps, moves := !setsBack(q.order, AccountFailure), setsBack(q.order, DeploymentFailure)
+	var walk func(left pairQueue)
+	walk = func(left pairQueue) {
+		if left.slots == 0 || len(left.choices) == 0 {
 			return
 		}
-		i := following(left, failed, order)
-		reached[left[i]] = true
-		rest := slices.Delete(slices.Clone(left), i, i+1)
+		left.choices = slices.Clone(left.choices)
+		reached[left.call(left.next())] = true
 		if keeps {
-			walk(rest, failed, slots-1)
+			walk(left)
 		}
 		if moves {
-			walk(rest, append(slices.Clip(failed), left[i].node(order)), slots-1)
+			left.failed = append(slices.Clip(left.failed), left.taken)
+			walk(left)
 		}
 	}
-	walk(choices, nil, slots)
+	walk(q)
 	return reached
 }
 

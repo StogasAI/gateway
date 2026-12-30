@@ -34,7 +34,7 @@ var RequestParams = map[string]bool{
 	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": true,
 	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
 	"include": false, "labels": true, "logit_bias": false, "logprobs": false, "max_output_tokens": false,
-	"max_tool_calls": true, "metadata": false, "model": false, "parallel_tool_calls": true, "plugins": false,
+	"max_tool_calls": true, "metadata": false, "model": false, "models": false, "parallel_tool_calls": true, "plugins": false,
 	"policy": false, "prediction": true, "presence_penalty": true, "previous_response_id": false,
 	"prompt_cache_key": true, "prompt_cache_options": true, "prompt_cache_retention": true, "provider": false,
 	"reasoning_context": true, "reasoning_effort": true, "reasoning_enabled": true, "reasoning_max_tokens": true,
@@ -57,6 +57,7 @@ const (
 // member of an object.
 var paramFields = map[string][]string{
 	"max_output_tokens":    {"max_completion_tokens", "max_tokens"},
+	"models":               {"fallbacks"},
 	"reasoning_context":    {"reasoning.context"},
 	"reasoning_effort":     {"reasoning.effort"},
 	"reasoning_enabled":    {"reasoning.enabled"},

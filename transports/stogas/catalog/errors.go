@@ -12,8 +12,9 @@ import (
 const (
 	ErrorTypeInvalidRequest = "invalid_request_error"
 	ErrorTypeInternal       = "internal_error"
-	maxProviderRoutingItems = 32
-	maxProviderNameBytes    = 64
+	// maxRoutingItems is the most entries of a request's list of models or of providers.
+	maxRoutingItems      = 32
+	maxProviderNameBytes = 64
 )
 
 var (
@@ -28,7 +29,6 @@ var (
 	// ErrByokAccountOption fills in the provider's names of the options.
 	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a BYOK credential whose provider account holds %s. Turn the option on in the credential's account options."}
 	ErrModelUnavailable         = APIError{Code: "model_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No deployment is available for this request. Check the model, provider credentials and routing policies."}
-	ErrProviderUnavailable      = APIError{Code: "provider_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Provider is not available"}
 	ErrScheduleDenied           = APIError{Code: "schedule_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed at this time"}
 	ErrRouteUnavailable         = APIError{Code: "route_not_found", StatusCode: http.StatusNotFound, Type: ErrorTypeInvalidRequest, Message: "Route not found"}
 	ErrUnsupportedMethod        = APIError{Code: "method_not_allowed", StatusCode: http.StatusMethodNotAllowed, Type: ErrorTypeInvalidRequest, Message: "Method is not supported for this route"}
@@ -45,7 +45,7 @@ var (
 // modelRetired is the error for a request whose model field names what has retired: a model, a
 // deployment, or the group, route, provider or author of deployments that have all retired.
 func modelRetired(date string) APIError {
-	return APIError{Code: "model_retired", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The requested model retired on " + date + ". Choose another model."}
+	return APIError{Code: "model_retired", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "model", Message: "The requested model retired on " + date + ". Choose another model."}
 }
 
 // modelUnsupported is the error for a request whose model field names only what the catalog lists

@@ -294,8 +294,8 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 		"/v1/messages":         `"max_tokens":16,"messages":[{"role":"user","content":"hi"}]`,
 	}
 	everywhere := map[string]string{
-		"container": `"cntr_1"`, "fallbacks": `["gpt-6-sol"]`, "functions": `[{"name":"f"}]`, "guardrails": `["pii"]`, "inference_geo": `"us"`,
-		"models": `["gpt-6-sol"]`, "moderation": `{"model":"omni-moderation-latest"}`, "preset": `"support"`,
+		"container": `"cntr_1"`, "functions": `[{"name":"f"}]`, "guardrails": `["pii"]`, "inference_geo": `"us"`,
+		"moderation": `{"model":"omni-moderation-latest"}`, "preset": `"support"`,
 		"providerOptions": `{"gateway":{"zeroDataRetention":true}}`, "conversation": `"conv_1"`, "max_tool_calls": `1`, "previous_response_id": `"resp_1"`, "prompt": `{"id":"pmpt_1"}`,
 	}
 	alone := map[string]map[string]string{

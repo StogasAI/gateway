@@ -17,13 +17,13 @@ import (
 func TestEveryRequestFieldHasARequest(t *testing.T) {
 	const (
 		// The gateway's own fields.
-		own     = ".policy .encryption_keys .provider .labels .session_id "
+		own     = ".policy .encryption_keys .provider .labels .session_id .models .fallbacks fallbacks.model "
 		plugins = ".plugins plugins.id plugins.enabled "
 		// The words that select a deployment or one of its settings.
 		words = "service_tier=* effort=* mode=* ttl=* "
 	)
 	elsewhere := map[string]string{
-		"/v1/messages": own + ".model service_tier=standard_only",
+		"/v1/messages": own + "fallbacks=default .model service_tier=standard_only",
 		// Ciphertext goes back only to the account that it came from.
 		"/v1/responses": own + plugins + words + "reasoning.effort=* " +
 			"reasoning.encrypted_content reasoning.signature agent_message.* encrypted_content.* function_call.encrypted_function_args " +

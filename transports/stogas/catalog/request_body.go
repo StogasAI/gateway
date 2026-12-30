@@ -155,7 +155,7 @@ func (b *bodyPreparation) placeUpdates() error {
 // reads stays a file, unless the policy always extracts it or a check must read it.
 func (b *bodyPreparation) readFiles() error {
 	extraction := b.value.Config.TextExtraction()
-	options := inputfiles.Options{Reserve: b.expand, ReadPDF: b.request.readPDF, PDFTime: &b.request.pdfTime, Extract: extraction.Extracts}
+	options := inputfiles.Options{Reserve: b.expand, ReadPDF: b.request.readPDF, PDFTime: b.request.pdfTime, Extract: extraction.Extracts}
 	if b.check == "" {
 		options.File = b.staysFile(extraction)
 		options.Text = func(text string) { b.beside.TextFields = append(b.beside.TextFields, text) }

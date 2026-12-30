@@ -203,9 +203,22 @@ func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 	}
 }
 
+// callsOf returns the pairs that a request calls when its failures have the causes of a run, whose bits give them.
+func callsOf(queue pairQueue, run int) (calls []pairChoice) {
+	queue.choices = slices.Clone(queue.choices)
+	for queue.slots > 0 && len(queue.choices) > 0 {
+		choice := queue.call(queue.next())
+		if setsBack(queue.order, FailureCause(run>>len(calls)&1)) && !slices.Contains(queue.failed, queue.taken) {
+			queue.failed = append(slices.Clip(queue.failed), queue.taken)
+		}
+		calls = append(calls, choice)
+	}
+	return calls
+}
+
 // reachable marks every pair that some run of failure causes takes, and no other, under every
-// fallback order, also where planning stops at the first pairs that hold as many nodes of the
-// order's level as the request has calls.
+// fallback order and for requests that list several models, also where planning stops at the first
+// pairs of a model that hold as many nodes of the order's level as the request has calls.
 func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 	// Three models of two authors, served over three routes of two providers.
@@ -216,93 +229,116 @@ func TestReachablePairsAreThoseThatSomeRunOfFailuresTakes(t *testing.T) {
 	snap := &snapshot{graph: graph}
 	orders := []string{"", policy.FallbackOrderFailure, policy.FallbackOrderCredentials, policy.FallbackOrderDeployments,
 		policy.FallbackOrderRoutes, policy.FallbackOrderProviders, policy.FallbackOrderModels, policy.FallbackOrderAuthors}
-	for trial := range 4000 {
-		// Up to five deployments with up to three credentials each, in a random routing order.
-		var choices []pairChoice
-		deployments := 1 + random.IntN(5)
-		for d := range deployments {
-			route := fmt.Sprintf("r%d", random.IntN(3))
-			candidate := &ResolvedRequest{
-				Provider:   schemas.ModelProvider(graph.Routes[route].ProviderID),
-				Deployment: Deployment{ID: fmt.Sprintf("d%d", d), ModelID: fmt.Sprintf("m%d", random.IntN(3)), RouteID: route, snapshot: snap},
+	for trial := range 8000 {
+		// Up to five deployments with up to three credentials each.
+		type served struct {
+			deployment  Deployment
+			credentials int
+		}
+		var deployments []served
+		for d := range 1 + random.IntN(5) {
+			deployments = append(deployments, served{Deployment{ID: fmt.Sprintf("d%d", d), ModelID: fmt.Sprintf("m%d", random.IntN(3)), RouteID: fmt.Sprintf("r%d", random.IntN(3)), snapshot: snap},
+				1 + random.IntN(3)})
+		}
+		order, slots := orders[trial%len(orders)], 1+random.IntN(3)
+		// What the request names selects some of them, in a random routing order, and two names can select the same.
+		queue, first := pairQueue{slots: slots, order: order}, pairQueue{slots: slots, order: order}
+		names := 1
+		if trial%2 == 1 {
+			names = 1 + random.IntN(4)
+		}
+		for range names {
+			name := &requestVariants{}
+			var choices []pairChoice
+			for _, one := range deployments {
+				if names > 1 && random.IntN(2) == 0 {
+					continue
+				}
+				candidate := &ResolvedRequest{Provider: schemas.ModelProvider(graph.Routes[one.deployment.RouteID].ProviderID), Deployment: one.deployment}
+				for credential := range one.credentials {
+					choices = append(choices, pairChoice{candidate, credential, name})
+				}
 			}
-			for c := range 1 + random.IntN(3) {
-				choices = append(choices, pairChoice{candidate, c})
+			random.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
+			queue.choices = append(queue.choices, choices...)
+			var nodes []nodeKey
+			for _, choice := range choices {
+				if len(nodes) < slots {
+					first.choices = append(first.choices, choice)
+				}
+				if node := choice.node(order); !slices.Contains(nodes, node) {
+					nodes = append(nodes, node)
+				}
 			}
 		}
-		random.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
-		slots := 1 + random.IntN(3)
-		order := orders[trial%len(orders)]
-		reached := reachable(choices, slots, order)
+		if len(queue.choices) == 0 {
+			continue
+		}
+		where := fmt.Sprintf("trial %d, order %q, %d calls of %v", trial, order, slots, queue.choices)
+		reached := queue.reachable()
+		only := queue
+		only.choices = slices.DeleteFunc(slices.Clone(queue.choices), func(choice pairChoice) bool { return !reached[choice] })
 		taken := map[pairChoice]bool{}
 		for run := range 1 << (slots - 1) {
-			plan := &requestPlan{choices: slices.Clone(choices), slots: slots, order: order, variants: &requestVariants{}}
-			cause := AccountFailure
-			for step := 0; plan.slots > 0 && len(plan.choices) > 0; step++ {
-				if setsBack(order, cause) && step > 0 && !slices.Contains(plan.failed, plan.taken) {
-					plan.failed = append(plan.failed, plan.taken)
-				}
-				i := following(plan.choices, plan.failed, order)
-				choice := plan.choices[i]
-				// The first untried pair of a node that has not failed comes next, and any untried
-				// pair once every node has failed.
-				for _, earlier := range plan.choices[:i] {
-					if !slices.Contains(plan.failed, earlier.node(order)) {
-						t.Fatalf("trial %d, order %q: %v passed over %v", trial, order, choice, earlier)
-					}
-				}
+			calls := callsOf(queue, run)
+			checkCalls(t, where, queue, run, calls)
+			for _, choice := range calls {
 				taken[choice] = true
-				plan.choices, plan.slots, plan.taken = slices.Delete(plan.choices, i, i+1), plan.slots-1, choice.node(order)
-				cause = FailureCause(run >> step & 1)
+			}
+			// A plan keeps the pairs that the request reaches.
+			kept := callsOf(only, run)
+			if checkCalls(t, where+" kept", only, run, kept); names == 1 && !slices.Equal(kept, calls) {
+				t.Fatalf("%s: the pairs that it reaches alone give %v, all give %v", where, kept, calls)
 			}
 		}
 		if !maps.Equal(reached, taken) {
-			t.Fatalf("trial %d, order %q: reached %v, runs took %v", trial, order, reached, taken)
+			t.Fatalf("%s: reached %v, runs took %v", where, reached, taken)
 		}
-		// A fixed order leaves one path: the first pairs in routing order, or the first pair of
-		// each node and then the rest in routing order.
-		switch order {
-		case "", policy.FallbackOrderFailure:
-		case policy.FallbackOrderCredentials:
-			for i, choice := range choices {
-				if reached[choice] != (i < slots) {
-					t.Fatalf("trial %d: credentials first reaches %v of %v", trial, reached, choices)
-				}
+		if !maps.Equal(first.reachable(), reached) {
+			t.Fatalf("%s: the first pairs reach %v, all reach %v", where, first.reachable(), reached)
+		}
+	}
+}
+
+// checkCalls holds the calls of a run to their rules: no pair is called twice, each name of a request gets a call while
+// there are calls for all of them, and otherwise the next call goes to the first pair of a node that has not failed.
+func checkCalls(t *testing.T, where string, queue pairQueue, run int, calls []pairChoice) {
+	t.Helper()
+	pair := func(choice pairChoice) string {
+		return fmt.Sprint(choice.candidate.Provider, choice.candidate.Deployment.ID, choice.index)
+	}
+	var called []string
+	var served []*requestVariants
+	var failed []nodeKey
+	left := func() (choices []pairChoice, waiting int) {
+		var names []*requestVariants
+		for _, choice := range queue.choices {
+			if slices.Contains(called, pair(choice)) {
+				continue
 			}
-		default:
-			var want []pairChoice
-			var seen []nodeKey
-			for _, choice := range choices {
-				if !slices.Contains(seen, choice.node(order)) {
-					seen, want = append(seen, choice.node(order)), append(want, choice)
-				}
-			}
-			for _, choice := range choices {
-				if !slices.Contains(want, choice) {
-					want = append(want, choice)
-				}
-			}
-			for i, choice := range want {
-				if reached[choice] != (i < slots) {
-					t.Fatalf("trial %d: %s first reaches %v, want the first %d of %v", trial, order, reached, slots, want)
-				}
+			choices = append(choices, choice)
+			if !slices.Contains(served, choice.variants) && !slices.Contains(names, choice.variants) {
+				names = append(names, choice.variants)
 			}
 		}
-		// The pairs up to the first that holds as many nodes as calls keep every reachable pair.
-		var prefix []pairChoice
-		var seen []nodeKey
-		for _, choice := range choices {
-			prefix = append(prefix, choice)
-			if !slices.Contains(seen, choice.node(order)) {
-				seen = append(seen, choice.node(order))
-			}
-			if len(seen) >= slots {
-				break
-			}
+		return choices, len(names)
+	}
+	for i, call := range calls {
+		choices, waiting := left()
+		if waiting >= queue.slots-i {
+			choices = slices.DeleteFunc(choices, func(choice pairChoice) bool { return slices.Contains(served, choice.variants) })
 		}
-		if !maps.Equal(reachable(prefix, slots, order), reached) {
-			t.Fatalf("trial %d, order %q: the first pairs reach %v, all reach %v", trial, order, reachable(prefix, slots, order), reached)
+		want := choices[max(0, slices.IndexFunc(choices, func(choice pairChoice) bool { return !slices.Contains(failed, choice.node(queue.order)) }))]
+		if call != want {
+			t.Fatalf("%s: call %d of run %b goes to %v, want %v", where, i, run, call, want)
 		}
+		called, served = append(called, pair(call)), append(served, call.variants)
+		if setsBack(queue.order, FailureCause(run>>i&1)) {
+			failed = append(failed, call.node(queue.order))
+		}
+	}
+	if rest, waiting := left(); len(calls) < queue.slots && len(rest) > 0 || waiting > 0 && len(calls) > len(slices.Compact(slices.Clone(served))) {
+		t.Fatalf("%s: run %b called %v and left %v", where, run, calls, rest)
 	}
 }
 

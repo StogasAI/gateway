@@ -140,7 +140,7 @@ func (q routingQuery) selections() ([]routingSelection, error) {
 			continue
 		}
 		if len(selections) == maxSelections {
-			return nil, invalidModel("More than %d deployments can serve this request. Name a model, a group, an author or a provider in the model field, or limit the models in a policy.", maxSelections)
+			return nil, tooManyDeployments()
 		}
 		selections = append(selections, routingSelection{deployment: &deployment, provider: schemas.ModelProvider(routeNode.ProviderID)})
 	}
@@ -246,29 +246,20 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 	}
 }
 
-// Strict provider choices are eligibility filters. Ordering is applied after
+// filterProviderSelections keeps the deployments of the providers that a request allows. Its order applies after
 // every candidate's credential policy has been intersected.
-func filterProviderSelections(snap *snapshot, selections []routingSelection, preference RoutingPreference, trace *routingTrace) ([]routingSelection, error) {
-	only, err := snap.resolveProviderPreferences(preference.Only)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := snap.resolveProviderPreferences(preference.Order); err != nil {
-		return nil, err
-	}
-	if len(only) == 0 {
-		return selections, nil
-	}
+func filterProviderSelections(selections []routingSelection, preference RoutingPreference, trace *routingTrace) ([]routingSelection, error) {
 	kept := selections[:0]
 	for _, selection := range selections {
-		if slices.Contains(only, selection.provider) {
-			kept = append(kept, selection)
-		} else {
+		provider := string(selection.provider)
+		if len(preference.Only) > 0 && !slices.Contains(preference.Only, provider) || preference.OrderOnly && !slices.Contains(preference.Order, provider) {
 			trace.ruleOut([]ruledOut{{selection, APIError{Message: "The request's provider field does not list this provider"}}})
+		} else {
+			kept = append(kept, selection)
 		}
 	}
 	if len(kept) == 0 {
-		return nil, ErrProviderSelection
+		return nil, unserved{ErrProviderSelection}
 	}
 	return kept, nil
 }

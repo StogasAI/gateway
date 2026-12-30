@@ -27,7 +27,8 @@ type requestVariants struct {
 	requestPolicy *policy.Request
 	// names are the names of the catalog that the request reads.
 	names *policy.Names
-	// policies and applied keep each policy once it is read, for every group of deployments (groupPlanner).
+	// policies and applied keep each policy once it is read, for every model of the request and group of its
+	// deployments (groupPlanner).
 	policies    map[credentialCandidate]requestPolicyResult
 	applied     map[*policy.Config]requestPolicyResult
 	fields      map[string]json.RawMessage
@@ -39,7 +40,7 @@ type requestVariants struct {
 	readPDF func(func(context.Context)) error
 	// pdfTime is the processor time that the PDFs of the request have left. Every pair reads
 	// them again, one pair at a time, so the pairs share it.
-	pdfTime    time.Duration
+	pdfTime    *time.Duration
 	inputBytes int
 	// clock adds up the time that the plugins take on each body.
 	clock *plugins.Clock

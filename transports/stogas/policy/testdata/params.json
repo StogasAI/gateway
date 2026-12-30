@@ -16,6 +16,7 @@
 	"max_tool_calls": true,
 	"metadata": false,
 	"model": false,
+	"models": false,
 	"parallel_tool_calls": true,
 	"plugins": false,
 	"policy": false,

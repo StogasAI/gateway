@@ -189,31 +189,6 @@ func TestJSONInATextIsHeldToTheRulesOfARequest(t *testing.T) {
 	}
 }
 
-func TestProviderRoutingPreferenceIsBoundedBeforeCatalogLookup(t *testing.T) {
-	tooMany := make([]string, maxProviderRoutingItems+1)
-	for index := range tooMany {
-		tooMany[index] = fmt.Sprintf("provider-%d", index)
-	}
-	tooManyJSON, err := json.Marshal(tooMany)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tooLongJSON, err := json.Marshal([]string{strings.Repeat("p", maxProviderNameBytes+1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, raw := range map[string]json.RawMessage{
-		"too many": tooManyJSON,
-		"too long": tooLongJSON,
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := providerStringList(raw); err == nil {
-				t.Fatal("unbounded provider routing preference was accepted")
-			}
-		})
-	}
-}
-
 func nestedRequestJSON(arrayDepth int) []byte {
 	return []byte(`{"value":` + strings.Repeat("[", arrayDepth) + `0` + strings.Repeat("]", arrayDepth) + `}`)
 }

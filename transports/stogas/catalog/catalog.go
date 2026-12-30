@@ -61,33 +61,6 @@ func servesAt(deployment *compiledDeployment, route compiledRoute, now time.Time
 	return deploymentAvailableAt(deployment, now) && !retiredAt(route.RetirementDate, now)
 }
 
-func (s *snapshot) resolveProviderPreferences(preferences []string) ([]schemas.ModelProvider, error) {
-	if len(preferences) == 0 {
-		return nil, nil
-	}
-	providers := make([]schemas.ModelProvider, 0, len(preferences))
-	seen := map[schemas.ModelProvider]bool{}
-	for _, preference := range preferences {
-		provider, ok := s.providerForPreference(preference)
-		if !ok {
-			return nil, ErrProviderUnavailable
-		}
-		if seen[provider] {
-			continue
-		}
-		seen[provider] = true
-		providers = append(providers, provider)
-	}
-	return providers, nil
-}
-
-// providerForPreference finds a provider by its ID or an alias, matched as the model field
-// matches IDs.
-func (s *snapshot) providerForPreference(preference string) (schemas.ModelProvider, bool) {
-	providerID, ok := s.index.recordID("provider", strings.TrimSpace(preference))
-	return schemas.ModelProvider(providerID), ok
-}
-
 func RouteForPath(path string) (Route, bool) {
 	normalized := strings.TrimSpace(path)
 	route, ok := routeByPath[normalized]

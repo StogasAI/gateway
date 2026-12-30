@@ -48,11 +48,16 @@ type requestParams struct {
 }
 
 // ownFields are the fields that the gateway takes out of a request before it reads the provider's.
-var ownFields = []string{"client_metadata", "encryption_keys", "plugins", "policy", "request_country"}
+var ownFields = []string{"client_metadata", "encryption_keys", "fallbacks", "models", "plugins", "policy", "request_country"}
 
-// sentFields returns the fields among names that a request sends with a value.
-func sentFields(raw map[string]json.RawMessage, names []string) []string {
-	return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return rawJSONEmpty(raw[name]) })
+// ownParams returns the parameters that a request sets with ownFields.
+func ownParams(raw map[string]json.RawMessage) (params []string) {
+	for _, field := range ownFields {
+		if !rawJSONEmpty(raw[field]) {
+			params = append(params, policy.ParamOf(field))
+		}
+	}
+	return params
 }
 
 // saysNothing reports a value that is empty or asks for what a request without the field gets on every API, which

@@ -19,8 +19,8 @@ func TestEveryParameterHasOneName(t *testing.T) {
 	const (
 		gpt, claude = "openai-gpt-6-luna", "anthropic-claude-sonnet-5-5"
 		// The gateway's own fields have one name everywhere.
-		own      = `"policy":{"routing":{"filter":"true"}},"provider":{"order":["openai","anthropic"]},"session_id":"s-1","labels":{"team":"a"},"encryption_keys":{"providers":"AAAA"}`
-		ownNames = "encryption_keys labels model policy provider session_id"
+		own      = `"policy":{"routing":{"filter":"true"}},"provider":{"order":["openai","anthropic"]},"session_id":"s-1","labels":{"team":"a"},"encryption_keys":{"providers":"AAAA"},"models":["deployment:openai-gpt-6-sol"]`
+		ownNames = "encryption_keys labels model models policy provider session_id"
 	)
 	sent, named := map[Route]map[string]bool{RouteChat: {}, RouteResponses: {}, RouteMessages: {}}, map[string]bool{}
 	for _, test := range []struct {
@@ -29,7 +29,12 @@ func TestEveryParameterHasOneName(t *testing.T) {
 	}{
 		{RouteChat, gpt, own, ownNames},
 		{RouteResponses, gpt, own, ownNames},
-		{RouteMessages, claude, `"max_tokens":100,` + own, "encryption_keys labels max_output_tokens model policy provider session_id"},
+		{RouteMessages, claude, `"max_tokens":100,` + own, "encryption_keys labels max_output_tokens model models policy provider session_id"},
+		{RouteChat, gpt, `"fallbacks":["deployment:openai-gpt-6-sol"]`, "model models"},
+		{RouteResponses, gpt, `"fallbacks":["deployment:openai-gpt-6-sol"],"models":["deployment:openai-gpt-6-sol"]`, "model models"},
+		{RouteResponses, gpt, `"fallbacks":[],"models":null`, "model"},
+		{RouteMessages, claude, `"max_tokens":100,"fallbacks":[{"model":"deployment:anthropic-claude-opus-5-5","max_tokens":50}]`, "max_output_tokens model models unknown_fields"},
+		{RouteMessages, claude, `"max_tokens":100,"fallbacks":"default"`, "max_output_tokens model unknown_fields"},
 
 		{RouteChat, gpt, `"max_tokens":100,"temperature":0,"top_p":1,"top_k":40,"seed":0,"stop":"END"`,
 			"max_output_tokens model seed stop_sequences temperature top_k top_p"},

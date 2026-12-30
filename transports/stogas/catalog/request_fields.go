@@ -23,11 +23,9 @@ import (
 // request holds or checks, what it costs, or where it may run. Other gateways offer some of them, and without them
 // the model would answer another request, or one that the client wanted stopped.
 var refusedEverywhere = fields{
-	"fallbacks":       refusedShape{message: "Fallbacks are not supported"},
 	"functions":       refusedShape{message: "functions is not supported; use tools"},
 	"guardrails":      refusedShape{message: "guardrails is not supported; use a policy"},
 	"inference_geo":   refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
-	"models":          refusedShape{message: "models is not supported; name one model in model, and let a routing policy choose others"},
 	"moderation":      refusedShape{message: "moderation is not supported; no request or response is moderated"},
 	"preset":          refusedShape{message: "preset is not supported; send its instructions and settings in the request"},
 	"providerOptions": refusedShape{message: "providerOptions is not supported; use provider or a routing policy"},
@@ -95,10 +93,16 @@ var (
 // textMap is an object of texts under names that the client chooses.
 var textMap = exact{mapShape{stringValue}}
 
+// fallbackModels lists the models that a request tries after its first (modelLists). An entry can be an object, whose
+// settings for that model alone, such as Anthropic's max_tokens, the request goes on without.
+var fallbackModels = exact{listShape{textOrObject{object: fields{"model": stringValue,
+	"messages": refusedShape{message: "messages is not supported in fallbacks; every model gets the messages of the request"}}}}}
+
 // sharedFields are those of OpenAI's two interfaces that select deployments, that records keep, or that are the
 // gateway's own.
 var sharedFields = leaves("policy", "encryption_keys", "provider", "session_id").and(fields{
-	"model": stringValue, "stream": boolValue, "service_tier": tierWords, "metadata": textMap, "labels": textMap,
+	"model": stringValue, "models": stringValues, "fallbacks": fallbackModels, "stream": boolValue,
+	"service_tier": tierWords, "metadata": textMap, "labels": textMap,
 	"stop_sequences": stringValues, "task_budget": taskBudget,
 	"plugins": exact{listShape{each(stringValue, "id").and(each(boolValue, "enabled"))}},
 })

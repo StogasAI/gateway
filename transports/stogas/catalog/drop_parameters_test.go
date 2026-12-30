@@ -144,12 +144,6 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 			}
 		})
 	}
-	for _, provider := range []string{`{"require_parameters":"yes"}`, `{"require_parameters":1}`, `{"requireParameters":true}`, `{}`} {
-		if _, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions",
-			Body: requestBody("glm-5.2", `"provider":`+provider+`,"messages":[{"role":"user","content":"hi"}]`)}); err == nil || err.Error() != errProviderPreferenceShape.Message {
-			t.Errorf("%s: %v", provider, err)
-		}
-	}
 }
 
 // TestARefusalNamesThePolicyThatKeepsAParameter: each credential's own policy decides for its pairs, a refusal names the

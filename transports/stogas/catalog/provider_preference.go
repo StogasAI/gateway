@@ -2,17 +2,27 @@ package catalog
 
 import (
 	"encoding/json"
-	"net/http"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // RoutingPreference is what a request asks of routing: its provider field and the service tier that
 // it prefers.
 type RoutingPreference struct {
+	// Only and Order hold the IDs of providers.
 	Only  []string
 	Order []string
+	// Fallbacks asks for the fallbacks that a policy would otherwise have to allow (planner.calls), as an order of
+	// several providers and OpenRouter's allow_fallbacks do. Where allow_fallbacks is false, OrderOnly keeps the request
+	// at the providers of its order, and OneProvider, without an order, each of its models at the provider that comes
+	// first for it.
+	Fallbacks, OrderOnly, OneProvider bool
 	// RequireParameters leaves out the deployments that would serve the request without one of its
 	// parameters, as OpenRouter's require_parameters does. A field that no deployment knows removes none.
 	RequireParameters bool
@@ -20,74 +30,102 @@ type RoutingPreference struct {
 	Tier string
 }
 
-func requestProviderPreference(rawData map[string]json.RawMessage) (RoutingPreference, error) {
-	raw, ok := rawData["provider"]
-	if !ok {
-		return RoutingPreference{}, nil
+// providerPreference reads a request's provider field: a provider, or OpenRouter's object with the members that need no
+// permission of a policy. Another member is refused, because most of them say where a request may run.
+func (s *snapshot) providerPreference(rawData map[string]json.RawMessage, messages bool) (preference RoutingPreference, err error) {
+	const field = "provider"
+	raw := rawData[field]
+	switch rawjson.Kind(raw) {
+	case 0, 'n':
+		return preference, nil
+	case '"':
+		provider, err := s.providerNamed(field, raw)
+		preference.Only = []string{provider}
+		return preference, err
+	case '{':
+	default:
+		return preference, invalidField(field, raw, "a string", "an object")
 	}
-	var provider string
-	if err := sonic.Unmarshal(raw, &provider); err == nil {
-		provider = strings.TrimSpace(provider)
-		if provider == "" {
-			return RoutingPreference{}, errProviderPreferenceShape
-		}
-		return RoutingPreference{Only: []string{provider}}, nil
-	}
-	var object map[string]json.RawMessage
-	if err := sonic.Unmarshal(raw, &object); err != nil || object == nil {
-		return RoutingPreference{}, errProviderPreferenceShape
-	}
-	var preference RoutingPreference
-	required := object["require_parameters"]
-	for key := range object {
-		switch key {
-		case "only", "order":
+	var allowed *bool
+	for member, value := range rawjson.Fields(raw) {
+		place := field + "." + shortened(member)
+		switch member {
+		case "only":
+			preference.Only, err = s.providersNamed(place, value, messages)
+		case "order":
+			preference.Order, err = s.providersNamed(place, value, messages)
+		case "allow_fallbacks":
+			if sonic.Unmarshal(value, &allowed) != nil {
+				err = invalidField(place, value, "a boolean")
+			}
 		case "require_parameters":
-			if err := sonic.Unmarshal(required, &preference.RequireParameters); err != nil {
-				return RoutingPreference{}, errProviderPreferenceShape
+			if sonic.Unmarshal(value, &preference.RequireParameters) != nil {
+				err = invalidField(place, value, "a boolean")
 			}
 		default:
-			return RoutingPreference{}, errProviderPreferenceShape
+			err = invalidRequest(place, place+" is not supported; use a routing policy, or one of allow_fallbacks, only, order and require_parameters")
+		}
+		if err != nil {
+			return RoutingPreference{}, err
 		}
 	}
-	only, err := providerStringList(object["only"])
-	if err != nil {
-		return RoutingPreference{}, err
+	preference.Fallbacks = len(preference.Order) > 1 || allowed != nil && *allowed
+	if allowed != nil && !*allowed {
+		preference.OrderOnly = len(preference.Order) > 0
+		preference.OneProvider = !preference.OrderOnly
 	}
-	order, err := providerStringList(object["order"])
-	if err != nil {
-		return RoutingPreference{}, err
-	}
-	if len(only) == 0 && len(order) == 0 && required == nil {
-		return RoutingPreference{}, errProviderPreferenceShape
-	}
-	preference.Only, preference.Order = only, order
 	return preference, nil
 }
 
-func providerStringList(raw json.RawMessage) ([]string, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+// providersNamed reads a list of providers, each once. An empty one could mean every provider as well as none.
+func (s *snapshot) providersNamed(place string, raw json.RawMessage, messages bool) (providers []string, err error) {
+	switch rawjson.Kind(raw) {
+	case 'n':
 		return nil, nil
+	case '[':
+	default:
+		return nil, invalidField(place, raw, "an array")
 	}
-	var values []string
-	if err := sonic.Unmarshal(raw, &values); err != nil || len(values) == 0 || len(values) > maxProviderRoutingItems {
-		return nil, errProviderPreferenceShape
-	}
-	out := make([]string, 0, len(values))
-	seen := map[string]bool{}
-	for _, value := range values {
-		normalized := strings.TrimSpace(value)
-		if normalized == "" || len(normalized) > maxProviderNameBytes {
-			return nil, errProviderPreferenceShape
+	for index, name := range rawjson.Items(raw) {
+		if index == maxRoutingItems {
+			return nil, invalidRequest(place, place+" can name at most "+strconv.Itoa(maxRoutingItems)+" providers")
 		}
-		key := strings.ToLower(normalized)
-		if seen[key] {
-			continue
+		provider, err := s.providerNamed(elementPlace(place, index, messages), name)
+		if err != nil {
+			return nil, err
 		}
-		seen[key] = true
-		out = append(out, normalized)
+		if !slices.Contains(providers, provider) {
+			providers = append(providers, provider)
+		}
 	}
-	return out, nil
+	if len(providers) == 0 {
+		return nil, invalidRequest(place, "Name a provider in "+place+".")
+	}
+	return providers, nil
 }
 
-var errProviderPreferenceShape = APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "provider must be a non-empty string or an object with provider only/order lists and require_parameters"}
+// providerNamed returns the ID of the provider that a name at a place stands for, as the model field finds it.
+func (s *snapshot) providerNamed(place string, raw json.RawMessage) (string, error) {
+	name, text := rawjson.String(raw)
+	if !text {
+		return "", invalidField(place, raw, "a string")
+	}
+	if name = strings.TrimSpace(name); name == "" {
+		return "", invalidRequest(place, "Name a provider in "+place+".")
+	}
+	if len(name) <= maxProviderNameBytes {
+		if id, found := s.index.recordID("provider", name); found {
+			return id, nil
+		}
+	}
+	return "", invalidRequest(place, "The catalog has no provider "+shortened(name)+". Its providers are "+
+		policy.Enumerated(slices.Sorted(maps.Keys(s.graph.Providers)), "and")+".")
+}
+
+// elementPlace is the path of an element of a list, in the form of the interface that the client calls.
+func elementPlace(list string, index int, messages bool) string {
+	if messages {
+		return list + "." + strconv.Itoa(index)
+	}
+	return list + "[" + strconv.Itoa(index) + "]"
+}

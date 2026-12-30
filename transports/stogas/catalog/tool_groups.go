@@ -15,14 +15,17 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// groupPlanner plans a request on the deployments that take most of its tools (builtInTools).
+// groupPlanner plans a request on the deployments that take most of its tools (builtInTools), for one of its models
+// after the other.
 type groupPlanner struct {
 	input RequestInput
-	// own names those of ownFields that the request sent, model the terms of its model field, and preference what its
-	// provider field asks for.
+	// own names those of ownFields that the request sent, model the terms of the model that it plans, and preference
+	// what the request's provider field asks for.
 	own        []string
 	model      []string
 	preference RoutingPreference
+	// reached counts the deployments that the models so far reach.
+	reached int
 	// bridgeGap is rawConversionGap of the whole request.
 	bridgeGap func() string
 	tools     builtInTools
@@ -30,8 +33,8 @@ type groupPlanner struct {
 	variants requestVariants
 }
 
-// unserved is a refusal that says why no deployment of a group serves the request. Those that take fewer of its tools
-// still can.
+// unserved is a refusal that says why no deployment of a group, or of one of the request's models, serves the request.
+// Those that take fewer of its tools, or another model that it names, still can.
 type unserved struct{ error }
 
 func (e unserved) Unwrap() error { return e.error }
@@ -43,7 +46,7 @@ func reachesNothing(err error) bool {
 
 // planGroups plans the request on the first group that can serve it. The refusal of the first group stands, because the
 // request lacks the least there, unless no credential reaches it and one reaches a later group.
-func (p *groupPlanner) planGroups(selections []routingSelection) (*requestPlan, error) {
+func (p *groupPlanner) planGroups(selections []routingSelection) (*planner, error) {
 	input, route := &p.input, p.variants.route
 	groups := p.tools.groups(selections, func(selection routingSelection, need toolNeed) bool {
 		// An account of ours runs nothing whose price the gateway does not know, and a policy that must read all of the
@@ -75,9 +78,9 @@ func (p *groupPlanner) planGroups(selections []routingSelection) (*requestPlan, 
 
 // plan plans the request on one group, which gets it without the tools that the group lacks. credentials says that the
 // request's credentials reach no deployment that lacks fewer.
-func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *requestPlan, err error) {
+func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *planner, err error) {
 	input, variants, route, gap := p.input, p.variants, p.variants.route, p.bridgeGap
-	defer func() { err = variants.settingItems.clientError(err, variants.fields) }()
+	defer func() { err = variants.clientError(err) }()
 	var missing unknownFields
 	if slices.Contains(group.lacked, true) {
 		if input.unvetted.content && p.tools.lacks(group, nativeNeed) {

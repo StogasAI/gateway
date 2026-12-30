@@ -253,7 +253,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 		if _, served := snap.graph.Deployments[selector]; served {
 			t.Fatalf("retired %s is still in the graph", selector)
 		}
-		if _, err := snap.parseModelSelection(selector); err != modelRetired(date) {
+		if _, err := snap.parseModelSelection(selector); PublicError(err) != modelRetired(date) {
 			t.Fatalf("%s: %v, want it retired on %s", selector, err, date)
 		}
 	}
@@ -279,7 +279,7 @@ func TestReleaseLeavesRecordsOutOnceTheyRetire(t *testing.T) {
 			t.Fatalf("deployment %s of a dated part is in the graph", id)
 		}
 	}
-	if _, err := snap.parseModelSelection("deployment:azure-gpt-6-luna"); err != modelRetired("2128-03-11") {
+	if _, err := snap.parseModelSelection("deployment:azure-gpt-6-luna"); PublicError(err) != modelRetired("2128-03-11") {
 		t.Fatalf("azure-gpt-6-luna: %v, want it retired on 2128-03-11", err)
 	}
 	if len(snap.files) != len(held) || slices.ContainsFunc(dated, func(file File) bool { _, ok := snap.files[file.SHA512]; return ok }) {
@@ -374,12 +374,11 @@ func TestRetiredSelectionsNameTheirDayWheneverTheyRetired(t *testing.T) {
 					}
 				}
 				_, err := selectModels(stateAt(retirement.ends), retirement.ends, retirement.route, check.field, check.want)
-				apiErr, retired := err.(APIError)
-				retired = retired && apiErr.Code == "model_retired"
+				refusal := PublicError(err)
 				switch {
-				case check.date == "" && retired:
+				case check.date == "" && refusal.Code == "model_retired":
 					t.Fatalf("loaded %s %s: %q retired although some of it serves: %v", when, retirement.ends, check.field, err)
-				case check.date != "" && err != modelRetired(check.date):
+				case check.date != "" && refusal != modelRetired(check.date):
 					t.Fatalf("loaded %s %s: %q: %v, want it retired on %s", when, retirement.ends, check.field, err, check.date)
 				}
 			}
@@ -431,7 +430,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 			"route:openai-responses gpt-5.5-2026-04-23": false,
 		} {
 			_, err := selectModels(stateAt(time.Now()), time.Now(), RouteResponses, field, variant{})
-			if got := err == modelUnsupported(); got != unsupported {
+			if got := PublicError(err) == modelUnsupported(); got != unsupported {
 				t.Fatalf("loaded %s: %q: %v, want it unserved: %t", when, field, err, unsupported)
 			}
 		}
@@ -446,7 +445,7 @@ func TestUnservedSelectionsAreRefused(t *testing.T) {
 	}
 	active.Store(snap)
 	for _, field := range []string{"route:openai-batch azure-gpt-oss-120b-v1-us", "azure-gpt-oss-120b-v1-us route:openai-batch"} {
-		if _, err := selectModels(stateAt(retired), retired, RouteResponses, field, variant{}); err != modelRetired("2127-09-15") {
+		if _, err := selectModels(stateAt(retired), retired, RouteResponses, field, variant{}); PublicError(err) != modelRetired("2127-09-15") {
 			t.Fatalf("%q: %v, want it retired on 2127-09-15", field, err)
 		}
 	}
@@ -517,10 +516,10 @@ func TestListedRecordsAreNeverUnknown(t *testing.T) {
 						if kind != "model:" && kind != "author:" && kind != "group:" || offered[kind+id] {
 							continue
 						}
-						if err != modelUnsupported() {
+						if PublicError(err) != modelUnsupported() {
 							t.Errorf("%s after %s: %s%s, which nobody offers: %v", name, day, kind, selector, err)
 						}
-						if err := answer(selector); kind == "model:" && err != modelUnsupported() {
+						if err := answer(selector); kind == "model:" && PublicError(err) != modelUnsupported() {
 							t.Errorf("%s after %s: %s, which nobody offers: %v", name, day, selector, err)
 						}
 					}
@@ -538,7 +537,7 @@ func TestRouteWithoutDeploymentsIsUnserved(t *testing.T) {
 	}
 	snap := &snapshot{index: &selectorIndex{paths: paths}}
 	for _, selection := range []policy.Selection{{policy.RouteKind: "spare"}, {policy.RouteKind: "spare", policy.ProviderKind: "p"}} {
-		if err := snap.unservedSelection(selection, time.Now()); err != modelUnsupported() {
+		if err := snap.unservedSelection(selection, time.Now()); PublicError(err) != modelUnsupported() {
 			t.Fatalf("%+v: %v", selection, err)
 		}
 	}
@@ -559,16 +558,16 @@ func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 	}
 	for _, test := range []struct {
 		paths []servedPath
-		want  error
+		want  APIError
 	}{
 		{[]servedPath{path("b", true, nil), path("a", true, nil)}, modelUnsupported()},
 		{[]servedPath{path("a", true, nil), path("c", false, &retired)}, modelRetired(retired)},
-		{[]servedPath{path("a", true, nil), path("c", false, &retired), path("d", false, nil)}, nil},
-		{[]servedPath{path("a", true, nil), path("d", false, nil)}, nil},
+		{[]servedPath{path("a", true, nil), path("c", false, &retired), path("d", false, nil)}, APIError{}},
+		{[]servedPath{path("a", true, nil), path("d", false, nil)}, APIError{}},
 	} {
 		snap := &snapshot{index: &selectorIndex{paths: map[string][]servedPath{"m": test.paths}}}
 		for _, selection := range []policy.Selection{{policy.ModelKind: "m"}, {policy.AuthorKind: "x"}} {
-			if err := snap.unservedSelection(selection, now); err != test.want {
+			if err := snap.unservedSelection(selection, now); PublicError(err) != test.want {
 				t.Fatalf("%+v: %v, want %v", test.paths, err, test.want)
 			}
 		}

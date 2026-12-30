@@ -669,8 +669,15 @@ func TestModelFieldTerms(t *testing.T) {
 	}
 	// A term with the author also names a model that has retired without the end of its ID.
 	snap.index.retired[recordKey("model", nameKey("glm-4.9-uncensored-dealignai"))] = "2026-01-15"
-	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); err != modelRetired("2026-01-15") {
+	if _, err := snap.parseModelSelection("dealignai/GLM-4.9-Uncensored"); PublicError(err) != modelRetired("2026-01-15") {
 		t.Errorf("a retired model by its author and name: %v", err)
+	}
+	// So does one for a model that Stogas does not serve, also where the rest of the ID is another author's model.
+	for _, id := range []string{"glm-4.8-uncensored", "glm-5.2"} {
+		snap.index.unsupported[recordKey("model", nameKey(id+"-dealignai"))] = true
+		if _, err := snap.parseModelSelection("dealignai/" + id); PublicError(err) != modelUnsupported() {
+			t.Errorf("%s, which Stogas does not serve, by its author and name: %v", id, err)
+		}
 	}
 }
 

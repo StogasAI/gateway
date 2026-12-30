@@ -417,11 +417,25 @@ func (r *ResolvedRequest) RestoredBytes() int { return r.restored.Bytes() }
 
 // PlanBytes is the memory of the JSON that the request's plan keeps for the pairs that may follow.
 // The fields of a Messages request are not parts of its body, but have buffers of their own, which
-// can be longer than what they hold.
+// can be longer than what they hold. The models of a request share a field that none of them
+// changed.
 func (r *ResolvedRequest) PlanBytes() (bytes int) {
-	if r != nil && r.plan != nil {
-		for _, value := range r.plan.variants.fields {
-			bytes += cap(value)
+	if r == nil || r.plan == nil {
+		return 0
+	}
+	counted := map[*byte]bool{}
+	count := func(variants *requestVariants) {
+		for _, value := range variants.fields {
+			if len(value) > 0 && !counted[&value[0]] {
+				counted[&value[0]] = true
+				bytes += cap(value)
+			}
+		}
+	}
+	count(r.plan.variants)
+	for _, choice := range r.plan.choices {
+		if choice.variants != r.plan.variants {
+			count(choice.variants)
 		}
 	}
 	return bytes
