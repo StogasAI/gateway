@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgproto3"
@@ -130,47 +131,50 @@ func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
 	wait, another := int64(1500), "another"
 	for result, answered := range answers {
 		t.Run(result, func(t *testing.T) {
-			for _, caller := range []string{callerKey(claims, nil), callerKey(nil, workload)} {
-				service := &Service{}
-				refusal := service.judged(pending(t, caller, nil), authorizeRow{Result: result, WaitMS: &wait}).refusal
-				ask := func(p *pendingAuthorization) error {
-					if len(service.withoutRefusals([]*pendingAuthorization{p})) > 0 {
-						return nil
+			// A refusal holds for milliseconds, which a busy machine can take for the questions below.
+			synctest.Test(t, func(t *testing.T) {
+				for _, caller := range []string{callerKey(claims, nil), callerKey(nil, workload)} {
+					service := &Service{}
+					refusal := service.judged(pending(t, caller, nil), authorizeRow{Result: result, WaitMS: &wait}).refusal
+					ask := func(p *pendingAuthorization) error {
+						if len(service.withoutRefusals([]*pendingAuthorization{p})) > 0 {
+							return nil
+						}
+						return (<-p.done).refusal
 					}
-					return (<-p.done).refusal
-				}
-				for name, request := range next {
-					want := error(nil)
-					if answered == everyRequest || answered == requestsAlike && request.alike {
-						want = refusal
+					for name, request := range next {
+						want := error(nil)
+						if answered == everyRequest || answered == requestsAlike && request.alike {
+							want = refusal
+						}
+						if got := ask(pending(t, caller, request.change)); got != want {
+							t.Errorf("%s got %v, want %v", name, got, want)
+						}
 					}
-					if got := ask(pending(t, caller, request.change)); got != want {
-						t.Errorf("%s got %v, want %v", name, got, want)
+					if got := ask(pending(t, "api:another", func(a *authorizationArguments) { a.HashedKey = &another })); got != nil {
+						t.Errorf("another caller got %v", got)
+					}
+					move := pending(t, caller, later)
+					move.previous = &another
+					if got := ask(move); got != nil {
+						t.Errorf("a move got %v", got)
+					}
+					// Only the refusals of every request stop one before its body is read.
+					if got := service.refusals.get(caller, nil, time.Now()); (got != nil) != (answered == everyRequest) {
+						t.Errorf("the check of the caller found %v", got)
+					}
+					held := refusalHoldBack
+					if errors.Is(refusal, ErrInvalidAPIKey) || errors.Is(refusal, ErrAPIKeyOldSecret) {
+						held = refusedAPIKeyDuration
+					}
+					p := pending(t, caller, nil)
+					for _, key := range []string{p.caller, p.kind} {
+						if got := service.refusals.get(key, p.asks, time.Now().Add(held)); got != nil {
+							t.Errorf("%v outlasted the hold-back", got)
+						}
 					}
 				}
-				if got := ask(pending(t, "api:another", func(a *authorizationArguments) { a.HashedKey = &another })); got != nil {
-					t.Errorf("another caller got %v", got)
-				}
-				move := pending(t, caller, later)
-				move.previous = &another
-				if got := ask(move); got != nil {
-					t.Errorf("a move got %v", got)
-				}
-				// Only the refusals of every request stop one before its body is read.
-				if got := service.refusals.get(caller, nil, time.Now()); (got != nil) != (answered == everyRequest) {
-					t.Errorf("the check of the caller found %v", got)
-				}
-				held := refusalHoldBack
-				if errors.Is(refusal, ErrInvalidAPIKey) || errors.Is(refusal, ErrAPIKeyOldSecret) {
-					held = refusedAPIKeyDuration
-				}
-				p := pending(t, caller, nil)
-				for _, key := range []string{p.caller, p.kind} {
-					if got := service.refusals.get(key, p.asks, time.Now().Add(held)); got != nil {
-						t.Errorf("%v outlasted the hold-back", got)
-					}
-				}
-			}
+			})
 		})
 	}
 }

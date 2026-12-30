@@ -144,7 +144,8 @@ func TestAConnectionEndsOnceItsClientHasClosed(t *testing.T) {
 	}
 	closed := time.Now()
 	_ = client.Close()
-	within(t, ended, closed, 0, 500*time.Millisecond)
+	// By now up to a second passes until the gateway looks again.
+	within(t, ended, closed, 0, 1500*time.Millisecond)
 	gateway.Reset()
 	if len(ended) != 0 {
 		t.Fatal("the connection ended twice")
