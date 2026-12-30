@@ -505,7 +505,7 @@ func decodeExactly(t *testing.T, data []byte, value any) {
 // settingAt names the setting that the value at a path of a request writes (policy.RequestParams), or "".
 func settingAt(api, at string) string {
 	for _, field := range []struct{ path, setting string }{
-		{"metadata.user_id", "user"}, {"output_config.effort", "reasoning_effort"}, {"output_config.task_budget.*", "task_budget"},
+		{"metadata.user_id", "safety_identifier"}, {"output_config.effort", "reasoning_effort"}, {"output_config.task_budget.*", "task_budget"},
 		{"messages.system.output_config.effort", "reasoning_effort"}, {"speed", "service_tier"}, {"thinking.*.budget_tokens", "reasoning_max_tokens"},
 		{"thinking.*.display", "reasoning_summary"}, {"thinking.*", "reasoning_enabled"}, {"tool_choice.*.disable_parallel_tool_use", "parallel_tool_calls"},
 	} {

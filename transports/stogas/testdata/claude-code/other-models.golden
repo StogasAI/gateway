@@ -3,79 +3,79 @@ without reasoning_max_tokens
 == tool-opus-4-5 on azure-gpt-5.6-sol
 without reasoning_max_tokens
 == tool-opus-4-5 on aws-gpt-6-luna
-without reasoning_max_tokens, user
+without reasoning_max_tokens, safety_identifier
 == tool-opus-4-5 on google-cloud-gemini-3.8-flash
-without reasoning_max_tokens, user
+without reasoning_max_tokens, safety_identifier
 == tool-opus-4-5 on azure-kimi-k3.1-pro
-without reasoning_max_tokens, reasoning_summary, user
+without reasoning_max_tokens, reasoning_summary, safety_identifier
 == tool-opus-4-5 on google-cloud-grok-4.7
-without reasoning_max_tokens, reasoning_summary, user
+without reasoning_max_tokens, reasoning_summary, safety_identifier
 == tool-haiku-4-5 on openai-gpt-5.6-sol
 == tool-haiku-4-5 on azure-gpt-5.6-sol
 == tool-haiku-4-5 on aws-gpt-6-luna
-without user
+without safety_identifier
 == tool-haiku-4-5 on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == tool-haiku-4-5 on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == tool-haiku-4-5 on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == tool-opus-4-6 on openai-gpt-5.6-sol
 == tool-opus-4-6 on azure-gpt-5.6-sol
 == tool-opus-4-6 on aws-gpt-6-luna
-without user
+without safety_identifier
 == tool-opus-4-6 on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == tool-opus-4-6 on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == tool-opus-4-6 on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == tool-sonnet-4-6 on openai-gpt-5.6-sol
 == tool-sonnet-4-6 on azure-gpt-5.6-sol
 == tool-sonnet-4-6 on aws-gpt-6-luna
-without user
+without safety_identifier
 == tool-sonnet-4-6 on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == tool-sonnet-4-6 on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == tool-sonnet-4-6 on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == web-search-query on openai-gpt-5.6-sol
 == web-search-query on azure-gpt-5.6-sol
 == web-search-query on aws-gpt-6-luna
-without tools, user, tools.web_search_20250305
+without safety_identifier, tools, tools.web_search_20250305
 == web-search-query on google-cloud-gemini-3.8-flash
-without tool_settings, user, tools.max_uses
+without safety_identifier, tool_settings, tools.max_uses
 == web-search-query on azure-kimi-k3.1-pro
-without tools, user, tools.web_search_20250305
+without safety_identifier, tools, tools.web_search_20250305
 == web-search-query on google-cloud-grok-4.7
-without tools, user, tools.web_search_20250305
+without safety_identifier, tools, tools.web_search_20250305
 == web-search on openai-gpt-5.6-sol
 == web-search on azure-gpt-5.6-sol
 == web-search on aws-gpt-6-luna
-without user
+without safety_identifier
 == web-search on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == web-search on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == web-search on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == agent on openai-gpt-5.6-sol
 == agent on azure-gpt-5.6-sol
 == agent on aws-gpt-6-luna
-without user
+without safety_identifier
 == agent on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == agent on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == agent on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == read-files on openai-gpt-5.6-sol
 == read-files on azure-gpt-5.6-sol
 == read-files on aws-gpt-6-luna
-without user
+without safety_identifier
 == read-files on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == read-files on azure-kimi-k3.1-pro
 refused: messages.3.content.1.content.1 documents are not supported by any deployment that this request can use. Set textExtraction.pdf to auto to send it as text
 == read-files on google-cloud-grok-4.7
@@ -83,42 +83,42 @@ refused: messages.3.content.1.content.1 documents are not supported by any deplo
 == one-hour-cache on openai-gpt-5.6-sol
 == one-hour-cache on azure-gpt-5.6-sol
 == one-hour-cache on aws-gpt-6-luna
-without user
+without safety_identifier
 == one-hour-cache on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == one-hour-cache on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == one-hour-cache on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == no-experimental-betas on openai-gpt-5.6-sol
 == no-experimental-betas on azure-gpt-5.6-sol
 == no-experimental-betas on aws-gpt-6-luna
-without user
+without safety_identifier
 == no-experimental-betas on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == no-experimental-betas on azure-kimi-k3.1-pro
-without user
+without safety_identifier
 == no-experimental-betas on google-cloud-grok-4.7
-without user
+without safety_identifier
 == per-turn-effort on openai-gpt-5.6-sol
 == per-turn-effort on azure-gpt-5.6-sol
 == per-turn-effort on aws-gpt-6-luna
-without user
+without safety_identifier
 == per-turn-effort on google-cloud-gemini-3.8-flash
-without user
+without safety_identifier
 == per-turn-effort on azure-kimi-k3.1-pro
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == per-turn-effort on google-cloud-grok-4.7
-without reasoning_summary, user
+without reasoning_summary, safety_identifier
 == auto-mode on openai-gpt-5.6-sol
 without reasoning_summary, safeguards
 == auto-mode on azure-gpt-5.6-sol
 without reasoning_summary, safeguards
 == auto-mode on aws-gpt-6-luna
-without reasoning_summary, safeguards, user
+without reasoning_summary, safeguards, safety_identifier
 == auto-mode on google-cloud-gemini-3.8-flash
-without reasoning_summary, safeguards, user
+without reasoning_summary, safeguards, safety_identifier
 == auto-mode on azure-kimi-k3.1-pro
-without reasoning_summary, safeguards, user
+without reasoning_summary, safeguards, safety_identifier
 == auto-mode on google-cloud-grok-4.7
-without reasoning_summary, safeguards, user
+without reasoning_summary, safeguards, safety_identifier

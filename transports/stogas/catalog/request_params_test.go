@@ -87,7 +87,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 			"access_programs client_metadata model plugins request_country"},
 
 		{RouteMessages, claude, `"max_tokens":100,"temperature":0.2,"top_p":0.9,"top_k":40,"stop_sequences":["END"],"stream":true,"metadata":{"user_id":"u-1"}`,
-			"max_output_tokens model stop_sequences stream temperature top_k top_p user"},
+			"max_output_tokens model safety_identifier stop_sequences stream temperature top_k top_p"},
 		{RouteMessages, claude, `"max_tokens":9000,"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"low"}`,
 			"max_output_tokens model reasoning_effort reasoning_enabled reasoning_summary"},
 		{RouteMessages, claude, `"max_tokens":9000,"thinking":{"type":"enabled","budget_tokens":2000}`, "max_output_tokens model reasoning_enabled reasoning_max_tokens"},

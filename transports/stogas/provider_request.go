@@ -2,9 +2,7 @@ package stogas
 
 import (
 	"cmp"
-	"crypto/sha512"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -383,8 +381,7 @@ func endUserLabelValue(identifier string) string {
 	if strings.Trim(label, "abcdefghijklmnopqrstuvwxyz0123456789_-") == "" {
 		return label
 	}
-	digest := sha512.Sum512([]byte(identifier))
-	return hex.EncodeToString(digest[:])[:limit]
+	return catalog.EndUserHash(identifier)
 }
 
 // editExtraHeaders changes the headers that core adds to the provider request, on a copy of those

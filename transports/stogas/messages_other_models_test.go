@@ -12,6 +12,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
@@ -56,6 +57,11 @@ func TestClaudeCodeRunsOnOtherModels(t *testing.T) {
 				if attributes := strings.HasPrefix(text, "x-anthropic-billing-header:"); holds(sent, text) == attributes {
 					t.Errorf("%s on %s: the body holds %.80q: %v", record.Name, deployment, text, attributes)
 				}
+			}
+			// Only OpenAI's own models take an ID of the end user, and none as long as Claude Code's.
+			if user := gjson.Get(string(record.Body), "metadata.user_id").Str; strings.Contains(deployment, "-gpt-5") &&
+				gjson.Get(body, "safety_identifier").Str != catalog.EndUserHash(user) || gjson.Get(body, "user").Exists() || holds(sent, user) {
+				t.Errorf("%s on %s: safety_identifier %s, user %s", record.Name, deployment, gjson.Get(body, "safety_identifier"), gjson.Get(body, "user"))
 			}
 			gjson.Get(string(record.Body), "tools").ForEach(func(_, tool gjson.Result) bool {
 				// OpenAI and Azure have a search of their own for the one that Claude Code runs.

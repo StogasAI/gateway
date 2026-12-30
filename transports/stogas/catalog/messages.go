@@ -626,7 +626,8 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	if params := converted.Params; params != nil {
 		if params.User != nil {
-			put("user", params.User)
+			// Anthropic's one field for an end user has the purpose of OpenAI's safety_identifier (EndUserIDs).
+			put("safety_identifier", params.User)
 		}
 		if reasoning := params.Reasoning; reasoning != nil {
 			// Core gives a thinking budget the effort of its share of max_tokens, and adaptive

@@ -1,6 +1,6 @@
 {
-	"shows": "OpenAI and Azure refuse a user of more than 64 characters on Responses with 400, and take a longer one on Chat Completions and a longer safety_identifier on both.",
-	"recorded": "2026-12-22",
+	"shows": "OpenAI and Azure refuse a user of more than 64 characters on Responses with 400, and a safety_identifier of more than 128. Chat Completions takes a longer value in both fields, such as Claude Code's ID of 176.",
+	"recorded": "2026-12-30",
 	"exchanges": [
 		{
 			"name": "openai chat: user of 64 characters",
@@ -23,9 +23,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-ExksKlbxPzFMcCOVCYz1HQCZox6h6",
+					"id": "chatcmpl-F0sK5I2hMk78Xhw9l2NyZv4kQICA7",
 					"object": "chat.completion",
-					"created": 1797910248,
+					"created": 1798653861,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -88,11 +88,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797910249,
-					"created_at": 1797910248,
+					"completed_at": 1798653863,
+					"created_at": 1798653862,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_0b0752724a1cb4f0016b29eee8bd9c87d29c084d7bf70edb49",
+					"id": "resp_057972174ef0866e016b3547a65d9087d2a29e78e8301a1406",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -110,11 +110,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "OK",
+									"text": "OK.",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_0b0752724a1cb4f0016b29eee8e74887d2aec860b62fa19a2b",
+							"id": "msg_057972174ef0866e016b3547a6e57487d28e6f4459fcc941d9",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -176,11 +176,11 @@
 							},
 							"cached_tokens": 0
 						},
-						"output_tokens": 5,
+						"output_tokens": 6,
 						"output_tokens_details": {
 							"reasoning_tokens": 0
 						},
-						"total_tokens": 14
+						"total_tokens": 15
 					},
 					"user": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
 					"metadata": {}
@@ -208,9 +208,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-ExksLVYUailTjM311M72xcmsPPciX",
+					"id": "chatcmpl-F0sK7EivYLY5S7ld1MtI0ihEk7AOe",
 					"object": "chat.completion",
-					"created": 1797910249,
+					"created": 1798653863,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -278,6 +278,96 @@
 			}
 		},
 		{
+			"name": "openai chat: user of 176 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 20,
+					"reasoning_effort": "none",
+					"user": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-F0sK8MaCKCCWotDBNNhF3lpWzHDof",
+					"object": "chat.completion",
+					"created": 1798653864,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 9,
+						"completion_tokens": 4,
+						"total_tokens": 13,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: user of 176 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_output_tokens": 20,
+					"reasoning": {
+						"effort": "none"
+					},
+					"user": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'user': string too long. Expected a string with maximum length 64, but got a string with length 176 instead.",
+						"type": "invalid_request_error",
+						"param": "user",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
 			"name": "openai chat: safety_identifier of 64 characters",
 			"provider": "openai",
 			"request": {
@@ -298,9 +388,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-ExksLMhnxxfPQdnRszoQ9QUkaa8Nu",
+					"id": "chatcmpl-F0sK9ALxoPFoHFt0avuulcNH5p3Qc",
 					"object": "chat.completion",
-					"created": 1797910249,
+					"created": 1798653865,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -363,11 +453,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797910251,
-					"created_at": 1797910250,
+					"completed_at": 1798653865,
+					"created_at": 1798653865,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_0454f2d1c5f7251b016b29eeea76b087d2a0c40da47f07771d",
+					"id": "resp_01bea25aceece932016b3547a9681887d299ba3ab64c27b7a0",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -389,7 +479,7 @@
 									"type": "output_text"
 								}
 							],
-							"id": "msg_0454f2d1c5f7251b016b29eeea9e7487d2a3fd5c937e8776f4",
+							"id": "msg_01bea25aceece932016b3547a9891487d29109ed2a9fc81e92",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -483,9 +573,9 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "chatcmpl-ExksN5Nzp0RRyj92JYrPy16wZqmco",
+					"id": "chatcmpl-F0sK9cdAZm4QTtJAJx2D4hrtLYTKR",
 					"object": "chat.completion",
-					"created": 1797910251,
+					"created": 1798653865,
 					"model": "gpt-5.4-nano-2026-03-17",
 					"choices": [
 						{
@@ -548,11 +638,11 @@
 					"billing": {
 						"payer": "developer"
 					},
-					"completed_at": 1797910252,
-					"created_at": 1797910251,
+					"completed_at": 1798653866,
+					"created_at": 1798653866,
 					"error": null,
 					"frequency_penalty": 0,
-					"id": "resp_061b9c8045894917016b29eeebab6c87d2ac0171aaecdca4b5",
+					"id": "resp_02bdb9b66a605ed6016b3547aa612487d296a25c483d552478",
 					"image": {
 						"context_compression": "disabled"
 					},
@@ -570,11 +660,11 @@
 								{
 									"annotations": [],
 									"logprobs": [],
-									"text": "OK.",
+									"text": "OK",
 									"type": "output_text"
 								}
 							],
-							"id": "msg_061b9c8045894917016b29eeebdfec87d2ad02c886a1142044",
+							"id": "msg_02bdb9b66a605ed6016b3547aa94d487d29d28a79351cda9a5",
 							"phase": "final_answer",
 							"role": "assistant",
 							"status": "completed",
@@ -636,14 +726,104 @@
 							},
 							"cached_tokens": 0
 						},
-						"output_tokens": 6,
+						"output_tokens": 5,
 						"output_tokens_details": {
 							"reasoning_tokens": 0
 						},
-						"total_tokens": 15
+						"total_tokens": 14
 					},
 					"user": null,
 					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "openai chat: safety_identifier of 176 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 20,
+					"reasoning_effort": "none",
+					"safety_identifier": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-F0sKBSv5EImFktbgOdjo2iqRgHl6a",
+					"object": "chat.completion",
+					"created": 1798653867,
+					"model": "gpt-5.4-nano-2026-03-17",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"refusal": null,
+								"annotations": []
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 9,
+						"completion_tokens": 5,
+						"total_tokens": 14,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						}
+					},
+					"service_tier": "default",
+					"system_fingerprint": null
+				}
+			}
+		},
+		{
+			"name": "openai responses: safety_identifier of 176 characters",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-5.4-nano",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_output_tokens": 20,
+					"reasoning": {
+						"effort": "none"
+					},
+					"safety_identifier": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'safety_identifier': string too long. Expected a string with maximum length 128, but got a string with length 176 instead.",
+						"type": "invalid_request_error",
+						"param": "safety_identifier",
+						"code": "string_above_max_length"
+					}
 				}
 			}
 		},
@@ -707,8 +887,8 @@
 							}
 						}
 					],
-					"created": 1797910252,
-					"id": "chatcmpl-ExksOTSH1k5nNverv5ko7wo6hRE33",
+					"created": 1798653867,
+					"id": "chatcmpl-F0sKBTWNYKGZPVjCxsxU9BVCsFt71",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -739,7 +919,7 @@
 						}
 					],
 					"routing": {
-						"serving_pipereplica": "d20261112004142-e1616744-prefill-r10-dp0-prefill"
+						"serving_pipereplica": "d20261111205953-532b6a56-prefill-r10-dp0-prefill"
 					},
 					"service_tier": "default",
 					"system_fingerprint": null,
@@ -786,15 +966,15 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "resp_0cba45634cb2fb8e016b29eeed154887d19d6afbca9a606487",
+					"id": "resp_0e6bde9a8ca21fb6016b3547acbd0c87d1a5d44bfb58258fb4",
 					"object": "response",
-					"created_at": 1797910253,
+					"created_at": 1798653868,
 					"status": "completed",
 					"access_programs": {
 						"cyber": "standard"
 					},
 					"background": false,
-					"completed_at": 1797910253,
+					"completed_at": 1798653869,
 					"content_filters": [
 						{
 							"blocked": false,
@@ -879,7 +1059,7 @@
 					"moderation": null,
 					"output": [
 						{
-							"id": "msg_0cba45634cb2fb8e016b29eeed995087d1932b01abaa61f855",
+							"id": "msg_0e6bde9a8ca21fb6016b3547ad434c87d1b4d629d0ec07a1bc",
 							"type": "message",
 							"status": "completed",
 							"content": [
@@ -1019,8 +1199,8 @@
 							}
 						}
 					],
-					"created": 1797910253,
-					"id": "chatcmpl-ExksPePVen3hyDYYNay5ADuVUbOIG",
+					"created": 1798653869,
+					"id": "chatcmpl-F0sKDTC8ulAJ0l0Avt5SAvpIHLEi2",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -1051,7 +1231,7 @@
 						}
 					],
 					"routing": {
-						"serving_pipereplica": "d20261112004142-e1616744-prefill-r10-dp0-prefill"
+						"serving_pipereplica": "d20261112004142-e1616744-prefill-r0-dp0-prefill"
 					},
 					"service_tier": "default",
 					"system_fingerprint": null,
@@ -1100,6 +1280,154 @@
 				"body": {
 					"error": {
 						"message": "Invalid 'user': string too long. Expected a string with maximum length 64, but got a string with length 65 instead.",
+						"type": "invalid_request_error",
+						"param": "user",
+						"code": "string_above_max_length"
+					}
+				}
+			}
+		},
+		{
+			"name": "azure chat: user of 176 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 20,
+					"reasoning_effort": "none",
+					"user": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798653870,
+					"id": "chatcmpl-F0sKEXo1aBw3158i2Gi89CfmJF7T7",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261111205953-532b6a56-prefill-r10-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 9,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: user of 176 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_output_tokens": 20,
+					"reasoning": {
+						"effort": "none"
+					},
+					"user": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'user': string too long. Expected a string with maximum length 64, but got a string with length 176 instead.",
 						"type": "invalid_request_error",
 						"param": "user",
 						"code": "string_above_max_length"
@@ -1167,8 +1495,8 @@
 							}
 						}
 					],
-					"created": 1797910254,
-					"id": "chatcmpl-ExksQ3vdBkpNHsN2NANW8pjnT5siS",
+					"created": 1798653871,
+					"id": "chatcmpl-F0sKFZl7KabSM7OyAxYaQk65oTC1q",
 					"model": "gpt-5.6-sol-2026-07-09",
 					"object": "chat.completion",
 					"prompt_filter_results": [
@@ -1199,7 +1527,7 @@
 						}
 					],
 					"routing": {
-						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
 					},
 					"service_tier": "default",
 					"system_fingerprint": null,
@@ -1246,327 +1574,15 @@
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "resp_04c39ce73420d246016b29eeefb54487d18cd8340dd3732097",
+					"id": "resp_09ad76749c6a383d016b3547b0cf6c87d1b85e24781cefcdc3",
 					"object": "response",
-					"created_at": 1797910255,
+					"created_at": 1798653872,
 					"status": "completed",
 					"access_programs": {
 						"cyber": "standard"
 					},
 					"background": false,
-					"completed_at": 1797910256,
-					"content_filters": [
-						{
-							"blocked": false,
-							"source_type": "prompt",
-							"content_filter_raw": [],
-							"content_filter_results": {
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"jailbreak": {
-									"detected": false,
-									"filtered": false
-								}
-							},
-							"content_filter_offsets": {
-								"start_offset": 0,
-								"end_offset": 40,
-								"check_offset": 0
-							}
-						},
-						{
-							"blocked": false,
-							"source_type": "completion",
-							"content_filter_raw": [],
-							"content_filter_results": {
-								"protected_material_code": {
-									"detected": false,
-									"filtered": false
-								},
-								"protected_material_text": {
-									"detected": false,
-									"filtered": false
-								},
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								}
-							},
-							"content_filter_offsets": {
-								"start_offset": 0,
-								"end_offset": 2,
-								"check_offset": 0
-							}
-						}
-					],
-					"error": null,
-					"frequency_penalty": 0,
-					"image": {
-						"context_compression": "disabled"
-					},
-					"incomplete_details": null,
-					"input_transformations": [],
-					"instructions": null,
-					"max_output_tokens": 20,
-					"max_tool_calls": null,
-					"model": "gpt-5.6-sol",
-					"moderation": null,
-					"output": [
-						{
-							"id": "msg_04c39ce73420d246016b29eef0467487d1bdb667305461a7f7",
-							"type": "message",
-							"status": "completed",
-							"content": [
-								{
-									"type": "output_text",
-									"annotations": [],
-									"logprobs": [],
-									"text": "OK"
-								}
-							],
-							"phase": "final_answer",
-							"role": "assistant"
-						}
-					],
-					"parallel_tool_calls": true,
-					"presence_penalty": 0,
-					"previous_response_id": null,
-					"prompt_cache_key": null,
-					"prompt_cache_retention": "24h",
-					"reasoning": {
-						"context": "all_turns",
-						"effort": "none",
-						"mode": "standard",
-						"summary": null
-					},
-					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
-					"service_tier": "default",
-					"store": false,
-					"temperature": 1,
-					"text": {
-						"format": {
-							"type": "text"
-						},
-						"verbosity": "medium"
-					},
-					"tool_choice": "auto",
-					"tool_usage": {
-						"image_gen": {
-							"input_tokens": 0,
-							"input_tokens_details": {
-								"image_tokens": 0,
-								"text_tokens": 0
-							},
-							"output_tokens": 0,
-							"output_tokens_details": {
-								"image_tokens": 0,
-								"text_tokens": 0
-							},
-							"total_tokens": 0
-						},
-						"web_search": {
-							"num_requests": 0
-						}
-					},
-					"tools": [],
-					"top_logprobs": 0,
-					"top_p": 0.98,
-					"truncation": "disabled",
-					"usage": {
-						"input_tokens": 9,
-						"input_tokens_details": {
-							"cache_write_tokens": 0,
-							"cache_write_tokens_details": {
-								"ttl_12h_tokens": 0,
-								"ttl_30m_tokens": 0
-							},
-							"cached_tokens": 0
-						},
-						"output_tokens": 5,
-						"output_tokens_details": {
-							"reasoning_tokens": 0
-						},
-						"total_tokens": 14
-					},
-					"user": null,
-					"metadata": {}
-				}
-			}
-		},
-		{
-			"name": "azure chat: safety_identifier of 65 characters",
-			"provider": "azure",
-			"request": {
-				"path": "/openai/v1/chat/completions",
-				"body": {
-					"model": "gpt-5.6-sol",
-					"messages": [
-						{
-							"role": "user",
-							"content": "Say OK."
-						}
-					],
-					"max_completion_tokens": 20,
-					"reasoning_effort": "none",
-					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"choices": [
-						{
-							"content_filter_results": {
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"protected_material_code": {
-									"detected": false,
-									"filtered": false
-								},
-								"protected_material_text": {
-									"detected": false,
-									"filtered": false
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								}
-							},
-							"finish_reason": "stop",
-							"index": 0,
-							"logprobs": null,
-							"message": {
-								"annotations": [],
-								"content": "OK.",
-								"refusal": null,
-								"role": "assistant"
-							}
-						}
-					],
-					"created": 1797910256,
-					"id": "chatcmpl-ExksSbQ2gCdiuKXz3ay62IBhlxYiR",
-					"model": "gpt-5.6-sol-2026-07-09",
-					"object": "chat.completion",
-					"prompt_filter_results": [
-						{
-							"prompt_index": 0,
-							"content_filter_results": {
-								"hate": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"jailbreak": {
-									"detected": false,
-									"filtered": false
-								},
-								"self_harm": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"sexual": {
-									"filtered": false,
-									"severity": "safe"
-								},
-								"violence": {
-									"filtered": false,
-									"severity": "safe"
-								}
-							}
-						}
-					],
-					"routing": {
-						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r7-dp0-prefill"
-					},
-					"service_tier": "default",
-					"system_fingerprint": null,
-					"usage": {
-						"completion_tokens": 5,
-						"completion_tokens_details": {
-							"accepted_prediction_tokens": 0,
-							"audio_tokens": 0,
-							"reasoning_tokens": 0,
-							"rejected_prediction_tokens": 0
-						},
-						"prompt_tokens": 9,
-						"prompt_tokens_details": {
-							"audio_tokens": 0,
-							"cache_write_tokens": 0,
-							"cached_tokens": 0
-						},
-						"total_tokens": 14
-					}
-				}
-			}
-		},
-		{
-			"name": "azure responses: safety_identifier of 65 characters",
-			"provider": "azure",
-			"request": {
-				"path": "/openai/v1/responses",
-				"body": {
-					"model": "gpt-5.6-sol",
-					"store": false,
-					"input": [
-						{
-							"role": "user",
-							"content": "Say OK."
-						}
-					],
-					"max_output_tokens": 20,
-					"reasoning": {
-						"effort": "none"
-					},
-					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
-				}
-			},
-			"response": {
-				"status": 200,
-				"body": {
-					"id": "resp_09ebd755b52fb791016b29eef187ec87d19c621476a87e69e9",
-					"object": "response",
-					"created_at": 1797910257,
-					"status": "completed",
-					"access_programs": {
-						"cyber": "standard"
-					},
-					"background": false,
-					"completed_at": 1797910258,
+					"completed_at": 1798653873,
 					"content_filters": [
 						{
 							"blocked": false,
@@ -1651,7 +1667,319 @@
 					"moderation": null,
 					"output": [
 						{
-							"id": "msg_09ebd755b52fb791016b29eef1fdd487d1a7ba78cce5bf848b",
+							"id": "msg_09ad76749c6a383d016b3547b16e6087d1b0cee9a822a8a3a9",
+							"type": "message",
+							"status": "completed",
+							"content": [
+								{
+									"type": "output_text",
+									"annotations": [],
+									"logprobs": [],
+									"text": "OK."
+								}
+							],
+							"phase": "final_answer",
+							"role": "assistant"
+						}
+					],
+					"parallel_tool_calls": true,
+					"presence_penalty": 0,
+					"previous_response_id": null,
+					"prompt_cache_key": null,
+					"prompt_cache_retention": "24h",
+					"reasoning": {
+						"context": "all_turns",
+						"effort": "none",
+						"mode": "standard",
+						"summary": null
+					},
+					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+					"service_tier": "default",
+					"store": false,
+					"temperature": 1,
+					"text": {
+						"format": {
+							"type": "text"
+						},
+						"verbosity": "medium"
+					},
+					"tool_choice": "auto",
+					"tool_usage": {
+						"image_gen": {
+							"input_tokens": 0,
+							"input_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"output_tokens": 0,
+							"output_tokens_details": {
+								"image_tokens": 0,
+								"text_tokens": 0
+							},
+							"total_tokens": 0
+						},
+						"web_search": {
+							"num_requests": 0
+						}
+					},
+					"tools": [],
+					"top_logprobs": 0,
+					"top_p": 0.98,
+					"truncation": "disabled",
+					"usage": {
+						"input_tokens": 9,
+						"input_tokens_details": {
+							"cache_write_tokens": 0,
+							"cache_write_tokens_details": {
+								"ttl_12h_tokens": 0,
+								"ttl_30m_tokens": 0
+							},
+							"cached_tokens": 0
+						},
+						"output_tokens": 6,
+						"output_tokens_details": {
+							"reasoning_tokens": 0
+						},
+						"total_tokens": 15
+					},
+					"user": null,
+					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: safety_identifier of 65 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 20,
+					"reasoning_effort": "none",
+					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798653873,
+					"id": "chatcmpl-F0sKHlyc45r05yVxLbCqeNPDDnXH3",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r8-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 9,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: safety_identifier of 65 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_output_tokens": 20,
+					"reasoning": {
+						"effort": "none"
+					},
+					"safety_identifier": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "resp_0f68574adf271e88016b3547b2f8f487d1b23d95f1517cad61",
+					"object": "response",
+					"created_at": 1798653874,
+					"status": "completed",
+					"access_programs": {
+						"cyber": "standard"
+					},
+					"background": false,
+					"completed_at": 1798653875,
+					"content_filters": [
+						{
+							"blocked": false,
+							"source_type": "prompt",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 40,
+								"check_offset": 0
+							}
+						},
+						{
+							"blocked": false,
+							"source_type": "completion",
+							"content_filter_raw": [],
+							"content_filter_results": {
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"content_filter_offsets": {
+								"start_offset": 0,
+								"end_offset": 3,
+								"check_offset": 0
+							}
+						}
+					],
+					"error": null,
+					"frequency_penalty": 0,
+					"image": {
+						"context_compression": "disabled"
+					},
+					"incomplete_details": null,
+					"input_transformations": [],
+					"instructions": null,
+					"max_output_tokens": 20,
+					"max_tool_calls": null,
+					"model": "gpt-5.6-sol",
+					"moderation": null,
+					"output": [
+						{
+							"id": "msg_0f68574adf271e88016b3547b3846887d1ad48c0ce031bfab2",
 							"type": "message",
 							"status": "completed",
 							"content": [
@@ -1728,6 +2056,154 @@
 					},
 					"user": null,
 					"metadata": {}
+				}
+			}
+		},
+		{
+			"name": "azure chat: safety_identifier of 176 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_completion_tokens": 20,
+					"reasoning_effort": "none",
+					"safety_identifier": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"choices": [
+						{
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"protected_material_code": {
+									"detected": false,
+									"filtered": false
+								},
+								"protected_material_text": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							},
+							"finish_reason": "stop",
+							"index": 0,
+							"logprobs": null,
+							"message": {
+								"annotations": [],
+								"content": "OK.",
+								"refusal": null,
+								"role": "assistant"
+							}
+						}
+					],
+					"created": 1798653876,
+					"id": "chatcmpl-F0sKKRQZtjNbLgD4D12L5o1KXSYS5",
+					"model": "gpt-5.6-sol-2026-07-09",
+					"object": "chat.completion",
+					"prompt_filter_results": [
+						{
+							"prompt_index": 0,
+							"content_filter_results": {
+								"hate": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"jailbreak": {
+									"detected": false,
+									"filtered": false
+								},
+								"self_harm": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"sexual": {
+									"filtered": false,
+									"severity": "safe"
+								},
+								"violence": {
+									"filtered": false,
+									"severity": "safe"
+								}
+							}
+						}
+					],
+					"routing": {
+						"serving_pipereplica": "d20261112004142-55cd88ba-prefill-r2-dp0-prefill"
+					},
+					"service_tier": "default",
+					"system_fingerprint": null,
+					"usage": {
+						"completion_tokens": 5,
+						"completion_tokens_details": {
+							"accepted_prediction_tokens": 0,
+							"audio_tokens": 0,
+							"reasoning_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"prompt_tokens": 9,
+						"prompt_tokens_details": {
+							"audio_tokens": 0,
+							"cache_write_tokens": 0,
+							"cached_tokens": 0
+						},
+						"total_tokens": 14
+					}
+				}
+			}
+		},
+		{
+			"name": "azure responses: safety_identifier of 176 characters",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"store": false,
+					"input": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"max_output_tokens": 20,
+					"reasoning": {
+						"effort": "none"
+					},
+					"safety_identifier": "{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"sdk-cli\"}"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid 'safety_identifier': string too long. Expected a string with maximum length 128, but got a string with length 176 instead.",
+						"type": "invalid_request_error",
+						"param": "safety_identifier",
+						"code": "string_above_max_length"
+					}
 				}
 			}
 		}

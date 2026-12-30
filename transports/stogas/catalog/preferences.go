@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"cmp"
+	"crypto/sha512"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -263,6 +265,10 @@ func (r *ResolvedRequest) customerAccount() bool { return r.credentialKind != Cr
 // AI Studio one label (EndUserLabel), so user stays out where both are set. Meta documents both for its Muse models, and
 // Google serves OpenAI's Responses API for OpenAI's models. Chutes documents no such field, Azure's other model formats
 // refuse them, and Bedrock documents neither on Chat Completions or Responses.
+//
+// A Messages client writes its ID for Anthropic, which takes 512 characters, and Claude Code's has 176. OpenAI documents
+// at most 64 and refuses more than 128 on Responses (capture openai/end-user-ids), so it gets a longer one as its hash. On
+// the other interfaces, OpenAI's error tells the client.
 func (r *ResolvedRequest) EndUserIDs(customerAccount bool, user, safetyIdentifier *string) (*string, *string) {
 	switch provider := r.CoreProvider(); {
 	case !customerAccount:
@@ -271,6 +277,9 @@ func (r *ResolvedRequest) EndUserIDs(customerAccount bool, user, safetyIdentifie
 		return cmp.Or(safetyIdentifier, user), nil
 	case provider == schemas.OpenAI || provider == CoreProviderGoogleCloudMetaResponses ||
 		provider == CoreProviderGoogleCloudOpenAIResponses || provider == schemas.Azure && !r.RunsOtherModelFormat():
+		if r.Messages && safetyIdentifier != nil && len(*safetyIdentifier) > 64 {
+			safetyIdentifier = new(EndUserHash(*safetyIdentifier))
+		}
 		return user, safetyIdentifier
 	}
 	return nil, nil
@@ -279,6 +288,13 @@ func (r *ResolvedRequest) EndUserIDs(customerAccount bool, user, safetyIdentifie
 // EndUserLabel is the label by which Google AI Studio takes a gateway's identifier of an end user, so that Google can
 // act on that user instead of the whole project.
 const EndUserLabel = "safety_identifier"
+
+// EndUserHash stands for the ID of an end user that a provider's field cannot hold: the start of its SHA-512 in lowercase
+// hex, as long as a label may be. The customer can match it to its user.
+func EndUserHash(id string) string {
+	digest := sha512.Sum512([]byte(id))
+	return hex.EncodeToString(digest[:])[:63]
+}
 
 // sendsEndUser reports whether the provider gets the user or the safety_identifier of the request.
 func (r *ResolvedRequest) sendsEndUser(name string) bool {
