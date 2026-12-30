@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -326,17 +327,18 @@ func TestNDJSONReceiversGetRecordsAsLines(t *testing.T) {
 				t.Fatalf("%s %s: %v", request.method, request.body, err)
 			}
 		case request.path == "/insert":
-			if request.headers.Get("Content-Type") != "application/x-ndjson" || request.headers.Get("Idempotency-Key") != "req_a" || request.method != http.MethodPost {
-				t.Fatalf("%s %s: %v", request.method, request.path, request.headers)
-			}
+			// The records come in any order, and the first one names the request.
 			records := lines(t, request.body)
-			if len(records) != 3 {
-				t.Fatalf("%s holds %d lines", request.path, len(records))
+			if request.headers.Get("Content-Type") != "application/x-ndjson" || request.method != http.MethodPost || len(records) != 3 || request.headers.Get("Idempotency-Key") != records[0]["request_id"] {
+				t.Fatalf("%s %s with %d lines: %v", request.method, request.path, len(records), request.headers)
 			}
+			left := slices.Clone(ids)
 			for i, record := range records {
-				if record["request_id"] != ids[i] || record["request"].(map[string]any)["messages"].([]any)[0].(map[string]any)["content"] != "a line\nbreak" {
+				at := slices.Index(left, record["request_id"].(string))
+				if at < 0 || record["request"].(map[string]any)["messages"].([]any)[0].(map[string]any)["content"] != "a line\nbreak" {
 					t.Fatalf("line %d of %s: %v", i, request.path, record)
 				}
+				left = slices.Delete(left, at, at+1)
 			}
 		case strings.HasPrefix(request.path, "/bucket/2026-11-20/"):
 			id := strings.TrimSuffix(strings.TrimPrefix(request.path, "/bucket/2026-11-20/"), ".ndjson")
