@@ -10,7 +10,6 @@
 
 service: anthropic-managed
 interface: messages
-acceptedInterfaces: [chat_completions, responses, messages]
 postQuantumTls: true
 inputModalities: [text, image]
 capabilities:

@@ -8,7 +8,6 @@
 
 service: agent-platform
 interface: messages
-acceptedInterfaces: [chat_completions, responses, messages]
 postQuantumTls: true
 inputModalities: [text, image]
 capabilities:

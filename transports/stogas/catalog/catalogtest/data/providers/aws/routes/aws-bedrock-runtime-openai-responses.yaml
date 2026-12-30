@@ -6,7 +6,6 @@
 
 service: bedrock
 interface: responses
-acceptedInterfaces: [chat_completions, responses]
 inputModalities: [text, image]
 documentFormats:
   extensions: [.pdf]

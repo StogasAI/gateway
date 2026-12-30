@@ -2,7 +2,6 @@
 
 service: api
 interface: responses
-acceptedInterfaces: [responses]
 batch: true
 inputModalities: [text, image]
 capabilities:

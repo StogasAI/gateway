@@ -1,6 +1,5 @@
 service: foundry-models
 interface: responses
-acceptedInterfaces: [chat_completions, responses]
 inputModalities: [text, image]
 capabilities:
   streaming: true

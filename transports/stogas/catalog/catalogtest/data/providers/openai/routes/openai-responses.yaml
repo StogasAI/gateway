@@ -1,6 +1,5 @@
 service: api
 interface: responses
-acceptedInterfaces: [chat_completions, responses]
 postQuantumTls: true
 inputModalities: [text, image]
 capabilities:

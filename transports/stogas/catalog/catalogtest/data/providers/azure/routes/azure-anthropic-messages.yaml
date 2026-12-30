@@ -1,6 +1,5 @@
 service: claude-in-foundry
 interface: messages
-acceptedInterfaces: [chat_completions, responses, messages]
 inputModalities: [text, image]
 capabilities:
   streaming: true
