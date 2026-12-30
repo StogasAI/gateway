@@ -513,7 +513,7 @@ func canonicalizeMeters(meters []catalog.MeterEstimate, pricing catalog.Pricing)
 func calculatedMeterAmount(rateKey string, quantity *big.Int, rate *money.USD) (*money.USD, error) {
 	var divisor int64
 	switch {
-	case strings.HasPrefix(rateKey, "per_mill"):
+	case strings.HasPrefix(rateKey, billing.RatePerMillionTokens):
 		divisor = billing.MillionTokens
 	case strings.HasPrefix(rateKey, "per_1k"):
 		divisor = billing.ThousandCalls

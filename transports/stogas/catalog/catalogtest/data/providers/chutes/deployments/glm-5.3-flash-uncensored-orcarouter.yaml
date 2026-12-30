@@ -10,6 +10,6 @@ deployments:
       gpuCount: 8
     weightPrecision: fp8
     pricing:
-      input_tokens: { per_mill_tokens: '0.11' }
-      cached_input_tokens: { per_mill_tokens: '0.05' }
-      output_tokens: { per_mill_tokens: '0.44' }
+      input_tokens: { per_1m_tokens: '0.11' }
+      cached_input_tokens: { per_1m_tokens: '0.05' }
+      output_tokens: { per_1m_tokens: '0.44' }

@@ -6,11 +6,11 @@
 shared:
   dataHandling: { retentionDays: 30 }
   pricing:
-    input_tokens: { per_mill_tokens: '10' }
-    cached_input_tokens: { per_mill_tokens: '0.25' }
-    cache_write_5m_input_tokens: { per_mill_tokens: '12.5' }
-    cache_write_1h_input_tokens: { per_mill_tokens: '20' }
-    output_tokens: { per_mill_tokens: '50' }
+    input_tokens: { per_1m_tokens: '10' }
+    cached_input_tokens: { per_1m_tokens: '0.25' }
+    cache_write_5m_input_tokens: { per_1m_tokens: '12.5' }
+    cache_write_1h_input_tokens: { per_1m_tokens: '20' }
+    output_tokens: { per_1m_tokens: '50' }
 deployments:
   # Bedrock's global inference profile, which routes across every Region with capacity. AWS keeps
   # prompts and completions for 30 days for abuse detection.

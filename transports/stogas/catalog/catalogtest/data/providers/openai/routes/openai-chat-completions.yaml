@@ -13,7 +13,6 @@ capabilities:
   implicitPromptCaching: true
   explicitPromptCaching: true
   structuredOutputs: true
-  systemMessages: true
   toolChoice: true
   toolChoiceNone: true
   toolResultImages: false

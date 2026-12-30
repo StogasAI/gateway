@@ -115,13 +115,9 @@ type refusingSetting struct {
 	ownFirst bool
 }
 
-// refusingSettings loads the test catalog, in which one deployment then takes no system message.
+// refusingSettings loads the test catalog and lists the settings.
 func refusingSettings(t *testing.T) []refusingSetting {
-	const silent = "openai-gpt-5.6-terra"
-	snap := loadTestCatalog(t)
-	capabilities := snap.graph.Deployments[silent].Routes["openai-responses"].Capabilities
-	capabilities.SystemMessages = false
-	setTestCapabilities(snap.graph.Deployments[silent], capabilities)
+	loadTestCatalog(t)
 	list := func(name, entry string) string { return `"access":{"` + name + `":{"allow":["` + entry + `"]}}` }
 	plugin := func(presets, more string) string {
 		return `"plugins":{"redaction":{"presets":["` + presets + `"]` + more + `}}`
@@ -166,8 +162,6 @@ func refusingSettings(t *testing.T) []refusingSetting {
 			refuses: `"plugins":{"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"refuse"}}`, code: "redaction_refused", body: content(`"about Project Zephyr"`)},
 		{name: "an identifier that a redaction refuses", admits: plugin(phone, `,"action":"refuse"`), refuses: plugin(email, `,"action":"refuse"`), code: "redaction_refused",
 			body: string(deploymentBody(`"hello"`, `,"user":"a@corp.io"`))},
-		{name: "instructions", admits: `"plugins":{"instructions":{}}`, refuses: `"plugins":{"instructions":{"text":"Be careful."}}`, code: "invalid_request",
-			body: strings.ReplaceAll(content(`"hello"`), "openai-gpt-5.6-sol", silent)},
 		{name: "log probabilities of a redacted response", admits: plugin(email, ""), refuses: plugin(email, `,"parts":["response"]`), code: "", body: string(deploymentBody(`"hello"`, `,"logprobs":true`))},
 	}
 }

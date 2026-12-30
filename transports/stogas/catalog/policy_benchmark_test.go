@@ -166,7 +166,7 @@ func BenchmarkRoutingSingleBlend(b *testing.B) {
 				candidate := *base
 				candidate.Deployment.ID = fmt.Sprintf("single-blend-%03d", i)
 				snap.graph.Deployments[candidate.Deployment.ID] = snap.graph.Deployments[base.Deployment.ID]
-				candidate.Deployment.Pricing = Pricing{"input_tokens": {"per_mill_tokens": "1.25"}, "output_tokens": {"per_mill_tokens": fmt.Sprintf("%d.50", i+2)}}
+				candidate.Deployment.Pricing = Pricing{"input_tokens": {"per_1m_tokens": "1.25"}, "output_tokens": {"per_1m_tokens": fmt.Sprintf("%d.50", i+2)}}
 				candidates[i] = &candidate
 			}
 			b.ReportAllocs()
@@ -237,7 +237,7 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 						input = "999999999997.999999999999999999999999999999999997"
 						output = "999999999999.999999999999999999999999999999999991"
 					}
-					candidate.Deployment.Pricing = Pricing{"input_tokens": {"per_mill_tokens": input}, "output_tokens": {"per_mill_tokens": output}}
+					candidate.Deployment.Pricing = Pricing{"input_tokens": {"per_1m_tokens": input}, "output_tokens": {"per_1m_tokens": output}}
 					candidates[i] = &candidate
 				}
 				b.ReportAllocs()

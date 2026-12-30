@@ -1368,11 +1368,6 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 	}
 	instructions := opened.Config.Instructions()
 	if instructions != "" {
-		if !selection.deployment.Capabilities.SystemMessages {
-			return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-				Message:   "Policy adds instructions, and deployment " + selection.deployment.ID + " does not take system messages",
-				RefusedBy: opened.refusedBy(opened.Config.InstructionsOrigin())}
-		}
 		if err := addInstructions(fields, v.route, selection.deployment.bridges(v.route), instructions); err != nil {
 			return nil, err
 		}

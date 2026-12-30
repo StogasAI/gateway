@@ -13,5 +13,5 @@ deployments:
     # azure/other-model-formats-sampling).
     sampling: { logitBias: false }
     pricing:
-      input_tokens: { per_mill_tokens: '0.5' }
-      output_tokens: { per_mill_tokens: '1.5' }
+      input_tokens: { per_1m_tokens: '0.5' }
+      output_tokens: { per_1m_tokens: '1.5' }

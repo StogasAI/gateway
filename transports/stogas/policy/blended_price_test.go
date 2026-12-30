@@ -14,8 +14,8 @@ func BenchmarkBlendedPrice(b *testing.B) {
 	input, _ := DecimalValue("1.25")
 	output, _ := DecimalValue("7.50")
 	values := testValues{
-		"deployment.pricing.input_tokens.per_mill_tokens":  input,
-		"deployment.pricing.output_tokens.per_mill_tokens": output,
+		"deployment.pricing.input_tokens.per_1m_tokens":  input,
+		"deployment.pricing.output_tokens.per_1m_tokens": output,
 	}
 	for _, weights := range []struct {
 		name          string
@@ -65,7 +65,7 @@ func FuzzBlendedPriceExactArithmetic(f *testing.F) {
 			t.Skip()
 		}
 		iw, ow = iw/gcd, ow/gcd
-		values := testValues{"deployment.pricing.input_tokens.per_mill_tokens": input, "deployment.pricing.output_tokens.per_mill_tokens": output}
+		values := testValues{"deployment.pricing.input_tokens.per_1m_tokens": input, "deployment.pricing.output_tokens.per_1m_tokens": output}
 		beforeInput, beforeOutput := decimalRat(input.Decimal).RatString(), decimalRat(output.Decimal).RatString()
 		got, ok := (BlendedPrice{InputWeight: iw, OutputWeight: ow}).Value(values)
 		inputRat, _ := new(big.Rat).SetString(inputText)
@@ -97,10 +97,10 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 		return value
 	}
 	values := testValues{
-		"deployment.pricing.input_tokens.per_mill_tokens":  decimal("1"),
-		"deployment.pricing.output_tokens.per_mill_tokens": decimal("9"),
-		"deployment.pricing.input_tokens.300000":           decimal("4"),
-		"deployment.pricing.output_tokens.300000":          decimal("20"),
+		"deployment.pricing.input_tokens.per_1m_tokens":  decimal("1"),
+		"deployment.pricing.output_tokens.per_1m_tokens": decimal("9"),
+		"deployment.pricing.input_tokens.300000":         decimal("4"),
+		"deployment.pricing.output_tokens.300000":        decimal("20"),
 	}
 	check := func(source string, want bool) {
 		t.Helper()
@@ -123,7 +123,7 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 		{`blendedPrice(3, 1, 300000) == decimal('8')`, true},
 		{`blendedPrice(3, 1, 300000) < decimal('5')`, false},
 		{`blendedPrice(3, 1, 300000) > blendedPrice(3, 1)`, true},
-		{`has(deployment.pricing.input_tokens.per_mill_tokens) && has(deployment.pricing.output_tokens.per_mill_tokens)`, true},
+		{`has(deployment.pricing.input_tokens.per_1m_tokens) && has(deployment.pricing.output_tokens.per_1m_tokens)`, true},
 		{`blendedPrice(9007199254740991, 9007199254740990, 9007199254740991) < decimal('5')`, true},
 	} {
 		check(item.source, item.want)
@@ -136,22 +136,22 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 	check(long+` == decimal('3')`, true)
 	delete(values, "request.estimatedTextTokens")
 	// A repeating third must remain greater than its finite 36-digit truncation.
-	values["deployment.pricing.output_tokens.per_mill_tokens"] = decimal("0")
+	values["deployment.pricing.output_tokens.per_1m_tokens"] = decimal("0")
 	check(`blendedPrice(1, 2) > decimal('0.`+strings.Repeat("3", 36)+`')`, true)
-	if got := decimalRat(values["deployment.pricing.input_tokens.per_mill_tokens"].Decimal).RatString(); got != "1" {
+	if got := decimalRat(values["deployment.pricing.input_tokens.per_1m_tokens"].Decimal).RatString(); got != "1" {
 		t.Fatal("evaluation mutated a catalog price")
 	}
-	delete(values, "deployment.pricing.output_tokens.per_mill_tokens")
+	delete(values, "deployment.pricing.output_tokens.per_1m_tokens")
 	for _, item := range []struct {
 		source string
 		want   bool
 	}{
 		{`blendedPrice(3, 1) < decimal('5')`, false},
 		{`!(blendedPrice(3, 1) < decimal('5'))`, false},
-		{`has(deployment.pricing.output_tokens.per_mill_tokens)`, false},
-		{`!has(deployment.pricing.output_tokens.per_mill_tokens)`, true},
+		{`has(deployment.pricing.output_tokens.per_1m_tokens)`, false},
+		{`!has(deployment.pricing.output_tokens.per_1m_tokens)`, true},
 		{`blendedPrice(1, 0) == decimal('1')`, true},
-		{`has(deployment.pricing.input_tokens.per_mill_tokens)`, true},
+		{`has(deployment.pricing.input_tokens.per_1m_tokens)`, true},
 		{`blendedPrice(3, 1, 300000) == decimal('8')`, true},
 	} {
 		query, err := CompileRouting(item.source, nil)
@@ -168,8 +168,8 @@ func TestBlendedPriceExactCatalogRates(t *testing.T) {
 func TestBlendedPriceSortingAndIntersection(t *testing.T) {
 	cheap, _ := DecimalValue("1")
 	expensive, _ := DecimalValue("9")
-	left := testValues{"deployment.pricing.input_tokens.per_mill_tokens": cheap, "deployment.pricing.output_tokens.per_mill_tokens": expensive}
-	right := testValues{"deployment.pricing.input_tokens.per_mill_tokens": expensive, "deployment.pricing.output_tokens.per_mill_tokens": cheap}
+	left := testValues{"deployment.pricing.input_tokens.per_1m_tokens": cheap, "deployment.pricing.output_tokens.per_1m_tokens": expensive}
+	right := testValues{"deployment.pricing.input_tokens.per_1m_tokens": expensive, "deployment.pricing.output_tokens.per_1m_tokens": cheap}
 	parent := requestParent(t, `{"delegation":{"requests":true},"rules":{"baseline":{"mode":"default","routing":{"sort":[{"by":"blendedPrice(3, 1)","direction":"asc"}]}}}}`)
 	child, err := applyRequestJSON(parent, []byte(`{"routing":{"sort":[{"by":"blendedPrice(6, 2)","direction":"desc"},{"by":"blendedPrice(1, 3)","direction":"desc"}]}}`))
 	if err != nil {

@@ -52,7 +52,7 @@ func TestRoutingQueryUsesFactsAvailableBeforeInputProcessing(t *testing.T) {
 }
 
 func TestRoutingCannotDependOnPostRedactionEstimates(t *testing.T) {
-	for _, expression := range []string{"request.estimatedInputTokens > 0", "request.maximumOutputTokens > 0", "estimated_cost('per_mill_tokens') > decimal('0')"} {
+	for _, expression := range []string{"request.estimatedInputTokens > 0", "request.maximumOutputTokens > 0", "estimated_cost('per_1m_tokens') > decimal('0')"} {
 		if _, err := policy.CompileRouting(expression, nil); err == nil {
 			t.Fatalf("accepted filter %s", expression)
 		}

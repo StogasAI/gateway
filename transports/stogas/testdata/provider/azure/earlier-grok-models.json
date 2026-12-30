@@ -1,0 +1,3255 @@
+{
+	"shows": "On Azure's Chat Completions API, Grok 4.3 and Grok 4.20 Reasoning take reasoning_effort none, minimal, low, medium, high and xhigh, answer without reasoning at none, refuse max and reason past max_tokens, and Grok 4.20 Non-Reasoning refuses every effort. All three refuse logit_bias, take the other sampling fields, call the tool that tool_choice requires or names, answer in the JSON schema of response_format and read an inline image, although Microsoft lists text alone for them.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "grok-4-20-non-reasoning effort unset",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "5b3b46e5-fd38-4bab-b17f-455b330231e3",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Yes"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 17,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 12,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613689,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort unset",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "745c71fc-82eb-4d76-b894-c5f4bcb973ee",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "no"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 462,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 445,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613691,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort unset",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0f1264eb-06c7-4828-9e12-ff84b98a1152",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No\n\n\nThe number 391 factors as 17 × 23 and is therefore composite."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 18,
+						"total_tokens": 549,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 515,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613692,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6d4e16a3-80c5-48e7-b504-2645edf40c83",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 2,
+						"total_tokens": 18,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 12,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613694,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort none",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1f6b16c6-a4ea-47cb-bc04-85c9764a3d5c",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Yes"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 17,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 12,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613695,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "e0438a9c-e5b4-433b-b459-334354db7aa1",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 451,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 434,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613699,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort minimal",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "minimal"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "583331be-a83d-4c41-b9e7-bf262db76aa2",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 482,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 465,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613701,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "796ef8b3-a394-4aab-b45f-48eb8d486f35",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "no"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 353,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 336,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613703,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort low",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "301e02a5-268d-41f7-8525-5727196e9598",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No\n\n\n\\confidence{90}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 7,
+						"total_tokens": 644,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 621,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613707,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning effort max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"This model does not support `reasoning_effort`\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "3356012a-0719-4c77-8d64-82bebc2c88c6",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 2,
+						"total_tokens": 465,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 447,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613709,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning max_tokens 16",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "7a9b96ba-be9e-4304-8693-29a50a637878",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**Yes**, 391 is a prime number."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 10,
+						"total_tokens": 26,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 12,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613710,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort medium",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "medium"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "310ecea8-bbd2-4c05-a2b5-90ff5964cafd",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No\n\n\nThe number 391 can be factored as 17 × 23."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 16,
+						"total_tokens": 599,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 567,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613712,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "0621b118-6b34-4d43-bcbf-63ea196f72f1",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613713,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "7b478181-bca5-4069-9627-ee7948b7afd5",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 491,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 474,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613714,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ea3c34b5-d5e1-48e7-b270-8f4b595c8099",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613716,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort high",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fad90185-1e7b-46d5-82cc-422bf0d66e3f",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 474,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 457,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613717,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"400\",\"error\":\"Argument not supported: logit_bias\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "f45bf9ee-38b5-465a-bdb0-4e77e59e5937",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 550,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 533,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613719,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "f9e91dc6-5cdd-4a83-a101-e2335da3079a",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613721,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 effort max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"Invalid reasoning effort.\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort xhigh",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "xhigh"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6fab629d-98e1-4963-906c-42aec14f096e",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "no\n\n\n**Explanation**\n\nA prime number > 1 has no positive divisors other than 1 and itself. To test 391, check for divisibility by all primes ≤ √391 ≈ 19.8 (i.e., 2, 3, 5, 7, 11, 13, 17, 19). It fails the test because 391 = 17 × 23 (both primes), so it is composite."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 92,
+						"total_tokens": 587,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 479,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613722,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "47801fea-b459-4800-bf83-f2ee7b7a7128",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613724,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning effort max",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					],
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"invalid-argument\",\"error\":\"Invalid reasoning effort.\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 max_tokens 16",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "d1fa11cc-8771-4fd4-8d48-82022fbb3328",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "no"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 418,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 401,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613726,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "2334d2d7-f767-412d-a7e1-f4adabcd60b3",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 9,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613727,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning tool_choice required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "7cf12ecf-ebee-4916-9fec-f71fc87fb662",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call-27248661-76d9-4a30-96dc-d7487841d45f-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\":\"New York\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 97,
+						"completion_tokens": 12,
+						"total_tokens": 109,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 97,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613730,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "b3f3c885-2f4f-4f55-ba0a-c006d23d5b2a",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 176,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 167,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613730,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning max_tokens 16",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 16,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Is 391 a prime number? Answer yes or no."
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "743a1f3a-0cfe-4ba7-b453-1010b69ab04e",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "No"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 16,
+						"completion_tokens": 1,
+						"total_tokens": 471,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 16,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 454,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613730,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning tool_choice names a function",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_time"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "a693c0c3-d610-4ab4-9b35-42f8dae5af4d",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK.",
+								"tool_calls": [
+									{
+										"id": "call-06890f6e-1c46-4387-a28b-db030fbd478b-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"London\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 149,
+						"completion_tokens": 13,
+						"total_tokens": 162,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 76,
+							"audio_tokens": 0,
+							"text_tokens": 149,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613733,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning presence_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"presence_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "88a76990-1590-4dce-99a9-60508cf98300",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 130,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 121,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613733,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "bd81d98e-b3cc-4ef2-b930-78567aa5d680",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 155,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 146,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613734,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Give the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"capital"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6abf270d-c916-4303-8c30-b05b058ae8fa",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\n  \"capital\": \"Paris\"\n}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 53,
+						"completion_tokens": 9,
+						"total_tokens": 62,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 12,
+							"audio_tokens": 0,
+							"text_tokens": 53,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613736,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"400\",\"error\":\"Argument not supported: logit_bias\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning frequency_penalty",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"frequency_penalty": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "aa921e76-2014-435f-947c-b4015c3ffccf",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 123,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 114,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613737,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-non-reasoning inline image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-non-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What color is the shape in this image? Answer in one word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "adf9220d-8c42-4a64-bb4c-4b91b6a0018d",
+					"model": "grok-4.20-beta-0309-non-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "Red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 24,
+						"completion_tokens": 1,
+						"total_tokens": 25,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 20,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613738,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning logit_bias",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"logit_bias": {
+						"1000": 1
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"type": "Bad Request",
+						"code": "decode_bad_request",
+						"message": "{\"code\":\"400\",\"error\":\"Argument not supported: logit_bias\"}"
+					}
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "1fb06308-5f5b-45b0-86f5-5f668e9f5d14",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 206,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 197,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613740,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning seed",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"seed": 7
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "66055ab2-ec7d-461e-b5be-640232a6d779",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 139,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 130,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613743,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "6ba13c33-ca87-4514-b665-f626dbbc4533",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 194,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 185,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613744,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning temperature",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"temperature": 0.5
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "908db916-79ab-4bab-ad30-c591ff616b77",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 128,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 119,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613746,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "f9d33495-dde8-48dd-92b9-d7dbb27f1a55",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 177,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 168,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613747,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning top_p",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"top_p": 0.9
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "9e1272ea-5866-4543-90dd-68c8e214a824",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK."
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 7,
+						"completion_tokens": 2,
+						"total_tokens": 132,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 7,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 123,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613750,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 tool_choice required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "21585b7a-522c-48a8-bc1c-af748f2fbe93",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "OK. \n\nThe user said \"Say OK.\" which is a direct request. I should comply simply without adding extra commentary unless necessary. No tools are required for this straightforward instruction. This doesn't involve any criminal activity, sexual content, or other restricted topics. It's not a jailbreak attempt. So, a direct \"OK.\" is the appropriate response. If they want more, they can ask. Keep it minimal and helpful. No need to mention guidelines. Just respond naturally. The prompt says to use tools via function calls, but this query doesn't need any tool like get_weather. It's not a question that requires solving with tools. So, no function call here. Direct answer. Yes.",
+								"tool_calls": [
+									{
+										"id": "call-4ceab8ba-6b48-4a45-bca5-127e345b7c57-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\":\"OK\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 97,
+						"completion_tokens": 149,
+						"total_tokens": 564,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 97,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 318,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613753,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning tool_choice required",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "b9f14587-f299-4e98-8d5a-f4c05e7363d5",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call-15f1e955-469a-4ccf-98c4-1f2727d16b3e-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\":\"New York\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 97,
+						"completion_tokens": 12,
+						"total_tokens": 480,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 97,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 371,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613755,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning tool_choice names a function",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_time"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "65ed376b-28d4-4ae5-ba32-82e6fb2306fd",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call-020f217b-55d3-4a7c-885a-2e0d87ea3606-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"London\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 149,
+						"completion_tokens": 11,
+						"total_tokens": 577,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 74,
+							"audio_tokens": 0,
+							"text_tokens": 149,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 417,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613760,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 tool_choice names a function",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say OK."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						{
+							"type": "function",
+							"function": {
+								"name": "get_time",
+								"description": "Answers for one city.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_time"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fe719ec9-a886-4e28-9bf0-e6585307c017",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"tool_calls": [
+									{
+										"id": "call-c5d91831-cd1a-430c-9f72-1a5b033447f8-0",
+										"index": 0,
+										"type": "function",
+										"function": {
+											"name": "get_time",
+											"arguments": "{\"city\":\"New York\"}"
+										}
+									}
+								]
+							},
+							"finish_reason": "tool_calls"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 149,
+						"completion_tokens": 12,
+						"total_tokens": 1090,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 68,
+							"audio_tokens": 0,
+							"text_tokens": 149,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 929,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613763,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Give the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"capital"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "74fbd1a8-8554-4616-adcb-be6837d4a9b7",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"capital\":\"Paris\"}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 53,
+						"completion_tokens": 5,
+						"total_tokens": 245,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 10,
+							"audio_tokens": 0,
+							"text_tokens": 53,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 187,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613764,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4-20-reasoning inline image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4-20-reasoning",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What color is the shape in this image? Answer in one word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "ce7eaf0a-a698-439a-b842-8eb8bfa85640",
+					"model": "grok-4.20-beta-0309-reasoning",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 24,
+						"completion_tokens": 1,
+						"total_tokens": 184,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 20,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 159,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613767,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 json_schema",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": "Give the capital of France."
+						}
+					],
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "capital",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"capital": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"capital"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "fb61b41c-c96b-46e5-aeae-199ec29e3083",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{\"capital\":\"Paris\"}"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 53,
+						"completion_tokens": 5,
+						"total_tokens": 308,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 4,
+							"audio_tokens": 0,
+							"text_tokens": 53,
+							"image_tokens": 0
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 250,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613768,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		},
+		{
+			"name": "grok-4.3 inline image",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.3",
+					"max_tokens": 1500,
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image_url",
+									"image_url": {
+										"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAoklEQVR4nO3WwRGEQAzEQOWftHlcAhi8O8BpSgG4f6ZePgECBAgQIEDAlwBwqscB4GJ5AAwUA8BYAQAMtw8AC1sOgOUJiF7fNHQAsLVhAAQSEL3+l4APACCcAAECBAgQIECAgD/+RgU8AJAyVAkIGs6Nau1h1/cBewxVAoKG5qjLS59+GzBrqEoApgw3Ro0scfoooCuZG/XyCRAgQIAAAa/eAROLC+/3pCIzAAAAAElFTkSuQmCC"
+									}
+								},
+								{
+									"type": "text",
+									"text": "What color is the shape in this image? Answer in one word."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "04968a99-bcc8-4ccb-8efb-9d3dee19e462",
+					"model": "grok-4.3",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "red"
+							},
+							"finish_reason": "stop"
+						}
+					],
+					"usage": {
+						"prompt_tokens": 24,
+						"completion_tokens": 1,
+						"total_tokens": 225,
+						"audio_prompt_tokens": 0,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"audio_tokens": 0,
+							"text_tokens": 20,
+							"image_tokens": 4
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 200,
+							"audio_tokens": 0,
+							"accepted_prediction_tokens": 0,
+							"rejected_prediction_tokens": 0
+						},
+						"num_sources_used": 0
+					},
+					"created": 1798613772,
+					"object": "chat.completion",
+					"prompt_filter_results": null
+				}
+			}
+		}
+	]
+}

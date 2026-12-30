@@ -1,6 +1,6 @@
 name: GPT-5 Search API
 aliases: [gpt-5-search-api]
-groupIds: [gpt-5-search-api]
+groupIds: [gpt-5, gpt-search]
 contextWindowTokens: 200000
 maxOutputTokens: 128000
 inputModalities: [text, image]

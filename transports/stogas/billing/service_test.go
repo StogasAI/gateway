@@ -265,7 +265,7 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 		TTFTMS:        &ttftMS,
 		RequestType:   string(schemas.ChatCompletionStreamRequest),
 		Meters: EventMeters{
-			"input_tokens": PricedMeter("1", "per_mill_tokens", "2000000", "2"),
+			"input_tokens": PricedMeter("1", "per_1m_tokens", "2000000", "2"),
 		},
 		Plugins:          plugins.Metrics{Redaction: &plugins.RedactionMetrics{ItemsRedacted: 2, DurationUS: 17}},
 		ProviderAttempts: []ProviderAttemptInput{{Provider: "openai", StartedAt: startedAt}},

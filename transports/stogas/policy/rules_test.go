@@ -119,7 +119,7 @@ type ruleValues map[string]Value
 func (v ruleValues) PolicyValue(path string) (Value, bool) { value, ok := v[path]; return value, ok }
 func (v ruleValues) PolicyContext() *Context               { return &Context{} }
 func (v ruleValues) PolicyTokenPrice(meter string, _ int64) (Value, bool) {
-	return v.PolicyValue("deployment.pricing." + meter + ".per_mill_tokens")
+	return v.PolicyValue("deployment.pricing." + meter + ".per_1m_tokens")
 }
 
 // budgetRuleValues are the facts of one candidate of a request, which names the model and the

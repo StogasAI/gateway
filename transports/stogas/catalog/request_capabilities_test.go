@@ -22,7 +22,6 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 			{"functions", `"tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]`, `"tools":[{"type":"function","name":"test","parameters":{"type":"object"}}]`, func(c *Capabilities) { c.FunctionCalling = false }, map[Route]string{RouteChat: "tools", RouteResponses: "tools"}},
 			{"tool choice", `"tool_choice":"required"`, `"tool_choice":"required"`, func(c *Capabilities) { c.ToolChoice = false }, map[Route]string{RouteChat: "tool_choice", RouteResponses: "tool_choice"}},
 			{"structured output", `"response_format":{"type":"json_schema","json_schema":{"name":"test","schema":{"type":"object"}}}`, `"text":{"format":{"type":"json_schema","name":"test","schema":{"type":"object"}}}`, func(c *Capabilities) { c.StructuredOutputs = false }, map[Route]string{RouteChat: "response_format", RouteResponses: "text"}},
-			{"system message", `"messages":[{"role":"developer","content":"hello"}]`, `"instructions":"hello"`, func(c *Capabilities) { c.SystemMessages = false }, map[Route]string{RouteChat: "messages", RouteResponses: "instructions"}},
 		} {
 			for _, pinned := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/pinned=%t", route, tc.name, pinned), func(t *testing.T) {
@@ -226,18 +225,18 @@ func TestCustomToolsRequireFunctionCalling(t *testing.T) {
 
 func TestCapabilityProjectionSkipsOnlyUniversallySupportedFeatures(t *testing.T) {
 	for _, route := range []Route{RouteChat, RouteResponses} {
-		body := `{"stream":true,"tool_choice":"required","tools":[{"type":"function"}],"response_format":{"type":"json_schema"},"text":{"format":{"type":"json_schema"}},"messages":[{"role":"system","content":"hello"}],"input":[{"role":"developer","content":"hello"}]}`
+		body := `{"stream":true,"tool_choice":"required","tools":[{"type":"function"}],"response_format":{"type":"json_schema"},"text":{"format":{"type":"json_schema"}},"messages":[{"role":"user","content":"hello"}],"input":"hello"}`
 		raw, err := DecodeRequestBody([]byte(body), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		all := Capabilities{Streaming: true, ToolChoice: true, FunctionCalling: true, StructuredOutputs: true, SystemMessages: true}
+		all := Capabilities{Streaming: true, ToolChoice: true, FunctionCalling: true, StructuredOutputs: true}
 		for _, shared := range []Capabilities{{}, all} {
 			required, err := requestCapabilities(raw, route, shared)
 			if err != nil || capabilityRefusal(nil, false, required, Deployment{Capabilities: all}) != nil {
 				t.Fatalf("supported request failed: %+v, %v", required, err)
 			}
-			if !shared.Streaming && (!required.Streaming || !required.ToolChoice || !required.FunctionCalling || !required.StructuredOutputs || !required.SystemMessages) {
+			if !shared.Streaming && (!required.Streaming || !required.ToolChoice || !required.FunctionCalling || !required.StructuredOutputs) {
 				t.Fatalf("projection omitted a requested feature: %+v", required)
 			}
 		}

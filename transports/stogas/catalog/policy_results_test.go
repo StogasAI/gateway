@@ -206,7 +206,7 @@ func TestEachCatalogStateFindsItsOwnResults(t *testing.T) {
 	}
 	promotion := map[string]any{"start": start.Format(time.RFC3339), "graph": map[string]any{"deployments": map[string]any{sol: promotedDeployment(t, sol)}}}
 	dated, plain := release(promotion), release()
-	config := composedPolicy(t, `{"routing":{"filter":"deployment.pricing.output_tokens.per_mill_tokens <= decimal('10')"}}`)
+	config := composedPolicy(t, `{"routing":{"filter":"deployment.pricing.output_tokens.per_1m_tokens <= decimal('10')"}}`)
 	for _, step := range []struct {
 		name     string
 		release  *snapshot

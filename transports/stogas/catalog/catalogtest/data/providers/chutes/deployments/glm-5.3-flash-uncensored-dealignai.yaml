@@ -10,6 +10,6 @@ deployments:
     # output limit (capture chutes/tool-choice).
     capabilities: { toolChoice: false }
     pricing:
-      input_tokens: { per_mill_tokens: '0.165' }
-      cached_input_tokens: { per_mill_tokens: '0.076065' }
-      output_tokens: { per_mill_tokens: '0.55' }
+      input_tokens: { per_1m_tokens: '0.165' }
+      cached_input_tokens: { per_1m_tokens: '0.076065' }
+      output_tokens: { per_1m_tokens: '0.55' }

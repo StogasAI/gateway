@@ -328,12 +328,12 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	}
 }
 
-// Another model that takes custom tools gets those that a list names, without the list.
+// A model that takes neither a list nor custom tools gets the tools that the list names, as functions.
 func TestAllowedCustomToolReachesAModelThatTakesNoList(t *testing.T) {
 	fields, _, _ := providerBody(t, "/v1/chat/completions", `{"model":"deployment:azure-grok-4.7-v1","messages":[{"role":"user","content":"hi"}],`+
 		`"tools":[{"type":"function","function":{"name":"look"}},{"type":"custom","custom":{"name":"note"}},{"type":"custom","custom":{"name":"draw"}}],`+
 		`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"custom","custom":{"name":"note"}}]}}}`)
-	if string(fields["tool_choice"]) != `"required"` || !sameJSON(t, fields["tools"], []byte(`[{"type":"custom","custom":{"name":"note"}}]`)) {
+	if string(fields["tool_choice"]) != `"required"` || gjson.GetBytes(fields["tools"], "#.function.name").Raw != `["note"]` {
 		t.Errorf("Grok gets the tools %s with %s", fields["tools"], fields["tool_choice"])
 	}
 }

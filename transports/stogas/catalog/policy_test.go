@@ -510,7 +510,7 @@ func TestEveryCatalogFieldThatPoliciesNameReadsAValue(t *testing.T) {
 	}
 	if got, want := slices.Sorted(maps.Keys(unread)), []string{
 		"deployment.inputLimits.audio.totalBytes", "deployment.inputLimits.documents.pages", "deployment.inputLimits.images.pixels",
-		"deployment.inputLimits.video.totalBytes", "deployment.pricing.reasoning_tokens.per_mill_tokens",
+		"deployment.inputLimits.video.totalBytes", "deployment.pricing.reasoning_tokens.per_1m_tokens",
 	}; !slices.Equal(got, want) {
 		t.Fatalf("fields without a value %q, want %q", got, want)
 	}
@@ -558,6 +558,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		{path: "model.baseModelIds", fieldType: "string_list", value: ""},
 		{path: "model.originAuthorIds", fieldType: "string_list", value: "openai"},
 		{path: "model.originCountries", fieldType: "string_list", value: "US"},
+		{path: "model.reasonsPastOutputLimit", fieldType: "boolean", value: "false"},
 		{path: "model.refusalsRemoved", fieldType: "boolean", value: "false"},
 		{path: "deployment.sampling.temperature", fieldType: "boolean", value: "true"},
 		{path: "deployment.sampling.topK", fieldType: "boolean", value: "false"},
@@ -607,13 +608,13 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if !exists || groups.Type != "string_list" || !slices.Equal(groups.Strings, []string{"gpt", "gpt-5", "gpt-5.6", "gpt-sol"}) {
 		t.Fatalf("model groups = %#v, %t", groups, exists)
 	}
-	price, exists := values.PolicyValue("deployment.pricing.input_tokens.per_mill_tokens")
+	price, exists := values.PolicyValue("deployment.pricing.input_tokens.per_1m_tokens")
 	if !exists || price.Type != "decimal" || price.Decimal == nil || price.Decimal.Sign() <= 0 {
 		t.Fatalf("input price = %#v, %t", price, exists)
 	}
 	for _, source := range []string{
-		`blendedPrice(1, 0, 272000) == deployment.pricing.input_tokens.per_mill_tokens`,
-		`blendedPrice(1, 0, 272001) > deployment.pricing.input_tokens.per_mill_tokens`,
+		`blendedPrice(1, 0, 272000) == deployment.pricing.input_tokens.per_1m_tokens`,
+		`blendedPrice(1, 0, 272001) > deployment.pricing.input_tokens.per_1m_tokens`,
 		`blendedPrice(3, 1, 272001) > blendedPrice(3, 1)`,
 	} {
 		query, err := policy.CompileRouting(source, nil)
@@ -645,7 +646,7 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	if value, exists := precisionValues.PolicyValue("provider.headquarteredCountry"); !exists || value.String != "US" {
 		t.Fatalf("provider headquarters = %#v, %t", value, exists)
 	}
-	for _, path := range []string{"", "provider.__proto__", "deployment.pricing.unknown.per_mill_tokens"} {
+	for _, path := range []string{"", "provider.__proto__", "deployment.pricing.unknown.per_1m_tokens"} {
 		if value, exists := values.PolicyValue(path); exists {
 			t.Errorf("unknown PolicyValue(%q) = %#v", path, value)
 		}

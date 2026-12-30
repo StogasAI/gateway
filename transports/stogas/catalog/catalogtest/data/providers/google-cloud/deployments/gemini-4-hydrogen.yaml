@@ -6,6 +6,6 @@ deployments:
     routeIds: [google-cloud-agent-platform-generate-content]
     upstream: { model: gemini-4-hydrogen, inferenceGeo: global }
     pricing:
-      input_tokens: { per_mill_tokens: '1.5' }
-      cached_input_tokens: { per_mill_tokens: '0.075' }
-      output_tokens: { per_mill_tokens: '7.5' }
+      input_tokens: { per_1m_tokens: '1.5' }
+      cached_input_tokens: { per_1m_tokens: '0.075' }
+      output_tokens: { per_1m_tokens: '7.5' }

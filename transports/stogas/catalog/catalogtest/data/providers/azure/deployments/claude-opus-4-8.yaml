@@ -3,11 +3,11 @@ shared:
   upstream: { model: claude-opus-4-8, modelFormat: Anthropic }
   retirementDate: 2127-09-01
   pricing:
-    input_tokens: { per_mill_tokens: '5' }
-    cached_input_tokens: { per_mill_tokens: '0.5' }
-    cache_write_5m_input_tokens: { per_mill_tokens: '6.25' }
-    cache_write_1h_input_tokens: { per_mill_tokens: '10' }
-    output_tokens: { per_mill_tokens: '25' }
+    input_tokens: { per_1m_tokens: '5' }
+    cached_input_tokens: { per_1m_tokens: '0.5' }
+    cache_write_5m_input_tokens: { per_1m_tokens: '6.25' }
+    cache_write_1h_input_tokens: { per_1m_tokens: '10' }
+    output_tokens: { per_1m_tokens: '25' }
 deployments:
   azure-claude-opus-4-8-v1-anthropic-hosted:
     upstream: { modelVersion: '1', deploymentType: global_standard }

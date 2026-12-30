@@ -216,7 +216,11 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 			}
 		case kind == "function_call", kind == "custom_tool_call":
 			add("", item.Get("name").Str)
-			add("", item.Get("arguments").Str+item.Get("input").Str)
+			add("", item.Get("arguments").Str)
+			if input := item.Get("input"); input.Str != "" {
+				// A model without custom tools gets the text as an argument of a function.
+				parts = append(parts, replyPart{text: input.Str, asText: []string{strings.Trim(input.Raw, `"`)}})
+			}
 		case kind == "shell_call" && !item.Get("environment.container_id").Exists():
 			add("", "shell")
 			add("", item.Get("action.commands.0").Str)

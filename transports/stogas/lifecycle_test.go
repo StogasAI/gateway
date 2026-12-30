@@ -384,8 +384,8 @@ func TestDefaultAdapterCalculateUpstreamCostUsesSignals(t *testing.T) {
 	state := &State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
-				"input_tokens":  {"per_mill_tokens": "1000000"},
-				"output_tokens": {"per_mill_tokens": "2000000"},
+				"input_tokens":  {"per_1m_tokens": "1000000"},
+				"output_tokens": {"per_1m_tokens": "2000000"},
 			}},
 		},
 		Signals: &StandardSignals{Prompt: 1000, Completion: 2000},
@@ -590,7 +590,7 @@ func TestCalculateUpstreamCostSelectsContextTierFromActualUsage(t *testing.T) {
 	}
 	for _, meterKey := range []string{billing.MeterInputTokens, billing.MeterOutputTokens} {
 		finalMeter := findMeterEstimate(state.FinalMeters, meterKey)
-		if finalMeter == nil || finalMeter.RateKey != "per_mill_context_gt_272k" || finalMeter.HoldRequired {
+		if finalMeter == nil || finalMeter.RateKey != "per_1m_tokens_context_gt_272k" || finalMeter.HoldRequired {
 			t.Fatalf("expected high-context final meter for %s, got %#v in %#v", meterKey, finalMeter, state.FinalMeters)
 		}
 	}
@@ -664,8 +664,8 @@ func TestCalculateUpstreamCostPartitionsReasoningFromAggregateOutputWithoutDoubl
 	state := &State{
 		Resolution: &catalog.ResolvedRequest{
 			Deployment: catalog.Deployment{Pricing: catalog.Pricing{
-				"input_tokens":  {"per_mill_tokens": "1000000"},
-				"output_tokens": {"per_mill_tokens": "2000000"},
+				"input_tokens":  {"per_1m_tokens": "1000000"},
+				"output_tokens": {"per_1m_tokens": "2000000"},
 			}},
 		},
 	}
@@ -2298,8 +2298,8 @@ func TestCacheReadSavingsUsesPromptContextTier(t *testing.T) {
 	state := &State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens: {
-				billing.RatePerMillionTokens: "1000000",
-				"per_mill_context_gt_272k":   "2000000",
+				billing.RatePerMillionTokens:    "1000000",
+				"per_1m_tokens_context_gt_272k": "2000000",
 			},
 			billing.MeterCachedInputTokens: {billing.RatePerMillionTokens: "100000"},
 		}}},
@@ -2383,8 +2383,8 @@ func TestCacheWriteOverheadUsesPromptContextTier(t *testing.T) {
 	state := &State{
 		Resolution: &catalog.ResolvedRequest{Deployment: catalog.Deployment{Pricing: catalog.Pricing{
 			billing.MeterInputTokens: {
-				billing.RatePerMillionTokens: "1000000",
-				"per_mill_context_gt_272k":   "2000000",
+				billing.RatePerMillionTokens:    "1000000",
+				"per_1m_tokens_context_gt_272k": "2000000",
 			},
 			billing.MeterCacheWrite1hInputTokens: {billing.RatePerMillionTokens: "4000000"},
 		}}},

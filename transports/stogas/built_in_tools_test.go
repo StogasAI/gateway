@@ -270,7 +270,9 @@ func TestCodexRunsOnEveryModelThatCallsFunctions(t *testing.T) {
 				if !capabilities.ToolSearch {
 					want = append(want, "tools.tool_search")
 				}
-				want = append(want, "tools.web_search")
+				if _, searches := state.Resolution.Deployment.HostedTools[catalog.HostedToolWebSearchCached]; !searches {
+					want = append(want, "tools.web_search")
+				}
 				if !capabilities.CustomTools {
 					want = append(want, "tools.format")
 				}

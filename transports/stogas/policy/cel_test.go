@@ -24,14 +24,14 @@ func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 	output, _ := DecimalValue("2")
 	values := timedValues{testValues{
 		"model.id": {Type: "string", String: "model-a"},
-		"deployment.pricing.input_tokens.per_mill_tokens":  input,
-		"deployment.pricing.output_tokens.per_mill_tokens": output,
-		"deployment.inputModalities":                       {Type: "string_list", Strings: []string{"text", "image"}},
+		"deployment.pricing.input_tokens.per_1m_tokens":  input,
+		"deployment.pricing.output_tokens.per_1m_tokens": output,
+		"deployment.inputModalities":                     {Type: "string_list", Strings: []string{"text", "image"}},
 	}, time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)}
 	for _, source := range []string{
 		`model.id == "model-a" && "image" in deployment.inputModalities`,
 		`deployment.inputModalities.exists(m, m == "text")`,
-		`deployment.pricing.input_tokens.per_mill_tokens > decimal("1")`,
+		`deployment.pricing.input_tokens.per_1m_tokens > decimal("1")`,
 		`blendedPrice(1, 1) > decimal("1.5")`,
 		`request.time.getHours("UTC") == 12`,
 		`request.time.getHours("-05:30") == 6 && request.time.getDayOfWeek("Asia/Tokyo") == 3`,
@@ -73,7 +73,7 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 		`blendedPrice(1, 1, -1) < decimal("1")`,
 		`blendedPrice(1, 1, 9007199254740992) < decimal("1")`,
 		`blendedPrice(1, 1, deployment.maxInputTokens) < decimal("1")`,
-		`blendedPrice(1, 1, "per_mill_tokens") < decimal("1")`,
+		`blendedPrice(1, 1, "per_1m_tokens") < decimal("1")`,
 		`blendedPrice(1) < decimal("1")`,
 		`blendedPrice(1, 1, 1, 1) < decimal("1")`,
 		`decimal("NaN") > decimal("0")`, `decimal(model.id) > decimal("0")`,
@@ -89,10 +89,10 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 	for _, source := range []string{
 		`request.estimatedInputTokens > 10`,
 		`has(request.maximumOutputTokens)`,
-		`estimated_cost("per_mill_tokens") < decimal("1")`,
+		`estimated_cost("per_1m_tokens") < decimal("1")`,
 		`[request].all(r, r.estimatedInputTokens > 10)`,
 		`dyn(request).estimatedInputTokens > 10`,
-		`deployment.estimated_cost("per_mill_tokens", 10, 10) < decimal("1")`,
+		`deployment.estimated_cost("per_1m_tokens", 10, 10) < decimal("1")`,
 	} {
 		if _, err := CompileCEL(source); err == nil {
 			t.Errorf("accepted late facts before plugins: %s", source)
@@ -176,8 +176,8 @@ func BenchmarkCELConditions(b *testing.B) {
 		}
 		price, _ := DecimalValue("1")
 		values := testValues{"model.id": {Type: "string", String: "model-a"},
-			"deployment.pricing.input_tokens.per_mill_tokens":  price,
-			"deployment.pricing.output_tokens.per_mill_tokens": price}
+			"deployment.pricing.input_tokens.per_1m_tokens":  price,
+			"deployment.pricing.output_tokens.per_1m_tokens": price}
 		b.Run(fmt.Sprintf("evaluate/%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

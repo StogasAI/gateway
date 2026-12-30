@@ -5,9 +5,9 @@ shared:
   routeIds: [google-cloud-agent-platform-generate-content]
   upstream: { model: gemini-3.8-flash }
   pricing:
-    input_tokens: { per_mill_tokens: '1.5' }
-    cached_input_tokens: { per_mill_tokens: '0.15' }
-    output_tokens: { per_mill_tokens: '7.5' }
+    input_tokens: { per_1m_tokens: '1.5' }
+    cached_input_tokens: { per_1m_tokens: '0.15' }
+    output_tokens: { per_1m_tokens: '7.5' }
 deployments:
   google-cloud-gemini-3.8-flash:
     upstream: { inferenceGeo: global }

@@ -1,5 +1,5 @@
 name: Mistral NeMo Instruct 2407
-groupIds: [mistral-nemo]
+groupIds: [mistral]
 contextWindowTokens: 131072
 maxOutputTokens: 131072
 inputModalities: [text]

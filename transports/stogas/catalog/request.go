@@ -1047,17 +1047,13 @@ func (r *ResolvedRequest) OutputTokenLimit() int {
 	return r.outputTokenLimit
 }
 
-// HeldOutputTokens is the most output that the request can produce. SpaceXSI's reasoning models
-// apply max_tokens and max_completion_tokens to the answer alone and reason past them, wherever
-// they run: on Azure, Grok 4.6 and 4.7 reasoned for thousands of tokens beside an answer limited
-// to 12 (capture azure/other-model-formats-output-limits), and on Google Cloud, Grok 4.20
-// Reasoning for hundreds beside one limited to 16 (capture google-cloud/chat-completions-grok).
-// Their requests can therefore produce the deployment's maximum output whatever limit they set.
+// HeldOutputTokens is the most output that the request can produce: the deployment's maximum for a model that reasons
+// past the limit of a request, whatever limit it sets.
 func (r *ResolvedRequest) HeldOutputTokens() int {
 	if r == nil {
 		return 0
 	}
-	if r.Deployment.Reasoning != "unsupported" && r.Deployment.AuthorID == "spacex" {
+	if r.Deployment.ReasonsPastOutputLimit {
 		return r.Deployment.MaxOutputTokens
 	}
 	// OpenAI generates nothing for a prewarm (capture openai/prompt-cache-prewarm).

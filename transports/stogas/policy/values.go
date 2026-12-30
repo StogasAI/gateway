@@ -249,7 +249,7 @@ var fieldDomains = map[string]fieldDomain{
 	"deployment.upstream.deploymentType": oneOf("global_standard", "data_zone_standard_us", "data_zone_standard_eu",
 		"data_zone_standard_apac", "regional_standard_au", "instant"),
 	"deployment.upstream.inferenceGeo":  inferenceGeo,
-	"deployment.upstream.modelFormat":   oneOf("OpenAI", "OpenAI-OSS", "Anthropic", "DeepSeek", "Fireworks", "Mistral AI", "MoonshotAI", "xAI"),
+	"deployment.upstream.modelFormat":   oneOf("OpenAI", "OpenAI-OSS", "Anthropic", "DeepSeek", "Fireworks", "Meta", "Mistral AI", "MoonshotAI", "xAI"),
 	"deployment.upstream.reasoningMode": oneOf("pro"),
 	"deployment.upstream.serviceTier":   oneOf("standard", "flex", "fast", "ultrafast"),
 	"route.id":                          catalogID,

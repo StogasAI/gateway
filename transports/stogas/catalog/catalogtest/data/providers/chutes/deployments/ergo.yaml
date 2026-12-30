@@ -7,6 +7,6 @@ deployments:
       gpuCount: 8
     weightPrecision: mxfp4
     pricing:
-      input_tokens: { per_mill_tokens: '0.85' }
-      cached_input_tokens: { per_mill_tokens: '0.028475' }
-      output_tokens: { per_mill_tokens: '2.65' }
+      input_tokens: { per_1m_tokens: '0.85' }
+      cached_input_tokens: { per_1m_tokens: '0.028475' }
+      output_tokens: { per_1m_tokens: '2.65' }

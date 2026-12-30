@@ -1,0 +1,799 @@
+{
+	"shows": "On Agent Platform's generateContent at the global endpoint, the previews Gemini 3.1 Pro, its version for custom tools, Gemini 3 Flash and Gemini Robotics ER 2 take a system instruction, stop sequences, a seed, a temperature and both penalties. Gemini 3.1 Pro refuses the thinking levels MINIMAL and XHIGH, its version for custom tools refuses only MINIMAL, and the other two refuse only XHIGH.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "gemini-3.1-pro-preview: thinkingLevel MINIMAL",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Unable to submit request because thinking_level MINIMAL is not supported by this model. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-pro-preview: thinkingLevel XHIGH",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "XHIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level XHIGH is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-pro-preview: sampling fields",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"frequencyPenalty": 0.5,
+						"presencePenalty": 0.5,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"temperature": 0.2,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Internal Monologue**\n\nAlright, so the directive is quite clear. I need to process this request and formulate a response. The core constraints are:\n\n1.  The response must be a single word.\n2.  The specific word to use is \"OK\".\n\nMy task, then, is to simply acknowledge these instructions. My thinking process immediately zeroes in on fulfilling both conditions. I have the required word (\"OK\"), and it adheres to the length constraint (one word). Therefore, there's no complex deliberation or creative interpretation needed. The path forward is direct and unambiguous. I simply need to output the requested word.\n\nSo, my output is: OK.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "AY89a18t0hD5kR1wVjj9njIVKZjo6hj6Eo52BLcfEDQ/O6klq5yjYqeRwOaSeW8QrrIqE8849yRdxhNw0TS9en8k0HtectcZ15EV8u5k7+9TWkW2xBj5e8BfJHxKgfnKrakAyxNbM6VL3K6iU1+0+wD2YjyyVM7Moz6Yc/EwNYCCj7m62KLxDoohNC2m0jcCNf4TJYY2RUg997UuTsxUGJehqm33YPIPEaWV7LHsAGmuGnwlFeT7a1wPWVVEJcAPsKi44P0yDyNy42zljcZjQqgxW7zZghqtJPWjIgnXa0+AFbwlrfgNLSkdv2b8KLVdKXyWx46cqVgC93Dax+S5mnH96f2YYWDXFggpscRTQtgZIUTKBWonGlHmPrutMGTVl37zXb6M6bTdVtoOszz/xn1e75tBDz4/u99jakohVQUzn6oOgm6llT3QUDSeMDLzY0cONGKQ+LqN4z2OwHmQAXy6O5yj7reQGLJxR7U6qJYBmlUhZa4y8RCd58yf6+ITk3fHEkKQl7i3rlN7YoE/UDCjAA+pOEX4D4840kYRRNl9SVcDq/weTB2EWQg="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 93,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 83
+					},
+					"modelVersion": "gemini-3.1-pro-preview",
+					"createTime": "2026-12-30T08:43:39.189361Z",
+					"responseId": "O8Q0a7HHC9_5lOoPhPPUoQI"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-pro-preview-customtools: thinkingLevel MINIMAL",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview-customtools:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview-customtools",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Unable to submit request because thinking_level MINIMAL is not supported by this model. Learn more: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/gemini",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-pro-preview-customtools: thinkingLevel XHIGH",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview-customtools:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview-customtools",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "XHIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**Responding to Instructions**\n\nI've processed the instructions and am now focused on generating a direct, one-word response as requested, ensuring it aligns with both system constraints and the user's explicit prompt.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "Cr0DAY89a1/+g0lDY8GHuHqcssx46bSnbQGgf1O1jlr541eCf7f3G/3aJkGiBMOmDgpUvmEwmtW/aYWlSQdH26fpy2LoWcTMSIVb27glcuzAK1WTjfeM79/jtd1NQKKvAroMqShAFVStGtNXwWw5xj/KSBarBfjzEsYE5hmDi8LzIentWYtNMi7vKeUa3SmExPVsvCRe+itLACbnVsRo2R7Vtblz6v2mcUcE/xwuUOwrE0KztmVzBqEN/afdGzP0v3etYNrkF2AXv7hkrKWL4ZlZ+WtJol0YMgAykxYiTZlUE62lDAjwh6J1akYLuwVFp4cDIB2TdpKcChQlw1b3idQEXyfQMKLqeQlx+2iCHWoj6GwX4TtuX7yGV/r1NUwPoFTt5MOujTGxkO7sBXCBJckPwUwoikTYY/pVEWdsWk+CWIcaxxocAvOcQ6A41cptm6zjK+awFf/4dqCHW/hOk0C2ehrZuIO0vk8kRg3qd3q7wBzv1gmC7Fe7JgoW5UjEex+wkPXAaSr4ZrAuWaAl7CLHc95zBuu/lCr4g0zoOT0F8DWxYM0Aink1tT4TCmpduNUrl/Un/79DBXzvlXDIxA=="
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"avgLogprobs": -12.737705193128306
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 136,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 126
+					},
+					"modelVersion": "gemini-3.1-pro-preview-customtools",
+					"createTime": "2026-12-30T08:45:24.927229Z",
+					"responseId": "pMQ0a_3LOMOkirgP2LiJuAw"
+				}
+			}
+		},
+		{
+			"name": "gemini-3.1-pro-preview-customtools: sampling fields",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3.1-pro-preview-customtools:generateContent",
+				"body": {
+					"model": "gemini-3.1-pro-preview-customtools",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"frequencyPenalty": 0.5,
+						"presencePenalty": 0.5,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"temperature": 0.2,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**Confirming Understanding**\n\nI've confirmed the single-word instruction. The path forward is clear; the output will be precisely as requested, adhering to the strict length requirement.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK.",
+										"thoughtSignature": "CqMCAY89a1+UVVhc6juOoXYGTtjkb2z49VAJKUZyKquMPspwiwzBVYy+sL7vGrYdmDFlIbJTnm/iybkk0FtRc9fVikssj7DFwNkJC1oYAuuUeOlDLMZKkX8QTcBTZyxmKakTnd3R7m+LBpOoPNpSuCUvRxvLFshRnaTOMT/O2Z+pWDKGB+fiwpkx22xPWMofm4FQWCa+FSEX3VY1tmZdVK9Gga3y7hbaQXDgzAKi379tIMcSI+omNlJMfJSjXLLXT/3L7rG/r95Hnvn2Ob5t00Y7+ALR2pJhDdx8aNnynXO6NBg5WzkFFxAt4sw4Bd6Jq7lRKpiD7pBF6x2cQJkcdS188iR7TbB+/cR2kqgabFpamnt5m+1L4/BZofhC/jLnrnu2Vc86"
+									}
+								]
+							},
+							"finishReason": "STOP",
+							"avgLogprobs": -4.293820169616367
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 2,
+						"totalTokenCount": 92,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 2
+							}
+						],
+						"thoughtsTokenCount": 82
+					},
+					"modelVersion": "gemini-3.1-pro-preview-customtools",
+					"createTime": "2026-12-30T08:45:28.306743Z",
+					"responseId": "qMQ0a7fcEpjTlOoPkcLw-QM"
+				}
+			}
+		},
+		{
+			"name": "gemini-3-flash-preview: thinkingLevel MINIMAL",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+				"body": {
+					"model": "gemini-3-flash-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a193Q7mRp6O7YA+HmopoxSxo/hOpchKYwkNbVNv4hn/DTI7arFb2zBeWwjgQnOvk6iUBS9WzyJ9pubCLEHz19Xg01euNWN98q0Lmn3NL0YKq9e4F3btSFE0ECudId8lIMlvjLV36dDoapIHHglCH/O3WDSgQLDMY2+ecEwBQ2RWOS8VGeW2xKdkTssQtH667MGr6RpEoQY8wjmA="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 9,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						]
+					},
+					"modelVersion": "gemini-3-flash-preview",
+					"createTime": "2026-12-30T08:45:31.055020Z",
+					"responseId": "q8Q0a-ytA9G5lOoPtZzz8AU"
+				}
+			}
+		},
+		{
+			"name": "gemini-3-flash-preview: thinkingLevel XHIGH",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+				"body": {
+					"model": "gemini-3-flash-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "XHIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level XHIGH is not supported for this model. Please retry with other thinking level.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-3-flash-preview: sampling fields",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+				"body": {
+					"model": "gemini-3-flash-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"frequencyPenalty": 0.5,
+						"presencePenalty": 0.5,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"temperature": 0.2,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Thought Process for Responding to \"Say OK\" with a One-Word Constraint**\n\nHere's how I arrived at my answer.\n\nThe initial input was straightforward: \"Say OK.\" My immediate understanding was that the user desired me to utter or confirm the word \"OK.\"\n\nHowever, this was immediately followed by a crucial constraint: \"Answer in one word.\" This added a layer of complexity, requiring not just a direct response to the instruction but also adherence to a specific format.\n\nSo, my internal processing went like this:\n\n1.  **Deconstruct the Request:**\n    *   Core instruction: Reproduce the word \"OK.\"\n    *   Limitation: The output must consist of a single word.\n\n2.  **Evaluate the Core Instruction Against the Constraint:**\n    *   The user wants me to say \"OK.\"\n    *   The constraint is to use *only one word*.\n\n3.  **Identify the Candidate Word:**\n    *   The most direct and obvious word to fulfill the instruction is, quite simply, \"OK.\"\n\n4.  **Verify the Candidate Word Against the Constraint:**\n    *   The critical question then became: Is \"OK\" indeed *one word*? As a language model, I recognize \"OK\" as a single, commonly used word, often functioning as an interjection, adjective, or adverb. Its status as a single lexical unit is well-established.\n\n5.  **Conclusion:**\n    *   Since \"OK\" directly addresses the user's instruction *and* perfectly satisfies the one-word constraint, it is the optimal and correct response.\n\nTherefore, the word \"OK\" is my output.\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a18ik1V0J7WL5VtFwqHt4BCZO7/2nRZ685b9sgPPJNvhb1WV2mCIQIwqdB4DY8vOeZURQCE2GSF6rmmv6+uPoz1Fzg+kvAvyWNsxjgSJ8SA9BaSfzxGxXND1k3LjOMJeNXbR2ESki2FrPqemO6gsMNudhCTEPwgQCZ1ZW9zHM22pQG4BphiHwu7sZxzN68A/IkTuBfqFKWVMUpurZTkvH7oE3saidi39pjIeb0JCsdDge9+E3kCg/foDGDlvYqeK92myrKJ5t6MEzzkN4FbiSThQ8TW7OH9avIivsNWL9jru/0/oIJV2t7TXERAc1ANOZw967zFiePUvs/Ff7AHQ4dP14rvHHnWVWE1atGwzr6lP6oVQkWd2xGo4CwB/Ccdv7/Fq5G9HkLPAFRFyMFPqNhTd2SQZ+iCbYH0oeRFnAbKqTG2BV0G96BjIoOS3XTiQkbLadGEMFNF6PnV7YH9jJBEMU1i2+42s"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 76,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 67
+					},
+					"modelVersion": "gemini-3-flash-preview",
+					"createTime": "2026-12-30T08:45:32.042468Z",
+					"responseId": "rMQ0a-TLAt2p4PoP1MKFsQ8"
+				}
+			}
+		},
+		{
+			"name": "gemini-robotics-er-2-preview: thinkingLevel MINIMAL",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-robotics-er-2-preview:generateContent",
+				"body": {
+					"model": "gemini-robotics-er-2-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "MINIMAL"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a19ovrcLKfXYQH2LYDi/vB1pelG71oyvkb3y5U+xsFQDlVW1Vpq9Ew6BATL4BKveanY1+SaGZy8ulAckJZzGaqYuhkbV0u0fMJWXY2VqUmL73a/k89TEbX8bEq3V06pirv8IPWjkqlTkB+kgSYTvQJFw4PoIO/m9E+EOIkEdXega7dA7sQ7iYcax72usbxlkCBH9pJO8"
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 9,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						]
+					},
+					"modelVersion": "gemini-robotics-er-2-preview",
+					"createTime": "2026-12-30T08:46:16.305073Z",
+					"responseId": "2MQ0a7HPEqKslcIPqv7ouQc"
+				}
+			}
+		},
+		{
+			"name": "gemini-robotics-er-2-preview: thinkingLevel XHIGH",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-robotics-er-2-preview:generateContent",
+				"body": {
+					"model": "gemini-robotics-er-2-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "XHIGH"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"code": 400,
+						"message": "Thinking level is not supported for this model.",
+						"status": "INVALID_ARGUMENT"
+					}
+				}
+			}
+		},
+		{
+			"name": "gemini-robotics-er-2-preview: sampling fields",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/google/models/gemini-robotics-er-2-preview:generateContent",
+				"body": {
+					"model": "gemini-robotics-er-2-preview",
+					"contents": [
+						{
+							"parts": [
+								{
+									"text": "Say OK."
+								}
+							],
+							"role": "user"
+						}
+					],
+					"systemInstruction": {
+						"parts": [
+							{
+								"text": "Answer in one word."
+							}
+						]
+					},
+					"generationConfig": {
+						"maxOutputTokens": 600,
+						"frequencyPenalty": 0.5,
+						"presencePenalty": 0.5,
+						"seed": 7,
+						"stopSequences": [
+							"END"
+						],
+						"temperature": 0.2,
+						"thinkingConfig": {
+							"includeThoughts": true,
+							"thinkingLevel": "LOW"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"candidates": [
+						{
+							"content": {
+								"role": "model",
+								"parts": [
+									{
+										"text": "**My Internal Monologue**\n\nAlright, I see the user's request. They're asking for a very specific output: the word \"OK\". It's a straightforward instruction, and crucially, it poses absolutely no risk. There are no ethical concerns, no potential for harm, nothing that would flag this as a problematic query. Given that, my primary directive is to be helpful and fulfill the user's needs when it's safe and appropriate. This scenario is definitively safe and appropriate. Therefore, the logical and correct course of action is to comply with the request precisely as it's stated. I will provide the single word \"OK\".\n\n",
+										"thought": true
+									},
+									{
+										"text": "OK",
+										"thoughtSignature": "AY89a1/clJFSBtHKzlVL7DviWziocrSZ5bxnLEXHgmmnzgIYHLteNkgMCbSp79NeylcuqcUXCTtCHLkG41uf7s+6oSlA7eF72FMV9otNiauFDgEjOIYg6OeBqB40jAkvDPYKK6ZkptnMBAX1hn1O5wZjNnHqioCF0zUA6Lng1tBJXbLUbvO9bRkMop/rVMeE6y2uGrVEysPMkcm+9XxDNF7WvfqFdBMXJJanGNkK1GAj35hJ4+iZCogqDJ8q2YwJ0PrO3lsS3diXAkpHXEYC1x1uIvOublHAzM6Gqn1TMTJVgzowzInQm92pHC3bKx7inI+f6ibiEirbdq98pOnDxGqmFXrLJ9+f0ivc8iYRdDDjAxu0yMo="
+									}
+								]
+							},
+							"finishReason": "STOP"
+						}
+					],
+					"usageMetadata": {
+						"promptTokenCount": 8,
+						"candidatesTokenCount": 1,
+						"totalTokenCount": 41,
+						"trafficType": "ON_DEMAND",
+						"promptTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 8
+							}
+						],
+						"candidatesTokensDetails": [
+							{
+								"modality": "TEXT",
+								"tokenCount": 1
+							}
+						],
+						"thoughtsTokenCount": 32
+					},
+					"modelVersion": "gemini-robotics-er-2-preview",
+					"createTime": "2026-12-30T08:46:17.036789Z",
+					"responseId": "2cQ0a7WfAoSp4PoPuO_yyAk"
+				}
+			}
+		}
+	]
+}

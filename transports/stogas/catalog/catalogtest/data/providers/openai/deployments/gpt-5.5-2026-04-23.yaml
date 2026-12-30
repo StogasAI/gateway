@@ -1,26 +1,26 @@
 shared:
   upstream: { model: gpt-5.5-2026-04-23 }
   pricing:
-    input_tokens: { per_mill_tokens: '5', per_mill_context_gt_272k: '10' }
-    cached_input_tokens: { per_mill_tokens: '0.5', per_mill_context_gt_272k: '1' }
-    output_tokens: { per_mill_tokens: '30', per_mill_context_gt_272k: '45' }
+    input_tokens: { per_1m_tokens: '5', per_1m_tokens_context_gt_272k: '10' }
+    cached_input_tokens: { per_1m_tokens: '0.5', per_1m_tokens_context_gt_272k: '1' }
+    output_tokens: { per_1m_tokens: '30', per_1m_tokens_context_gt_272k: '45' }
 deployments:
   openai-gpt-5.5-2026-04-23:
     routeIds: [openai-chat-completions, openai-responses]
   openai-gpt-5.5-2026-04-23-batch:
     routeIds: [openai-batch]
     pricing:
-      input_tokens: { per_mill_tokens: '2.5' }
-      cached_input_tokens: { per_mill_tokens: '0.25' }
-      output_tokens: { per_mill_tokens: '15' }
+      input_tokens: { per_1m_tokens: '2.5' }
+      cached_input_tokens: { per_1m_tokens: '0.25' }
+      output_tokens: { per_1m_tokens: '15' }
   openai-gpt-5.5-2026-04-23-fast:
     routeIds: [openai-chat-completions, openai-responses]
     upstream: { serviceTier: fast }
     contextWindowTokens: 272000
     pricing:
-      input_tokens: { per_mill_tokens: '12.5' }
-      cached_input_tokens: { per_mill_tokens: '1.25' }
-      output_tokens: { per_mill_tokens: '75' }
+      input_tokens: { per_1m_tokens: '12.5' }
+      cached_input_tokens: { per_1m_tokens: '1.25' }
+      output_tokens: { per_1m_tokens: '75' }
   openai-gpt-5.5-2026-04-23-flex:
     routeIds: [openai-chat-completions, openai-responses]
     upstream: { serviceTier: flex }

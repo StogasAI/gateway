@@ -57,7 +57,7 @@ func (v testValues) PolicyTokenPrice(meter string, promptTokens int64) (Value, b
 	if value, ok := v[fmt.Sprintf("deployment.pricing.%s.%d", meter, promptTokens)]; ok {
 		return value, true
 	}
-	return v.PolicyValue("deployment.pricing." + meter + ".per_mill_tokens")
+	return v.PolicyValue("deployment.pricing." + meter + ".per_1m_tokens")
 }
 
 func TestDenyWindowsAreTimeZoneAwareAndHalfOpen(t *testing.T) {
@@ -167,11 +167,11 @@ func TestPolicyFieldRegistryIsClosed(t *testing.T) {
 		}
 	}
 	for _, path := range []string{
-		"pricing.input_tokens.per_mill_tokens",
-		"deployment.pricing.output_tokens.per_mill_context_gt_272k",
+		"pricing.input_tokens.per_1m_tokens",
+		"deployment.pricing.output_tokens.per_1m_tokens_context_gt_272k",
 		"deployment.pricing.input_tokens.per_1k_calls",
-		"deployment.pricing.unknown.per_mill_tokens",
-		"deployment.pricing.anthropic_web_search_calls.per_mill_tokens",
+		"deployment.pricing.unknown.per_1m_tokens",
+		"deployment.pricing.anthropic_web_search_calls.per_1m_tokens",
 		"deployment.pricing.anthropic_web_search_calls.per_1k_calls",
 		"deployment.pricing.openai_chat_completion_search_preview_model_calls.per_1k_search_context_high_calls",
 		"deployment.__proto__",

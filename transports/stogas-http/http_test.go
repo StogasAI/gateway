@@ -773,8 +773,8 @@ func TestWriteInferenceJSONAddsContentReceipt(t *testing.T) {
 	bifrostCtx.SetValue(stogasMetadataKey, true)
 	state := &stogas.State{Resolution: mustResolvedRequest(t, "/v1/chat/completions", string(ctx.body)), RequestID: "req_1", FinalEvent: servedEvent("req_1")}
 	state.FinalEvent.Usage.Meters = billing.EventMeters{
-		"input_tokens":        billing.PricedMeter("1000", "per_mill_tokens", "2", "0.002"),
-		"cached_input_tokens": billing.PricedMeter("300", "per_mill_tokens", "0", "0"),
+		"input_tokens":        billing.PricedMeter("1000", "per_1m_tokens", "2", "0.002"),
+		"cached_input_tokens": billing.PricedMeter("300", "per_1m_tokens", "0", "0"),
 		"total_input_tokens":  {Quantity: "1300"},
 	}
 	state.FinalEvent.Usage.UpstreamCostUSD, state.FinalEvent.Usage.BilledCostUSD = "0.002", "0.00004"

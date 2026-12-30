@@ -34,11 +34,6 @@ func (c *Config) Instructions() string {
 	return ""
 }
 
-// InstructionsOrigin locates the first policy that adds a text.
-func (c *Config) InstructionsOrigin() (Origin, bool) {
-	return c.firstPlugins(func(plugins *Plugins) bool { return plugins.Instructions != nil && plugins.Instructions.Text != "" })
-}
-
 // combineInstructions joins the texts of the parts with an empty line between them, or returns nil where none sets
 // the plugin. A text that several parts share stands once.
 func combineInstructions(parts []*Plugins) *Instructions {

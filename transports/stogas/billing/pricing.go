@@ -49,16 +49,16 @@ const (
 	MeterOutputTokens             = "output_tokens"
 	MeterReasoningTokens          = "reasoning_tokens"
 
-	RatePerMillionTokens = "per_mill_tokens"
+	RatePerMillionTokens = "per_1m_tokens"
 	RatePerThousandCalls = "per_1k_calls"
 
 	MillionTokens = 1000000
 	ThousandCalls = 1000
 
-	// A per_mill_context_gt_<N>k rate replaces per_mill_tokens for every token
+	// A per_1m_tokens_context_gt_<N>k rate replaces per_1m_tokens for every token
 	// of its meter when the prompt, counting cached and cache write tokens, has
 	// more than N thousand tokens. The largest cutoff below the prompt applies.
-	contextRatePrefix = "per_mill_context_gt_"
+	contextRatePrefix = "per_1m_tokens_context_gt_"
 )
 
 // ContextCutoff returns the prompt size above which a context rate applies.

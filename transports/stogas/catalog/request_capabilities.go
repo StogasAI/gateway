@@ -63,18 +63,13 @@ func requestCapabilities(raw map[string]json.RawMessage, route Route, shared Cap
 		format = text.Format
 	}
 	required.StructuredOutputs = format.Type == "json_schema"
-	if shared.SystemMessages {
-		return required, nil
-	}
-	var err error
-	required.SystemMessages, err = requestSendsSystemMessages(route, raw)
-	return required, err
+	return required, nil
 }
 
-// Features supported by every candidate cannot narrow the selection. Avoid
-// traversing prompt containers merely to rediscover that they are acceptable.
+// sharedRequestCapabilities returns the features that every candidate has, which cannot narrow the selection, so
+// requestCapabilities does not look for them in the request.
 func sharedRequestCapabilities(selections []routingSelection) Capabilities {
-	shared := Capabilities{Streaming: true, FunctionCalling: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true, SystemMessages: true}
+	shared := Capabilities{Streaming: true, FunctionCalling: true, ToolChoice: true, ToolChoiceNone: true, StructuredOutputs: true}
 	for _, selection := range selections {
 		c := selection.deployment.Capabilities
 		shared.Streaming = shared.Streaming && c.Streaming
@@ -82,7 +77,6 @@ func sharedRequestCapabilities(selections []routingSelection) Capabilities {
 		shared.ToolChoice = shared.ToolChoice && c.ToolChoice
 		shared.ToolChoiceNone = shared.ToolChoiceNone && c.ToolChoiceNone
 		shared.StructuredOutputs = shared.StructuredOutputs && c.StructuredOutputs
-		shared.SystemMessages = shared.SystemMessages && c.SystemMessages
 	}
 	return shared
 }
@@ -118,8 +112,6 @@ func capabilityRefusal(raw map[string]json.RawMessage, messages bool, required C
 		return lacks("can call a tool even when `tool_choice` is `none`", "Leave out the tools", "tool_choice")
 	case required.StructuredOutputs && !supported.StructuredOutputs:
 		return lacks("does not hold its output to a JSON schema", "Describe the format in the prompt", "response_format", "text")
-	case required.SystemMessages && !supported.SystemMessages:
-		return lacks("does not take system messages", "Put the instructions in a user message", "messages", "instructions", "input")
 	}
 	return nil
 }

@@ -70,9 +70,9 @@ func PublicModels() (Document, bool) {
 
 // publicModels lists the model fields that reach an available deployment: models by ID and alias,
 // groups and deployments as terms such as group:claude, and auto, because many clients offer only
-// what is listed. Each entry shows the release date and author of the model it names. A group and
-// auto show their newest model's date, because policies, not the list, decide which model serves a
-// request.
+// what is listed. Each entry shows the release date and author of the model it names, and 0 for a
+// model without a date, which OpenAI's format has no other value for. A group and auto show their
+// newest model's date, because policies, not the list, decide which model serves a request.
 func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 	modelIDsBySelector := make(map[string]string)
 	available := make(map[string]bool)
@@ -85,13 +85,14 @@ func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 		modelIDsBySelector[recordKey("deployment", deploymentID)] = deployment.ModelID
 		available[deployment.ModelID] = true
 		model := s.graph.Models[deployment.ModelID]
+		released := model.created()
 		selectors := []string{policy.AutoModel}
 		for _, groupID := range model.GroupIDs {
 			selectors = append(selectors, recordKey("group", groupID))
 		}
 		for _, selector := range selectors {
 			other, listed := newest[selector]
-			if released := s.graph.Models[other].ReleaseDate; !listed || released < model.ReleaseDate || released == model.ReleaseDate && deployment.ModelID < other {
+			if before := s.graph.Models[other].created(); !listed || before < released || before == released && deployment.ModelID < other {
 				newest[selector] = deployment.ModelID
 			}
 		}
@@ -105,13 +106,21 @@ func (s *snapshot) publicModels(now time.Time) PublicModelsResponse {
 	models := make([]PublicModel, 0, len(modelIDsBySelector))
 	for _, id := range slices.Sorted(maps.Keys(modelIDsBySelector)) {
 		model := s.graph.Models[modelIDsBySelector[id]]
-		// The loader accepts only valid release dates.
-		released, _ := time.Parse(time.DateOnly, model.ReleaseDate)
 		owner := model.AuthorID
 		if id == policy.AutoModel {
 			owner = "stogas"
 		}
-		models = append(models, PublicModel{ID: id, Object: "model", Created: released.Unix(), OwnedBy: owner})
+		models = append(models, PublicModel{ID: id, Object: "model", Created: model.created(), OwnedBy: owner})
 	}
 	return PublicModelsResponse{Object: "list", Data: models}
+}
+
+// created is the Unix time of the model's release date, or 0 without one.
+func (m compiledModel) created() int64 {
+	if m.ReleaseDate == nil {
+		return 0
+	}
+	// The loader accepts only valid dates.
+	released, _ := time.Parse(time.DateOnly, *m.ReleaseDate)
+	return released.Unix()
 }

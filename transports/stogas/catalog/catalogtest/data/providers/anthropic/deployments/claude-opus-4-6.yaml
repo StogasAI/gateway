@@ -2,11 +2,11 @@ shared:
   routeIds: [anthropic-messages]
   upstream: { model: claude-opus-4-6 }
   pricing:
-    input_tokens: { per_mill_tokens: '5' }
-    cached_input_tokens: { per_mill_tokens: '0.5' }
-    cache_write_5m_input_tokens: { per_mill_tokens: '6.25' }
-    cache_write_1h_input_tokens: { per_mill_tokens: '10' }
-    output_tokens: { per_mill_tokens: '25' }
+    input_tokens: { per_1m_tokens: '5' }
+    cached_input_tokens: { per_1m_tokens: '0.5' }
+    cache_write_5m_input_tokens: { per_1m_tokens: '6.25' }
+    cache_write_1h_input_tokens: { per_1m_tokens: '10' }
+    output_tokens: { per_1m_tokens: '25' }
 deployments:
   anthropic-claude-opus-4-6:
     upstream: { inferenceGeo: global }

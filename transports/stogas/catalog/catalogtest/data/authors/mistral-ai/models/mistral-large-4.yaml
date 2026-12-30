@@ -6,7 +6,7 @@
 # https://huggingface.co/mistralai/Mistral-Large-4-1T-A52B
 
 name: Mistral Large 4
-groupIds: [mistral-large, mistral-4]
+groupIds: [mistral-4, mistral-large]
 contextWindowTokens: 1048576
 maxOutputTokens: 1048576
 inputModalities: [text, image]

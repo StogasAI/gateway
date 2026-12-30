@@ -2316,6 +2316,16 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 		{"a certification that the gateway does not know", func(_, graph map[string]any) {
 			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any)["certifications"] = []any{"soc-2"}
 		}, "certifications"},
+		{"a part of a request that this release does not know", func(_, graph map[string]any) {
+			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["hipaaExcludes"] = []any{"async_tools", "message_threads"}
+		}, "has an invalid list of what its agreement leaves out"},
+		{"what an agreement leaves out, out of order", func(_, graph map[string]any) {
+			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["hipaaExcludes"] = []any{"tool_search", "async_tools"}
+		}, "has an invalid list of what its agreement leaves out"},
+		{"what an agreement leaves out that the deployment does not list", func(_, graph map[string]any) {
+			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any)["certifications"] = []any{"soc2-type2"}
+			delete(graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["routes"].(map[string]any)["anthropic-messages"].(map[string]any), "hostedTools")
+		}, "names what an agreement leaves out that it does not list"},
 		{"a deployment without its list of certifications", func(_, graph map[string]any) {
 			delete(graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any), "certifications")
 		}, "certifications"},

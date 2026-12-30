@@ -18,9 +18,8 @@ deployments:
     # https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure
     # and https://docs.x.ai/docs/models/grok-4.7
     retirementDate: 2127-10-05
-    note: "Grok on Azure applies max_tokens and max_completion_tokens to the answer alone and reasons past them, up to the deployment's output limit, so a request can produce more tokens than its limit."
     capabilities: { explicitPromptCaching: false }
     pricing:
-      input_tokens: { per_mill_tokens: '2', per_mill_context_gt_200k: '4' }
-      cached_input_tokens: { per_mill_tokens: '0.5', per_mill_context_gt_200k: '1' }
-      output_tokens: { per_mill_tokens: '6', per_mill_context_gt_200k: '12' }
+      input_tokens: { per_1m_tokens: '2', per_1m_tokens_context_gt_200k: '4' }
+      cached_input_tokens: { per_1m_tokens: '0.5', per_1m_tokens_context_gt_200k: '1' }
+      output_tokens: { per_1m_tokens: '6', per_1m_tokens_context_gt_200k: '12' }

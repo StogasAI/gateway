@@ -10,6 +10,15 @@ services:
       retentionDays: 0
       trainingUse: false
       certifications: [soc2-type2, iso-27001, iso-42001, hipaa-eligible]
+      hipaaExcludes:
+        [
+          async_tools,
+          browser_toolset,
+          context_management,
+          diagnostics,
+          thinking_titles,
+          tool_search
+        ]
 accountOptions:
   - id: business-associate-agreement
     name: Business associate agreement

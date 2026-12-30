@@ -178,10 +178,15 @@ type Deployment struct {
 	// ReasoningDefault is what a request that sets no reasoning gets: "none", an effort or
 	// "enabled", or nil where no author states it.
 	ReasoningDefault *string
+	// ReasonsPastOutputLimit says that the model's server counts only the answer against the output limit of a request.
+	ReasonsPastOutputLimit bool
 	// Sampling says which sampling parameters the deployment accepts on its route. A request's
 	// other sampling parameters stay out of what the provider gets (KeepCarriedPreferences).
 	Sampling     Sampling
 	DataHandling DataHandling
+	// HIPAAExcludes are the parts of a request, in the order of requestFeatures, that the business
+	// associate agreement behind hipaa-eligible leaves out.
+	HIPAAExcludes []string
 	// HostedTools are the tools that the route runs for the deployment. Each can only make
 	// DataHandling worse, for requests that let the model call it.
 	HostedTools map[HostedTool]HostedToolOffer
@@ -334,13 +339,15 @@ type compiledDeployment struct {
 	AccountOptions      []string     `json:"accountOptions"`
 	ContextWindowTokens int          `json:"contextWindowTokens"`
 	DataHandling        DataHandling `json:"dataHandling"`
-	Hosting             string       `json:"hosting"`
-	MaxInputTokens      int          `json:"maxInputTokens"`
-	MaxOutputTokens     int          `json:"maxOutputTokens"`
-	ModelID             string       `json:"modelId"`
-	Note                shown        `json:"note"`
-	OutputModalities    []string     `json:"outputModalities"`
-	Pricing             Pricing      `json:"pricing"`
+	// HIPAAExcludes is absent where the agreement leaves out nothing but hosted tools, which state
+	// their own certifications.
+	HIPAAExcludes    []string `json:"hipaaExcludes,omitempty"`
+	Hosting          string   `json:"hosting"`
+	MaxInputTokens   int      `json:"maxInputTokens"`
+	MaxOutputTokens  int      `json:"maxOutputTokens"`
+	ModelID          string   `json:"modelId"`
+	OutputModalities []string `json:"outputModalities"`
+	Pricing          Pricing  `json:"pricing"`
 	// PromptCacheMinimumTokens is the fewest prompt tokens that the provider caches, and
 	// ReasoningDefault what a request that sets no reasoning gets. Policies read both, and the
 	// gateway sends nothing because of either: the default only tells it whether one of OpenAI's
@@ -442,7 +449,6 @@ type Capabilities struct {
 	ExplicitPromptCaching   bool `json:"explicitPromptCaching"`
 	Streaming               bool `json:"streaming"`
 	StructuredOutputs       bool `json:"structuredOutputs"`
-	SystemMessages          bool `json:"systemMessages"`
 	// ToolChoice says that the model calls the tool that tool_choice requires or names, and
 	// ToolChoiceNone that it calls none and writes no call under tool_choice none.
 	ToolChoice     bool `json:"toolChoice"`
@@ -506,10 +512,12 @@ type compiledModel struct {
 	// its efforts, or as none.
 	ReasoningEffortAliases map[string]string   `json:"reasoningEffortAliases"`
 	ReasoningMaxTokens     *ReasoningMaxTokens `json:"reasoningMaxTokens"`
+	ReasonsPastOutputLimit bool                `json:"reasonsPastOutputLimit"`
 	// RefusalsRemoved says that the refusals which the model's weights were trained with were removed.
 	// Policies read it, because a team can require or forbid such a model.
-	RefusalsRemoved bool   `json:"refusalsRemoved"`
-	ReleaseDate     string `json:"releaseDate"`
+	RefusalsRemoved bool `json:"refusalsRemoved"`
+	// ReleaseDate is nil where the author states none.
+	ReleaseDate *string `json:"releaseDate"`
 }
 
 type compiledProvider struct {

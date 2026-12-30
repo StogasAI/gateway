@@ -3,11 +3,11 @@ shared:
   upstream: { model: claude-sonnet-5-5, modelFormat: Anthropic }
   retirementDate: 2127-09-29
   pricing:
-    input_tokens: { per_mill_tokens: '2' }
-    cached_input_tokens: { per_mill_tokens: '0.1' }
-    cache_write_5m_input_tokens: { per_mill_tokens: '2.5' }
-    cache_write_1h_input_tokens: { per_mill_tokens: '4' }
-    output_tokens: { per_mill_tokens: '10' }
+    input_tokens: { per_1m_tokens: '2' }
+    cached_input_tokens: { per_1m_tokens: '0.1' }
+    cache_write_5m_input_tokens: { per_1m_tokens: '2.5' }
+    cache_write_1h_input_tokens: { per_1m_tokens: '4' }
+    output_tokens: { per_1m_tokens: '10' }
 deployments:
   azure-claude-sonnet-5-5-v1-anthropic-hosted:
     upstream: { modelVersion: '1', deploymentType: global_standard }

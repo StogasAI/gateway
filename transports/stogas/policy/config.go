@@ -1081,6 +1081,7 @@ var exactFieldTypes = map[string]string{
 	"model.baseModelIds":                          "string_list",
 	"model.originAuthorIds":                       "string_list",
 	"model.originCountries":                       "string_list",
+	"model.reasonsPastOutputLimit":                "boolean",
 	"model.refusalsRemoved":                       "boolean",
 	"deployment.inputLimits.requestBytes":         "integer",
 	"deployment.inputLimits.urlBytes":             "integer",
@@ -1157,7 +1158,7 @@ func init() {
 	}
 	for _, capability := range []string{
 		"customTools", "explicitPromptCaching", "functionCalling", "implicitPromptCaching",
-		"parallelFunctionCalling", "programmaticToolCalling", "streaming", "structuredOutputs", "systemMessages",
+		"parallelFunctionCalling", "programmaticToolCalling", "streaming", "structuredOutputs",
 		"toolChoice", "toolChoiceNone", "toolResultDocuments", "toolResultImages", "toolSearch",
 	} {
 		exactFieldTypes["deployment.capabilities."+capability] = "boolean"
@@ -1168,7 +1169,7 @@ func init() {
 		"cache_write_12h_input_tokens", "cache_write_1h_input_tokens", "cache_write_5m_input_tokens",
 		"cache_write_input_tokens", "cached_input_tokens", "input_tokens", "output_tokens", "reasoning_tokens",
 	} {
-		exactFieldTypes["deployment.pricing."+meter+".per_mill_tokens"] = "decimal"
+		exactFieldTypes["deployment.pricing."+meter+".per_1m_tokens"] = "decimal"
 	}
 }
 

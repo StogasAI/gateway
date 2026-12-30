@@ -6,7 +6,7 @@
 # https://huggingface.co/mistralai/Mistral-Medium-3.5-128B
 
 name: Mistral Medium 3.5
-groupIds: [mistral-medium-3]
+groupIds: [mistral-3, mistral-medium]
 contextWindowTokens: 262144
 maxOutputTokens: 128000
 inputModalities: [text, image]

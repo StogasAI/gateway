@@ -3,5 +3,3 @@ mistral-3: { name: Mistral 3, type: generation, parentIds: [mistral] }
 mistral-4: { name: Mistral 4, type: generation, parentIds: [mistral] }
 mistral-large: { name: Mistral Large, type: line, parentIds: [mistral] }
 mistral-medium: { name: Mistral Medium, type: line, parentIds: [mistral] }
-mistral-medium-3: { name: Mistral Medium 3, type: line, parentIds: [mistral-medium, mistral-3] }
-mistral-nemo: { name: Mistral NeMo, type: line, parentIds: [mistral] }

@@ -8,6 +8,6 @@ deployments:
     weightPrecision: nvfp4
     maxOutputTokens: 65535
     pricing:
-      input_tokens: { per_mill_tokens: '1.25' }
-      cached_input_tokens: { per_mill_tokens: '0.125' }
-      output_tokens: { per_mill_tokens: '3.95' }
+      input_tokens: { per_1m_tokens: '1.25' }
+      cached_input_tokens: { per_1m_tokens: '0.125' }
+      output_tokens: { per_1m_tokens: '3.95' }

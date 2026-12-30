@@ -9,16 +9,16 @@ shared:
   # json_schema output holds.
   capabilities: { explicitPromptCaching: false }
   pricing:
-    input_tokens: { per_mill_tokens: '0.21' }
-    cached_input_tokens: { per_mill_tokens: '0.031' }
-    output_tokens: { per_mill_tokens: '0.56' }
+    input_tokens: { per_1m_tokens: '0.21' }
+    cached_input_tokens: { per_1m_tokens: '0.031' }
+    output_tokens: { per_1m_tokens: '0.56' }
 deployments:
   azure-deepseek-v4-flash-0423:
     upstream: { deploymentType: global_standard }
     pricing:
-      input_tokens: { per_mill_tokens: '0.19' }
-      cached_input_tokens: { per_mill_tokens: '0.028' }
-      output_tokens: { per_mill_tokens: '0.51' }
+      input_tokens: { per_1m_tokens: '0.19' }
+      cached_input_tokens: { per_1m_tokens: '0.028' }
+      output_tokens: { per_1m_tokens: '0.51' }
   azure-deepseek-v4-flash-0423-eu:
     upstream: { deploymentType: data_zone_standard_eu }
   azure-deepseek-v4-flash-0423-us:

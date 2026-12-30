@@ -295,9 +295,11 @@ func ChatSearchMeter(pricing Pricing) string {
 	return ""
 }
 
-// webSearchMeters returns the call meters that a provider charges web search on: one of each wire's
-// own, and one of Azure's for OpenAI's wire, whatever web search tool a request declares.
-func webSearchMeters(providerID string, wire toolWire) []string {
+// webSearchMeters returns the call meters that a provider charges a web search on: one of each wire's
+// own, and one of Azure's for OpenAI's wire, whatever web search tool a request declares. OpenAI has
+// a price for its web search and two for the older web_search_preview, which always reads the live
+// web, so a search of cached pages has the first alone.
+func webSearchMeters(providerID string, wire toolWire, tool HostedTool) []string {
 	switch {
 	case wire == toolWireClaude:
 		return []string{meterAnthropicWebSearchCalls}
@@ -305,6 +307,8 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 		return []string{MeterGoogleSearchCalls}
 	case providerID == "azure":
 		return []string{MeterAzureWebSearchCalls}
+	case tool == HostedToolWebSearchCached:
+		return []string{meterOpenAIResponsesWebSearchCalls}
 	}
 	return []string{
 		meterOpenAIResponsesWebSearchCalls,
@@ -314,9 +318,9 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 }
 
 // validateHostedTools checks a deployment's tools on one route: each is known, sets only facts that
-// it can make worse and lists only certifications of the route, web search prices exactly the call
-// meters of webSearch and file search OpenAI's, so no call bills at zero, and nothing else prices
-// them.
+// it can make worse and lists only certifications of the route, a web search prices exactly the call
+// meters of webSearchMeters and file search OpenAI's, so no call bills at zero, and nothing else
+// prices them.
 // Code interpreter, a hosted shell and image generation price nothing, so each serves only customers' own
 // credentials and bills its tokens alone: the provider bills the time of containers and the tokens of the image model
 // to the account, which no reply reports whole (HostedToolOffer.UnreportedCharges).
@@ -326,7 +330,7 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 // google-cloud/generate-content-tool-combination), and grounding with a data store, which bills each
 // request that sends it (capture google-cloud/generate-content-data-store).
 // validateLocations checks the tools' locations.
-func validateHostedTools(owner string, wire toolWire, webSearch []string, route compiledDeploymentRoute, deployment *compiledDeployment) error {
+func validateHostedTools(owner, providerID string, wire toolWire, route compiledDeploymentRoute, deployment *compiledDeployment) error {
 	for tool, offer := range route.HostedTools {
 		if hostedToolRank(tool) < 0 || tool == HostedToolUnknown {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
@@ -349,7 +353,7 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 			if tool == HostedToolWebSearchCached && wire != toolWireOpenAI {
 				return fmt.Errorf("%s offers a search that stays off the web on %s, which has none", owner, wire)
 			}
-			meters = webSearch
+			meters = webSearchMeters(providerID, wire, tool)
 		case HostedToolFileSearch:
 			switch wire {
 			case toolWireOpenAI:

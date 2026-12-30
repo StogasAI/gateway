@@ -4,8 +4,8 @@ deployments:
     upstream: { model: claude-haiku-4-5-20251001 }
     hostedTools: { code_interpreter: false }
     pricing:
-      input_tokens: { per_mill_tokens: '1' }
-      cached_input_tokens: { per_mill_tokens: '0.1' }
-      cache_write_5m_input_tokens: { per_mill_tokens: '1.25' }
-      cache_write_1h_input_tokens: { per_mill_tokens: '2' }
-      output_tokens: { per_mill_tokens: '5' }
+      input_tokens: { per_1m_tokens: '1' }
+      cached_input_tokens: { per_1m_tokens: '0.1' }
+      cache_write_5m_input_tokens: { per_1m_tokens: '1.25' }
+      cache_write_1h_input_tokens: { per_1m_tokens: '2' }
+      output_tokens: { per_1m_tokens: '5' }

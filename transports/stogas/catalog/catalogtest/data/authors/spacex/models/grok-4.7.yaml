@@ -7,6 +7,7 @@ name: Grok 4.7
 groupIds: [grok-4]
 contextWindowTokens: 500000
 maxOutputTokens: 500000
+reasonsPastOutputLimit: true
 inputModalities: [text, image]
 outputModalities: [text]
 reasoning: required

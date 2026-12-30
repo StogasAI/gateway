@@ -230,6 +230,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/chat-completions-fields: google/gemma-4-26b-a4b-it-maas five cities streamed with parallel_tool_calls false, run 1":            {1, 1, 1},
 		"google-cloud/chat-completions-grok: xai/grok-4.20-non-reasoning parallel calls in a stream":                                                 {0, 0, 0},
 		"google-cloud/chat-completions-grok: xai/grok-4.20-reasoning parallel calls in a stream":                                                     {0, 0, 0},
+		"google-cloud/chat-completions-grok-4.3: xai/grok-4.3 parallel calls in a stream":                                                            {0, 0, 8},
 		"google-cloud/chat-completions-grok-4: xai/grok-4.6 parallel calls in a stream":                                                              {0, 0, 0},
 		"google-cloud/chat-completions-grok-4: xai/grok-4.7 parallel calls in a stream":                                                              {0, 0, 0},
 		"google-cloud/chat-completions-call-indexes: openai/gpt-oss-120b-maas the second function, streamed":                                         {1, 1, 11},

@@ -8,6 +8,6 @@ deployments:
     weightPrecision: fp8
     stogasManaged: false
     pricing:
-      input_tokens: { per_mill_tokens: '0.9' }
-      cached_input_tokens: { per_mill_tokens: '0.09' }
-      output_tokens: { per_mill_tokens: '2.9' }
+      input_tokens: { per_1m_tokens: '0.9' }
+      cached_input_tokens: { per_1m_tokens: '0.09' }
+      output_tokens: { per_1m_tokens: '2.9' }

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
@@ -694,6 +695,49 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 				t.Fatalf("want %s, got %#v, %v", test.deployment, resolved, err)
 			}
 		})
+	}
+}
+
+// An author can leave a model without a release date. The model is listed and served, and dates never prefer it: a sort
+// puts it last in either direction, a filter on dates leaves it out, and only a filter that asks for the missing date
+// finds it. The list of models has no other value for it than 0, so it stands as the oldest model there.
+func TestDatesNeverPreferAModelWithoutOne(t *testing.T) {
+	snap := loadTestCatalog(t)
+	const undated, dated = "gpt-6.1-sol", "gpt-6-sol"
+	created := func() map[string]int64 {
+		models := map[string]int64{}
+		for _, model := range snap.publicModels(time.Now()).Data {
+			models[model.ID] = model.Created
+		}
+		return models
+	}
+	before := created()
+	if before[undated] <= before[dated] || before["group:gpt-sol"] != before[undated] {
+		t.Fatalf("%s should be the newest GPT Sol of the test catalog: %v", undated, before)
+	}
+	model := snap.graph.Models[undated]
+	model.ReleaseDate = nil
+	snap.graph.Models[undated] = model
+	after := created()
+	if date, listed := after[undated]; !listed || date != 0 {
+		t.Errorf("a model without a date is listed %t with %d, want 0", listed, date)
+	}
+	if after["group:gpt-sol"] != before[dated] {
+		t.Errorf("the group shows %d, want the date of its newest model that has one, %d", after["group:gpt-sol"], before[dated])
+	}
+
+	for _, test := range []struct{ routing, model string }{
+		{`"filter":"'gpt-sol' in model.groupIds && 'gpt-6' in model.groupIds","sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"deployment.id"}]`, dated},
+		{`"filter":"'gpt-sol' in model.groupIds && 'gpt-6' in model.groupIds","sort":[{"by":"model.releaseDate"},{"by":"deployment.id"}]`, dated},
+		{`"filter":"'gpt-sol' in model.groupIds && model.releaseDate >= '2000-01-01'","sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"deployment.id"}]`, dated},
+		{`"filter":"!has(model.releaseDate)","sort":[{"by":"deployment.id"}]`, undated},
+		{`"filter":"model.id == '` + undated + `'","sort":[{"by":"model.releaseDate"},{"by":"deployment.id"}]`, undated},
+	} {
+		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello"}`), AvailableCredentials: map[string][]int{"openai": {0}},
+			Policy: composedPolicies(t, policy.OrganizationScope, `{"routing":{"fallbacks":0,`+test.routing+`}}`)})
+		if err != nil || resolved.Deployment.ModelID != test.model {
+			t.Errorf("%s: want %s, got %+v, %v", test.routing, test.model, resolved, err)
+		}
 	}
 }
 

@@ -8,6 +8,6 @@ deployments:
     weightPrecision: fp4
     sampling: { seed: false }
     pricing:
-      input_tokens: { per_mill_tokens: '0.032' }
-      cached_input_tokens: { per_mill_tokens: '0.00864' }
-      output_tokens: { per_mill_tokens: '0.117' }
+      input_tokens: { per_1m_tokens: '0.032' }
+      cached_input_tokens: { per_1m_tokens: '0.00864' }
+      output_tokens: { per_1m_tokens: '0.117' }

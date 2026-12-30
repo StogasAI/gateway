@@ -1237,8 +1237,7 @@ func validateCompiledModels(graph compiledGraph) error {
 }
 
 func validateCompiledModel(modelID string, model compiledModel) error {
-	// Policies sort on release dates and /v1/models shows them, so every model needs one.
-	if !validDate(model.ReleaseDate) {
+	if model.ReleaseDate != nil && !validDate(*model.ReleaseDate) {
 		return fmt.Errorf("model %s has an invalid releaseDate", modelID)
 	}
 	return validateModelReasoning(modelID, model)
@@ -1325,6 +1324,9 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 	if err := validateDeploymentDataHandling("deployment "+deploymentID, deployment.DataHandling); err != nil {
 		return err
 	}
+	if err := validateHIPAAExcludes("deployment "+deploymentID, deployment); err != nil {
+		return err
+	}
 	if err := validateReachingOptions("deployment "+deploymentID, deployment, graph.Providers[providerID]); err != nil {
 		return err
 	}
@@ -1362,7 +1364,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 		case compiledRouteContracts[routeID].api == "generate_content":
 			wire = toolWireGemini
 		}
-		if err := validateHostedTools(owner, wire, webSearchMeters(providerID, wire), route, deployment); err != nil {
+		if err := validateHostedTools(owner, providerID, wire, route, deployment); err != nil {
 			return err
 		}
 		if err := validateReasoningEfforts(owner, route.ReasoningEfforts); err != nil {
@@ -1688,16 +1690,40 @@ func validateLocations(graph compiledGraph, places *location.Places) error {
 }
 
 // certificationsInOrder accepts a list of known certifications in the catalog's order, each once.
-func certificationsInOrder(ids []string) bool {
+func certificationsInOrder(ids []string) bool { return inOrder(ids, policy.Certifications) }
+
+// inOrder accepts a list of known values in their own order, each once.
+func inOrder(values, known []string) bool {
 	previous := -1
-	for _, id := range ids {
-		rank := slices.Index(policy.Certifications, id)
+	for _, value := range values {
+		rank := slices.Index(known, value)
 		if rank <= previous {
 			return false
 		}
 		previous = rank
 	}
 	return true
+}
+
+// requestFeatures are the parts of a request that a business associate agreement can leave out,
+// besides the hosted tools, which state their own certifications.
+var requestFeatures = []string{
+	"async_tools", "browser_toolset", "context_management", "diagnostics", "thinking_titles", "tool_search",
+}
+
+// validateHIPAAExcludes refuses a part of a request that this release does not know, because a
+// request with it would keep a certification that does not cover it.
+func validateHIPAAExcludes(owner string, deployment *compiledDeployment) error {
+	if len(deployment.HIPAAExcludes) == 0 {
+		return nil
+	}
+	if !inOrder(deployment.HIPAAExcludes, requestFeatures) {
+		return fmt.Errorf("%s has an invalid list of what its agreement leaves out", owner)
+	}
+	if !slices.Contains(deployment.DataHandling.Certifications, "hipaa-eligible") {
+		return fmt.Errorf("%s names what an agreement leaves out that it does not list", owner)
+	}
+	return nil
 }
 
 func validateDeploymentDataHandling(owner string, handling DataHandling) error {
