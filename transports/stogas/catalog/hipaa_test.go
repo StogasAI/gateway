@@ -37,6 +37,8 @@ func TestAPartOutsideTheAgreementEndsHIPAA(t *testing.T) {
 		{"a context edit", messages, say + `,"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}`, []string{"context_management"}},
 		{"a compaction", messages, say + `,"context_management":{"edits":[{"type":"compact_20260112"}]}`, []string{"context_management"}},
 		{"cache diagnostics", messages, say + `,"diagnostics":{"previous_message_id":"msg_1"}`, []string{"diagnostics"}},
+		{"a file", messages, `"messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"JVBERi0xLjQK"}},{"type":"text","text":"hi"}]}]`, nil},
+		{"a file by its ID", messages, `"messages":[{"role":"user","content":[{"type":"document","source":{"type":"file","file_id":"file_1"}},{"type":"text","text":"hi"}]}]`, []string{"files"}},
 		{"a summary of the thinking", messages, say + `,"thinking":{"type":"adaptive","display":"summarized"}`, nil},
 		{"titles of the thinking", messages, say + `,"thinking":{"type":"adaptive","display":"titles"}`, []string{"thinking_titles"}},
 		{"Claude's tool search", messages, say + `,"tools":[{"type":"tool_search_tool_bm25_20251119","name":"tool_search_tool_bm25"},` +
@@ -70,7 +72,11 @@ func TestAPartOutsideTheAgreementEndsHIPAA(t *testing.T) {
 		if got := slices.Sorted(slices.Values(resolved.tools.features)); !slices.Equal(got, test.parts) {
 			t.Errorf("%s holds %v, want %v", test.name, got, test.parts)
 		}
-		covered, want := len(test.parts) == 0, resolved.Deployment.DataHandling
+		covered := !slices.ContainsFunc(test.parts, func(part string) bool { return slices.Contains(resolved.Deployment.HIPAAExcludes, part) })
+		if want := len(test.parts) == 0; covered != want && !slices.Equal(test.parts, []string{featureFiles}) {
+			t.Errorf("%s: the agreement of %s covers it: %t, want %t", test.name, resolved.Deployment.ID, covered, want)
+		}
+		want := resolved.Deployment.DataHandling
 		want.Certifications = []string{"soc2-type2", "iso-27001", "iso-42001"}
 		if covered {
 			want.Certifications = append(want.Certifications, hipaaEligible, "hipaa")

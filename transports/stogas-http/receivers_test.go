@@ -109,7 +109,7 @@ func TestReceiversAreReachedAtAnyAddress(t *testing.T) {
 	silent(t, "127.0.0.3:"+port)
 	for name, addresses := range map[string][]string{
 		"the first one":           {"127.0.0.2", "127.0.0.3"},
-		"one that refuses before": {"127.0.0.1", "127.0.0.2"},
+		"one that refuses before": {"127.0.0.6", "127.0.0.2"},
 		"one that is silent":      {"127.0.0.3", "127.0.0.2"},
 	} {
 		t.Run(name, func(t *testing.T) {

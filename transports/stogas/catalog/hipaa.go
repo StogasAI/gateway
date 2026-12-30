@@ -20,13 +20,14 @@ const (
 	featureBrowserToolset    = "browser_toolset"
 	featureContextManagement = "context_management"
 	featureDiagnostics       = "diagnostics"
+	featureFiles             = "files"
 	featureThinkingTitles    = "thinking_titles"
 	featureToolSearch        = "tool_search"
 )
 
 // requestFeatures lists them in the catalog's order.
 var requestFeatures = []string{
-	featureAsyncTools, featureBrowserToolset, featureContextManagement, featureDiagnostics, featureThinkingTitles, featureToolSearch,
+	featureAsyncTools, featureBrowserToolset, featureContextManagement, featureDiagnostics, featureFiles, featureThinkingTitles, featureToolSearch,
 }
 
 // validateHIPAAExcludes refuses a part of a request that this release does not know, because a
@@ -59,12 +60,14 @@ func toolFeature(tool map[string]json.RawMessage, hosted HostedTool) string {
 }
 
 // addFeatures adds the parts that the request's fields stand for, from its Responses form or its Chat Completions
-// fields. A Messages request says beside its Responses form that Claude shows titles of its thinking.
-func (u *hostedToolUse) addFeatures(raw map[string]json.RawMessage, titles bool) {
+// fields. A Messages request says beside its Responses form that Claude shows titles of its thinking. An agreement can
+// cover a file in the request and not one that the provider holds, which the request names by its ID.
+func (u *hostedToolUse) addFeatures(raw map[string]json.RawMessage, titles bool, attachments []Attachment) {
 	for feature, held := range map[string]bool{
 		featureAsyncTools:        holdsResultStatus(raw["input"]),
 		featureContextManagement: gjson.GetBytes(raw["context_management"], "edits.0").Exists(),
 		featureDiagnostics:       rawJSONValueSet(raw["diagnostics"]),
+		featureFiles:             slices.ContainsFunc(attachments, func(attachment Attachment) bool { return attachment.ID != "" }),
 		featureThinkingTitles:    titles,
 	} {
 		if held {
