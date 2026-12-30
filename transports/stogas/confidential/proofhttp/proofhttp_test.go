@@ -15,6 +15,7 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/StogasAI/stogas/go/reference"
+	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/billing/batchtest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
@@ -22,6 +23,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const testCatalogDigest = "sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -151,6 +154,116 @@ func TestStreamSignsTheAssembledResponseAndFinalMetadataOnce(t *testing.T) {
 	broken.SentEvent([]byte("data: [DONE]\n\n"))
 	if _, err := service.FinishStream(context.Background(), broken); err == nil {
 		t.Fatal("signed a stream whose events carry no response")
+	}
+}
+
+// Core decides which fields a chunk of a Chat Completions stream can have, and the receipt format needs a rule for
+// each. Without one, a client that has the whole stream gets an error in place of its end.
+func TestEveryFieldOfAChatChunkHasARule(t *testing.T) {
+	const (
+		gemini     = "from Google's OpenAI interface for Gemini, which we call natively"
+		databricks = "Databricks'"
+		perplexity = "Perplexity's"
+	)
+	unsent := map[string]string{
+		"extra_fields": "the gateway keeps them", "search_results": perplexity, "videos": perplexity, "citations": perplexity,
+		"choices.0.delta.audio":                      "a request can ask only for text",
+		"choices.0.delta.context":                    "answers Azure's data_sources, which no request can name",
+		"choices.0.delta.reasoning_details.0.format": "OpenRouter's, in what a client sends back",
+		"choices.0.delta.extra_content":              gemini,
+		"choices.0.delta.tool_calls.0.extra_content": gemini, "choices.0.delta.tool_calls.0.thoughtSignature": databricks,
+		"choices.0.delta.tool_calls.1.extra_content": gemini, "choices.0.delta.tool_calls.1.thoughtSignature": databricks,
+	}
+	var chunk schemas.BifrostChatResponse
+	fill(reflect.ValueOf(&chunk).Elem())
+	chunk.Object = "chat.completion.chunk"
+	calls := &chunk.Choices[0].Delta.ToolCalls
+	*calls = append(*calls, (*calls)[0])
+	(*calls)[1].Custom = nil
+	full, err := json.Marshal(chunk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	// Each part of a chunk, within what surrounds it.
+	for part, around := range map[string]string{
+		"":                                      `{"choices":[]}`,
+		"choices.0":                             `{"choices":[{"index":0}]}`,
+		"choices.0.logprobs":                    `{"choices":[{"index":0,"logprobs":{}}]}`,
+		"choices.0.delta":                       `{"choices":[{"index":0,"delta":{}}]}`,
+		"choices.0.delta.tool_calls.0":          `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0}]}}]}`,
+		"choices.0.delta.tool_calls.0.custom":   `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"custom":{}}]}}]}`,
+		"choices.0.delta.tool_calls.1":          `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0},{"index":1}]}}]}`,
+		"choices.0.delta.tool_calls.1.function": `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0},{"index":1,"function":{}}]}}]}`,
+		"choices.0.delta.reasoning_details.0":   `{"choices":[{"index":0,"delta":{"reasoning_details":[{"index":0}]}}]}`,
+	} {
+		fields := gjson.ParseBytes(full)
+		if part != "" {
+			fields = fields.Get(part)
+		}
+		for name, value := range fields.Map() {
+			switch name {
+			case "choices", "delta", "logprobs", "custom", "function", "tool_calls", "reasoning_details":
+				continue // a part of its own
+			}
+			place := strings.TrimPrefix(part+"."+name, ".")
+			seen[place] = true
+			event, err := sjson.SetRaw(around, place, value.Raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			content := verifier.NewStreamContent()
+			err = content.Push([]byte("data: " + event + "\n\n"))
+			content.Close()
+			if reason := unsent[place]; (reason == "") != (err == nil) {
+				t.Errorf("%s: a receipt says %v, and the reason to send none is %q: %s", place, err, reason, event)
+			}
+		}
+	}
+	for place := range unsent {
+		if !seen[place] {
+			t.Errorf("no chunk has %s", place)
+		}
+	}
+	if len(seen) < 45 {
+		t.Errorf("only %d fields: %v", len(seen), seen)
+	}
+}
+
+// fill gives every field of a value some content, apart from those of a reply that is no Chat Completions stream.
+func fill(value reflect.Value) {
+	switch kind := value.Kind(); kind {
+	case reflect.Pointer:
+		switch value.Type() {
+		case reflect.TypeFor[*schemas.TextCompletionResponseChoice](), reflect.TypeFor[*schemas.ChatNonStreamResponseChoice](),
+			reflect.TypeFor[*schemas.TextCompletionLogProb]():
+			return
+		}
+		value.Set(reflect.New(value.Type().Elem()))
+		fill(value.Elem())
+	case reflect.Struct:
+		for index := range value.NumField() {
+			if value.Type().Field(index).Tag.Get("json") != "-" {
+				fill(value.Field(index))
+			}
+		}
+	case reflect.Slice:
+		if value.Type() == reflect.TypeFor[json.RawMessage]() {
+			value.SetBytes([]byte(`{"a":1}`))
+			return
+		}
+		value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+		fill(value.Index(0))
+	case reflect.String:
+		value.SetString("x")
+	default:
+		if value.CanInt() {
+			value.SetInt(1)
+		} else if value.CanUint() {
+			value.SetUint(1)
+		} else if value.CanFloat() {
+			value.SetFloat(1)
+		}
 	}
 }
 
