@@ -539,15 +539,15 @@ func (r *ResolvedRequest) AccountOptions() []string {
 // EffectiveDataHandling is the deployment's data handling with the facts that the credential's
 // account options set, joined with that of each hosted tool that the request's content can reach.
 func (r *ResolvedRequest) EffectiveDataHandling() DataHandling {
-	use := r.contentUse()
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, use.tools, use.keeps, use.unknown)
+	return r.Deployment.effectiveDataHandling(r.accountOptions, r.contentUse())
 }
 
 // InferenceDataHandling is the data handling of the model call alone: the deployment's with the
 // facts that the credential's account options set and a reply or conversation that the provider
 // keeps, without any hosted tool, the container that one runs or the network that it reaches.
 func (r *ResolvedRequest) InferenceDataHandling() DataHandling {
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, nil, r.contentUse().inferenceKeeps, false)
+	use := r.contentUse()
+	return r.Deployment.effectiveDataHandling(r.accountOptions, contentUse{keeps: use.inferenceKeeps, leavesAgreement: use.leavesAgreement})
 }
 
 // contentUse is what a request makes a deployment do with its content besides running the model.
@@ -560,16 +560,19 @@ type contentUse struct {
 	keeps, inferenceKeeps bool
 	// unknown reports whether the content can reach a place that no record describes.
 	unknown bool
+	// leavesAgreement reports whether the request has a part that the deployment's business associate agreement leaves
+	// out, besides the tools.
+	leavesAgreement bool
 }
 
 func (r *ResolvedRequest) contentUse() contentUse {
 	return contentUse{tools: r.tools.reached, keeps: r.keeps(), inferenceKeeps: r.providerState.Keeps,
-		unknown: r.providerState.Network != "" && r.tools.codeRuns || r.sendsUnknown()}
+		unknown: r.providerState.Network != "" && r.tools.codeRuns || r.sendsUnknown(), leavesAgreement: r.leavesAgreement()}
 }
 
 // key returns the use as one string, which is empty for most requests.
 func (u contentUse) key() string {
-	if len(u.tools) == 0 && !u.keeps && !u.inferenceKeeps && !u.unknown {
+	if len(u.tools) == 0 && !u.keeps && !u.inferenceKeeps && !u.unknown && !u.leavesAgreement {
 		return ""
 	}
 	return fmt.Sprint(u)
@@ -605,8 +608,10 @@ func (r *ResolvedRequest) CalledDataHandling(called func(HostedTool) bool) DataH
 			tools = append(tools, tool)
 		}
 	}
-	keeps := r.providerState.Keeps || r.providerState.Container != "" && (code || r.tools.filled)
-	return r.Deployment.EffectiveDataHandling(r.accountOptions, tools, keeps, r.providerState.Network != "" && code || r.sendsUnknown())
+	return r.Deployment.effectiveDataHandling(r.accountOptions, contentUse{tools: tools,
+		keeps:           r.providerState.Keeps || r.providerState.Container != "" && (code || r.tools.filled),
+		unknown:         r.providerState.Network != "" && code || r.sendsUnknown(),
+		leavesAgreement: r.leavesAgreement()})
 }
 
 // RequestedTier is the tier that the request's service_tier names, or "" when the request leaves

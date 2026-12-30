@@ -53,6 +53,9 @@ type hostedToolUse struct {
 	codeRuns, filled bool
 	// altered reports a hosted tool with a field that the gateway does not know, which can change what the tool does.
 	altered bool
+	// features are the parts of the request that a business associate agreement can leave out besides the hosted tools
+	// (requestFeatures), each once.
+	features []string
 }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
@@ -90,14 +93,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 	})
 	facts.estimatedTextTokens = sync.OnceValue(func() int { return requestTextTokens(raw, route) })
 	result := requestTools{facts: facts}
-	var tools []map[string]json.RawMessage
-	if list, err := rawjson.Array(raw["tools"]); err == nil {
-		for _, rawTool := range list {
-			if tool, err := rawjson.Object(rawTool); err == nil {
-				tools = append(tools, tool)
-			}
-		}
-	}
+	tools := toolsIn(raw["tools"])
 	switch route {
 	case RouteResponses:
 		// A tool in a namespace counts by its own name, and so does a tool that a tool search in the
@@ -128,6 +124,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 			}
 			kind := CanonicalResponsesToolType(rawStringValue(entry.Tool["type"]))
 			hosted, isHosted := HostedToolOf(entry.Tool)
+			result.hosted.addFeature(toolFeature(entry.Tool, hosted))
 			if hosted == HostedToolToolSearch || hosted == HostedToolPrograms {
 				result.hosted.listed = addHostedTool(result.hosted.listed, hosted)
 				continue
@@ -196,6 +193,17 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 	facts.mcpTools = sortedNames(facts.mcpTools)
 	facts.mcpUnattended = sortedNames(facts.mcpUnattended)
 	return result
+}
+
+// toolsIn returns the tools of a list that are objects.
+func toolsIn(raw json.RawMessage) (tools []map[string]json.RawMessage) {
+	list, _ := rawjson.Array(raw)
+	for _, entry := range list {
+		if tool, err := rawjson.Object(entry); err == nil {
+			tools = append(tools, tool)
+		}
+	}
+	return tools
 }
 
 // addUnknownTool adds a tool of a type that the gateway does not know, whatever tool_choice says. It can run at the client,

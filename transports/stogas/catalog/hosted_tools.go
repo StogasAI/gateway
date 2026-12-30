@@ -120,7 +120,7 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 	return nil
 }
 
-// EffectiveDataHandling gives the facts of one request: the deployment's data handling, with the
+// effectiveDataHandling gives the facts of one request: the deployment's data handling, with the
 // facts that each account option of its credential sets, joined with that of each hosted tool that
 // the request lets the model call, so a fact holds for everything the request can cause. Options
 // come first and tools join after, so an option cannot hide what a tool does. Inference itself
@@ -128,8 +128,8 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 // and a shell's environment do (HostedToolOf), so a client's function named web_search changes
 // nothing.
 //
-// A request that stores (ResolvedRequest.keeps) asks the provider to keep its content, which it
-// then keeps for as long as it decides, OpenAI for at least 30 days and a conversation until
+// A request that keeps content (ResolvedRequest.keeps) asks the provider to store it, which it
+// then does for as long as it decides, OpenAI for at least 30 days and a conversation until
 // someone deletes it, where the deployment keeps what it stores. No option's retention covers that
 // content: OpenAI keeps it under Modified Abuse Monitoring. Zero Data Retention makes OpenAI ignore
 // store, but no option states such a rule, so a request that stores reads as stored on every
@@ -141,8 +141,11 @@ func (s *Stated[T]) UnmarshalJSONFrom(decoder *jsontext.Decoder) error {
 // A container that can reach the network (ProviderState.Network) can send content to the domains
 // that it allows, third parties that the request or the container names, so the request reads as
 // sending content where no fact holds, as a remote MCP tool does. So does a tool that the gateway does
-// not know, which no offer describes. unknown says that the request reaches such a network or tool.
-func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, stores, unknown bool) DataHandling {
+// not know, which no offer describes.
+//
+// A part of the request that the business associate agreement leaves out (leavesAgreement) ends what rests on the
+// agreement, and changes nothing else.
+func (d Deployment) effectiveDataHandling(options []string, use contentUse) DataHandling {
 	handling := d.DataHandling
 	var applied []AccountOption
 	for _, option := range d.AccountOptions {
@@ -151,7 +154,7 @@ func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, 
 			applied = append(applied, option)
 		}
 	}
-	if stores {
+	if use.keeps {
 		handling.RetentionDays = nil
 		if handling.StorageLocation = d.DataHandling.StorageLocation; handling.StorageLocation == "none" {
 			handling.StorageLocation = "unknown"
@@ -161,15 +164,18 @@ func (d Deployment) EffectiveDataHandling(options []string, tools []HostedTool, 
 	// as how long a provider keeps the content that it trains on, must stay unknown when a tool
 	// states a value of its own.
 	d.repair(&handling)
-	for _, tool := range tools {
+	for _, tool := range use.tools {
 		if offer, ok := d.HostedTools[tool]; ok {
 			d.join(&handling, offer.DataHandling)
 		}
 	}
-	if unknown {
+	if use.unknown {
 		d.join(&handling, unknownDestination)
 	}
 	d.repair(&handling)
+	if use.leavesAgreement {
+		handling.Certifications = slices.DeleteFunc(slices.Clone(handling.Certifications), func(id string) bool { return id == hipaaEligible })
+	}
 	grant(&handling, applied)
 	return handling
 }

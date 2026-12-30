@@ -51,21 +51,21 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 			t.Fatalf("applied options %v, want the one stated option of the group", got)
 		}
 	}
-	alone := deployment.EffectiveDataHandling(held, nil, false, false)
+	alone := deployment.effectiveDataHandling(held, contentUse{})
 	if alone.StorageLocation != "none" || *alone.RetentionDays != 0 || !alone.ZeroDataRetention ||
 		!slices.Equal(alone.Certifications, []string{"soc2-type2", "hipaa-eligible", "hipaa"}) {
 		t.Fatalf("held options: %+v", alone)
 	}
 	// A tool joins after the options, so an option never hides what a tool keeps.
-	search := deployment.EffectiveDataHandling(held, []HostedTool{HostedToolWebSearch}, false, false)
+	search := deployment.effectiveDataHandling(held, contentUse{tools: []HostedTool{HostedToolWebSearch}})
 	if *search.RetentionDays != 30 || search.ZeroDataRetention || !slices.Contains(search.Certifications, "hipaa") {
 		t.Fatalf("held options with web search: %+v", search)
 	}
 	// A tool that the agreement leaves out removes the entry that the grant needs.
-	if fetch := deployment.EffectiveDataHandling(held, []HostedTool{HostedToolWebFetch}, false, false); !slices.Equal(fetch.Certifications, []string{"soc2-type2"}) {
+	if fetch := deployment.effectiveDataHandling(held, contentUse{tools: []HostedTool{HostedToolWebFetch}}); !slices.Equal(fetch.Certifications, []string{"soc2-type2"}) {
 		t.Fatalf("held options with web fetch: %v", fetch.Certifications)
 	}
-	if got := deployment.EffectiveDataHandling(nil, nil, false, false); got.ZeroDataRetention || *got.RetentionDays != 30 || len(got.Certifications) != 2 {
+	if got := deployment.effectiveDataHandling(nil, contentUse{}); got.ZeroDataRetention || *got.RetentionDays != 30 || len(got.Certifications) != 2 {
 		t.Fatalf("no options changed the facts: %+v", got)
 	}
 	if *deployment.DataHandling.RetentionDays != 30 || len(deployment.DataHandling.Certifications) != 2 {
@@ -81,18 +81,18 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 		DataHandling: AccountOptionDataHandling{StorageLocation: "none", RetentionDays: keeps(0), ZeroDataRetention: &yes, SharedWith: []string{}}}
 	kept := Deployment{DataHandling: DataHandling{StorageLocation: "none", RetentionDays: days(0), TrainingUse: &no, ZeroDataRetention: true,
 		SharedWith: []string{}, Certifications: []string{"soc2-type2", "hipaa-eligible"}}, AccountOptions: []AccountOption{program, agreement}}
-	enrolled := kept.EffectiveDataHandling([]string{program.ID, agreement.ID}, nil, false, false)
+	enrolled := kept.effectiveDataHandling([]string{program.ID, agreement.ID}, contentUse{})
 	if !slices.Equal(enrolled.SharedWith, []string{"anthropic"}) || *enrolled.RetentionDays != 30 || enrolled.StorageLocation != "unknown" ||
 		enrolled.ZeroDataRetention || len(enrolled.Certifications) != 0 {
 		t.Fatalf("a program that shares content and leaves the provider's certifications: %+v", enrolled)
 	}
 	shared := Deployment{DataHandling: DataHandling{StorageLocation: "unknown", RetentionDays: days(30), TrainingUse: &no,
 		SharedWith: []string{"anthropic"}, Certifications: []string{}}, AccountOptions: []AccountOption{private}}
-	ended := shared.EffectiveDataHandling([]string{private.ID}, nil, false, false)
+	ended := shared.effectiveDataHandling([]string{private.ID}, contentUse{})
 	if ended.SharedWith == nil || len(ended.SharedWith) != 0 || *ended.RetentionDays != 0 || !ended.ZeroDataRetention {
 		t.Fatalf("an agreement that ends the sharing: %+v", ended)
 	}
-	if got := shared.EffectiveDataHandling(nil, nil, false, false); !slices.Equal(got.SharedWith, []string{"anthropic"}) || *got.RetentionDays != 30 {
+	if got := shared.effectiveDataHandling(nil, contentUse{}); !slices.Equal(got.SharedWith, []string{"anthropic"}) || *got.RetentionDays != 30 {
 		t.Fatalf("the option changed the facts of an account without it: %+v", got)
 	}
 	// Under a tier that lets the provider train on content, as Google's Contributor Tier does, the
@@ -103,17 +103,17 @@ func TestAccountOptionsSetFactsBeforeToolsJoin(t *testing.T) {
 	}
 	paid := Deployment{DataHandling: DataHandling{StorageLocation: "world", RetentionDays: days(55), TrainingUse: &no, SharedWith: []string{},
 		Certifications: []string{}}, AccountOptions: []AccountOption{contributor}}
-	if got := paid.EffectiveDataHandling([]string{contributor.ID}, nil, false, false); got.RetentionDays != nil || !*got.TrainingUse || got.StorageLocation != "unknown" {
+	if got := paid.effectiveDataHandling([]string{contributor.ID}, contentUse{}); got.RetentionDays != nil || !*got.TrainingUse || got.StorageLocation != "unknown" {
 		t.Fatalf("a tier under which the provider names no retention: %+v", got)
 	}
-	if got := paid.EffectiveDataHandling(nil, nil, false, false); *got.RetentionDays != 55 || *got.TrainingUse {
+	if got := paid.effectiveDataHandling(nil, contentUse{}); *got.RetentionDays != 55 || *got.TrainingUse {
 		t.Fatalf("an account outside that tier: %+v", got)
 	}
 	// The company that runs the model receives every request already, so naming it adds nothing, as
 	// for Claude that Anthropic runs for Google Cloud.
 	hosted := Deployment{Hosting: "anthropic", DataHandling: DataHandling{StorageLocation: "US", SharedWith: []string{}, Certifications: []string{}},
 		AccountOptions: []AccountOption{program}}
-	if got := hosted.EffectiveDataHandling([]string{program.ID}, nil, false, false); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
+	if got := hosted.effectiveDataHandling([]string{program.ID}, contentUse{}); len(got.SharedWith) != 0 || *got.RetentionDays != 30 {
 		t.Fatalf("an option that shares content with the hosting: %+v", got)
 	}
 }

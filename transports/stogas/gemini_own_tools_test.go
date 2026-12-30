@@ -188,7 +188,7 @@ func TestGeminiGetsOnlyTheToolsThatItMayCall(t *testing.T) {
 			if held != slices.Contains(test.sent, "googleSearch") || reaches != held {
 				t.Fatalf("searches held %v and reached %v, sent %v", held, reaches, sent)
 			}
-			own := state.Resolution.Deployment.EffectiveDataHandling(nil, nil, false, false)
+			own := state.Resolution.Deployment.DataHandling
 			joined := state.Resolution.EffectiveDataHandling()
 			if (len(test.sent) == 0) != reflect.DeepEqual(joined, own) {
 				t.Fatalf("data handling %+v with tools %v; the deployment's own is %+v", joined, sent, own)

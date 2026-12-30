@@ -1705,27 +1705,6 @@ func inOrder(values, known []string) bool {
 	return true
 }
 
-// requestFeatures are the parts of a request that a business associate agreement can leave out,
-// besides the hosted tools, which state their own certifications.
-var requestFeatures = []string{
-	"async_tools", "browser_toolset", "context_management", "diagnostics", "thinking_titles", "tool_search",
-}
-
-// validateHIPAAExcludes refuses a part of a request that this release does not know, because a
-// request with it would keep a certification that does not cover it.
-func validateHIPAAExcludes(owner string, deployment *compiledDeployment) error {
-	if len(deployment.HIPAAExcludes) == 0 {
-		return nil
-	}
-	if !inOrder(deployment.HIPAAExcludes, requestFeatures) {
-		return fmt.Errorf("%s has an invalid list of what its agreement leaves out", owner)
-	}
-	if !slices.Contains(deployment.DataHandling.Certifications, "hipaa-eligible") {
-		return fmt.Errorf("%s names what an agreement leaves out that it does not list", owner)
-	}
-	return nil
-}
-
 func validateDeploymentDataHandling(owner string, handling DataHandling) error {
 	if handling.Certifications == nil || !certificationsInOrder(handling.Certifications) {
 		return fmt.Errorf("%s has an invalid list of certifications", owner)

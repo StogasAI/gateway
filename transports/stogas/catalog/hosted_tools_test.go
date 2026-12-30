@@ -156,10 +156,10 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 			HostedToolMCP: {DataHandling: HostedToolDataHandling{TrainingUse: Stated[bool]{Set: true}}},
 		},
 	}
-	if got := deployment.EffectiveDataHandling(nil, nil, false, false); !reflect.DeepEqual(got, deployment.DataHandling) {
+	if got := deployment.effectiveDataHandling(nil, contentUse{}); !reflect.DeepEqual(got, deployment.DataHandling) {
 		t.Fatalf("no tools changed data handling: %+v", got)
 	}
-	search := deployment.EffectiveDataHandling(nil, []HostedTool{HostedToolWebSearch}, false, false)
+	search := deployment.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebSearch}})
 	// A tool that keeps content ends zero data retention although its record does not say so, and
 	// keeps it in a place that nothing states.
 	if search.ProcessingLocation != "world" || search.StorageLocation != "unknown" || search.RetentionDays == nil || *search.RetentionDays != 30 ||
@@ -169,11 +169,11 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 	// A tool that leaves the TEE ends the encryption and the verification that rest on it.
 	outside := deployment
 	outside.HostedTools = map[HostedTool]HostedToolOffer{HostedToolWebSearch: {DataHandling: HostedToolDataHandling{TEE: &no}}}
-	if got := outside.EffectiveDataHandling(nil, []HostedTool{HostedToolWebSearch}, false, false); got.TEE || got.TEEVerified || got.EndToEndEncrypted ||
+	if got := outside.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebSearch}}); got.TEE || got.TEEVerified || got.EndToEndEncrypted ||
 		!got.ZeroDataRetention {
 		t.Fatalf("a tool outside the TEE: %+v", got)
 	}
-	fetch := deployment.EffectiveDataHandling(nil, []HostedTool{HostedToolWebSearch, HostedToolWebFetch}, false, false)
+	fetch := deployment.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebSearch, HostedToolWebFetch}})
 	if fetch.ProcessingLocation != "unknown" || fetch.StorageLocation != "unknown" || fetch.RetentionDays != nil || fetch.ZeroDataRetention ||
 		fetch.TrainingUse == nil || !*fetch.TrainingUse || fetch.EndToEndEncrypted || fetch.TEE || fetch.TEEVerified ||
 		!slices.Equal(fetch.SharedWith, []string{"anthropic", "openai", "unknown"}) || !slices.Equal(search.SharedWith, []string{"openai"}) {
@@ -187,14 +187,14 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 	}
 	uncovered := deployment
 	uncovered.HostedTools = map[HostedTool]HostedToolOffer{HostedToolWebSearch: {DataHandling: HostedToolDataHandling{Certifications: []string{}}}}
-	if got := uncovered.EffectiveDataHandling(nil, []HostedTool{HostedToolWebSearch}, false, false); len(got.Certifications) != 0 {
+	if got := uncovered.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebSearch}}); len(got.Certifications) != 0 {
 		t.Fatalf("a tool that no certification covers kept %v", got.Certifications)
 	}
 	// Unknown training use replaces false and ends zero data retention, and never replaces true.
-	if got := deployment.EffectiveDataHandling(nil, []HostedTool{HostedToolMCP}, false, false); got.TrainingUse != nil || got.ZeroDataRetention {
+	if got := deployment.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolMCP}}); got.TrainingUse != nil || got.ZeroDataRetention {
 		t.Fatalf("a tool whose training use is unknown: %+v", got)
 	}
-	if got := deployment.EffectiveDataHandling(nil, []HostedTool{HostedToolWebFetch, HostedToolMCP}, false, false); got.TrainingUse == nil || !*got.TrainingUse {
+	if got := deployment.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebFetch, HostedToolMCP}}); got.TrainingUse == nil || !*got.TrainingUse {
 		t.Fatalf("unknown training use replaced true: %+v", got)
 	}
 	if *deployment.DataHandling.RetentionDays != 0 || deployment.DataHandling.TrainingUse == nil {
@@ -202,7 +202,7 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 	}
 	offered := deployment
 	delete(offered.HostedTools, HostedToolWebFetch)
-	if got := offered.EffectiveDataHandling(nil, []HostedTool{HostedToolWebFetch}, false, false); !reflect.DeepEqual(got, deployment.DataHandling) {
+	if got := offered.effectiveDataHandling(nil, contentUse{tools: []HostedTool{HostedToolWebFetch}}); !reflect.DeepEqual(got, deployment.DataHandling) {
 		t.Fatalf("a tool that the deployment does not run changed data handling: %+v", got)
 	}
 }
@@ -647,7 +647,7 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 		Locations:      activeState().places,
 		AccountOptions: []AccountOption{zeroRetention, sharing},
 	}
-	both := deployment.EffectiveDataHandling([]string{"zero-data-retention", "data-sharing"}, nil, false, false)
+	both := deployment.effectiveDataHandling([]string{"zero-data-retention", "data-sharing"}, contentUse{})
 	if both.RetentionDays != nil || both.StorageLocation != "US" || both.ZeroDataRetention || !isTrue(both.TrainingUse) {
 		t.Fatalf("zero retention with data sharing: %+v", both)
 	}
@@ -663,19 +663,20 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 	}
 	held := []string{"zero-data-retention", "business-associate-agreement"}
 	for _, test := range []struct {
-		name   string
-		tools  []HostedTool
-		stores bool
-		want   []string
+		name string
+		use  contentUse
+		want []string
 	}{
 		{name: "processed", want: []string{"hipaa-eligible", "hipaa"}},
-		{name: "stored", stores: true, want: []string{"hipaa-eligible", "hipaa"}},
-		{name: "kept in a container", tools: []HostedTool{HostedToolCodeInterpreter}, stores: true, want: []string{"hipaa-eligible", "hipaa"}},
-		{name: "searched", tools: []HostedTool{HostedToolWebSearch}, stores: true, want: []string{}},
+		{name: "stored", use: contentUse{keeps: true}, want: []string{"hipaa-eligible", "hipaa"}},
+		{name: "kept in a container", use: contentUse{tools: []HostedTool{HostedToolCodeInterpreter}, keeps: true}, want: []string{"hipaa-eligible", "hipaa"}},
+		{name: "searched", use: contentUse{tools: []HostedTool{HostedToolWebSearch}, keeps: true}, want: []string{}},
+		// What the agreement leaves out is still not kept.
+		{name: "outside the agreement", use: contentUse{leavesAgreement: true}, want: []string{}},
 	} {
-		got := eligible.EffectiveDataHandling(held, test.tools, test.stores, false)
-		if !slices.Equal(got.Certifications, test.want) || test.stores && (got.ZeroDataRetention || got.RetentionDays != nil) ||
-			!test.stores && !got.ZeroDataRetention {
+		got := eligible.effectiveDataHandling(held, test.use)
+		if !slices.Equal(got.Certifications, test.want) || test.use.keeps && (got.ZeroDataRetention || got.RetentionDays != nil) ||
+			!test.use.keeps && !got.ZeroDataRetention {
 			t.Fatalf("%s: %+v", test.name, got)
 		}
 	}
@@ -695,7 +696,8 @@ func TestEffectiveDataHandlingKeepsARecordsInvariants(t *testing.T) {
 }
 
 // checkEffectiveDataHandling validates the facts of every set of the deployment's options and
-// hosted tools, with and without stored content and a container's network, and counts the sets.
+// hosted tools, with and without stored content, a container's network and a part that an agreement
+// leaves out, and counts the sets.
 func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
 	t.Helper()
 	checked := 0
@@ -714,39 +716,43 @@ func checkEffectiveDataHandling(t *testing.T, served Deployment) int {
 					callable = append(callable, tool)
 				}
 			}
-			for state := range 4 {
-				stores, network := state&1 != 0, state&2 != 0
+			for state := range 8 {
+				use := contentUse{tools: callable, keeps: state&1 != 0, unknown: state&2 != 0, leavesAgreement: state&4 != 0}
 				applied := served.AppliedOptions(held)
-				got := served.EffectiveDataHandling(applied, callable, stores, network)
+				got := served.effectiveDataHandling(applied, use)
 				if err := validateDeploymentDataHandling(served.ID, got); err != nil {
-					t.Fatalf("options %v, tools %v, stores %t, network %t: %v: %+v", held, callable, stores, network, err, got)
+					t.Fatalf("options %v, %+v: %v: %+v", held, use, err, got)
 				}
 				// The tools join in any order to the same facts, and a request with one tool fewer
 				// never reads worse, so no combination of tools can hide what one of them does.
 				if len(callable) > 1 {
-					reversed := slices.Clone(callable)
-					slices.Reverse(reversed)
-					if other := served.EffectiveDataHandling(applied, reversed, stores, network); !reflect.DeepEqual(got, other) {
+					reversed := use
+					reversed.tools = slices.Clone(callable)
+					slices.Reverse(reversed.tools)
+					if other := served.effectiveDataHandling(applied, reversed); !reflect.DeepEqual(got, other) {
 						t.Fatalf("%s, options %v: tools %v give %+v, and in the other order %+v", served.ID, held, callable, got, other)
 					}
 				}
 				for index := range callable {
-					fewer := slices.Delete(slices.Clone(callable), index, index+1)
-					if without := served.EffectiveDataHandling(applied, fewer, stores, network); !neverBetter(served.Locations, got, without) {
-						t.Fatalf("%s, options %v, stores %t, network %t: %v reads better with %s: %+v, without it %+v",
-							served.ID, held, stores, network, callable, callable[index], got, without)
+					fewer := use
+					fewer.tools = slices.Delete(slices.Clone(callable), index, index+1)
+					if without := served.effectiveDataHandling(applied, fewer); !neverBetter(served.Locations, got, without) {
+						t.Fatalf("%s, options %v, %+v reads better with %s: %+v, without it %+v", served.ID, held, use, callable[index], got, without)
 					}
 				}
-				// Kept content and a container's network never read better than their absence either,
-				// so the record of a reply, which leaves out each that the reply did not cause
+				// Kept content, a container's network and a part outside an agreement never read better than their
+				// absence either, so the record of a reply, which leaves out each that the reply did not cause
 				// (CalledDataHandling), never reads worse than what policies read before the call.
-				if without := served.EffectiveDataHandling(applied, callable, false, network); stores && !neverBetter(served.Locations, got, without) {
-					t.Fatalf("%s, options %v, tools %v, network %t: kept content reads better: %+v, without it %+v",
-						served.ID, held, callable, network, got, without)
-				}
-				if without := served.EffectiveDataHandling(applied, callable, stores, false); network && !neverBetter(served.Locations, got, without) {
-					t.Fatalf("%s, options %v, tools %v, stores %t: network access reads better: %+v, without it %+v",
-						served.ID, held, callable, stores, got, without)
+				for cause, clear := range map[string]func(*contentUse){
+					"kept content":                 func(use *contentUse) { use.keeps = false },
+					"network access":               func(use *contentUse) { use.unknown = false },
+					"a part outside the agreement": func(use *contentUse) { use.leavesAgreement = false },
+				} {
+					less := use
+					clear(&less)
+					if without := served.effectiveDataHandling(applied, less); !neverBetter(served.Locations, got, without) {
+						t.Fatalf("%s, options %v, %+v: %s reads better: %+v, without it %+v", served.ID, held, use, cause, got, without)
+					}
 				}
 				checked++
 			}

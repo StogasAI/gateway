@@ -418,8 +418,9 @@ func chatRawReasoning(raw map[string]json.RawMessage) (*schemas.ChatReasoning, e
 type messagesReasoning struct {
 	// names are the parameters that the request sends (policy.RequestParams).
 	names []string
-	// thinks reports thinking that the request turns on, and off thinking that it turns off.
-	thinks, off bool
+	// thinks reports thinking that the request turns on, off thinking that it turns off, and titles thinking of which
+	// the reply shows titles.
+	thinks, off, titles bool
 	// effort is the effort that a system message sets for the reply, or "", and written the one that the request
 	// itself sets, which Claude also writes with where its thinking is off.
 	effort, written string
@@ -444,6 +445,7 @@ func messagesReasoningOf(request *anthropicprovider.AnthropicMessageRequest, inp
 		}
 		if thinking.Display != nil {
 			own.names = append(own.names, "reasoning_summary")
+			own.titles = *thinking.Display == "titles"
 		}
 		own.off = thinking.Type == "disabled"
 		own.thinks = !own.off
