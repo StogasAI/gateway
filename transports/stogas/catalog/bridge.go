@@ -338,8 +338,10 @@ func rawChatCompletionsGap(raw map[string]json.RawMessage, gemini bool) (string,
 		return "", nil
 	}
 	// A translated request gets no earlier step of a hosted tool and no program but as text, no search of the client's, an
-	// agent's message as a user message, and a call of a tool by its type as one of a function (KeepReadableHistory).
-	items := request.Input.OpenAIResponsesRequestInputArray
+	// agent's message as a user message, a call of a tool by its type as one of a function, and none of what only Claude
+	// reads (KeepReadableHistory).
+	items := bridge.ToolReferencesAsText(withoutClaudesOwn(request.Input.OpenAIResponsesRequestInputArray))
+	request.Input.OpenAIResponsesRequestInputArray = items
 	shells := hostedShellCalls(items)
 	for index := range items {
 		_, hosted := hostedCallTool(&items[index], shells)

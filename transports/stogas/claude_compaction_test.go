@@ -167,16 +167,15 @@ func TestClaudePausesAfterACompaction(t *testing.T) {
 	}
 }
 
-// Only a request with the edit can send a summary back, which leaves Claude alone to read it. A
-// Chat Completions reply has no field for one, so that API refuses the edit.
+// A summary goes back beside the edit that asked for it, also to another model, which reads it as text. A Chat Completions
+// reply of Claude has no field for one, so that API refuses the edit.
 func TestMalformedCompactionBlocksAreRefused(t *testing.T) {
 	block := func(fields string) string {
 		return `"input":[{"role":"assistant","content":[{"type":"compaction",` + fields + `}]},{"role":"user","content":"hi"}]`
 	}
 	const chat = `"messages":[{"role":"user","content":"hi"}]`
 	for _, test := range []struct{ name, path, model, fields, want string }{
-		{"on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", claudeCompacts + "," + block(`"summary":"S"`),
-			"context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
+		{"on OpenAI", "/v1/responses", "provider:openai gpt-5.6-luna", claudeCompacts + "," + block(`"summary":"S"`), ""},
 		{"on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5", claudeCompacts + "," + chat,
 			"context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back"},
 		{"another edit on Chat Completions", "/v1/chat/completions", "deployment:anthropic-claude-haiku-5-5",

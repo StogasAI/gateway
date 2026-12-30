@@ -109,14 +109,7 @@ func checkPlaces(state *State) error {
 			}
 		}
 	}
-	if !claude && rawJSONValueSet(raw["stop_sequences"]) {
-		return noPlace(state, "stop_sequences")
-	}
-	// Claude's context edits are an object, and OpenAI's compaction is a list.
-	if management := raw["context_management"]; rawJSONValueSet(management) && (rawjson.Kind(management) == '{') != claude {
-		return noPlace(state, "context_management")
-	}
-	if _, compacts := anthropicCompactionTrigger(raw["context_management"]); compacts && resolution.Route == catalog.RouteChat {
+	if _, compacts := anthropicCompactionTrigger(raw["context_management"]); compacts && claude && resolution.Route == catalog.RouteChat {
 		return invalidRequest("context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back")
 	}
 	if err := checkInclude(state, raw["include"], claude); err != nil {

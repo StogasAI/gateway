@@ -7,6 +7,35 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
+// ToolReferencesAsText returns input with the name of each tool that a result loaded as text, for a model that reads no
+// such reference. The loaded tool itself is one of the request's.
+func ToolReferencesAsText(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
+	reference := func(block schemas.ResponsesMessageContentBlock) bool {
+		return block.Type == schemas.ResponsesInputMessageContentBlockTypeToolReference && block.ToolName != nil
+	}
+	shared := true
+	for index, item := range input {
+		if item.ResponsesToolMessage == nil || item.Output == nil || !slices.ContainsFunc(item.Output.ResponsesFunctionToolCallOutputBlocks, reference) {
+			continue
+		}
+		if shared {
+			input, shared = slices.Clone(input), false
+		}
+		call, output := *item.ResponsesToolMessage, *item.Output
+		output.ResponsesFunctionToolCallOutputBlocks = slices.Clone(output.ResponsesFunctionToolCallOutputBlocks)
+		for at, block := range output.ResponsesFunctionToolCallOutputBlocks {
+			if reference(block) {
+				output.ResponsesFunctionToolCallOutputBlocks[at] = schemas.ResponsesMessageContentBlock{
+					Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: schemas.Ptr("Loaded tool: " + *block.ToolName), CacheControl: block.CacheControl,
+				}
+			}
+		}
+		call.Output = &output
+		input[index].ResponsesToolMessage = &call
+	}
+	return input
+}
+
 // WithLoadedTools returns tools with those that the client's own tool searches loaded, which the outputs in input hold.
 // OpenAI's models call them from there, and another model calls only what tools declares: Claude finds a loaded tool by
 // its name among the deferred ones, and a model that gets no search has to see it at once. A tool that tools declares

@@ -1,10 +1,42 @@
 package bridge
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
+
+// A model without Claude's computer and browser toolsets reads their calls and results as those of functions, and the input
+// that Claude can still get stays as it is.
+func TestToolsetCallsAsFunctions(t *testing.T) {
+	const input = `[{"role":"user","content":"Open the report."},
+		{"type":"function_call","call_id":"call_1","name":"new_tab","arguments":"{}","toolset_name":"browser"},
+		{"type":"function_call_output","call_id":"call_1","toolset_name":"browser","output":[{"type":"input_text","text":"Opened."},{"type":"as_written"}]},
+		{"type":"function_call","call_id":"call_2","name":"get_weather","arguments":"{}"},
+		{"type":"function_call_output","call_id":"call_2","output":"Sunny."}]`
+	const state = `{"type":"browser_state","tabs":[{"tab_id":"tab_1","title":"The report"}]}`
+	read := func() []schemas.ResponsesMessage {
+		var items []schemas.ResponsesMessage
+		if err := schemas.Unmarshal([]byte(input), &items); err != nil {
+			t.Fatal(err)
+		}
+		items[2].Output.ResponsesFunctionToolCallOutputBlocks[1].AsWritten = []byte(state)
+		return items
+	}
+	shared := read()
+	functions := ToolsetCallsAsFunctions(shared)
+	if !reflect.DeepEqual(shared, read()) {
+		t.Error("the shared input changed")
+	}
+	if functions[1].ToolsetName != nil || functions[2].ToolsetName != nil {
+		t.Error("a call still names its toolset")
+	}
+	if blocks := functions[2].Output.ResponsesFunctionToolCallOutputBlocks; blocks[1].Text == nil || *blocks[1].Text != state || blocks[1].AsWritten != nil {
+		t.Errorf("the state of the browser became %#v", blocks[1])
+	}
+	jsonEqual(t, functions[3:], `[{"type":"function_call","call_id":"call_2","name":"get_weather","arguments":"{}"},{"type":"function_call_output","call_id":"call_2","output":"Sunny."}]`)
+}
 
 // A model without OpenAI's shell, apply_patch and computer tools reads their calls and results as those of functions.
 func TestCallAsFunction(t *testing.T) {

@@ -8,6 +8,27 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
+// TestToolReferencesAsText names the tools that a result loaded, and leaves the input that it shares as it was.
+func TestToolReferencesAsText(t *testing.T) {
+	const call = `{"type":"function_call","call_id":"call_1","name":"ToolSearch","arguments":"{}"}`
+	output := func(blocks string) string {
+		return `{"type":"function_call_output","call_id":"call_1","output":[` + blocks + `]}`
+	}
+	const text, reference = `{"type":"input_text","text":"Found."}`, `{"type":"tool_reference","tool_name":"get_weather","cache_control":{"type":"ephemeral"}}`
+	for sent, want := range map[string]string{
+		call + "," + output(text+","+reference): call + "," + output(text+`,{"type":"input_text","text":"Loaded tool: get_weather","cache_control":{"type":"ephemeral"}}`),
+		call + "," + output(text):               call + "," + output(text),
+		`{"role":"user","content":"hi"}`:        `{"role":"user","content":"hi"}`,
+	} {
+		var input []schemas.ResponsesMessage
+		if err := json.Unmarshal([]byte("["+sent+"]"), &input); err != nil {
+			t.Fatal(err)
+		}
+		jsonEqual(t, ToolReferencesAsText(input), "["+want+"]")
+		jsonEqual(t, input, "["+sent+"]")
+	}
+}
+
 // TestWithLoadedTools declares the tools that the client's own searches loaded, once each, at once or as deferred ones,
 // and leaves what the request declares itself as it is.
 func TestWithLoadedTools(t *testing.T) {

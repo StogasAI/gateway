@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,7 +24,9 @@ import (
 
 // The deployments that get every request of testdata/request_fields.json: one for each form that providers read.
 const (
-	openAIFields = "openai-gpt-6-luna|azure-gpt-5.6-sol|" + cloudOpenAI
+	openAIFields = ownOpenAI + "|" + cloudOpenAI
+	// OpenAI's models with OpenAI's own tools.
+	ownOpenAI = "openai-gpt-6-luna|azure-gpt-5.6-sol"
 	// OpenAI's models on other clouds, which serve them on Responses alone.
 	cloudOpenAI = "aws-gpt-6-luna|google-cloud-gpt-6-luna"
 	// Other authors' models on OpenAI's Responses.
@@ -60,9 +63,6 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 	run := func(t *testing.T, deployment string) {
 		tried := map[string]bool{}
 		for api, named := range requests {
-			if api == "/v1/messages" && !strings.Contains(claudeFields, deployment) {
-				continue
-			}
 			for _, name := range slices.Sorted(maps.Keys(named)) {
 				request := named[name]
 				if own, _ := request["model"].(string); own != "" && own != deployment || own == "" && !strings.Contains(everyone, deployment) {
@@ -91,6 +91,9 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 				arrives := map[string]bool{}
 				for _, field := range requestFields(request) {
 					without, _, err := fieldsSent(t, api, deployment, field.with(nil))
+					if err != nil && field.leaf { // The request is wrong without the field, so another value stands in its place.
+						without, _, err = fieldsSent(t, api, deployment, field.with(another(field.value)))
+					}
 					leftOut := err == nil && reflect.DeepEqual(without, whole)
 					if setting := settingAt(api, field.path); field.leaf && policy.RequestParams[setting] && setting != "tools" {
 						arrives[setting] = arrives[setting] || !leftOut
@@ -212,7 +215,7 @@ func TestEveryRequestFieldReachesEachProvider(t *testing.T) {
 // changedFields are the fields that some deployments get in another form or not at all, by what becomes of them.
 var changedFields = map[string][]changedField{
 	"in another form": {
-		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.*.id messages.tool.tool_call_id",
+		{"azure-mistral-large-4-v1", "input.*.call_id messages.assistant.tool_calls.*.id messages.tool.tool_call_id messages.assistant.content.tool_use.id messages.user.content.tool_result.tool_use_id",
 			"Mistral takes only IDs of nine letters and digits"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-gpt-6-luna|google-cloud-grok-4.7|chutes-glm-5.2", "*.prompt_cache_breakpoint.mode",
 			"Claude gets a cache mark in its own form, and a model that caches by itself gets none"},
@@ -222,8 +225,8 @@ var changedFields = map[string][]changedField{
 			"Chat Completions and Gemini have settings of their own for log probabilities"},
 		{responsesFields + "|" + cloudOpenAI, "messages.assistant.annotations",
 			"Responses writes a citation without an inner object"},
-		{newClaude, "input.message.content.output_text.annotations",
-			"Claude writes a web citation in its own form"},
+		{newClaude + "|" + ownOpenAI, "input.message.content.output_text.annotations",
+			"Claude and OpenAI each write a web citation in a form of their own"},
 		{claudeFields + "|" + geminiFields, "input.function_call_output.status",
 			"Claude and Gemini have a field of their own for a tool that failed"},
 		{geminiFields, "*.detail",
@@ -236,17 +239,15 @@ var changedFields = map[string][]changedField{
 			"each provider has its own name for a hosted tool"},
 		{claudeWithMCP, "tools.mcp.require_approval",
 			"Claude calls the tools of a server without asking, which a request has to allow"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name tools.function.function.name",
-			"a model that does not know allowed_tools gets only the tools that they allow"},
-		{noClaude + "|" + newClaude, "reasoning.max_tokens reasoning_max_tokens",
+		{noClaude + "|" + newClaude, "reasoning.max_tokens reasoning_max_tokens thinking.enabled.budget_tokens",
 			"a model without token budgets reasons at the nearest effort"},
 		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "reasoning.enabled",
 			"a model reasons at its default effort when a request only turns reasoning on"},
-		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-mistral-large-4-v1|google-cloud-grok-4.7|chutes-glm-5.2", "reasoning.effort reasoning_effort input.configuration_update.reasoning.effort output_config.effort",
+		{everyone, "reasoning.effort reasoning_effort input.configuration_update.reasoning.effort output_config.effort messages.system.output_config.effort",
 			"a model without this effort reasons at the nearest one"},
-		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display",
+		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display thinking.adaptive.display",
 			"Responses calls it a summary"},
-		{geminiFields + "|aws-claude-sonnet-4-6", "reasoning.display reasoning_display",
+		{geminiFields + "|aws-claude-sonnet-4-6", "reasoning.display reasoning_display thinking.enabled.display",
 			"Gemini and earlier versions of Claude either show their reasoning or not"},
 		{geminiFields + "|aws-claude-sonnet-4-6", "tool_choice tool_choice.allowed_tools.mode tool_choice.allowed_tools.allowed_tools.mode",
 			"each provider has its own words for a tool choice"},
@@ -254,24 +255,46 @@ var changedFields = map[string][]changedField{
 			"Bedrock and Claude have one kind of summary"},
 		{claudeFields, "thinking.disabled thinking.between_tools thinking.enabled.budget_tokens",
 			"each version of Claude has its own ways to think"},
-		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.program.fingerprint",
+		{noClaude, "thinking.disabled thinking.between_tools tool_choice.none tool_choice.*.disable_parallel_tool_use",
+			"each API has its own words for these"},
+		{"azure-deepseek-v4.1-flash-1017|chutes-glm-5.2", "thinking.adaptive",
+			"a model that does not reason by itself does so at the effort high"},
+		{ownOpenAI, "tools.name messages.assistant.content.tool_use.name tools.code_execution_*.name tools.mcp_toolset.configs.*.enabled",
+			"OpenAI has its own forms for a client's tool search, a run of code and the tools of a server that a model may call"},
+		{ownOpenAI + "|" + geminiFields, "messages.assistant.content.server_tool_use.* messages.assistant.content.*_tool_result.tool_use_id",
+			"another model reads Claude's run of code as a note"},
+		{ownOpenAI + "|" + geminiFields, "messages.user.content.*document.source.text.data",
+			"a text document goes as a file"},
+		{ownOpenAI, "input.program.fingerprint",
 			"the gateway takes the account off that ran the program"},
-		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.allowed_callers",
+		{responsesFields + "|" + cloudOpenAI, "tools.function.allowed_callers",
 			"a tool that the model may call too goes to every model, without the list"},
 		{claudeFields, "tools.tool_search tools.tool_search.execution input.tool_search_call.execution input.tool_search_output.execution",
 			"Claude runs a search of its own kinds, and gets one that the client runs as a function"},
-		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.tool_search_call.id",
+		{ownOpenAI, "input.tool_search_call.id",
 			"the ID says whose search it was"},
-		{chatFields + "|" + responsesFields, "input.shell_call.action.*",
-			"the arguments of a function are a text"},
-		{responsesFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|aws-kimi-k3|google-cloud-grok-4.7", "input.computer_call.actions.*",
-			"the arguments of a function are a text"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "input.shell_call_output.output",
 			"a function's result is a text, which ends with the exit code"},
 	},
 	"left out": {
 		{noClaude + "|every provider", "cache_control.ephemeral.ttl *.cache_control.ephemeral.ttl",
 			"only Claude has lifetimes for these marks"},
+		{noClaude, "cache_control.ephemeral",
+			"only Claude has a mark for the whole prompt"},
+		{noClaude, "context_management.edits.* task_budget.tokens.* output_config.task_budget.tokens.* tools.custom.input_examples.*",
+			"only Claude has these, which the record says"},
+		{noClaude, "diagnostics.previous_message_id thinking.*.block_binding.prefix_mismatch_behavior tools.custom.eager_input_streaming",
+			"they say how Claude caches, checks its earlier thinking and streams a call"},
+		{noClaude, "messages.assistant.content.compaction.encrypted_content input.user.content messages.user.content",
+			"another model reads the text of Claude's summary, in place of what it sums up"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|aws-gpt-6-luna", "context_management.compaction.compact_threshold",
+			"only OpenAI, Azure and Google Cloud compact a conversation for a model of OpenAI, which the record says"},
+		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tools.function.name tools.function.function.name",
+			"a model that does not know allowed_tools gets only the tools that they allow"},
+		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|aws-kimi-k3|azure-mistral-large-4-v1|google-cloud-grok-4.7", "thinking.adaptive",
+			"the model reasons by itself"},
+		{"azure-deepseek-v4.1-flash-1017|chutes-glm-5.2", "output_config.effort thinking.enabled.budget_tokens",
+			"thinking alone asks for the same effort"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI + "|every provider", "*.prompt_cache_breakpoint.ttl",
 			"only OpenAI's and Azure's Responses take the lifetime of a mark"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-gpt-6-luna|google-cloud-grok-4.7|chutes-glm-5.2", "prompt_cache_options.mode prompt_cache_options.ttl",
@@ -298,21 +321,27 @@ var changedFields = map[string][]changedField{
 			noControl},
 		{openAIFields + "|" + responsesFields + "|" + geminiFields + "|azure-deepseek-v4.1-flash-1017|azure-mistral-large-4-v1|google-cloud-grok-4.7|" + newClaude, "top_k",
 			noControl},
-		{claudeFields + "|" + geminiFields + "|aws-kimi-k3", "top_p",
+		{openAIFields + "|" + claudeFields + "|" + geminiFields + "|aws-kimi-k3", "top_p",
 			noControl},
 		{"aws-claude-sonnet-4-6", "task_budget.tokens.* output_config.task_budget.tokens.*",
 			noControl},
-		{"aws-claude-sonnet-4-6", "messages.system.clear_at",
-			"an older Claude gets the message only until a user message follows it"},
+		{noClaude + "|aws-claude-sonnet-4-6", "messages.system.clear_at",
+			"another model and an older Claude get the message only until a user message follows it"},
 		{"aws-claude-sonnet-4-6|azure-claude-sonnet-5-5-v2|google-cloud-claude-sonnet-5-5", "diagnostics.previous_message_id",
 			"only Anthropic's own API says why its cache missed"},
 		{"google-cloud-claude-sonnet-5-5", "tools.web_search.allowed_callers tools.web_search_20250305.allowed_callers",
 			"on Google Cloud only the model calls a web search"},
+		{ownOpenAI, "tools.web_search*.allowed_callers tools.web_search*.response_inclusion",
+			"only the model calls OpenAI's web search"},
+		{ownOpenAI, "tools.mcp_toolset.*.defer_loading",
+			"a search that the client runs cannot load the tools of a server"},
+		{ownOpenAI + "|" + geminiFields, "messages.user.content.document.citations.enabled",
+			"only Claude cites the passages of a document"},
 		{claudeFields + "|aws-kimi-k3", "*.detail",
 			noControl},
-		{geminiFields, "parallel_tool_calls",
+		{geminiFields, "parallel_tool_calls tool_choice.*.disable_parallel_tool_use",
 			noControl},
-		{geminiFields, "*.filename",
+		{geminiFields, "*.filename messages.user.content.*document.title",
 			"Gemini has no field for the name of a file"},
 		{geminiFields, "stream",
 			"Gemini streams from another address"},
@@ -326,7 +355,7 @@ var changedFields = map[string][]changedField{
 			"Gemini and Claude take only the schema, and always hold a reply to it"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "tool_choice.allowed_tools.mode tool_choice.allowed_tools.allowed_tools.mode",
 			"auto is the default"},
-		{responsesFields + "|" + chatFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.defer_loading tools.namespace.tools.function.defer_loading",
+		{responsesFields + "|" + chatFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.defer_loading tools.namespace.tools.function.defer_loading tools.defer_loading",
 			"a model whose provider searches no tools gets every tool at once"},
 		{chatFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "tools.function.allowed_callers tools.function.output_schema",
 			"only programs need them, and the model calls every tool that it gets"},
@@ -340,11 +369,13 @@ var changedFields = map[string][]changedField{
 			"one ID names the call and its result, and Claude has no status"},
 		{"every provider", "messages.user.content.tool_result.toolset_name",
 			"a result has the toolset of its call"},
-		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.memory_20250818.name tools.wait_20261101.name tools.tool_search_tool_*.name tools.web_fetch*.name tools.web_search*.name tools.code_execution_*.name",
+		{"every provider", "tools.bash_20250124.name tools.text_editor_20250728.name tools.memory_20250818.name tools.wait_20261101.name tools.tool_search_tool_*.name tools.web_fetch*.name tools.web_search*.name",
+			"Anthropic fixes the names of its own tools"},
+		{"anthropic-claude-sonnet-5-5|" + ownOpenAI + "|" + geminiFields, "tools.code_execution_*.name",
 			"Anthropic fixes the names of its own tools"},
 		{"every provider", "tools.code_execution_*.container.auto",
 			"Claude makes a container for code by itself"},
-		{chatFields, "input.function_call_output.status messages.tool.is_error",
+		{chatFields, "input.function_call_output.status messages.tool.is_error messages.user.content.tool_result.is_error",
 			"Chat Completions has no field for a tool that failed"},
 		{everyone, "input.message.status",
 			"a provider writes the status of an item, and does not read it"},
@@ -366,19 +397,21 @@ var changedFields = map[string][]changedField{
 			"OpenAI takes a citation of a file only with its ID, which Gemini's have not"},
 		{responsesFields + "|" + claudeFields + "|" + geminiFields + "|" + cloudOpenAI, "messages.system.name messages.developer.name messages.user.name messages.assistant.name messages.tool.name",
 			"only OpenAI's Chat Completions takes a message's name"},
-		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "messages.tool.name",
+		{ownOpenAI, "messages.tool.name",
 			"the call says which function it is"},
 		{"every provider", "messages.assistant.tool_calls.function.index",
 			"the order of the calls says it"},
 		{openAIFields + "|" + responsesFields + "|" + claudeFields + "|" + geminiFields, "messages.assistant.reasoning messages.assistant.reasoning_content messages.assistant.reasoning_details.reasoning.text.text input.reasoning.content.reasoning_text.text",
 			"the provider reads only the encrypted or signed reasoning that it wrote"},
+		{noClaude, "messages.assistant.content.thinking.* messages.assistant.content.redacted_thinking.data",
+			"only Claude reads what it thought"},
 		{"every provider", "messages.assistant.reasoning_details.* input.reasoning.format input.reasoning.id input.reasoning.summary.summary_text.text",
 			"a summary is for people, and the rest says which provider wrote the reasoning"},
-		{chatFields + "|" + geminiFields, "reasoning.display reasoning_display reasoning.summary reasoning.generate_summary",
+		{chatFields + "|" + geminiFields, "reasoning.display reasoning_display reasoning.summary reasoning.generate_summary thinking.*.display",
 			"the model shows its reasoning in one form"},
 		{newClaude, "reasoning.display reasoning_display",
 			"Chat Completions asks for a summary anyway"},
-		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display",
+		{openAIFields + "|" + responsesFields, "reasoning.display reasoning_display thinking.enabled.display",
 			"these models show no reasoning unless a request asks for a summary"},
 		{chatFields + "|" + claudeFields + "|" + geminiFields, "include",
 			"only Responses has more to include"},
@@ -388,11 +421,13 @@ var changedFields = map[string][]changedField{
 			"Claude's search has no such settings, which the record says"},
 		{newClaude, "tools.web_search*.external_web_access",
 			"Claude searches the live web"},
-		{geminiFields + "|" + newClaude, "input.web_search_call.*",
+		{ownOpenAI + "|" + geminiFields + "|" + newClaude, "input.web_search_call.*",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
-		{"openai-gpt-6-luna|azure-gpt-5.6-sol", "input.tool_search_call.*",
+		{ownOpenAI + "|" + geminiFields, "input.code_interpreter_call.id input.code_interpreter_call.code_execution_* messages.assistant.content.server_tool_use.* messages.assistant.content.*_tool_result.* messages.assistant.content.text.citations.*",
+			"another model reads Claude's run of code as a note, and of its searches only the answers"},
+		{ownOpenAI, "input.tool_search_call.*",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
-		{geminiFields, "input.web_fetch_call.* input.code_interpreter_call.*id tools.code_interpreter.container.auto",
+		{geminiFields, "input.web_fetch_call.* tools.code_interpreter.container.auto",
 			"a model reads the calls of its own provider's tools only, and the answers that they led to"},
 		{claudeWithMCP, "input.mcp_list_tools.*",
 			"a list that failed holds no tools"},
@@ -408,7 +443,7 @@ var changedFields = map[string][]changedField{
 			"OpenAI reads an image that it made by the ID of the call"},
 		{"every provider", "messages.assistant.content.*.caller.*",
 			"a call without a caller is the model's own, and a result has the caller of its call"},
-		{chatFields + "|" + geminiFields + "|aws-gpt-6-luna|aws-grok-4.7", "user safety_identifier",
+		{chatFields + "|" + geminiFields + "|aws-gpt-6-luna|aws-grok-4.7", "user safety_identifier metadata.user_id",
 			"the provider has no field for the end user"},
 		{claudeFields, "user",
 			"safety_identifier is the newer name"},
@@ -430,15 +465,21 @@ var changedFields = map[string][]changedField{
 			"the reply shows a summary anyway"},
 		{openAIFields + "|" + responsesFields, "settings.reasoning_summary",
 			"the reply shows no reasoning unless a request asks for a summary"},
+		{noClaude, "settings.reasoning_enabled",
+			"the model reasons by itself, or an effort turns it on"},
+		{"azure-deepseek-v4.1-flash-1017|chutes-glm-5.2", "settings.reasoning_effort settings.reasoning_max_tokens",
+			"thinking alone asks for the same effort"},
 	},
 	"sent although it is named as dropped": {
 		{geminiFields, "settings.reasoning_summary",
 			"Gemini shows no summary to a request for progress updates, which it has not"},
+		{"chutes-glm-5.2", "settings.reasoning_effort",
+			"a model that cannot reason so little does not reason"},
 	},
 	"lost as another type": {
 		{claudeWithMCP, "input.mcp_call.error.mcp_tool_execution_error.content.text input.mcp_call.error.mcp_tool_execution_error.content.text.text input.mcp_list_tools.error.http_error",
 			"the provider wrote the error, and its form is open"},
-		{newClaude, "messages.assistant.content.server_tool_use.input.query messages.assistant.content.server_tool_use.input.url",
+		{newClaude + "|" + ownOpenAI + "|" + geminiFields, "messages.assistant.content.server_tool_use.input.*",
 			"the provider wrote the call"},
 	},
 }
@@ -485,9 +526,6 @@ func TestAnUnknownFieldReachesNoProvider(t *testing.T) {
 			t.Parallel()
 			compared := 0
 			for api, named := range requests {
-				if api == "/v1/messages" && !strings.Contains(claudeFields, deployment) {
-					continue
-				}
 				for name, request := range named {
 					_, body, err := fieldsSent(t, api, deployment, request)
 					if err != nil {
@@ -702,6 +740,20 @@ func requestFields(request map[string]any) (found []requestField) {
 	return found[1:]
 }
 
+// another is a value of the same type as a leaf's, and the leaf itself where it has none.
+func another(value any) any {
+	switch value := value.(type) {
+	case string:
+		return value + "x"
+	case json.Number:
+		number, _ := value.Int64()
+		return json.Number(strconv.FormatInt(4*number+1, 10))
+	case bool:
+		return !value
+	}
+	return value
+}
+
 // holds reports whether a body holds a value somewhere: a text also inside another one, the data of a data URL
 // also alone, the JSON of a text also as JSON, and JSON also as its text, alone or on a line of a longer one.
 func holds(body, value any) bool {
@@ -716,8 +768,14 @@ func holds(body, value any) bool {
 	}
 	switch body := body.(type) {
 	case string:
-		return isText && strings.Contains(body, text) || !isText && (reflect.DeepEqual(exactJSON(body), value) ||
-			slices.ContainsFunc(strings.Split(body, "\n"), func(line string) bool { return reflect.DeepEqual(exactJSON(line), value) }))
+		if isText {
+			return strings.Contains(body, text)
+		}
+		if object, ok := exactJSON(body).(map[string]any); ok { // The arguments of a call.
+			return holds(object, value)
+		}
+		return reflect.DeepEqual(exactJSON(body), value) ||
+			slices.ContainsFunc(strings.Split(body, "\n"), func(line string) bool { return reflect.DeepEqual(exactJSON(line), value) })
 	case map[string]any:
 		if !isText && reflect.DeepEqual(body, value) {
 			return true

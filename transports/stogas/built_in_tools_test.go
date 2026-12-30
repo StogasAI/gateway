@@ -25,10 +25,11 @@ type catalogRoute struct {
 	} `json:"hostedTools"`
 }
 
-// offers reports whether the deployment runs a hosted tool, in the version if one is given.
+// offers reports whether the deployment runs a hosted tool. A version is one of Claude's, whose tool runs in no other. On
+// another model it asks for the model's own tool, because a Messages request can name none of them without a version.
 func (r catalogRoute) offers(tool, version string) bool {
 	offer, offered := r.HostedTools[tool]
-	return offered && (version == "" || slices.Contains(offer.Versions, version))
+	return offered && (version == "" || r.wire != "messages" || slices.Contains(offer.Versions, version))
 }
 
 // forces reports whether a request can make the deployment call the tool. Some models take no tool_choice, Gemini calls
@@ -372,8 +373,8 @@ func offerCachedSearch(t *testing.T, deployment string) {
 	t.Cleanup(func() { delete(offers, catalog.HostedToolWebSearchCached) })
 }
 
-// A limit says what a tool may do, reach or cost. A provider whose tool has no place for one does not get the tool, and
-// the setting goes missing alone only where it tunes the tool.
+// A limit says what a tool may reach, and for whom. A provider whose tool has no place for one does not get the tool, and
+// the setting goes missing alone only where it tunes the tool, as a cap on its calls does.
 func TestAToolGoesOnlyWithAllItsLimits(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -393,7 +394,7 @@ func TestAToolGoesOnlyWithAllItsLimits(t *testing.T) {
 	}{
 		{"web_search", ``, ``, `"filters":{"allowed_domains":["example.com"]}`, "", [3]string{kept, kept, tool}},
 		{"web_search", ``, ``, `"filters":{"blocked_domains":["example.com"]}`, "", [3]string{kept, kept, tool}},
-		{"web_search", ``, ``, `"max_uses":2`, "", [3]string{tool, kept, tool}},
+		{"web_search", ``, ``, `"max_uses":2`, "", [3]string{kept, kept, setting}},
 		{"web_search", ``, ``, `"allowed_callers":["code_execution_20260120"]`, "", [3]string{tool, kept, tool}},
 		{"web_search", ``, ``, `"allowed_callers":["direct","code_execution_20260120"]`, "", [3]string{tool, kept, tool}},
 		{"web_search", ``, ``, `"allowed_callers":["direct"]`, "", [3]string{same, kept, same}},
@@ -404,8 +405,8 @@ func TestAToolGoesOnlyWithAllItsLimits(t *testing.T) {
 		{"web_search", ``, ``, `"search_content_types":["image"]`, "", [3]string{kept, setting, setting}},
 		{"web_search", ``, ``, `"search_content_types":["image"],"image_settings":{"max_results":3}`, "image_settings tools.search_content_types", [3]string{kept, setting, setting}},
 		{"web_search_preview", ``, ``, `"user_location":{"type":"approximate","country":"SE"}`, "", [3]string{kept, kept, setting}},
-		{"web_fetch", ``, ``, `"max_uses":2`, "", [3]string{tool, kept, tool}},
-		{"web_fetch", ``, ``, `"max_content_tokens":100`, "", [3]string{tool, kept, tool}},
+		{"web_fetch", ``, ``, `"max_uses":2`, "", [3]string{tool, kept, setting}},
+		{"web_fetch", ``, ``, `"max_content_tokens":100`, "", [3]string{tool, kept, setting}},
 		{"web_fetch", ``, ``, `"filters":{"allowed_domains":["example.com"]}`, "", [3]string{tool, kept, tool}},
 		{"web_fetch", ``, ``, `"use_cache":false`, "", [3]string{tool, kept, setting}},
 		{"web_fetch", ``, ``, `"citations":{"enabled":true}`, "", [3]string{tool, kept, setting}},
@@ -469,6 +470,62 @@ func TestAToolGoesOnlyWithAllItsLimits(t *testing.T) {
 			if got != test.want[at] {
 				t.Errorf("%s with %s on %s: want %s, got %q without %q\n%s", test.kind, test.with, deployment, test.want[at], got, lost, sent)
 			}
+		}
+	}
+}
+
+// An mcp_toolset of a Messages request turns the tools of a server on and off. OpenAI's one list holds the tools that may
+// run, so its models get no server whose toolset rules single tools out, nor one without any tool, which an empty list
+// would open whole. Claude gets each toolset as written.
+func TestAServersTurnedOffToolsStayOff(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for _, test := range []struct {
+		settings, allowed string
+		missing           bool
+	}{
+		{``, "", false},
+		{`,"default_config":{"enabled":true},"configs":{"read":{"enabled":true},"list":{}}`, "", false},
+		{`,"default_config":{"enabled":false},"configs":{"read":{"enabled":true},"list":{"enabled":true},"delete":{"enabled":false}}`, `["list","read"]`, false},
+		{`,"configs":{"delete":{"enabled":false}}`, "", true},
+		{`,"default_config":{"enabled":true},"configs":{"read":{"enabled":true},"delete":{"enabled":false}}`, "", true},
+		{`,"default_config":{"enabled":false}`, "", true},
+		{`,"default_config":{"enabled":false},"configs":{"delete":{"enabled":false},"list":{}}`, "", true},
+	} {
+		toolset := `{"type":"mcp_toolset","mcp_server_name":"wiki"` + test.settings + `}`
+		for _, deployment := range []string{"openai-gpt-6-luna", "azure-gpt-5.6-sol", "anthropic-claude-haiku-5-5"} {
+			sent, lost, err := servedRequest(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":100,"messages":[{"role":"user","content":"hi"}],
+				"mcp_servers":[{"type":"url","name":"wiki","url":"https://mcp.example.com/mcp"}],"tools":[`+toolset+`]}`)
+			if err != nil {
+				t.Errorf("%s on %s: %v", toolset, deployment, err)
+				continue
+			}
+			tool := gjson.Get(sent, "tools.0")
+			if deployment == "anthropic-claude-haiku-5-5" {
+				if !sameJSON(t, []byte(tool.Raw), []byte(toolset)) || len(lost) > 0 {
+					t.Errorf("Claude gets %s without %v, want %s", tool.Raw, lost, toolset)
+				}
+			} else if test.missing {
+				if tool.Exists() || !slices.Equal(lost, []string{"tools.mcp"}) {
+					t.Errorf("%s on %s: %s without %v, want no server", toolset, deployment, sent, lost)
+				}
+			} else if tool.Get("type").Str != "mcp" || tool.Get("allowed_tools").Raw != test.allowed || len(lost) > 0 {
+				t.Errorf("%s on %s: %s without %v, want the tools %s", toolset, deployment, tool.Raw, lost, test.allowed)
+			}
+		}
+	}
+}
+
+// Only Claude reads examples of a function's input, and the record of any other model says so.
+func TestLostExamplesOfAFunctionAreNamed(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for deployment, want := range map[string][]string{
+		"anthropic-claude-haiku-5-5": nil, "aws-claude-haiku-5-5": nil,
+		"openai-gpt-6-luna": {"tools.input_examples"}, "aws-kimi-k3": {"tools.input_examples"}, "google-ai-studio-gemini-3.8-flash": {"tools.input_examples"},
+	} {
+		sent, lost, err := servedRequest(t, "/v1/messages", `{"model":"deployment:`+deployment+`","max_tokens":100,"messages":[{"role":"user","content":"hi"}],
+			"tools":[{"name":"look","input_schema":{"type":"object","properties":{"at":{"type":"string"}}},"input_examples":[{"at":"the bridge"}]},{"name":"find","input_schema":{"type":"object"},"input_examples":[]}]}`)
+		if err != nil || !slices.Equal(lost, want) || strings.Contains(sent, "the bridge") != (want == nil) {
+			t.Errorf("%s: %v, without %v, want %v\n%s", deployment, err, lost, want, sent)
 		}
 	}
 }
@@ -590,53 +647,74 @@ func TestNoMessageRefersToAMissingTool(t *testing.T) {
 }
 
 // max_tool_calls caps the calls of the tools that the provider runs. OpenAI's interface takes the field, and Claude a cap
-// on one of its web tools. A tool whose calls a provider cannot hold to it is left out, and the field goes with the last
-// of these tools, because OpenAI refuses it alone.
-func TestACapOnCallsHoldsForEveryToolThatTheProviderRuns(t *testing.T) {
+// on each of its web tools. A provider that cannot hold every tool to it runs them all, because it ends its own loop, and
+// the record then names the field. The field goes with the last of these tools, because OpenAI refuses it alone. A cap
+// that a request sets on its only such tool reaches OpenAI as the field.
+func TestACapOnCallsNeverCostsATool(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
 		look   = `{"type":"function","name":"look"}`
 		search = `{"type":"web_search"}`
+		twice  = `{"type":"web_search","max_uses":2}`
+		thrice = `{"type":"web_search","max_uses":3}`
 		fetch  = `{"type":"web_fetch"}`
 		code   = `{"type":"code_interpreter","container":{"type":"auto"}}`
 		wiki   = `{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/mcp","require_approval":"never"}`
 		video  = `{"type":"video_read","execution":"server"}`
+		capped = `"max_tool_calls":2,`
 	)
 	const astra = "openai-gpt-6.3-astra"
 	const openAI, bedrock, claude, gemini = "openai-gpt-6-luna", "aws-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-ai-studio-gemini-3.8-flash"
 	for _, test := range []struct {
-		tools, deployment string
-		// runs are the types of the tools that the provider gets, caps the places of its body that hold the cap, and lost
-		// what the record names.
+		field, tools, deployment string
+		// runs are the types of the tools that the provider gets, caps the places of its body that hold a cap of two calls,
+		// and lost the parameters that the record names.
 		runs, caps, lost string
 	}{
-		{look, openAI, "function", "max_tool_calls", ""},
-		{search, openAI, "web_search", "max_tool_calls", ""},
-		{search + "," + code + "," + wiki, openAI, "web_search code_interpreter mcp", "max_tool_calls", ""},
-		{search + "," + fetch, openAI, "web_search", "max_tool_calls", "tools.web_fetch"},
-		{fetch + "," + look, openAI, "function", "", "tools.web_fetch"},
-		{search + "," + look, bedrock, "function", "", "tools.web_search"},
-		{fetch + "," + video, astra, "video_read", "max_tool_calls", "tools.web_fetch"},
-		{video + "," + look, openAI, "function", "", "tools.video_read"},
-		{search, claude, "web_search_20250305", "tools.0.max_uses", ""},
-		{fetch + "," + look, claude, "web_fetch_20250910", "tools.0.max_uses", ""},
-		{search + "," + fetch, claude, "web_search_20250305", "tools.0.max_uses", "tools.web_fetch"},
-		{search + "," + code + "," + wiki, claude, "web_search_20250305", "tools.0.max_uses", "tools.code_interpreter tools.mcp"},
-		{code + "," + look, claude, "", "", "tools.code_interpreter"},
-		{search + "," + code + "," + look, gemini, "", "", "tools.web_search tools.code_interpreter"},
+		{capped, look, openAI, "function", "max_tool_calls", ""},
+		{capped, search, openAI, "web_search", "max_tool_calls", ""},
+		{capped, search + "," + code + "," + wiki, openAI, "web_search code_interpreter mcp", "max_tool_calls", ""},
+		{capped, search + "," + fetch, openAI, "web_search", "max_tool_calls", "tools"},
+		{capped, fetch + "," + look, openAI, "function", "", "tools"},
+		{capped, search + "," + look, bedrock, "function", "", "tools"},
+		{capped, fetch + "," + video, astra, "video_read", "max_tool_calls", "tools"},
+		{capped, video + "," + look, openAI, "function", "", "tools"},
+		{capped, look, claude, "", "", ""},
+		{capped, search, claude, "web_search_20250305", "tools.0.max_uses", ""},
+		{capped, fetch + "," + look, claude, "web_fetch_20250910", "tools.0.max_uses", ""},
+		{capped, search + "," + fetch, claude, "web_search_20250305 web_fetch_20250910", "tools.0.max_uses tools.1.max_uses", "max_tool_calls"},
+		{capped, search + "," + code + "," + wiki, claude, "web_search_20250305 code_execution_20250825 mcp_toolset", "tools.0.max_uses", "max_tool_calls"},
+		{capped, code + "," + look, claude, "code_execution_20250825", "", "max_tool_calls"},
+		{capped, look, gemini, "", "", ""},
+		{capped, search + "," + code + "," + look, gemini, "", "", "max_tool_calls"},
+		{"", twice + "," + look, openAI, "web_search function", "max_tool_calls", ""},
+		{"", twice + "," + look, claude, "web_search_20250305", "tools.0.max_uses", ""},
+		{"", twice + "," + look, gemini, "", "", "tool_settings"},
+		{"", twice + "," + code, openAI, "web_search code_interpreter", "", "tool_settings"},
+		{capped, thrice, openAI, "web_search", "max_tool_calls", ""},
+		{`"max_tool_calls":9,`, twice, openAI, "web_search", "max_tool_calls", ""},
+		{capped, thrice + "," + code, openAI, "web_search code_interpreter", "max_tool_calls", "tool_settings"},
 	} {
-		sent, lost, err := servedRequest(t, "/v1/responses", `{"model":"deployment:`+test.deployment+`","input":"hi","max_tool_calls":2,"tools":[`+test.tools+`]}`)
+		var request map[string]json.RawMessage
+		decodeExactly(t, []byte(`{"model":"deployment:`+test.deployment+`","input":"hi",`+test.field+`"tools":[`+test.tools+`]}`), &request)
+		state, err := recordedState(t, "/v1/responses", request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, sent, err := sentFields(t, state)
 		var runs, caps []string
 		for _, tool := range gjson.Get(sent, "tools.#.type").Array() {
 			runs = append(runs, tool.Str)
 		}
-		for _, place := range []string{"max_tool_calls", "tools.0.max_uses"} {
+		for _, place := range []string{"max_tool_calls", "tools.0.max_uses", "tools.1.max_uses"} {
 			if gjson.Get(sent, place).Raw == "2" {
 				caps = append(caps, place)
 			}
 		}
-		if err != nil || strings.Join(runs, " ") != test.runs || strings.Join(caps, " ") != test.caps || strings.Count(sent, `:2,`)+strings.Count(sent, `:2}`) != len(caps) || strings.Join(lost, " ") != test.lost {
-			t.Errorf("%s gets %s without %v for %s: %v", test.deployment, sent, lost, test.tools, err)
+		lost := state.Resolution.DroppedParams()
+		if err != nil || strings.Join(runs, " ") != test.runs || strings.Join(caps, " ") != test.caps || strings.Join(lost, " ") != test.lost ||
+			strings.Count(sent, `"max_uses"`)+strings.Count(sent, `"max_tool_calls"`) != len(caps) {
+			t.Errorf("%s gets %s without %v for %s%s: %v", test.deployment, sent, lost, test.field, test.tools, err)
 		}
 	}
 }

@@ -88,6 +88,13 @@ func (req *OpenAIResponsesRequest) mapClientToolSearchFunction(name string) {
 	if fn := req.Tools[idx].ResponsesToolFunction; fn != nil {
 		search.ResponsesToolToolSearch.Parameters = fn.Parameters
 	}
+	// Stogas: a function can lack both, and OpenAI refuses such a search without them.
+	if search.Description == nil {
+		search.Description = schemas.Ptr("")
+	}
+	if search.ResponsesToolToolSearch.Parameters == nil {
+		search.ResponsesToolToolSearch.Parameters = &schemas.ToolFunctionParameters{Type: "object"}
+	}
 	req.Tools[idx] = search
 
 	input := req.Input.OpenAIResponsesRequestInputArray

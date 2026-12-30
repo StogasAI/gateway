@@ -1,0 +1,6864 @@
+{
+	"shows": "What OpenAI's strict mode takes of a JSON schema and what it refuses with 400. Without strict mode it takes all of these schemas. Only objects count as levels, also behind lists, choices and references, and at most 10 of them can hold each other. GPT-5.4 nano also takes the patterns that look ahead or back.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "texts",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"title": "A",
+										"description": "B",
+										"default": "x",
+										"examples": [
+											"x"
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 38
+				}
+			}
+		},
+		{
+			"name": "lengths and a pattern",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 5,
+										"pattern": "^(?:a|b)+$"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "limits of a number",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "number",
+										"minimum": 1,
+										"maximum": 9,
+										"multipleOf": 2
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "exclusive limits",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "integer",
+										"exclusiveMinimum": 1,
+										"exclusiveMaximum": 9,
+										"format": "int32"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format date-time",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "date-time"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format date",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "date"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format time",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "time"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format duration",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "duration"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format email",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "email"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format hostname",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "hostname"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format ipv4",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "ipv4"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format ipv6",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "ipv6"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format uuid",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "an enum",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"enum": [
+											"x"
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 35
+				}
+			}
+		},
+		{
+			"name": "an enum without a type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"enum": [
+											"x",
+											1,
+											null
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "an enum with null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": [
+											"string",
+											"null"
+										],
+										"enum": [
+											"x",
+											null
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 40
+				}
+			}
+		},
+		{
+			"name": "a constant",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "integer",
+										"const": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "a list",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"minItems": 1,
+										"maxItems": 5
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "a list with first parts",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"prefixItems": [
+											{
+												"type": "number"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 47
+				}
+			}
+		},
+		{
+			"name": "a choice",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"description": "x",
+										"anyOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "a choice beside a type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "x"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "an object that can be null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": [
+											"object",
+											"null"
+										],
+										"properties": {
+											"b": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"b"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 42
+				}
+			}
+		},
+		{
+			"name": "an object without members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "words that it ignores",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"nullable": true,
+										"readOnly": true,
+										"x-word": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 39
+				}
+			}
+		},
+		{
+			"name": "a pattern of names",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"patternProperties": {
+									"b": {
+										"type": "object"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "members named as words",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"properties": {
+										"type": "string"
+									},
+									"type": {
+										"type": "string"
+									},
+									"$ref": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"properties",
+									"type",
+									"$ref"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 45
+				}
+			}
+		},
+		{
+			"name": "texts of the root",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$schema": "https://json-schema.org/draft/2020-12/schema",
+								"$id": "https://example.com/x",
+								"title": "A",
+								"description": "B"
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 47
+				}
+			}
+		},
+		{
+			"name": "a reference",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "an older reference",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/definitions/P"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"definitions": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 42
+				}
+			}
+		},
+		{
+			"name": "a reference to the root",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"anyOf": [
+											{
+												"$ref": "#"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 41
+				}
+			}
+		},
+		{
+			"name": "a root that is a reference",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"$ref": "#/$defs/P",
+								"$schema": "https://json-schema.org/draft/2020-12/schema",
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "10 levels",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "string"
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 111
+				}
+			}
+		},
+		{
+			"name": "10 levels in lists",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"a": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "array",
+																						"items": {
+																							"type": "object",
+																							"properties": {
+																								"a": {
+																									"type": "array",
+																									"items": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "array",
+																												"items": {
+																													"type": "object",
+																													"properties": {
+																														"a": {
+																															"type": "array",
+																															"items": {
+																																"type": "object",
+																																"properties": {
+																																	"a": {
+																																		"type": "array",
+																																		"items": {
+																																			"type": "object",
+																																			"properties": {
+																																				"a": {
+																																					"type": "string"
+																																				}
+																																			},
+																																			"required": [
+																																				"a"
+																																			],
+																																			"additionalProperties": false
+																																		}
+																																	}
+																																},
+																																"required": [
+																																	"a"
+																																],
+																																"additionalProperties": false
+																															}
+																														}
+																													},
+																													"required": [
+																														"a"
+																													],
+																													"additionalProperties": false
+																												}
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								}
+																							},
+																							"required": [
+																								"a"
+																							],
+																							"additionalProperties": false
+																						}
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		}
+																	},
+																	"required": [
+																		"a"
+																	],
+																	"additionalProperties": false
+																}
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												}
+											},
+											"required": [
+												"a"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 169
+				}
+			}
+		},
+		{
+			"name": "10 levels in choices",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"anyOf": [
+											{
+												"type": "object",
+												"properties": {
+													"a": {
+														"anyOf": [
+															{
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"anyOf": [
+																			{
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"anyOf": [
+																							{
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"anyOf": [
+																											{
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"anyOf": [
+																															{
+																																"type": "object",
+																																"properties": {
+																																	"a": {
+																																		"anyOf": [
+																																			{
+																																				"type": "object",
+																																				"properties": {
+																																					"a": {
+																																						"anyOf": [
+																																							{
+																																								"type": "object",
+																																								"properties": {
+																																									"a": {
+																																										"anyOf": [
+																																											{
+																																												"type": "object",
+																																												"properties": {
+																																													"a": {
+																																														"type": "string"
+																																													}
+																																												},
+																																												"required": [
+																																													"a"
+																																												],
+																																												"additionalProperties": false
+																																											},
+																																											{
+																																												"type": "null"
+																																											}
+																																										]
+																																									}
+																																								},
+																																								"required": [
+																																									"a"
+																																								],
+																																								"additionalProperties": false
+																																							},
+																																							{
+																																								"type": "null"
+																																							}
+																																						]
+																																					}
+																																				},
+																																				"required": [
+																																					"a"
+																																				],
+																																				"additionalProperties": false
+																																			},
+																																			{
+																																				"type": "null"
+																																			}
+																																		]
+																																	}
+																																},
+																																"required": [
+																																	"a"
+																																],
+																																"additionalProperties": false
+																															},
+																															{
+																																"type": "null"
+																															}
+																														]
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											},
+																											{
+																												"type": "null"
+																											}
+																										]
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							},
+																							{
+																								"type": "null"
+																							}
+																						]
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			},
+																			{
+																				"type": "null"
+																			}
+																		]
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															},
+															{
+																"type": "null"
+															}
+														]
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 201
+				}
+			}
+		},
+		{
+			"name": "10 levels in a definition",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"type": "string"
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 134
+				}
+			}
+		},
+		{
+			"name": "format uri",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "uri"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'uri' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format uri, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "uri"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format uri-reference",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "uri-reference"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'uri-reference' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format uri-reference, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "uri-reference"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format regex",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "regex"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'regex' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format regex, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "regex"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format json-pointer",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "json-pointer"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'json-pointer' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format json-pointer, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "json-pointer"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format idn-email",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "idn-email"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'idn-email' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format idn-email, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "idn-email"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format int64",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "int64"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'int64' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format int64, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "int64"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "format password",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "password"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'password' is not a valid format.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "format password, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"format": "password"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a pattern that looks ahead",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"pattern": "^(?=a)a$"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid JSON schema: regex lookaround is not supported. Found at $.properties.a.pattern.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a pattern that looks ahead, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"pattern": "^(?=a)a$"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a pattern that looks back",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"pattern": "^a(?<!b)$"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid JSON schema: regex lookaround is not supported. Found at $.properties.a.pattern.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a pattern that looks back, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"pattern": "^a(?<!b)$"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "an enum of another type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"enum": [
+											"x",
+											null
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=('properties', 'a'), enum value None does not validate against {'type': 'string'}.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an enum of another type, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"enum": [
+											"x",
+											null
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 37
+				}
+			}
+		},
+		{
+			"name": "a constant without a type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"const": "x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), schema must have a 'type' key.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a constant without a type, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"const": "x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a constant of another type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"const": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=('properties', 'a'), const value 1 does not validate against {'type': 'string'}.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a constant of another type, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"const": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "a constant object",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": [],
+										"additionalProperties": false,
+										"const": {}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=('properties', 'a'), Unexpected constant value: {}.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a constant object, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": [],
+										"additionalProperties": false,
+										"const": {}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 38
+				}
+			}
+		},
+		{
+			"name": "nothing",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), schema must have a 'type' key.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "nothing, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 28
+				}
+			}
+		},
+		{
+			"name": "a list without items",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), array schema missing items.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a list without items, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a list of anything",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a', 'items'), schema must have a 'type' key.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a list of anything, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "a list of nothing more",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "string"
+											}
+										],
+										"items": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), array schema items is not an object.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a list of nothing more, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"prefixItems": [
+											{
+												"type": "string"
+											}
+										],
+										"items": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 43
+				}
+			}
+		},
+		{
+			"name": "unique items",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"uniqueItems": true
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'uniqueItems' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "unique items, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"uniqueItems": true
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "an item to contain",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'contains' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an item to contain, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"contains": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "a count of contained items",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"minContains": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'minContains' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a count of contained items, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"minContains": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "a limit of contained items",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"maxContains": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'maxContains' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a limit of contained items, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"maxContains": 1
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "unevaluated items",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"unevaluatedItems": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'unevaluatedItems' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "unevaluated items, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"unevaluatedItems": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 36
+				}
+			}
+		},
+		{
+			"name": "oneOf",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"oneOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'oneOf' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "oneOf, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"oneOf": [
+											{
+												"type": "string"
+											},
+											{
+												"type": "null"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 40
+				}
+			}
+		},
+		{
+			"name": "allOf",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"allOf": [
+											{
+												"type": "string"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'allOf' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "allOf, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"allOf": [
+											{
+												"type": "string"
+											}
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 28
+				}
+			}
+		},
+		{
+			"name": "not",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"not": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=('properties', 'a'), Unsupported keywords ('not',).",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "not, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"not": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "if",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"if": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'if' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "if, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"if": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "then",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"then": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'then' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "then, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"then": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "else",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"else": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'else' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "else, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string",
+										"else": {
+											"type": "string",
+											"const": "x"
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "an open object",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": []
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an open object, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": []
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "an object with any members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": [],
+										"additionalProperties": true
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an object with any members, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {},
+										"required": [],
+										"additionalProperties": true
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 34
+				}
+			}
+		},
+		{
+			"name": "an object without properties",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'required' is required to be supplied and to be an array including every key in properties. Extra required key 'a' supplied.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an object without properties, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "an open object that can be null",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a', 'type', '0'), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an open object that can be null, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 33
+				}
+			}
+		},
+		{
+			"name": "an optional member",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {
+											"b": {
+												"type": "string"
+											}
+										},
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), 'required' is required to be supplied and to be an array including every key in properties. Missing 'b'.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an optional member, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {
+											"b": {
+												"type": "string"
+											}
+										},
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 39
+				}
+			}
+		},
+		{
+			"name": "a required name without a member",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a",
+									"z"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'required' is required to be supplied and to be an array including every key in properties. Extra required key 'z' supplied.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a required name without a member, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a",
+									"z"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "an object without a type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"properties": {
+											"b": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"b"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), schema must have a 'type' key.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an object without a type, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"properties": {
+											"b": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"b"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 35
+				}
+			}
+		},
+		{
+			"name": "a map",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), object schema missing properties.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a map, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 21
+				}
+			}
+		},
+		{
+			"name": "a root without a type",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'additionalProperties' is required to be supplied and to be false.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a root without a type, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 25
+				}
+			}
+		},
+		{
+			"name": "a least number of members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"minProperties": 1
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'minProperties' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a least number of members, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"minProperties": 1
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a largest number of members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"maxProperties": 1
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'maxProperties' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a largest number of members, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"maxProperties": 1
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a rule for names",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"propertyNames": {
+									"pattern": "a"
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'propertyNames' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a rule for names, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"propertyNames": {
+									"pattern": "a"
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "unevaluated members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"unevaluatedProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'unevaluatedProperties' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "unevaluated members, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"unevaluatedProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "members that depend on others",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"dependentRequired": {}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'dependentRequired' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "members that depend on others, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"dependentRequired": {}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "schemas that depend on members",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"dependentSchemas": {}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'dependentSchemas' is not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "schemas that depend on members, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"dependentSchemas": {}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 30
+				}
+			}
+		},
+		{
+			"name": "a reference with a description",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P",
+										"description": "x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=('properties', 'a'), $ref cannot have keywords {'description'}.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference with a description, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P",
+										"description": "x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "a root that is a reference with a title",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"$ref": "#/$defs/P",
+								"title": "x",
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': context=(), $ref cannot have keywords {'title'}.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a root that is a reference with a title, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"$ref": "#/$defs/P",
+								"title": "x",
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 48
+				}
+			}
+		},
+		{
+			"name": "a reference to nothing",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/Q"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), reference to component '#/$defs/Q' which was not found in the schema.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference to nothing, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/Q"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "string"
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "a reference to a member",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									},
+									"b": {
+										"$ref": "#/properties/a"
+									}
+								},
+								"required": [
+									"a",
+									"b"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'b'), reference can only point to definitions defined at the top level of the schema.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference to a member, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									},
+									"b": {
+										"$ref": "#/properties/a"
+									}
+								},
+								"required": [
+									"a",
+									"b"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 40
+				}
+			}
+		},
+		{
+			"name": "a reference to an address",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "https://example.com/x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), remote references are not permitted.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference to an address, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "https://example.com/x"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 35
+				}
+			}
+		},
+		{
+			"name": "a reference to a definition below the root",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P",
+										"$defs": {
+											"P": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=('properties', 'a'), reference to component '#/$defs/P' which was not found in the schema.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "a reference to a definition below the root, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P",
+										"$defs": {
+											"P": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 44
+				}
+			}
+		},
+		{
+			"name": "an unused definition with an optional member",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"z": {
+												"type": "string"
+											}
+										},
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': In context=(), 'required' is required to be supplied and to be an array including every key in properties. Missing 'z'.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "an unused definition with an optional member, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"z": {
+												"type": "string"
+											}
+										},
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 49
+				}
+			}
+		},
+		{
+			"name": "11 levels",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"type": "string"
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': 11 levels of nesting exceeds limit of 10.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "11 levels, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"type": "string"
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 120
+				}
+			}
+		},
+		{
+			"name": "11 levels in lists",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"a": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "array",
+																						"items": {
+																							"type": "object",
+																							"properties": {
+																								"a": {
+																									"type": "array",
+																									"items": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "array",
+																												"items": {
+																													"type": "object",
+																													"properties": {
+																														"a": {
+																															"type": "array",
+																															"items": {
+																																"type": "object",
+																																"properties": {
+																																	"a": {
+																																		"type": "array",
+																																		"items": {
+																																			"type": "object",
+																																			"properties": {
+																																				"a": {
+																																					"type": "array",
+																																					"items": {
+																																						"type": "object",
+																																						"properties": {
+																																							"a": {
+																																								"type": "string"
+																																							}
+																																						},
+																																						"required": [
+																																							"a"
+																																						],
+																																						"additionalProperties": false
+																																					}
+																																				}
+																																			},
+																																			"required": [
+																																				"a"
+																																			],
+																																			"additionalProperties": false
+																																		}
+																																	}
+																																},
+																																"required": [
+																																	"a"
+																																],
+																																"additionalProperties": false
+																															}
+																														}
+																													},
+																													"required": [
+																														"a"
+																													],
+																													"additionalProperties": false
+																												}
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								}
+																							},
+																							"required": [
+																								"a"
+																							],
+																							"additionalProperties": false
+																						}
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		}
+																	},
+																	"required": [
+																		"a"
+																	],
+																	"additionalProperties": false
+																}
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												}
+											},
+											"required": [
+												"a"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': 11 levels of nesting exceeds limit of 10.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "11 levels in lists, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"properties": {
+												"a": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "array",
+																"items": {
+																	"type": "object",
+																	"properties": {
+																		"a": {
+																			"type": "array",
+																			"items": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "array",
+																						"items": {
+																							"type": "object",
+																							"properties": {
+																								"a": {
+																									"type": "array",
+																									"items": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "array",
+																												"items": {
+																													"type": "object",
+																													"properties": {
+																														"a": {
+																															"type": "array",
+																															"items": {
+																																"type": "object",
+																																"properties": {
+																																	"a": {
+																																		"type": "array",
+																																		"items": {
+																																			"type": "object",
+																																			"properties": {
+																																				"a": {
+																																					"type": "array",
+																																					"items": {
+																																						"type": "object",
+																																						"properties": {
+																																							"a": {
+																																								"type": "string"
+																																							}
+																																						},
+																																						"required": [
+																																							"a"
+																																						],
+																																						"additionalProperties": false
+																																					}
+																																				}
+																																			},
+																																			"required": [
+																																				"a"
+																																			],
+																																			"additionalProperties": false
+																																		}
+																																	}
+																																},
+																																"required": [
+																																	"a"
+																																],
+																																"additionalProperties": false
+																															}
+																														}
+																													},
+																													"required": [
+																														"a"
+																													],
+																													"additionalProperties": false
+																												}
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								}
+																							},
+																							"required": [
+																								"a"
+																							],
+																							"additionalProperties": false
+																						}
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		}
+																	},
+																	"required": [
+																		"a"
+																	],
+																	"additionalProperties": false
+																}
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												}
+											},
+											"required": [
+												"a"
+											],
+											"additionalProperties": false
+										}
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 185
+				}
+			}
+		},
+		{
+			"name": "11 levels in a definition",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"type": "object",
+																														"properties": {
+																															"a": {
+																																"type": "string"
+																															}
+																														},
+																														"required": [
+																															"a"
+																														],
+																														"additionalProperties": false
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": true
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"error": {
+						"message": "Invalid schema for response_format 'x': 11 levels of nesting exceeds limit of 10.",
+						"type": "invalid_request_error",
+						"param": "text.format.schema",
+						"code": "invalid_json_schema"
+					}
+				}
+			}
+		},
+		{
+			"name": "11 levels in a definition, not strict",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses/input_tokens",
+				"body": {
+					"model": "gpt-6-luna",
+					"input": "Say hi.",
+					"text": {
+						"format": {
+							"type": "json_schema",
+							"name": "x",
+							"schema": {
+								"type": "object",
+								"properties": {
+									"a": {
+										"$ref": "#/$defs/P"
+									}
+								},
+								"required": [
+									"a"
+								],
+								"additionalProperties": false,
+								"$defs": {
+									"P": {
+										"type": "object",
+										"properties": {
+											"a": {
+												"type": "object",
+												"properties": {
+													"a": {
+														"type": "object",
+														"properties": {
+															"a": {
+																"type": "object",
+																"properties": {
+																	"a": {
+																		"type": "object",
+																		"properties": {
+																			"a": {
+																				"type": "object",
+																				"properties": {
+																					"a": {
+																						"type": "object",
+																						"properties": {
+																							"a": {
+																								"type": "object",
+																								"properties": {
+																									"a": {
+																										"type": "object",
+																										"properties": {
+																											"a": {
+																												"type": "object",
+																												"properties": {
+																													"a": {
+																														"type": "object",
+																														"properties": {
+																															"a": {
+																																"type": "string"
+																															}
+																														},
+																														"required": [
+																															"a"
+																														],
+																														"additionalProperties": false
+																													}
+																												},
+																												"required": [
+																													"a"
+																												],
+																												"additionalProperties": false
+																											}
+																										},
+																										"required": [
+																											"a"
+																										],
+																										"additionalProperties": false
+																									}
+																								},
+																								"required": [
+																									"a"
+																								],
+																								"additionalProperties": false
+																							}
+																						},
+																						"required": [
+																							"a"
+																						],
+																						"additionalProperties": false
+																					}
+																				},
+																				"required": [
+																					"a"
+																				],
+																				"additionalProperties": false
+																			}
+																		},
+																		"required": [
+																			"a"
+																		],
+																		"additionalProperties": false
+																	}
+																},
+																"required": [
+																	"a"
+																],
+																"additionalProperties": false
+															}
+														},
+														"required": [
+															"a"
+														],
+														"additionalProperties": false
+													}
+												},
+												"required": [
+													"a"
+												],
+												"additionalProperties": false
+											}
+										},
+										"required": [
+											"a"
+										],
+										"additionalProperties": false
+									}
+								}
+							},
+							"strict": false
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "response.input_tokens",
+					"input_tokens": 143
+				}
+			}
+		}
+	]
+}

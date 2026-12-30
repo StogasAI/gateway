@@ -31,15 +31,15 @@ var Certifications = []string{
 // record holds has its name there (request_params). The names are ours and not the client's, so the records of a call
 // hold no text of a request. A deployment that lacks one of the tools leaves out that tool alone.
 var RequestParams = map[string]bool{
-	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": false,
+	"access_programs": false, "cache_control": true, "client_metadata": false, "context_management": true,
 	"conversation": false, "diagnostics": true, "encryption_keys": false, "frequency_penalty": true, "image": true,
 	"include": false, "labels": true, "logit_bias": false, "logprobs": false, "max_output_tokens": false,
-	"max_tool_calls": false, "metadata": false, "model": false, "parallel_tool_calls": true, "plugins": false,
+	"max_tool_calls": true, "metadata": false, "model": false, "parallel_tool_calls": true, "plugins": false,
 	"policy": false, "prediction": true, "presence_penalty": true, "previous_response_id": false,
 	"prompt_cache_key": true, "prompt_cache_options": true, "prompt_cache_retention": true, "provider": false,
 	"reasoning_context": true, "reasoning_effort": true, "reasoning_enabled": true, "reasoning_max_tokens": true,
 	"reasoning_mode": false, "reasoning_summary": true, "repetition_penalty": true, "request_country": false,
-	"response_format": false, "safeguards": false, "safety_identifier": true, "seed": true, "service_tier": true,
+	"response_format": false, "safeguards": true, "safety_identifier": true, "seed": true, "service_tier": true,
 	"session_id": false, "stop_sequences": false, "store": false, "stream": false, "stream_options": false,
 	"task_budget": true, "temperature": true, "tool_choice": false, ToolSettings: true, "tools": true, "top_k": true,
 	"top_logprobs": false, "top_p": true, "truncation": true, UnknownFields: true, "user": true, "verbosity": true,
@@ -49,8 +49,7 @@ const (
 	// ToolSettings is the parameter that a request sets with what only tunes one of its tools, such as the context size
 	// of a web search or the grammar of a custom tool.
 	ToolSettings = "tool_settings"
-	// UnknownFields is the parameter that a request sets with any field, or any value of anthropic-beta, that the
-	// gateway does not know.
+	// UnknownFields is the parameter that a request sets with any field that the gateway does not know.
 	UnknownFields = "unknown_fields"
 )
 

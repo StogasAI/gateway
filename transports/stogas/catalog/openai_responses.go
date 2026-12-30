@@ -9,9 +9,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
-// Some parts of a request have a place only in OpenAI's Responses API: its compaction and what its models
-// encrypt for an agent. They rule out a deployment on another interface. Whether a deployment on this one takes
-// them is its provider's to say, so the gateway sends them as the client wrote them.
+// Some parts of a request have a place only in OpenAI's Responses API: a compaction that the input asks for or holds, and
+// what its models encrypt for an agent. They rule out a deployment on another interface. Whether a deployment on this one
+// takes them is its provider's to say, so the gateway sends them as the client wrote them.
 
 // speaksOpenAIResponses reports whether the deployment gets a request on route over OpenAI's Responses API,
 // as the client wrote it.
@@ -29,9 +29,6 @@ func (d Deployment) servesOpenAIModel(route Route) bool {
 // onlyOnOpenAIResponses returns the path of the first part of a Responses request that no other interface
 // has a place for, or "".
 func onlyOnOpenAIResponses(raw map[string]json.RawMessage) string {
-	if compactsAtThreshold(raw) {
-		return "context_management"
-	}
 	for index, entry := range rawjson.Items(raw["input"]) {
 		item, _ := rawjson.Object(entry)
 		if kind := rawStringValue(item["type"]); kind == CompactionTriggerItem || kind == string(schemas.ResponsesMessageTypeCompaction) {

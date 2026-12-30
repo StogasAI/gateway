@@ -379,6 +379,11 @@ func (s ProviderState) at(provider schemas.ModelProvider, d Deployment, route Ro
 // container of a run that the input sends back. So of what a request reads, only the stores that Gemini searches and
 // the container that a request names for Claude remain.
 func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Route) (ProviderState, bool) {
+	_, runsCode := d.HostedTools[HostedToolCodeInterpreter]
+	runsCode = runsCode && d.UsesClaudeWire()
+	if s.claude.path != "" && !runsCode {
+		return s, false
+	}
 	if d.keepsProviderState(provider, route) {
 		if provider == schemas.Azure {
 			// Azure gives no container a network, and refuses a policy that asks for one (capture
@@ -397,9 +402,8 @@ func (s ProviderState) on(provider schemas.ModelProvider, d Deployment, route Ro
 	if len(s.Fields) == 0 {
 		return s, true
 	}
-	_, runsCode := d.HostedTools[HostedToolCodeInterpreter]
 	gemini := d.runsGemini()
-	if !gemini && !(runsCode && d.UsesClaudeWire()) {
+	if !gemini && !runsCode {
 		return s, false
 	}
 	on := ProviderState{Tunnel: s.Tunnel}

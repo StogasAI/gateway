@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -150,8 +151,9 @@ func TestRecordedCompactionsPassThrough(t *testing.T) {
 	}
 }
 
-// OpenAI's compaction has a place only in OpenAI's Responses API, so it rules out a deployment on another
-// interface. One on this API gets it as written, and its provider says whether it compacts.
+// The items of OpenAI's compaction have a place only in OpenAI's Responses API, so they rule out a deployment on
+// another interface. One on this API gets them as written, and its provider says whether it compacts. A model without the
+// setting that asks for a compaction reads the whole conversation, which the record says.
 func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const turns = `{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}`
@@ -159,6 +161,7 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 	const otherAccount = "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."
 	for _, test := range []struct {
 		name, path, model, fields, err string
+		named                          bool
 	}{
 		{name: "OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`},
 		{name: "OpenAI without a threshold", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":[{"type":"compaction"}]`},
@@ -166,13 +169,18 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "a trigger", model: "provider:openai gpt-5.6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
 		{name: "a compaction item alone", model: "deployment:azure-gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"}]`},
 		{name: "skips other providers for OpenAI", model: "gpt-5.6-luna", fields: `"provider":{"only":["openai"]},"input":[{"type":"compaction","id":"cmp_1","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`},
-		{name: "GPT on AWS", model: "deployment:aws-gpt-6-luna", fields: `"input":"hi","context_management":[{"type":"compaction"}]`},
+		{name: "GPT on AWS", model: "deployment:aws-gpt-6-luna", fields: `"input":"hi","context_management":[{"type":"compaction"}]`, named: true},
+		{name: "GPT on Google Cloud", model: "deployment:google-cloud-gpt-6-luna", fields: `"input":"hi","context_management":[{"type":"compaction"}]`},
+		{name: "another author's model", model: "deployment:azure-kimi-k3.1-pro", fields: `"input":"hi","context_management":[{"type":"compaction"}]`, named: true},
+		{name: "Gemini", model: "deployment:google-cloud-gemini-3.8-flash", fields: `"input":"hi","context_management":[{"type":"compaction"}]`, named: true},
 		{name: "a trigger on Google Cloud", model: "deployment:google-cloud-gpt-6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
 		{name: "a trigger for another author's model", model: "deployment:aws-grok-4.7", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
-		{name: "Claude refuses the field", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, err: "context_management" + refused},
+		{name: "Claude", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, named: true},
 		{name: "Claude refuses a trigger", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: "input[2].type" + refused},
 		{name: "Claude refuses an item", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: "input[0].type" + refused},
-		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, err: "context_management is not supported on deployment openai-gpt-5.6-luna. Remove it or choose another deployment."},
+		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, named: true},
+		{name: "Claude's edits on Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}`, named: true},
+		{name: "an edit that keeps everything", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`},
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item that no reply of the gateway returned", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."},
@@ -183,7 +191,7 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 			if path == "" {
 				path = "/v1/responses"
 			}
-			_, err := compactionState(t, path, `{"model":"`+test.model+`",`+test.fields+`}`)
+			state, err := compactionState(t, path, `{"model":"`+test.model+`",`+test.fields+`}`)
 			if test.err != "" {
 				if err == nil || err.Error() != test.err || catalog.PublicError(err).StatusCode != 400 {
 					t.Fatalf("expected %q, got %v", test.err, err)
@@ -192,6 +200,9 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatal(err)
+			}
+			if named := slices.Contains(state.Resolution.DroppedParams(), "context_management"); named != test.named {
+				t.Fatalf("the record names %v", state.Resolution.DroppedParams())
 			}
 		})
 	}

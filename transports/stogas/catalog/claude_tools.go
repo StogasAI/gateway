@@ -57,6 +57,37 @@ func ClaudeToolDate(rawType string) string {
 	return ""
 }
 
+// renameClaudeTools writes Claude's web search, web fetch and code execution as another model's own tools: only Claude's
+// have a name beside a type with a version, and OpenAI's code interpreter names the container that it makes.
+func (r *ResolvedRequest) renameClaudeTools() {
+	if r.responses == nil || r.UsesClaudeWire() {
+		return
+	}
+	named := func(tool schemas.ResponsesTool) bool {
+		return tool.Name != nil && slices.Contains([]schemas.ResponsesToolType{schemas.ResponsesToolTypeWebSearch, schemas.ResponsesToolTypeWebFetch,
+			schemas.ResponsesToolTypeCodeInterpreter}, tool.Type)
+	}
+	if slices.ContainsFunc(r.responses.Tools, named) {
+		tools := slices.Clone(r.responses.Tools)
+		for index := range tools {
+			if tool := &tools[index]; named(*tool) {
+				tool.Name = nil
+				if code := tool.ResponsesToolCodeInterpreter; tool.Type == schemas.ResponsesToolTypeCodeInterpreter && (code == nil || code.Container == nil) {
+					tool.ResponsesToolCodeInterpreter = &schemas.ResponsesToolCodeInterpreter{Container: map[string]any{"type": "auto"}}
+				}
+			}
+		}
+		r.responses.Tools = tools
+	}
+	if choice := r.responses.ToolChoice; choice != nil && choice.ResponsesToolChoiceStruct != nil {
+		if kind := string(choice.ResponsesToolChoiceStruct.Type); ClaudeToolDate(kind) != "" {
+			chosen := *choice.ResponsesToolChoiceStruct
+			chosen.Type = schemas.ResponsesToolChoiceType(CanonicalResponsesToolType(kind))
+			r.responses.ToolChoice = &schemas.ResponsesToolChoice{ResponsesToolChoiceStruct: &chosen}
+		}
+	}
+}
+
 // WebToolLetsCodeCall reports whether a web search or web fetch tool lets code that Claude writes
 // call it, which Anthropic names dynamic filtering: the tool lists a caller other than direct, or
 // it lists none and its version is of February 2026 or later, whose default is code execution.

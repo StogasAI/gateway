@@ -354,7 +354,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		request.ResponsesParameters.Include = resolution.includeEncryptedReasoning(request.ResponsesParameters.Include)
 		resolution.responses, resolution.settingItems = &request, variants.settingItems
 		resolution.keepClaudeToolVersions()
-		resolution.tools = variants.tools
+		resolution.tools = variants.tools.on(selection.deployment)
 		resolution.clientCalls = slices.ContainsFunc(request.Input.OpenAIResponsesRequestInputArray, func(item schemas.ResponsesMessage) bool {
 			return item.Type != nil && (*item.Type == schemas.ResponsesMessageTypeFunctionCall || *item.Type == schemas.ResponsesMessageTypeCustomToolCall)
 		})
@@ -383,6 +383,8 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 	// logit_bias decides which tokens the reply holds, so only a deployment that applies it serves
 	// the request. Others refuse it or answer without it.
 	_, biased := raw["logit_bias"]
+	// So does a stop sequence decide where the reply ends, which OpenAI's Responses API has no field for.
+	stops := route == RouteResponses && !rawJSONEmpty(raw["stop_sequences"])
 	// Core leaves an access program out for every provider but OpenAI, and no reply would say so.
 	program := route == RouteResponses && selectsAccessProgram(raw["access_programs"])
 	// A deployment that ran a prewarm without the field would bill for a reply that nobody asked for.
@@ -403,6 +405,9 @@ func filterRequestParameters(selections []routingSelection, raw map[string]json.
 		}
 		if err == nil && biased && !selection.deployment.Sampling.LogitBias {
 			err = selection.deployment.NoPlace("logit_bias")
+		}
+		if err == nil && stops && !selection.deployment.UsesClaudeWire() && !selection.deployment.bridges(route) {
+			err = selection.deployment.NoPlace("stop_sequences")
 		}
 		openAIResponses := selection.deployment.speaksOpenAIResponses(route)
 		if err == nil && program && !(openAIResponses && selection.provider == schemas.OpenAI) {

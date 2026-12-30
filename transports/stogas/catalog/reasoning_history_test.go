@@ -1,9 +1,34 @@
 package catalog
 
 import (
+	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
+
+// TestAConversationWithoutClaudesOwnPartsLeavesClaudesAsItIs takes them out for another author's model, while a fallback
+// to Claude gets the same input.
+func TestAConversationWithoutClaudesOwnPartsLeavesClaudesAsItIs(t *testing.T) {
+	const attribution = `{"role":"system","content":[{"type":"input_text","text":"` + claudeCodeAttribution + ` cc_version=2.1.358;"},{"type":"input_text","text":"Be brief."}]}`
+	for _, conversation := range []string{
+		`[` + attribution + `,{"role":"user","content":"One"},{"role":"system","clear_at":"next_user_message","content":"In French."},{"role":"user","content":"Two"}]`,
+		`[` + attribution + `,{"role":"user","content":"One"},{"role":"assistant","content":[{"type":"output_text","text":"Un"},{"type":"compaction","summary":"They counted."},{"type":"output_text","text":"Next?"}]},{"role":"user","content":"Two"}]`,
+		`[` + attribution + `,{"role":"user","content":"Look."},{"type":"function_call","call_id":"call_1","name":"zoom","arguments":"{}","toolset_name":"computer"},{"type":"function_call_output","call_id":"call_1","toolset_name":"computer","output":"Done."}]`,
+	} {
+		var shared, sent []schemas.ResponsesMessage
+		for _, input := range []*[]schemas.ResponsesMessage{&shared, &sent} {
+			if err := json.Unmarshal([]byte(conversation), input); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if read := withoutClaudesOwn(shared); reflect.DeepEqual(read, sent) || !reflect.DeepEqual(shared, sent) {
+			t.Errorf("%s: the other model reads %#v, and the shared input is %#v", conversation, read, shared)
+		}
+	}
+}
 
 // Each deployment takes back at most one format of reasoning, the one that it returns.
 func TestEachDeploymentReadsTheReasoningThatItReturns(t *testing.T) {

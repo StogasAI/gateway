@@ -1,0 +1,236 @@
+package stogas
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/tidwall/gjson"
+
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+)
+
+// The deployments that stand for each form in which another author's model reads a Messages request.
+var messagesReaders = []string{"openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "aws-gpt-6-luna", "google-cloud-gemini-3.8-flash", "azure-kimi-k3.1-pro", "google-cloud-grok-4.7"}
+
+// Each request that Claude Code sends runs on the models of other authors too. They get every text of the conversation
+// and every function, OpenAI's models without their strict mode, and testdata/claude-code/other-models.golden lists what
+// each goes without. go test -update rewrites the file after a change that the review of its diff accepts.
+func TestClaudeCodeRunsOnOtherModels(t *testing.T) {
+	catalogtest.UseFallback(t)
+	file, err := os.Open(filepath.Join("testdata", "claude-code", "requests.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var report strings.Builder
+	lines := bufio.NewScanner(file)
+	lines.Buffer(nil, 1<<20)
+	for lines.Scan() {
+		var record claudeCodeRequest
+		var client map[string]any
+		if err := json.Unmarshal(lines.Bytes(), &record); err != nil {
+			t.Fatal(err)
+		}
+		decodeExactly(t, record.Body, &client)
+		for _, deployment := range messagesReaders {
+			fmt.Fprintf(&report, "== %s on %s\n", record.Name, deployment)
+			state, err := stateOf(t, "/v1/messages", deployment, client)
+			if err != nil {
+				fmt.Fprintf(&report, "refused: %v\n", err)
+				continue
+			}
+			sent, body, err := sentFields(t, state)
+			if err != nil {
+				t.Fatalf("%s on %s: %v", record.Name, deployment, err)
+			}
+			if lost := append(state.Resolution.DroppedParams(), state.Resolution.DroppedFields()...); len(lost) > 0 {
+				fmt.Fprintf(&report, "without %s\n", strings.Join(lost, ", "))
+			}
+			for _, text := range conversationTexts(client) {
+				if attributes := strings.HasPrefix(text, "x-anthropic-billing-header:"); holds(sent, text) == attributes {
+					t.Errorf("%s on %s: the body holds %.80q: %v", record.Name, deployment, text, attributes)
+				}
+			}
+			gjson.Get(string(record.Body), "tools").ForEach(func(_, tool gjson.Result) bool {
+				// OpenAI and Azure have a search of their own for the one that Claude Code runs.
+				name := tool.Get("name").Str
+				if name == "ToolSearch" && gjson.Get(body, `tools.#(type=="tool_search")`).Exists() {
+					name = "tool_search"
+				}
+				if schema := tool.Get("input_schema"); schema.Exists() && (!holds(sent, name) || !holds(sent, exactJSON(schema.Raw))) {
+					t.Errorf("%s on %s: no %s", record.Name, deployment, tool.Get("name").Str)
+				}
+				return true
+			})
+			gjson.Get(body, "tools").ForEach(func(_, tool gjson.Result) bool {
+				if onResponses := tool.Get("parameters").Exists(); onResponses && tool.Get("type").Str == "function" && tool.Get("strict").Raw != "false" {
+					t.Errorf("%s on %s: %s has strict %s", record.Name, deployment, tool.Get("name").Str, tool.Get("strict").Raw)
+				}
+				return true
+			})
+		}
+	}
+	path := filepath.Join("testdata", "claude-code", "other-models.golden")
+	if *updateGolden {
+		if err := os.WriteFile(path, []byte(report.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want, err := os.ReadFile(path); err != nil || string(want) != report.String() {
+		t.Errorf("other models get other fields than %s lists (%v):\n%s", path, err, report.String())
+	}
+}
+
+// conversationTexts are the texts of a Messages request that a model reads: its prompts, the inputs of its calls and
+// what its tools returned.
+func conversationTexts(request map[string]any) []string {
+	var texts []string
+	var read func(value any, anyText bool)
+	read = func(value any, anyText bool) {
+		switch value := value.(type) {
+		case string:
+			if strings.TrimSpace(value) != "" {
+				texts = append(texts, value)
+			}
+		case []any:
+			for _, part := range value {
+				read(part, anyText)
+			}
+		case map[string]any:
+			for name, part := range value {
+				if anyText || name == "text" || name == "content" {
+					read(part, anyText)
+				} else if name == "input" {
+					read(part, true)
+				}
+			}
+		}
+	}
+	read(request["system"], false)
+	read(request["messages"], false)
+	return texts
+}
+
+// TestWhatOnlyClaudeReadsInAConversation sends other models what Claude's API alone knows inside a conversation.
+func TestWhatOnlyClaudeReadsInAConversation(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const user, answer = `{"role":"user","content":"%s"}`, `{"role":"assistant","content":"%s"}`
+	once := `{"role":"system","clear_at":"next_user_message","content":"Answer in French."}`
+	call := `{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}}]}`
+	result := `{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Seen."}]}`
+	look := `,"tools":[{"name":"look","input_schema":{"type":"object","properties":{}}}]`
+	const compacts = `,"context_management":{"edits":[{"type":"compact_20260112"}]}`
+	for name, test := range map[string]struct {
+		messages, more string
+		has, lacks     []string
+	}{
+		"a system message for one turn that a user message follows": {
+			messages: fmt.Sprintf(user, "One") + "," + once + "," + fmt.Sprintf(answer, "Un") + "," + fmt.Sprintf(user, "Two"),
+			has:      []string{"One", "Un", "Two"}, lacks: []string{"French", "clear_at"},
+		},
+		"a system message for one turn that a result follows": {
+			messages: fmt.Sprintf(user, "One") + "," + once + "," + call + "," + result, more: look,
+			has: []string{"One", "Seen."}, lacks: []string{"French", "clear_at"},
+		},
+		"a system message for this turn": {
+			messages: fmt.Sprintf(user, "One") + "," + fmt.Sprintf(answer, "Un") + "," + fmt.Sprintf(user, "Two") + "," + once,
+			has:      []string{"One", "Un", "Two", "Answer in French."}, lacks: []string{"clear_at"},
+		},
+		"a system message that stays": {
+			messages: fmt.Sprintf(user, "One") + "," + strings.Replace(once, "next_user_message", "never", 1) + "," + fmt.Sprintf(answer, "Un") + "," + fmt.Sprintf(user, "Two"),
+			has:      []string{"Answer in French."}, lacks: []string{"clear_at"},
+		},
+		"a summary of what was before": {
+			messages: fmt.Sprintf(user, "One") + `,{"role":"assistant","content":[{"type":"text","text":"Un"},{"type":"compaction","content":"They counted."},{"type":"text","text":"Next?"}]},` + fmt.Sprintf(user, "Two"),
+			more:     `,"system":"Be brief."` + compacts, has: []string{"Be brief.", "They counted.", "Next?", "Two"}, lacks: []string{"One", "Un\"", "compaction"},
+		},
+		"the last of two summaries": {
+			messages: `{"role":"assistant","content":[{"type":"compaction","content":"The first."}]},` + fmt.Sprintf(user, "One") + `,{"role":"assistant","content":[{"type":"compaction","content":"The second."}]},` + fmt.Sprintf(user, "Two"),
+			more:     compacts, has: []string{"The second.", "Two"}, lacks: []string{"The first.", "One"},
+		},
+		"the line with which Claude Code names itself": {
+			messages: fmt.Sprintf(user, "One"), more: `,"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.358.f3d; cc_entrypoint=cli;"},{"type":"text","text":"Be brief."}]`,
+			has: []string{"One", "Be brief."}, lacks: []string{"cc_version"},
+		},
+		"a call of a computer's toolset": {
+			messages: fmt.Sprintf(user, "Open the menu.") + `,{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"left_click","toolset_name":"computer","input":{"coordinate":[81,92]}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","toolset_name":"computer","content":"Clicked."}]}`,
+			has: []string{"left_click", "coordinate", "Clicked."}, lacks: []string{"toolset_name", `"computer"`},
+		},
+		"the state of a browser": {
+			messages: fmt.Sprintf(user, "Open the report.") + `,{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"new_tab","toolset_name":"browser","input":{}}]},` +
+				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","toolset_name":"browser","content":[{"type":"text","text":"Opened."},{"type":"browser_state","tabs":[{"tab_id":"tab_1","title":"The report","url":"https://example.com/report","active":true}]}]}]}`,
+			has: []string{"new_tab", "Opened.", "The report", "https://example.com/report"}, lacks: []string{"toolset_name", "as_written"},
+		},
+	} {
+		request := `{"model":"deployment:%s","max_tokens":2048,"messages":[` + test.messages + `]` + test.more + `}`
+		for _, deployment := range messagesReaders {
+			sent, _, err := servedRequest(t, "/v1/messages", fmt.Sprintf(request, deployment))
+			if err != nil {
+				t.Errorf("%s on %s: %v", name, deployment, err)
+				continue
+			}
+			for _, text := range test.has {
+				if !strings.Contains(sent, text) {
+					t.Errorf("%s on %s: no %q in %s", name, deployment, text, sent)
+				}
+			}
+			for _, text := range test.lacks {
+				if strings.Contains(sent, text) {
+					t.Errorf("%s on %s: %q in %s", name, deployment, text, sent)
+				}
+			}
+		}
+	}
+}
+
+// TestLoadedToolsKeepTheirNames sends the result with which Claude Code loads a deferred tool. OpenAI and Azure search tools
+// themselves, and every other model reads the name of the tool that it can call now.
+func TestLoadedToolsKeepTheirNames(t *testing.T) {
+	catalogtest.UseFallback(t)
+	const schema = `"input_schema":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`
+	const conversation = `"max_tokens":2048,"messages":[{"role":"user","content":"Find Ana."},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_81","name":"ToolSearch","input":{"query":"customers"}}]},` +
+		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_81","content":[{"type":"tool_reference","tool_name":"find_customer"}]}]}]`
+	request := func(deployment, search, customer, more string) string {
+		return `{"model":"deployment:` + deployment + `",` + conversation + `,"tools":[{"name":"ToolSearch",` + search + `},{"name":"find_customer",` + customer + schema + `}]` + more + `}`
+	}
+	for _, deployment := range messagesReaders {
+		searches := deployment == "openai-gpt-5.6-sol" || deployment == "azure-gpt-5.6-sol"
+		for name, test := range map[string]struct {
+			body   string
+			search bool
+		}{
+			"a deferred tool": {request(deployment, `"description":"Finds tools.",`+schema, `"defer_loading":true,`, ""), searches},
+			// OpenAI refuses a search without a description or parameters, which can both be empty.
+			"a search without a description": {request(deployment, `"input_schema":{"type":"object"}`, `"defer_loading":true,`, ""), searches},
+			"no deferred tool":               {request(deployment, schema, "", ""), false},
+			"a choice of the search":         {request(deployment, schema, `"defer_loading":true,`, `,"tool_choice":{"type":"tool","name":"ToolSearch"}`), false},
+		} {
+			// Kimi can be forced to call no function.
+			if name == "a choice of the search" && deployment == "azure-kimi-k3.1-pro" {
+				continue
+			}
+			sent, _, err := servedRequest(t, "/v1/messages", test.body)
+			if err != nil {
+				t.Errorf("%s on %s: %v", name, deployment, err)
+				continue
+			}
+			if !test.search {
+				if !strings.Contains(sent, "Loaded tool: find_customer") || !strings.Contains(sent, `"ToolSearch"`) || strings.Contains(sent, "tool_reference") {
+					t.Errorf("%s on %s: sent %s", name, deployment, sent)
+				}
+				continue
+			}
+			tool, output := gjson.Get(sent, `tools.#(type=="tool_search")`), gjson.Get(sent, `input.#(type=="tool_search_output")`)
+			if !tool.Get("description").Exists() || tool.Get("parameters.type").Str != "object" || output.Get("tools.0.name").Str != "find_customer" ||
+				gjson.Get(sent, `input.#(type=="tool_search_call").call_id`).Str != "toolu_81" || output.Get("call_id").Str != "toolu_81" {
+				t.Errorf("%s on %s: sent %s", name, deployment, sent)
+			}
+		}
+	}
+}

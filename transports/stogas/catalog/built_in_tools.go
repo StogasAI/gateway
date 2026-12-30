@@ -7,30 +7,33 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"github.com/tidwall/gjson"
 )
 
 // Every model that calls functions takes a request's functions and custom tools. Any other tool belongs to some
 // providers: one that the provider runs, one that its models know by the type alone, or one that the gateway does not
 // know. Another provider refuses the type, or runs something else under it.
 //
-// So a deployment gets such a tool as the client wrote it, or not at all. The deployments that take every tool of a
-// request serve it. When none of them can, those that lack the fewest serve it without the tools that they lack: the
-// model may leave a tool unused, so every client reads a reply without its calls. Bifrost, LiteLLM, agentgateway,
-// AxonHub and the AI SDK leave a tool out too. A tool_choice that asks for a missing tool refuses the request, because
-// no reply could hold what it asks for. The record of a call names the loss (tools in policy.RequestParams), and a
-// policy can refuse it (routing.dropParameters).
+// So a deployment gets such a tool as the client wrote it, but for the version in the name of one of Claude's, or not
+// at all. The deployments that take every tool of a request serve it. When none of them can, those that lack the
+// fewest serve it without the tools that they lack: the model may leave a tool unused, so every client reads a reply
+// without its calls. Bifrost, LiteLLM, agentgateway, AxonHub and the AI SDK leave a tool out too. A tool_choice that
+// asks for a missing tool refuses the request, because no reply could hold what it asks for. The record of a call
+// names the loss (tools in policy.RequestParams), and a policy can refuse it (routing.dropParameters).
 
 // toolNeed is what a tool needs of a deployment.
 type toolNeed struct {
 	kind schemas.ResponsesToolType
 	// hosted is the tool that the provider runs, or empty for one that the client runs.
 	hosted HostedTool
-	// version is the version of one of Claude's tools that the request names.
+	// version is the version of one of Claude's tools that the request names. Another model runs its own tool of that
+	// kind, as a Messages request can name none of them without a version.
 	version string
 	// wires are those that have a place for every limit that the request sets on the tool.
 	wires [toolWires]bool
@@ -81,11 +84,11 @@ func (d *Deployment) takesTool(need toolNeed, provider schemas.ModelProvider, ro
 		}
 	}
 	offer, offered := d.HostedTools[need.hosted]
-	if !offered || need.version != "" && !slices.Contains(offer.Versions, need.version) ||
-		need.pinned && !offer.RunsMCPToolListing() {
+	if !offered || need.pinned && !offer.RunsMCPToolListing() {
 		return false
 	}
-	if _, runsCode := d.HostedTools[HostedToolCodeInterpreter]; need.code && !runsCode {
+	if _, runsCode := d.HostedTools[HostedToolCodeInterpreter]; wire == toolWireClaude &&
+		(need.version != "" && !slices.Contains(offer.Versions, need.version) || need.code && !runsCode) {
 		return false
 	}
 	// Azure makes images with a deployment of the customer's own, which the tool has to name.
@@ -122,10 +125,12 @@ var toolSettings = [toolWires]map[HostedTool][]string{
 	},
 }
 
-// toolLimits are the settings that say what a tool may do, reach or cost. Without one the tool could do what the client
+// toolLimits are the settings that say what a tool may reach, and for whom. Without one the tool could do what the client
 // ruled out, so a deployment whose wire has no place for one does not get the tool. Every other setting tunes the tool,
-// which goes without it (tuningLost).
-var toolLimits = []string{"allowed_callers", "connector_id", "container", "filters", "headers", "max_content_tokens", "max_uses", "tunnel_id"}
+// which goes without it (tuningLost). So does one that says how often the tool runs or how much it reads (max_uses,
+// max_content_tokens and the request's max_tool_calls): every provider ends its own loop, Anthropic's after ten calls,
+// and a model that lost its search would answer without one.
+var toolLimits = []string{"allowed_callers", "connector_id", "container", "filters", "headers", "tunnel_id"}
 
 // hasSetting reports whether the wire has a place for a setting of a tool.
 func (w toolWire) hasSetting(hosted HostedTool, name string) bool {
@@ -148,8 +153,27 @@ func (w toolWire) holdsLimits(hosted HostedTool, tool map[string]json.RawMessage
 	case hosted == HostedToolMCP && w == toolWireClaude:
 		// Claude's connector runs each call without asking, and takes the names of a server's tools alone.
 		return rawStringValue(tool["require_approval"]) == "never" && rawjson.Kind(tool["allowed_tools"]) != '{'
+	case hosted == HostedToolMCP:
+		return listsServerTools(tool)
 	case hosted == HostedToolCodeInterpreter:
 		return w.holdsContainer(tool["container"])
+	}
+	return true
+}
+
+// listsServerTools reports whether a list of the tools that a server may run, which is all that OpenAI's interface has
+// (allowed_tools), says what the toolset of a Messages request does. No list rules single tools out, and an empty one lets
+// every tool run.
+func listsServerTools(toolset map[string]json.RawMessage) bool {
+	if gjson.GetBytes(toolset["default_config"], "enabled").Raw == "false" {
+		names, _ := rawStringListValue(toolset["allowed_tools"])
+		return len(names) > 0
+	}
+	configs, _ := rawObjectValue(toolset["tool_configs"])
+	for _, config := range configs {
+		if gjson.GetBytes(config, "enabled").Raw == "false" {
+			return false
+		}
 	}
 	return true
 }
@@ -167,17 +191,25 @@ func (w toolWire) holdsContainer(container json.RawMessage) bool {
 	return w == toolWireOpenAI || (object || !rawJSONValueSet(container)) && len(files) == 0 && (reach == "" || reach == "disabled")
 }
 
-// tuningLost lists, for each wire, the settings of a request's hosted tools that it has no place for and that only tune
-// the tools, as paths.
-func tuningLost(tools json.RawMessage) (lost [toolWires]unknownFields) {
-	for _, entry := range rawjson.Items(tools) {
-		tool, _ := rawjson.Object(entry)
+// tuningLost lists, for each wire, the settings of a request's tools that it has no place for and that only tune the
+// tools, as paths. Of a function's, only Claude reads examples of its input.
+func tuningLost(raw json.RawMessage) (lost [toolWires]unknownFields) {
+	tools, _ := splitTools(raw)
+	lone := loneToolCap(tools)
+	for _, tool := range tools {
 		hosted, runs := HostedToolOf(tool)
 		if !runs {
+			if examples, _ := rawjson.Array(tool["input_examples"]); len(examples) > 0 && rawStringValue(tool["type"]) == "function" {
+				lost[toolWireOpenAI].add("tools.input_examples")
+				lost[toolWireGemini].add("tools.input_examples")
+			}
 			continue
 		}
 		for wire := range toolWires {
 			for _, name := range slices.Sorted(maps.Keys(tool)) {
+				if name == "max_uses" && lone != nil && wire == toolWireOpenAI {
+					continue // The cap of the request holds it (capLoneTool).
+				}
 				if rawJSONValueSet(tool[name]) && !wire.hasSetting(hosted, name) && !slices.Contains(toolLimits, name) &&
 					!slices.Contains([]string{"type", "name", "cache_control", asWrittenField}, name) {
 					lost[wire].add("tools." + name)
@@ -191,17 +223,50 @@ func tuningLost(tools json.RawMessage) (lost [toolWires]unknownFields) {
 	return lost
 }
 
-// caps reports whether the wire holds the calls of a hosted tool to the request's max_tool_calls. Claude caps each web
-// tool by itself (capture anthropic/web-search-and-fetch), so one cap on two of them would let twice the calls run, and
-// neither its MCP connector nor its code execution takes a cap. Gemini has none.
-func (w toolWire) caps(hosted HostedTool, searches bool) bool {
-	switch {
-	case w == toolWireOpenAI || hosted == "" || hosted == HostedToolToolSearch || hosted == HostedToolPrograms:
-		return true
-	case w == toolWireClaude:
-		return hosted == HostedToolWebSearch || hosted == HostedToolWebFetch && !searches
+// loneToolCap is the max_uses of the only tool whose calls the provider runs, or nil. A cap on the calls of the whole
+// request holds that tool to it too.
+func loneToolCap(tools []map[string]json.RawMessage) json.RawMessage {
+	var lone map[string]json.RawMessage
+	for _, tool := range tools {
+		switch hosted, runs := HostedToolOf(tool); {
+		case !runs || hosted == HostedToolToolSearch || hosted == HostedToolPrograms:
+		case lone != nil:
+			return nil
+		default:
+			lone = tool
+		}
 	}
-	return false
+	if uses := lone["max_uses"]; rawJSONValueSet(uses) {
+		return uses
+	}
+	return nil
+}
+
+// losesCallCap reports whether the provider runs a tool of the request without regard to max_tool_calls. OpenAI's
+// interface takes the field. Claude caps each web tool by itself (capture anthropic/web-search-and-fetch), so one cap
+// on two of them lets twice the calls run, and neither its MCP connector nor its code execution takes a cap. Gemini has
+// none.
+func (r *ResolvedRequest) losesCallCap() bool {
+	run := slices.DeleteFunc(slices.Clone(r.tools.listed), func(tool HostedTool) bool { return tool == HostedToolToolSearch || tool == HostedToolPrograms })
+	switch wire := r.Deployment.toolWire(); {
+	case wire == toolWireOpenAI || len(run) == 0:
+		return false
+	case wire == toolWireClaude:
+		return len(run) > 1 || run[0] != HostedToolWebSearch && run[0] != HostedToolWebFetch
+	}
+	return true
+}
+
+// capLoneTool writes the cap of the request's only hosted tool as the cap of the request, which is the one that OpenAI's
+// interface has.
+func (r *ResolvedRequest) capLoneTool() {
+	if r.responses == nil || r.Bridged() || r.Deployment.toolWire() != toolWireOpenAI {
+		return
+	}
+	uses, set := rawIntValue(loneToolCap(r.pricing.RawTools))
+	if most := r.responses.MaxToolCalls; set && (most == nil || *most > uses) {
+		r.responses.MaxToolCalls, r.pricing.RawBody["max_tool_calls"] = &uses, json.RawMessage(strconv.Itoa(uses))
+	}
 }
 
 // builtInTools are the tools of a request that not every deployment takes.
@@ -285,7 +350,8 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 			list(toolSlot{index, member}, nested)
 		}
 	}
-	capped, stores := rawJSONValueSet(raw["max_tool_calls"]), 0
+	stores := 0
+	ownContainer := readClaudeContainer(raw[containerField]).sent != nil
 	for _, other := range others {
 		tool := other.tool
 		if written, unknown := toolAsWritten(tool); unknown {
@@ -312,7 +378,11 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 			name = rawType
 		}
 		for wire := range toolWires {
-			need.wires[wire] = wire.holdsLimits(hosted, tool) && (!capped || wire.caps(hosted, hosts[HostedToolWebSearch]))
+			need.wires[wire] = wire.holdsLimits(hosted, tool)
+		}
+		if hosted == HostedToolCodeInterpreter && ownContainer {
+			// Only Claude runs code in the container of a Messages request, beside the skills in it.
+			need.wires[toolWireOpenAI], need.wires[toolWireGemini] = false, false
 		}
 		if hosted == HostedToolFileSearch {
 			// Google runs only the last of several (capture google-ai-studio/generate-content-file-search).

@@ -11,22 +11,25 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"github.com/tidwall/gjson"
 )
 
 // A request field is a requirement or a preference. A requirement is something that its provider
-// documents as a guarantee: what the reply holds and how it is structured, a limit on the output or
-// on what a tool may do, what the request may cost at most, or where its data is kept. A deployment
-// that cannot meet one does not serve the request. A preference only tunes how the model samples,
-// how much it writes, how fast it answers, how its provider caches the prompt, or which tools the
-// model may use, which providers document as a tendency, as best effort or as advice. A deployment
-// that has no control for a preference serves the request without it, because the reply still means
-// what the client asked for, costs no more than the deployment's own prices and keeps no more
-// data. So one set of parameters works for every model, and one that a provider lacks never
-// costs a request its fallbacks. OpenRouter ignores a parameter that a provider lacks unless the
-// request sets require_parameters, Anthropic's and Google's OpenAI-compatible endpoints ignore
-// these fields, and LiteLLM's proxy drops them with drop_params. The record and the reply name what
-// a deployment went without, and a policy that needs a parameter applied says so
-// (routing.dropParameters).
+// documents as a guarantee: what the reply holds and how it is structured, a limit on the output or on
+// what a tool may reach, what the request may cost at most, or where its data is kept. A deployment
+// that cannot meet one does not serve the request. A preference only tunes how the model samples, how
+// much it writes, how fast it answers, how its provider caches the prompt, which tools the model may
+// use, or how often, which providers document as a tendency, as best effort or as advice. A cap on the
+// calls of a provider's tool is one of them, because every provider ends its own loop of calls and a
+// model that lost its search would answer without one. A deployment that has no control for a
+// preference serves the request without it, because the reply still means what the client asked for,
+// costs no more than the deployment's own prices and keeps no more data. So one set of parameters works
+// for every model, and one that a provider lacks never costs a request its fallbacks. OpenRouter
+// ignores a parameter that a provider lacks unless the request sets require_parameters, Anthropic's and
+// Google's OpenAI-compatible endpoints ignore these fields, and LiteLLM's proxy drops them with
+// drop_params. The record and the reply name what a deployment went without, and a policy that needs a
+// parameter applied says so (routing.dropParameters).
 //
 // preference is how deployments serve one of these parameters.
 type preference struct {
@@ -97,6 +100,15 @@ var preferences = map[string]preference{
 	// openai/image-context-compression).
 	"image": {carried: func(r *ResolvedRequest) bool { return r.Provider == schemas.OpenAI && r.WireRoute() == RouteResponses },
 		responses: func(p *schemas.ResponsesParameters) { p.Image = nil }},
+	// How many calls of its own tools the provider runs for the request.
+	"max_tool_calls": {carried: func(r *ResolvedRequest) bool { return !r.RunsGeminiModel() }, lost: (*ResolvedRequest).losesCallCap,
+		responses: func(p *schemas.ResponsesParameters) { p.MaxToolCalls = nil }},
+	// What the provider cuts out of a long conversation before the model reads it (managesContext).
+	"context_management": {carried: (*ResolvedRequest).managesContext, lost: func(r *ResolvedRequest) bool {
+		return !r.managesContext() && !keepsWholeContext(r.params.value("context_management"))
+	}, chat: func(p *schemas.ChatParameters) { p.ContextManagement = nil }, responses: func(p *schemas.ResponsesParameters) { p.ContextManagement = nil }},
+	// Claude judges the calls of its reply for Claude Code, which judges them itself where a reply says nothing.
+	"safeguards": {carried: (*ResolvedRequest).UsesClaudeWire},
 	// Only Anthropic's own API says why a request missed its prompt cache. Core leaves the field out elsewhere.
 	"diagnostics": {carried: func(r *ResolvedRequest) bool { return r.Provider == schemas.Anthropic }},
 	// Without automatic truncation, input that exceeds the context window fails as it does by
@@ -125,6 +137,23 @@ var preferences = map[string]preference{
 	policy.ToolSettings: {lost: func(r *ResolvedRequest) bool { return len(r.lostToolSettings()) > 0 }},
 	// A field that the gateway does not know reaches a provider only inside a tool (unvetted).
 	policy.UnknownFields: {lost: func(r *ResolvedRequest) bool { return len(r.unknownFields()) > 0 }},
+}
+
+// managesContext reports whether the provider takes the request's context_management: Claude's edits, an object, or the
+// compaction of OpenAI's models, a list, which AWS refuses. Without it the model reads the whole conversation.
+func (r *ResolvedRequest) managesContext() bool {
+	if rawjson.Kind(r.params.value("context_management")) == '{' {
+		return r.UsesClaudeWire()
+	}
+	return r.takesResponsesControls() && !r.runsOpenAIOnBedrock()
+}
+
+// keepsWholeContext reports whether Claude's edits cut nothing, as the one that Claude Code sends with most requests: it
+// keeps all of the conversation's thinking.
+func keepsWholeContext(edits json.RawMessage) bool {
+	return rawjson.Kind(edits) == '{' && !slices.ContainsFunc(gjson.GetBytes(edits, "edits").Array(), func(edit gjson.Result) bool {
+		return edit.Get("type").Str != "clear_thinking_20251015" || edit.Get("keep").Str != "all"
+	})
 }
 
 // takesTemperature reports whether the model samples at the temperature of a request. OpenAI's models refuse one
@@ -479,12 +508,14 @@ func (r *ResolvedRequest) KeepCarriedPreferences() {
 	}
 	r.keepCarriedPromptCacheOptions(r.pricing.RawBody)
 	r.keepCarriedContent()
+	r.capLoneTool()
+	r.renameClaudeTools()
+	r.stateStrictness()
 	if r.responses != nil {
 		r.responses.Tools = r.lackedToolFields().leaveOut(r.responses.Tools)
 	}
 	if r.responses != nil && r.Bridged() {
-		// It caps the calls of tools that the provider runs, and a deployment that takes the cap on Chat Completions has
-		// none (toolWire.caps).
+		// It caps the calls of tools that the provider runs, and a deployment on Chat Completions has none.
 		r.responses.MaxToolCalls = nil
 	}
 }

@@ -54,9 +54,22 @@ type hostedToolUse struct {
 	codeRuns, filled bool
 	// altered reports a hosted tool with a field that the gateway does not know, which can change what the tool does.
 	altered bool
+	// codeForWeb says that code interpreter stands in the sets only for Claude's code, which its web tools let call them.
+	codeForWeb bool
 	// features are the parts of the request that a business associate agreement can leave out besides the hosted tools
 	// (requestFeatures), each once.
 	features []string
+}
+
+// on is the use of the hosted tools at a deployment. Another model than Claude runs its own web tools, which no code calls.
+func (u hostedToolUse) on(deployment *Deployment) hostedToolUse {
+	if !u.codeForWeb || deployment.UsesClaudeWire() {
+		return u
+	}
+	for _, tools := range []*[]HostedTool{&u.listed, &u.enabled, &u.reached, &u.first} {
+		*tools = slices.DeleteFunc(slices.Clone(*tools), func(tool HostedTool) bool { return tool == HostedToolCodeInterpreter })
+	}
+	return u
 }
 
 // requestFacts are the request fields that policies read about tools and messages. Every
@@ -118,6 +131,10 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 		}
 		result.hosted.waiting = sync.OnceValue(func() waitingCalls { return readWaitingCalls(raw["input"]) })
 		callsFirst := sync.OnceValue(func() []HostedTool { return result.hosted.waiting().first() })
+		runsCode := slices.ContainsFunc(list, func(entry NamespacedTool) bool {
+			hosted, _ := HostedToolOf(entry.Tool)
+			return hosted == HostedToolCodeInterpreter
+		})
 		for _, entry := range list {
 			if tool, unknown := toolAsWritten(entry.Tool); unknown {
 				result.addUnknownTool(tool)
@@ -153,6 +170,7 @@ func readRequestTools(route Route, raw map[string]json.RawMessage) requestTools 
 				// A Claude web tool that code may call runs Anthropic's code execution wherever the
 				// tool itself runs, whose offer states what its container keeps.
 				if codeCalls {
+					result.hosted.codeForWeb = !runsCode
 					result.hosted.listed = addHostedTool(result.hosted.listed, HostedToolCodeInterpreter)
 					if types[kind] || first {
 						result.hosted.enabled = addHostedTool(result.hosted.enabled, HostedToolCodeInterpreter)

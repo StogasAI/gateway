@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/bridge"
+	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -18,7 +19,8 @@ import (
 // only OpenAI's models call by its type as one of a function (bridge.CallAsFunction). No record names what goes,
 // because a conversation that moves to another provider loses its reasoning whatever the client sends. The
 // request's checks have refused history that no deployment takes back, and an approval that
-// lets a call run where no server can (checkMCPCalls). It also puts each output behind a call
+// lets a call run where no server can (checkMCPCalls). Any model but Claude also gets none of what only Claude takes
+// out of a conversation (withoutClaudesOwn). It also puts each output behind a call
 // where the deployment wants one (bridge.CallsForOutputs), and right behind it where the interface wants that order
 // (bridge.ResultsBehindCalls). Translate reads what remains.
 func (r *ResolvedRequest) KeepReadableHistory() error {
@@ -35,6 +37,13 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 			}
 			r.responses.Tools = tools
 		}
+		if !r.UsesClaudeWire() {
+			input = withoutClaudesOwn(input)
+		}
+		// On OpenAI's Responses core does so, once it has made a search of OpenAI's own of what it can.
+		if r.Bridged() || r.Deployment.toolWire() == toolWireGemini {
+			input = bridge.ToolReferencesAsText(input)
+		}
 		input = r.readableResponsesInput(input)
 		if !r.takesUnaskedOutputs() {
 			input = bridge.CallsForOutputs(input)
@@ -45,6 +54,59 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 		r.responses.Input.OpenAIResponsesRequestInputArray = input
 	}
 	return nil
+}
+
+// withoutClaudesOwn is an input as another author's model reads it, without what only Claude's API knows:
+//   - A system message for one turn (clear_at) goes once a user message follows it.
+//   - A call of Claude's computer or browser toolset becomes one of a function.
+//   - A summary of Claude's (compact_20260112) stands for everything before it but the system prompt
+//     (https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), so it is the message with which the
+//     conversation starts.
+//   - The line with which Claude Code names itself (claudeCodeAttribution) differs in each conversation, so no other
+//     provider's prompt cache could read the system prompt and the tools after it again.
+func withoutClaudesOwn(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
+	input = bridge.ToolsetCallsAsFunctions(anthropicprovider.WithoutClearedMessages(input))
+	for index, item := range slices.Backward(input) {
+		if item.Content == nil {
+			continue
+		}
+		blocks := item.Content.ContentBlocks
+		at := len(blocks) - 1
+		for at >= 0 && blocks[at].ResponsesOutputMessageContentCompaction == nil {
+			at--
+		}
+		if at < 0 {
+			continue
+		}
+		start := 0
+		for start < index && systemMessage(&input[start]) {
+			start++
+		}
+		summary := blocks[at].ResponsesOutputMessageContentCompaction.Summary
+		opening := []schemas.ResponsesMessage{{
+			Type: new(schemas.ResponsesMessageTypeMessage), Role: new(schemas.ResponsesInputMessageRoleUser), Content: &schemas.ResponsesMessageContent{ContentStr: &summary},
+		}}
+		if rest := blocks[at+1:]; len(rest) > 0 {
+			item.Content = &schemas.ResponsesMessageContent{ContentBlocks: rest}
+			opening = append(opening, item)
+		}
+		input = slices.Concat(input[:start], opening, input[index+1:])
+		break
+	}
+	if len(input) == 0 || input[0].Content == nil {
+		return input
+	}
+	// Core takes the line out in place, and every candidate shares the input.
+	request := schemas.BifrostResponsesRequest{Input: slices.Clone(input)}
+	content := *input[0].Content
+	content.ContentBlocks = slices.Clone(content.ContentBlocks)
+	request.Input[0].Content = &content
+	request.ExtractAnthropicBillingHeader()
+	return request.Input
+}
+
+func systemMessage(item *schemas.ResponsesMessage) bool {
+	return item.Role != nil && (*item.Role == schemas.ResponsesInputMessageRoleSystem || *item.Role == schemas.ResponsesInputMessageRoleDeveloper)
 }
 
 // invalidLoadedTool names the value that keeps a tool of the client's own searches from decoding.

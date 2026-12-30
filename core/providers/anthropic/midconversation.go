@@ -54,6 +54,23 @@ func lastUserItem(items []schemas.ResponsesMessage) int {
 	return -1
 }
 
+// WithoutClearedMessages returns items as a model reads them that knows no system message for one turn: without those that
+// Claude would no longer read, and without the field, which no other provider has.
+func WithoutClearedMessages(items []schemas.ResponsesMessage) []schemas.ResponsesMessage {
+	if !slices.ContainsFunc(items, func(item schemas.ResponsesMessage) bool { return item.ClearAt != nil }) {
+		return items
+	}
+	lastUser := lastUserItem(items)
+	read := make([]schemas.ResponsesMessage, 0, len(items))
+	for i, item := range items {
+		if !clearedBy(item.ClearAt, i, lastUser) {
+			item.ClearAt = nil
+			read = append(read, item)
+		}
+	}
+	return read
+}
+
 // lastUserMessage returns the index of the last user message, or -1.
 func lastUserMessage(messages []AnthropicMessage) int {
 	for i := len(messages) - 1; i >= 0; i-- {

@@ -132,7 +132,7 @@ func (d *plannedDeployment) request() ResolvedRequest {
 		StandardOnly: input.standardOnly,
 		policyModel:  d.model, Provider: d.selection.provider, Deployment: *d.selection.deployment,
 		policyTime: input.now, policyBudget: input.policyBudget, policyBodyBytes: input.bodyBytes,
-		tools: variants.tools, policyFacts: variants.facts, policyArrival: &input.Arrival,
+		tools: variants.tools.on(d.selection.deployment), policyFacts: variants.facts, policyArrival: &input.Arrival,
 		providerState: d.state, requestedTier: variants.tier, params: variants.params,
 	}
 }
