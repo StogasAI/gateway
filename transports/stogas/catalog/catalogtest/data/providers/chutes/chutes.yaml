@@ -1,6 +1,0 @@
-providers:
-  name: Chutes
-  websiteUrl: https://chutes.example
-  stogasByok: true
-  stogasManaged: true
-  companyId: chutes

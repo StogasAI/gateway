@@ -71,7 +71,6 @@ type summary struct {
 type groupSummary struct {
 	AuthorID       shown `json:"authorId"`
 	Name           shown `json:"name"`
-	Notes          shown `json:"notes"`
 	RetirementDate shown `json:"retirementDate"`
 	StogasByok     shown `json:"stogasByok"`
 	StogasManaged  shown `json:"stogasManaged"`
@@ -151,14 +150,14 @@ type partFacts struct {
 // partDeployment is a deployment as its part holds it, which names its shared facts by position.
 type partDeployment struct {
 	compiledDeployment
-	Pricing position                       `json:"pricing"`
-	Routes  map[string]partDeploymentRoute `json:"routes"`
+	AccountOptions position                       `json:"accountOptions"`
+	DataHandling   position                       `json:"dataHandling"`
+	Pricing        position                       `json:"pricing"`
+	Routes         map[string]partDeploymentRoute `json:"routes"`
 }
 
 type partDeploymentRoute struct {
-	AccountOptions   position `json:"accountOptions"`
 	Capabilities     position `json:"capabilities"`
-	DataHandling     position `json:"dataHandling"`
 	DocumentFormats  position `json:"documentFormats"`
 	HostedTools      position `json:"hostedTools"`
 	InputLimits      position `json:"inputLimits"`
@@ -185,13 +184,13 @@ func (f *partFacts) deployments(held map[string]partDeployment) (map[string]*com
 	deployments := make(map[string]*compiledDeployment, len(held))
 	for id, named := range held {
 		deployment := named.compiledDeployment
-		ok := fact(&deployment.Pricing, f.Pricing, named.Pricing)
+		ok := fact(&deployment.AccountOptions, f.AccountOptions, named.AccountOptions) &&
+			fact(&deployment.DataHandling, f.DataHandling, named.DataHandling) &&
+			fact(&deployment.Pricing, f.Pricing, named.Pricing)
 		deployment.Routes = make(map[string]compiledDeploymentRoute, len(named.Routes))
 		for routeID, named := range named.Routes {
 			var route compiledDeploymentRoute
-			ok = ok && fact(&route.AccountOptions, f.AccountOptions, named.AccountOptions) &&
-				fact(&route.Capabilities, f.Capabilities, named.Capabilities) &&
-				fact(&route.DataHandling, f.DataHandling, named.DataHandling) &&
+			ok = ok && fact(&route.Capabilities, f.Capabilities, named.Capabilities) &&
 				fact(&route.DocumentFormats, f.DocumentFormats, named.DocumentFormats) &&
 				fact(&route.HostedTools, f.HostedTools, named.HostedTools) &&
 				fact(&route.InputLimits, f.InputLimits, named.InputLimits) &&
@@ -233,8 +232,8 @@ type chainHashes map[string]map[string]string
 
 // compiledCatalog is a release as the gateway reads it at an instant: each place with the places
 // that directly contain it, the companies, the graph with the hash of each of its chains, what each
-// dated state changes of both, the day that each selector of a record that has retired retired, and
-// every path that the root summarizes, by model.
+// dated state changes of both, the day that each selector of a record that has retired retired, the
+// models that the catalog lists by their names, and every path that the root summarizes, by model.
 type compiledCatalog struct {
 	Locations map[string][]string `json:"locations"`
 	Companies map[string]company  `json:"companies"`
@@ -242,6 +241,7 @@ type compiledCatalog struct {
 	Chains    chainHashes         `json:"chains"`
 	Schedule  []scheduleEntry     `json:"schedule"`
 	Retired   map[string]string   `json:"retired"`
+	Models    namespace           `json:"models"`
 	// Unsupported holds each selector that names only what Stogas does not serve.
 	Unsupported map[string]bool         `json:"unsupported"`
 	Paths       map[string][]servedPath `json:"-"`

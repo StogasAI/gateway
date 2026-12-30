@@ -1,0 +1,19 @@
+# Prices from the Cloud Billing Catalog (Agent Platform, Gemini 3.8 Flash), reviewed 2026-11-20:
+# https://cloud.google.com/skus and https://cloud.google.com/model-garden/pricing
+
+shared:
+  routeIds: [google-cloud-agent-platform-generate-content]
+  upstream: { model: gemini-3.8-flash }
+  pricing:
+    input_tokens: { per_mill_tokens: '1.5' }
+    cached_input_tokens: { per_mill_tokens: '0.15' }
+    output_tokens: { per_mill_tokens: '7.5' }
+deployments:
+  google-cloud-gemini-3.8-flash:
+    upstream: { inferenceGeo: global }
+  google-cloud-gemini-3.8-flash-eu:
+    upstream: { inferenceGeo: eu }
+    priceMultiplier: '1.1'
+  google-cloud-gemini-3.8-flash-us:
+    upstream: { inferenceGeo: us }
+    priceMultiplier: '1.1'

@@ -1,25 +1,23 @@
-models:
-  authorId: anthropic
-  name: Claude Sonnet 5.5
-  groupIds: [claude-sonnet]
-  contextWindowTokens: 1000000
-  maxOutputTokens: 128000
-  inputModalities: [text, image]
-  outputModalities: [text]
-  # A forced tool choice, any or a named tool, returns 400.
-  capabilities:
-    toolChoice: false
-  # It turns off by the thinking type between_tools, under which the model only writes short updates
-  # between its tool calls. Reviewed 2026-12-22:
-  # https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off
-  reasoning: optional
-  reasoningEfforts: [low, medium, high, xhigh, max]
-  reasoningDefault: high
-  openWeights: false
-  sampling:
-    temperature: false
-    topP: false
-    topK: false
-  releaseDate: 2026-09-28
-  knowledgeCutoff: 2026-06-01
-  succeeds: claude-sonnet-5
+name: Claude Sonnet 5.5
+groupIds: [claude-sonnet]
+contextWindowTokens: 1000000
+maxOutputTokens: 128000
+inputModalities: [text, image]
+outputModalities: [text]
+# A forced tool choice, any or a named tool, returns 400.
+capabilities:
+  toolChoice: false
+# It turns off by the thinking type between_tools, under which the model only writes short updates
+# between its tool calls. Reviewed 2026-12-22:
+# https://platform.claude.com/docs/en/build-with-claude/thinking/turn-off
+reasoning: optional
+reasoningEfforts: [low, medium, high, xhigh, max]
+reasoningDefault: high
+openWeights: false
+sampling:
+  temperature: false
+  topP: false
+  topK: false
+releaseDate: 2026-09-28
+knowledgeCutoff: 2026-06-01
+succeeds: claude-sonnet-5

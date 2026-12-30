@@ -1,5 +1,0 @@
-groups:
-  authorId: openai
-  name: 'GPT-5 Search API'
-  type: tier
-  parentIds: [gpt-5]

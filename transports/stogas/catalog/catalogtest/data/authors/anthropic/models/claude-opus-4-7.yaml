@@ -1,19 +1,17 @@
-models:
-  authorId: anthropic
-  name: Claude Opus 4.7
-  groupIds: [claude-opus]
-  contextWindowTokens: 1000000
-  maxOutputTokens: 128000
-  inputModalities: [text, image]
-  outputModalities: [text]
-  reasoning: optional
-  reasoningEfforts: [low, medium, high, xhigh, max]
-  reasoningDefault: none
-  openWeights: false
-  sampling:
-    temperature: false
-    topP: false
-    topK: false
-  releaseDate: 2026-04-16
-  knowledgeCutoff: 2026-01-01
-  succeeds: claude-opus-4-6
+name: Claude Opus 4.7
+groupIds: [claude-opus]
+contextWindowTokens: 1000000
+maxOutputTokens: 128000
+inputModalities: [text, image]
+outputModalities: [text]
+reasoning: optional
+reasoningEfforts: [low, medium, high, xhigh, max]
+reasoningDefault: none
+openWeights: false
+sampling:
+  temperature: false
+  topP: false
+  topK: false
+releaseDate: 2026-04-16
+knowledgeCutoff: 2026-01-01
+succeeds: claude-opus-4-6

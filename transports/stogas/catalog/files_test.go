@@ -159,12 +159,18 @@ func (r testRelease) record(kind, id string) map[string]any {
 	return r.records(kind, id)[id].(map[string]any)
 }
 
-// setFact gives a deployment a value of a shared fact of its own on every route.
+// setFact gives a deployment a value of a shared fact of its own, on the record or else on every
+// route.
 func (r testRelease) setFact(id, field string, value any) {
-	facts := r.part("deployments", id)["facts"].(map[string]any)
+	facts, record := r.part("deployments", id)["facts"].(map[string]any), r.record("deployments", id)
 	facts[field] = append(facts[field].([]any), value)
-	for _, route := range r.record("deployments", id)["routes"].(map[string]any) {
-		route.(map[string]any)[field] = len(facts[field].([]any)) - 1
+	position := len(facts[field].([]any)) - 1
+	if _, own := record[field]; own {
+		record[field] = position
+		return
+	}
+	for _, route := range record["routes"].(map[string]any) {
+		route.(map[string]any)[field] = position
 	}
 }
 
@@ -784,8 +790,8 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 			}
 		}, "which the gateway does not hold"},
 		"Stogas's own account with a prompt cache for each account": {func(r testRelease) {
-			route := r.record("deployments", "chutes-kimi-k3")["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
-			handling := maps.Clone(r.part("deployments", "chutes-kimi-k3")["facts"].(map[string]any)["dataHandling"].([]any)[int(route["dataHandling"].(float64))].(map[string]any))
+			record := r.record("deployments", "chutes-kimi-k3")
+			handling := maps.Clone(r.part("deployments", "chutes-kimi-k3")["facts"].(map[string]any)["dataHandling"].([]any)[int(record["dataHandling"].(float64))].(map[string]any))
 			handling["isolatedPromptCache"] = true
 			r.setFact("chutes-kimi-k3", "dataHandling", handling)
 		}, "which every customer shares"},
@@ -809,9 +815,12 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		"a deployment that names no price list": {func(r testRelease) {
 			delete(r.record("deployments", deployment), "pricing")
 		}, "names a fact that its part does not hold"},
-		"a route that names no data handling": {func(r testRelease) {
+		"a deployment that names no data handling": {func(r testRelease) {
+			delete(r.record("deployments", deployment), "dataHandling")
+		}, "names a fact that its part does not hold"},
+		"a route that names no capabilities": {func(r testRelease) {
 			for _, route := range r.record("deployments", deployment)["routes"].(map[string]any) {
-				delete(route.(map[string]any), "dataHandling")
+				delete(route.(map[string]any), "capabilities")
 			}
 		}, "names a fact that its part does not hold"},
 		"a negative position": {func(r testRelease) {

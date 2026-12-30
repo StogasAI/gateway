@@ -1,36 +1,35 @@
 # A route that Stogas does not serve, which the gateway never reads.
-routes:
-  providerId: openai
-  interface: responses
-  acceptedInterfaces: [responses]
-  batch: true
-  inputModalities: [text, image]
-  capabilities:
-    streaming: false
-    functionCalling: true
-    parallelFunctionCalling: true
-    customTools: true
-    toolSearch: true
-    programmaticToolCalling: true
-    implicitPromptCaching: true
-    explicitPromptCaching: true
-    structuredOutputs: true
-    systemMessages: true
-    toolChoice: true
-    toolChoiceNone: true
-    toolResultImages: true
-    toolResultDocuments: false
-  sampling:
-    temperature: true
-    topP: true
-    topK: false
-    frequencyPenalty: true
-    presencePenalty: true
-    repetitionPenalty: false
-    seed: true
-    logitBias: true
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: 30
-    trainingUse: false
+
+interface: responses
+acceptedInterfaces: [responses]
+batch: true
+inputModalities: [text, image]
+capabilities:
+  streaming: false
+  functionCalling: true
+  parallelFunctionCalling: true
+  customTools: true
+  toolSearch: true
+  programmaticToolCalling: true
+  implicitPromptCaching: true
+  explicitPromptCaching: true
+  structuredOutputs: true
+  systemMessages: true
+  toolChoice: true
+  toolChoiceNone: true
+  toolResultImages: true
+  toolResultDocuments: false
+sampling:
+  temperature: true
+  topP: true
+  topK: false
+  frequencyPenalty: true
+  presencePenalty: true
+  repetitionPenalty: false
+  seed: true
+  logitBias: true
+dataHandling:
+  processingLocation: world
+  storageLocation: unknown
+  retentionDays: 30
+  trainingUse: false

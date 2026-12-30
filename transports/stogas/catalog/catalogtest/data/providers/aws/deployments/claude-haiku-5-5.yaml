@@ -1,0 +1,22 @@
+# Prices from the AWS Price List (AmazonBedrockFoundationModels), reviewed 2026-11-03 to 2026-11-05:
+# https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/index.json
+# API support, limits and retention from the model card, reviewed 2026-11-03:
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html
+
+shared:
+  routeIds: [aws-bedrock-runtime-messages]
+  pricing:
+    input_tokens: { per_mill_tokens: '0.1', per_mill_context_gt_100k: '0.5' }
+    cached_input_tokens: { per_mill_tokens: '0.01', per_mill_context_gt_100k: '0.05' }
+    cache_write_5m_input_tokens: { per_mill_tokens: '0.125', per_mill_context_gt_100k: '0.625' }
+    cache_write_1h_input_tokens: { per_mill_tokens: '0.2', per_mill_context_gt_100k: '1' }
+    output_tokens: { per_mill_tokens: '0.5', per_mill_context_gt_100k: '2.5' }
+deployments:
+  aws-claude-haiku-5-5:
+    upstream: { model: global.anthropic.claude-haiku-5-5, inferenceGeo: global }
+  aws-claude-haiku-5-5-ca:
+    upstream: { model: ca.anthropic.claude-haiku-5-5, inferenceGeo: ca }
+    priceMultiplier: '1.1'
+  aws-claude-haiku-5-5-eu:
+    upstream: { model: eu.anthropic.claude-haiku-5-5, inferenceGeo: eu }
+    priceMultiplier: '1.1'

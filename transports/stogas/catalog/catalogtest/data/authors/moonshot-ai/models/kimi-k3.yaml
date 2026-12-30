@@ -1,14 +1,12 @@
-models:
-  authorId: moonshot-ai
-  name: Kimi K3
-  groupIds: [kimi-k3]
-  contextWindowTokens: 1048576
-  maxOutputTokens: 65535
-  inputModalities: [text, image, video]
-  outputModalities: [text]
-  reasoning: required
-  reasoningEfforts: [low, high, max]
-  openWeights: true
-  weightsUrl: https://huggingface.co/moonshotai/Kimi-K3
-  releaseDate: 2026-07-16
-  succeeds: kimi-k2.6
+name: Kimi K3
+groupIds: [kimi-k3]
+contextWindowTokens: 1048576
+maxOutputTokens: 65535
+inputModalities: [text, image, video]
+outputModalities: [text]
+reasoning: required
+reasoningEfforts: [low, high, max]
+openWeights: true
+weightsUrl: https://huggingface.co/moonshotai/Kimi-K3
+releaseDate: 2026-07-16
+succeeds: kimi-k2.6

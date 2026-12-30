@@ -198,7 +198,7 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 	}
 }
 
-func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
+func TestDeploymentsListOptionsThatTheGatewayCanApply(t *testing.T) {
 	days := func(value int) *int { return &value }
 	keeps := func(value int) Stated[int] { return Stated[int]{Set: true, Value: &value} }
 	yes, no := true, false
@@ -220,31 +220,39 @@ func TestRouteRecordsListOptionsThatTheGatewayCanApply(t *testing.T) {
 			t.Fatalf("the program on %s: %+v", route, options)
 		}
 	}
-	record := func(options ...string) compiledDeploymentRoute {
-		return compiledDeploymentRoute{AccountOptions: options,
+	deployment := func(options ...string) *compiledDeployment {
+		return &compiledDeployment{AccountOptions: options, Hosting: "anthropic", Routes: map[string]compiledDeploymentRoute{"messages": {}},
 			DataHandling: DataHandling{StorageLocation: "US", RetentionDays: days(30), TrainingUse: &no, Certifications: []string{}}}
 	}
-	unknownTraining := record("zero-data-retention")
+	onBoth := func(options ...string) *compiledDeployment {
+		held := deployment(options...)
+		held.Routes["batch"] = compiledDeploymentRoute{}
+		return held
+	}
+	unknownTraining := deployment("zero-data-retention")
 	unknownTraining.DataHandling.TrainingUse = nil
 	for _, test := range []struct {
-		name     string
-		record   compiledDeploymentRoute
-		required []string
-		valid    bool
+		name       string
+		deployment *compiledDeployment
+		required   []string
+		valid      bool
 	}{
-		{name: "both options", record: record("zero-data-retention", "business-associate-agreement"), valid: true},
-		{name: "a required option that reaches the record", record: record("zero-data-retention"), required: []string{"zero-data-retention"}, valid: true},
-		{name: "a required option that does not reach the record", record: record("zero-data-retention"), required: []string{"business-associate-agreement"}},
-		{name: "no option", record: record(), valid: true},
-		{name: "an option with an entry for each route", record: record("cyber-verification-program"), valid: true},
-		{name: "an option of another route", record: record("batch-access")},
-		{name: "another provider's option", record: record("modified-abuse-monitoring")},
-		{name: "out of the provider's order", record: record("business-associate-agreement", "zero-data-retention")},
-		{name: "an option listed twice", record: record("zero-data-retention", "zero-data-retention")},
-		{name: "zero data retention with unknown training use", record: unknownTraining},
+		{name: "both options", deployment: deployment("zero-data-retention", "business-associate-agreement"), valid: true},
+		{name: "a required option that reaches the deployment", deployment: deployment("zero-data-retention"), required: []string{"zero-data-retention"}, valid: true},
+		{name: "a required option that does not reach the deployment", deployment: deployment("zero-data-retention"), required: []string{"business-associate-agreement"}},
+		{name: "no option", deployment: deployment(), valid: true},
+		{name: "an option with an entry for each route", deployment: deployment("cyber-verification-program"), valid: true},
+		{name: "an option that covers both of the deployment's routes", deployment: onBoth("business-associate-agreement"), valid: true},
+		{name: "an option that covers one of the deployment's two routes", deployment: onBoth("zero-data-retention")},
+		{name: "an option of another route", deployment: deployment("batch-access")},
+		{name: "another provider's option", deployment: deployment("modified-abuse-monitoring")},
+		{name: "out of the provider's order", deployment: deployment("business-associate-agreement", "zero-data-retention")},
+		{name: "an option listed twice", deployment: deployment("zero-data-retention", "zero-data-retention")},
+		{name: "zero data retention with unknown training use", deployment: unknownTraining},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateReachingOptions("record", test.required, "messages", test.record, provider, "anthropic")
+			test.deployment.RequiredAccountOptions = test.required
+			err := validateReachingOptions("deployment", test.deployment, provider)
 			if (err == nil) != test.valid {
 				t.Fatalf("valid %t, want %t: %v", err == nil, test.valid, err)
 			}

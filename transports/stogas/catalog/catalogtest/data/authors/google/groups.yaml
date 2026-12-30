@@ -1,0 +1,6 @@
+gemini: { name: Gemini, type: family }
+gemini-3: { name: Gemini 3, type: generation, parentIds: [gemini] }
+gemini-4: { name: Gemini 4, type: generation, parentIds: [gemini] }
+gemini-flash: { name: Gemini Flash, type: line, parentIds: [gemini] }
+gemma: { name: Gemma, type: family }
+gemma-4: { name: Gemma 4, type: generation, parentIds: [gemma] }

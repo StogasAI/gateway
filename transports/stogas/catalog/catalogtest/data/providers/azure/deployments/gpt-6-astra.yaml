@@ -1,0 +1,45 @@
+shared:
+  upstream: { model: gpt-6-astra, modelFormat: OpenAI, modelVersion: '2026-09-03' }
+  retirementDate: 2128-01-11
+  pricing:
+    input_tokens: { per_mill_tokens: '10', per_mill_context_gt_272k: '20' }
+    cached_input_tokens: { per_mill_tokens: '1', per_mill_context_gt_272k: '2' }
+    cache_write_input_tokens: { per_mill_tokens: '12.5', per_mill_context_gt_272k: '25' }
+    output_tokens: { per_mill_tokens: '50', per_mill_context_gt_272k: '75' }
+deployments:
+  azure-gpt-6-astra:
+    routeIds: [azure-chat-completions, azure-responses]
+    upstream: { deploymentType: global_standard }
+  azure-gpt-6-astra-eu:
+    routeIds: [azure-chat-completions, azure-responses]
+    upstream: { deploymentType: data_zone_standard_eu }
+    priceMultiplier: '1.2'
+  azure-gpt-6-astra-flex:
+    routeIds: [azure-chat-completions, azure-responses]
+    upstream: { deploymentType: global_standard, serviceTier: flex }
+    priceMultiplier: '0.5'
+  azure-gpt-6-astra-instant:
+    routeIds: [azure-chat-completions, azure-responses]
+    upstream: { deploymentType: instant }
+  azure-gpt-6-astra-pro:
+    routeIds: [azure-responses]
+    upstream: { deploymentType: global_standard, reasoningMode: pro }
+  azure-gpt-6-astra-pro-eu:
+    routeIds: [azure-responses]
+    upstream: { deploymentType: data_zone_standard_eu, reasoningMode: pro }
+    priceMultiplier: '1.2'
+  azure-gpt-6-astra-pro-flex:
+    routeIds: [azure-responses]
+    upstream: { deploymentType: global_standard, reasoningMode: pro, serviceTier: flex }
+    priceMultiplier: '0.5'
+  azure-gpt-6-astra-pro-instant:
+    routeIds: [azure-responses]
+    upstream: { deploymentType: instant, reasoningMode: pro }
+  azure-gpt-6-astra-pro-us:
+    routeIds: [azure-responses]
+    upstream: { deploymentType: data_zone_standard_us, reasoningMode: pro }
+    priceMultiplier: '1.1'
+  azure-gpt-6-astra-us:
+    routeIds: [azure-chat-completions, azure-responses]
+    upstream: { deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'

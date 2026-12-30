@@ -1,5 +1,0 @@
-groups:
-  authorId: openai
-  name: 'GPT Luna'
-  type: tier
-  parentIds: [gpt]

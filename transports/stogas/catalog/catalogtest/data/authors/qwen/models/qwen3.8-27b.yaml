@@ -1,14 +1,12 @@
-models:
-  authorId: qwen
-  name: Qwen3.8 27B
-  groupIds: [qwen3.8]
-  contextWindowTokens: 1000000
-  maxOutputTokens: 65536
-  inputModalities: [text, image, video]
-  outputModalities: [text]
-  reasoning: optional
-  reasoningEfforts: [low, medium, xhigh]
-  openWeights: true
-  weightsUrl: https://huggingface.co/Qwen/Qwen3.8-27B
-  releaseDate: 2026-08-13
-  succeeds: qwen3.6-27b
+name: Qwen3.8 27B
+groupIds: [qwen3.8]
+contextWindowTokens: 1000000
+maxOutputTokens: 65536
+inputModalities: [text, image, video]
+outputModalities: [text]
+reasoning: optional
+reasoningEfforts: [low, medium, xhigh]
+openWeights: true
+weightsUrl: https://huggingface.co/Qwen/Qwen3.8-27B
+releaseDate: 2026-08-13
+succeeds: qwen3.6-27b

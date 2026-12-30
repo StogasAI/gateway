@@ -1,0 +1,11 @@
+# Prices from the Cloud Billing Catalog (Agent Platform, Gemini 4 Hydrogen), reviewed 2026-11-20:
+# https://cloud.google.com/skus and https://cloud.google.com/model-garden/pricing
+
+deployments:
+  google-cloud-gemini-4-hydrogen:
+    routeIds: [google-cloud-agent-platform-generate-content]
+    upstream: { model: gemini-4-hydrogen, inferenceGeo: global }
+    pricing:
+      input_tokens: { per_mill_tokens: '1.5' }
+      cached_input_tokens: { per_mill_tokens: '0.075' }
+      output_tokens: { per_mill_tokens: '7.5' }

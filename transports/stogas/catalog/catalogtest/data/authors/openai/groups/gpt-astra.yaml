@@ -1,5 +1,0 @@
-groups:
-  authorId: openai
-  name: 'GPT Astra'
-  type: tier
-  parentIds: [gpt]

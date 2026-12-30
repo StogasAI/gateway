@@ -1,5 +1,0 @@
-groups:
-  authorId: openai
-  name: 'GPT-6'
-  type: generation
-  parentIds: [gpt]

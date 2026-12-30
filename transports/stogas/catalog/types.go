@@ -246,8 +246,8 @@ const (
 // requests are shared with.
 const HostingUnknown = "unknown"
 
-// Upstream selects what a deployment sends to its provider. Regions are the Bedrock Regions of a
-// model that runs only in the Region of each request.
+// Upstream selects what a deployment sends to its provider. Regions are the AWS Regions that can
+// call a Bedrock deployment, in the order to try them, or nil where every commercial Region can.
 type Upstream struct {
 	Model          string
 	ModelFormat    string
@@ -314,7 +314,6 @@ type compiledGraph struct {
 // The root holds each author and provider whole. The gateway tells when records retire, and
 // how Stogas serves them, from their deployments, so it skips both.
 type compiledAuthor struct {
-	Notes          shown    `json:"notes"`
 	RetirementDate shown    `json:"retirementDate"`
 	StogasByok     shown    `json:"stogasByok"`
 	StogasManaged  shown    `json:"stogasManaged"`
@@ -327,17 +326,21 @@ type compiledAuthor struct {
 	WebsiteURL           shown  `json:"websiteUrl"`
 }
 
-// A compiled deployment holds the facts that hold on all its routes, and for each route the
-// facts that combine the route with the model and deployment.
+// A compiled deployment holds the facts that hold on all its routes, such as what its provider does
+// with a request, and for each route the facts that combine the route with the model and deployment.
 type compiledDeployment struct {
-	ContextWindowTokens int      `json:"contextWindowTokens"`
-	Hosting             string   `json:"hosting"`
-	MaxInputTokens      int      `json:"maxInputTokens"`
-	MaxOutputTokens     int      `json:"maxOutputTokens"`
-	ModelID             string   `json:"modelId"`
-	Notes               shown    `json:"notes"`
-	OutputModalities    []string `json:"outputModalities"`
-	Pricing             Pricing  `json:"pricing"`
+	// AccountOptions are the IDs of the provider's account options that reach the deployment, in the
+	// provider's order.
+	AccountOptions      []string     `json:"accountOptions"`
+	ContextWindowTokens int          `json:"contextWindowTokens"`
+	DataHandling        DataHandling `json:"dataHandling"`
+	Hosting             string       `json:"hosting"`
+	MaxInputTokens      int          `json:"maxInputTokens"`
+	MaxOutputTokens     int          `json:"maxOutputTokens"`
+	ModelID             string       `json:"modelId"`
+	Note                shown        `json:"note"`
+	OutputModalities    []string     `json:"outputModalities"`
+	Pricing             Pricing      `json:"pricing"`
 	// PromptCacheMinimumTokens is the fewest prompt tokens that the provider caches, and
 	// ReasoningDefault what a request that sets no reasoning gets. Policies read both, and the
 	// gateway sends nothing because of either: the default only tells it whether one of OpenAI's
@@ -357,11 +360,7 @@ type compiledDeployment struct {
 }
 
 type compiledDeploymentRoute struct {
-	// AccountOptions are the IDs of the provider's account options that reach the deployment on
-	// the route, in the provider's order.
-	AccountOptions []string     `json:"accountOptions"`
-	Capabilities   Capabilities `json:"capabilities"`
-	DataHandling   DataHandling `json:"dataHandling"`
+	Capabilities Capabilities `json:"capabilities"`
 	// DocumentFormats are the route's document formats that the provider reads for the deployment's
 	// model, which can be fewer than the route's.
 	DocumentFormats DocumentFormats `json:"documentFormats"`
@@ -472,25 +471,31 @@ type compiledModel struct {
 	// defaults that its deployments and their routes already hold.
 	Capabilities                shown `json:"capabilities"`
 	ContextWindowTokens         shown `json:"contextWindowTokens"`
+	DerivedModelIDs             shown `json:"derivedModelIds"`
 	InputLimits                 shown `json:"inputLimits"`
 	InputModalities             shown `json:"inputModalities"`
 	KnowledgeCutoff             shown `json:"knowledgeCutoff"`
 	MaxInputTokens              shown `json:"maxInputTokens"`
 	MinimumRetentionDays        shown `json:"minimumRetentionDays"`
-	Notes                       shown `json:"notes"`
 	OutputModalities            shown `json:"outputModalities"`
 	PromptCacheMinimumTokens    shown `json:"promptCacheMinimumTokens"`
 	ReasoningDefault            shown `json:"reasoningDefault"`
 	ReasoningEffortsByInterface shown `json:"reasoningEffortsByInterface"`
-	RefusalsRemovedFrom         shown `json:"refusalsRemovedFrom"`
 	Sampling                    shown `json:"sampling"`
 	Snapshot                    shown `json:"snapshot"`
 	Succeeds                    shown `json:"succeeds"`
 	SuccessorIDs                shown `json:"successorIds"`
 	WeightsURL                  shown `json:"weightsUrl"`
 
-	Aliases          []string `json:"aliases"`
-	AuthorID         string   `json:"authorId"`
+	Aliases  []string `json:"aliases"`
+	AuthorID string   `json:"authorId"`
+	// BaseModelIDs are the models that the model's weights were made from, nearest first, through
+	// every step. OriginAuthorIDs and OriginCountries are the authors of the model and of all these,
+	// and the countries of their headquarters. Policies read them, because a team can refuse the
+	// weights of an author or a country whoever published them last.
+	BaseModelIDs     []string `json:"baseModelIds"`
+	OriginAuthorIDs  []string `json:"originAuthorIds"`
+	OriginCountries  []string `json:"originCountries"`
 	GroupIDs         []string `json:"groupIds"`
 	MaxOutputTokens  int      `json:"maxOutputTokens"`
 	Name             string   `json:"name"`
@@ -501,8 +506,8 @@ type compiledModel struct {
 	// its efforts, or as none.
 	ReasoningEffortAliases map[string]string   `json:"reasoningEffortAliases"`
 	ReasoningMaxTokens     *ReasoningMaxTokens `json:"reasoningMaxTokens"`
-	// RefusalsRemoved says that the model's publisher removed the refusals of the model that it
-	// comes from. Policies read it, because a team can require or forbid such a model.
+	// RefusalsRemoved says that the refusals which the model's weights were trained with were removed.
+	// Policies read it, because a team can require or forbid such a model.
 	RefusalsRemoved bool   `json:"refusalsRemoved"`
 	ReleaseDate     string `json:"releaseDate"`
 }
@@ -516,7 +521,6 @@ type compiledProvider struct {
 	AccountOptions []AccountOption `json:"accountOptions"`
 	// optionGroups gives the group of each option that has one, by its ID. The loader derives it.
 	optionGroups   map[string]string
-	Notes          shown    `json:"notes"`
 	RetirementDate shown    `json:"retirementDate"`
 	StogasByok     shown    `json:"stogasByok"`
 	StogasManaged  shown    `json:"stogasManaged"`
@@ -539,7 +543,7 @@ type compiledRoute struct {
 	Endpoint        shown `json:"endpoint"`
 	InputLimits     shown `json:"inputLimits"`
 	InputModalities shown `json:"inputModalities"`
-	Notes           shown `json:"notes"`
+	Note            shown `json:"note"`
 	Sampling        shown `json:"sampling"`
 	// Each deployment states how Stogas serves it, which its routes' answers decide.
 	StogasByok    shown `json:"stogasByok"`

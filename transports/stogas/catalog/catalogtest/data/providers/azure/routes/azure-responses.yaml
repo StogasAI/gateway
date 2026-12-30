@@ -1,48 +1,46 @@
-routes:
-  providerId: azure
-  interface: responses
-  acceptedInterfaces: [chat_completions, responses]
-  inputModalities: [text, image]
-  capabilities:
-    streaming: true
-    functionCalling: true
-    parallelFunctionCalling: true
-    customTools: true
-    toolSearch: true
-    programmaticToolCalling: true
-    implicitPromptCaching: true
-    explicitPromptCaching: true
-    structuredOutputs: true
-    systemMessages: true
-    toolChoice: true
-    toolChoiceNone: true
-    toolResultImages: true
-    toolResultDocuments: true
-  sampling:
-    temperature: true
-    topP: true
-    topK: false
-    frequencyPenalty: true
-    presencePenalty: true
-    repetitionPenalty: false
-    seed: false
-    logitBias: false
-  # Native document formats reviewed 2026-10-05: https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses#file-input
-  documentFormats:
-    extensions: [.pdf]
-    mediaTypes: [application/pdf]
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: 0
-    trainingUse: false
-  hostedTools:
-    - tool: mcp
-    - tool: file_search
-      pricing:
-        openai_responses_file_search_calls:
-          per_1k_calls: '2.5'
-    - tool: code_interpreter
-    - tool: image_generation
-      dataHandling:
-        processingLocation: unknown
+interface: responses
+acceptedInterfaces: [chat_completions, responses]
+inputModalities: [text, image]
+capabilities:
+  streaming: true
+  functionCalling: true
+  parallelFunctionCalling: true
+  customTools: true
+  toolSearch: true
+  programmaticToolCalling: true
+  implicitPromptCaching: true
+  explicitPromptCaching: true
+  structuredOutputs: true
+  systemMessages: true
+  toolChoice: true
+  toolChoiceNone: true
+  toolResultImages: true
+  toolResultDocuments: true
+sampling:
+  temperature: true
+  topP: true
+  topK: false
+  frequencyPenalty: true
+  presencePenalty: true
+  repetitionPenalty: false
+  seed: false
+  logitBias: false
+# Native document formats reviewed 2026-10-05: https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/responses#file-input
+documentFormats:
+  extensions: [.pdf]
+  mediaTypes: [application/pdf]
+dataHandling:
+  processingLocation: world
+  storageLocation: unknown
+  retentionDays: 0
+  trainingUse: false
+hostedTools:
+  - tool: mcp
+  - tool: file_search
+    pricing:
+      openai_responses_file_search_calls:
+        per_1k_calls: '2.5'
+  - tool: code_interpreter
+  - tool: image_generation
+    dataHandling:
+      processingLocation: unknown

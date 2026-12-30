@@ -1,6 +1,0 @@
-providers:
-  name: Google Cloud
-  websiteUrl: https://google-cloud.example
-  aliases: [vertex, vertex-ai, agent-platform, gcp]
-  stogasByok: true
-  companyId: google

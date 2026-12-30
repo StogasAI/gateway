@@ -212,7 +212,10 @@ var fieldDomains = map[string]fieldDomain{
 	"author.headquarteredCountry":                countryOrUnknown,
 	"model.id":                                   catalogID,
 	"model.authorId":                             catalogID,
+	"model.baseModelIds":                         catalogID,
 	"model.groupIds":                             catalogID,
+	"model.originAuthorIds":                      catalogID,
+	"model.originCountries":                      countryOrUnknown,
 	"model.reasoning":                            reasoning,
 	"model.reasoningEfforts":                     efforts,
 	"model.releaseDate":                          catalogDate,
@@ -426,13 +429,17 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 			continue
 		}
 		held := string(text)
-		if kind, record := namedFields[path]; record {
-			named[value.ID()] = kind
+		if own, record := namedFields[path]; record {
+			named[value.ID()] = own
 			// The name of a record ignores case, as in a selector.
 			held = strings.ToLower(held)
 			// A field holds IDs alone, whose kind its name says, and never a term of a model field.
 			if kind, id, term := modelFieldTerm(held); term && path != "request.model" {
-				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, recordFields[kind], id)
+				field := recordFields[kind]
+				if kind == own || kind == originKinds[own] {
+					field = path
+				}
+				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, field, id)
 			}
 		}
 		if !domain.valid(held) {

@@ -1,15 +1,15 @@
 # Invented for the tests: another publisher's weights of a model that a first one edited too, older
 # and cheaper than the first's, so that a group's order tells the newest from the cheapest.
-models:
-  authorId: orcarouter
-  name: GLM-5.3 Flash Uncensored (OrcaRouter)
-  contextWindowTokens: 1048576
-  maxOutputTokens: 131072
-  inputModalities: [text, image]
-  outputModalities: [text]
-  reasoning: required
-  reasoningEfforts: [low, high, max]
-  openWeights: true
-  weightsUrl: https://huggingface.co/orcarouter/GLM-5.3-Flash-Uncensored
-  refusalsRemovedFrom: glm-5.3-flash
-  releaseDate: 2026-08-20
+
+name: GLM-5.3 Flash Uncensored (OrcaRouter)
+contextWindowTokens: 1048576
+maxOutputTokens: 131072
+inputModalities: [text, image]
+outputModalities: [text]
+reasoning: required
+reasoningEfforts: [low, high, max]
+openWeights: true
+weightsUrl: https://huggingface.co/orcarouter/GLM-5.3-Flash-Uncensored
+baseModelIds: [glm-5.3-flash]
+refusalsRemoved: true
+releaseDate: 2026-08-27

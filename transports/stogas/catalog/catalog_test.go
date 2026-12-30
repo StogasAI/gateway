@@ -159,10 +159,8 @@ func TestAzureEUDataZoneKeepsDataInEurope(t *testing.T) {
 	if len(euDeployment.Routes) == 0 {
 		t.Fatal("the test catalog has no Azure EU Data Zone deployment")
 	}
-	for routeID, route := range euDeployment.Routes {
-		if handling := route.DataHandling; handling.ProcessingLocation != "europe" || handling.StorageLocation != "europe" {
-			t.Fatalf("Azure EU Data Zone route %s has invalid boundaries: %#v", routeID, handling)
-		}
+	if handling := euDeployment.DataHandling; handling.ProcessingLocation != "europe" || handling.StorageLocation != "europe" {
+		t.Fatalf("the Azure EU Data Zone has invalid boundaries: %#v", handling)
 	}
 }
 
@@ -233,8 +231,7 @@ func TestSnapshotValidationRejectsContradictoryZeroDataRetention(t *testing.T) {
 				t.Fatal(err)
 			}
 			deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)
-			route := deployment["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
-			test.apply(route["dataHandling"].(map[string]any))
+			test.apply(deployment["dataHandling"].(map[string]any))
 			data, err := json.Marshal(whole)
 			if err != nil {
 				t.Fatal(err)
@@ -252,8 +249,7 @@ func TestSnapshotLoadsUnknownTrainingUseAsUnknown(t *testing.T) {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
-	handling := route["dataHandling"].(map[string]any)
+	handling := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["dataHandling"].(map[string]any)
 	handling["zeroDataRetention"] = false
 	handling["trainingUse"] = nil
 	data, err := json.Marshal(whole)
@@ -275,8 +271,7 @@ func TestSnapshotValidationRejectsEndToEndEncryptionWithoutTEE(t *testing.T) {
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 		t.Fatal(err)
 	}
-	route := whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)
-	route["dataHandling"].(map[string]any)["tee"] = false
+	whole["graph"].(map[string]any)["deployments"].(map[string]any)["chutes-qwen3.6-27b"].(map[string]any)["dataHandling"].(map[string]any)["tee"] = false
 	data, err := json.Marshal(whole)
 	if err != nil {
 		t.Fatal(err)
@@ -304,17 +299,16 @@ func TestSnapshotReadsOnlyCurrentSchema(t *testing.T) {
 	}
 }
 
-// A Chutes deployment selects an instance by chute and GPU count on an end-to-end encrypted route,
-// and names its operator on a standard route.
-func TestChutesSelectorMatchesItsRoute(t *testing.T) {
+// A Chutes deployment that is encrypted end to end selects an instance by chute and GPU count, and a
+// standard one names no operator.
+func TestChutesSelectorMatchesItsEncryption(t *testing.T) {
 	eight, nine, one := 8, 9, 1
 	encrypted := func(hosting string, gpus *int) *compiledDeployment {
 		return &compiledDeployment{Hosting: hosting, Upstream: compiledUpstream{ChuteID: "chute", GPUCount: gpus},
-			Routes: map[string]compiledDeploymentRoute{"chutes-chat-completions-tee": {DataHandling: DataHandling{EndToEndEncrypted: true, TEE: true}}}}
+			DataHandling: DataHandling{EndToEndEncrypted: true, TEE: true}}
 	}
 	standard := func(hosting string, gpus *int) *compiledDeployment {
-		return &compiledDeployment{Hosting: hosting, Upstream: compiledUpstream{ChuteID: "chute", GPUCount: gpus},
-			Routes: map[string]compiledDeploymentRoute{"chutes-chat-completions": {}}}
+		return &compiledDeployment{Hosting: hosting, Upstream: compiledUpstream{ChuteID: "chute", GPUCount: gpus}}
 	}
 	for _, test := range []struct {
 		name       string
@@ -614,7 +608,6 @@ func TestModelFieldTerms(t *testing.T) {
 		"glm-5.3-flash-uncensored-dealignai":           {"chutes"},
 		"dealignai/GLM-5.3-Flash-UNCENSORED":           {"chutes"},
 		"dealignai/glm-5.3-flash-uncensored-dealignai": {"chutes"},
-		"group:GLM_5.3_Flash-Uncensored":               {"chutes"},
 	} {
 		if got := providers(field); !slices.Equal(got, want) {
 			t.Errorf("%s: providers %v, want %v", field, got, want)
@@ -641,7 +634,7 @@ func TestModelFieldTerms(t *testing.T) {
 		"openai-responses":                 "openai-responses is a route, not a model. Write route:openai-responses.",
 		"claude":                           "claude is a group, not a model. Write group:claude.",
 		"provider:openai gpt-6":            "gpt-6 is a group, not a model. Write group:gpt-6.",
-		"glm-5.3-flash-uncensored":         "glm-5.3-flash-uncensored is a group, not a model. Write group:glm-5.3-flash-uncensored.",
+		"glm-5.3-flash-uncensored":         "The catalog has no model glm-5.3-flash-uncensored. GET /v1/models lists the IDs.",
 		"openai-gpt-5.6-sol":               "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
 		"openai/openai-gpt-5.6-sol":        "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
 		"group:gpt-5.6-sol":                "gpt-5.6-sol is a model, not a group. Write gpt-5.6-sol.",
@@ -650,8 +643,8 @@ func TestModelFieldTerms(t *testing.T) {
 		"chutes/glm-5.2":           "chutes is a provider, not an author. Write provider:chutes glm-5.2.",
 		"openai-responses/glm-5.2": "openai-responses is a route, not an author. Write route:openai-responses glm-5.2.",
 		"claude/claude-haiku-4-5":  "The catalog has no author claude.",
-		// A group can hold the weights of several publishers, so the one that the field names stays.
-		"dealignai/deepseek-v4.1-flash-uncensored": "deepseek-v4.1-flash-uncensored is a group, not a model. Write author:dealignai group:deepseek-v4.1-flash-uncensored.",
+		// A group is its author's own, so the group's name is enough.
+		"openai/gpt-6":                        "gpt-6 is a group, not a model. Write group:gpt-6.",
 		"openai/azure":                        "azure is a provider, not a model. Write author:openai provider:azure.",
 		"openai/anthropic":                    "anthropic is a provider, not a model. Write author:openai provider:anthropic.",
 		"vendor:openai":                       `Unknown term "vendor:openai"`,
@@ -681,27 +674,32 @@ func TestModelFieldTerms(t *testing.T) {
 	}
 }
 
-// A group can gather the weights that several publishers made of one model. A request for it takes
-// any of them in the policy's order, and a policy that allows the original's family allows none.
-func TestGroupOfSeveralPublishers(t *testing.T) {
+// Several publishers can make their own weights of one model. A policy finds them by the model that
+// they were made from, and takes any of them in its order. The original's group holds none of them.
+func TestModelsMadeFromAnother(t *testing.T) {
 	loadTestCatalog(t)
 	const (
-		group = "group:glm-5.3-flash-uncensored"
+		made = `'glm-5.3-flash' in model.baseModelIds`
 		// The publisher that released last sells at the higher price.
 		newest, cheapest = "chutes-glm-5.3-flash-uncensored-dealignai#0", "chutes-glm-5.3-flash-uncensored-orcarouter#0"
 		byAge, byPrice   = `"sort":[{"by":"model.releaseDate","direction":"desc"}]`, `"sort":[{"by":"blendedPrice(3, 1)"}]`
 	)
+	filter := func(expression string) string { return `,"filter":"` + expression + `"` }
 	for _, test := range []struct {
 		name, model, routing string
 		want                 []string
 	}{
-		{"the newest", group, byAge, []string{newest, cheapest}},
-		{"the cheapest", group, byPrice, []string{cheapest, newest}},
-		{"one publisher's", "author:dealignai " + group, byPrice, []string{newest}},
-		{"every publisher's, for a key that runs nothing else", "", byPrice + `,"filter":"'glm-5.3-flash-uncensored' in model.groupIds"`, []string{cheapest, newest}},
-		{"none, for a key that runs the original's family", group, byPrice + `,"filter":"'glm' in model.groupIds"`, nil},
-		{"none, for a key that refuses such weights", group, byPrice + `,"filter":"!model.refusalsRemoved"`, nil},
-		{"none of the original's author", "author:z-ai " + group, byPrice, nil},
+		{"the newest", "", byAge + filter(made), []string{newest, cheapest}},
+		{"the cheapest", "", byPrice + filter(made), []string{cheapest, newest}},
+		{"the cheapest without refusals", "", byPrice + filter("model.refusalsRemoved && "+made), []string{cheapest, newest}},
+		{"by another spelling of the original's name", "", byPrice + filter(`'GLM_5.3-Flash' in model.baseModelIds`), []string{cheapest, newest}},
+		{"one publisher's", "author:dealignai", byPrice + filter(made), []string{newest}},
+		{"none of the original's group", "group:glm", byPrice + filter(made), nil},
+		{"none, for a key that refuses such weights", "", byPrice + filter("!model.refusalsRemoved && "+made), nil},
+		{"none, for a key that refuses the weights of the original's author", "dealignai/glm-5.3-flash-uncensored", byPrice + filter("!('z-ai' in model.originAuthorIds)"), nil},
+		{"none, for a key that refuses that author by an alias", "dealignai/glm-5.3-flash-uncensored", byPrice + filter("!('ZAI_org' in model.originAuthorIds)"), nil},
+		{"none, for a key that refuses weights from China", "dealignai/glm-5.3-flash-uncensored", byPrice + filter("!('CN' in model.originCountries)"), nil},
+		{"one, for a key that refuses only publishers from China", "dealignai/glm-5.3-flash-uncensored", byPrice + filter("author.headquarteredCountry != 'CN'"), []string{newest}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
@@ -716,6 +714,36 @@ func TestGroupOfSeveralPublishers(t *testing.T) {
 				t.Fatalf("error %v, want the code %s", simulation.Err, ErrModelUnavailable.Code)
 			}
 		})
+	}
+}
+
+// The weights of a served model can come from a model or an author that Stogas does not serve, which a
+// policy names in any spelling.
+func TestPoliciesNameOriginsThatStogasDoesNotServe(t *testing.T) {
+	snap := loadTestCatalog(t)
+	const id, base, author = "glm-5.3-flash-uncensored-dealignai", "kimi-k2.6", "mistral-ai"
+	if _, served := snap.graph.Models[base]; served {
+		t.Fatalf("the test catalog serves %s, so this test checks nothing", base)
+	}
+	model := snap.graph.Models[id]
+	model.BaseModelIDs = append(slices.Clone(model.BaseModelIDs), base)
+	model.OriginAuthorIDs = append(slices.Clone(model.OriginAuthorIDs), author)
+	snap.graph.Models[id] = model
+	for expression, admits := range map[string]bool{
+		`'kimi-k2.6' in model.baseModelIds`:        true,
+		`'Kimi_K2.6' in model.baseModelIds`:        true,
+		`!('Kimi_K2.6' in model.baseModelIds)`:     false,
+		`'kimi-k2.5' in model.baseModelIds`:        false,
+		`'Mistral.AI' in model.originAuthorIds`:    true,
+		`!('Mistral.AI' in model.originAuthorIds)`: false,
+	} {
+		simulation := simulate(RequestInput{
+			Policy:               composedPolicy(t, `{"routing":{"filter":"`+expression+`"}}`),
+			AvailableCredentials: map[string][]int{"chutes": {0}},
+		}, RouteChat, id, "")
+		if admitted := len(simulation.Pairs) == 1; admitted != admits {
+			t.Errorf("%s admits the model: %t, want %t (error %v)", expression, admitted, admits, simulation.Err)
+		}
 	}
 }
 
@@ -1766,8 +1794,8 @@ func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 	}
 }
 
-// The public catalog states every fact of how content is handled for each route of a deployment, and on
-// no other record, so readers never combine records themselves.
+// The public catalog states every fact of how content is handled on each deployment, and on no other
+// record, so readers never combine records themselves.
 func TestCatalogStatesDataHandlingOnDeploymentsAlone(t *testing.T) {
 	release := testCatalogRelease(t)
 	var fields map[string]any
@@ -1792,7 +1820,7 @@ func TestCatalogStatesDataHandlingOnDeploymentsAlone(t *testing.T) {
 		graph := part["graph"].(map[string]any)
 		states("models", graph["models"])
 		states("routes", graph["routes"])
-		// The deployments' routes name these by position.
+		// The deployments name these by position.
 		for position, handling := range part["facts"].(map[string]any)["dataHandling"].([]any) {
 			stated++
 			for field := range fields {
@@ -1830,44 +1858,6 @@ func TestChutesTEEStatusIsMaterializedPerDeployment(t *testing.T) {
 	}
 }
 
-func TestDeploymentDataHandlingIsMaterializedForTheSelectedRoute(t *testing.T) {
-	var whole map[string]any
-	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
-		t.Fatal(err)
-	}
-	graph := whole["graph"].(map[string]any)
-	deployments := graph["deployments"].(map[string]any)
-	deployment := deployments["azure-gpt-5.6-sol"].(map[string]any)
-	routes := deployment["routes"].(map[string]any)
-	routes["azure-chat-completions"].(map[string]any)["dataHandling"].(map[string]any)["storageLocation"] = "US"
-	routes["azure-responses"].(map[string]any)["dataHandling"].(map[string]any)["storageLocation"] = "eu"
-	data, err := json.Marshal(whole)
-	if err != nil {
-		t.Fatal(err)
-	}
-	snap, err := snapshotFromCatalogBytes(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	chat, ok := snap.deploymentFromCompiledAt(
-		"azure-gpt-5.6-sol",
-		snap.graph.Routes["azure-chat-completions"],
-		time.Now(),
-	)
-	if !ok || chat.DataHandling.StorageLocation != "US" {
-		t.Fatalf("chat route handling = %#v", chat.DataHandling)
-	}
-	responses, ok := snap.deploymentFromCompiledAt(
-		"azure-gpt-5.6-sol",
-		snap.graph.Routes["azure-responses"],
-		time.Now(),
-	)
-	if !ok || responses.DataHandling.StorageLocation != "eu" {
-		t.Fatalf("responses route handling = %#v", responses.DataHandling)
-	}
-}
-
 func TestSnapshotValidationRejectsBrokenReferences(t *testing.T) {
 	var whole map[string]any
 	if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
@@ -1893,12 +1883,12 @@ func TestSnapshotValidationRejectsBrokenReferences(t *testing.T) {
 // global and us, or none for models before Claude 4.6, and a profile's ID names its geography.
 func TestSnapshotValidationKeepsBedrockGeographiesToTheirProfiles(t *testing.T) {
 	for _, test := range []struct{ deployment, geo, model, want string }{
-		{"aws-claude-haiku-5-5-eu", "fr", "fr.anthropic.claude-haiku-5-5", "invalid aws upstream selector"},
 		{"aws-claude-haiku-5-5-eu", "", "eu.anthropic.claude-haiku-5-5", "invalid aws upstream selector"},
 		{"google-cloud-claude-fable-5-1", "", "claude-fable-5-1", "invalid google-cloud upstream selector"},
 		{"aws-claude-fable-5-1-anthropic-hosted", "eu", "claude-fable-5-1", "invalid aws upstream selector"},
 		{"aws-claude-haiku-5-5-eu", "eu", "us.anthropic.claude-haiku-5-5", "must name the eu inference profile"},
 		{"aws-claude-haiku-5-5-ca", "jp", "ca.anthropic.claude-haiku-5-5", "must name the jp inference profile"},
+		{"aws-claude-haiku-5-5-eu", "global", "anthropic.claude-haiku-5-5", "must name the global inference profile"},
 	} {
 		var whole map[string]any
 		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
@@ -1927,29 +1917,31 @@ func TestSnapshotValidationKeepsBedrockGeographiesToTheirProfiles(t *testing.T) 
 	}
 }
 
-// A model that Bedrock runs only in the Region of each request lists Regions of its geography, or
-// names the one Region where it runs.
+// A Bedrock deployment lists the Regions that can call it, each inside the place where it processes.
+// Only the global profile, which every Region can call, lists none.
 func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
-	const own = "anthropic.claude-haiku-5-5"
+	const own, list = "anthropic.claude-haiku-5-5", "invalid list of Bedrock Regions"
 	for _, test := range []struct {
 		deployment, geo, model string
 		regions                []any
 		want                   string
 	}{
+		{"aws-claude-haiku-5-5-eu", "eu", "eu." + own, []any{"eu-central-1", "eu-west-1"}, ""},
 		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-central-1", "eu-west-1"}, ""},
 		{"aws-claude-haiku-5-5-eu", "eu-west-1", own, []any{"eu-west-1"}, ""},
-		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-2"}, ""},
-		{"aws-claude-haiku-5-5-eu", "sa-east-1", own, []any{"sa-east-1"}, ""},
-		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-2"}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-1"}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu", "eu." + own, []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-1"}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{"eu-west-1", "eu-west-2"}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, []any{}, "invalid list of Bedrock Regions"},
-		{"aws-claude-haiku-5-5-eu", "eu-west-2", own, nil, "invalid aws upstream selector"},
-		{"aws-claude-haiku-5-5-eu", "us-gov-west-1", own, []any{"us-gov-west-1"}, "invalid aws upstream selector"},
-		{"aws-claude-fable-5-1-anthropic-hosted", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid aws upstream selector"},
-		{"google-cloud-claude-fable-5-1", "eu-west-1", "claude-fable-5-1", []any{"eu-west-1"}, "invalid google-cloud upstream selector"},
+		{"aws-claude-haiku-5-5", "global", "global." + own, nil, ""},
+		{"aws-claude-haiku-5-5", "global", "global." + own, []any{"us-east-1"}, list},
+		{"aws-claude-haiku-5-5-eu", "eu", "eu." + own, nil, list},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{}, list},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-1"}, list},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"us-gov-west-1"}, list},
+		{"aws-claude-haiku-5-5-eu", "eu-west-1", own, []any{"eu-central-1"}, list},
+		{"aws-claude-haiku-5-5-eu", "eu-west-1", own, []any{"eu-central-1", "eu-west-1"}, list},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-1", "eu-west-2"}, "aws-eu-west-2, which does not lie in eu"},
+		{"aws-claude-haiku-5-5-eu", "eu", "eu." + own, []any{"us-east-1"}, "aws-us-east-1, which does not lie in eu"},
+		{"aws-claude-haiku-5-5-eu", "eu", own, []any{"eu-west-9"}, "aws-eu-west-9, which does not lie in eu"},
+		{"aws-claude-fable-5-1-anthropic-hosted", "us", "claude-fable-5-1", []any{"us-east-1"}, "invalid aws upstream selector"},
+		{"google-cloud-claude-fable-5-1", "us", "claude-fable-5-1", []any{"us-east-1"}, "invalid google-cloud upstream selector"},
 	} {
 		var whole map[string]any
 		if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
@@ -1958,7 +1950,7 @@ func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
 		deployment := whole["graph"].(map[string]any)["deployments"].(map[string]any)[test.deployment].(map[string]any)
 		upstream := deployment["upstream"].(map[string]any)
 		upstream["inferenceGeo"], upstream["model"] = test.geo, test.model
-		if test.regions != nil {
+		if delete(upstream, "regions"); test.regions != nil {
 			upstream["regions"] = test.regions
 		}
 		data, err := json.Marshal(whole)
@@ -1972,10 +1964,11 @@ func TestSnapshotValidationKeepsBedrockRegionsToTheirPlace(t *testing.T) {
 	}
 }
 
-// bedrock-mantle runs no inference profile, so a deployment there lists its Regions, and each route
-// of AWS serves either Claude or the other models, and either Amazon's hosting or Anthropic's.
+// bedrock-mantle runs no inference profile, so a deployment there names the model's own ID, and each
+// route of AWS serves either Claude or the other models, and either Amazon's hosting or Anthropic's.
 func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
 	const claude, gemma, gpt = "anthropic.claude-opus-5-5", "google.gemma-4-31b", "openai.gpt-6.1-sol"
+	us := []string{"us-east-1", "us-west-2"}
 	for _, test := range []struct {
 		route, hosting, model, upstream, geo string
 		regions                              []string
@@ -1983,23 +1976,23 @@ func TestCloudSelectorsKeepAWSRoutesApart(t *testing.T) {
 	}{
 		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
 		{"aws-bedrock-runtime-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, true},
-		{"aws-bedrock-runtime-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, true},
-		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
+		{"aws-bedrock-runtime-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", us, true},
+		{"aws-bedrock-mantle-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", us, false},
 		{"aws-bedrock-mantle-chat-completions", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
 		{"aws-bedrock-mantle-responses", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
 		{"aws-bedrock-mantle-messages", "anthropic", "claude-opus-5-5", "claude-opus-5-5", "us", nil, false},
 		{"aws-claude-platform-messages", "anthropic", "claude-opus-5-5", "claude-opus-5-5", "us", nil, true},
 		{"aws-claude-platform-messages", "amazon", "claude-opus-5-5", claude, "us-east-1", []string{"us-east-1"}, false},
-		{"aws-bedrock-mantle-responses", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1", "us-west-2"}, true},
-		{"aws-bedrock-mantle-chat-completions", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, true},
-		{"aws-bedrock-mantle-messages", "amazon", "gemma-4-31b", gemma, "us", []string{"us-east-1"}, false},
-		{"aws-bedrock-runtime-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, true},
-		{"aws-bedrock-mantle-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", nil, false},
-		{"aws-bedrock-runtime-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", nil, true},
+		{"aws-bedrock-mantle-responses", "amazon", "gemma-4-31b", gemma, "us", us, true},
+		{"aws-bedrock-mantle-chat-completions", "amazon", "gemma-4-31b", gemma, "us", us, true},
+		{"aws-bedrock-mantle-messages", "amazon", "gemma-4-31b", gemma, "us", us, false},
+		{"aws-bedrock-runtime-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", us, true},
+		{"aws-bedrock-mantle-responses", "amazon", "grok-4.7", "us.xai.grok-4.7", "us", us, false},
+		{"aws-bedrock-runtime-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", us, true},
 		{"aws-bedrock-mantle-openai-responses", "amazon", "gpt-6.1-sol", gpt, "us-east-1", []string{"us-east-1"}, true},
-		{"aws-bedrock-mantle-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", nil, false},
-		{"aws-bedrock-runtime-openai-responses", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
-		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", nil, false},
+		{"aws-bedrock-mantle-openai-responses", "amazon", "gpt-6.1-sol", "us." + gpt, "us", us, false},
+		{"aws-bedrock-runtime-openai-responses", "amazon", "claude-opus-5-5", "us." + claude, "us", us, false},
+		{"aws-bedrock-messages", "amazon", "claude-opus-5-5", "us." + claude, "us", us, false},
 	} {
 		err := validateCloudSelector("test", "aws", "amazon", strings.HasPrefix(test.model, "claude-"), &compiledDeployment{
 			Hosting: test.hosting, ModelID: test.model, Routes: map[string]compiledDeploymentRoute{test.route: {}},
@@ -2241,8 +2234,8 @@ func TestSnapshotValidationRejectsUnbillablePricingAndReasoning(t *testing.T) {
 	}
 }
 
-// A deployment's route lists each company, other than the provider's and the hosting, that
-// receives a request, once and in order, and the catalog lists every company that a record names.
+// A deployment lists each company, other than the provider's and the hosting, that receives a
+// request, once and in order, and the catalog lists every company that a record names.
 func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 	const hosted, own = "azure-claude-fable-5-1-v1-anthropic-hosted", "azure-gpt-5.6-sol"
 	const invalid = "has an invalid list of companies that requests are shared with"
@@ -2266,10 +2259,7 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 			if err := json.Unmarshal(testCatalogJSON, &whole); err != nil {
 				t.Fatal(err)
 			}
-			routes := whole["graph"].(map[string]any)["deployments"].(map[string]any)[test.deployment].(map[string]any)["routes"].(map[string]any)
-			for _, route := range routes {
-				route.(map[string]any)["dataHandling"].(map[string]any)["sharedWith"] = test.sharedWith
-			}
+			whole["graph"].(map[string]any)["deployments"].(map[string]any)[test.deployment].(map[string]any)["dataHandling"].(map[string]any)["sharedWith"] = test.sharedWith
 			data, err := json.Marshal(whole)
 			if err != nil {
 				t.Fatal(err)
@@ -2284,10 +2274,8 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for routeID, route := range loaded.graph.Deployments[test.deployment].Routes {
-				if got := route.DataHandling.SharedWith; len(got) != len(test.sharedWith.([]any)) {
-					t.Fatalf("%s shares with %v, want %v", routeID, got, test.sharedWith)
-				}
+			if got := loaded.graph.Deployments[test.deployment].DataHandling.SharedWith; len(got) != len(test.sharedWith.([]any)) {
+				t.Fatalf("shares with %v, want %v", got, test.sharedWith)
 			}
 		})
 	}
@@ -2313,8 +2301,8 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 		}, `company openai is invalid or headquartered in "world", which is not a country of the catalog`},
 		// Every use of a country names one of the catalog's places.
 		{"a company headquartered in a country that the catalog does not list", func(whole, _ map[string]any) {
-			delete(whole["locations"].(map[string]any), "FR")
-		}, `company mistral-ai is invalid or headquartered in "FR", which is not a country of the catalog`},
+			whole["companies"].(map[string]any)["openai"].(map[string]any)["headquarteredCountry"] = "XX"
+		}, `company openai is invalid or headquartered in "XX", which is not a country of the catalog`},
 		{"a company named unknown", func(whole, _ map[string]any) {
 			whole["companies"].(map[string]any)["unknown"] = map[string]any{"name": "Unknown", "headquarteredCountry": "US"}
 		}, "company unknown is invalid or headquartered"},
@@ -2323,16 +2311,13 @@ func TestSnapshotValidationChecksTheCompanies(t *testing.T) {
 			route["hostedTools"].(map[string]any)["web_fetch"].(map[string]any)["dataHandling"].(map[string]any)["sharedWith"] = []any{"example"}
 		}, "has an invalid list of companies that web_fetch shares content with"},
 		{"certifications out of the catalog's order", func(_, graph map[string]any) {
-			route := graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["routes"].(map[string]any)["anthropic-messages"].(map[string]any)
-			route["dataHandling"].(map[string]any)["certifications"] = []any{"iso-27001", "soc2-type2"}
+			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any)["certifications"] = []any{"iso-27001", "soc2-type2"}
 		}, "has an invalid list of certifications"},
 		{"a certification that the gateway does not know", func(_, graph map[string]any) {
-			route := graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["routes"].(map[string]any)["anthropic-messages"].(map[string]any)
-			route["dataHandling"].(map[string]any)["certifications"] = []any{"soc-2"}
+			graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any)["certifications"] = []any{"soc-2"}
 		}, "certifications"},
 		{"a deployment without its list of certifications", func(_, graph map[string]any) {
-			route := graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["routes"].(map[string]any)["anthropic-messages"].(map[string]any)
-			delete(route["dataHandling"].(map[string]any), "certifications")
+			delete(graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["dataHandling"].(map[string]any), "certifications")
 		}, "certifications"},
 		{"a hosted tool that lists a certification twice", func(_, graph map[string]any) {
 			route := graph["deployments"].(map[string]any)["anthropic-claude-opus-5"].(map[string]any)["routes"].(map[string]any)["anthropic-messages"].(map[string]any)
@@ -2368,7 +2353,7 @@ func TestSnapshotValidationRejectsVerifiedTEEWithoutTEEProcessing(t *testing.T) 
 	graph := whole["graph"].(map[string]any)
 	deployments := graph["deployments"].(map[string]any)
 	deployment := deployments["chutes-qwen3.6-27b"].(map[string]any)
-	dataHandling := deployment["routes"].(map[string]any)["chutes-chat-completions-tee"].(map[string]any)["dataHandling"].(map[string]any)
+	dataHandling := deployment["dataHandling"].(map[string]any)
 	dataHandling["tee"] = false
 	dataHandling["teeVerified"] = true
 	broken, err := json.Marshal(whole)
@@ -2542,8 +2527,11 @@ func TestSnapshotRejectsValuesThatPoliciesCannotName(t *testing.T) {
 		{"weight precision", func(g map[string]any) { deployment(g)["weightPrecision"] = "fp7" }, vocabulary},
 		// Locations are the catalog's places, which name the European Union eu.
 		{"processing location", func(g map[string]any) {
-			deploymentRoute(g)["dataHandling"].(map[string]any)["processingLocation"] = "EU"
+			deployment(g)["dataHandling"].(map[string]any)["processingLocation"] = "EU"
 		}, "names a location that the catalog does not list"},
+		{"country of origin", func(g map[string]any) {
+			g["models"].(map[string]any)["gpt-5.6-sol"].(map[string]any)["originCountries"] = []any{"us"}
+		}, vocabulary},
 		// An extension without its dot, which the route lists too, so that only the vocabulary
 		// refuses it.
 		{"extension", func(g map[string]any) {

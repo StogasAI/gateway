@@ -91,6 +91,8 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 	for id, author := range graph.Authors {
 		name("author", id, author.Aliases...)
 	}
+	// The graph holds every author that the catalog lists.
+	index.ids[policy.OriginAuthorKind] = index.ids["author"]
 	for id, provider := range graph.Providers {
 		name("provider", id, provider.Aliases...)
 		for _, option := range provider.AccountOptions {

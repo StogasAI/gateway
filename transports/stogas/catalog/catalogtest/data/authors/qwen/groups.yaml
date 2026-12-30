@@ -1,0 +1,6 @@
+qwen: { name: Qwen, type: family }
+qwen3: { name: Qwen3, type: generation, parentIds: [qwen] }
+qwen3.5: { name: Qwen3.5, type: generation, parentIds: [qwen] }
+qwen3.6: { name: Qwen3.6, type: generation, parentIds: [qwen] }
+qwen3.8: { name: Qwen3.8, type: generation, parentIds: [qwen] }
+qwen4: { name: Qwen4, type: generation, parentIds: [qwen] }

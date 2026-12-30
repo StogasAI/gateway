@@ -75,6 +75,9 @@ type HostedToolOffer struct {
 	Versions     []string               `json:"versions,omitzero"`
 	DataHandling HostedToolDataHandling `json:"dataHandling"`
 	Pricing      Pricing                `json:"pricing"`
+	// UnreportedCharges says that the provider bills the account for more than the tool's meters and
+	// tokens, and that no reply reports it, so the gateway cannot count it.
+	UnreportedCharges bool `json:"unreportedCharges,omitzero"`
 }
 
 // HostedToolDataHandling is where a tool's own processing sends request content and what it
@@ -289,14 +292,14 @@ func webSearchMeters(providerID string, wire toolWire) []string {
 // them.
 // Code interpreter, a hosted shell and image generation price nothing, so each serves only customers' own
 // credentials and bills its tokens alone: the provider bills the time of containers and the tokens of the image model
-// to the account, which no reply reports whole, and the offer's notes say how much.
+// to the account, which no reply reports whole (HostedToolOffer.UnreportedCharges).
 // Gemini's wire runs Google Search, URL context, code execution and file search, which bill their
 // tokens alone, Web Grounding for Enterprise and Grounding with Google Maps, which bill each of their
 // queries on a meter of their own (captures google-cloud/generate-content-grounding-tools and
 // google-cloud/generate-content-tool-combination), and grounding with a data store, which bills each
 // request that sends it (capture google-cloud/generate-content-data-store).
 // validateLocations checks the tools' locations.
-func validateHostedTools(owner string, wire toolWire, webSearch []string, route compiledDeploymentRoute, deployment Pricing) error {
+func validateHostedTools(owner string, wire toolWire, webSearch []string, route compiledDeploymentRoute, deployment *compiledDeployment) error {
 	for tool, offer := range route.HostedTools {
 		if hostedToolRank(tool) < 0 || tool == HostedToolUnknown {
 			return fmt.Errorf("%s offers unknown hosted tool %q", owner, tool)
@@ -305,7 +308,7 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 			return fmt.Errorf("%s %w", owner, err)
 		}
 		effect := offer.DataHandling
-		if !certificationsInOrder(effect.Certifications) || !allIn(effect.Certifications, route.DataHandling.Certifications) {
+		if !certificationsInOrder(effect.Certifications) || !allIn(effect.Certifications, deployment.DataHandling.Certifications) {
 			return fmt.Errorf("%s has an invalid list of certifications that cover %s", owner, tool)
 		}
 		if effect.RetentionDays.Set && effect.RetentionDays.Value != nil && *effect.RetentionDays.Value < 0 ||
@@ -361,7 +364,7 @@ func validateHostedTools(owner string, wire toolWire, webSearch []string, route 
 		}
 	}
 	for _, meter := range hostedToolMeters {
-		if len(deployment[meter]) > 0 {
+		if len(deployment.Pricing[meter]) > 0 {
 			return fmt.Errorf("%s prices %s, which only a hosted tool on its wire charges", owner, meter)
 		}
 	}

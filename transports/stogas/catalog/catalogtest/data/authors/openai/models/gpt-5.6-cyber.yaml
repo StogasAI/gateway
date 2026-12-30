@@ -1,14 +1,12 @@
-models:
-  authorId: openai
-  name: GPT-5.6 Cyber
-  groupIds: [gpt-5.6]
-  contextWindowTokens: 400000
-  maxInputTokens: 272000
-  maxOutputTokens: 128000
-  inputModalities: [text, image]
-  outputModalities: [text]
-  reasoning: optional
-  reasoningEfforts: [low, medium, high, xhigh, max]
-  openWeights: false
-  releaseDate: 2026-08-07
-  knowledgeCutoff: 2026-02-16
+name: GPT-5.6 Cyber
+groupIds: [gpt-5.6]
+contextWindowTokens: 400000
+maxInputTokens: 272000
+maxOutputTokens: 128000
+inputModalities: [text, image]
+outputModalities: [text]
+reasoning: optional
+reasoningEfforts: [low, medium, high, xhigh, max]
+openWeights: false
+releaseDate: 2026-08-07
+knowledgeCutoff: 2026-02-16

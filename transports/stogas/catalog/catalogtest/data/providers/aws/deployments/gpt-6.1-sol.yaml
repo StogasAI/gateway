@@ -1,0 +1,31 @@
+# Prices from the AWS Price List (AmazonBedrockFoundationModels), reviewed 2026-12-23:
+# https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrockFoundationModels/current/index.json
+# Profile IDs, Regions, limits, features and tiers from the model card, reviewed 2026-12-23:
+# https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-sol.html
+
+shared:
+  pricing:
+    input_tokens: { per_mill_tokens: '2', per_mill_context_gt_272k: '4' }
+    cached_input_tokens: { per_mill_tokens: '0.1', per_mill_context_gt_272k: '0.2' }
+    cache_write_input_tokens: { per_mill_tokens: '2.5', per_mill_context_gt_272k: '5' }
+    output_tokens: { per_mill_tokens: '10', per_mill_context_gt_272k: '15' }
+deployments:
+  aws-gpt-6.1-sol:
+    routeIds: [aws-bedrock-runtime-openai-responses]
+    upstream: { model: global.openai.gpt-6.1-sol, inferenceGeo: global }
+    dataHandling: { storageLocation: world }
+  aws-gpt-6.1-sol-ultrafast:
+    routeIds: [aws-bedrock-runtime-openai-responses]
+    upstream: { model: global.openai.gpt-6.1-sol, inferenceGeo: global, serviceTier: ultrafast }
+    dataHandling: { storageLocation: world }
+    priceMultiplier: '6'
+  aws-gpt-6.1-sol-us:
+    routeIds: [aws-bedrock-runtime-openai-responses]
+    upstream: { model: us.openai.gpt-6.1-sol, inferenceGeo: us }
+    dataHandling: { storageLocation: US }
+    priceMultiplier: '1.1'
+  aws-gpt-6.1-sol-us-east-1:
+    routeIds: [aws-bedrock-mantle-openai-responses]
+    upstream: { model: openai.gpt-6.1-sol, inferenceGeo: us-east-1, regions: [us-east-1] }
+    dataHandling: { storageLocation: US }
+    priceMultiplier: '1.1'

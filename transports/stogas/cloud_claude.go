@@ -201,26 +201,16 @@ func cloudCredentialTarget(provider schemas.ModelProvider, secret string) (billi
 }
 
 // cloudTargetServes reports whether a target can serve a deployment: it names
-// the deployment's hosting, and a Bedrock inference profile other than global
-// starts in a Region that keeps it in its geography, and a deployment without a
-// profile runs only in the Regions that it lists.
+// the deployment's hosting, and its Region is one of those that can call the
+// deployment.
 func cloudTargetServes(provider schemas.ModelProvider, target *billing.CloudTarget, deployment catalog.Deployment) bool {
 	if target == nil || !slices.Contains(target.Hosting, deployment.Hosting) {
 		return false
 	}
 	switch provider {
 	case catalog.ProviderAWS:
-		if !awsname.Region(target.Region) {
-			return false
-		}
-		geo := deployment.Upstream.InferenceGeo
-		switch {
-		case deployment.Hosting != hostingAmazon:
-			return true
-		case deployment.Upstream.Regions != nil:
-			return slices.Contains(deployment.Upstream.Regions, target.Region)
-		}
-		return geo == "global" || catalog.BedrockSourceRegions[geo][target.Region]
+		regions := deployment.Upstream.Regions
+		return awsname.Region(target.Region) && (regions == nil || slices.Contains(regions, target.Region))
 	case catalog.ProviderGoogleCloud:
 		return target.Region == ""
 	}

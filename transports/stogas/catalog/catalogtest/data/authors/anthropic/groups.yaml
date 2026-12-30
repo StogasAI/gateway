@@ -1,0 +1,6 @@
+claude: { name: Claude, type: family }
+claude-fable: { name: Claude Fable, type: line, parentIds: [claude] }
+claude-haiku: { name: Claude Haiku, type: line, parentIds: [claude] }
+claude-mythos: { name: Claude Mythos, type: line, parentIds: [claude] }
+claude-opus: { name: Claude Opus, type: line, parentIds: [claude] }
+claude-sonnet: { name: Claude Sonnet, type: line, parentIds: [claude] }

@@ -1,0 +1,41 @@
+shared:
+  routeIds: [azure-anthropic-messages]
+  upstream: { modelFormat: Anthropic }
+  pricing:
+    input_tokens: { per_mill_tokens: '4' }
+    cached_input_tokens: { per_mill_tokens: '0.2' }
+    cache_write_5m_input_tokens: { per_mill_tokens: '5' }
+    cache_write_1h_input_tokens: { per_mill_tokens: '8' }
+    output_tokens: { per_mill_tokens: '20' }
+deployments:
+  azure-claude-opus-5-5-v1-anthropic-hosted:
+    upstream: { model: claude-opus-5-5, modelVersion: '1', deploymentType: global_standard }
+    retirementDate: 2127-09-18
+    dataHandling: { processingLocation: unknown, storageLocation: none }
+  azure-claude-opus-5-5-v2:
+    hosting: microsoft
+    upstream: { model: claude-opus-5-5, modelVersion: '2', deploymentType: global_standard }
+    retirementDate: 2127-09-18
+  azure-claude-opus-5-5-v2-fast:
+    hosting: microsoft
+    upstream:
+      model: claude-opus-5-5-fast
+      modelVersion: '2'
+      deploymentType: global_standard
+      serviceTier: fast
+    retirementDate: 2127-01-15
+    priceMultiplier: '2'
+  azure-claude-opus-5-5-v2-fast-us:
+    hosting: microsoft
+    upstream:
+      model: claude-opus-5-5-fast
+      modelVersion: '2'
+      deploymentType: data_zone_standard_us
+      serviceTier: fast
+    retirementDate: 2127-01-15
+    priceMultiplier: '2.2'
+  azure-claude-opus-5-5-v2-us:
+    hosting: microsoft
+    upstream: { model: claude-opus-5-5, modelVersion: '2', deploymentType: data_zone_standard_us }
+    retirementDate: 2127-09-18
+    priceMultiplier: '1.1'

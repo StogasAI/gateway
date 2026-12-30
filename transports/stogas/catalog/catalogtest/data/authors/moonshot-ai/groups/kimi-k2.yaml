@@ -1,5 +1,0 @@
-groups:
-  authorId: moonshot-ai
-  name: 'Kimi K2'
-  type: generation
-  parentIds: [kimi]

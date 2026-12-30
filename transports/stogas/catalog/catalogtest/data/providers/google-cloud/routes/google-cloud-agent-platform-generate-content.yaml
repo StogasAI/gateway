@@ -6,71 +6,70 @@
 # An explicit context cache is a resource that a request names, which the gateway never creates.
 # Reviewed 2026-11-20: https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-flash-lite
 # and https://docs.cloud.google.com/gemini/platform/resources/zero-data-retention
-routes:
-  providerId: google-cloud
-  interface: generate_content
-  acceptedInterfaces: [chat_completions, responses]
-  postQuantumTls: true
-  # Gemini reads video only from a URL, which Google fetches. Gemini reads what a URL holds whatever
-  # media type the request names (capture google-cloud/generate-content-files), so the gateway sends
-  # a URL only to a deployment that takes audio and video, which the catalog's one input price must
-  # hold for.
-  inputModalities: [text, image, audio, video]
-  # Core sends a tool result to Gemini as text, so the images and files of one are not carried.
-  capabilities:
-    streaming: true
-    functionCalling: true
-    parallelFunctionCalling: true
-    customTools: false
-    toolSearch: false
-    programmaticToolCalling: false
-    implicitPromptCaching: true
-    explicitPromptCaching: false
-    structuredOutputs: true
-    systemMessages: true
-    toolChoice: true
-    toolChoiceNone: false
-    toolResultImages: false
-    toolResultDocuments: false
-  # The fields of generateContent's generationConfig. Each model states the ones that it refuses or
-  # ignores, and Google makes only a best effort at the same reply for one seed
-  # (capture google-cloud/generate-content-request-fields).
-  sampling:
-    temperature: true
-    topP: true
-    topK: true
-    frequencyPenalty: true
-    presencePenalty: true
-    repetitionPenalty: false
-    seed: true
-    logitBias: false
-  # Every Gemini model page states the same limits. A request holds at most 500 MiB compressed, and
-  # an inline part at most 256 MB, while Google fetches at most 15 MiB from a public URL. Images and
-  # PDFs share the 3,000 parts of a request, and each file holds at most 3,000 pages. A request
-  # holds at most 1,000 audio files of about 8.4 hours together, and 10 videos of about 45 minutes
-  # with audio or an hour without.
-  inputLimits:
-    requestBytes: 524288000
-    urlBytes: 15728640
-    images:
-      count: 3000
-      bytes: 256000000
-    documents:
-      count: 3000
-      bytes: 256000000
-    audio:
-      count: 1000
-      bytes: 256000000
-      seconds: 30240
-    video:
-      count: 10
-      bytes: 256000000
-      seconds: 2700
-  documentFormats:
-    extensions: [.pdf, .txt]
-    mediaTypes: [application/pdf, text/plain]
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: null
-    trainingUse: false
+
+interface: generate_content
+acceptedInterfaces: [chat_completions, responses]
+postQuantumTls: true
+# Gemini reads video only from a URL, which Google fetches. Gemini reads what a URL holds whatever
+# media type the request names (capture google-cloud/generate-content-files), so the gateway sends
+# a URL only to a deployment that takes audio and video, which the catalog's one input price must
+# hold for.
+inputModalities: [text, image, audio, video]
+# Core sends a tool result to Gemini as text, so the images and files of one are not carried.
+capabilities:
+  streaming: true
+  functionCalling: true
+  parallelFunctionCalling: true
+  customTools: false
+  toolSearch: false
+  programmaticToolCalling: false
+  implicitPromptCaching: true
+  explicitPromptCaching: false
+  structuredOutputs: true
+  systemMessages: true
+  toolChoice: true
+  toolChoiceNone: false
+  toolResultImages: false
+  toolResultDocuments: false
+# The fields of generateContent's generationConfig. Each model states the ones that it refuses or
+# ignores, and Google makes only a best effort at the same reply for one seed
+# (capture google-cloud/generate-content-request-fields).
+sampling:
+  temperature: true
+  topP: true
+  topK: true
+  frequencyPenalty: true
+  presencePenalty: true
+  repetitionPenalty: false
+  seed: true
+  logitBias: false
+# Every Gemini model page states the same limits. A request holds at most 500 MiB compressed, and
+# an inline part at most 256 MB, while Google fetches at most 15 MiB from a public URL. Images and
+# PDFs share the 3,000 parts of a request, and each file holds at most 3,000 pages. A request
+# holds at most 1,000 audio files of about 8.4 hours together, and 10 videos of about 45 minutes
+# with audio or an hour without.
+inputLimits:
+  requestBytes: 524288000
+  urlBytes: 15728640
+  images:
+    count: 3000
+    bytes: 256000000
+  documents:
+    count: 3000
+    bytes: 256000000
+  audio:
+    count: 1000
+    bytes: 256000000
+    seconds: 30240
+  video:
+    count: 10
+    bytes: 256000000
+    seconds: 2700
+documentFormats:
+  extensions: [.pdf, .txt]
+  mediaTypes: [application/pdf, text/plain]
+dataHandling:
+  processingLocation: world
+  storageLocation: unknown
+  retentionDays: null
+  trainingUse: false

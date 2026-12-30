@@ -1,16 +1,14 @@
-models:
-  authorId: deepseek
-  name: DeepSeek V4 Pro
-  groupIds: [deepseek-v4]
-  contextWindowTokens: 1048576
-  maxOutputTokens: 384000
-  inputModalities: [text]
-  outputModalities: [text]
-  capabilities:
-    customTools: false
-  reasoning: optional
-  reasoningEfforts: [high, max]
-  openWeights: true
-  weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro
-  snapshot: 2026-04-23
-  releaseDate: 2026-04-24
+name: DeepSeek V4 Pro
+groupIds: [deepseek-v4]
+contextWindowTokens: 1048576
+maxOutputTokens: 384000
+inputModalities: [text]
+outputModalities: [text]
+capabilities:
+  customTools: false
+reasoning: optional
+reasoningEfforts: [high, max]
+openWeights: true
+weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro
+snapshot: 2026-04-23
+releaseDate: 2026-04-24

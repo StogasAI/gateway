@@ -1,0 +1,33 @@
+shared:
+  upstream: { model: gpt-6-astra }
+  pricing:
+    input_tokens: { per_mill_tokens: '10', per_mill_context_gt_272k: '20' }
+    cached_input_tokens: { per_mill_tokens: '1', per_mill_context_gt_272k: '2' }
+    cache_write_input_tokens: { per_mill_tokens: '12.5', per_mill_context_gt_272k: '25' }
+    output_tokens: { per_mill_tokens: '50', per_mill_context_gt_272k: '75' }
+deployments:
+  openai-gpt-6-astra:
+    routeIds: [openai-chat-completions, openai-responses]
+  openai-gpt-6-astra-fast:
+    routeIds: [openai-chat-completions, openai-responses]
+    upstream: { serviceTier: fast }
+    priceMultiplier: '2'
+  openai-gpt-6-astra-flex:
+    routeIds: [openai-chat-completions, openai-responses]
+    upstream: { serviceTier: flex }
+    priceMultiplier: '0.5'
+  openai-gpt-6-astra-pro:
+    routeIds: [openai-responses]
+    upstream: { reasoningMode: pro }
+  openai-gpt-6-astra-pro-fast:
+    routeIds: [openai-responses]
+    upstream: { reasoningMode: pro, serviceTier: fast }
+    priceMultiplier: '2'
+  openai-gpt-6-astra-pro-flex:
+    routeIds: [openai-responses]
+    upstream: { reasoningMode: pro, serviceTier: flex }
+    priceMultiplier: '0.5'
+  openai-gpt-6-astra-ultrafast:
+    routeIds: [openai-responses]
+    upstream: { serviceTier: ultrafast }
+    priceMultiplier: '6'

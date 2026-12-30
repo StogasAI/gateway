@@ -1,16 +1,14 @@
-models:
-  authorId: deepseek
-  name: DeepSeek V4 Flash 0423
-  groupIds: [deepseek-v4-flash]
-  contextWindowTokens: 1048576
-  maxOutputTokens: 384000
-  inputModalities: [text]
-  outputModalities: [text]
-  capabilities:
-    customTools: false
-  reasoning: optional
-  reasoningEfforts: [high, max]
-  openWeights: true
-  weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash
-  snapshot: 2026-04-23
-  releaseDate: 2026-04-24
+name: DeepSeek V4 Flash 0423
+groupIds: [deepseek-v4-flash]
+contextWindowTokens: 1048576
+maxOutputTokens: 384000
+inputModalities: [text]
+outputModalities: [text]
+capabilities:
+  customTools: false
+reasoning: optional
+reasoningEfforts: [high, max]
+openWeights: true
+weightsUrl: https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash
+snapshot: 2026-04-23
+releaseDate: 2026-04-24

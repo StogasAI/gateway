@@ -1,12 +1,10 @@
-models:
-  authorId: qwen
-  name: Qwen3.6 27B
-  groupIds: [qwen3.6]
-  contextWindowTokens: 1010000
-  maxOutputTokens: 65536
-  inputModalities: [text, image, video]
-  outputModalities: [text]
-  reasoning: optional
-  openWeights: true
-  weightsUrl: https://huggingface.co/Qwen/Qwen3.6-27B
-  releaseDate: 2026-04-22
+name: Qwen3.6 27B
+groupIds: [qwen3.6]
+contextWindowTokens: 1010000
+maxOutputTokens: 65536
+inputModalities: [text, image, video]
+outputModalities: [text]
+reasoning: optional
+openWeights: true
+weightsUrl: https://huggingface.co/Qwen/Qwen3.6-27B
+releaseDate: 2026-04-22

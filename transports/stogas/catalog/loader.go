@@ -652,7 +652,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 	}
 	return compiledCatalog{
 		Locations: locations, Companies: root.Companies, Graph: graph, Chains: inGraph(chains.base, graph.Deployments),
-		Schedule: schedule, Retired: retired, Unsupported: unsupported, Paths: paths,
+		Schedule: schedule, Retired: retired, Models: models, Unsupported: unsupported, Paths: paths,
 	}, nil
 }
 
@@ -939,6 +939,7 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 	}
 	base.index.retired = byNameKey(catalog.Retired)
 	base.index.unsupported = byNameKey(catalog.Unsupported)
+	base.index.ids[policy.BaseModelKind] = catalog.Models
 	base.index.paths = catalog.Paths
 	return base, nil
 }
@@ -1316,14 +1317,20 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 	if deployment.StogasManaged && providerID != string(ProviderChutes) {
 		return fmt.Errorf("deployment %s is served with Stogas's own %s account, which the gateway does not hold", deploymentID, providerID)
 	}
+	// Every customer on Stogas's own account shares its prompt cache. A deployment that is also
+	// served with customers' own accounts would need the fact for each kind of credential.
+	if deployment.StogasManaged && deployment.DataHandling.IsolatedPromptCache {
+		return fmt.Errorf("deployment %s isolates the prompt cache of Stogas's own account, which every customer shares", deploymentID)
+	}
+	if err := validateDeploymentDataHandling("deployment "+deploymentID, deployment.DataHandling); err != nil {
+		return err
+	}
+	if err := validateReachingOptions("deployment "+deploymentID, deployment, graph.Providers[providerID]); err != nil {
+		return err
+	}
 	for _, routeID := range sortedRouteIDs(deployment) {
 		route := deployment.Routes[routeID]
 		owner := "deployment " + deploymentID + " route " + routeID
-		// Every customer on Stogas's own account shares its prompt cache. A deployment that is also
-		// served with customers' own accounts would need the fact for each kind of credential.
-		if deployment.StogasManaged && route.DataHandling.IsolatedPromptCache {
-			return fmt.Errorf("%s isolates the prompt cache of Stogas's own account, which every customer shares", owner)
-		}
 		// Stogas's own account runs no hosted tool. Without the client's cap a hold covers ten calls
 		// and the provider gets no cap, so further calls could cost more than the customer's balance.
 		// A tool there needs a cap that the gateway sends and a price for all that it adds.
@@ -1345,12 +1352,6 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 			!sortedIn(route.DocumentFormats.Extensions, formats.Extensions) {
 			return fmt.Errorf("%s reads a document format that its route does not", owner)
 		}
-		if err := validateDeploymentDataHandling(owner, route.DataHandling); err != nil {
-			return err
-		}
-		if err := validateReachingOptions(owner, deployment.RequiredAccountOptions, routeID, route, graph.Providers[providerID], deployment.Hosting); err != nil {
-			return err
-		}
 		if err := validateDeploymentPricing(owner, providerID, claudeRoute(routeID), route, checks); err != nil {
 			return err
 		}
@@ -1361,7 +1362,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 		case compiledRouteContracts[routeID].api == "generate_content":
 			wire = toolWireGemini
 		}
-		if err := validateHostedTools(owner, wire, webSearchMeters(providerID, wire), route, deployment.Pricing); err != nil {
+		if err := validateHostedTools(owner, wire, webSearchMeters(providerID, wire), route, deployment); err != nil {
 			return err
 		}
 		if err := validateReasoningEfforts(owner, route.ReasoningEfforts); err != nil {
@@ -1428,12 +1429,10 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 	}
 	// The provider's company and the hosting receive every request, so sharedWith lists only other
 	// companies, once each and in order.
-	for routeID, route := range deployment.Routes {
-		shared := route.DataHandling.SharedWith
-		if shared == nil || !slices.IsSorted(shared) || len(slices.Compact(slices.Clone(shared))) != len(shared) ||
-			slices.Contains(shared, company) || slices.Contains(shared, hosting) {
-			return fmt.Errorf("deployment %s route %s has an invalid list of companies that requests are shared with", deploymentID, routeID)
-		}
+	shared := deployment.DataHandling.SharedWith
+	if shared == nil || !slices.IsSorted(shared) || len(slices.Compact(slices.Clone(shared))) != len(shared) ||
+		slices.Contains(shared, company) || slices.Contains(shared, hosting) {
+		return fmt.Errorf("deployment %s has an invalid list of companies that requests are shared with", deploymentID)
 	}
 	for routeID := range deployment.Routes {
 		if _, offered := offeredTiers(schemas.ModelProvider(providerID), selector.ModelFormat, routeID)[selector.ServiceTier]; !offered {
@@ -1468,9 +1467,9 @@ func validateDeploymentUpstreamSelector(deploymentID, providerID, company string
 	return nil
 }
 
-// validateChutesUpstreamSelector checks a Chutes deployment's selector on each route. An end-to-end
-// encrypted route runs on Chutes, selected by its chute and GPU count. A standard route is hosted
-// by an operator that Chutes does not name, and has no GPU count.
+// validateChutesUpstreamSelector checks a Chutes deployment's selector. One that is encrypted end to
+// end runs on Chutes, selected by its chute and GPU count. A standard one is hosted by an operator that
+// Chutes does not name, and has no GPU count.
 func validateChutesUpstreamSelector(deploymentID, company string, deployment *compiledDeployment) error {
 	selector := deployment.Upstream
 	if selector.ChuteID == "" || selector.InferenceGeo != "" || selector.Regions != nil || selector.ReasoningMode != "" ||
@@ -1478,18 +1477,16 @@ func validateChutesUpstreamSelector(deploymentID, company string, deployment *co
 		return fmt.Errorf("deployment %s has an invalid Chutes upstream selector", deploymentID)
 	}
 	gpuCounted := selector.GPUCount != nil && *selector.GPUCount >= 1 && *selector.GPUCount <= 8
-	for routeID, route := range deployment.Routes {
-		// The gateway picks the encrypted path from endToEndEncrypted alone, so a Chutes route
-		// that claims a TEE must be encrypted end to end, and a Standard route names no operator.
-		valid := route.DataHandling.TEE == route.DataHandling.EndToEndEncrypted
-		if route.DataHandling.EndToEndEncrypted {
-			valid = valid && gpuCounted && deployment.Hosting == company
-		} else {
-			valid = valid && selector.GPUCount == nil && deployment.Hosting == HostingUnknown
-		}
-		if !valid {
-			return fmt.Errorf("deployment %s has an invalid Chutes upstream selector on route %s", deploymentID, routeID)
-		}
+	// The gateway picks the encrypted path from endToEndEncrypted alone, so a Chutes deployment
+	// that claims a TEE must be encrypted end to end, and a standard one names no operator.
+	valid := deployment.DataHandling.TEE == deployment.DataHandling.EndToEndEncrypted
+	if deployment.DataHandling.EndToEndEncrypted {
+		valid = valid && gpuCounted && deployment.Hosting == company
+	} else {
+		valid = valid && selector.GPUCount == nil && deployment.Hosting == HostingUnknown
+	}
+	if !valid {
+		return fmt.Errorf("deployment %s has an invalid Chutes upstream selector", deploymentID)
 	}
 	return nil
 }
@@ -1536,21 +1533,9 @@ var cloudRoutes = map[string]struct{ anthropicRuns, claude bool }{
 	"google-cloud-anthropic-managed-messages":      {anthropicRuns: true, claude: true},
 }
 
-// BedrockSourceRegions are, for each geography of Bedrock's inference profiles but global, the
-// source Regions whose profile keeps every destination in the place that the catalog names for
-// that geography. Another source can add its own Region: Canada (Central) adds Canada to the US
-// profile, and London adds the United Kingdom to the EU profile.
-var BedrockSourceRegions = map[string]map[string]bool{
-	"us": {"us-east-1": true, "us-east-2": true, "us-west-1": true, "us-west-2": true},
-	"eu": {
-		"eu-central-1": true, "eu-north-1": true, "eu-south-1": true, "eu-south-2": true,
-		"eu-west-1": true, "eu-west-3": true,
-	},
-	"jp": {"ap-northeast-1": true, "ap-northeast-3": true},
-	"au": {"ap-southeast-2": true, "ap-southeast-4": true},
-	"in": {"ap-south-1": true, "ap-south-2": true},
-	"ca": {"ca-central-1": true, "ca-west-1": true},
-}
+// bedrockProfilePattern matches the ID of a Bedrock inference profile, which names its geography
+// before the model's own ID.
+var bedrockProfilePattern = regexp.MustCompile(`^(global|[a-z]{2})\.`)
 
 // googleRegionPattern matches the name of a single Google Cloud region, such as us-east5.
 var googleRegionPattern = regexp.MustCompile(`^[a-z]+-[a-z]+[1-9][0-9]?$`)
@@ -1562,54 +1547,54 @@ func GoogleRegion(location string) bool {
 }
 
 // validateCloudSelector checks a deployment on AWS or Google Cloud. inferenceGeo is the geography
-// of Bedrock's inference profile, Google's endpoint location, which Google's own deployments name
-// as global, a multi-region or a single region, or Anthropic's inference geography, which is
-// global or us, and which Anthropic's models before Claude 4.6 do not take. A Bedrock deployment
-// that keeps each request in its Region names no profile and lists those Regions, each a source
-// Region of its geography, or the one Region that it names in place of a geography. bedrock-mantle
-// has no profiles, so each deployment there lists its Regions.
+// of a Bedrock deployment or the one Region that it runs in, Google's endpoint location, which
+// Google's own deployments name as global, a multi-region or a single region, or Anthropic's
+// inference geography, which is global or us, and which Anthropic's models before Claude 4.6 do
+// not take.
 func validateCloudSelector(deploymentID, providerID, company string, claude bool, deployment *compiledDeployment) error {
 	selector, hosting := deployment.Upstream, deployment.Hosting
 	if hosting != company && hosting != CompanyAnthropic {
 		return fmt.Errorf("deployment %s has a hosting that %s does not sell", deploymentID, providerID)
 	}
 	bedrock := providerID == string(ProviderAWS) && hosting == company
-	sources := BedrockSourceRegions[selector.InferenceGeo]
-	if selector.Regions != nil && awsname.Region(selector.InferenceGeo) {
-		sources = map[string]bool{selector.InferenceGeo: true}
-	}
-	geo := selector.InferenceGeo == "global" || selector.InferenceGeo == "us" ||
+	geo := bedrock && selector.InferenceGeo != "" || selector.Regions == nil && (selector.InferenceGeo == "global" || selector.InferenceGeo == "us" ||
 		selector.InferenceGeo == "" && hosting == CompanyAnthropic ||
-		(selector.InferenceGeo == "eu" || GoogleRegion(selector.InferenceGeo)) && providerID == string(ProviderGoogleCloud) && hosting == company ||
-		bedrock && sources != nil
+		(selector.InferenceGeo == "eu" || GoogleRegion(selector.InferenceGeo)) && providerID == string(ProviderGoogleCloud) && hosting == company)
 	if !geo || selector.ChuteID != "" || selector.GPUCount != nil || selector.ReasoningMode != "" ||
 		selector.DeploymentType != "" || selector.ModelFormat != "" || selector.ModelVersion != "" {
 		return fmt.Errorf("deployment %s has an invalid %s upstream selector", deploymentID, providerID)
 	}
-	// Bedrock serves other deployments through inference profiles, whose IDs name the geography
-	// and then the model, whose own ID starts with anthropic for Claude.
-	profile := selector.InferenceGeo + "."
-	if claude {
-		profile += "anthropic."
-	}
-	switch {
-	case selector.Regions != nil:
-		valid := bedrock && len(selector.Regions) > 0 && !strings.HasPrefix(selector.Model, selector.InferenceGeo+".")
-		for index, region := range selector.Regions {
-			valid = valid && sources[region] && !slices.Contains(selector.Regions[:index], region)
+	profile := bedrockProfilePattern.FindString(selector.Model)
+	if bedrock {
+		if err := validateBedrockRegions(deploymentID, strings.TrimSuffix(profile, "."), selector); err != nil {
+			return err
 		}
-		if !valid {
-			return fmt.Errorf("deployment %s has an invalid list of Bedrock Regions", deploymentID)
-		}
-	case bedrock && !strings.HasPrefix(selector.Model, profile):
-		return fmt.Errorf("deployment %s must name the %s inference profile of its model", deploymentID, selector.InferenceGeo)
 	}
 	for routeID := range deployment.Routes {
 		route, ok := cloudRoutes[routeID]
 		if !ok || route.anthropicRuns != (hosting == CompanyAnthropic) || route.claude != claude ||
-			bedrockRoutes[routeID].mantle && selector.Regions == nil {
+			bedrockRoutes[routeID].mantle && profile != "" {
 			return fmt.Errorf("deployment %s cannot use route %s", deploymentID, routeID)
 		}
+	}
+	return nil
+}
+
+// validateBedrockRegions checks where a deployment on Amazon Bedrock runs. profile is the geography
+// of the inference profile that it names, or empty where it names the model's own ID, which keeps
+// each request in the Region that it goes to. A deployment lists the Regions that can call it, or
+// none for the global profile, which every commercial Region can.
+func validateBedrockRegions(deploymentID, profile string, selector compiledUpstream) error {
+	geo, regions := selector.InferenceGeo, selector.Regions
+	if profile != geo && (profile != "" || geo == "global") {
+		return fmt.Errorf("deployment %s must name the %s inference profile of its model", deploymentID, geo)
+	}
+	valid := (regions == nil) == (geo == "global") && (!awsname.Region(geo) || slices.Equal(regions, []string{geo}))
+	for index, region := range regions {
+		valid = valid && awsname.Region(region) && !slices.Contains(regions[:index], region)
+	}
+	if !valid || regions != nil && len(regions) == 0 {
+		return fmt.Errorf("deployment %s has an invalid list of Bedrock Regions", deploymentID)
 	}
 	return nil
 }
@@ -1657,10 +1642,10 @@ func validateCompanies(graph compiledGraph, companies map[string]company) error 
 		if !listed(deployment.Hosting) {
 			return fmt.Errorf("deployment %s names a hosting that the catalog does not list", deploymentID)
 		}
+		if !listed(deployment.DataHandling.SharedWith...) {
+			return fmt.Errorf("deployment %s shares requests with a company that the catalog does not list", deploymentID)
+		}
 		for routeID, route := range deployment.Routes {
-			if !listed(route.DataHandling.SharedWith...) {
-				return fmt.Errorf("deployment %s route %s shares requests with a company that the catalog does not list", deploymentID, routeID)
-			}
 			for tool, offer := range route.HostedTools {
 				shared := offer.DataHandling.SharedWith
 				if !listed(shared...) || !slices.IsSorted(shared) || len(slices.Compact(slices.Clone(shared))) != len(shared) {
@@ -1674,14 +1659,20 @@ func validateCompanies(graph compiledGraph, companies map[string]company) error 
 
 // validateLocations checks that a graph names only the catalog's places: each deployment's data
 // handling, and each of its hosted tools', names one of them or unknown, or none for the
-// deployment's storage. A headquarters is a country of the catalog, which snapshotFromCompiled
-// checks for each company and validateCompanies holds to the company's.
+// deployment's storage. Each Region that can call a Bedrock deployment lies where it processes, so
+// that no call leaves that place on its way in. A headquarters is a country of the catalog, which
+// snapshotFromCompiled checks for each company and validateCompanies holds to the company's.
 func validateLocations(graph compiledGraph, places *location.Places) error {
 	for deploymentID, deployment := range graph.Deployments {
-		for routeID, route := range deployment.Routes {
-			if !places.Valid(route.DataHandling.ProcessingLocation, false) || !places.Valid(route.DataHandling.StorageLocation, true) {
-				return fmt.Errorf("deployment %s route %s names a location that the catalog does not list", deploymentID, routeID)
+		if !places.Valid(deployment.DataHandling.ProcessingLocation, false) || !places.Valid(deployment.DataHandling.StorageLocation, true) {
+			return fmt.Errorf("deployment %s names a location that the catalog does not list", deploymentID)
+		}
+		for _, region := range deployment.Upstream.Regions {
+			if place := "aws-" + region; !places.Within(place, deployment.DataHandling.ProcessingLocation) {
+				return fmt.Errorf("deployment %s can be called from %s, which does not lie in %s", deploymentID, place, deployment.DataHandling.ProcessingLocation)
 			}
+		}
+		for routeID, route := range deployment.Routes {
 			// A tool's own locations join the deployment's, so none, which joins to nothing, is
 			// left out rather than written.
 			for tool, offer := range route.HostedTools {

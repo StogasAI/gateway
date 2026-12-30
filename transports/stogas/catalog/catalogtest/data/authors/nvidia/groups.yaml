@@ -1,0 +1,2 @@
+nemotron: { name: Nemotron, type: family }
+nemotron-3: { name: Nemotron 3, type: generation, parentIds: [nemotron] }

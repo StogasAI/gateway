@@ -22,8 +22,8 @@ type Names struct {
 }
 
 // NewNames returns the names that id reads. id returns the ID of the record that a name stands
-// for among the records of a kind: author, model, group, deployment, route, provider or
-// accountOption, whose IDs providers share.
+// for among the records of a kind: author, model, group, deployment, route, provider,
+// accountOption, whose IDs providers share, or one of originKinds.
 func NewNames(id func(kind, name string) (string, bool)) *Names { return &Names{id} }
 
 // ID returns the ID of the record of kind that name stands for, or name itself when it names
@@ -92,7 +92,7 @@ func (n *Names) Correction(term Term) string {
 		switch at {
 		case ModelKind:
 			written = name
-		case ProviderKind, RouteKind, GroupKind:
+		case ProviderKind, RouteKind:
 			// These can hold the models of several authors.
 			written = author + written
 		}
@@ -140,19 +140,31 @@ const termKind = "term"
 
 // namedFields are the fields that hold the ID of a catalog record, by the kind of record.
 var namedFields = map[string]string{
-	"author.id":          "author",
-	"model.authorId":     "author",
-	"model.id":           "model",
-	"deployment.modelId": "model",
-	"model.groupIds":     "group",
-	"deployment.id":      "deployment",
-	"route.id":           "route",
-	"provider.id":        "provider",
-	"route.providerId":   "provider",
-	"request.model":      termKind,
+	"author.id":             "author",
+	"model.authorId":        "author",
+	"model.originAuthorIds": OriginAuthorKind,
+	"model.id":              "model",
+	"model.baseModelIds":    BaseModelKind,
+	"deployment.modelId":    "model",
+	"model.groupIds":        "group",
+	"deployment.id":         "deployment",
+	"route.id":              "route",
+	"provider.id":           "provider",
+	"route.providerId":      "provider",
+	"request.model":         termKind,
 	// A credential holds account options by their current IDs, which policies can name by former ones.
 	"credential.accountOptions": "accountOption",
 }
+
+// Kinds of the names that say where a model's weights come from. They can come from a model or an
+// author that Stogas does not serve, so these stand for any that the catalog lists.
+const (
+	BaseModelKind    = "baseModel"
+	OriginAuthorKind = "originAuthor"
+)
+
+// originKinds gives the kind of record that each of them names.
+var originKinds = map[string]string{BaseModelKind: "model", OriginAuthorKind: "author"}
 
 // recordFields are the fields that a candidate's record of each kind reads as.
 var recordFields = map[string]string{

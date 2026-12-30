@@ -174,28 +174,29 @@ func (p compiledProvider) optionsNamed(ids []string, routeID string) []AccountOp
 	return options
 }
 
-// validateReachingOptions checks the account options that the record of a route of a deployment that
-// hosting runs lists: each is an option of the provider that covers the route, once, in the
-// provider's order, each option that the deployment requires is among them, and with any one of them
-// the record keeps the facts that every record must. The catalog's build decides which options reach
-// a record.
-func validateReachingOptions(owner string, required []string, routeID string, record compiledDeploymentRoute, provider compiledProvider, hosting string) error {
-	options := provider.optionsNamed(record.AccountOptions, routeID)
-	if !slices.EqualFunc(options, record.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
-		return fmt.Errorf("%s lists account options that do not cover it, in its provider's order", owner)
-	}
-	// A credential can hold only an option that reaches the record, so a required one that does
-	// not would leave the deployment without any credential.
-	for _, id := range required {
-		if !slices.Contains(record.AccountOptions, id) {
-			return fmt.Errorf("%s requires account option %s, which does not reach it", owner, id)
+// validateReachingOptions checks the account options that a deployment lists: each is an option of the
+// provider that covers every route of the deployment, once, in the provider's order, each option that
+// the deployment requires is among them, and with any one of them the deployment keeps the facts that
+// every deployment must. The catalog's build decides which options reach a deployment.
+func validateReachingOptions(owner string, deployment *compiledDeployment, provider compiledProvider) error {
+	for _, routeID := range sortedRouteIDs(deployment) {
+		options := provider.optionsNamed(deployment.AccountOptions, routeID)
+		if !slices.EqualFunc(options, deployment.AccountOptions, func(option AccountOption, id string) bool { return option.ID == id }) {
+			return fmt.Errorf("%s lists account options that do not cover route %s, in its provider's order", owner, routeID)
+		}
+		for _, option := range options {
+			handling := deployment.DataHandling
+			option.set(&handling, deployment.Hosting)
+			if err := validateDeploymentDataHandling(owner+" with account option "+option.ID, handling); err != nil {
+				return err
+			}
 		}
 	}
-	for _, option := range options {
-		handling := record.DataHandling
-		option.set(&handling, hosting)
-		if err := validateDeploymentDataHandling(owner+" with account option "+option.ID, handling); err != nil {
-			return err
+	// A credential can hold only an option that reaches the deployment, so a required one that does
+	// not would leave the deployment without any credential.
+	for _, id := range deployment.RequiredAccountOptions {
+		if !slices.Contains(deployment.AccountOptions, id) {
+			return fmt.Errorf("%s requires account option %s, which does not reach it", owner, id)
 		}
 	}
 	return nil

@@ -1,0 +1,5 @@
+name: AWS
+websiteUrl: https://aws.example
+aliases: [amazon-bedrock, bedrock, claude-platform-on-aws]
+stogasByok: true
+companyId: amazon

@@ -7,67 +7,66 @@
 # and https://platform.claude.com/docs/en/manage-claude/data-residency. Anthropic deletes inputs and
 # outputs within 30 days. inference_geo covers model inference only, so a search or a fetch can run
 # anywhere. Website publishers can keep the URLs that web fetch requests.
-routes:
-  providerId: google-cloud
-  hosting: anthropic
-  interface: messages
-  acceptedInterfaces: [chat_completions, responses, messages]
-  postQuantumTls: true
-  inputModalities: [text, image]
-  capabilities:
-    streaming: true
-    functionCalling: true
-    parallelFunctionCalling: true
-    customTools: false
-    toolSearch: true
-    programmaticToolCalling: false
-    implicitPromptCaching: false
-    explicitPromptCaching: true
-    structuredOutputs: true
-    systemMessages: true
-    toolChoice: true
-    toolChoiceNone: true
-    toolResultImages: true
-    toolResultDocuments: true
-  sampling:
-    temperature: true
-    topP: true
-    topK: true
-    frequencyPenalty: false
-    presencePenalty: false
-    repetitionPenalty: false
-    seed: false
-    logitBias: false
-  documentFormats:
-    extensions: [.csv, .md, .pdf, .txt]
-    mediaTypes: [application/pdf, text/plain]
-  dataHandling:
-    processingLocation: world
-    storageLocation: US
-    retentionDays: 30
-    trainingUse: false
-  hostedTools:
-    - tool: web_search
-      versions: [web_search_20250305, web_search_20260209, web_search_20260318]
-      pricing:
-        anthropic_web_search_calls:
-          per_1k_calls: '10'
-      dataHandling:
-        processingLocation: unknown
-    - tool: web_fetch
-      versions: [web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318]
-      dataHandling:
-        processingLocation: unknown
-        storageLocation: unknown
-        retentionDays: null
-        zeroDataRetention: false
-        sharedWith: [unknown]
-    - tool: mcp
-      versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
-    - tool: code_interpreter
-      versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
-      dataHandling:
-        processingLocation: unknown
-        storageLocation: unknown
-        retentionDays: 30
-        zeroDataRetention: false
+
+hosting: anthropic
+interface: messages
+acceptedInterfaces: [chat_completions, responses, messages]
+postQuantumTls: true
+inputModalities: [text, image]
+capabilities:
+  streaming: true
+  functionCalling: true
+  parallelFunctionCalling: true
+  customTools: false
+  toolSearch: true
+  programmaticToolCalling: false
+  implicitPromptCaching: false
+  explicitPromptCaching: true
+  structuredOutputs: true
+  systemMessages: true
+  toolChoice: true
+  toolChoiceNone: true
+  toolResultImages: true
+  toolResultDocuments: true
+sampling:
+  temperature: true
+  topP: true
+  topK: true
+  frequencyPenalty: false
+  presencePenalty: false
+  repetitionPenalty: false
+  seed: false
+  logitBias: false
+documentFormats:
+  extensions: [.csv, .md, .pdf, .txt]
+  mediaTypes: [application/pdf, text/plain]
+dataHandling:
+  processingLocation: world
+  storageLocation: US
+  retentionDays: 30
+  trainingUse: false
+hostedTools:
+  - tool: web_search
+    versions: [web_search_20250305, web_search_20260209, web_search_20260318]
+    pricing:
+      anthropic_web_search_calls:
+        per_1k_calls: '10'
+    dataHandling:
+      processingLocation: unknown
+  - tool: web_fetch
+    versions: [web_fetch_20250910, web_fetch_20260209, web_fetch_20260309, web_fetch_20260318]
+    dataHandling:
+      processingLocation: unknown
+      storageLocation: unknown
+      retentionDays: null
+      zeroDataRetention: false
+      sharedWith: [unknown]
+  - tool: mcp
+    versions: [mcp-client-2025-11-20, mcp-client-2026-09-15]
+  - tool: code_interpreter
+    versions: [code_execution_20250825, code_execution_20260120, code_execution_20260521]
+    dataHandling:
+      processingLocation: unknown
+      storageLocation: unknown
+      retentionDays: 30
+      zeroDataRetention: false

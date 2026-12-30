@@ -1,0 +1,32 @@
+shared:
+  routeIds: [azure-chat-completions]
+  upstream: { model: gpt-oss-120b, modelFormat: OpenAI-OSS }
+  retirementDate: 2127-09-15
+  capabilities:
+    parallelFunctionCalling: false
+    implicitPromptCaching: false
+    explicitPromptCaching: false
+  pricing:
+    input_tokens: { per_mill_tokens: '0.15' }
+    output_tokens: { per_mill_tokens: '0.6' }
+deployments:
+  azure-gpt-oss-120b-v1:
+    upstream: { modelVersion: '1', deploymentType: global_standard }
+  azure-gpt-oss-120b-v1-us:
+    upstream: { modelVersion: '1', deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'
+  azure-gpt-oss-120b-v2:
+    upstream: { modelVersion: '2', deploymentType: global_standard }
+  azure-gpt-oss-120b-v2-us:
+    upstream: { modelVersion: '2', deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'
+  azure-gpt-oss-120b-v3:
+    upstream: { modelVersion: '3', deploymentType: global_standard }
+  azure-gpt-oss-120b-v3-us:
+    upstream: { modelVersion: '3', deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'
+  azure-gpt-oss-120b-v4:
+    upstream: { modelVersion: '4', deploymentType: global_standard }
+  azure-gpt-oss-120b-v4-us:
+    upstream: { modelVersion: '4', deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'

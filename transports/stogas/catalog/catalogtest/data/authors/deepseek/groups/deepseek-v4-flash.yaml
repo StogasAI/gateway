@@ -1,5 +1,0 @@
-groups:
-  authorId: deepseek
-  name: 'DeepSeek V4 Flash'
-  type: tier
-  parentIds: [deepseek-v4]

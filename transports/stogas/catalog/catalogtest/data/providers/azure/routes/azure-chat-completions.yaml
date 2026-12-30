@@ -1,34 +1,32 @@
-routes:
-  providerId: azure
-  interface: chat_completions
-  acceptedInterfaces: [chat_completions, responses]
-  inputModalities: [text, image, audio]
-  capabilities:
-    streaming: true
-    functionCalling: true
-    parallelFunctionCalling: true
-    customTools: true
-    toolSearch: false
-    programmaticToolCalling: false
-    implicitPromptCaching: true
-    explicitPromptCaching: true
-    structuredOutputs: true
-    systemMessages: true
-    toolChoice: true
-    toolChoiceNone: true
-    toolResultImages: false
-    toolResultDocuments: false
-  sampling:
-    temperature: true
-    topP: true
-    topK: false
-    frequencyPenalty: true
-    presencePenalty: true
-    repetitionPenalty: false
-    seed: true
-    logitBias: true
-  dataHandling:
-    processingLocation: world
-    storageLocation: unknown
-    retentionDays: 0
-    trainingUse: false
+interface: chat_completions
+acceptedInterfaces: [chat_completions, responses]
+inputModalities: [text, image, audio]
+capabilities:
+  streaming: true
+  functionCalling: true
+  parallelFunctionCalling: true
+  customTools: true
+  toolSearch: false
+  programmaticToolCalling: false
+  implicitPromptCaching: true
+  explicitPromptCaching: true
+  structuredOutputs: true
+  systemMessages: true
+  toolChoice: true
+  toolChoiceNone: true
+  toolResultImages: false
+  toolResultDocuments: false
+sampling:
+  temperature: true
+  topP: true
+  topK: false
+  frequencyPenalty: true
+  presencePenalty: true
+  repetitionPenalty: false
+  seed: true
+  logitBias: true
+dataHandling:
+  processingLocation: world
+  storageLocation: unknown
+  retentionDays: 0
+  trainingUse: false

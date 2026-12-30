@@ -1,0 +1,21 @@
+shared:
+  routeIds: [azure-anthropic-messages]
+  upstream: { model: claude-haiku-5-5, modelFormat: Anthropic }
+  retirementDate: 2127-09-29
+  pricing:
+    input_tokens: { per_mill_tokens: '0.1', per_mill_context_gt_100k: '0.5' }
+    cached_input_tokens: { per_mill_tokens: '0.01', per_mill_context_gt_100k: '0.05' }
+    cache_write_5m_input_tokens: { per_mill_tokens: '0.125', per_mill_context_gt_100k: '0.625' }
+    cache_write_1h_input_tokens: { per_mill_tokens: '0.2', per_mill_context_gt_100k: '1' }
+    output_tokens: { per_mill_tokens: '0.5', per_mill_context_gt_100k: '2.5' }
+deployments:
+  azure-claude-haiku-5-5-v1-anthropic-hosted:
+    upstream: { modelVersion: '1', deploymentType: global_standard }
+    dataHandling: { processingLocation: unknown, storageLocation: none }
+  azure-claude-haiku-5-5-v2:
+    hosting: microsoft
+    upstream: { modelVersion: '2', deploymentType: global_standard }
+  azure-claude-haiku-5-5-v2-us:
+    hosting: microsoft
+    upstream: { modelVersion: '2', deploymentType: data_zone_standard_us }
+    priceMultiplier: '1.1'

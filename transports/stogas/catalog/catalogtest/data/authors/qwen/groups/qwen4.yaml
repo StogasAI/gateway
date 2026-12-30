@@ -1,5 +1,0 @@
-groups:
-  authorId: qwen
-  name: 'Qwen4'
-  type: generation
-  parentIds: [qwen]

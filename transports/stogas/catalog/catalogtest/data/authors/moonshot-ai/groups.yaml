@@ -1,0 +1,5 @@
+kimi: { name: Kimi, type: family }
+kimi-k2: { name: Kimi K2, type: generation, parentIds: [kimi] }
+kimi-k3: { name: Kimi K3, type: generation, parentIds: [kimi] }
+kimi-k3.1: { name: Kimi K3.1, type: generation, parentIds: [kimi-k3] }
+kimi-pro: { name: Kimi Pro, type: line, parentIds: [kimi] }
