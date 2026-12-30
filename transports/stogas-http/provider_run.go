@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
@@ -1092,8 +1093,8 @@ func (r *providerRun) reportsLocal() bool {
 
 // exhausted answers a request whose every pair failed, after more than one
 // pair, with each pair's failure in the order of the pairs. It keeps the
-// status, wait and retry headers of the reported failure, so a client's retry
-// rules still read the failure that its retry can pass. The code is
+// status, reason, wait and retry headers of the reported failure, so a client's
+// retry rules still read the failure that its retry can pass. The code is
 // fallbacks_exhausted, because one pair's code alone would read as that
 // provider's answer to the whole request, as LiteLLM's and Portkey's last
 // error does. When every pair failed with the same code, that code is the
@@ -1133,8 +1134,13 @@ func (r *providerRun) exhausted(response errorResponse) errorResponse {
 	if value, ok := detail["type"].(string); ok && value != "" {
 		errorType = value
 	}
+	// A coding agent shows only the message, so that starts with the reason behind the status.
+	reason, _ := detail["message"].(string)
+	if !strings.HasSuffix(reason, ".") {
+		reason += "."
+	}
 	response.payload = map[string]any{"error": map[string]any{
-		"message":  "Each deployment that the gateway tried for this request failed. failures lists their errors in the order of the calls.",
+		"message":  reason + " Every other attempt failed too, and failures lists each error.",
 		"type":     errorType,
 		"code":     "fallbacks_exhausted",
 		"param":    nil,

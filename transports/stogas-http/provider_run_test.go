@@ -801,16 +801,21 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 				if got := response.Header().Get("X-Should-Retry"); got != test.shouldRetry {
 					t.Fatalf("X-Should-Retry = %q, want %q", got, test.shouldRetry)
 				}
-				// The caller gets the same status and waits, and every pair's
+				// The caller gets the same status, reason and waits, and every pair's
 				// failure once more than one pair failed, under fallbacks_exhausted
 				// unless every pair failed with one code.
 				detail, _ := answer.payload["error"].(map[string]any)
+				reason, _ := body["error"]["message"].(string)
 				listed, want := 0, code
 				if len(run.failures) > 1 && !test.alone {
 					listed = len(run.failures)
 					if !test.shared {
 						want = "fallbacks_exhausted"
+						reason = strings.TrimSuffix(reason, ".") + ". Every other attempt failed too, and failures lists each error."
 					}
+				}
+				if reason == "" || detail["message"] != reason {
+					t.Fatalf("message = %q, want %q", detail["message"], reason)
 				}
 				failures, _ := detail["failures"].([]map[string]any)
 				got, _ := detail["code"].(string)
