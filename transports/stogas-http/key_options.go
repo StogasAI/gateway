@@ -48,7 +48,7 @@ func (s *Server) keyOptions(ctx *requestContext) {
 		return
 	}
 	now := time.Now().UTC()
-	routing := keyRoutingInput(config, now, nil)
+	routing := simulatedRoutingInput(config, now, nil)
 	deployments, ok := catalog.ServedDeployments(&routing, now)
 	if !ok {
 		s.writeCatalogError(ctx, catalog.ErrCatalogUnavailable)

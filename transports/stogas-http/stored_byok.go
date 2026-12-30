@@ -151,7 +151,7 @@ func (s *Server) reachStoredByok(ctx *requestContext) {
 		return
 	}
 	now := time.Now().UTC()
-	routing := keyRoutingInput(&billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
+	routing := simulatedRoutingInput(&billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
 		grant.Provider: {{Mode: catalog.CredentialStored, Credential: &billing.CachedCredential{
 			Target: target, AccountOptions: request.AccountOptions, ModelAccess: request.ModelAccess,
 		}}},

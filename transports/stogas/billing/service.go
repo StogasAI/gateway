@@ -516,9 +516,7 @@ func PairRefused(err error) bool {
 }
 
 func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash string, claims *APIKeyClaims, request HoldRequest) (*Authorization, error) {
-	token, requestID, providerKey, productKey := request.Token, request.RequestID, request.ProviderKey, request.ProductKey
-	snapshot, prepared, encryptionKeys, usage := request.Snapshot, request.Prepared, request.EncryptionKeys, request.Usage
-	previous := request.Previous
+	snapshot, prepared, token, previous := request.Snapshot, request.Prepared, request.Token, request.Previous
 	// A request keeps one settlement place through every pair it moves to.
 	var releaseFinalization func()
 	if previous == nil {
@@ -536,105 +534,17 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 	if snapshot == nil || snapshot.Config == nil || snapshot.Claims == nil || snapshot.CredentialsGeneration < 1 || snapshot.Versions == nil {
 		return nil, ErrGatewayUnavailable
 	}
-	if prepared == nil || prepared.snapshot != snapshot || prepared.provider != providerKey {
+	if prepared == nil || prepared.snapshot != snapshot || prepared.provider != request.ProviderKey {
 		return nil, ErrByok
 	}
-	selection := prepared.selection
-	// The roots of a policy's sections are covered by the checked source revisions. SQL needs only
-	// the root identifier for the selected encrypted provider credential.
-	credentialKeyID := ""
-	if selection.Mode == "encrypted" && selection.Credential != nil {
-		credentialKeyID = selection.Credential.EncryptionKeyID
-	}
-	selectedPolicy, err := snapshot.PolicyForCredential(providerKey, prepared.index, encryptionKeys, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	limits := make(map[string][]string, len(request.ActiveLimits))
-	for _, match := range request.ActiveLimits {
-		if match.Source < 0 || match.Source >= len(*selectedPolicy.Versions) {
-			return nil, ErrGatewayUnavailable
-		}
-		id := (*selectedPolicy.Versions)[match.Source].ID
-		limits[id] = append(limits[id], match.Name)
-	}
-	selectionJSON, err := json.Marshal(cachedByok{Mode: selection.Mode, ID: nullableString(selection.ID)})
-	if err != nil {
-		return nil, ErrGatewayUnavailable
-	}
+	releaseAuthorization := s.authorizations.start()
+	defer releaseAuthorization()
 	// Times are whole microseconds, as PostgreSQL stores them, so that a
 	// batch and a single authorization receive the same values.
 	started := time.Now().Truncate(time.Microsecond)
-	expiresAt := requestHoldExpiresAt(started.UTC(), request.RequestLifetime)
-	holdID, err := newUUIDV7String()
+	pending, err := s.pendingAuthorization(apiKeyHash, claims, request, started)
 	if err != nil {
-		return nil, fmt.Errorf("generate hold id: %w", err)
-	}
-	upstreamTargetJSON := ""
-	if request.UpstreamTarget != nil {
-		encoded, marshalErr := json.Marshal(request.UpstreamTarget)
-		if marshalErr != nil {
-			return nil, ErrByokTarget
-		}
-		upstreamTargetJSON = string(encoded)
-	}
-	holdParamsHash := createHoldParamsHash(providerKey, productKey, upstreamTargetJSON)
-	releaseAuthorization := s.authorizations.start()
-	defer releaseAuthorization()
-
-	// PostgreSQL creates no hold after this time by its own clock, so a close
-	// that finds this time passed cannot miss one.
-	authorizeBefore := time.Now().Add(authorizeTimeout).Truncate(time.Microsecond)
-	pending := &pendingAuthorization{
-		arguments: authorizationArguments{
-			RequestID:                requestID,
-			HoldID:                   holdID,
-			ProviderKey:              providerKey,
-			ProductKey:               productKey,
-			EstimatedUpstreamCostUSD: request.EstimatedUpstreamCostUSD,
-			EstimatedInputCostUSD:    cmp.Or(request.EstimatedInputCostUSD, ZeroChargeUSD),
-			ExpiresAt:                expiresAt,
-			HoldParamsHash:           holdParamsHash,
-			EncryptionKeyID:          nullableString(credentialKeyID),
-			AuthorizeBefore:          authorizeBefore,
-			ReservedInputTokens:      usage.InputTokens,
-			ReservedOutputTokens:     usage.OutputTokens,
-			ReservedReasoningTokens:  usage.ReasoningTokens,
-			ActiveUntil:              expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute),
-			CredentialsGeneration:    snapshot.CredentialsGeneration,
-			CachedByok:               selectionJSON,
-			PolicyVersions:           selectedPolicy.Versions,
-			ActiveLimits:             limits,
-			InputTextBytes:           usage.InputTextBytes,
-			NodeID:                   nullableString(s.nodeID),
-		},
-		caller:    callerKey(claims, token),
-		waitUntil: authorizeBefore.Add(-authorizeStatementReserve),
-		done:      make(chan authorizationOutcome, 1),
-	}
-	arguments := &pending.arguments
-	if upstreamTargetJSON != "" {
-		arguments.UpstreamTarget = json.RawMessage(upstreamTargetJSON)
-	}
-	// SQL finds the key by the ID that the API key's MAC or the token credential names.
-	if token != nil {
-		arguments.KeyID = &token.KeyID
-		arguments.DashboardActorUserID, arguments.DashboardSessionID, arguments.WorkloadIdentityID = token.authority()
-	} else if claims != nil {
-		arguments.KeyID = &claims.KeyID
-	}
-	if apiKeyHash != "" {
-		arguments.HashedKey = &apiKeyHash
-	}
-	if previous != nil {
-		pending.previous = &previous.holdID
-		pending.alone = true
-	}
-	if pending.kind, err = arguments.kind(); err != nil {
-		return nil, ErrGatewayUnavailable
-	}
-	if pending.asks, err = arguments.amounts(); err != nil {
-		return nil, fmt.Errorf("estimated cost: %w", err)
+		return nil, err
 	}
 	waitCtx, cancelWait := context.WithDeadline(ctx, pending.waitUntil)
 	outcome := s.authorizeInOrder(waitCtx, snapshot.Claims.OrganizationID, pending)
@@ -651,7 +561,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 				releaseMemory := request.KeepMemory()
 				release = func() { releasePlace(); releaseMemory() }
 			}
-			s.closeUnconfirmedAuthorization(requestID, snapshot.Claims.KeyID, authorizeBefore, release)
+			s.closeUnconfirmedAuthorization(request.RequestID, snapshot.Claims.KeyID, pending.arguments.AuthorizeBefore, release)
 			releaseFinalization = nil
 		}
 		// The caller left before a statement authorized the request, so the
@@ -661,7 +571,7 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		}
 		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, outcome.err)
 	}
-	row := outcome.row
+	row := &outcome.row
 	s.organizationRates.learn(snapshot.Claims.OrganizationID, row.RequestsPerSecond)
 
 	s.noteUnknownKey(row.Result, snapshot.Claims.KeyID)
@@ -671,80 +581,185 @@ func (s *Service) authorizeResolvedRequest(ctx context.Context, apiKeyHash strin
 		}
 		return nil, outcome.refusal
 	}
-
-	switch row.Result {
-	case "ok":
-		keyID := derefString(row.KeyID)
-		organizationID := derefString(row.OrganizationID)
-		userID := derefString(row.UserID)
-		memberFolderID := row.MemberFolderID
-		if token != nil {
-			// A dashboard's hold names its member, and a workload's the key's responsible user.
-			if keyID != token.KeyID || token.WorkloadIdentityID == "" && userID != token.ActorUserID {
-				return nil, ErrInvalidAPIKey
-			}
-		} else {
-			if claims == nil ||
-				keyID != claims.KeyID ||
-				organizationID != claims.OrganizationID ||
-				userID != claims.ResponsibleID ||
-				!equalOptionalString(memberFolderID, claims.MemberFolderID) {
-				return nil, ErrInvalidAPIKey
-			}
-		}
-		upstreamByok := derefString(row.UpstreamByok)
-		authorizedBilledCostUSD, amountErr := parseDatabaseMoney(row.AuthorizedBilledCostUSD, "authorized billed cost")
-		if amountErr != nil {
-			return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, amountErr)
-		}
-		if row.ByokFeeBPS == nil || *row.ByokFeeBPS < 0 || *row.ByokFeeBPS > 10_000 {
-			return nil, fmt.Errorf("%w: authorization states no BYOK fee", ErrGatewayUnavailable)
-		}
-		authorization := &Authorization{releaseFinalization: releaseFinalization, holdID: holdID, AuthorizedBilledCostUSD: authorizedBilledCostUSD, Unmeasured: request.Unmeasured, ByokFeeBPS: int64(*row.ByokFeeBPS), CreatedAt: derefTime(row.CreatedAt), MemberFolderID: memberFolderID, KeyID: keyID, OrganizationID: organizationID, ProductKey: productKey, ProviderKey: providerKey, RequestID: requestID, UpstreamByok: upstreamByok, UpstreamTargetJSON: upstreamTargetJSON, UserID: userID}
-		if previous != nil {
-			authorization.releaseFinalization = previous.releaseFinalization
-			authorization.StartAt = previous.StartAt
-		} else if row.WaitMS != nil && *row.WaitMS > 0 {
-			// The wait starts at this gateway's clock when the result arrives, a
-			// little after PostgreSQL's, so the requests start no faster than
-			// PostgreSQL spaced them.
-			authorization.StartAt = time.Now().Add(time.Duration(*row.WaitMS) * time.Millisecond)
-		}
-		releaseFinalization = nil // Ownership follows the accepted request through settlement.
-		if upstreamByok == "" {
-			return authorization, ErrByok
-		}
-		s.confirmKeyConfig(apiKeyHash, token, snapshot, row.ConfigCurrent, started)
-		if selection.Mode == "stored" {
-			credential := selection.Credential
-			if credential == nil || credential.ID != upstreamByok || credential.OrganizationID != organizationID ||
-				credential.Provider != providerKey {
-				return authorization, ErrByok
-			}
-			if !authorization.takeBinding(selection.Mode, providerKey, row.UpstreamByokBinding) {
-				return authorization, ErrByok
-			}
-			authorization.held(credential, prepared.Secret)
-		} else if selection.Mode == "encrypted" {
-			credential := selection.Credential
-			if credential == nil || credential.ID != upstreamByok || !encryptionKeys.Matches(credential.EncryptionKeyID) {
-				return authorization, customerkey.ErrKey
-			}
-			if !authorization.takeBinding(selection.Mode, providerKey, row.UpstreamByokBinding) {
-				if providerKey == "azure" {
-					return authorization, ErrByok
-				}
-				return authorization, customerkey.ErrKey
-			}
-			authorization.held(credential, prepared.Secret)
-
-		} else if upstreamByok != ManagedUpstreamByok || !authorization.takeBinding("managed", providerKey, row.UpstreamByokBinding) {
-			return authorization, ErrByok
-		}
-		return authorization, nil
-	default:
+	if row.Result != "ok" {
 		return nil, fmt.Errorf("unknown hold authorization result: %s", row.Result)
 	}
+	if !row.names(claims, token) {
+		return nil, ErrInvalidAPIKey
+	}
+	authorization, err := pending.authorization(row)
+	if err != nil {
+		return nil, err
+	}
+	authorization.Unmeasured = request.Unmeasured
+	if previous != nil {
+		authorization.releaseFinalization, authorization.StartAt = previous.releaseFinalization, previous.StartAt
+	} else {
+		// Ownership follows the accepted request through settlement.
+		authorization.releaseFinalization, releaseFinalization = releaseFinalization, nil
+	}
+	if authorization.UpstreamByok == "" {
+		return authorization, ErrByok
+	}
+	s.confirmKeyConfig(apiKeyHash, token, snapshot, row.ConfigCurrent, started)
+	return authorization, authorization.takeCredential(prepared, request.EncryptionKeys, row.UpstreamByokBinding)
+}
+
+// pendingAuthorization is what PostgreSQL gets to place the hold of a request that started then.
+func (s *Service) pendingAuthorization(apiKeyHash string, claims *APIKeyClaims, request HoldRequest, started time.Time) (*pendingAuthorization, error) {
+	token, usage, prepared := request.Token, request.Usage, request.Prepared
+	selection := prepared.selection
+	// The roots of a policy's sections are covered by the checked source revisions. SQL needs only
+	// the root identifier for the selected encrypted provider credential.
+	credentialKeyID := ""
+	if selection.Mode == "encrypted" && selection.Credential != nil {
+		credentialKeyID = selection.Credential.EncryptionKeyID
+	}
+	selectedPolicy, err := request.Snapshot.PolicyForCredential(request.ProviderKey, prepared.index, request.EncryptionKeys, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	limits := make(map[string][]string, len(request.ActiveLimits))
+	for _, match := range request.ActiveLimits {
+		if match.Source < 0 || match.Source >= len(*selectedPolicy.Versions) {
+			return nil, ErrGatewayUnavailable
+		}
+		id := (*selectedPolicy.Versions)[match.Source].ID
+		limits[id] = append(limits[id], match.Name)
+	}
+	selectionJSON, err := json.Marshal(cachedByok{Mode: selection.Mode, ID: nullableString(selection.ID)})
+	if err != nil {
+		return nil, ErrGatewayUnavailable
+	}
+	var upstreamTarget json.RawMessage
+	if request.UpstreamTarget != nil {
+		if upstreamTarget, err = json.Marshal(request.UpstreamTarget); err != nil {
+			return nil, ErrByokTarget
+		}
+	}
+	holdID, err := newUUIDV7String()
+	if err != nil {
+		return nil, fmt.Errorf("generate hold id: %w", err)
+	}
+	expiresAt := requestHoldExpiresAt(started.UTC(), request.RequestLifetime)
+	// PostgreSQL creates no hold after this time by its own clock, so a close
+	// that finds this time passed cannot miss one.
+	authorizeBefore := time.Now().Add(authorizeTimeout).Truncate(time.Microsecond)
+	pending := &pendingAuthorization{
+		arguments: authorizationArguments{
+			RequestID:                request.RequestID,
+			HoldID:                   holdID,
+			ProviderKey:              request.ProviderKey,
+			ProductKey:               request.ProductKey,
+			EstimatedUpstreamCostUSD: request.EstimatedUpstreamCostUSD,
+			EstimatedInputCostUSD:    cmp.Or(request.EstimatedInputCostUSD, ZeroChargeUSD),
+			ExpiresAt:                expiresAt,
+			HoldParamsHash:           createHoldParamsHash(request.ProviderKey, request.ProductKey, string(upstreamTarget)),
+			UpstreamTarget:           upstreamTarget,
+			EncryptionKeyID:          nullableString(credentialKeyID),
+			AuthorizeBefore:          authorizeBefore,
+			ReservedInputTokens:      usage.InputTokens,
+			ReservedOutputTokens:     usage.OutputTokens,
+			ReservedReasoningTokens:  usage.ReasoningTokens,
+			ActiveUntil:              expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute),
+			CredentialsGeneration:    request.Snapshot.CredentialsGeneration,
+			CachedByok:               selectionJSON,
+			PolicyVersions:           selectedPolicy.Versions,
+			ActiveLimits:             limits,
+			InputTextBytes:           usage.InputTextBytes,
+			NodeID:                   nullableString(s.nodeID),
+		},
+		caller:    callerKey(claims, token),
+		waitUntil: authorizeBefore.Add(-authorizeStatementReserve),
+		done:      make(chan authorizationOutcome, 1),
+	}
+	arguments := &pending.arguments
+	// SQL finds the key by the ID that the API key's MAC or the token credential names.
+	if token != nil {
+		arguments.KeyID = &token.KeyID
+		arguments.DashboardActorUserID, arguments.DashboardSessionID, arguments.WorkloadIdentityID = token.authority()
+	} else if claims != nil {
+		arguments.KeyID = &claims.KeyID
+	}
+	if apiKeyHash != "" {
+		arguments.HashedKey = &apiKeyHash
+	}
+	if request.Previous != nil {
+		pending.previous = &request.Previous.holdID
+		pending.alone = true
+	}
+	if pending.kind, err = arguments.kind(); err != nil {
+		return nil, ErrGatewayUnavailable
+	}
+	if pending.asks, err = arguments.amounts(); err != nil {
+		return nil, fmt.Errorf("estimated cost: %w", err)
+	}
+	return pending, nil
+}
+
+// names reports whether an accepted hold belongs to the key and the user that asked for it.
+func (r *authorizeRow) names(claims *APIKeyClaims, token *TokenCredential) bool {
+	keyID, userID := derefString(r.KeyID), derefString(r.UserID)
+	if token != nil {
+		// A dashboard's hold names its member, and a workload's the key's responsible user.
+		return keyID == token.KeyID && (token.WorkloadIdentityID != "" || userID == token.ActorUserID)
+	}
+	return claims != nil && keyID == claims.KeyID && userID == claims.ResponsibleID &&
+		derefString(r.OrganizationID) == claims.OrganizationID && equalOptionalString(r.MemberFolderID, claims.MemberFolderID)
+}
+
+// authorization is the hold that PostgreSQL placed.
+func (p *pendingAuthorization) authorization(row *authorizeRow) (*Authorization, error) {
+	billed, err := parseDatabaseMoney(row.AuthorizedBilledCostUSD, "authorized billed cost")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
+	}
+	if row.ByokFeeBPS == nil || *row.ByokFeeBPS < 0 || *row.ByokFeeBPS > 10_000 {
+		return nil, fmt.Errorf("%w: authorization states no BYOK fee", ErrGatewayUnavailable)
+	}
+	authorization := &Authorization{
+		holdID: p.arguments.HoldID, AuthorizedBilledCostUSD: billed, ByokFeeBPS: int64(*row.ByokFeeBPS), CreatedAt: derefTime(row.CreatedAt),
+		KeyID: derefString(row.KeyID), UserID: derefString(row.UserID), OrganizationID: derefString(row.OrganizationID), MemberFolderID: row.MemberFolderID,
+		RequestID: p.arguments.RequestID, ProviderKey: p.arguments.ProviderKey, ProductKey: p.arguments.ProductKey,
+		UpstreamByok: derefString(row.UpstreamByok), UpstreamTargetJSON: string(p.arguments.UpstreamTarget),
+	}
+	if row.WaitMS != nil && *row.WaitMS > 0 {
+		// The wait starts at this gateway's clock when the result arrives, a
+		// little after PostgreSQL's, so the requests start no faster than
+		// PostgreSQL spaced them.
+		authorization.StartAt = time.Now().Add(time.Duration(*row.WaitMS) * time.Millisecond)
+	}
+	return authorization, nil
+}
+
+// takeCredential takes the credential that the hold bound, which must be the prepared one.
+func (a *Authorization) takeCredential(prepared *PreparedCredential, keys customerkey.Keys, binding *string) error {
+	selection := prepared.selection
+	credential := selection.Credential
+	switch selection.Mode {
+	case "stored":
+		if credential == nil || credential.ID != a.UpstreamByok || credential.OrganizationID != a.OrganizationID ||
+			credential.Provider != a.ProviderKey || !a.takeBinding(selection.Mode, a.ProviderKey, binding) {
+			return ErrByok
+		}
+	case "encrypted":
+		if credential == nil || credential.ID != a.UpstreamByok || !keys.Matches(credential.EncryptionKeyID) {
+			return customerkey.ErrKey
+		}
+		if !a.takeBinding(selection.Mode, a.ProviderKey, binding) {
+			if a.ProviderKey == "azure" {
+				return ErrByok
+			}
+			return customerkey.ErrKey
+		}
+	default:
+		if a.UpstreamByok != ManagedUpstreamByok || !a.takeBinding("managed", a.ProviderKey, binding) {
+			return ErrByok
+		}
+		return nil
+	}
+	a.held(credential, prepared.Secret)
+	return nil
 }
 
 // refusedBy names the resource that a result refused a request for. The result starts with the
