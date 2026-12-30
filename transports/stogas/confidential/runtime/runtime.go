@@ -35,6 +35,8 @@ const (
 	// An ended session's keys stay in memory until the next sweep erases them.
 	sessionSweepInterval = 15 * time.Second
 	maxStartupWait       = 30 * time.Second
+	// An authority needs seconds for a certificate. The wait doubles while an order is not done.
+	certificateOrderInterval = 5 * time.Second
 )
 
 var (
@@ -105,7 +107,7 @@ func Start(ctx context.Context, config stogas.ConfidentialConfig, resources Reso
 	if err != nil {
 		return nil, err
 	}
-	material, err := identity.Generate(nil)
+	material, err := identity.Generate()
 	if err != nil {
 		evidence.close()
 		return nil, err
@@ -119,7 +121,7 @@ func Start(ctx context.Context, config stogas.ConfidentialConfig, resources Reso
 	if err != nil {
 		evidence.close()
 		keys.Close()
-		material.TLSPrivateKey = nil
+		*material = identity.Material{}
 	}
 	return r, err
 }
@@ -172,7 +174,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		if !evidence.now().Before(challenge.ExpiresAt) {
 			continue
 		}
-		csr, e := certs.CreateCSR(identity.CSRInput{CommonName: hostname, DNSNames: []string{hostname}})
+		csr, e := certs.CreateCSR(identity.P384, hostname)
 		if e != nil {
 			return nil, e
 		}
@@ -300,6 +302,9 @@ func (r *Runtime) run(ctx context.Context) {
 	// cause a Control/evidence request on every cleanup tick.
 	timer := time.NewTimer(jitter(evidencePollInterval))
 	defer timer.Stop()
+	// A boot registers with one certificate and orders the other at once.
+	renewal, wait := time.NewTimer(0), certificateOrderInterval
+	defer renewal.Stop()
 	idle := time.NewTicker(sessionSweepInterval)
 	defer idle.Stop()
 	for {
@@ -311,11 +316,15 @@ func (r *Runtime) run(ctx context.Context) {
 		case <-timer.C:
 			_ = r.maintenance.maintain(ctx)
 			_ = r.maintenance.completeRegistration(ctx)
-			err := r.maintenance.renewCertificate(ctx)
-			r.maintenance.mu.Lock()
-			r.maintenance.renewalFailed = err != nil
-			r.maintenance.mu.Unlock()
 			timer.Reset(jitter(evidencePollInterval))
+		case <-renewal.C:
+			if r.maintenance.renewCertificates(ctx) {
+				renewal.Reset(jitter(evidencePollInterval))
+				wait = certificateOrderInterval
+			} else {
+				renewal.Reset(jitter(wait))
+				wait = min(2*wait, evidencePollInterval)
+			}
 		}
 	}
 }
@@ -414,7 +423,7 @@ func (r *Runtime) Close() {
 			r.keys.Close()
 		}
 		if r.material != nil {
-			r.material.TLSPrivateKey = nil
+			*r.material = identity.Material{}
 		}
 	})
 }

@@ -1,9 +1,12 @@
 package runtime
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -23,9 +26,10 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 )
 
-func maintenanceCertificate(t *testing.T, fixtureNow time.Time) *identity.CertificateStore {
+// maintenanceCertificates installs the certificates of the given kinds and returns both chains.
+func maintenanceCertificates(t *testing.T, fixtureNow time.Time, installed ...identity.Kind) (*identity.CertificateStore, [2][]byte) {
 	t.Helper()
-	material, err := identity.Generate(nil)
+	material, err := identity.Generate()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,24 +42,35 @@ func maintenanceCertificate(t *testing.T, fixtureNow time.Time) *identity.Certif
 	if fixtureNow.After(end) {
 		end = fixtureNow
 	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "api-staging.stogas.ai"}, DNSNames: []string{"api-staging.stogas.ai"}, NotBefore: start.Add(-24 * time.Hour), NotAfter: end.Add(365 * 24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &material.TLSPrivateKey.PublicKey, material.TLSPrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	leaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var chains [2][]byte
 	roots := x509.NewCertPool()
-	roots.AddCert(leaf)
+	for kind, key := range material {
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "api-staging.stogas.ai"}, DNSNames: []string{"api-staging.stogas.ai"}, NotBefore: start.Add(-24 * time.Hour), NotAfter: end.Add(365 * 24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.Private.PublicKey, key.Private)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaf, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roots.AddCert(leaf)
+		chains[kind] = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	}
 	store, err := identity.NewBootCertificateStore(material, roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.InstallBootChain(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), "api-staging.stogas.ai"); err != nil {
-		t.Fatal(err)
+	for _, kind := range installed {
+		if err := store.InstallBootChain(chains[kind], "api-staging.stogas.ai"); err != nil {
+			t.Fatal(err)
+		}
 	}
+	return store, chains
+}
+
+func maintenanceCertificate(t *testing.T, fixtureNow time.Time) *identity.CertificateStore {
+	store, _ := maintenanceCertificates(t, fixtureNow, identity.P384)
 	return store
 }
 
@@ -275,38 +290,48 @@ func TestMaintenanceAdmissionReadsRaceSafelyWithAppraisalAndDrain(t *testing.T) 
 
 func TestCertificateRenewalRetainsInstalledStateAndRespectsTerminalDrain(t *testing.T) {
 	keys := boottest.Shared(t).Keys
+	both := []identity.Kind{identity.P384, identity.P256}
 	for _, tc := range []struct {
-		name                        string
-		status                      string
-		notDue, terminal, wantError bool
+		name               string
+		installed, ordered []identity.Kind
+		status             string
+		notDue, terminal   bool
+		done, failed       bool
 	}{
-		{name: "not due", notDue: true},
-		{name: "terminal drain", terminal: true},
-		{name: "pending", status: "pending"},
-		{name: "unavailable", status: "unavailable", wantError: true},
-		{name: "invalid certificate", status: "invalid", wantError: true},
-		{name: "ready certificate", status: "ready"},
+		{name: "not due", installed: both, notDue: true, done: true},
+		{name: "terminal drain", installed: both, terminal: true, done: true},
+		{name: "pending", installed: both, ordered: both, status: "pending"},
+		{name: "unavailable", installed: both, ordered: both, status: "unavailable", failed: true},
+		{name: "invalid certificate", installed: both, ordered: both, status: "invalid", failed: true},
+		{name: "ready certificates", installed: both, ordered: both, status: "ready", done: true},
+		// A boot registers with its P-384 certificate and orders the other one here.
+		{name: "missing certificate pending", installed: both[:1], ordered: both[1:], status: "pending", notDue: true},
+		{name: "missing certificate ready", installed: both[:1], ordered: both[1:], status: "ready", notDue: true, done: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := maintenanceCertificate(t, time.Now())
-			before := store.State()
-			active, _ := store.ActiveTLSCertificate()
-			pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: active.Certificate[0]})
-			now := before.ExpiresAt.Add(-29 * 24 * time.Hour)
+			store, chains := maintenanceCertificates(t, time.Now(), tc.installed...)
+			before := [2]identity.CertificateState{store.State(identity.P384), store.State(identity.P256)}
+			now := before[identity.P384].ExpiresAt.Add(-29 * 24 * time.Hour)
 			if tc.notDue {
-				now = before.NotBefore.Add(time.Hour)
+				now = before[identity.P384].NotBefore.Add(time.Hour)
 			}
-			var calls atomic.Int32
+			var ordered []identity.Kind
 			node := "amber-anchor-01"
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				calls.Add(1)
+				kind := identity.P384
+				if csr, err := csrOf(r); err != nil {
+					t.Error(err)
+				} else if csr.PublicKey.(*ecdsa.PublicKey).Curve == elliptic.P256() {
+					kind = identity.P256
+				}
+				ordered = append(ordered, kind)
 				if tc.status == "unavailable" {
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
 				response := provision.BootCertificateResponse{Status: tc.status, NodeID: node}
 				if tc.status == "ready" {
-					response.CertificatePEM = string(pemBytes)
+					response.CertificatePEM = string(chains[kind])
 				} else if tc.status == "invalid" {
 					response.Status, response.CertificatePEM = "ready", "invalid certificate"
 				}
@@ -319,18 +344,42 @@ func TestCertificateRenewalRetainsInstalledStateAndRespectsTerminalDrain(t *test
 				hostname: "api-staging.stogas.ai", keys: keys, terminal: tc.terminal,
 			}
 			m.identity.NodeID = node
-			if err := m.renewCertificate(t.Context()); (err != nil) != tc.wantError {
-				t.Fatalf("renewal error = %v, want error %t", err, tc.wantError)
+			if done := m.renewCertificates(t.Context()); done != tc.done || m.renewalFailed != tc.failed {
+				t.Fatalf("renewal done %t and failed %t", done, m.renewalFailed)
 			}
-			wantCalls := int32(1)
-			if tc.notDue || tc.terminal {
-				wantCalls = 0
+			if !slices.Equal(ordered, tc.ordered) || m.terminal != tc.terminal {
+				t.Fatalf("ordered %v, want %v", ordered, tc.ordered)
 			}
-			if calls.Load() != wantCalls || store.State() != before || m.terminal != tc.terminal {
-				t.Fatal("renewal changed the installed certificate or terminal state unexpectedly")
+			for _, kind := range identity.Kinds {
+				want := before[kind]
+				if tc.done && slices.Contains(tc.ordered, kind) {
+					want = before[identity.P384] // Both chains have the same dates.
+				}
+				if store.State(kind) != want {
+					t.Fatal("renewal changed the installed certificates unexpectedly")
+				}
 			}
 		})
 	}
+}
+
+// csrOf reads the certificate request that a boot sends to Control.
+func csrOf(r *http.Request) (*x509.CertificateRequest, error) {
+	var request struct {
+		CSRDER string `json:"csr_der"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		return nil, err
+	}
+	der, err := base64.RawURLEncoding.DecodeString(request.CSRDER)
+	if err != nil {
+		return nil, err
+	}
+	csr, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		return nil, err
+	}
+	return csr, csr.CheckSignature()
 }
 
 func TestRegistrationAcknowledgementRetriesWithoutChangingLocalAdmission(t *testing.T) {

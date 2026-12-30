@@ -94,8 +94,8 @@ func newTestBatcher(t *testing.T, backend Attester, reservations *testReservatio
 // A forged AMD signature alone must not make a session: the key in the logged boot signs
 // every batch's report data, and the independent reference verifier accepts only that key.
 func TestBatchCarriesTheBootKeySignature(t *testing.T) {
-	keys := boottest.Shared(t).Keys
-	data, err := keys.ReportData(byte(Production), [64]byte{1}, [32]byte{2})
+	keys, tlsKeys := boottest.Shared(t).Keys, verifier.TLSKeyDigests{ECDSAP256: [64]byte{1}, ECDSAP384: [64]byte{1}}
+	data, err := keys.ReportData(byte(Production), tlsKeys, [32]byte{2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	document, err := keys.BootDocument(byte(Production), [64]byte{1}, [32]byte{2}, bootReport, [64]byte{3})
+	document, err := keys.BootDocument(byte(Production), tlsKeys, [32]byte{2}, bootReport, [64]byte{3})
 	if err != nil {
 		t.Fatal(err)
 	}

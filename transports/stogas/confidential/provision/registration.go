@@ -86,7 +86,7 @@ func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, boo
 	return nil
 }
 
-// RenewBootCertificate carries the exact logged boot and a CSR for its existing TLS key.
+// RenewBootCertificate carries the exact logged boot and a CSR for one of its existing TLS keys.
 // The caller checks the returned chain, hostname, validity and key before installation.
 func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, boot attest.BootEvidence, csrDER []byte, keys *verifier.NodeKeys) (*BootCertificateResponse, error) {
 	authorization, err := newBootRequest(nodeID, boot, keys, verifier.BootCertificateRenewal)

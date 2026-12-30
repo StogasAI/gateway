@@ -211,8 +211,7 @@ func (l *idleLimit) open(count int, silent bool, organization string, addresses 
 func (l *idleLimit) greet(address int, finish bool) *ingressTLSConn {
 	peer, server := net.Pipe()
 	l.t.Cleanup(func() { _ = peer.Close(); _ = server.Close() })
-	certificate, _ := testCertificateStore(l.t).ActiveTLSCertificate()
-	conn := testConn(l.turns, server, &tls.Config{Certificates: []tls.Certificate{certificate}})
+	conn := testConn(l.turns, server, &tls.Config{GetCertificate: testCertificateStore(l.t).Certificate})
 	l.track(conn, ingress.At(testAddress(address)))
 	go func() {
 		if conn.Start(l.t.Context(), testAddress(address)) == nil {

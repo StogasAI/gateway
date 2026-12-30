@@ -351,10 +351,10 @@ func TestFloodGateway(t *testing.T) {
 			ingressConn(ctx.request.Context()).Unpaid()
 		}
 	}, server.publicRequests, securityHeaders, server.admitLocation, cors, server.sessionTransport)
-	certificate, _ := testCertificateStore(t).ActiveTLSCertificate()
-	key := certificateKey(t, certificate)
+	certificates := testCertificateStore(t)
+	key := certificateKey(t, certificates)
 	config := server.ordinaryTLSConfig()
-	config.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &certificate, nil }
+	config.GetCertificate = certificates.Certificate
 	issuer, err := attest.NewNativeIssuer(attest.Production, "api-staging.stogas.ai", floodBoot, batcher)
 	if err != nil {
 		t.Fatal(err)

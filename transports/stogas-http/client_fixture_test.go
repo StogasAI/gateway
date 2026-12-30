@@ -38,18 +38,19 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 			GatewayReleaseID string `json:"gateway_release_id"`
 			Report           string `json:"report"`
 			ReportData       struct {
-				RegistrationChallenge string `json:"registration_challenge"`
-				TLSSPKISHA512         string `json:"tls_spki_sha512"`
+				RegistrationChallenge string           `json:"registration_challenge"`
+				TLSSPKISHA512         verifier.TLSKeys `json:"tls_spki_sha512"`
 			} `json:"report_data"`
 		} `json:"record"`
 	}
 	if err := json.Unmarshal(encoded, &fixture); err != nil {
 		return nil, nil, "", err
 	}
-	spki, spkiErr := hex.DecodeString(fixture.Record.ReportData.TLSSPKISHA512)
+	p256, p256Err := hex.DecodeString(fixture.Record.ReportData.TLSSPKISHA512.ECDSAP256)
+	p384, p384Err := hex.DecodeString(fixture.Record.ReportData.TLSSPKISHA512.ECDSAP384)
 	challenge, challengeErr := hex.DecodeString(fixture.Record.ReportData.RegistrationChallenge)
 	release, releaseErr := hex.DecodeString(fixture.Record.GatewayReleaseID)
-	if errors.Join(spkiErr, challengeErr, releaseErr) != nil || len(spki) != 64 || len(challenge) != 32 || len(release) != 64 {
+	if errors.Join(p256Err, p384Err, challengeErr, releaseErr) != nil || len(p256) != 64 || len(p384) != 64 || len(challenge) != 32 || len(release) != 64 {
 		return nil, nil, "", errors.New("invalid boot fixture digest")
 	}
 	report, err := base64.RawURLEncoding.DecodeString(fixture.Record.Report)
@@ -64,7 +65,7 @@ func fixtureNode(path string) (*verifier.NodeKeys, []byte, string, error) {
 	if err != nil {
 		return nil, nil, "", err
 	}
-	document, err := keys.BootDocument(byte(attest.Production), [64]byte(spki), [32]byte(challenge), report, [64]byte(release))
+	document, err := keys.BootDocument(byte(attest.Production), verifier.TLSKeyDigests{ECDSAP256: [64]byte(p256), ECDSAP384: [64]byte(p384)}, [32]byte(challenge), report, [64]byte(release))
 	if err != nil {
 		keys.Close()
 		return nil, nil, "", err

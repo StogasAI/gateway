@@ -41,7 +41,7 @@ func quoteBoot(ctx context.Context, environment attest.Environment, material *id
 	if err != nil || len(decoded) != 32 {
 		return nil, errors.New("invalid registration challenge")
 	}
-	data, err := keys.ReportData(byte(environment), material.TLSSPKISHA512, [32]byte(decoded))
+	data, err := keys.ReportData(byte(environment), tlsKeyDigests(material), [32]byte(decoded))
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (q *quotedBoot) prepare(ctx context.Context, evidence *currentEvidence, env
 		if err != nil {
 			return err
 		}
-		document, err := keys.BootDocument(byte(environment), material.TLSSPKISHA512, q.challenge, q.report, release)
+		document, err := keys.BootDocument(byte(environment), tlsKeyDigests(material), q.challenge, q.report, release)
 		if err != nil {
 			return err
 		}
@@ -99,6 +99,10 @@ func (q *quotedBoot) prepare(ctx context.Context, evidence *currentEvidence, env
 		return nil
 	})
 	return result, err
+}
+
+func tlsKeyDigests(material *identity.Material) verifier.TLSKeyDigests {
+	return verifier.TLSKeyDigests{ECDSAP256: material[identity.P256].SPKISHA512, ECDSAP384: material[identity.P384].SPKISHA512}
 }
 
 func hexDigest(value string) ([64]byte, error) {
@@ -138,7 +142,7 @@ func installBootCompletion(boot *preparedBoot, response *provision.RegistrationR
 			opened.Secrets[i].Plaintext = ""
 		}
 	}()
-	if _, err := certs.InstallBootChain([]byte(opened.CertificatePEM), hostname); err != nil {
+	if err := certs.InstallBootChain([]byte(opened.CertificatePEM), hostname); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCertificateInstruction, err)
 	}
 	if err := secrets.InstallBoot(opened.Secrets); err != nil {

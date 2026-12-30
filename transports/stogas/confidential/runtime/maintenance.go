@@ -107,7 +107,7 @@ func (m *bootMaintenance) readiness() readiness.Result {
 	if !m.catalogReady {
 		reasons = append(reasons, catalogReason(m.catalogErr))
 	}
-	certificate := m.certs.State()
+	certificate := m.certs.State(identity.P384)
 	if certificate.NotBefore.IsZero() || now.Before(certificate.NotBefore) || !now.Before(certificate.ExpiresAt) {
 		reasons = append(reasons, "certificate is not valid")
 	}
@@ -153,37 +153,46 @@ func (m *bootMaintenance) completeRegistration(ctx context.Context) error {
 	return nil
 }
 
-// Renewal is maintenance, never a serving lease. A pending/failed renewal keeps
-// the installed certificate until its actual expiry. Runtime secrets do not change.
-func (m *bootMaintenance) renewCertificate(ctx context.Context) error {
-	certificate := m.certs.State()
-	if certificate.NotBefore.IsZero() {
-		return errors.New("certificate is not installed")
+// renewCertificates orders each certificate that is missing or due, and reports whether none is
+// left to order. Renewal is maintenance, never a serving lease: a pending or failed one keeps the
+// installed certificate until its actual expiry, and runtime secrets do not change.
+func (m *bootMaintenance) renewCertificates(ctx context.Context) bool {
+	done := true
+	var failed error
+	for _, kind := range identity.Kinds {
+		current, err := m.renewCertificate(ctx, kind)
+		done, failed = done && current, errors.Join(failed, err)
 	}
-	due := certificate.NotBefore.Add(certificate.ExpiresAt.Sub(certificate.NotBefore) * 2 / 3)
-	if earlier := certificate.ExpiresAt.Add(-30 * 24 * time.Hour); earlier.After(certificate.NotBefore) && earlier.Before(due) {
-		due = earlier
-	}
-	if m.evidence.now().Before(due) {
-		return nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.renewalFailed = failed != nil
+	return done
+}
+
+func (m *bootMaintenance) renewCertificate(ctx context.Context, kind identity.Kind) (current bool, err error) {
+	if certificate := m.certs.State(kind); !certificate.NotBefore.IsZero() {
+		due := certificate.NotBefore.Add(certificate.ExpiresAt.Sub(certificate.NotBefore) * 2 / 3)
+		if earlier := certificate.ExpiresAt.Add(-30 * 24 * time.Hour); earlier.After(certificate.NotBefore) && earlier.Before(due) {
+			due = earlier
+		}
+		if m.evidence.now().Before(due) {
+			return true, nil
+		}
 	}
 	m.mu.RLock()
 	nodeID, terminal := m.identity.NodeID, m.terminal
 	m.mu.RUnlock()
 	if terminal {
-		return nil
+		return true, nil
 	}
-	csr, err := m.certs.CreateCSR(identity.CSRInput{CommonName: m.hostname, DNSNames: []string{m.hostname}})
+	csr, err := m.certs.CreateCSR(kind, m.hostname)
 	if err != nil {
-		return err
+		return false, err
 	}
 	response, err := m.client.RenewBootCertificate(ctx, nodeID, m.boot, csr, m.keys)
-	if err != nil {
-		return err
+	if err != nil || response.Status == "pending" {
+		return false, err
 	}
-	if response.Status == "pending" {
-		return nil
-	}
-	_, err = m.certs.InstallBootChain([]byte(response.CertificatePEM), m.hostname)
-	return err
+	err = m.certs.InstallBootChain([]byte(response.CertificatePEM), m.hostname)
+	return err == nil, err
 }

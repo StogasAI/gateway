@@ -47,13 +47,14 @@ func boot() (b Boot, err error) {
 	if b.Keys, err = verifier.GenerateNodeKeys(nil); err != nil {
 		return b, err
 	}
-	spki, challenge, report := [64]byte{1}, [32]byte{2}, make([]byte, 0x4a0)
-	data, err := b.Keys.ReportData(1, spki, challenge)
+	tlsKeys := verifier.TLSKeyDigests{ECDSAP256: [64]byte{1}, ECDSAP384: [64]byte{1}}
+	challenge, report := [32]byte{2}, make([]byte, 0x4a0)
+	data, err := b.Keys.ReportData(1, tlsKeys, challenge)
 	if err != nil {
 		return b, err
 	}
 	copy(report[0x50:], data[:])
-	if b.Document, err = b.Keys.BootDocument(1, spki, challenge, report, [64]byte{3}); err != nil {
+	if b.Document, err = b.Keys.BootDocument(1, tlsKeys, challenge, report, [64]byte{3}); err != nil {
 		return b, err
 	}
 	var document struct {

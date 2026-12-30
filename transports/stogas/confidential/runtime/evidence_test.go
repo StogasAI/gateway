@@ -46,12 +46,12 @@ type fixtureBoot struct {
 	Platform         string `json:"platform"`
 	Report           string `json:"report"`
 	ReportData       struct {
-		Environment           string        `json:"environment"`
-		HPKEPublicKey         string        `json:"hpke_public_key"`
-		RegistrationChallenge string        `json:"registration_challenge"`
-		Schema                string        `json:"schema"`
-		SigningPublicKey      ref.PublicKey `json:"signing_public_key"`
-		TLSSPKISHA512         string        `json:"tls_spki_sha512"`
+		Environment           string           `json:"environment"`
+		HPKEPublicKey         string           `json:"hpke_public_key"`
+		RegistrationChallenge string           `json:"registration_challenge"`
+		Schema                string           `json:"schema"`
+		SigningPublicKey      ref.PublicKey    `json:"signing_public_key"`
+		TLSSPKISHA512         verifier.TLSKeys `json:"tls_spki_sha512"`
 	} `json:"report_data"`
 	Schema string `json:"schema"`
 }

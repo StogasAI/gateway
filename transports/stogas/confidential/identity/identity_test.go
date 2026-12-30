@@ -3,31 +3,34 @@ package identity
 import (
 	"crypto/rand"
 	"crypto/sha512"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 )
 
 func TestGenerateCreatesDistinctInMemoryKeys(t *testing.T) {
-	first, err := Generate(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := Generate(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first.TLSSPKISHA512 == second.TLSSPKISHA512 {
-		t.Fatal("tls spki hashes should be unique per generation")
+	seen := map[[64]byte]bool{}
+	for range 2 {
+		material, err := Generate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range material {
+			if seen[key.SPKISHA512] {
+				t.Fatal("tls spki hashes should be unique per kind and generation")
+			}
+			seen[key.SPKISHA512] = true
+		}
 	}
 }
 
-func TestCertificateStoreCreatesCSRWithExistingTLSKey(t *testing.T) {
-	material, err := Generate(nil)
+func TestCertificateStoreCreatesCSRWithExistingTLSKeys(t *testing.T) {
+	material, err := Generate()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,34 +39,29 @@ func TestCertificateStoreCreatesCSRWithExistingTLSKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	csrDER, err := store.CreateCSR(CSRInput{
-		CommonName: "gateway.stogas.ai",
-		DNSNames:   []string{"gateway.stogas.ai", "api.stogas.ai"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	csr, err := x509.ParseCertificateRequest(csrDER)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := csr.CheckSignature(); err != nil {
-		t.Fatalf("csr signature did not verify: %v", err)
-	}
-	spki, err := x509.MarshalPKIXPublicKey(csr.PublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sha512.Sum512(spki) != material.TLSSPKISHA512 {
-		t.Fatal("csr did not use existing TLS key")
-	}
-	if got := strings.Join(csr.DNSNames, ","); got != "api.stogas.ai,gateway.stogas.ai" {
-		t.Fatalf("unexpected sorted DNS SANs: %s", got)
+	for _, kind := range Kinds {
+		csrDER, err := store.CreateCSR(kind, "gateway.stogas.ai")
+		if err != nil {
+			t.Fatal(err)
+		}
+		csr, err := x509.ParseCertificateRequest(csrDER)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := csr.CheckSignature(); err != nil {
+			t.Fatalf("csr signature did not verify: %v", err)
+		}
+		if sha512.Sum512(csr.RawSubjectPublicKeyInfo) != material[kind].SPKISHA512 {
+			t.Fatal("csr did not use existing TLS key")
+		}
+		if csr.Subject.CommonName != "gateway.stogas.ai" || !slices.Equal(csr.DNSNames, []string{"gateway.stogas.ai"}) {
+			t.Fatalf("csr names %q and %q", csr.Subject.CommonName, csr.DNSNames)
+		}
 	}
 }
 
 func TestCertificateStoreRejectsInvalidRenewedCertificatesWithoutChangingState(t *testing.T) {
-	material, err := Generate(nil)
+	material, err := Generate()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +119,7 @@ func TestCertificateStoreRejectsInvalidRenewedCertificatesWithoutChangingState(t
 		t.Run(test.name, func(t *testing.T) {
 			chainPEM, leafDER := selfSignedLeafWithValidity(
 				t,
-				material,
+				material[P384],
 				int64(10+index),
 				test.notBefore,
 				test.notAfter,
@@ -137,20 +135,20 @@ func TestCertificateStoreRejectsInvalidRenewedCertificatesWithoutChangingState(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := store.InstallBootChain(chainPEM, test.dnsNames[0]); err == nil {
+			if err := store.InstallBootChain(chainPEM, test.dnsNames[0]); err == nil {
 				t.Fatal("expected renewed certificate rejection")
 			}
-			if _, ok := store.ActiveTLSCertificate(); ok {
+			if _, err := store.Certificate(&tls.ClientHelloInfo{}); err == nil || store.State(P384) != (CertificateState{}) {
 				t.Fatal("invalid renewal changed installed state")
 			}
 		})
 	}
 }
 
-func selfSignedLeaf(t *testing.T, material *Material, serial int64, notAfter time.Time) ([]byte, []byte) {
+func selfSignedLeaf(t *testing.T, key TLSKey, serial int64, notAfter time.Time) ([]byte, []byte) {
 	return selfSignedLeafWithValidity(
 		t,
-		material,
+		key,
 		serial,
 		time.Now().Add(-time.Hour),
 		notAfter,
@@ -158,7 +156,7 @@ func selfSignedLeaf(t *testing.T, material *Material, serial int64, notAfter tim
 	)
 }
 
-func selfSignedLeafWithValidity(t *testing.T, material *Material, serial int64, notBefore, notAfter time.Time, usages []x509.ExtKeyUsage) ([]byte, []byte) {
+func selfSignedLeafWithValidity(t *testing.T, key TLSKey, serial int64, notBefore, notAfter time.Time, usages []x509.ExtKeyUsage) ([]byte, []byte) {
 	t.Helper()
 	template := &x509.Certificate{
 		SerialNumber:          big.NewInt(serial),
@@ -170,7 +168,7 @@ func selfSignedLeafWithValidity(t *testing.T, material *Material, serial int64, 
 		ExtKeyUsage:           usages,
 		BasicConstraintsValid: true,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &material.TLSPrivateKey.PublicKey, material.TLSPrivateKey)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.Private.PublicKey, key.Private)
 	if err != nil {
 		t.Fatal(err)
 	}

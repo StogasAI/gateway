@@ -3,6 +3,8 @@ package stogashttp
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -262,12 +264,12 @@ func TestConfidentialLocalKeepsPlainListener(t *testing.T) {
 }
 
 func TestConfidentialTLSConfigReadsCurrentActiveCertificate(t *testing.T) {
-	material, err := identity.Generate(nil)
+	material, err := identity.Generate()
 	if err != nil {
 		t.Fatalf("generate identity: %v", err)
 	}
-	firstChain, roots := testCertificateChainPEM(t, material, time.Now().Add(24*time.Hour))
-	nextChain, _ := testCertificateChainPEM(t, material, time.Now().Add(48*time.Hour))
+	firstChain, roots := testCertificateChainPEM(t, material[identity.P384], time.Now().Add(24*time.Hour))
+	nextChain, _ := testCertificateChainPEM(t, material[identity.P384], time.Now().Add(48*time.Hour))
 	nextCerts, err := parseTestCertificateChain(nextChain)
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +279,7 @@ func TestConfidentialTLSConfigReadsCurrentActiveCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.InstallBootChain(firstChain, "api-staging.stogas.ai"); err != nil {
+	if err = store.InstallBootChain(firstChain, "api-staging.stogas.ai"); err != nil {
 		t.Fatal(err)
 	}
 	server := &Server{
@@ -290,7 +292,7 @@ func TestConfidentialTLSConfigReadsCurrentActiveCertificate(t *testing.T) {
 		t.Fatalf("get initial certificate: %v", err)
 	}
 
-	if _, err := store.InstallBootChain(nextChain, "api-staging.stogas.ai"); err != nil {
+	if err := store.InstallBootChain(nextChain, "api-staging.stogas.ai"); err != nil {
 		t.Fatalf("install active chain: %v", err)
 	}
 	second, err := server.confidentialTLSConfig().GetCertificate(&tls.ClientHelloInfo{})
@@ -359,6 +361,7 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 		client      *tls.Config
 		wantVersion uint16
 		wantCurve   tls.CurveID
+		wantP256    bool // whose certificate is on P-256 and not on P-384
 	}{
 		{
 			name: "modern TLS 1.2",
@@ -384,7 +387,6 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 			wantVersion: tls.VersionTLS13,
 			wantCurve:   tls.CurveP384,
 		},
-
 		{
 			name: "the strongest hybrid that a client has",
 			client: &tls.Config{
@@ -460,6 +462,7 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 			},
 			wantVersion: tls.VersionTLS12,
 			wantCurve:   tls.X25519,
+			wantP256:    true,
 		},
 	}
 	for _, test := range tests {
@@ -470,6 +473,15 @@ func TestConfidentialTLSConfigNegotiatesCompatibleAndHybridClients(t *testing.T)
 			}
 			if state.CurveID != test.wantCurve {
 				t.Fatalf("negotiated TLS curve = %v, want %v", state.CurveID, test.wantCurve)
+			}
+			// Under TLS 1.2, OpenSSL and BoringSSL refuse a certificate on a curve that they did not
+			// list. Go's client takes it, so only this comparison shows what they would do.
+			want := elliptic.P384()
+			if test.wantP256 {
+				want = elliptic.P256()
+			}
+			if key := state.PeerCertificates[0].PublicKey.(*ecdsa.PublicKey); key.Curve != want {
+				t.Fatalf("certificate on %s, want %s", key.Curve.Params().Name, want.Params().Name)
 			}
 		})
 	}
@@ -577,22 +589,29 @@ func testListener(t *testing.T) net.Listener {
 
 func testCertificateStore(t *testing.T) *identity.CertificateStore {
 	t.Helper()
-	material, err := identity.Generate(nil)
+	material, err := identity.Generate()
 	if err != nil {
 		t.Fatalf("generate identity: %v", err)
 	}
-	chain, roots := testCertificateChainPEM(t, material, time.Now().Add(24*time.Hour))
+	roots, chains := x509.NewCertPool(), [len(identity.Kinds)][]byte{}
+	for kind, key := range material {
+		chain, _ := testCertificateChainPEM(t, key, time.Now().Add(24*time.Hour))
+		roots.AppendCertsFromPEM(chain)
+		chains[kind] = chain
+	}
 	store, err := identity.NewBootCertificateStore(material, roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = store.InstallBootChain(chain, "api-staging.stogas.ai"); err != nil {
-		t.Fatal(err)
+	for _, chain := range chains {
+		if err = store.InstallBootChain(chain, "api-staging.stogas.ai"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return store
 }
 
-func testCertificateChainPEM(t *testing.T, material *identity.Material, notAfter time.Time) ([]byte, *x509.CertPool) {
+func testCertificateChainPEM(t *testing.T, key identity.TLSKey, notAfter time.Time) ([]byte, *x509.CertPool) {
 	t.Helper()
 	serialLimit := new(big.Int).Lsh(big.NewInt(1), 128)
 	serial, err := rand.Int(rand.Reader, serialLimit)
@@ -612,7 +631,7 @@ func testCertificateChainPEM(t *testing.T, material *identity.Material, notAfter
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &material.TLSPrivateKey.PublicKey, material.TLSPrivateKey)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.Private.PublicKey, key.Private)
 	if err != nil {
 		t.Fatalf("create certificate: %v", err)
 	}

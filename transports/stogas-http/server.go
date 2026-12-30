@@ -556,15 +556,11 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 			tls.SecP256r1MLKEM768,
 			tls.CurveP384,
 		},
-		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-			if s == nil || s.secure == nil || s.secure.Certs == nil {
-				return nil, errors.New("confidential certificate store is not initialized")
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if s == nil || s.secure == nil {
+				return nil, errors.New("confidential runtime is not initialized")
 			}
-			cert, ok := s.secure.Certs.ActiveTLSCertificate()
-			if !ok {
-				return nil, errors.New("active confidential TLS certificate is not available")
-			}
-			return &cert, nil
+			return s.secure.Certs.Certificate(hello)
 		},
 	}
 }
@@ -590,9 +586,10 @@ func (s *Server) confidentialTLSConfig() *tls.Config {
 // ML-KEM-1024 alone is for a client that offers no hybrid, as one that follows the NSA's CNSA
 // 2.0 does. It rests on one algorithm, so nobody who has a hybrid gets it.
 //
-// A 256-bit curve alone is for a client that offers nothing else, as Envoy before 1.40 does. A
-// refused handshake would tell nobody why. The curve does not matter to an encrypted session
-// inside, and a policy can refuse all other requests that come over it.
+// A 256-bit curve alone is for a client that offers nothing else, as Envoy does by default, and
+// such a client of TLS 1.2 also gets a certificate on P-256. A refused handshake would tell nobody
+// why. The curve does not matter to an encrypted session inside, and a policy can refuse all other
+// requests that come over it.
 func strongestKeyExchange(config *tls.Config) *tls.Config {
 	only := func(version uint16, groups ...tls.CurveID) *tls.Config {
 		narrowed := config.Clone()

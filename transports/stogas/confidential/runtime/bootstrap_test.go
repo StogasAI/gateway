@@ -31,6 +31,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 	secretstore "github.com/maximhq/bifrost/transports/stogas/confidential/secrets"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
+	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
 type bootReporter struct {
@@ -151,12 +152,12 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			}
 			reporter := &bootReporter{report: report}
 			digest := sha512.Sum512(fixture.Boot.document(t))
-			roots, chain := bootFixtureCertificate(t, material)
+			roots, chains := bootFixtureCertificates(t, material)
 			values := []provision.BootSecretValue{}
 			for _, name := range []string{"CHUTES_API_KEY", "API_KEY_PEPPER", "BYOK_ENCRYPTION_SECRET", "DATABASE_SCHEMA", "DATABASE_URL", "INFERENCE_TOKEN_PUBLIC_KEY"} {
 				values = append(values, provision.BootSecretValue{Name: name, Plaintext: "fixture"})
 			}
-			plain, err := json.Marshal(provision.BootSecrets{CertificatePEM: string(chain), Region: provision.RegionUSVA, Secrets: values})
+			plain, err := json.Marshal(provision.BootSecrets{CertificatePEM: chains[identity.P384], Region: provision.RegionUSVA, Secrets: values})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -188,6 +189,11 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 					_ = json.NewEncoder(w).Encode(provision.RegistrationChallenge{Challenge: fixture.Boot.ReportData.RegistrationChallenge, ExpiresAt: time.Now().Add(time.Hour)})
 				case "/api/fleet/registration/complete":
 					_ = json.NewEncoder(w).Encode(map[string]string{"status": "complete", "node_id": nodeID})
+				case "/api/fleet/registration/certificate":
+					if csr, err := csrOf(r); err != nil || sha512.Sum512(csr.RawSubjectPublicKeyInfo) != material[identity.P256].SPKISHA512 {
+						t.Error("boot renewed the certificate that it had just registered with", err)
+					}
+					_ = json.NewEncoder(w).Encode(provision.BootCertificateResponse{Status: "ready", NodeID: nodeID, CertificatePEM: chains[identity.P256]})
 				case "/api/fleet/registration":
 					body, _ := io.ReadAll(r.Body)
 					count := calls.Add(1)
@@ -243,6 +249,11 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if runtime.Readiness().Ready {
 				t.Fatal("catalog delivery failure opened admission")
 			}
+			for runtime.Certs.State(identity.P256) == (identity.CertificateState{}) {
+				if !retry.Wait(ctx, time.Millisecond) {
+					t.Fatal("boot did not order its second certificate at once")
+				}
+			}
 			if _, err := keys.OpenProvisioning(digest, sealed); err == nil {
 				t.Fatal("provisioning decryption key retained")
 			}
@@ -264,13 +275,19 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 // bootFixtureKeys rebuilds the seeded keys committed by the real hardware report.
 func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Material, *verifier.NodeKeys) {
 	t.Helper()
-	tlsKey, err := ecdsa.ParseRawPrivateKey(elliptic.P384(), append(make([]byte, 47), 1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	spki, err := x509.MarshalPKIXPublicKey(&tlsKey.PublicKey)
-	if err != nil {
-		t.Fatal(err)
+	material := new(identity.Material)
+	for kind, curve := range [...]elliptic.Curve{identity.P384: elliptic.P384(), identity.P256: elliptic.P256()} {
+		scalar := make([]byte, curve.Params().BitSize/8)
+		scalar[len(scalar)-1] = 1
+		private, err := ecdsa.ParseRawPrivateKey(curve, scalar)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spki, err := x509.MarshalPKIXPublicKey(&private.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		material[kind] = identity.TLSKey{Private: private, SPKISHA512: sha512.Sum512(spki)}
 	}
 	seeds := bytes.Repeat([]byte{42}, ref.SecretBytes)
 	for i := range 32 {
@@ -281,9 +298,8 @@ func bootFixtureKeys(t *testing.T, fixture bootEvidenceFixture) (*identity.Mater
 		t.Fatal(err)
 	}
 	t.Cleanup(keys.Close)
-	material := &identity.Material{TLSPrivateKey: tlsKey, TLSSPKISHA512: sha512.Sum512(spki)}
 	challenge := [32]byte(mustHex(t, fixture.Boot.ReportData.RegistrationChallenge))
-	data, err := keys.ReportData(byte(attest.Staging), material.TLSSPKISHA512, challenge)
+	data, err := keys.ReportData(byte(attest.Staging), tlsKeyDigests(material), challenge)
 	if err != nil || !bytes.Equal(data[:], mustBase64(t, fixture.Boot.Report)[0x50:0x90]) {
 		t.Fatal("test keys differ from hardware report", err)
 	}
@@ -308,18 +324,22 @@ func mustHex(t *testing.T, value string) []byte {
 	return decoded
 }
 
-func bootFixtureCertificate(t *testing.T, material *identity.Material) (*x509.CertPool, []byte) {
+// bootFixtureCertificates returns a certificate for each of the boot's TLS keys, by its kind.
+func bootFixtureCertificates(t *testing.T, material *identity.Material) (*x509.CertPool, [2]string) {
 	t.Helper()
-	template := &x509.Certificate{SerialNumber: big.NewInt(5), Subject: pkix.Name{CommonName: "api-staging.stogas.ai"}, DNSNames: []string{"api-staging.stogas.ai"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &material.TLSPrivateKey.PublicKey, material.TLSPrivateKey)
-	if err != nil {
-		t.Fatal(err)
+	roots, chains := x509.NewCertPool(), [2]string{}
+	for kind, key := range material {
+		template := &x509.Certificate{SerialNumber: big.NewInt(5), Subject: pkix.Name{CommonName: "api-staging.stogas.ai"}, DNSNames: []string{"api-staging.stogas.ai"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.Private.PublicKey, key.Private)
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaf, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roots.AddCert(leaf)
+		chains[kind] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 	}
-	leaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roots := x509.NewCertPool()
-	roots.AddCert(leaf)
-	return roots, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	return roots, chains
 }

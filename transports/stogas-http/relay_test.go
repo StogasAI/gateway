@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha512"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +25,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel/channeltest"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/identity"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	proxyproto "github.com/pires/go-proxyproto"
 )
@@ -58,17 +58,17 @@ func newRelayFleet(t *testing.T, handle func(gateway *relayGateway, ctx *request
 	f := &relayFleet{t: t, port: "0", directory: make(map[string]billing.Peer)}
 	network := fmt.Sprintf("127.%d.%d.", 1+rand.IntN(254), rand.IntN(256))
 	for index, nodeID := range nodeIDs {
-		certificate, _ := testCertificateStore(t).ActiveTLSCertificate()
+		certificates := testCertificateStore(t)
 		gateway := &relayGateway{Server: newSessionGateway(t, nodeID, new(sessionTestAttester)), fleet: f, address: network + fmt.Sprint(index+1)}
 		gateway.config = gateway.ordinaryTLSConfig()
-		gateway.config.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &certificate, nil }
+		gateway.config.GetCertificate = certificates.Certificate
 		gateway.peers.read = f.read
 		if err := gateway.routes(); err != nil {
 			t.Fatal(err)
 		}
 		gateway.server.Handler = chain(func(ctx *requestContext) { handle(gateway, ctx) }, gateway.publicRequests, securityHeaders, gateway.admitLocation, cors, gateway.sessionTransport)
 		f.gateways = append(f.gateways, gateway)
-		f.directory[nodeID] = billing.Peer{Address: netip.MustParseAddr(gateway.address), TLSKeySHA512: certificateKey(t, certificate)}
+		f.directory[nodeID] = billing.Peer{Address: netip.MustParseAddr(gateway.address), TLSKeySHA512: certificateKey(t, certificates)}
 		listener := gateway.listen()
 		_, f.port, _ = net.SplitHostPort(listener.Addr().String())
 		go func() {
@@ -91,13 +91,14 @@ func (g *relayGateway) listen() net.Listener {
 	return listener
 }
 
-func certificateKey(t *testing.T, certificate tls.Certificate) [64]byte {
+// certificateKey returns the hash of the key that gateways pin among themselves.
+func certificateKey(t *testing.T, certificates *identity.CertificateStore) [64]byte {
 	t.Helper()
-	parsed, err := x509.ParseCertificate(certificate.Certificate[0])
+	certificate, err := certificates.Certificate(&tls.ClientHelloInfo{SupportedVersions: []uint16{tls.VersionTLS13}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return sha512.Sum512(parsed.RawSubjectPublicKeyInfo)
+	return sha512.Sum512(certificate.Leaf.RawSubjectPublicKeyInfo)
 }
 
 func (f *relayFleet) read(context.Context) (map[string]billing.Peer, error) {
