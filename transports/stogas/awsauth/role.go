@@ -27,12 +27,11 @@ var (
 	ErrCredential  = accesstoken.ErrCredential
 	ErrUnavailable = accesstoken.ErrUnavailable
 	// ErrIssuer means that AWS could not verify the token against an identity
-	// provider of the account, ErrRole that the role does not let the
-	// organization assume it, and ErrRegion that the account has not turned the
-	// Region on. All are ErrCredential, and name what to correct.
+	// provider of the account, and ErrRole that the role does not let the
+	// organization assume it. Both are ErrCredential, and name what to correct.
+	// A Region that the account has not turned on answers with ErrIssuer too.
 	ErrIssuer = fmt.Errorf("%w: issuer", ErrCredential)
 	ErrRole   = fmt.Errorf("%w: role", ErrCredential)
-	ErrRegion = fmt.Errorf("%w: region", ErrCredential)
 )
 
 // Credential names the role that an organization's tokens assume. The caller
@@ -167,9 +166,10 @@ func assume(ctx context.Context, client *http.Client, issuer *federation.Issuer,
 }
 
 // refusal sorts an STS error. AWS refuses a role that does not trust the
-// token, a token that it cannot verify and a Region that the account has
-// disabled, which only the customer can change. IDPCommunicationError means
-// that AWS could not read the issuer's keys, and throttling passes.
+// token, a token that it cannot verify and a Region whose STS endpoint the
+// account has turned off, which only the customer can change.
+// IDPCommunicationError means that AWS could not read the issuer's keys, and
+// throttling passes.
 func refusal(status int, body []byte) error {
 	var failure struct {
 		Code string `xml:"Error>Code"`
@@ -185,9 +185,7 @@ func refusal(status int, body []byte) error {
 		return ErrIssuer
 	case "AccessDenied":
 		return ErrRole
-	case "RegionDisabledException":
-		return ErrRegion
-	case "IDPRejectedClaim", "ExpiredTokenException", "ValidationError", "MalformedPolicyDocument", "PackedPolicyTooLarge":
+	case "IDPRejectedClaim", "ExpiredTokenException", "ValidationError", "MalformedPolicyDocument", "PackedPolicyTooLarge", "RegionDisabledException":
 		return ErrCredential
 	}
 	return ErrUnavailable

@@ -415,10 +415,7 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 	}
 }
 
-// checkAWS makes the cheapest request that each AWS credential can: a role is assumed anew with
-// the organization's token; an access key asks STS who it is, which needs no permission; a Bedrock
-// API key lists Anthropic models, and a Claude Platform on AWS API key lists its workspace's
-// models. Each asks in the first of the credential's Regions, or without one in a Region that every
+// checkAWS asks AWS in the first of the credential's Regions, or without one in a Region that every
 // account has.
 func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret string, registered *billing.CloudTarget) byokFailure {
 	credential, err := parseAWSByokCredential(secret)
@@ -432,7 +429,28 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 	if len(registered.Regions) > 0 {
 		region = registered.Regions[0]
 	}
+	failure := c.askAWS(ctx, organizationID, credential, region)
+	if !failure.rejected || region == awsDefaultRegion {
+		return failure
+	}
+	// In a Region that the account has not turned on, AWS answers as if it did not know the
+	// credential. The Region that every account has shows which of the two to correct.
+	switch elsewhere := c.askAWS(ctx, organizationID, credential, awsDefaultRegion); {
+	case elsewhere == (byokFailure{}):
+		return refusal(fmt.Sprintf(awsRegionRejected, awsDefaultRegion, region))
+	case elsewhere.rejected:
+		return elsewhere
+	}
+	return failure
+}
+
+// askAWS makes the cheapest request that each AWS credential can: a role is assumed anew with
+// the organization's token; an access key asks STS who it is, which needs no permission; a Bedrock
+// API key lists Anthropic models, and a Claude Platform on AWS API key lists its workspace's
+// models, in the workspace's own Region.
+func (c *byokChecker) askAWS(ctx context.Context, organizationID string, credential awsByokCredential, region string) byokFailure {
 	var request *http.Request
+	var err error
 	switch {
 	case credential.RoleARN != "":
 		if c.roles == nil {
@@ -446,8 +464,6 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 			return refusal(awsIssuerRejected)
 		case errors.Is(err, awsauth.ErrRole):
 			return refusal(awsRoleRejected)
-		case errors.Is(err, awsauth.ErrRegion):
-			return refusal(fmt.Sprintf(awsRegionOff, region))
 		case errors.Is(err, awsauth.ErrCredential):
 			return refusal(byokRejected("aws"))
 		default:
@@ -574,7 +590,7 @@ func byokCredentialName(provider string) string {
 const (
 	awsIssuerRejected            = "AWS could not verify this organization's token. Add the issuer URL to IAM as an identity provider with the audience sts.amazonaws.com."
 	awsRoleRejected              = "AWS did not let this organization assume the role. Check the role ARN and the subject in the role's trust policy."
-	awsRegionOff                 = "Your AWS account has not turned on the Region %s. Turn it on in AWS, or list another Region first in the credential's account options."
+	awsRegionRejected            = "AWS accepts this credential in %s but not in %s. Turn on the Region in your AWS account, or list another Region first in the credential's account options."
 	googleProviderRejected       = "Google Cloud did not accept this organization's token. Check the provider's path and its issuer URL."
 	googleServiceAccountRejected = "Google Cloud did not let this organization act as the service account. Grant the subject roles/iam.workloadIdentityUser on it."
 )

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -287,7 +288,6 @@ func TestByokCheckAssumesARoleAsTheOrganization(t *testing.T) {
 		// A refusal names the part of the trust to correct.
 		{awsauth.ErrIssuer, refusal(awsIssuerRejected)},
 		{awsauth.ErrRole, refusal(awsRoleRejected)},
-		{awsauth.ErrRegion, refusal("Your AWS account has not turned on the Region eu-west-1. Turn it on in AWS, or list another Region first in the credential's account options.")},
 		{awsauth.ErrUnavailable, unverified(byokUnavailable("aws"))},
 	} {
 		answer = test.answer
@@ -300,6 +300,72 @@ func TestByokCheckAssumesARoleAsTheOrganization(t *testing.T) {
 	}
 	if requests := seen(); len(requests) != 0 {
 		t.Fatalf("a role's check made %d other requests", len(requests))
+	}
+}
+
+// AWS answers for a Region that an account has not turned on as it does for a credential that it
+// does not know. us-east-1, which every account has, tells one from the other.
+func TestByokCheckTellsARegionThatIsOffFromAWrongCredential(t *testing.T) {
+	regionOff := refusal("AWS accepts this credential in us-east-1 but not in ap-east-1. Turn on the Region in your AWS account, or list another Region first in the credential's account options.")
+	for name, test := range map[string]struct {
+		regions []string
+		// What AWS answers in ap-east-1 and in us-east-1.
+		first, everyAccount error
+		asked               []string
+		want                byokFailure
+	}{
+		"the Region is off": {
+			[]string{"ap-east-1", "eu-west-1"}, awsauth.ErrIssuer, nil, []string{"ap-east-1", "us-east-1"}, regionOff},
+		"its STS endpoint is off": {
+			[]string{"ap-east-1"}, awsauth.ErrCredential, nil, []string{"ap-east-1", "us-east-1"}, regionOff},
+		"AWS does not know the issuer": {
+			[]string{"ap-east-1"}, awsauth.ErrIssuer, awsauth.ErrIssuer, []string{"ap-east-1", "us-east-1"}, refusal(awsIssuerRejected)},
+		"the Region is off and the role refuses": {
+			[]string{"ap-east-1"}, awsauth.ErrIssuer, awsauth.ErrRole, []string{"ap-east-1", "us-east-1"}, refusal(awsRoleRejected)},
+		"us-east-1 does not answer": {
+			[]string{"ap-east-1"}, awsauth.ErrIssuer, awsauth.ErrUnavailable, []string{"ap-east-1", "us-east-1"}, refusal(awsIssuerRejected)},
+		"the Region does not answer": {
+			[]string{"ap-east-1"}, awsauth.ErrUnavailable, nil, []string{"ap-east-1"}, unverified(byokUnavailable("aws"))},
+		"the Region accepts": {
+			[]string{"ap-east-1", "us-east-1"}, nil, awsauth.ErrRole, []string{"ap-east-1"}, byokFailure{}},
+		"us-east-1 is first and refuses": {
+			[]string{"us-east-1", "ap-east-1"}, nil, awsauth.ErrIssuer, []string{"us-east-1"}, refusal(awsIssuerRejected)},
+		"no Regions": {
+			nil, nil, awsauth.ErrIssuer, []string{"us-east-1"}, refusal(awsIssuerRejected)},
+	} {
+		// A role and an access key go by the same rule.
+		var asked []string
+		answer := func(region string) error {
+			asked = append(asked, region)
+			if region == awsDefaultRegion {
+				return test.everyAccount
+			}
+			return test.first
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch err := answer(strings.Split(r.Header.Get("X-Test-Host"), ".")[1]); {
+			case errors.Is(err, awsauth.ErrUnavailable):
+				w.WriteHeader(http.StatusServiceUnavailable)
+			case err != nil:
+				w.WriteHeader(http.StatusForbidden)
+			}
+		}))
+		checker := newTestByokChecker(server, nil, time.Now())
+		checker.roles = awsRoleSignInFunc(func(_ context.Context, credential awsauth.Credential) error { return answer(credential.Region) })
+		target := &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: test.regions}
+		if got := checker.check(t.Context(), testOrganizationID, "aws", awsRoleSecret(t, ""), target); got != test.want || !slices.Equal(asked, test.asked) {
+			t.Errorf("%s: a role got %+v from %v, want %+v from %v", name, got, asked, test.want, test.asked)
+		}
+		// An access key's refusal has one message.
+		want := test.want
+		if want.rejected && want != regionOff {
+			want = refusal(byokRejected("aws"))
+		}
+		asked = nil
+		if got := checker.check(t.Context(), testOrganizationID, "aws", awsIAMSecret(t, ""), target); got != want || !slices.Equal(asked, test.asked) {
+			t.Errorf("%s: an access key got %+v from %v, want %+v from %v", name, got, asked, want, test.asked)
+		}
+		server.Close()
 	}
 }
 
