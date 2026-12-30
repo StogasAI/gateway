@@ -784,7 +784,7 @@ func TestWriteInferenceJSONAddsContentReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx.body = nil
-	server.writeInferenceJSON(ctx, bifrostCtx, state, http.StatusOK, map[string]any{"ok": true})
+	server.writeInferenceJSON(ctx, bifrostCtx, state, http.StatusOK, []byte(`{"ok":true}`))
 	sent := testResponse(ctx).Body.Bytes()
 	var response struct {
 		OK     bool         `json:"ok"`
@@ -833,7 +833,7 @@ func TestWriteInferenceJSONFailsClosedWhenProofCannotBeBuilt(t *testing.T) {
 		Response:        &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{ID: "response"}},
 	}
 
-	server.writeInferenceJSON(ctx, bifrostCtx, state, http.StatusOK, map[string]any{"ok": true})
+	server.writeInferenceJSON(ctx, bifrostCtx, state, http.StatusOK, []byte(`{"ok":true}`))
 
 	if testResponse(ctx).Code != http.StatusInternalServerError {
 		t.Fatalf("expected proof failure to return 500, got %d body=%s", testResponse(ctx).Code, testResponse(ctx).Body.Bytes())

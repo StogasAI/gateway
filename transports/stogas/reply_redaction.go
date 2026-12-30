@@ -28,8 +28,6 @@ type ReplyRedaction struct {
 	reserve  func(int) error
 	// jsonOutput marks a reply whose text is a JSON document, as the request asked.
 	jsonOutput bool
-	// messages marks Claude's own reply to a Messages request, whose events the client gets.
-	messages bool
 	// signs marks a Chat Completions reply of Claude, which signs its reasoning.
 	signs bool
 	// refuses holds the stream until it ends.
@@ -93,7 +91,6 @@ func NewReplyRedaction(state *State, reserve func(int) error) *ReplyRedaction {
 	reply := newReplyRedaction(state, resolution.ReplyRedactor, reserve)
 	if reply != nil {
 		reply.jsonOutput = state.structuredOutput().json
-		reply.messages = resolution.Messages
 		reply.signs = resolution.ReadsReasoning(catalog.ClaudeReasoning)
 	}
 	return reply
@@ -148,14 +145,18 @@ func (r *ReplyRedaction) Response(encoded []byte) ([]byte, error) {
 	if r == nil {
 		return encoded, nil
 	}
-	shape := redaction.ReplyChat
+	return r.change("", encoded, replyFormat(r.state.Resolution))
+}
+
+// replyFormat is the format of a request's reply.
+func replyFormat(resolution *catalog.ResolvedRequest) redaction.ReplyShape {
 	switch {
-	case r.messages:
-		shape = redaction.ReplyMessages
-	case r.state.Resolution.Route == catalog.RouteResponses:
-		shape = redaction.ReplyResponses
+	case resolution.Messages:
+		return redaction.ReplyMessages
+	case resolution.Route == catalog.RouteResponses:
+		return redaction.ReplyResponses
 	}
-	return r.change("", encoded, shape)
+	return redaction.ReplyChat
 }
 
 // Event returns an encoded event of a stream, changed. Add and End have already changed the pieces
@@ -178,7 +179,7 @@ func (r *ReplyRedaction) Check(event *schemas.BifrostResponsesStreamResponse, en
 }
 
 func (r *ReplyRedaction) event(view string, event *schemas.BifrostResponsesStreamResponse, encoded []byte) ([]byte, error) {
-	if r.messages {
+	if r.state.Resolution.Messages {
 		return r.change(view, encoded, redaction.ReplyMessagesEvent)
 	}
 	if event == nil {
@@ -266,15 +267,12 @@ func readMessagesDelta(chunk *schemas.BifrostStreamChunk) (delta *messagesDelta,
 	if err := sonic.UnmarshalString(raw, &claude); err != nil {
 		return nil, key, stopped, err
 	}
-	switch claude.Type {
-	case "content_block_stop":
-		return nil, key, claude.Index, nil
-	case "content_block_delta":
-	case "message_start", "message_delta", "message_stop", "content_block_start", "ping", "error":
-		return nil, key, stopped, nil
-	default:
+	if !redaction.KnownMessagesEvent(claude.Type, claude.Delta.Type) {
 		event.ExtraFields.RawResponse = nil
 		return nil, key, stopped, nil
+	}
+	if claude.Type == "content_block_stop" {
+		return nil, key, claude.Index, nil
 	}
 	key.block = claude.Index
 	var path string
@@ -286,9 +284,6 @@ func readMessagesDelta(chunk *schemas.BifrostStreamChunk) (delta *messagesDelta,
 		path, text, key.kind = "delta.partial_json", claude.Delta.PartialJSON, messagesToolInputBlock
 	case "compaction_delta":
 		path, text, key.kind = "delta.content", claude.Delta.Content, messagesCompactionBlock
-	case "thinking_delta", "signature_delta", "citations_delta":
-	default:
-		event.ExtraFields.RawResponse = nil
 	}
 	if text == nil || *text == "" {
 		return nil, key, stopped, nil
@@ -361,7 +356,7 @@ func (r *ReplyRedaction) End() (int, error) {
 
 // read adds the deltas of a chunk to their texts, and ends the texts that the chunk ends.
 func (r *ReplyRedaction) read(chunk *schemas.BifrostStreamChunk, held *heldReply) error {
-	if r.messages {
+	if r.state.Resolution.Messages {
 		delta, key, stopped, err := readMessagesDelta(chunk)
 		if err != nil {
 			return err

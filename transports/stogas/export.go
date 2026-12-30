@@ -6,6 +6,16 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 )
 
+// ExportRedaction is how the export of the request's pair is redacted: as the policies of that pair say,
+// also for the destinations that only an earlier pair's policies name.
+func (s *State) ExportRedaction() exporter.Redaction {
+	resolution := s.Resolution
+	return exporter.Redaction{
+		Policy: resolution.Redaction.ForExports(), Kept: resolution.RedactionKept,
+		Format: replyFormat(resolution), JSONOutput: s.structuredOutput().json,
+	}
+}
+
 // FinalizeExportState reuses the canonical event that settlement stores as the
 // request record. Content, and the signed metadata of a response that carried a
 // receipt, are the only export-specific fields. A request without that event has

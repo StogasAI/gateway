@@ -85,7 +85,7 @@ func exportStreamError(state *stogas.State, opened openedResponse, response erro
 	}
 	encoded, err := marshalPayload(streamErrorPayload(state, opened, response))
 	if err == nil {
-		state.Export.Event(encoded)
+		state.Export.ErrorEvent(encoded)
 		clear(encoded)
 	}
 }

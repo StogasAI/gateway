@@ -218,6 +218,10 @@ type Redactor struct {
 	// bare marks the name of a message, where a placeholder is written without its angle
 	// brackets, because providers refuse them in a name.
 	bare bool
+	// exports marks the walk of what an export keeps (Exchange). No provider reads that, so the walk
+	// also changes the text that a provider takes only as it was, such as signed reasoning. kept says
+	// that the walk of a request left a match in such text.
+	exports, kept bool
 	// jsonOutput marks a reply whose text is a JSON document, because its request asked for
 	// JSON output.
 	jsonOutput bool
@@ -267,6 +271,9 @@ func NewReply(policy *Policy, values *Restorer) *Redactor {
 	}
 	return &Redactor{policy: policy, part: PartResponse, reply: true, values: values}
 }
+
+// Kept reports whether the walk of a request left a match in text that its provider takes only as it was.
+func (r *Redactor) Kept() bool { return r != nil && r.kept }
 
 // JSONOutput marks a reply whose text is a JSON document, because its request asked for JSON
 // output. A value that the reply gets back is then written as the inside of a JSON string, as in

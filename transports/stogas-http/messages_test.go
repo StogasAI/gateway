@@ -252,7 +252,7 @@ func TestMessagesReplyIsClaudesJSON(t *testing.T) {
 		t.Fatal(failure.Error.Message)
 	}
 	want := strings.Replace(string(recorded), `"`+recordedClaudeModel+`"`, `"`+messagesModel+`"`, 1)
-	if got, ok := payload.([]byte); !ok || string(got) != want {
+	if string(payload) != want {
 		t.Fatalf("reply = %s\nwant %s", payload, want)
 	}
 

@@ -24,23 +24,16 @@ func (s *Server) reclaimExports(organization string, needed int64) int64 {
 // Unary exports keep the provider result even when the caller stopped waiting
 // or its receipt failed; the canonical event records those outcomes.
 func captureUnaryResult(state *stogas.State, memory *requestMemoryLease, response *schemas.BifrostResponse, failure *schemas.BifrostError) {
-	if failure != nil {
-		captureExportError(state, failure)
-		return
-	}
 	if state == nil || !state.Export.Active() {
 		return
 	}
-	// The export keeps the reply as the caller would have got it.
-	payload, failure := unaryReplyPayload(state, memory, response)
+	if failure == nil {
+		var payload []byte
+		payload, failure = unaryReplyPayload(state, memory, response)
+		clear(payload)
+	}
 	if failure != nil {
 		captureExportError(state, failure)
-		return
-	}
-	encoded, err := marshalPayload(payload)
-	if err == nil {
-		state.Export.Response(encoded)
-		clear(encoded)
 	}
 }
 
@@ -65,7 +58,7 @@ func captureExportPayload(state *stogas.State, payload any) {
 	}
 	encoded, err := marshalPayload(payload)
 	if err == nil {
-		state.Export.Response(encoded)
+		state.Export.Error(encoded)
 		clear(encoded)
 	}
 }

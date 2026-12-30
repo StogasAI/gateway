@@ -219,6 +219,29 @@ func (p *Policy) Restores() bool {
 	return p.at(partUnknown, ActionRestore) != nil
 }
 
+// ForExports returns the policy that redacts what an export keeps (Exchange), or nil when a redaction
+// at most records matches. It replaces every other match for good: an export holds no value that the
+// request's provider or client did not get, and a value that the client gets back stays a placeholder.
+func (p *Policy) ForExports() *Policy {
+	if !p.Enabled() {
+		return nil
+	}
+	var members []*Policy
+	for _, member := range p.each() {
+		if member.action != ActionRecord {
+			replacing := *member
+			replacing.action = ActionReplace
+			members = append(members, &replacing)
+		}
+	}
+	if members == nil {
+		return nil
+	}
+	// Policies that compiled always combine.
+	exports, _ := CombinePolicies(members)
+	return exports
+}
+
 type entityMask uint64
 
 var (

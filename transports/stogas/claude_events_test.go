@@ -91,7 +91,7 @@ func TestEventsThatOnlyClaudeHasLeaveTheReplyWhole(t *testing.T) {
 	})
 	t.Run("Messages with a redacted reply", func(t *testing.T) {
 		redaction := replyRedactionOf(t, "Call me.", replacePhones)
-		redaction.messages = true
+		redaction.state.Resolution.Messages = true
 		want := slices.DeleteFunc(slices.Clone(sent), func(event string) bool {
 			return event == safe || gjson.Get(event, "type").String() == "future_event" || gjson.Get(event, "delta.type").String() == "future_delta"
 		})

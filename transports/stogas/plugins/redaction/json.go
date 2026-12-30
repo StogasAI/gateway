@@ -289,7 +289,7 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 			r.whole = true
 		case context == jsonContextMessagesBlock && strings.HasSuffix(itemType, "thinking"):
 			// Claude signs its thinking and refuses it changed in a later turn.
-			allow = false
+			allow = allow && r.exports
 		}
 	}
 	replyType := itemType
@@ -420,6 +420,9 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 		case ',':
 			position = skipJSONSpace(source, position+1)
 		case '}':
+			if r.exports {
+				return position + 1, nil
+			}
 			if context == jsonContextChatMessage && r.sealedDetails != sealedDetails ||
 				context == jsonContextResponsesInputItem && itemType == "reasoning" && encrypted && !r.reply {
 				for _, text := range reasoningTexts {
@@ -439,6 +442,7 @@ func (r *Redactor) walkJSONObject(source []byte, position int, allow bool, repla
 				r.sealedDetails++
 			}
 			if signed && (context == jsonContextReasoningDetail || context == jsonContextResponsesInputItem && itemType == "reasoning") {
+				r.kept = r.kept || len(*replacements) > baseReplacements
 				*replacements = (*replacements)[:baseReplacements]
 				r.items, r.input, r.restored = baseItems, baseInput, baseRestored
 			}
@@ -861,6 +865,7 @@ func (r *Redactor) discardJSONReplacements(replacements *[]jsonReplacement, firs
 		if replacement.start >= span.start && replacement.end <= span.end {
 			r.items -= replacement.items
 			r.restored -= replacement.restored
+			r.kept = true
 			continue
 		}
 		kept = append(kept, replacement)

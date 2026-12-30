@@ -3,11 +3,14 @@ package exporter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
@@ -70,7 +73,7 @@ func (c *Capture) Response(body []byte) {
 	copy(c.response, body)
 }
 func (c *Capture) Event(body []byte) {
-	if !c.Active() {
+	if !c.Active() || c.failed {
 		return
 	}
 	defer c.measure(time.Now())
@@ -97,6 +100,31 @@ func (c *Capture) Event(body []byte) {
 	c.events = append(c.events, owned)
 }
 
+// Error copies the error that a caller gets in place of a response, and ErrorEvent the one that ends a
+// stream, which has no event after it.
+func (c *Capture) Error(body []byte) {
+	if c.Response(body); c.Active() {
+		c.failed = true
+	}
+}
+func (c *Capture) ErrorEvent(body []byte) {
+	if c.Event(body); c.Active() {
+		c.failed = true
+	}
+}
+
+// Refused drops a reply that a redaction refused, of which the caller gets only the error.
+func (c *Capture) Refused() {
+	if !c.held() {
+		return
+	}
+	clear(c.response)
+	for _, event := range c.events {
+		clear(event)
+	}
+	c.response, c.events = nil, c.events[:0]
+}
+
 // Metadata retains the exact signed object independently of response framing.
 func (c *Capture) Metadata(body []byte) {
 	if !c.grow(len(body)) {
@@ -104,6 +132,55 @@ func (c *Capture) Metadata(body []byte) {
 	}
 	clear(c.metadata)
 	c.metadata = append([]byte(nil), body...)
+}
+
+// withheldContent goes with a record whose content could not be redacted, so that a receiver of content knows
+// why it has none.
+const withheldContent = `,"content_error":"redaction_failed"`
+
+// redact redacts the content as the request's policies say. Content that its redactions cannot read,
+// because it needs too much of their work or is nested too deeply, stays out of the record.
+func (c *Capture) redact(pause func() error) error {
+	if !c.redaction.Policy.Enabled() || !slices.ContainsFunc(c.destinations, func(d destination) bool { return d.content }) {
+		return nil
+	}
+	size := func() int {
+		size := len(c.request) + len(c.response)
+		for _, event := range c.events {
+			size += len(event)
+		}
+		return size
+	}
+	scratch, before := c.engine.reserve(c.organization), size()
+	defer scratch.release()
+	reserve := func(bytes int) error {
+		if !scratch.grow(bytes) {
+			return errMemory
+		}
+		return nil
+	}
+	// The changed content is made beside the captured one.
+	if err := reserve(before); err != nil {
+		return err
+	}
+	var stopped error
+	exchange := redaction.Exchange{
+		Request: c.request, Response: c.response, Events: c.events,
+		Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput, Failed: c.failed,
+	}
+	err := exchange.Redact(c.redaction.Policy, c.redaction.Kept, reserve, func() error { stopped = pause(); return stopped })
+	c.request, c.response, c.events = exchange.Request, exchange.Response, exchange.Events
+	switch {
+	case stopped != nil:
+		return stopped
+	case errors.Is(err, errMemory):
+		return err
+	case err != nil:
+		c.request, c.response, c.events, c.withheld = nil, nil, nil, true
+	default:
+		c.grow(size() - before)
+	}
+	return nil
 }
 
 // describeGeneratedFiles replaces each file that a reply holds inline with its description, as

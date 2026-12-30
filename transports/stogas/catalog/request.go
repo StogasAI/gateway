@@ -419,6 +419,10 @@ type ResolvedRequest struct {
 	// credential target keeps data at rest (RequestInput.CredentialTarget).
 	Deployment   Deployment
 	ExportConfig *exportconfig.Config
+	// Redaction is what the policies redact, and RedactionKept says that the request still holds a match
+	// of it (redaction.Redactor.Kept).
+	Redaction     *redaction.Policy
+	RedactionKept bool
 	// ScreeningConfig names the services that must allow the request before the pair's provider
 	// gets it.
 	ScreeningConfig *screeningconfig.Config
@@ -463,7 +467,6 @@ type ResolvedRequest struct {
 	outputTokenLimit   int
 	pricing            requestPricingContext
 	redactionSummary   *redaction.Summary
-	replyRedaction     *redaction.Policy
 	restored           *redaction.Restorer
 	// classifiers are the classifiers that the pair's policy runs, and inputLanguage and
 	// inputHidden what they found in the input.
@@ -662,7 +665,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.inputTextBytes = &textBytes
 	r.inputFiles = variant.files
 	r.redactionSummary = variant.summary
-	r.replyRedaction, r.restored = variant.redaction, variant.restored
+	r.Redaction, r.restored, r.RedactionKept = variant.redaction, variant.restored, variant.kept
 	r.instructions = variant.instructions
 	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
 	r.clock = input.clock
@@ -1095,7 +1098,7 @@ func (r *ResolvedRequest) ReplyRedactor() *redaction.Redactor {
 	if r == nil {
 		return nil
 	}
-	redactor := redaction.NewReply(r.replyRedaction, r.restored)
+	redactor := redaction.NewReply(r.Redaction, r.restored)
 	redactor.LeaveSealed(func(text []byte) bool {
 		return len(r.boundArguments) > 0 && slices.Contains(r.boundArguments, string(text))
 	})

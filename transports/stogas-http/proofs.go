@@ -57,21 +57,9 @@ func recordCommitments(state *stogas.State, output *proofhttp.Output) {
 	}
 }
 
-func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.BifrostContext, state *stogas.State, statusCode int, payload any) {
-	data, err := marshalPayload(payload)
-	if err != nil {
-		failure := responseEncodingFailure()
-		retainResponseFailure(state, failure)
-		captureExportError(state, failure)
-		s.writeFailure(ctx, state, failure)
-		return
-	}
-	if _, borrowed := payload.([]byte); !borrowed {
-		defer clear(data)
-	}
-	if state != nil {
-		state.Export.Response(data)
-	}
+// writeInferenceJSON writes a reply, which it clears.
+func (s *Server) writeInferenceJSON(ctx *requestContext, bifrostCtx *schemas.BifrostContext, state *stogas.State, statusCode int, data []byte) {
+	defer clear(data)
 	// The record ends the gateway's time here, after the reply's healing, redaction and encoding,
 	// and a final price that fails is the caller's failure.
 	stogas.PrepareFinalState(state)

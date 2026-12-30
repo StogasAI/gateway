@@ -426,13 +426,9 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 			}},
 		}},
 	}}
-	payload, failure := unaryReplyPayload(state, nil, reply)
+	encoded, failure := unaryReplyPayload(state, nil, reply)
 	if failure != nil {
 		t.Fatalf("failure = %v", failure)
-	}
-	encoded, err := marshalPayload(payload)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var sent struct {
 		Choices []struct {

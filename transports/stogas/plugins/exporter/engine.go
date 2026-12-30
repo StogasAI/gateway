@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
@@ -183,7 +184,20 @@ type Trace struct {
 	TraceState            string
 }
 
-// Capture owns detached public JSON until Finish transfers it to delivery.
+// Redaction is how the content of a capture is redacted before it leaves the gateway.
+type Redaction struct {
+	// Policy replaces what the request's policies hide from an export (redaction.Policy.ForExports), and
+	// Kept says that the request still holds a match of it (redaction.Redactor.Kept).
+	Policy *redaction.Policy
+	Kept   bool
+	// Format and JSONOutput are those of the reply (redaction.Exchange).
+	Format     redaction.ReplyShape
+	JSONOutput bool
+}
+
+// Capture owns detached public JSON until Finish transfers it to delivery: the
+// request as its provider got it, and the reply as its provider wrote it, which
+// can hold what the client does not get until redact has read it.
 // Its methods run on the request's single processing goroutine.
 type Capture struct {
 	engine       *Engine
@@ -194,9 +208,13 @@ type Capture struct {
 	due                         [len(exportconfig.Outcomes)]bool
 	content                     bool
 	trace                       Trace
+	redaction                   Redaction
 	request, response, metadata []byte
 	events                      [][]byte
-	reservation                 *reservation
+	// failed says that the response, or the last event, is an error, and withheld that the content could
+	// not be redacted.
+	failed, withheld bool
+	reservation      *reservation
 	// clock counts the time that capture adds to the request: copying public content and
 	// describing inline attachments. Event encoding and delivery come after the response.
 	clock *plugins.Clock
@@ -206,6 +224,14 @@ type Capture struct {
 func (c *Capture) Timed(clock *plugins.Clock) *Capture {
 	if c != nil {
 		c.clock = clock
+	}
+	return c
+}
+
+// Redacted sets how the content is redacted and returns the capture.
+func (c *Capture) Redacted(r Redaction) *Capture {
+	if c != nil {
+		c.redaction = r
 	}
 	return c
 }
@@ -429,7 +455,7 @@ func (c *Capture) Hold() *Held {
 	if !c.held() {
 		return nil
 	}
-	h := &Held{Capture{engine: c.engine, organization: c.organization, destinations: c.destinations, due: c.due, content: c.content, trace: c.trace, response: c.response}}
+	h := &Held{Capture{engine: c.engine, organization: c.organization, destinations: c.destinations, due: c.due, content: c.content, trace: c.trace, redaction: c.redaction, response: c.response, failed: c.failed}}
 	c.destinations, c.response = nil, nil
 	c.Discard()
 	size := len(h.capture.response)
@@ -507,15 +533,19 @@ func (c *Capture) finish(requestID, outcome string, event any, state int) {
 	*c = Capture{engine: e, due: c.due}
 	go func() {
 		defer e.end()
-		if err := e.client.Work(e.ctx, record.organization, record.reservation.bytes, func(webhookclient.Place) error {
+		if err := e.client.Work(e.ctx, record.organization, record.reservation.bytes, func(place webhookclient.Place) error {
 			record.take(outcome)
-			if record.grow(len(record.destinations) * state) {
-				record.deliver(requestID, encoded, fields)
+			// Refused memory ends the record, and each later step does nothing.
+			record.grow(len(record.destinations) * state)
+			if err := record.redact(place.Pause); err != nil {
+				return err
 			}
+			record.deliver(requestID, encoded, fields)
 			return nil
 		}); err != nil {
+			clear(encoded)
 			record.take(outcome)
-			if errors.Is(err, webhookclient.ErrCapacity) {
+			if errors.Is(err, webhookclient.ErrCapacity) || errors.Is(err, errMemory) {
 				record.end(&e.dropped)
 			} else {
 				record.end(&e.failed)
@@ -546,6 +576,9 @@ func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields)
 	}
 	metadataParts := append(parts[:len(parts):len(parts)], []byte{'}'})
 	if c.content {
+		if c.withheld {
+			parts = append(parts, []byte(withheldContent))
+		}
 		parts = append(parts, []byte(`,"request":`), c.request)
 		if len(c.request) == 0 {
 			parts[len(parts)-1] = []byte(`null`)

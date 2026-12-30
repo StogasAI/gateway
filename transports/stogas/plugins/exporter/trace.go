@@ -289,6 +289,9 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	var bodies *traceBodies
 	joined := 0
 	if content {
+		if c.withheld {
+			event = slices.Concat(event[:len(event)-1], []byte(withheldContent+"}"))
+		}
 		bodies = &traceBodies{request: c.request, response: c.response, events: c.events}
 		for _, event := range c.events {
 			joined += len(event)

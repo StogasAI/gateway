@@ -33,10 +33,11 @@ type requestBodyVariant struct {
 	responses  *openaiprovider.OpenAIResponsesRequest
 	estimate   func(Deployment) (int, error)
 	summary    *redaction.Summary
-	// redaction and restored are what the reply of the request needs: the policy, when it reads
-	// responses, and the values that the request's restoring redactions replaced.
+	// redaction and kept are those of a ResolvedRequest, and restored holds the values that the
+	// request's restoring redactions replaced, which its reply gets back.
 	redaction *redaction.Policy
 	restored  *redaction.Restorer
+	kept      bool
 	textBytes int
 	files     inputfiles.Stats
 	// language and hidden are what the policy's classifiers found in the input.
@@ -1383,10 +1384,7 @@ func (v *requestVariants) prepareBody(selection routingSelection, value RequestP
 		}
 	}
 	variant := &requestBodyVariant{exports: exports, screenings: screenings, refusers: refusers, fields: fields, summary: redactor.Summary(), textBytes: redactor.InputTextBytes() + len(instructions), stay: stay, instructions: instructions}
-	variant.restored = restored
-	if compiled.ReadsResponse() {
-		variant.redaction = compiled
-	}
+	variant.redaction, variant.restored, variant.kept = compiled, restored, redactor.Kept()
 	variant.files = files
 	if summary := variant.summary; summary != nil {
 		v.clock.Add(plugins.Redaction, time.Duration(summary.DurationUS)*time.Microsecond)

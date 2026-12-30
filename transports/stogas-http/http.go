@@ -365,9 +365,6 @@ func (s *Server) inference(ctx *requestContext) {
 		return
 	}
 	s.writeInferenceJSON(ctx, result.ctx, run.state, http.StatusOK, payload)
-	if changed, ok := payload.([]byte); ok {
-		clear(changed)
-	}
 }
 
 // failRun ends a run without a provider response and, when respond is set,
@@ -789,17 +786,16 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 						return
 					}
 					encoded = changed
-				}
-				if err == nil {
+				} else if err == nil {
 					state.Export.Event(encoded)
-					if event.withoutUsage {
-						// Taken from the bytes that reply redaction changed, which the payload is not,
-						// with null usage as in the client's other chunks.
-						var client []byte
-						client, err = sjson.SetRawBytes(encoded, "usage", []byte("null"))
-						clear(encoded)
-						encoded = client
-					}
+				}
+				if err == nil && event.withoutUsage {
+					// Taken from the bytes that reply redaction changed, which the payload is not,
+					// with null usage as in the client's other chunks.
+					var client []byte
+					client, err = sjson.SetRawBytes(encoded, "usage", []byte("null"))
+					clear(encoded)
+					encoded = client
 				}
 				if err != nil {
 					failStream(responseEncodingFailure())
@@ -878,6 +874,8 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 					return responseEncodingFailure()
 				}
 				size := len(encoded)
+				// The export takes the events here, before the redaction puts values back in them.
+				state.Export.Event(encoded)
 				err = reply.Check(event.responses, encoded)
 				clear(encoded)
 				if err != nil {

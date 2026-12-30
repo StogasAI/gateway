@@ -465,13 +465,9 @@ func TestUnaryBridgedReplyIsRepairedForTheClient(t *testing.T) {
 	if outcome != nil || failure != nil || reply == nil || reply.ChatResponse == nil {
 		t.Fatalf("reply = %#v, outcome = %v, failure = %v", reply, outcome, failure)
 	}
-	payload, replyFailure := unaryReplyPayload(state, nil, reply)
+	encoded, replyFailure := unaryReplyPayload(state, nil, reply)
 	if replyFailure != nil {
 		t.Fatalf("failure = %v", replyFailure)
-	}
-	encoded, err := marshalPayload(payload)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var sent struct {
 		Choices []struct {

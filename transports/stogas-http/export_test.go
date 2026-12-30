@@ -1,16 +1,25 @@
 package stogashttp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
+	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
@@ -112,6 +121,125 @@ func TestExportsGiveWayToRequests(t *testing.T) {
 		s.exports.Close()
 		if d := s.memory.diagnostics(); d.ReservedBytes != 0 || d.Share.Organizations != 0 {
 			t.Fatalf("the end leaves %+v", d)
+		}
+	})
+}
+
+// An export says what the provider got and wrote, with a placeholder for every value that a redaction hides,
+// also for one that the client gets back. A refused reply leaves only its error.
+func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
+	const phone, email = "+44 20 7123 4567", "ana@contoso.com"
+	receiver := make(chan []byte, 1)
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		receiver <- body
+	}))
+	defer collector.Close()
+	engine := exporter.New(context.Background(), exporter.Options{
+		Receivers: webhookclient.Options{Local: true, Gateway: webhooktest.Gateway{}},
+		NewLease:  (&requestMemoryAdmission{budget: 128 << 20}).newExportLease,
+	})
+	defer engine.Close()
+	// start is the state of a request whose record the collector gets.
+	start := func(t *testing.T, redactions ...redaction.Options) *stogas.State {
+		t.Helper()
+		state := heldReplyState(t, redactions...)
+		state.RequestID, state.FinalEvent = "req", &billing.RequestEvent{RequestID: "req"}
+		config := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: collector.URL}}}
+		state.Export = engine.Start(config, "organization", "req", "", exporter.Trace{}).Redacted(state.ExportRedaction())
+		state.Export.Input(state.Resolution.RawBody(), false)
+		return state
+	}
+	// exported is the prompt of the next record, and the texts and the code of the error of its reply.
+	exported := func(t *testing.T) (prompt, reply string) {
+		t.Helper()
+		type message struct {
+			Content string `json:"content"`
+		}
+		type part struct {
+			Choices []struct {
+				Message, Delta message
+			}
+			Error struct{ Code, Type string }
+		}
+		var record struct {
+			Request  struct{ Messages []message }
+			Response part
+			Events   []part
+		}
+		select {
+		case body := <-receiver:
+			if err := json.Unmarshal(body, &record); err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no record arrived: %+v", engine.Diagnostics())
+		}
+		for _, part := range append(record.Events, record.Response) {
+			for _, choice := range part.Choices {
+				reply += choice.Message.Content + choice.Delta.Content
+			}
+			reply += cmp.Or(part.Error.Code, part.Error.Type)
+		}
+		return record.Request.Messages[0].Content, reply
+	}
+	for name, test := range map[string]struct {
+		redactions             []redaction.Options
+		client, prompt, answer string
+	}{
+		"values that the client gets back": {[]redaction.Options{restoreEmails}, "Dial " + phone + " or " + email, "I am <EMAIL_ADDRESS_1>", "Dial " + phone + " or <EMAIL_ADDRESS_1>"},
+		"and values replaced for good":     {[]redaction.Options{restoreEmails, replacePhones}, "Dial <PHONE_NUMBER> or " + email, "I am <EMAIL_ADDRESS_1>", "Dial <PHONE_NUMBER> or <EMAIL_ADDRESS_1>"},
+		"values that are only counted":     {[]redaction.Options{recordPhones}, "Dial " + phone + " or <EMAIL_ADDRESS_1>", "I am " + email, "Dial " + phone + " or <EMAIL_ADDRESS_1>"},
+	} {
+		for _, fails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s in a stream that fails %t", name, fails), func(t *testing.T) {
+				state := start(t, test.redactions...)
+				request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+				defer cancel()
+				stream := make(chan *schemas.BifrostStreamChunk, 3)
+				stream <- heldReplyChunk("Dial +44 20 ", false)
+				stream <- heldReplyChunk("7123 4567 or <EMAIL_ADDRESS_1>", true)
+				client, answer := test.client, test.answer
+				if fails {
+					stream <- &schemas.BifrostStreamChunk{BifrostError: &schemas.BifrostError{StatusCode: new(http.StatusBadGateway), Error: &schemas.ErrorField{Message: "upstream closed the stream"}}}
+					answer += "upstream_server_error"
+				} else {
+					stream <- heldReplyUsage()
+				}
+				close(stream)
+				reader := startTestStream(&Server{}, newTestRequest(t), request, state, stream, cancel, nil)
+				defer reader.Close()
+				body := readResponseBodyStream(t, reader)
+				if got := body[:max(0, strings.LastIndex(body, "\n\ndata: {\"error\""))]; !fails {
+					if got := strings.Join(heldReplyContents(t, body), ""); got != client {
+						t.Errorf("the client got %q, want %q", got, client)
+					}
+				} else if !strings.Contains(body, "upstream_server_error") || strings.Contains(got, email) != strings.Contains(client, email) {
+					t.Errorf("the client got %q", body)
+				}
+				if prompt, reply := exported(t); prompt != test.prompt || reply != answer {
+					t.Errorf("the export has %q and %q, want %q and %q", prompt, reply, test.prompt, answer)
+				}
+			})
+		}
+	}
+	t.Run("a refused reply", func(t *testing.T) {
+		state := start(t, refusePhones)
+		memory, _ := (&requestMemoryAdmission{budget: 128 << 20}).acquire(0)
+		defer memory.release()
+		_, failure := unaryReplyPayload(state, memory, &schemas.BifrostResponse{ChatResponse: &schemas.BifrostChatResponse{
+			ID: "chatcmpl_refused", Object: "chat.completion", Model: "gpt-5.6-sol",
+			Choices: []schemas.BifrostResponseChoice{{FinishReason: new("stop"), ChatNonStreamResponseChoice: &schemas.ChatNonStreamResponseChoice{
+				Message: &schemas.ChatMessage{Role: schemas.ChatMessageRoleAssistant, Content: &schemas.ChatMessageContent{ContentStr: new("Dial " + phone)}},
+			}}},
+		}})
+		if failure == nil {
+			t.Fatal("the reply passed")
+		}
+		captureExportError(state, failure)
+		state.Export.Finish("req", "failed", &billing.RequestEvent{RequestID: "req"})
+		if prompt, reply := exported(t); prompt != "I am "+email || reply != "redaction_refused" {
+			t.Errorf("the export has %q and %q", prompt, reply)
 		}
 	})
 }

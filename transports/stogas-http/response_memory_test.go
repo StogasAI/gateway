@@ -30,7 +30,8 @@ func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
 					server.writeJSON(ctx, http.StatusOK, payload)
 				case "inference":
 					bifrostCtx := schemas.NewBifrostContext(t.Context(), schemas.NoDeadline)
-					server.writeInferenceJSON(ctx, bifrostCtx, nil, http.StatusOK, payload)
+					// A reply is always the server's own.
+					server.writeInferenceJSON(ctx, bifrostCtx, nil, http.StatusOK, bytes.Clone(original))
 				case "error":
 					server.writeError(ctx, http.StatusBadRequest, payload)
 				}
@@ -48,7 +49,7 @@ func TestJSONResponseBuffersClearOnlyOwnedEncodings(t *testing.T) {
 					retained = append(retained, bytes.Trim(buffer, "\x00")...)
 				}
 				var want []byte
-				if borrowed && mode != "error" {
+				if borrowed && mode == "json" {
 					want = original[:responsePartBytes]
 				}
 				if !bytes.Equal(retained, want) {

@@ -32,9 +32,8 @@ var (
 	replaceOpen = redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `case [0-9]+`}}, Parts: responsePart}
 )
 
-// replyRedactionOf returns the redaction of a reply to a request that held the text, under the
-// redactions given.
-func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Options) *ReplyRedaction {
+// redactionPolicyOf returns the policy of the redactions given together.
+func redactionPolicyOf(t testing.TB, options ...redaction.Options) *redaction.Policy {
 	t.Helper()
 	var policies []*redaction.Policy
 	for _, option := range options {
@@ -48,6 +47,14 @@ func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Opt
 	if err != nil {
 		t.Fatal(err)
 	}
+	return policy
+}
+
+// replyRedactionOf returns the redaction of a reply to a request that held the text, under the
+// redactions given.
+func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Options) *ReplyRedaction {
+	t.Helper()
+	policy := redactionPolicyOf(t, options...)
 	request := redaction.NewWithPolicy(policy)
 	messages, err := json.Marshal([]any{map[string]string{"role": "user", "content": requestText}})
 	if err != nil {
@@ -423,7 +430,7 @@ func TestReplyRedactionStreamsAReplyThatOnlyRestores(t *testing.T) {
 		}},
 	} {
 		reply := replyRedactionOf(t, "I am a@corp.io", restoreEmails)
-		reply.messages = test.messages
+		reply.state.Resolution.Messages = test.messages
 		sent := 0
 		for index, step := range test.steps {
 			ready, err := reply.Add([]*schemas.BifrostStreamChunk{step.chunk})
@@ -543,7 +550,7 @@ func TestClaudesSignedReasoningStaysInAChatStream(t *testing.T) {
 func TestReplyRedactionChangesClaudesEventsAndMessage(t *testing.T) {
 	t.Parallel()
 	reply := replyRedactionOf(t, "I am a@corp.io", restoreEmails, replacePhones)
-	reply.messages = true
+	reply.state.Resolution.Messages = true
 	for _, test := range []struct{ event, want string }{
 		{`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"<EMAIL_ADDRESS_1> +44 20 7123 4567"}}`,
 			`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"a@corp.io <PHONE_NUMBER>"}}`},
@@ -763,63 +770,73 @@ func scriptedReplies(t testing.TB, prose, document, content string) map[string]s
 	}
 }
 
-// deliver gives the client the next chunks of a stream, and adds the texts that it gets to got under
-// the place that each has in the whole reply.
+// deliver gives the client the next chunks of a stream, and adds the texts that it gets to got.
 func (s scriptedReply) deliver(t testing.TB, reply *ReplyRedaction, chunks []*schemas.BifrostStreamChunk, got map[string]string) {
 	t.Helper()
 	for _, chunk := range chunks {
-		event := chunk.BifrostResponsesStreamResponse
-		var encoded []byte
-		switch {
-		case s.messages:
-			encoded = []byte(claudeEventText(chunk))
-		case event != nil && event.Type == schemas.ResponsesStreamResponseTypeCompleted:
-			encoded, _ = sjson.SetRawBytes([]byte(`{"type":"response.completed"}`), "response", s.wholeReply(t))
-		case event != nil && event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone:
-			encoded, _ = sjson.SetRawBytes([]byte(`{"type":"response.output_item.done"}`), "item", []byte(gjson.GetBytes(s.wholeReply(t), fmt.Sprintf("output.%d", *event.OutputIndex)).Raw))
-		default:
-			encoded = marshalChunk(t, chunk)
-		}
-		out, err := reply.Event(event, encoded)
+		out, err := reply.Event(chunk.BifrostResponsesStreamResponse, s.encode(t, chunk))
 		if err != nil {
 			t.Fatal(err)
 		}
-		switch {
-		case s.messages:
-			delta := gjson.GetBytes(out, "delta")
-			for path, field := range map[string]string{"content.%d.thinking": "thinking", "content.%d.text": "text", "content.%d.input": "partial_json", "content.%d.content": "content"} {
-				if value := delta.Get(field); value.Exists() {
-					got[fmt.Sprintf(path, gjson.GetBytes(out, "index").Int())] += value.String()
-				}
+		s.collect(chunk.BifrostResponsesStreamResponse, out, got)
+	}
+}
+
+// encode returns the event of a chunk on the client's interface.
+func (s scriptedReply) encode(t testing.TB, chunk *schemas.BifrostStreamChunk) (encoded []byte) {
+	t.Helper()
+	switch event := chunk.BifrostResponsesStreamResponse; {
+	case s.messages:
+		return []byte(claudeEventText(chunk))
+	case event != nil && event.Type == schemas.ResponsesStreamResponseTypeCompleted:
+		encoded, _ = sjson.SetRawBytes([]byte(`{"type":"response.completed"}`), "response", s.wholeReply(t))
+	case event != nil && event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone:
+		encoded, _ = sjson.SetRawBytes([]byte(fmt.Sprintf(`{"type":"response.output_item.done","output_index":%d}`, *event.OutputIndex)),
+			"item", []byte(gjson.GetBytes(s.wholeReply(t), fmt.Sprintf("output.%d", *event.OutputIndex)).Raw))
+	default:
+		return marshalChunk(t, chunk)
+	}
+	return encoded
+}
+
+// collect adds the texts of an event to got under the place that each has in the whole reply. event is
+// the event of a Responses stream, whose encoding is out.
+func (s scriptedReply) collect(event *schemas.BifrostResponsesStreamResponse, out []byte, got map[string]string) {
+	switch {
+	case s.messages:
+		delta := gjson.GetBytes(out, "delta")
+		for path, field := range map[string]string{"content.%d.thinking": "thinking", "content.%d.text": "text", "content.%d.input": "partial_json", "content.%d.content": "content"} {
+			if value := delta.Get(field); value.Exists() {
+				got[fmt.Sprintf(path, gjson.GetBytes(out, "index").Int())] += value.String()
 			}
-		case event == nil:
-			choice := gjson.GetBytes(out, "choices.0")
-			base := fmt.Sprintf("choices.%d.message.", choice.Get("index").Int())
-			for _, field := range []string{"content", "refusal", "reasoning", "audio.transcript"} {
-				got[base+field] += choice.Get("delta." + field).String()
-			}
-			for _, call := range choice.Get("delta.tool_calls").Array() {
-				index := call.Get("index").Int()
-				got[fmt.Sprintf(base+"tool_calls.%d.function.arguments", index)] += call.Get("function.arguments").String()
-				got[fmt.Sprintf(base+"tool_calls.%d.custom.input", index)] += call.Get("custom.input").String()
-			}
-			for _, detail := range choice.Get("delta.reasoning_details").Array() {
-				index := detail.Get("index").Int()
-				got[fmt.Sprintf(base+"reasoning_details.%d.text", index)] += detail.Get("text").String()
-				got[fmt.Sprintf(base+"reasoning_details.%d.summary", index)] += detail.Get("summary").String()
-			}
-		case event.Type == schemas.ResponsesStreamResponseTypeCompleted:
-			got["response"] = gjson.GetBytes(out, "response").Raw
-		case event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone:
-			got[fmt.Sprintf("output.%d", *event.OutputIndex)] = gjson.GetBytes(out, "item").Raw
-		case event.ShellOutputDelta != nil:
-			got[fmt.Sprintf("output.%d.output.0.stdout", *event.OutputIndex)] += gjson.GetBytes(out, "delta.stdout").String()
-			got[fmt.Sprintf("output.%d.output.0.stderr", *event.OutputIndex)] += gjson.GetBytes(out, "delta.stderr").String()
-		default:
-			for _, text := range s.texts {
-				if strings.HasPrefix(text.path, fmt.Sprintf("output.%d.", *event.OutputIndex)) {
-					got[text.path] += gjson.GetBytes(out, "delta").String()
-				}
+		}
+	case event == nil:
+		choice := gjson.GetBytes(out, "choices.0")
+		base := fmt.Sprintf("choices.%d.message.", choice.Get("index").Int())
+		for _, field := range []string{"content", "refusal", "reasoning", "audio.transcript"} {
+			got[base+field] += choice.Get("delta." + field).String()
+		}
+		for _, call := range choice.Get("delta.tool_calls").Array() {
+			index := call.Get("index").Int()
+			got[fmt.Sprintf(base+"tool_calls.%d.function.arguments", index)] += call.Get("function.arguments").String()
+			got[fmt.Sprintf(base+"tool_calls.%d.custom.input", index)] += call.Get("custom.input").String()
+		}
+		for _, detail := range choice.Get("delta.reasoning_details").Array() {
+			index := detail.Get("index").Int()
+			got[fmt.Sprintf(base+"reasoning_details.%d.text", index)] += detail.Get("text").String()
+			got[fmt.Sprintf(base+"reasoning_details.%d.summary", index)] += detail.Get("summary").String()
+		}
+	case event.Type == schemas.ResponsesStreamResponseTypeCompleted:
+		got["response"] = gjson.GetBytes(out, "response").Raw
+	case event.Type == schemas.ResponsesStreamResponseTypeOutputItemDone:
+		got[fmt.Sprintf("output.%d", *event.OutputIndex)] = gjson.GetBytes(out, "item").Raw
+	case event.ShellOutputDelta != nil:
+		got[fmt.Sprintf("output.%d.output.0.stdout", *event.OutputIndex)] += gjson.GetBytes(out, "delta.stdout").String()
+		got[fmt.Sprintf("output.%d.output.0.stderr", *event.OutputIndex)] += gjson.GetBytes(out, "delta.stderr").String()
+	default:
+		for _, text := range s.texts {
+			if strings.HasPrefix(text.path, fmt.Sprintf("output.%d.", *event.OutputIndex)) {
+				got[text.path] += gjson.GetBytes(out, "delta").String()
 			}
 		}
 	}
@@ -873,17 +890,23 @@ func everyDetector(action redaction.Action, parts redaction.Parts) redaction.Opt
 	}
 }
 
+// scriptedTexts are the free texts and the JSON of a scripted reply.
+func scriptedTexts() (prose, document string) {
+	prose = "Call +44 20 7123 4567 or <EMAIL_ADDRESS_1>. <EMAIL_ADDRESS_2> calls it <CUSTOM_PII_1>, a < b, <EMAIL_ADDRESS_9>, case 4417.\n" +
+		strings.Repeat("The quarterly review covers shipping, returns and the support queue in plain words. ", 12) +
+		"Ask Müller — dial +44 20 7123 4567 from 198.51.100.24 <EMAIL_ADDRESS_2> case 12 <EMAIL_ADD"
+	document = `{"to":"<EMAIL_ADDRESS_1>","cc":["<EMAIL_ADDRESS_2>","+44 20 7123 4567"],"title":"<CUSTOM_PII_1>","note":"line\nMüller +44 20 7123 4567 \"case 9\" <EMAIL_ADDRESS_1>",` +
+		`"phone":442071234567,"nested":"{\"to\":\"<EMAIL_ADDRESS_2>\",\"title\":\"<CUSTOM_PII_1>\"}","body":"` + strings.Repeat("plain words, ", 60) + `","n":4417}`
+	return prose, document
+}
+
 // The client of a stream gets, in its deltas and in the events that repeat a text whole, exactly what
 // the client of the whole reply gets: on each interface, in each kind of text, under each combination
 // of redactions, and wherever the stream cuts the text. Both count the same matches.
 func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 	t.Parallel()
 	const request = `I am a@corp.io, or ana@contoso.com. Call it "draft" and ask Müller about EMP-004417.`
-	prose := "Call +44 20 7123 4567 or <EMAIL_ADDRESS_1>. <EMAIL_ADDRESS_2> calls it <CUSTOM_PII_1>, a < b, <EMAIL_ADDRESS_9>, case 4417.\n" +
-		strings.Repeat("The quarterly review covers shipping, returns and the support queue in plain words. ", 12) +
-		"Ask Müller — dial +44 20 7123 4567 from 198.51.100.24 <EMAIL_ADDRESS_2> case 12 <EMAIL_ADD"
-	document := `{"to":"<EMAIL_ADDRESS_1>","cc":["<EMAIL_ADDRESS_2>","+44 20 7123 4567"],"title":"<CUSTOM_PII_1>","note":"line\nMüller +44 20 7123 4567 \"case 9\" <EMAIL_ADDRESS_1>",` +
-		`"phone":442071234567,"nested":"{\"to\":\"<EMAIL_ADDRESS_2>\",\"title\":\"<CUSTOM_PII_1>\"}","body":"` + strings.Repeat("plain words, ", 60) + `","n":4417}`
+	prose, document := scriptedTexts()
 	for policyName, policy := range scriptedPolicies {
 		t.Run(policyName, func(t *testing.T) {
 			t.Parallel()
@@ -895,7 +918,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 				for name, script := range scriptedReplies(t, prose, document, content) {
 					start := func() *ReplyRedaction {
 						reply := replyRedactionOf(t, request, policy.options...)
-						reply.messages, reply.jsonOutput = script.messages, jsonOutput
+						reply.state.Resolution.Messages, reply.jsonOutput = script.messages, jsonOutput
 						if name == "responses" {
 							// The route decides the shape of a whole reply.
 							reply.state.Resolution.Route = catalog.RouteResponses
@@ -915,27 +938,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 						label := fmt.Sprintf("%s, JSON output %t, pieces of %d", name, jsonOutput, size)
 						reply := start()
 						got, early := script.streamed(t, label, reply, script.stream(size))
-						for _, text := range script.texts {
-							want := gjson.GetBytes(out, text.path)
-							if text.document {
-								if !gjson.Valid(got[text.path]) || gjson.Get(got[text.path], "@ugly").Raw != want.Get("@ugly").Raw {
-									t.Errorf("%s: %s\n  got %s\n want %s", label, text.path, got[text.path], want.Raw)
-								}
-							} else if got[text.path] != want.String() {
-								t.Errorf("%s: %s\n  got %q\n want %q", label, text.path, got[text.path], want.String())
-							}
-						}
-						if name == "responses" {
-							for index := range gjson.GetBytes(out, "output.#").Int() {
-								path := fmt.Sprintf("output.%d", index)
-								if want := gjson.GetBytes(out, path).Raw; got[path] != want {
-									t.Errorf("%s: the event that ends %s\n  got %s\n want %s", label, path, got[path], want)
-								}
-							}
-							if got["response"] != string(out) {
-								t.Errorf("%s: the response that ends the stream\n  got %s\n want %s", label, got["response"], out)
-							}
-						}
+						script.compare(t, label, got, out)
 						// The texts of a Chat Completions stream end only with the stream, and the one here gives
 						// the reply's own text first.
 						held := policy.waits == waitsForReply || name == "chat" && policy.waits == waitsForJSON && jsonOutput
@@ -951,6 +954,104 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 							t.Errorf("%s: metrics = %+v, want %+v", label, streamed, unstreamed)
 						}
 						if t.Failed() {
+							return
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// compare checks the texts of a stream against those of the whole reply.
+func (s scriptedReply) compare(t *testing.T, label string, got map[string]string, whole []byte) {
+	t.Helper()
+	for _, text := range s.texts {
+		want := gjson.GetBytes(whole, text.path)
+		if text.document {
+			if !sameJSON(t, []byte(got[text.path]), []byte(want.Raw)) {
+				t.Errorf("%s: %s\n  got %s\n want %s", label, text.path, got[text.path], want.Raw)
+			}
+		} else if got[text.path] != want.String() {
+			t.Errorf("%s: %s\n  got %q\n want %q", label, text.path, got[text.path], want.String())
+		}
+	}
+	// A Responses stream repeats each item and the response whole.
+	items := gjson.GetBytes(whole, "output")
+	if !items.Exists() {
+		return
+	}
+	for index, item := range items.Array() {
+		if path := fmt.Sprintf("output.%d", index); !sameJSON(t, []byte(got[path]), []byte(item.Raw)) {
+			t.Errorf("%s: the event that ends %s\n  got %s\n want %s", label, path, got[path], item.Raw)
+		}
+	}
+	if !sameJSON(t, []byte(got["response"]), whole) {
+		t.Errorf("%s: the response that ends the stream\n  got %s\n want %s", label, got["response"], whole)
+	}
+}
+
+// An export holds what the client of the reply gets, but no value of the request: the placeholders that
+// the provider wrote stay. That holds for a whole reply and for a stream, whose texts the export reads by
+// their places in the encoded events, on each interface, in each kind of text, under each combination of
+// redactions, and wherever the stream cuts the text. Claude's signed thinking stays for the client, which
+// sends it back, and is redacted in an export, which nobody sends back.
+func TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues(t *testing.T) {
+	t.Parallel()
+	formats := map[string]redaction.ReplyShape{"chat": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
+	prose, document := scriptedTexts()
+	for policyName, policy := range scriptedPolicies {
+		t.Run(policyName, func(t *testing.T) {
+			t.Parallel()
+			exports := redactionPolicyOf(t, policy.options...).ForExports()
+			for _, jsonOutput := range []bool{false, true} {
+				content := prose
+				if jsonOutput {
+					content = document
+				}
+				for name, script := range scriptedReplies(t, prose, document, content) {
+					want, format := script.wholeReply(t), formats[name]
+					// This request holds no value that its client could get back.
+					if client := replyRedactionOf(t, "hello", policy.options...); client != nil {
+						client.state.Resolution.Messages, client.jsonOutput = script.messages, jsonOutput
+						if name == "responses" {
+							client.state.Resolution.Route = catalog.RouteResponses
+						}
+						var err error
+						if want, err = client.Response(want); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if script.messages {
+						thinking, _ := sjson.SetBytes(want, "content.0.thinking", gjson.GetBytes(want, "content.3.content").String())
+						want = thinking
+					}
+					redact := func(label string, exchange redaction.Exchange) redaction.Exchange {
+						t.Helper()
+						exchange.Format, exchange.JSONOutput = format, jsonOutput
+						if err := exchange.Redact(exports, false, func(int) error { return nil }, func() error { return nil }); err != nil {
+							t.Fatalf("%s: %v", label, err)
+						}
+						return exchange
+					}
+					label := fmt.Sprintf("%s, JSON output %t", name, jsonOutput)
+					if got := redact(label, redaction.Exchange{Response: script.wholeReply(t)}).Response; !sameJSON(t, got, want) {
+						t.Fatalf("%s: the whole reply\n  got %s\n want %s", label, got, want)
+					}
+					for _, size := range []int{1, 7, 64, 1 << 20} {
+						label, chunks := fmt.Sprintf("%s, pieces of %d", label, size), script.stream(size)
+						events := make([][]byte, len(chunks))
+						for index, chunk := range chunks {
+							events[index] = script.encode(t, chunk)
+						}
+						events, got := redact(label, redaction.Exchange{Events: events}).Events, map[string]string{}
+						if len(events) != len(chunks) {
+							t.Fatalf("%s: %d events of %d", label, len(events), len(chunks))
+						}
+						for index, chunk := range chunks {
+							script.collect(chunk.BifrostResponsesStreamResponse, events[index], got)
+						}
+						if script.compare(t, label, got, want); t.Failed() {
 							return
 						}
 					}
