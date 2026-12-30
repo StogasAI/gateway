@@ -21,7 +21,7 @@ const exchangeWait = 5 * time.Second
 func occupied(t *testing.T, turns *ingress.Turns) (free func()) {
 	t.Helper()
 	for range turns.Diagnostics().KeyExchanges.Places {
-		leave, err := turns.Enter(t.Context(), ingress.Payer("busy"), ingress.Setup)
+		leave, err := turns.Enter(t.Context(), ingress.Caller{Client: ingress.Payer("busy")}, ingress.Setup)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,8 +37,8 @@ type storedClient struct {
 }
 
 func (c storedClient) accept(ctx context.Context, number uint64, encoded []byte) error {
-	client := ingress.At(netip.MustParseAddr("192.0.2.1"))
-	request, _, err := c.store.AcceptStart(ctx, client, c.ID, number, slices.Clone(encoded))
+	caller := ingress.Caller{Client: ingress.At(netip.MustParseAddr("192.0.2.1"))}
+	request, _, err := c.store.AcceptStart(ctx, caller, c.ID, number, slices.Clone(encoded))
 	if err == nil {
 		request.Close()
 	}
@@ -58,7 +58,7 @@ func TestOnlyKeyExchangesWait(t *testing.T) {
 		if err := client.accept(t.Context(), 1, starts[1]); !errors.Is(err, ingress.ErrBusy) {
 			t.Fatal("opened a turn without a place", err)
 		}
-		if _, _, err := store.setup.Accept(t.Context(), ingress.Client{}, reserved, channeltest.NewSetup(ref.MLKEM1024).Hello); !errors.Is(err, ingress.ErrBusy) {
+		if _, _, err := store.setup.Accept(t.Context(), ingress.Caller{}, reserved, channeltest.NewSetup(ref.MLKEM1024).Hello); !errors.Is(err, ingress.ErrBusy) {
 			t.Fatal("opened a session without a place", err)
 		}
 		free()
@@ -69,7 +69,7 @@ func TestOnlyKeyExchangesWait(t *testing.T) {
 		if got := turns.Diagnostics().KeyExchanges.Strangers.Completed; got != completed+1 {
 			t.Fatalf("a turn made %d key exchanges", got-completed)
 		}
-		if _, err := turns.Enter(t.Context(), ingress.Client{}, ingress.Setup); err != nil {
+		if _, err := turns.Enter(t.Context(), ingress.Caller{}, ingress.Setup); err != nil {
 			t.Fatal(err)
 		}
 		started := time.Now()
@@ -173,7 +173,7 @@ func TestASetupReservesItsSessionOnceItHasAPlace(t *testing.T) {
 		free := occupied(t, store.setup.turns)
 		opened := make(chan error, 1)
 		go func() {
-			_, _, err := store.Open(t.Context(), ingress.Client{}, channeltest.NewSetup(ref.MLKEM1024).Hello)
+			_, _, err := store.Open(t.Context(), ingress.Caller{}, channeltest.NewSetup(ref.MLKEM1024).Hello)
 			opened <- err
 		}()
 		synctest.Wait()
@@ -195,7 +195,7 @@ func TestAPaidSessionExchangesKeysAsACustomer(t *testing.T) {
 	turn := func(number uint64, organization string) (customers, strangers uint64) {
 		t.Helper()
 		before := store.setup.turns.Diagnostics().KeyExchanges
-		request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, number, client.Start(number))
+		request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, client.ID, number, client.Start(number))
 		if err != nil {
 			t.Fatal(err)
 		}

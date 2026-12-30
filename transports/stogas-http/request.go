@@ -225,11 +225,11 @@ func (s *Server) unpaidTurn(ctx *requestContext) billing.Turn {
 			do()
 			return nil
 		}
-		client := conn.Client()
+		caller := conn.Caller()
 		if ctx.encrypted != nil && ctx.encrypted.Payer != "" {
-			client = ingress.Payer(ctx.encrypted.Payer)
+			caller.Client = ingress.Payer(ctx.encrypted.Payer)
 		}
-		err := s.turns.Run(ctx.request.Context(), client, ingress.Token, do)
+		err := s.turns.Run(ctx.request.Context(), caller, ingress.Token, do)
 		if errors.Is(err, ingress.ErrBusy) {
 			return billing.ErrGatewayUnavailable
 		}

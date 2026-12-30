@@ -54,7 +54,7 @@ func TestTokenChecksWaitForTheirTurn(t *testing.T) {
 		// Strangers hold half of the places at most.
 		var leave []func()
 		for range max(1, server.turns.Diagnostics().KeyExchanges.Places/2) {
-			left, err := server.turns.Enter(t.Context(), ingress.At(netip.MustParseAddr("192.0.2.1")), ingress.Setup)
+			left, err := server.turns.Enter(t.Context(), ingress.Caller{Client: ingress.At(netip.MustParseAddr("192.0.2.1"))}, ingress.Setup)
 			if err != nil {
 				t.Fatal(err)
 			}

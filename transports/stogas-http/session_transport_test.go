@@ -872,7 +872,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	for range 8 {
 		flood.Go(func() {
 			for range room / 2 {
-				if _, _, err := f.server.sessions.Open(t.Context(), ingress.Client{}, hello); err != nil {
+				if _, _, err := f.server.sessions.Open(t.Context(), ingress.Caller{}, hello); err != nil {
 					t.Error(err)
 				}
 			}

@@ -49,8 +49,8 @@ func WithWait(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 // Run does one key exchange of a client once it has a place.
-func (t *Turns) Run(ctx context.Context, client Client, step Step, do func()) error {
-	leave, err := t.Enter(ctx, client, step)
+func (t *Turns) Run(ctx context.Context, from Caller, step Step, do func()) error {
+	leave, err := t.Enter(ctx, from, step)
 	if err != nil {
 		return err
 	}
@@ -59,40 +59,37 @@ func (t *Turns) Run(ctx context.Context, client Client, step Step, do func()) er
 	return nil
 }
 
-// Enter waits for a place for a key exchange and returns what frees it.
-func (t *Turns) Enter(ctx context.Context, from Client, step Step) (leave func(), err error) {
-	return t.enter(ctx, from, step, nil)
-}
-
-// enter does the same for a TLS handshake, which has a connection and needs several places. All of
-// them come in the order in which it arrived, so that the gateway finishes what it began.
-func (t *Turns) enter(ctx context.Context, from Client, step Step, conn *Conn) (leave func(), err error) {
+// Enter waits for a place for a key exchange and returns what frees it. A TLS handshake needs several,
+// and all of them come in the order in which its connection arrived, so that the gateway finishes what
+// it began.
+func (t *Turns) Enter(ctx context.Context, from Caller, step Step) (leave func(), err error) {
 	t.mu.Lock()
-	client, e := clientStep{t.known(from), step}, &t.exchanges
+	client, e := clientStep{t.known(from.Client), step}, &t.exchanges
 	own, _ := e.of(client.Client)
 	if e.running < e.places && e.mayHold(own) {
 		e.hold(own, 1)
 		t.mu.Unlock()
-		return t.entered(client), nil
+		return t.entered(from, client), nil
 	}
-	order := t.order(client, time.Now())
-	if conn != nil {
-		order = conn.Order()
+	name, order := waiter{clientStep: client}, t.order(client, time.Now())
+	if from.conn != nil && step == connection && !client.Customer() {
+		name.conn, order = from.conn, from.conn.Order()
 	}
-	turn := own.join(waiter{client, conn}, order, 0)
+	turn := own.join(name, order, from.among(step), 0)
 	t.mu.Unlock()
 
 	ctx, cancel := WithWait(ctx)
 	defer cancel()
 	if err := t.wait(ctx, turn); err != nil {
-		if conn == nil {
+		if step != connection {
 			t.mu.Lock()
 			defer t.mu.Unlock()
 			t.count(own, client, vainWork, time.Now())
+			from.spend(vainWork)
 		}
 		return nil, err
 	}
-	return t.entered(client), nil
+	return t.entered(from, client), nil
 }
 
 // mayHold is whether clients of a queue may hold one place more.
@@ -107,19 +104,20 @@ func (e *exchanges) hold(q *queue, places int) {
 	}
 }
 
-func (t *Turns) entered(client clientStep) (leave func()) {
+func (t *Turns) entered(from Caller, client clientStep) (leave func()) {
 	began := time.Now()
-	return func() { t.leave(client, began) }
+	return func() { t.leave(from, client, began) }
 }
 
 // leave counts the work for its client, and gives the place to whoever comes first or frees it.
-func (t *Turns) leave(client clientStep, began time.Time) {
+func (t *Turns) leave(from Caller, client clientStep, began time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	e, now := &t.exchanges, time.Now()
 	worked := now.Sub(began)
 	own, other := e.of(client.Client)
 	t.work(own, client, worked, now)
+	from.spend(worked)
 	if other.stats.Waiting == 0 {
 		e.worked = 0
 	} else if own == &e.customers {

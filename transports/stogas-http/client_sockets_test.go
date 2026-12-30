@@ -19,6 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
@@ -126,7 +127,7 @@ func TestSocketsOfCustomersCloseLast(t *testing.T) {
 		sockets.track(conn, client)
 		sockets.busy(conn)
 		if paid {
-			conn.Paid("customer")
+			conn.Serves("customer")
 		}
 		sockets.observe(conn, http.StateIdle)
 		return conn
@@ -278,7 +279,7 @@ func (l *idleLimit) takePlaces() (leave func()) {
 	var places []func()
 	for {
 		ctx, cancel := context.WithTimeout(l.t.Context(), time.Millisecond)
-		place, err := l.turns.Enter(ctx, ingress.At(netip.MustParseAddr("192.0.2.1")), ingress.Setup)
+		place, err := l.turns.Enter(ctx, ingress.Caller{Client: ingress.At(netip.MustParseAddr("192.0.2.1"))}, ingress.Setup)
 		if cancel(); err != nil {
 			return func() {
 				for _, leave := range places {
@@ -393,7 +394,7 @@ func TestIdleSocketsHaveALimit(t *testing.T) {
 func TestWhoeverHasManySocketsLosesTheirOwn(t *testing.T) {
 	testIdleLimit(t, func(t *testing.T, l *idleLimit) {
 		quiet := l.greet(10_001, true)
-		quiet.Paid("quiet")
+		quiet.Serves("quiet")
 		l.busy(quiet)
 		l.observe(quiet, http.StateIdle)
 		time.Sleep(answerTime)
@@ -403,6 +404,11 @@ func TestWhoeverHasManySocketsLosesTheirOwn(t *testing.T) {
 		l.stay("clients in line beside an address with many", newcomers...)
 		l.stay("handshakes for which the gateway has just worked", served)
 		small := l.open(manySockets, false, "small", 0)
+		used := l.greet(10_002, true)
+		used.Serves("large")
+		l.busy(used)
+		l.observe(used, http.StateIdle)
+		time.Sleep(answerTime)
 		l.open(idleFlood, false, "large", 0)
 		l.stay("sockets of a small customer", small...)
 		l.stay("sockets that a customer has used", quiet)
@@ -442,7 +448,7 @@ func (l *idleLimit) run(count, records int, organization string) (conns []*ingre
 	for range count {
 		conn, peer, client := testSocket(l.t, l.turns, 0)
 		if organization != "" {
-			conn.Paid(organization)
+			conn.Serves(organization)
 		}
 		l.track(conn, client)
 		l.busy(conn)
@@ -747,6 +753,73 @@ func TestWhoeverPaysIsACustomer(t *testing.T) {
 	}
 	if strangers, customers := len(sockets.idle.strangers.all), len(sockets.idle.customers.all); strangers != 3 || customers != 3 {
 		t.Fatalf("sockets of %d strangers and %d customers rest", strangers, customers)
+	}
+}
+
+// Of a customer's connections, the one whose requests are paid comes before one on which they end for
+// nothing, because the gateway refused them or they failed after their hold.
+func TestAConnectionThatPaysComesFirst(t *testing.T) {
+	for _, ends := range []string{"/refused", "/failed"} {
+		t.Run(ends, func(t *testing.T) {
+			checked := make(chan string, 2)
+			gateway, dial := handlingGateway(t, 8<<30, func(gateway *Server, ctx *requestContext) {
+				switch path := ctx.request.URL.Path; path {
+				case "/paid":
+					gateway.markHeld(ctx, "customer")
+					gateway.markPaid(ctx, "customer")
+				case "/refused":
+					ctx.writer.WriteHeader(http.StatusUnauthorized)
+				case "/failed":
+					gateway.markHeld(ctx, "customer")
+					gateway.finalizeState(&providerRun{client: ctx, state: &stogas.State{}}, schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), nil)
+				default:
+					if err := gateway.unpaidTurn(ctx)(func() { checked <- path }); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			connect := func(source string) (get func(paths ...string)) {
+				transport := &http.Transport{
+					TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ForceAttemptHTTP2: true,
+					DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx, source) },
+				}
+				t.Cleanup(transport.CloseIdleConnections)
+				return func(paths ...string) {
+					for _, path := range paths {
+						response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Get("https://gateway.test" + path)
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						_ = response.Body.Close()
+					}
+				}
+			}
+			vain, pays := connect("192.0.2.1:1000"), connect("192.0.2.2:1000")
+			vain("/paid", ends)
+			pays("/paid", ends, "/paid")
+			exchanges := func() ingress.ExchangeDiagnostics { return gateway.turns.Diagnostics().KeyExchanges }
+			var leave []func()
+			for range exchanges().Places {
+				left, err := gateway.turns.Enter(t.Context(), ingress.Caller{Client: ingress.Payer("other")}, ingress.Setup)
+				if err != nil {
+					t.Fatal(err)
+				}
+				leave = append(leave, left)
+			}
+			for waiting, get := range []func(...string){vain, pays} {
+				go get([]string{"/vain", "/pays"}[waiting])
+				eventually(t, "the check waits", func() bool { return exchanges().Customers.Waiting == waiting+1 })
+			}
+			// The one that comes first gives its place to the other.
+			leave[0]()
+			if first, second := <-checked, <-checked; first != "/pays" {
+				t.Errorf("%s came before %s", first, second)
+			}
+			for _, leave := range leave[1:] {
+				leave()
+			}
+		})
 	}
 }
 

@@ -65,7 +65,7 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 			server := newSetup(t, reporter)
 			var lastID [32]byte
 			for range 2 {
-				session, response, err := server.Accept(context.Background(), ingress.Client{}, reserved, setup.Hello)
+				session, response, err := server.Accept(context.Background(), ingress.Caller{}, reserved, setup.Hello)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -147,13 +147,13 @@ func TestSetupRejectsInvalidHelloBeforeQuote(t *testing.T) {
 		"too short":    hello[:len(hello)-1],
 		"too long":     append(slices.Clone(hello), 0),
 	} {
-		if session, _, err := setup.Accept(context.Background(), ingress.Client{}, reserved, invalid); err == nil || session != nil {
+		if session, _, err := setup.Accept(context.Background(), ingress.Caller{}, reserved, invalid); err == nil || session != nil {
 			t.Fatalf("accepted a hello with an invalid %s", name)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if session, _, err := setup.Accept(ctx, ingress.Client{}, reserved, hello); !errors.Is(err, context.Canceled) || session != nil {
+	if session, _, err := setup.Accept(ctx, ingress.Caller{}, reserved, hello); !errors.Is(err, context.Canceled) || session != nil {
 		t.Fatal("accepted canceled setup")
 	}
 	if reporter.calls.Load() != 0 {
@@ -169,7 +169,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 		if !ok || size != len(hello) {
 			t.Fatalf("setup header %x names %d bytes", hello[:6], size)
 		}
-		session, response, err := setup.Accept(context.Background(), ingress.Client{}, reserved, hello)
+		session, response, err := setup.Accept(context.Background(), ingress.Caller{}, reserved, hello)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,7 +183,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 		for _, other := range channeltest.KeyExchanges {
 			mixed := slices.Clone(hello)
 			mixed[4] = byte(other)
-			if session, _, err := setup.Accept(context.Background(), ingress.Client{}, reserved, mixed); other != exchange && (err == nil || session != nil) {
+			if session, _, err := setup.Accept(context.Background(), ingress.Caller{}, reserved, mixed); other != exchange && (err == nil || session != nil) {
 				t.Fatalf("accepted a hello of %s as %s", exchange.Name(), other.Name())
 			}
 		}
@@ -209,7 +209,7 @@ func TestCanceledSetupNeverPublishesSession(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		result := make(chan error, 1)
 		go func() {
-			session, response, err := setup.Accept(ctx, ingress.Client{}, reserved, hello)
+			session, response, err := setup.Accept(ctx, ingress.Caller{}, reserved, hello)
 			if session != nil || response != nil {
 				result <- errors.New("canceled setup published state")
 			} else {

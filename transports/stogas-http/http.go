@@ -444,6 +444,8 @@ func (s *Server) finalizeState(run *providerRun, call *schemas.BifrostContext, m
 	defer memory.awaitDatabase()()
 	if stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), run.state) {
 		s.markPaid(run.client, run.state.Authorization.OrganizationID)
+	} else if conn := ingressConn(run.client.request.Context()); conn != nil {
+		conn.Unpaid()
 	}
 }
 

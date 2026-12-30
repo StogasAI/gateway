@@ -147,14 +147,13 @@ func (t *Turns) crowd(client Client, more float64, now time.Time) {
 
 // order is where a client comes in a queue: the later the more recent work it has, and a stranger also
 // the later the more others have come from its network, because their time is in the middle of both. All
-// of it halves at the same pace, so clients stay in their order while they wait. Among equal ones, a
-// later step comes before the earlier ones that wait: it follows one that the gateway has already done.
+// of it halves at the same pace, so clients stay in their order while they wait.
 func (t *Turns) order(client clientStep, now time.Time) time.Time {
 	order := later(t.until.Get(client), now)
 	if !client.Customer() {
 		order = order.Add(later(t.crowds.Get(client.network()), now).Sub(order) / 2)
 	}
-	return order.Add(-time.Duration(max(client.Step, connection)-connection) * maxWait)
+	return order
 }
 
 func later(a, b time.Time) time.Time {

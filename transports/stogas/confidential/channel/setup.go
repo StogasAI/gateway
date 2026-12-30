@@ -67,13 +67,13 @@ func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, id
 // verifies evidence and possession confirmation before sending credentials.
 // It calls reserve once the exchange has its place, so one that waits needs no
 // memory for its session.
-func (s *ServerSetup) Accept(ctx context.Context, client ingress.Client, reserve func() error, hello []byte) (*ServerSession, []byte, error) {
+func (s *ServerSetup) Accept(ctx context.Context, caller ingress.Caller, reserve func() error, hello []byte) (*ServerSession, []byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
 	var prepared *verifier.ChannelSetup
 	var err error
-	if waited := s.turns.Run(ctx, client, ingress.Setup, func() {
+	if waited := s.turns.Run(ctx, caller, ingress.Setup, func() {
 		if err = reserve(); err == nil {
 			prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
 		}

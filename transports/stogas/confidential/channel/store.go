@@ -75,7 +75,7 @@ func NewStore(setup *ServerSetup, reserve SessionReservation) (*Store, error) {
 
 // Open installs a session before returning its handshake bytes. The listener
 // must Remove it if writing those bytes fails. A sealed store never reopens.
-func (s *Store) Open(ctx context.Context, client ingress.Client, hello []byte) ([32]byte, []byte, error) {
+func (s *Store) Open(ctx context.Context, caller ingress.Caller, hello []byte) ([32]byte, []byte, error) {
 	s.mu.Lock()
 	closed := s.closed
 	s.mu.Unlock()
@@ -92,7 +92,7 @@ func (s *Store) Open(ctx context.Context, client ingress.Client, hello []byte) (
 			release()
 		}
 	}()
-	session, response, err := s.setup.Accept(ctx, client, func() error {
+	session, response, err := s.setup.Accept(ctx, caller, func() error {
 		var ok bool
 		if release, ok = s.reserve(); !ok || release == nil {
 			s.mu.Lock()
@@ -129,7 +129,7 @@ func (s *Store) Open(ctx context.Context, client ingress.Client, hello []byte) (
 // mutex during cryptographic work. The returned request owns that pin until
 // Close, even if the session is removed in the meantime. Its key exchange counts
 // for the organization that pays for the session, or for the client until one does.
-func (s *Store) AcceptStart(ctx context.Context, client ingress.Client, id [32]byte, number uint64, encoded []byte) (*ServerRequest, []byte, error) {
+func (s *Store) AcceptStart(ctx context.Context, caller ingress.Caller, id [32]byte, number uint64, encoded []byte) (*ServerRequest, []byte, error) {
 	s.mu.Lock()
 	entry := s.sessions[id]
 	if entry != nil && s.expired(entry, time.Now()) {
@@ -149,11 +149,11 @@ func (s *Store) AcceptStart(ctx context.Context, client ingress.Client, id [32]b
 	refused := s.closed
 	step := ingress.FirstTurn
 	if entry.payer != "" {
-		client, step = ingress.Payer(entry.payer), ingress.Turn
+		caller.Client, step = ingress.Payer(entry.payer), ingress.Turn
 	}
 	s.mu.Unlock()
 
-	request, metadata, err := s.authenticate(ctx, client, step, entry, number, encoded)
+	request, metadata, err := s.authenticate(ctx, caller, step, entry, number, encoded)
 	s.mu.Lock()
 	if err == nil && entry.retired {
 		clear(metadata)
@@ -213,7 +213,7 @@ func (s *Store) AcceptStart(ctx context.Context, client ingress.Client, id [32]b
 // authenticate accepts a start. One that opens the session's next turn needs a
 // place for its key exchange. Others that arrive meanwhile wait for that one
 // start, and need no key exchange of their own once it has opened the turn.
-func (s *Store) authenticate(ctx context.Context, client ingress.Client, step ingress.Step, entry *storedSession, number uint64, encoded []byte) (request *ServerRequest, metadata []byte, err error) {
+func (s *Store) authenticate(ctx context.Context, caller ingress.Caller, step ingress.Step, entry *storedSession, number uint64, encoded []byte) (request *ServerRequest, metadata []byte, err error) {
 	if !entry.session.core.OpensTurn(number, encoded) {
 		return entry.session.AcceptStart(number, encoded)
 	}
@@ -228,7 +228,7 @@ func (s *Store) authenticate(ctx context.Context, client ingress.Client, step in
 	if !entry.session.core.OpensTurn(number, encoded) {
 		return entry.session.AcceptStart(number, encoded)
 	}
-	if waited := s.setup.turns.Run(ctx, client, step, func() {
+	if waited := s.setup.turns.Run(ctx, caller, step, func() {
 		request, metadata, err = entry.session.AcceptStart(number, encoded)
 	}); waited != nil {
 		return nil, nil, waited

@@ -200,7 +200,7 @@ func BenchmarkAdmission(b *testing.B) {
 			b.ResetTimer()
 			cpu := dosCPUSeconds()
 			for range b.N {
-				session, _, err := probe.e2ee.Accept(context.Background(), ingress.Client{}, reserved, hello)
+				session, _, err := probe.e2ee.Accept(context.Background(), ingress.Caller{}, reserved, hello)
 				if err != nil {
 					b.Fatal(err)
 				}

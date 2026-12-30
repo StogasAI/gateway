@@ -19,7 +19,7 @@ func (c *Conn) Forward() error { return c.take(forwardWork) }
 func (c *Conn) Connect(ctx context.Context, socket net.Conn, config *tls.Config) (*tls.Conn, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	below := &outward{Conn: socket, enter: func() (func(), error) { return c.turns.Enter(ctx, c.payerOrAddress(), Setup) }}
+	below := &outward{Conn: socket, enter: func() (func(), error) { return c.turns.Enter(ctx, c.Caller(), Setup) }}
 	below.stay = context.AfterFunc(c.open, func() {
 		cancel(net.ErrClosed)
 		_ = socket.Close()

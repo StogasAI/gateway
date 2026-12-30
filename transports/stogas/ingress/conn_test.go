@@ -191,7 +191,7 @@ func TestAHandshakeKeepsItsPlaceInLine(t *testing.T) {
 			client := stranger(1000 + i)
 			go func() {
 				turns.arrives(t, client)
-				_ = turns.Run(t.Context(), client, connection, func() { time.Sleep(time.Millisecond) })
+				_ = turns.Run(t.Context(), Caller{Client: client}, connection, func() { time.Sleep(time.Millisecond) })
 			}()
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -559,7 +559,7 @@ func TestAnAnswerIsSentOnceItIsItsTurn(t *testing.T) {
 			gateway, client := connect(t, turns, certificate)
 			go io.Copy(io.Discard, client)
 			if payer != "" {
-				gateway.Paid(payer)
+				gateway.Serves(payer)
 			}
 			write := func(size int) (time.Duration, error) {
 				started := time.Now()
@@ -604,7 +604,7 @@ func TestStrangersGetASmallPartOfTheNetwork(t *testing.T) {
 		want time.Duration
 	}{
 		{name: "a stranger", pays: func(*Turns, *Conn) {}, want: 1500 * time.Millisecond},
-		{name: "a connection that has paid", pays: func(_ *Turns, gateway *Conn) { gateway.Paid("customer") }},
+		{name: "a connection that has paid", pays: func(_ *Turns, gateway *Conn) { gateway.Serves("customer") }},
 		{name: "an address that has paid", pays: func(turns *Turns, gateway *Conn) { turns.paid(gateway.client, "customer") }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -637,7 +637,7 @@ func TestAnswersThatWaitHaveALimit(t *testing.T) {
 		var large, small [2]int // how many are refused, and how many wait
 		carry := func(counts *[2]int, client Client, bytes int) {
 			go func() {
-				err := turns.carry(ctx, client, answer, bytes)
+				err := turns.carry(ctx, Caller{Client: client}, answer, bytes)
 				turns.mu.Lock()
 				defer turns.mu.Unlock()
 				if errors.Is(err, ErrBusy) {

@@ -34,7 +34,7 @@ func stranger(number int) Client {
 
 func enter(t *testing.T, turns *Turns, client Client) (leave func()) {
 	t.Helper()
-	leave, err := turns.Enter(t.Context(), client, Setup)
+	leave, err := turns.Enter(t.Context(), Caller{Client: client}, Setup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ type line struct {
 func (l *line) wait(client Client, name string, spent time.Duration) <-chan error {
 	result := make(chan error, 1)
 	go func() {
-		result <- l.turns.Run(l.t.Context(), client, Setup, func() {
+		result <- l.turns.Run(l.t.Context(), Caller{Client: client}, Setup, func() {
 			l.order = append(l.order, name)
 			time.Sleep(spent)
 		})
@@ -209,8 +209,8 @@ func TestCustomersAndStrangersGetTheSameTime(t *testing.T) {
 			free := enter(t, turns, stranger(999))
 			var customers, strangers atomic.Int64
 			for i := range 500 {
-				go turns.Run(t.Context(), stranger(i), Setup, func() { time.Sleep(test.stranger); strangers.Add(int64(test.stranger)) })
-				go turns.Run(t.Context(), Payer(fmt.Sprint(i)), Setup, func() { time.Sleep(test.customer); customers.Add(int64(test.customer)) })
+				go turns.Run(t.Context(), Caller{Client: stranger(i)}, Setup, func() { time.Sleep(test.stranger); strangers.Add(int64(test.stranger)) })
+				go turns.Run(t.Context(), Caller{Client: Payer(fmt.Sprint(i))}, Setup, func() { time.Sleep(test.customer); customers.Add(int64(test.customer)) })
 			}
 			synctest.Wait()
 			free()
@@ -238,7 +238,7 @@ func TestStrangersLeavePlacesForCustomers(t *testing.T) {
 			// Each holds its place until it is told to leave it.
 			begin := func(client Client, side int) (leave func()) {
 				done := make(chan struct{})
-				go turns.Run(t.Context(), client, Setup, func() {
+				go turns.Run(t.Context(), Caller{Client: client}, Setup, func() {
 					running[side].Add(1)
 					<-done
 					running[side].Add(-1)
@@ -292,7 +292,7 @@ func TestACustomerDoesNotWaitForStrangers(t *testing.T) {
 		turns.paid(stranger(7), "customer")
 		started := time.Now()
 		// It is known by the address from which it paid.
-		if err := turns.Run(t.Context(), stranger(7), Setup, func() {}); err != nil || time.Since(started) > time.Millisecond {
+		if err := turns.Run(t.Context(), Caller{Client: stranger(7)}, Setup, func() {}); err != nil || time.Since(started) > time.Millisecond {
 			t.Fatal(time.Since(started), err)
 		}
 		time.Sleep(time.Second)
@@ -337,9 +337,11 @@ func TestAClientKeepsItsTurnForTheNextStep(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		turns := onePlace()
 		free := enter(t, turns, stranger(9))
-		wait := func(client Client, step Step) <-chan error {
+		wait := func(from Caller, step Step) <-chan error {
 			result := make(chan error, 1)
-			go func() { result <- turns.Run(t.Context(), client, step, func() { time.Sleep(time.Millisecond) }) }()
+			go func() {
+				result <- turns.Run(t.Context(), from, step, func() { time.Sleep(time.Millisecond) })
+			}()
 			synctest.Wait()
 			return result
 		}
@@ -347,10 +349,10 @@ func TestAClientKeepsItsTurnForTheNextStep(t *testing.T) {
 		flood := func() {
 			for range maxWaiting {
 				addresses++
-				wait(stranger(addresses), connection)
+				wait(turns.arrives(t, stranger(addresses)).Caller(), connection)
 			}
 		}
-		new := stranger(1)
+		new := turns.arrives(t, stranger(1)).Caller()
 		first := wait(new, connection)
 		flood()
 		free()
@@ -382,7 +384,7 @@ func TestAWaitInVainCounts(t *testing.T) {
 		l := &line{t: t, turns: turns}
 		gone, leave := context.WithCancel(t.Context())
 		left := make(chan error, 1)
-		go func() { left <- turns.Run(gone, stranger(1), Setup, func() {}) }()
+		go func() { left <- turns.Run(gone, Caller{Client: stranger(1)}, Setup, func() {}) }()
 		synctest.Wait()
 		leave()
 		late := l.wait(stranger(2), "late", 0)
@@ -420,44 +422,22 @@ func TestTheStepsOfAClientCountOnTheirOwn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		turns := onePlace()
 		for _, step := range []Step{connection, Setup, FirstTurn} {
-			if err := turns.Run(t.Context(), Payer("shared"), step, func() { time.Sleep(time.Second) }); err != nil {
+			if err := turns.Run(t.Context(), Caller{Client: Payer("shared")}, step, func() { time.Sleep(time.Second) }); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := turns.Run(t.Context(), Payer("other"), Turn, func() { time.Sleep(time.Millisecond) }); err != nil {
+		if err := turns.Run(t.Context(), Caller{Client: Payer("other")}, Turn, func() { time.Sleep(time.Millisecond) }); err != nil {
 			t.Fatal(err)
 		}
 		free := enter(t, turns, stranger(9))
 		var order []string
 		for _, customer := range []string{"other", "shared"} {
-			go turns.Run(t.Context(), Payer(customer), Turn, func() { order = append(order, customer) })
+			go turns.Run(t.Context(), Caller{Client: Payer(customer)}, Turn, func() { order = append(order, customer) })
 			synctest.Wait()
 		}
 		free()
 		synctest.Wait()
 		if want := []string{"shared", "other"}; !slices.Equal(order, want) {
-			t.Fatalf("order %v", order)
-		}
-		idle(t, turns)
-	})
-}
-
-// The gateway goes on with what it has begun: of clients that are new to their step, and whose networks
-// are equally busy, the one with the latest step comes first, however long the others have waited.
-func TestALaterStepComesFirstAmongEquals(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		turns := onePlace()
-		free := enter(t, turns, stranger(9))
-		var order []Step
-		for number, step := range []Step{Setup, FirstTurn, Turn} {
-			client := stranger(number)
-			turns.arrives(t, client)
-			go turns.Run(t.Context(), client, step, func() { order = append(order, step) })
-			time.Sleep(maxWait/3 - time.Millisecond)
-		}
-		free()
-		synctest.Wait()
-		if want := []Step{Turn, FirstTurn, Setup}; !slices.Equal(order, want) {
 			t.Fatalf("order %v", order)
 		}
 		idle(t, turns)
@@ -509,7 +489,7 @@ func TestAWaitThatEndsLeavesTheOthersTheirOrder(t *testing.T) {
 		free := enter(t, turns, stranger(9))
 		run := func(ctx context.Context, client Client) <-chan error {
 			result := make(chan error, 1)
-			go func() { result <- turns.Run(ctx, client, Setup, func() {}) }()
+			go func() { result <- turns.Run(ctx, Caller{Client: client}, Setup, func() {}) }()
 			synctest.Wait()
 			return result
 		}
@@ -551,7 +531,7 @@ func TestAPlaceIsNeverLost(t *testing.T) {
 		for range 200 {
 			free := enter(t, turns, stranger(1))
 			for range 3 {
-				go func() { _ = turns.Run(t.Context(), stranger(1), Setup, func() {}) }()
+				go func() { _ = turns.Run(t.Context(), Caller{Client: stranger(1)}, Setup, func() {}) }()
 			}
 			synctest.Wait()
 			go func() {
@@ -579,7 +559,7 @@ func TestPlacesHoldUnderContention(t *testing.T) {
 					client, unknown = Payer(fmt.Sprint(random.IntN(40))), 0
 				}
 				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(random.IntN(400))*time.Microsecond)
-				err := turns.Run(ctx, client, connection+Step(random.IntN(4)), func() {
+				err := turns.Run(ctx, Caller{Client: client}, connection+Step(random.IntN(4)), func() {
 					if running.Add(1) > 5 || strangers.Add(unknown) > 2 {
 						t.Error("more key exchanges than places")
 					}
@@ -610,7 +590,7 @@ func TestPlacesHoldUnderContention(t *testing.T) {
 func (l *line) connects(client Client, name string) {
 	conn := l.turns.arrives(l.t, client)
 	go func() {
-		leave, err := l.turns.enter(l.t.Context(), client, connection, conn)
+		leave, err := l.turns.Enter(l.t.Context(), Caller{client, conn}, connection)
 		if err != nil {
 			l.t.Error(err)
 			return
@@ -734,5 +714,142 @@ func TestACrowdIsForgottenAndCustomersAreNone(t *testing.T) {
 		if got := halves(); got != 0 {
 			t.Fatalf("a late payment leaves %v half-lives", got)
 		}
+	})
+}
+
+// ofCustomer returns connections of one customer, on each of which the gateway has worked.
+func ofCustomer(turns *Turns, spent ...time.Duration) (conns []*Conn) {
+	for _, spent := range spent {
+		conn := &Conn{turns: turns}
+		conn.Serves("customer")
+		conn.Caller().spend(spent)
+		conns = append(conns, conn)
+	}
+	return conns
+}
+
+// Of the connections of one customer, first comes the one on which the gateway has worked the least in
+// vain, whatever the others wait for and however long, as when an attacker has the customer's key. All
+// other work since the last payment counts after that, because a large upload is much too.
+func TestWhatPaysComesFirstAmongOnesOwn(t *testing.T) {
+	for name, waits := range map[string]func(*Turns, Caller) error{
+		"for a key exchange": func(turns *Turns, from Caller) error {
+			return turns.Run(context.Background(), from, Turn, func() { time.Sleep(time.Millisecond) })
+		},
+		"for its messages": func(turns *Turns, from Caller) error {
+			return turns.read(context.Background(), from, paidMessage, slice)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				turns := onePlace()
+				conns := ofCustomer(turns, 2*time.Millisecond, time.Millisecond, time.Second, time.Minute, time.Hour)
+				names := []string{"worse", "bad", "upload", "large upload", "paid"}
+				conns[0].Unpaid()
+				conns[1].Unpaid()
+				conns[4].Unpaid()
+				conns[4].Paid()
+				leave := enter(t, turns, Payer("other"))
+				drain(turns, time.Second)
+				var mu sync.Mutex
+				var order []string
+				for _, index := range []int{0, 1, 2, 3, 4, 0, 1} {
+					go func() {
+						if err := waits(turns, conns[index].Caller()); err != nil {
+							t.Error(err)
+						}
+						mu.Lock()
+						defer mu.Unlock()
+						order = append(order, names[index])
+					}()
+					synctest.Wait()
+				}
+				leave()
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				if want := []string{"paid", "upload", "large upload", "bad", "bad", "worse", "worse"}; !slices.Equal(order, want) {
+					t.Fatalf("order %v", order)
+				}
+				idle(t, turns)
+			})
+		})
+	}
+}
+
+// Where an attacker with a customer's key fills the queue, that customer's paying connection still gets
+// in, and another one on which the gateway has worked in vain does not.
+func TestAFullQueueKeepsWhatPays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := onePlace()
+		conns := ofCustomer(turns, 2*time.Millisecond, 3*time.Millisecond, 4*time.Millisecond)
+		attacker, worse, paying := conns[0], conns[1], conns[2]
+		attacker.Unpaid()
+		worse.Unpaid()
+		leave := enter(t, turns, Payer("other"))
+		wait := func(conn *Conn) <-chan error {
+			result := make(chan error, 1)
+			go func() { result <- turns.Run(t.Context(), conn.Caller(), Turn, func() {}) }()
+			synctest.Wait()
+			return result
+		}
+		var waiting []<-chan error
+		for range maxWaiting {
+			waiting = append(waiting, wait(attacker))
+		}
+		if err := <-wait(worse); !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+		paid := wait(paying)
+		if err := <-waiting[maxWaiting-1]; !errors.Is(err, ErrBusy) {
+			t.Fatal(err)
+		}
+		leave()
+		for _, result := range append(waiting[:maxWaiting-1], paid) {
+			if err := <-result; err != nil {
+				t.Fatal(err)
+			}
+		}
+		idle(t, turns)
+	})
+}
+
+// An organization has one place in line for its new connections, however many addresses these come from.
+// Among them those from the address with the fewest come first, and the gateway finishes what it began.
+func TestACustomersNewConnectionsComeByAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := onePlace()
+		at := func(number int, organization string) Client {
+			turns.paid(stranger(number), organization)
+			return stranger(number)
+		}
+		busy, quiet, other := at(1, "robbed"), at(2, "robbed"), at(3, "other")
+		for number := range 200 {
+			turns.arrives(t, busy)
+			turns.arrives(t, at(100+number, "robbed"))
+		}
+		began := turns.arrives(t, at(4, "robbed"))
+		leave := enter(t, turns, Payer("third"))
+		l := &line{t: t, turns: turns}
+		for number := range 3 {
+			l.connects(busy, fmt.Sprint("busy ", number))
+		}
+		l.connects(quiet, "quiet")
+		l.connects(other, "other")
+		go func() {
+			free, err := turns.Enter(t.Context(), began.Caller(), connection)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			l.order = append(l.order, "began")
+			free()
+		}()
+		synctest.Wait()
+		leave()
+		synctest.Wait()
+		if want := []string{"other", "began", "quiet", "busy 0", "busy 1", "busy 2"}; !slices.Equal(l.order, want) {
+			t.Fatalf("order %v", l.order)
+		}
+		idle(t, turns)
 	})
 }

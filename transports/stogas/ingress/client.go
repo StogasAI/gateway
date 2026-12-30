@@ -2,7 +2,10 @@
 // for it.
 package ingress
 
-import "net/netip"
+import (
+	"net/netip"
+	"time"
+)
 
 // Client is whom work counts for: the organization that has paid for a request of the client, or
 // else the address from which it comes. A client behind a relay that many share has no address, and
@@ -36,6 +39,34 @@ func (c Client) network() netip.Addr {
 	}
 	network, _ := c.address.Prefix(bits)
 	return network.Addr()
+}
+
+// Caller is a client on one of its connections. Of the turns for which a client waits, first come those
+// of the connection on which the gateway has worked the least in vain. So what pays comes before what
+// does not, even where an attacker has a customer's key, or one of the customer's own programs has run
+// wild.
+type Caller struct {
+	Client
+	conn *Conn // or nil
+}
+
+// spend counts work on the connection.
+func (c Caller) spend(work time.Duration) {
+	if c.conn != nil {
+		c.conn.unpaid.Add(int64(work))
+	}
+}
+
+// among is where a turn for a step comes among those of the same client, the least first.
+func (c Caller) among(step Step) (place [2]int64) {
+	switch {
+	case c.conn == nil:
+	case step == connection:
+		place[0] = c.conn.order.Load()
+	default:
+		place[0], place[1] = c.conn.vain.Load(), c.conn.unpaid.Load()
+	}
+	return place
 }
 
 // Step is what the gateway does for a client. Its recent work counts for each step on its own,

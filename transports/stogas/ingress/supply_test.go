@@ -85,7 +85,7 @@ func TestClientsShareTheTimeForReading(t *testing.T) {
 						}
 						go func() {
 							for next := time.Now(); ctx.Err() == nil; {
-								if turns.read(ctx, client, step, work) == nil {
+								if turns.read(ctx, Caller{Client: client}, step, work) == nil {
 									got[kind].Add(int64(work))
 								}
 								next = next.Add(pause)
@@ -120,7 +120,7 @@ func TestTimeForReadingIsNotSavedUp(t *testing.T) {
 		started := time.Now()
 		var burst time.Duration
 		for i := range 10_000 {
-			if err := turns.read(t.Context(), stranger(i), message, slice); err != nil {
+			if err := turns.read(t.Context(), Caller{Client: stranger(i)}, message, slice); err != nil {
 				t.Fatal(err)
 			}
 			if time.Since(started) > 0 {
@@ -134,7 +134,7 @@ func TestTimeForReadingIsNotSavedUp(t *testing.T) {
 		// Customers have a burst of their own.
 		started = time.Now()
 		for range saved / slice {
-			if err := turns.read(t.Context(), Payer("customer"), paidMessage, slice); err != nil || time.Since(started) > 0 {
+			if err := turns.read(t.Context(), Caller{Client: Payer("customer")}, paidMessage, slice); err != nil || time.Since(started) > 0 {
 				t.Fatal(err, time.Since(started))
 			}
 		}
@@ -165,12 +165,12 @@ func TestLongWorkDoesNotHoldOthersUp(t *testing.T) {
 		started := time.Now()
 		var long, short time.Duration
 		go func() {
-			_ = turns.read(t.Context(), stranger(1), message, 50*time.Millisecond)
+			_ = turns.read(t.Context(), Caller{Client: stranger(1)}, message, 50*time.Millisecond)
 			long = time.Since(started)
 		}()
 		time.Sleep(10 * time.Millisecond)
 		go func() {
-			_ = turns.read(t.Context(), stranger(2), message, 2*slice)
+			_ = turns.read(t.Context(), Caller{Client: stranger(2)}, message, 2*slice)
 			short = time.Since(started) - 10*time.Millisecond
 		}()
 		time.Sleep(time.Second)
@@ -190,12 +190,12 @@ func TestALightClientDoesNotWaitBesideAHeavyOne(t *testing.T) {
 		started := time.Now()
 		ctx, stop := context.WithCancel(t.Context())
 		result := make(chan error)
-		go func() { result <- turns.read(ctx, Payer("heavy"), paidMessage, time.Hour) }()
+		go func() { result <- turns.read(ctx, Caller{Client: Payer("heavy")}, paidMessage, time.Hour) }()
 		time.Sleep(time.Second)
 		var got time.Duration
 		light := func() (waited time.Duration) {
 			before := time.Now()
-			if err := turns.read(t.Context(), Payer("light"), paidMessage, slice); err != nil {
+			if err := turns.read(t.Context(), Caller{Client: Payer("light")}, paidMessage, slice); err != nil {
 				t.Fatal(err)
 			}
 			got += slice
@@ -237,7 +237,7 @@ func TestAFloodOfNewClientsBorrowsNothing(t *testing.T) {
 		started := time.Now()
 		var clients sync.WaitGroup
 		for i := range 1000 {
-			clients.Go(func() { _ = turns.read(t.Context(), stranger(i), message, slice) })
+			clients.Go(func() { _ = turns.read(t.Context(), Caller{Client: stranger(i)}, message, slice) })
 		}
 		clients.Wait()
 		if elapsed := time.Since(started); elapsed < 998*slice || elapsed > 1002*slice {
@@ -266,12 +266,12 @@ func TestNewcomersDoNotPutOffATurn(t *testing.T) {
 				started := time.Now()
 				first := make(chan time.Duration, 1)
 				go func() {
-					_ = turns.read(t.Context(), stranger(1), message, slice)
+					_ = turns.read(t.Context(), Caller{Client: stranger(1)}, message, slice)
 					first <- time.Since(started)
 				}()
 				synctest.Wait()
 				for i := range 1000 {
-					go turns.read(t.Context(), worked(stranger(1000+i)), message, slice)
+					go turns.read(t.Context(), Caller{Client: worked(stranger(1000 + i))}, message, slice)
 					time.Sleep(time.Microsecond)
 				}
 				if waited := <-first; waited > soon+time.Microsecond {
@@ -282,10 +282,10 @@ func TestNewcomersDoNotPutOffATurn(t *testing.T) {
 
 				// The time is there, but the timer that gives it away has not run yet.
 				drain(turns, time.Millisecond)
-				go turns.read(t.Context(), stranger(1), message, slice)
+				go turns.read(t.Context(), Caller{Client: stranger(1)}, message, slice)
 				synctest.Wait()
 				drain(turns, 0)
-				go turns.read(t.Context(), worked(stranger(2)), message, slice)
+				go turns.read(t.Context(), Caller{Client: worked(stranger(2))}, message, slice)
 				synctest.Wait()
 				if got := turns.Diagnostics().Reading.Strangers.Waiting; got != 2 {
 					t.Fatal("a newcomer took the turn of the one that waited")
@@ -304,7 +304,7 @@ func TestAReaderThatLeavesTakesNothing(t *testing.T) {
 		gone := errors.New("gone")
 		ctx, leave := context.WithCancelCause(t.Context())
 		result := make(chan error, 1)
-		go func() { result <- turns.read(ctx, stranger(1), message, time.Hour) }()
+		go func() { result <- turns.read(ctx, Caller{Client: stranger(1)}, message, time.Hour) }()
 		synctest.Wait()
 		if got := turns.Diagnostics().Reading.Strangers; got.Waiting != 1 || got.Waited != 1 {
 			t.Fatalf("%+v", got)
@@ -315,7 +315,7 @@ func TestAReaderThatLeavesTakesNothing(t *testing.T) {
 		}
 		idle(t, turns)
 		started := time.Now()
-		if err := turns.read(t.Context(), stranger(2), message, slice); err != nil || time.Since(started) > time.Second+slice {
+		if err := turns.read(t.Context(), Caller{Client: stranger(2)}, message, slice); err != nil || time.Since(started) > time.Second+slice {
 			t.Fatal(err, time.Since(started))
 		}
 	})
@@ -332,7 +332,7 @@ func TestTheTimeForReadingHoldsUnderContention(t *testing.T) {
 		clients.Go(func() {
 			// Whoever asks for more than there is leaves, however fast the machine is.
 			ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
-			if turns.read(ctx, stranger(100+worker), message, time.Hour) == nil {
+			if turns.read(ctx, Caller{Client: stranger(100 + worker)}, message, time.Hour) == nil {
 				t.Error("a client got an hour")
 			}
 			cancel()
@@ -344,7 +344,7 @@ func TestTheTimeForReadingHoldsUnderContention(t *testing.T) {
 				}
 				work := time.Duration(random.IntN(int(100 * time.Microsecond)))
 				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(random.IntN(int(5*time.Millisecond))))
-				if turns.read(ctx, client, message, work) == nil {
+				if turns.read(ctx, Caller{Client: client}, message, work) == nil {
 					got.Add(int64(work))
 				}
 				cancel()
@@ -372,7 +372,7 @@ func TestHandshakesAndAnswersShareTheNetwork(t *testing.T) {
 			send := func(step Step, clients int) {
 				for i := range clients {
 					go func() {
-						for turns.carry(t.Context(), stranger(i), step, bytes) == nil {
+						for turns.carry(t.Context(), Caller{Client: stranger(i)}, step, bytes) == nil {
 							turns.mu.Lock()
 							sent[step]++
 							turns.mu.Unlock()

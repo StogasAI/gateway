@@ -56,6 +56,11 @@ type Conn struct {
 	// began to exchange keys with the client, and asked when the connection began to wait for it. All
 	// are 0 before, and asked also while the client waits for the gateway.
 	order, began, asked atomic.Int64
+	// unpaid is the work on the connection since someone last paid for a request on it, and vain as much
+	// of it as there was when a request ended for which nobody paid. A large upload is much work before
+	// anyone has paid, and tells nothing about its client. But all of it has to count too, for connections
+	// that send no requests or never end one.
+	unpaid, vain atomic.Int64
 	// Only whoever reads uses these. owes is the work on what the client has sent that no turn has
 	// counted yet, and frames are nil on a connection that speaks HTTP/1.1.
 	owes   time.Duration
@@ -122,6 +127,9 @@ func (c *Conn) Start(ctx context.Context, address netip.Addr) error {
 // on it or from its address, or else the address.
 func (c *Conn) Client() Client { return c.turns.Known(c.payerOrAddress()) }
 
+// Caller is the same client on this connection.
+func (c *Conn) Caller() Caller { return Caller{c.payerOrAddress(), c} }
+
 func (c *Conn) payerOrAddress() Client {
 	if payer := c.payer.Load(); payer != nil {
 		return Payer(*payer)
@@ -129,9 +137,12 @@ func (c *Conn) payerOrAddress() Client {
 	return c.client
 }
 
-// Order is the later the more connections the client had opened, or tried to, when this one came, and
-// the more strangers had come from its network. The key exchanges of all handshakes wait in this order.
-// It is zero before the connection has got its place in it.
+// HasPaid is whether the connection has had a request of an organization that has paid for some.
+func (c *Conn) HasPaid() bool { return c.payer.Load() != nil }
+
+// Order is the later the more connections had come from the client's address when this one did, and the
+// more strangers from its network. The key exchanges of all handshakes wait in this order, those of a
+// customer among each other. It is zero before the connection has got its place in it.
 func (c *Conn) Order() time.Time { return moment(&c.order) }
 
 // Began is when the gateway began to exchange keys with the client, or zero before. Until then the
@@ -159,14 +170,24 @@ func (c *Conn) Knows(organization string) bool {
 	return c.turns.customers.Get(organization)
 }
 
-// Paid notes that an organization paid for a request on the connection. What the connection sends
-// from now on no longer counts with what others send from the same address.
-func (c *Conn) Paid(organization string) {
+// Serves notes that the connection has requests of an organization that has paid for some, on this
+// connection or before. What it sends from now on no longer counts with what others send from the same
+// address.
+func (c *Conn) Serves(organization string) {
 	if payer := c.payer.Load(); payer == nil || *payer != organization {
 		c.payer.Store(&organization)
 	}
 	c.turns.paid(c.client, organization)
 }
+
+// Paid notes that a request on the connection has ended for which someone paid.
+func (c *Conn) Paid() {
+	c.unpaid.Store(0)
+	c.vain.Store(0)
+}
+
+// Unpaid notes that a request on the connection has ended for which nobody paid.
+func (c *Conn) Unpaid() { c.vain.Store(c.unpaid.Load()) }
 
 // Begin waits until it is the client's turn for a request. One over HTTP/2 has had its turn before
 // the gateway read it, because a connection has many at once, which would all wait in its memory.
@@ -218,19 +239,19 @@ func (c *Conn) pay() error {
 }
 
 func (c *Conn) take(work time.Duration) error {
-	client, step := c.payerOrAddress(), message
+	from, step := c.Caller(), message
 	switch {
-	case client.Customer():
+	case from.Customer():
 		step = paidMessage
 	case c.began.Load() == 0:
 		step = connection
 	}
-	return c.turns.read(c.open, client, step, work)
+	return c.turns.read(c.open, from, step, work)
 }
 
 // Answer waits until the network has time for some bytes of an answer that nobody has paid for.
 func (c *Conn) Answer(ctx context.Context, bytes int) error {
-	return c.turns.carry(ctx, c.payerOrAddress(), answer, bytes)
+	return c.turns.carry(ctx, c.Caller(), answer, bytes)
 }
 
 // messages finds the headers of the messages that a client sends, however it splits them. All have
@@ -345,7 +366,7 @@ func (w *wire) Write(data []byte) (int, error) {
 	w.free()
 	if !w.above.greeted.Load() {
 		if len(data) > alertBytes {
-			if err := w.above.turns.carry(w.above.open, w.above.client, greeting, len(data)); err != nil {
+			if err := w.above.turns.carry(w.above.open, w.above.Caller(), greeting, len(data)); err != nil {
 				return 0, err
 			}
 		}
@@ -365,7 +386,7 @@ func (w *wire) Write(data []byte) (int, error) {
 }
 
 func (w *wire) take() error {
-	leave, err := w.above.turns.enter(w.handshake, w.above.client, connection, w.above)
+	leave, err := w.above.turns.Enter(w.handshake, w.above.Caller(), connection)
 	if err == nil {
 		w.leave.Store(&leave)
 	}

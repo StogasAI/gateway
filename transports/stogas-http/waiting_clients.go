@@ -108,6 +108,8 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 		defer func() {
 			if response.paid.Swap(true) {
 				s.clientSockets.release(conn)
+			} else if conn != nil {
+				conn.Unpaid()
 			}
 		}()
 		next(ctx)
@@ -133,20 +135,30 @@ func (s *Server) markHeld(ctx *requestContext, organization string) {
 		s.clientSockets.hold(conn)
 	}
 	if conn != nil && conn.Knows(organization) {
-		s.markPaid(ctx, organization)
+		s.markCustomer(ctx, organization)
 	}
 }
 
-// markPaid has the gateway work on what the client sends as for a customer from
-// now on, and end its connection and its encrypted session after those of
-// strangers, because an organization has paid for the request. That may be over.
-func (s *Server) markPaid(ctx *requestContext, organization string) {
+// markCustomer has the gateway work on what the client sends as for a customer
+// from now on, and end its connection and its encrypted session after those of
+// strangers, because its organization has paid for this request or an earlier one.
+func (s *Server) markCustomer(ctx *requestContext, organization string) {
 	if ctx.encrypted != nil {
 		ctx.encrypted.Paid(organization)
 	}
 	if conn := ingressConn(ctx.request.Context()); conn != nil {
-		conn.Paid(organization)
+		conn.Serves(organization)
 		s.clientSockets.regroup(conn)
+	}
+}
+
+// markPaid does so once an organization has paid for the request, which may be
+// over. What its connection sends next comes before what the same customer sends
+// on others, on which the gateway has worked in vain.
+func (s *Server) markPaid(ctx *requestContext, organization string) {
+	s.markCustomer(ctx, organization)
+	if conn := ingressConn(ctx.request.Context()); conn != nil {
+		conn.Paid()
 	}
 }
 

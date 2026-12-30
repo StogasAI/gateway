@@ -331,7 +331,7 @@ func (s *Server) relay(ctx *requestContext, start *sessionStart, owner string, b
 // passBack sends the owner's answer to the client. This gateway has set its own headers for browsers.
 func (s *Server) passBack(ctx *requestContext, reply *http.Response) error {
 	if payer := reply.Header.Get(sessionPayerHeader); payer != "" {
-		s.markPaid(ctx, payer)
+		s.markCustomer(ctx, payer)
 		s.markHeld(ctx, payer)
 	}
 	for _, name := range []string{"Content-Type", "Content-Length", "Cache-Control", "Retry-After"} {

@@ -22,7 +22,7 @@ func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T
 	}
 	defer store.Close()
 	client := openStoredSession(t, store)
-	request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
+	request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, client.ID, 0, client.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestStoreRetiresClosedCryptoStateWithoutClosingAdmittedStreams(t *testing.T
 	// The Rust owner reports Closed after exhausting its cryptographic budget.
 	// Exercise that real boundary without a test-only limit or millions of calls.
 	store.sessions[client.ID].session.core.Close()
-	if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 1, client.Start(1)); !errors.Is(err, ErrClosed) {
+	if _, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, client.ID, 1, client.Start(1)); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 	if stats := store.Diagnostics(); stats.Open != 0 || stats.Retained != 1 || stats.Active != 1 || retained.Load() != 1 {
@@ -61,11 +61,11 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 		time.Sleep(grace + deliveryAllowance)
 		old := openStoredSession(t, store)
 		active := openStoredSession(t, store)
-		request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, active.ID, 0, active.Start(0))
+		request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, active.ID, 0, active.Start(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		request2, _, err := store.AcceptStart(t.Context(), ingress.Client{}, active.ID, 1, active.Start(1))
+		request2, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, active.ID, 1, active.Start(1))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +78,7 @@ func TestStoreReclaimOrdersIdleSessionsAndProtectsOwnedState(t *testing.T) {
 		fresh := openStoredSession(t, store).ID
 		invalid := old.Start(0)
 		invalid[len(invalid)-1] ^= 1
-		if _, _, err := store.AcceptStart(t.Context(), ingress.Client{}, old.ID, 0, invalid); !errors.Is(err, ErrAuthentication) {
+		if _, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, old.ID, 0, invalid); !errors.Is(err, ErrAuthentication) {
 			t.Fatal(err)
 		}
 		if store.ReclaimIdle(0) != 0 || store.ReclaimIdle(1) != 1 || store.sessions[expired] != nil || store.sessions[old.ID] == nil {
@@ -119,7 +119,7 @@ func TestStoreReclaimsTheOldestUnpaidSessionsFirst(t *testing.T) {
 	}
 	defer store.Close()
 	customer := openStoredSession(t, store)
-	request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, customer.ID, 0, customer.Start(0))
+	request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, customer.ID, 0, customer.Start(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestStoreReclaimsFromTheOrganizationWithTheMostSessions(t *testing.T) {
 	open := func(organization string, sessions int) (ids [][32]byte) {
 		for number := range sessions {
 			client := openStoredSession(t, store)
-			request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, 0, client.Start(0))
+			request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, client.ID, 0, client.Start(0))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -224,7 +224,7 @@ func TestStoreReclamationRacingWithStartsNeverDestroysAnAdmittedRequest(t *testi
 			wire := client.Start(number)
 			workers.Go(func() {
 				<-start
-				request, _, err := store.AcceptStart(t.Context(), ingress.Client{}, client.ID, number, wire)
+				request, _, err := store.AcceptStart(t.Context(), ingress.Caller{}, client.ID, number, wire)
 				if errors.Is(err, ErrClosed) {
 					return
 				}

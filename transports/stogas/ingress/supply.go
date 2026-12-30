@@ -128,22 +128,28 @@ func (t *Turns) arrive(ctx context.Context, conn *Conn) error {
 		t.crowd(client.Client, 1, now)
 	}
 	order := t.work(own, client, arrivalWork, now)
-	conn.order.Store(order.UnixNano())
-	return t.take(ctx, own, client, order, arrivalWork, now)
+	among := order
+	if client.Customer() {
+		// An organization's new connections come in the order of their addresses, so that a flood from
+		// some of these does not keep out the others.
+		among = t.count(own, clientStep{conn.client, connection}, arrivalWork, now)
+	}
+	conn.order.Store(among.UnixNano())
+	return t.take(ctx, own, client, conn.Caller(), order, arrivalWork, now)
 }
 
 // read returns once it is a client's turn for some work on what it has sent.
-func (t *Turns) read(ctx context.Context, from Client, step Step, work time.Duration) error {
+func (t *Turns) read(ctx context.Context, from Caller, step Step, work time.Duration) error {
 	t.mu.Lock()
-	client, now := clientStep{t.known(from), step}, time.Now()
+	client, now := clientStep{t.known(from.Client), step}, time.Now()
 	own := t.reader(client)
-	return t.take(ctx, own, client, t.work(own, client, work, now), work, now)
+	return t.take(ctx, own, client, from, t.work(own, client, work, now), work, now)
 }
 
 // carry returns once the network has time for some bytes that a client gets. Customers never wait.
-func (t *Turns) carry(ctx context.Context, from Client, step Step, bytes int) error {
+func (t *Turns) carry(ctx context.Context, from Caller, step Step, bytes int) error {
 	t.mu.Lock()
-	client, now := clientStep{t.known(from), step}, time.Now()
+	client, now := clientStep{t.known(from.Client), step}, time.Now()
 	if client.Customer() {
 		t.mu.Unlock()
 		return nil
@@ -153,13 +159,14 @@ func (t *Turns) carry(ctx context.Context, from Client, step Step, bytes int) er
 		own = &t.traffic.greetings
 	}
 	work := time.Duration(bytes) * byteTime
-	return t.take(ctx, own, client, t.work(own, client, work, now), work, now)
+	return t.take(ctx, own, client, from, t.work(own, client, work, now), work, now)
 }
 
 // take waits in a queue for some of the time that it shares. Its caller holds mu, which it releases.
 // Whoever comes before all that wait there does not wait for the time to come back. The queue then
 // owes it, up to as much as it can save, and those that wait get theirs later.
-func (t *Turns) take(ctx context.Context, own *queue, client clientStep, order time.Time, work time.Duration, now time.Time) error {
+func (t *Turns) take(ctx context.Context, own *queue, client clientStep, from Caller, order time.Time, work time.Duration, now time.Time) error {
+	from.spend(work)
 	first := own.first()
 	ahead := first != nil && order.Before(first.client.order)
 	for work > 0 && (first == nil || ahead) && own.spend(min(work, own.slice), now, ahead) {
@@ -169,7 +176,7 @@ func (t *Turns) take(ctx context.Context, own *queue, client clientStep, order t
 		t.mu.Unlock()
 		return nil
 	}
-	turn := own.join(waiter{clientStep: client}, order, work)
+	turn := own.join(waiter{clientStep: client}, order, from.among(client.Step), work)
 	if !own.scheduled {
 		t.schedule(own, now)
 	}

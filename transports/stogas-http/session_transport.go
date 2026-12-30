@@ -91,10 +91,10 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			return
 		}
 		input := io.MultiReader(bytes.NewReader(prefix[:]), outerBody)
-		var client ingress.Client
+		var caller ingress.Caller
 		conn := ingressConn(ctx.request.Context())
 		if conn != nil {
-			client = conn.Client()
+			caller = conn.Caller()
 		}
 		if helloBytes, setup := channel.ClientSetupBytes(prefix); setup {
 			// The SDK never falls back to another key exchange, so this refusal is final.
@@ -102,7 +102,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 				ctx.writer.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			s.openSession(ctx, start, client, input, helloBytes, setupDeadline)
+			s.openSession(ctx, start, caller, input, helloBytes, setupDeadline)
 			return
 		}
 		if err := start.readUntil(readDeadline); err != nil {
@@ -120,7 +120,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 		}
 		// Bound read-ahead while amortizing HTTP/2 body bookkeeping across small
 		// records. Only ciphertext is buffered; authentication still precedes use.
-		incoming, encoded, err := channel.Accept(start.ctx, s.sessions, client, bufio.NewReaderSize(input, serverReadBufferSize))
+		incoming, encoded, err := channel.Accept(start.ctx, s.sessions, caller, bufio.NewReaderSize(input, serverReadBufferSize))
 		if !start.done() {
 			if err == nil {
 				incoming.Close()
@@ -168,7 +168,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 	}
 }
 
-func (s *Server) openSession(ctx *requestContext, start *sessionStart, client ingress.Client, input io.Reader, helloBytes int, deadline time.Time) {
+func (s *Server) openSession(ctx *requestContext, start *sessionStart, caller ingress.Caller, input io.Reader, helloBytes int, deadline time.Time) {
 	if len(ctx.request.Header.Values(sessionNodeHeader)) != 0 {
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -186,7 +186,7 @@ func (s *Server) openSession(ctx *requestContext, start *sessionStart, client in
 		writeSessionReadError(ctx, err)
 		return
 	}
-	id, response, err := s.sessions.Open(setupContext, client, hello[:n])
+	id, response, err := s.sessions.Open(setupContext, caller, hello[:n])
 	if !start.done() && err == nil {
 		s.sessions.Remove(id)
 		err = ingress.ErrBusy

@@ -25,7 +25,7 @@ func TestAnOpenedConnectionHasAPlaceOnlyWhileItWorks(t *testing.T) {
 				turns := newTurns(processors)
 				client, _ := connect(t, turns, certificate)
 				if payer != "" {
-					client.Paid(payer)
+					client.Serves(payer)
 				}
 				completed := func() (customers, strangers uint64) {
 					exchanges := turns.Diagnostics().KeyExchanges

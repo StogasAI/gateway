@@ -7,6 +7,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
@@ -33,7 +34,6 @@ import (
 	"time"
 
 	ref "github.com/StogasAI/stogas/go/reference"
-	"github.com/cloudflare/circl/sign/ed448"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
@@ -129,12 +129,19 @@ type floodAttack struct {
 	Rate      int    `json:"rate"` // that the attackers offer in a second
 }
 
-// floodAccounts are attackers with an account, whose requests settle or never do.
-var floodAccounts = map[string]string{"paid ": "attacker", "failing ": floodDebtor}
+// floodAccounts are attackers with an account: one whose requests settle, as those of a stolen key do,
+// one whose requests never settle, and one with which that begins after a while.
+var floodAccounts = map[string]string{"paid ": floodAttacker, "failing ": floodDebtor, "lapsed ": floodLapsed}
 
 const (
-	floodDebtor  = "debtor"
+	floodAttacker = "attacker"
+	floodDebtor   = "debtor"
+	floodLapsed   = "lapsed"
+	// floodSettled is how many requests of the last one settle.
+	floodSettled = 50
 	floodAtOther = "other " // against the gateway that passes requests on
+	// floodFleet is how many gateways the other one can pass requests on to. All are the owner.
+	floodFleet = 100
 )
 
 func (a floodAttack) kind() (name, organization string, atOther bool) {
@@ -262,6 +269,8 @@ func floodRole(t *testing.T) *bufio.Reader {
 
 const floodNode = "owner"
 
+func floodFleetNode(index int) string { return fmt.Sprint(floodNode, "-", index%floodFleet) }
+
 var floodBoot = attest.BootEvidence{Document: make([]byte, 8<<10), Inclusion: make([]byte, 11<<10)}
 
 func TestFloodGateway(t *testing.T) {
@@ -273,7 +282,11 @@ func TestFloodGateway(t *testing.T) {
 			t.Fatal(err)
 		}
 		host, port, _ := net.SplitHostPort(owner.Address)
-		known[floodNode] = billing.Peer{Address: netip.MustParseAddr(host), TLSKeySHA512: [64]byte(owner.Key)}
+		peer := billing.Peer{Address: netip.MustParseAddr(host), TLSKeySHA512: [64]byte(owner.Key)}
+		known[floodNode] = peer
+		for index := range floodFleet {
+			known[floodFleetNode(index)] = peer
+		}
 		nodeID, address = "other", net.JoinHostPort("127.0.0.2", port)
 	}
 	memory := newRequestMemoryAdmission()
@@ -300,7 +313,12 @@ func TestFloodGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog, refusal := make([]byte, 316<<10), make([]byte, 200)
-	tokenKey := ed448.NewKeyFromSeed(make([]byte, ed448.SeedSize)).Public().(ed448.PublicKey)
+	signer, err := mldsa.GenerateKey(mldsa.MLDSA87())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenKey, forgedSignature := signer.PublicKey(), make([]byte, mldsa.MLDSA87SignatureSize)
+	var lapsed atomic.Int64
 	server.server.Handler = chain(func(ctx *requestContext) {
 		if ctx.request.URL.Path == floodCatalogPath {
 			_, _ = ctx.writer.Write(catalog)
@@ -314,7 +332,7 @@ func TestFloodGateway(t *testing.T) {
 		}
 		if message, forged := strings.CutPrefix(organization, floodToken); forged {
 			status := http.StatusUnauthorized
-			if server.unpaidTurn(ctx)(func() { ed448.Verify(tokenKey, []byte(message), make([]byte, ed448.SignatureSize), "") }) != nil {
+			if server.unpaidTurn(ctx)(func() { _ = mldsa.Verify(tokenKey, []byte(message), forgedSignature, nil) }) != nil {
 				status = http.StatusServiceUnavailable
 			}
 			ctx.writer.WriteHeader(status)
@@ -327,8 +345,10 @@ func TestFloodGateway(t *testing.T) {
 		}
 		server.markHeld(ctx, organization)
 		_, _ = ctx.writer.Write(make([]byte, 4096))
-		if organization != floodDebtor {
+		if organization != floodDebtor && (organization != floodLapsed || lapsed.Add(1) <= floodSettled) {
 			server.markPaid(ctx, organization)
+		} else {
+			ingressConn(ctx.request.Context()).Unpaid()
 		}
 	}, server.publicRequests, securityHeaders, server.admitLocation, cors, server.sessionTransport)
 	certificate, _ := testCertificateStore(t).ActiveTLSCertificate()
@@ -438,8 +458,13 @@ const (
 	floodAttackers
 )
 
-// floodOffice is the address among the customers' from which a whole company comes.
-const floodOffice = 3
+const (
+	// floodOffice is the address among the customers' from which a whole company comes.
+	floodOffice = 3
+	// floodRobbed is the first of floodMachines, the addresses of the customer whose key an attacker has.
+	floodRobbed   = 10
+	floodMachines = 10
+)
 
 func floodAddress(block byte, index int) netip.Addr {
 	return netip.AddrFrom4([4]byte{100 + block, byte(index >> 16), byte(index >> 8), byte(index)})
@@ -526,8 +551,9 @@ type floodConnection struct {
 
 func (c *floodConnection) close() { _ = c.raw.Close() }
 
-// post sends a request and returns its response, whose body the caller closes.
-func (c *floodConnection) post(ctx context.Context, path, organization string, body []byte) (*http.Response, error) {
+// post sends a request and returns its response, whose body the caller closes. The owner's sessions
+// are those of floodNode, unless the request names another one.
+func (c *floodConnection) post(ctx context.Context, path, organization string, body []byte, node ...string) (*http.Response, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api-staging.stogas.ai"+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -535,7 +561,7 @@ func (c *floodConnection) post(ctx context.Context, path, organization string, b
 	if path == sessionPath {
 		request.Header.Set("Content-Type", sessionContentType)
 		if len(body) >= 6 && body[5] == 3 {
-			request.Header.Set(sessionNodeHeader, floodNode)
+			request.Header.Set(sessionNodeHeader, append(node, floodNode)[0])
 		}
 	}
 	if organization != "" {
@@ -621,11 +647,15 @@ func (s *floodSession) ask(ctx context.Context, conn *floodConnection, organizat
 type floodClients struct {
 	t                    *testing.T
 	owner, other         floodGateway
-	open, encrypted      *floodConnection // to the owner of the session
+	open, encrypted      *floodConnection                // to the owner of the session
+	robbed               atomic.Pointer[floodConnection] // of the customer whose key an attacker has
+	robbedEncrypted      *floodConnection
+	robbedSession        *floodSession
 	session              *floodSession
 	otherOpen, otherWise *floodConnection // to the other gateway, for its own customer and for the session
 	newcomers            atomic.Int64
-	attackers            int // the addresses of the first attack, if there is one
+	reconnected          atomic.Int64 // from the robbed customer's machines
+	attackers            int          // the addresses of the first attack, if there is one
 }
 
 func newFloodClients(t *testing.T, owner, other floodGateway) *floodClients {
@@ -639,22 +669,51 @@ func newFloodClients(t *testing.T, owner, other floodGateway) *floodClients {
 		return conn
 	}
 	c.open, c.encrypted, c.otherOpen, c.otherWise = connect(owner, 1), connect(owner, 2), connect(other, 1), connect(other, 2)
-	office := connect(owner, floodOffice)
-	defer office.close()
-	if err := office.ask(t.Context(), "office", nil); err != nil {
-		t.Fatal(err)
+	c.robbed.Store(connect(owner, floodRobbed))
+	c.robbedEncrypted = connect(owner, floodRobbed+1)
+	known := map[int]string{floodOffice: "office"}
+	for machine := range floodMachines {
+		known[floodRobbed+machine] = floodAttacker
+	}
+	for address, organization := range known {
+		conn := connect(owner, address)
+		defer conn.close()
+		if err := conn.ask(t.Context(), organization, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var err error
 	if c.session, err = c.encrypted.openSession(t.Context(), t); err != nil {
 		t.Fatal(err)
 	}
+	if c.robbedSession, err = c.robbedEncrypted.openSession(t.Context(), t); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := errors.Join(c.open.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.encrypted, "customer"),
-			c.otherOpen.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.otherWise, "customer")); err != nil {
+			c.otherOpen.ask(t.Context(), "customer", nil), c.session.ask(t.Context(), c.otherWise, "customer"),
+			c.robbed.Load().ask(t.Context(), floodAttacker, nil), c.robbedSession.ask(t.Context(), c.robbedEncrypted, floodAttacker)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return c
+}
+
+// askRobbed sends a request on the open connection of the customer whose key an attacker has. Like
+// other clients, this one connects again once its connection has ended.
+func (c *floodClients) askRobbed(ctx context.Context, body []byte) error {
+	conn := c.robbed.Load()
+	if !conn.CanTakeNewRequest() {
+		again, err := c.owner.connect(ctx, floodAddress(floodCustomers, floodRobbed), floodTLS())
+		if err != nil {
+			return err
+		}
+		if !c.robbed.CompareAndSwap(conn, again) {
+			defer again.close()
+		}
+		conn = again
+	}
+	return conn.ask(ctx, floodAttacker, body)
 }
 
 // floodOutcome is what the clients of one kind noticed.
@@ -709,6 +768,14 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 		"request": func(ctx context.Context) error { return c.open.ask(ctx, "customer", nil) },
 		"upload":  func(ctx context.Context) error { return c.open.ask(ctx, "customer", megabyte) },
 		"turn":    func(ctx context.Context) error { return c.session.ask(ctx, c.encrypted, "customer") },
+		// Of the organization that pays for the attack, because someone has stolen its key.
+		"robbed request": func(ctx context.Context) error { return c.askRobbed(ctx, nil) },
+		"robbed upload":  func(ctx context.Context) error { return c.askRobbed(ctx, megabyte) },
+		"robbed turn":    func(ctx context.Context) error { return c.robbedSession.ask(ctx, c.robbedEncrypted, floodAttacker) },
+		"robbed connection": func(ctx context.Context) error {
+			machine := floodAddress(floodCustomers, floodRobbed+int(c.reconnected.Add(1))%floodMachines)
+			return reconnect(ctx, c.owner, machine, floodTLS(), requestOf(ctx, floodAttacker))
+		},
 		// The same customer opens a new connection or session.
 		"connection": func(ctx context.Context) error {
 			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
@@ -724,6 +791,11 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 		// Clients that the gateway does not know.
 		"new connection": func(ctx context.Context) error {
 			return reconnect(ctx, c.owner, newcomer(), floodTLS(), request(ctx))
+		},
+		"new upload": func(ctx context.Context) error {
+			return reconnect(ctx, c.owner, newcomer(), floodTLS(), func(conn *floodConnection) error {
+				return conn.ask(ctx, "customer", megabyte)
+			})
 		},
 		"new session": func(ctx context.Context) error {
 			return reconnect(ctx, c.owner, newcomer(), floodTLS(), session(ctx))
@@ -847,7 +919,12 @@ func (f *flooder) dial(index int) (net.Conn, error) {
 // floodAttacks prepare an attack and return what sends its request number index.
 var floodAttacks = map[string]func(*flooder) func(index int) error{
 	// The first message of a TLS handshake makes the gateway do all of its work for it.
-	"tls":      func(f *flooder) func(int) error { return f.handshake(floodTLS(tls.SecP384r1MLKEM1024)) },
+	"tls": func(f *flooder) func(int) error {
+		if f.organization != "" {
+			f.connections() // which pay for a request from each address
+		}
+		return f.handshake(floodTLS(tls.SecP384r1MLKEM1024))
+	},
 	"attested": func(f *flooder) func(int) error { return f.handshake(floodAttestedTLS()) },
 	// A connection that never starts its handshake.
 	"silent": func(f *flooder) func(int) error {
@@ -895,7 +972,6 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 	// For each new connection with a request for the owner, the other gateway opens one too. The owner
 	// refuses the request, because it has no such session.
 	"relay": func(f *flooder) func(int) error {
-		start := append([]byte("STGS\x01\x03"), make([]byte, 4<<10)...)
 		return func(index int) error {
 			ctx, cancel := context.WithTimeout(f.t.Context(), sessionSetupBudget)
 			defer cancel()
@@ -904,7 +980,7 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 				return err
 			}
 			defer conn.close()
-			response, err := conn.post(ctx, sessionPath, "", start)
+			response, err := conn.post(ctx, sessionPath, "", floodStart)
 			if err != nil {
 				return err
 			}
@@ -914,6 +990,14 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 			}
 			return nil
 		}
+	},
+	// Anyone can ask for the session of a gateway that does not exist, by another name each time, or
+	// have each connection ask all gateways of a fleet.
+	"relay to none": func(f *flooder) func(int) error {
+		return f.astray(func(index, _ int) string { return fmt.Sprint("none-", index) })
+	},
+	"relay to many": func(f *flooder) func(int) error {
+		return f.astray(func(index, connections int) string { return floodFleetNode(index / connections) })
 	},
 	// Anyone can send a request that holds nothing, and download the catalog.
 	"request": func(f *flooder) func(int) error {
@@ -993,6 +1077,16 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 			}
 		})
 	},
+	// Refusals that nobody reads, as many on each connection as it may have.
+	"unread": func(f *flooder) func(int) error {
+		return f.writeAfter("h2", (*floodWriter).shut, func(c *floodWriter) {
+			if c.count >= floodStreams {
+				c.frame(http2.FrameRSTStream, 0, c.stream-2*(floodStreams-1), []byte{0, 0, 0, 8})
+			}
+			c.request(http2.FlagHeadersEndStream, floodFields(floodRequestPath))
+			c.count++
+		})
+	},
 	// A body of single bytes, that of a session's setup, which anyone may send, or that of a request.
 	"data": func(f *flooder) func(int) error {
 		body, fields := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello, floodSetupFields
@@ -1050,6 +1144,9 @@ const (
 
 var floodSetupFields = floodFields(sessionPath, "content-type", sessionContentType)
 
+// floodStart looks like the start of a request in an encrypted session.
+var floodStart = append([]byte("STGS\x01\x03"), make([]byte, 4<<10)...)
+
 // floodWriter is a connection over which an attacker writes what it likes.
 type floodWriter struct {
 	sync.Mutex
@@ -1071,6 +1168,11 @@ func (c *floodWriter) frame(kind http2.FrameType, flags http2.Flags, stream uint
 func (c *floodWriter) request(flags http2.Flags, fields []byte) {
 	c.stream += 2
 	c.frame(http2.FrameHeaders, flags|http2.FlagHeadersEndHeaders, c.stream, fields)
+}
+
+// shut leaves the gateway no window for its answers.
+func (c *floodWriter) shut() {
+	c.frame(http2.FrameSettings, 0, 0, []byte{0, 4, 0, 0, 0, 0})
 }
 
 func (c *floodWriter) fill(message []byte) {
@@ -1129,7 +1231,7 @@ func (f *flooder) setups(fill func(c *floodWriter, hello []byte)) func(int) erro
 // blocked does the same over connections with answers for which the gateway has no window.
 func (f *flooder) blocked(fill func(*floodWriter)) func(int) error {
 	return f.writeAfter("h2", func(c *floodWriter) {
-		c.frame(http2.FrameSettings, 0, 0, []byte{0, 4, 0, 0, 0, 0})
+		c.shut()
 		c.frame(http2.FrameWindowUpdate, 0, 0, []byte{0x7f, 0, 0, 0})
 		for range floodStreams {
 			c.request(http2.FlagHeadersEndStream, floodFields(floodCatalogPath))
@@ -1412,11 +1514,11 @@ func (f *flooder) connections() []*floodHeld[*floodConnection] {
 	return connections
 }
 
-func (f *flooder) discard(held *floodHeld[*floodConnection], path, credential string, body []byte) error {
+func (f *flooder) discard(held *floodHeld[*floodConnection], path, credential string, body []byte, node ...string) error {
 	return held.use(func(conn *floodConnection) error {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionSetupBudget)
 		defer cancel()
-		response, err := conn.post(ctx, path, credential, body)
+		response, err := conn.post(ctx, path, credential, body, node...)
 		if err != nil {
 			if !conn.CanTakeNewRequest() {
 				held.closed()
@@ -1427,6 +1529,14 @@ func (f *flooder) discard(held *floodHeld[*floodConnection], path, credential st
 		_, err = io.Copy(io.Discard, response.Body)
 		return err
 	})
+}
+
+// astray sends requests for sessions of the gateways that node names.
+func (f *flooder) astray(node func(index, connections int) string) func(int) error {
+	connections := f.connections()
+	return func(index int) error {
+		return f.discard(connections[index%len(connections)], sessionPath, "", floodStart, node(index, len(connections)))
+	}
 }
 
 // requests sends the message that prepare makes for each address over and over.

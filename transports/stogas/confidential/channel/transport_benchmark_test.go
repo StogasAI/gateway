@@ -155,7 +155,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 				fail(err)
 				return
 			}
-			id, response, err := store.Open(r.Context(), ingress.Client{}, hello)
+			id, response, err := store.Open(r.Context(), ingress.Caller{}, hello)
 			if err != nil {
 				fail(err)
 				return
@@ -170,7 +170,7 @@ func TestTransportBenchmarkServer(t *testing.T) {
 		output := io.Writer(w)
 		var outgoing *Outgoing
 		if r.URL.Path == "/e2ee" {
-			incoming, _, err := Accept(t.Context(), store, ingress.Client{}, r.Body)
+			incoming, _, err := Accept(t.Context(), store, ingress.Caller{}, r.Body)
 			if err != nil {
 				fail(err)
 				return

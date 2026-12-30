@@ -292,6 +292,7 @@ const (
 	idleUnused
 	idleInLine // its client waits for the gateway
 	idleServed // the gateway has just worked for the client, which goes on now
+	idlePaid   // it has had paid requests, unlike others of a customer that has too many
 )
 
 // closes is when the socket closes among others of its kind. With requests it is
@@ -316,6 +317,8 @@ func (s *clientSocket) closes(now time.Time) closingRank {
 	switch {
 	case s.parting:
 		return closingRank{math.MinInt, idleParting, s.since.UnixNano()}
+	case spare < 0 && s.conn.HasPaid():
+		return closingRank{spare, idlePaid, cmp.Or(waitsSince, now).UnixNano()}
 	case !began.IsZero() && now.Sub(began) < answerTime:
 		return closingRank{spare, idleServed, began.UnixNano()}
 	case inLine:
