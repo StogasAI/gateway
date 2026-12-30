@@ -58,11 +58,7 @@ func googleChatReply(t *testing.T, recorded providerExchange) *schemas.BifrostCh
 	if recorded.Response.Status != http.StatusOK || openaiprovider.ErrorInSuccessfulChatBody(recorded.Response.Body) != nil {
 		return nil
 	}
-	reply := &schemas.BifrostChatResponse{}
-	if err := sonic.Unmarshal(recorded.Response.Body, reply); err != nil {
-		t.Fatalf("%s: %v", recorded.Name, err)
-	}
-	return reply
+	return recordedChatReply(t, recorded)
 }
 
 // googleReasoned reports whether a recorded reply holds reasoning.

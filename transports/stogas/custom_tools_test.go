@@ -43,12 +43,14 @@ func customToolsChatRequest(t *testing.T, recorded providerExchange) string {
 	return string(request)
 }
 
+// recordedChatReply is the whole reply of an exchange on Chat Completions, with its usage as core reads it.
 func recordedChatReply(t *testing.T, recorded providerExchange) *schemas.BifrostChatResponse {
 	t.Helper()
 	reply := &schemas.BifrostChatResponse{}
 	if err := sonic.Unmarshal(recorded.Response.Body, reply); err != nil {
 		t.Fatal(err)
 	}
+	reply.Usage.NormalizeReasoningTokens()
 	return reply
 }
 

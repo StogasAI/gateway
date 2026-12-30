@@ -415,11 +415,7 @@ func TestAzureMistralRequestsLeaveOutWhatAzureRefused(t *testing.T) {
 func TestAzureOtherFormatsHoldWhatTheyGenerate(t *testing.T) {
 	for name, reply := range providerCapture(t, "azure/other-model-formats-output-limits") {
 		t.Run(name, func(t *testing.T) {
-			response := &schemas.BifrostChatResponse{}
-			if err := sonic.Unmarshal(reply.Response.Body, response); err != nil {
-				t.Fatal(err)
-			}
-			usage := response.Usage
+			usage := recordedChatReply(t, reply).Usage
 			generated := usage.TotalTokens - usage.PromptTokens
 			request := map[string]json.RawMessage{}
 			var model string

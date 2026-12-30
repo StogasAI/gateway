@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -15,11 +14,7 @@ import (
 func TestFileSearchToolSpeaksGooglesLanguage(t *testing.T) {
 	written := func(fields string) string {
 		t.Helper()
-		var search schemas.ResponsesToolFileSearch
-		require.NoError(t, json.Unmarshal([]byte("{"+fields+"}"), &search), fields)
-		tool, err := FileSearchTool(&search)
-		require.NoError(t, err, fields)
-		return gjson.GetBytes(tool, "fileSearch").Raw
+		return gjson.Get(writtenOwnTool(t, OwnToolFileSearch, `{"type":"file_search",`+fields+`}`), "fileSearch").Raw
 	}
 	assert.JSONEq(t, `{"fileSearchStoreNames":["fileSearchStores/a","fileSearchStores/b"]}`, written(`"vector_store_ids":["fileSearchStores/a","fileSearchStores/b"]`))
 	assert.JSONEq(t, `{"fileSearchStoreNames":["fileSearchStores/a"],"topK":0}`, written(`"vector_store_ids":["fileSearchStores/a"],"max_num_results":0`))

@@ -452,7 +452,7 @@ func chatProviderBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedR
 		ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
 		return prepareOpenAIChatBody(ctx, request, streaming)
 	case catalog.CoreProviderGoogleCloudGenerateContent, catalog.ProviderGoogleAIStudio:
-		return prepareGeminiChatBody(ctx, request, resolution.Deployment)
+		return prepareGeminiChatBody(ctx, resolution, request)
 	case schemas.Azure:
 		if resolution.UsesClaudeWire() {
 			setCloudClaudeBase(ctx)

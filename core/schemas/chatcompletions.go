@@ -2295,6 +2295,7 @@ func (u *BifrostLLMUsage) completionWireUsage() completionUsage {
 // NormalizeReasoningTokens folds a top-level reasoning_tokens into CompletionTokensDetails, keeping a nested value if set.
 // (sglang sets reasoning tokens in usage.reasoning_tokens instead of usage.completion_tokens_details.reasoning_tokens).
 func (u *BifrostLLMUsage) NormalizeReasoningTokens() {
+	defer u.countReasoningInCompletion()
 	if u == nil || u.ReasoningTokens == 0 {
 		return
 	}

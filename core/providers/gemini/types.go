@@ -1141,6 +1141,9 @@ type Tool struct {
 	ComputerUse *ToolComputerUse `json:"computerUse,omitempty"`
 	// Optional. CodeExecution tool type. Enables the model to execute code as part of generation.
 	CodeExecution *ToolCodeExecution `json:"codeExecution,omitempty"`
+
+	// Stogas: the search of file search stores.
+	FileSearch *FileSearch `json:"fileSearch,omitempty"`
 }
 
 // UnmarshalJSON handles both camelCase and snake_case

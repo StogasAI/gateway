@@ -5,26 +5,29 @@ import (
 	"regexp"
 	"strings"
 
-	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// FileSearchTool writes OpenAI's file search as the tool of generateContent. The IDs of its vector stores are the
-// names of Google's file search stores, such as fileSearchStores/handbook-1a2b, and its filter becomes a text in
-// the language of https://google.aip.dev/160 (capture google-ai-studio/generate-content-file-search).
-func FileSearchTool(search *schemas.ResponsesToolFileSearch) (json.RawMessage, error) {
-	tool := map[string]any{"fileSearchStoreNames": search.VectorStoreIDs}
-	if search.MaxNumResults != nil {
-		tool["topK"] = *search.MaxNumResults
-	}
+// FileSearch is the tool with which Gemini searches file search stores.
+type FileSearch struct {
+	StoreNames     []string `json:"fileSearchStoreNames"`
+	MetadataFilter string   `json:"metadataFilter,omitempty"`
+	TopK           *int     `json:"topK,omitempty"`
+}
+
+// toFileSearch writes OpenAI's file search as Gemini's. The IDs of its vector stores are the names of Google's file
+// search stores, such as fileSearchStores/handbook-1a2b, and its filter becomes a text in the language of
+// https://google.aip.dev/160 (capture google-ai-studio/generate-content-file-search).
+func toFileSearch(search *schemas.ResponsesToolFileSearch) (*FileSearch, error) {
+	tool := &FileSearch{StoreNames: search.VectorStoreIDs, TopK: search.MaxNumResults}
 	if search.Filters != nil {
 		var text strings.Builder
 		if err := writeFileFilter(&text, search.Filters); err != nil {
 			return nil, err
 		}
-		tool["metadataFilter"] = text.String()
+		tool.MetadataFilter = text.String()
 	}
-	return providerUtils.MarshalSorted(map[string]any{OwnToolFileSearch: tool})
+	return tool, nil
 }
 
 // fileComparisons are the signs of OpenAI's comparisons. One with a list compares each of its values.

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/bytedance/sonic"
 	geminiprovider "github.com/maximhq/bifrost/core/providers/gemini"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
@@ -20,55 +19,6 @@ import (
 // dropped.
 type GeminiAdapter struct {
 	OpenAIAdapter
-}
-
-// geminiStoreTools returns the tool of generateContent for each of the request's tools that searches stores,
-// as wanted names them, in the request's order. The same request always gets the same text, which Google's
-// prompt cache finds again.
-func geminiStoreTools(state *State, wanted catalog.HostedTool) ([]json.RawMessage, error) {
-	var tools []json.RawMessage
-	for _, tool := range state.Resolution.RawTools() {
-		if hosted, ok := catalog.HostedToolOf(tool); !ok || hosted != wanted {
-			continue
-		}
-		written, err := geminiDataStoreTool(tool)
-		if wanted == catalog.HostedToolFileSearch {
-			written, err = geminiFileSearchTool(tool)
-		}
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, written)
-	}
-	return tools, nil
-}
-
-// geminiDataStoreTool returns Google's retrieval tool for a vertex_ai_search tool.
-func geminiDataStoreTool(tool map[string]json.RawMessage) (json.RawMessage, error) {
-	search := make(map[string]json.RawMessage, len(tool))
-	for name, value := range tool {
-		switch name {
-		case "type":
-		case "max_results":
-			search["maxResults"] = value
-		default:
-			search[name] = value
-		}
-	}
-	return json.Marshal(map[string]any{geminiprovider.OwnToolRetrieval: map[string]any{"vertexAiSearch": search}})
-}
-
-// geminiFileSearchTool has core write a file_search tool as Google's.
-func geminiFileSearchTool(tool map[string]json.RawMessage) (json.RawMessage, error) {
-	raw, err := json.Marshal(tool)
-	if err != nil {
-		return nil, err
-	}
-	var search schemas.ResponsesToolFileSearch
-	if err := sonic.Unmarshal(raw, &search); err != nil {
-		return nil, err
-	}
-	return geminiprovider.FileSearchTool(&search)
 }
 
 // geminiSearchMeter is the meter of a request's web searches.
@@ -179,13 +129,8 @@ func (a GeminiAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChu
 // prepareGeminiChatBody builds the generateContent body with core's converter and adds what is the gateway's
 // to decide: summaries of Gemini's thoughts for a request that says nothing about reasoning, the request's
 // hosted tools, which Chat Completions cannot carry, and that Google AI Studio stores nothing.
-func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.BifrostChatRequest, deployment catalog.Deployment) ([]byte, *schemas.BifrostError) {
-	params := request.Params
-	var ownTools []string
-	state, bound := StateFrom(ctx)
-	if bound {
-		ownTools = geminiOwnTools(state.Resolution)
-	}
+func prepareGeminiChatBody(ctx *schemas.BifrostContext, resolution *catalog.ResolvedRequest, request *schemas.BifrostChatRequest) ([]byte, *schemas.BifrostError) {
+	params, ownTools := request.Params, geminiOwnTools(resolution)
 	keepRawReply(ctx)
 	if params.Reasoning == nil {
 		params.Reasoning = &schemas.ChatReasoning{}
@@ -199,51 +144,53 @@ func prepareGeminiChatBody(ctx *schemas.BifrostContext, request *schemas.Bifrost
 		params.IncludeServerSideToolInvocations = new(true)
 	}
 	for index := range request.Input {
-		request.Input[index].Content = withGeminiFiles(request.Input[index].Content, request.Provider, deployment)
+		request.Input[index].Content = withGeminiFiles(request.Input[index].Content, request.Provider, resolution.Deployment)
 	}
 	body, bifrostErr := providerutils.CheckContextAndGetRequestBody(ctx, request, func() (*geminiprovider.GeminiGenerationRequest, error) {
-		return geminiprovider.ToGeminiChatCompletionRequest(ctx, request)
+		converted, err := geminiprovider.ToGeminiChatCompletionRequest(ctx, request)
+		if err != nil {
+			return nil, err
+		}
+		tools, err := geminiTools(resolution, ownTools)
+		converted.Tools = append(converted.Tools, tools...)
+		return converted, err
 	})
 	if bifrostErr != nil {
 		return nil, bifrostErr
 	}
-	var err error
 	// Google keeps the requests and replies of a project on Google AI Studio in the project's logs, for a
 	// new project unless a request turns it off (https://aistudio.google.com/docs/logs-datasets). No client
 	// can read a reply back from there, so none is stored, and routing refuses a request to store one.
 	if request.Provider == catalog.ProviderGoogleAIStudio {
-		body, err = providerutils.SetJSONField(body, "store", false)
-	}
-	if err == nil && len(ownTools) > 0 {
-		body, err = addGeminiTools(state, body, ownTools)
-	}
-	if err != nil {
-		return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
+		var err error
+		if body, err = providerutils.SetJSONField(body, "store", false); err != nil {
+			return nil, providerutils.NewBifrostOperationError(schemas.ErrProviderRequestMarshal, err)
+		}
 	}
 	return body, nil
 }
 
-// addGeminiTools adds Gemini's own tools of these names behind the functions of a body.
-func addGeminiTools(state *State, body []byte, names []string) ([]byte, error) {
-	var tools []json.RawMessage
-	if existing := providerutils.GetJSONField(body, "tools"); existing.Exists() {
-		if err := sonic.UnmarshalString(existing.Raw, &tools); err != nil {
-			return nil, err
-		}
-	}
+// geminiTools has core write the tools of these names, and one for each tool of the request that searches the
+// customer's stores.
+func geminiTools(resolution *catalog.ResolvedRequest, names []string) ([]geminiprovider.Tool, error) {
+	var tools []geminiprovider.Tool
 	for _, name := range names {
-		switch name {
-		case geminiprovider.OwnToolRetrieval, geminiprovider.OwnToolFileSearch:
-			searches, err := geminiStoreTools(state, catalog.HostedToolOfGemini(name))
+		declared := []map[string]json.RawMessage{nil}
+		if name == geminiprovider.OwnToolRetrieval || name == geminiprovider.OwnToolFileSearch {
+			declared = slices.DeleteFunc(slices.Clone(resolution.RawTools()), func(tool map[string]json.RawMessage) bool {
+				hosted, _ := catalog.HostedToolOf(tool)
+				return hosted != catalog.HostedToolOfGemini(name)
+			})
+		}
+		for _, tool := range declared {
+			written, err := geminiprovider.OwnTool(name, tool)
 			if err != nil {
 				return nil, err
 			}
-			tools = append(tools, searches...)
-		default:
-			tools = append(tools, json.RawMessage(`{"`+name+`":{}}`))
+			tools = append(tools, written)
 		}
 	}
-	return providerutils.SetJSONField(body, "tools", tools)
+	return tools, nil
 }
 
 // withGeminiFiles gives each file of a message the form in which Gemini reads it. A file that the message names

@@ -2,6 +2,9 @@ package stogas
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 
@@ -136,6 +139,62 @@ func TestAStreamOfClaudeWithoutThinkingReportsZeroReasoningTokens(t *testing.T) 
 		if meter, ok := metersForState(state)[billing.MeterReasoningTokens]; !ok || meter.Quantity != "0" {
 			t.Errorf("responses=%t: reasoning tokens = %+v, reported %t", responses, meter, ok)
 		}
+	}
+}
+
+// Grok's usage counts reasoning apart from the completion, on Azure and on Google Cloud alike. A client reads, and
+// Stogas bills, every token that the model generated as completion, in a whole reply and in a stream.
+func TestGroksReasoningIsBilledAndShownAsCompletion(t *testing.T) {
+	for name, recorded := range map[string]providerExchange{
+		"whole":  exchange(t, providerCapture(t, "azure/other-model-formats-output-limits"), "grok-4.7 with max_tokens of 12"),
+		"stream": exchange(t, providerCapture(t, "google-cloud/chat-completions-grok-4"), "xai/grok-4.7 parallel calls in a stream"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if len(recorded.Response.Events) == 0 {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(recorded.Response.Body)
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, event := range recorded.Response.Events {
+					_, _ = io.WriteString(w, "data: "+encodeJSON(t, event)+"\n\n")
+				}
+				_, _ = io.WriteString(w, "data: [DONE]\n\n")
+			}))
+			t.Cleanup(server.Close)
+			state := testCallState(schemas.Azure, schemas.ChatCompletionRequest)
+			var usage *schemas.BifrostLLMUsage
+			if provider := testProviders(t, schemas.Azure, server.URL); len(recorded.Response.Events) == 0 {
+				reply, failure := provider.Call(testCallContext(t, state), testCall(schemas.Azure, "grok-4.7", false, false))
+				if failure != nil {
+					t.Fatalf("%+v", failure.Error)
+				}
+				if err := state.Adapter.IngestResponse(state, reply, nil); err != nil {
+					t.Fatal(err)
+				}
+				usage = reply.ChatResponse.Usage
+			} else {
+				stream, failure := provider.Stream(testCallContext(t, state), testCall(schemas.Azure, "grok-4.7", false, true))
+				if failure != nil {
+					t.Fatalf("%+v", failure.Error)
+				}
+				for _, chunk := range streamChunks(t, stream) {
+					if err := state.Adapter.IngestChunk(state, chunk); err != nil {
+						t.Fatal(err)
+					}
+					if chunk.BifrostChatResponse.Usage != nil {
+						usage = chunk.BifrostChatResponse.Usage
+					}
+				}
+			}
+			reasoning := usage.CompletionTokensDetails.ReasoningTokens
+			if generated := usage.TotalTokens - usage.PromptTokens; reasoning == 0 || usage.CompletionTokens != generated ||
+				state.Signals.CompletionTokens() != generated || state.Signals.ReasoningTokens() != reasoning {
+				t.Errorf("the client reads %+v with %d reasoning tokens, and %d with %d are billed, want %d", usage, reasoning,
+					state.Signals.CompletionTokens(), state.Signals.ReasoningTokens(), generated)
+			}
+		})
 	}
 }
 

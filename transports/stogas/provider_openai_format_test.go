@@ -290,11 +290,7 @@ func TestAWSChatHoldsWhatKimiGenerates(t *testing.T) {
 	for _, name := range []string{"max_tokens of 12", "max_completion_tokens of 12"} {
 		t.Run(name, func(t *testing.T) {
 			reply := exchange(t, recorded, name)
-			response := &schemas.BifrostChatResponse{}
-			if err := sonic.Unmarshal(reply.Response.Body, response); err != nil {
-				t.Fatal(err)
-			}
-			usage := response.Usage
+			usage := recordedChatReply(t, reply).Usage
 			generated := usage.TotalTokens - usage.PromptTokens
 			state, err := resolveAWSChatState(t, awsChatRequest(t, reply))
 			if err != nil {
@@ -353,10 +349,7 @@ func TestAWSChatBillsTheCacheAsBedrockReports(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reply := exchange(t, recorded, test.name)
-			response := &schemas.BifrostChatResponse{}
-			if err := sonic.Unmarshal(reply.Response.Body, response); err != nil {
-				t.Fatal(err)
-			}
+			response := recordedChatReply(t, reply)
 			state, err := resolveAWSChatState(t, awsChatRequest(t, reply))
 			if err != nil {
 				t.Fatal(err)
