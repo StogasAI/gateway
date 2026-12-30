@@ -1,0 +1,1765 @@
+{
+	"shows": "GLM-5.4 on Chutes' TEE route reasons without a control, with the template switch off and at the effort none, and five answers to one sum take the fewest tokens at the effort low, more at high and the most at max. Chutes holds the model to a tool_choice that names get_weather or requires a tool, and to a JSON schema.",
+	"recorded": "2026-12-30",
+	"exchanges": [
+		{
+			"name": "without a control",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a7882db42b016056",
+					"object": "chat.completion",
+					"created": 1798630319,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "I need to count integers from 1 to 1000 divisible by 7 or 11, but not by 13.\n\nFirst, count integers from 1 to 1000 divisible by 7 or 11:\n- Divisible by 7: floor(1000/7) = 142\n- Divisible by 11: floor(1000/11) = 90\n- Divisible by 77 (7×11): floor(1000/77) = 12\n\nDivisible by 7 or 11: 142 + 90 - 12 = 220\n\nNow subtract those divisible by 13 as well (divisible by 7 or 11 AND 13):\n- Divisible by 7 and 13 (91): floor(1000/91) = 10 (91×10 = 910, 91×11 = 1001 > 1000)\n- Divisible by 11 and 13 (143): floor(1000/143) = 6 (143×6 = 858, 143×7 = 1001 > 1000)\n- Divisible by 7, 11, 13 (1001): floor(1000/1001) = 0\n\nDivisible by 13 and (7 or 11): 10 + 6 - 0 = 16\n\nAnswer: 220 - 16 = 204"
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 345,
+						"completion_tokens": 299,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 296
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "switch off",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": false,
+						"thinking": false
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-81172e162b8748ab",
+					"object": "chat.completion",
+					"created": 1798630321,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\nDivisible by 7 or 11: ⌊1000/7⌋ + ⌊1000/11⌋ − ⌊1000/77⌋ = 142 + 90 − 12 = 220.\n\nAlso divisible by 13: multiples of 91 (⌊1000/91⌋ = 10) or 143 (⌊1000/143⌋ = 6), no overlap since 1001 > 1000: 16.\n\n220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220. Subtract those divisible by 13 too: n divisible by (7 or 11) and 13: multiples of 91: 10; of 143: 6; of 1001: 0. 220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 239,
+						"completion_tokens": 193,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 69
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "switch on, effort none",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "none"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-99b70fe368de3fc3",
+					"object": "chat.completion",
+					"created": 1798630323,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\nDivisible by 7 or 11: ⌊1000/7⌋+⌊1000/11⌋−⌊1000/77⌋ = 142+90−12 = 220.\n\nAlso divisible by 13: multiples of 91 (10) plus multiples of 143 (6), minus multiples of 1001 (0) = 16.\n\n220 − 16 = 204.",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220.\nSubtract those divisible by 13 too: divisible by 7&13 (91): 10; 11&13 (143): 6; 7&11&13 (1001): 0. So 16.\n220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 217,
+						"completion_tokens": 171,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 72
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort low 5",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-982a7843bf884af8",
+					"object": "chat.completion",
+					"created": 1798630325,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220.\nSubtract those divisible by 13: numbers divisible by 13 and (7 or 11): multiples of 91: floor(1000/91)=10; multiples of 143: 6; multiples of 1001: 0. So 220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 126,
+						"completion_tokens": 80,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 77
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort low 3",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-986f1edf2ab4859d",
+					"object": "chat.completion",
+					"created": 1798630325,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220.\nNot by 13: subtract those divisible by 13 and (7 or 11). Divisible by 91: floor(1000/91)=10; by 143: floor(1000/143)=6; by 1001: 0. So subtract 16. 220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 133,
+						"completion_tokens": 87,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 84
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort low 4",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-bf864bd1e66859b7",
+					"object": "chat.completion",
+					"created": 1798630325,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220.\nDivisible by 13 and (7 or 11): multiples of 91: 10; of 143: 6; of 1001: 0. Total 16.\nAnswer: 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 111,
+						"completion_tokens": 65,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 62
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort low 2",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8eb30e80129d06cf",
+					"object": "chat.completion",
+					"created": 1798630325,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11: 142+90-12=220.\nSubtract those divisible by 13 among these: divisible by 7&13: 91→1000/91=10; 11&13:143→6; 7&11&13:1001→0. So 220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 123,
+						"completion_tokens": 77,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 74
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort low 1",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-89db1833dcafacce",
+					"object": "chat.completion",
+					"created": 1798630325,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7: 142; by 11: 90; by 77: 12 → 142+90−12 = 220\n- Divisible by 13 and (7 or 11): by 91: 10; by 143: 6; by 1001: 0 → 16\n- 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7: 142, by 11: 90, by 77: 12 → union 220.\nSubtract those divisible by 13 too: divisible by 91: 10, by 143: 6, by 1001: 0 → 16.\n220−16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 201,
+						"completion_tokens": 155,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 68
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort high 3",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-997e7be87786efe8",
+					"object": "chat.completion",
+					"created": 1798630327,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7 or 11, but not 13.\n\nCount divisible by 7 or 11: ⌊1000/7⌋=142, ⌊1000/11⌋=90, ⌊1000/77⌋=12. So 142+90−12=220.\n\nSubtract those also divisible by 13 (i.e., divisible by lcm with 13):\nDivisible by 91 (7·13): ⌊1000/91⌋=10.\nDivisible by 143 (11·13): ⌊1000/143⌋=6.\nDivisible by 1001 (7·11·13): 0.\n\nSo answer = 220 − (10+6−0) = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 219,
+						"completion_tokens": 173,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 170
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort high 2",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-b227b1b3f72c19aa",
+					"object": "chat.completion",
+					"created": 1798630327,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "204",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7: 142. By 11: 90. By 77: 12. So divisible by 7 or 11: 142+90-12 = 220.\n\nNow subtract those also divisible by 13: divisible by 91 (7·13): floor(1000/91)=10. By 143 (11·13): floor(1000/143)=6. By 1001 (7·11·13): 0. So 16.\n\n220 - 16 = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 161,
+						"completion_tokens": 115,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 112
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort high 4",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-9527006df2f50d87",
+					"object": "chat.completion",
+					"created": 1798630327,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7: ⌊1000/7⌋ = 142\n- Divisible by 11: ⌊1000/11⌋ = 90\n- Divisible by both (77): ⌊1000/77⌋ = 12\n- Divisible by 7 or 11: 142 + 90 − 12 = 220\n- Also divisible by 13 (i.e., by 91 or 143): ⌊1000/91⌋ + ⌊1000/143⌋ = 10 + 6 = 16\n- Result: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Multiples of 7: floor(1000/7)=142\nMultiples of 11: floor(1000/11)=90\nMultiples of 77: floor(1000/77)=12\nDivisible by 7 or 11: 142+90-12=220\n\nNow subtract those divisible by 13 and (7 or 11): i.e., divisible by 91 or 143.\nMultiples of 91: floor(1000/91)=10\nMultiples of 143: floor(1000/143)=6\nMultiples of lcm(91,143)=1001: 0.\nTotal to remove: 16.\n\nAnswer: 220-16=204"
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 345,
+						"completion_tokens": 299,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 148
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort high 5",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8889d4cea93f7072",
+					"object": "chat.completion",
+					"created": 1798630327,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\nHere's the breakdown:\n- Divisible by 7: ⌊1000/7⌋ = 142\n- Divisible by 11: ⌊1000/11⌋ = 90\n- Divisible by both 7 and 11 (i.e., 77): ⌊1000/77⌋ = 12\n- Divisible by 7 or 11: 142 + 90 − 12 = 220\n- Also divisible by 13: by 91 (7·13): 10; by 143 (11·13): 6; by 1001 (7·11·13): 0 → total 16\n- Divisible by 7 or 11 but **not** 13: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7: 142. By 11: 90. By 77: 12. So 7 or 11: 142+90-12 = 220.\n\nNow subtract those divisible by 13 too: divisible by 7·13=91: floor(1000/91)=10. By 11·13=143: floor(1000/143)=6. By 7·11·13=1001: 0. So subtract (10+6)=16.\n\n220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 336,
+						"completion_tokens": 290,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 113
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort high 1",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "high"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-bc846037c74a9567",
+					"object": "chat.completion",
+					"created": 1798630327,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7: ⌊1000/7⌋ = 142\n- Divisible by 11: ⌊1000/11⌋ = 90\n- Divisible by both 7 and 11: ⌊1000/77⌋ = 12\n- Divisible by 7 or 11: 142 + 90 − 12 = 220\n- Divisible by 13 (and 7 or 11): ⌊1000/91⌋ + ⌊1000/143⌋ = 10 + 6 = 16\n\nResult: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "Divisible by 7: 142 (1000/7=142.857→142). Divisible by 11: 90 (1000/11=90.9→90). Divisible by both (77): 12 (1000/77=12.98→12).\n\nDivisible by 7 or 11: 142+90-12=220.\n\nNow subtract those divisible by 13 among these (i.e., divisible by 13 and (7 or 11)): divisible by 91 (7·13): 10 (1000/91=10.98→10). Divisible by 143 (11·13): 6 (1000/143=6.99→6). Divisible by 1001: 0.\n\nSo divisible by 13 and (7 or 11): 10+6=16.\n\nAnswer: 220-16=204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 385,
+						"completion_tokens": 339,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 189
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort max 2",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-b7c12b8231ff47f4",
+					"object": "chat.completion",
+					"created": 1798630331,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "We need integers from 1 to 1000 divisible by 7 or 11, but not by 13.\n\nCount divisible by 7: floor(1000/7) = 142\nCount divisible by 11: floor(1000/11) = 90\nCount divisible by 77 (7 and 11): floor(1000/77) = 12\n\nDivisible by 7 or 11: 142 + 90 - 12 = 220\n\nNow subtract those divisible by 13 among these.\n\nCount divisible by 7 and 13 (i.e., 91): floor(1000/91) = 10 (91*10 = 910, 91*11 = 1001 > 1000, so 10)\nCount divisible by 11 and 13 (143): floor(1000/143) = 6 (143*6 = 858, 143*7 = 1001 > 1000, so 6)\nCount divisible by 7, 11, 13 (1001): floor(1000/1001) = 0\n\nDivisible by (7 or 11) and 13 = 10 + 6 - 0 = 16\n\nAnswer: 220 - 16 = 204"
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 322,
+						"completion_tokens": 276,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 271
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort max 1",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-96b114109756ae77",
+					"object": "chat.completion",
+					"created": 1798630331,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7 or 11: ⌊1000/7⌋ + ⌊1000/11⌋ − ⌊1000/77⌋ = 142 + 90 − 12 = 220\n- Of these, divisible by 13 (i.e., by 91 or 143): 10 + 6 − 0 = 16\n- Result: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "We need to count integers from 1 to 1000 divisible by 7 or 11, but not by 13.\n\nTotal divisible by 7 or 11: ⌊1000/7⌋ + ⌊1000/11⌋ - ⌊1000/77⌋ = 142 + 90 - 12 = 220.\n\nAmong these, subtract those divisible by 13, i.e., divisible by 7 and 13, or 11 and 13.\n\nDivisible by 91 (7·13): ⌊1000/91⌋ = 10 (91·10 = 910, 91·11 = 1001 > 1000). So 10.\nDivisible by 143 (11·13): ⌊1000/143⌋ = 6 (143·6 = 858, 143·7 = 1001 > 1000). So 6.\nDivisible by 7, 11, and 13 = 1001: ⌊1000/1001⌋ = 0.\n\nSo numbers divisible by (7 or 11) and 13: 10 + 6 - 0 = 16.\n\nAnswer: 220 - 16 = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 424,
+						"completion_tokens": 378,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 275
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort max 4",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-9c803ec88b0d2602",
+					"object": "chat.completion",
+					"created": 1798630330,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7 or 11: ⌊1000/7⌋ + ⌊1000/11⌋ − ⌊1000/77⌋ = 142 + 90 − 12 = 220\n- Divisible by (7 or 11) *and* 13: ⌊1000/91⌋ + ⌊1000/143⌋ − ⌊1000/1001⌋ = 10 + 6 − 0 = 16\n- Result: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "I need to count integers from 1 to 1000 divisible by 7 or 11, but not by 13.\n\nFirst, count numbers divisible by 7 or 11:\n- Divisible by 7: floor(1000/7) = 142\n- Divisible by 11: floor(1000/11) = 90\n- Divisible by 77 (7×11): floor(1000/77) = 12\n- Divisible by 7 or 11: 142 + 90 − 12 = 220\n\nNow subtract those also divisible by 13, i.e., divisible by (7 or 11) and 13, meaning divisible by 91 or 143.\n\n- Divisible by 91 (7×13): floor(1000/91) = 10 (91×10 = 910, 91×11 = 1001 > 1000)\n- Divisible by 143 (11×13): floor(1000/143) = 6 (143×6 = 858, 143×7 = 1001 > 1000)\n- Divisible by 91×11 = 1001: floor(1000/1001) = 0\n- Divisible by 7×11×13 = 1001: 0\n\nNumbers divisible by (7 or 11) and 13: 10 + 6 − 0 = 16\n\nAnswer: 220 − 16 = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 496,
+						"completion_tokens": 450,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 316
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort max 3",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8d2bfd3f418946ae",
+					"object": "chat.completion",
+					"created": 1798630330,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n*Reasoning check:*\n- Divisible by 7: ⌊1000/7⌋ = 142\n- Divisible by 11: ⌊1000/11⌋ = 90\n- Divisible by both (77): ⌊1000/77⌋ = 12\n- Divisible by 7 or 11: 142 + 90 − 12 = 220\n- Also divisible by 13: (91): ⌊1000/91⌋ = 10; (143): ⌊1000/143⌋ = 6; (1001): 0 → total 16\n- Answer: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "I need to count integers from 1 to 1000 that are divisible by 7 or 11, but not by 13.\n\nFirst, count integers divisible by 7 or 11:\n- Divisible by 7: floor(1000/7) = 142 (since 7×142 = 994)\n- Divisible by 11: floor(1000/11) = 90 (since 11×90 = 990)\n- Divisible by both 7 and 11 (i.e., 77): floor(1000/77) = 12 (since 77×12 = 924)\n\nBy inclusion-exclusion: 142 + 90 - 12 = 220.\n\nNow subtract those divisible by 13 as well (i.e., divisible by 7 or 11, AND by 13).\n\nCount integers from 1 to 1000 divisible by 13 and (7 or 11):\n- Divisible by 7 and 13 (i.e., 91): floor(1000/91) = 10 (91×10 = 910, 91×11 = 1001 > 1000)\n- Divisible by 11 and 13 (i.e., 143): floor(1000/143) = 6 (143×6 = 858, 143×7 = 1001 > 1000)\n- Divisible by 7, 11, and 13 (i.e., 1001): floor(1000/1001) = 0\n\nBy inclusion-exclusion: 10 + 6 - 0 = 16.\n\nSo answer: 220 - 16 = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 562,
+						"completion_tokens": 516,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 355
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "effort max 5",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "How many of the integers from 1 to 1000 are divisible by 7 or by 11, but not by 13? Answer with the number only."
+						}
+					],
+					"max_tokens": 1000,
+					"chat_template_kwargs": {
+						"enable_thinking": true,
+						"thinking": true
+					},
+					"reasoning_effort": "max"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-b28953b88248761b",
+					"object": "chat.completion",
+					"created": 1798630330,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "**204**\n\n- Divisible by 7: ⌊1000/7⌋ = 142; divisible by 11: ⌊1000/11⌋ = 90; divisible by both (77): ⌊1000/77⌋ = 12 → divisible by 7 or 11: 142 + 90 − 12 = 220\n- Also divisible by 13: divisible by 91: ⌊1000/91⌋ = 10; divisible by 143: ⌊1000/143⌋ = 6 (no overlap, since 1001 > 1000) → 16 to remove\n- Result: 220 − 16 = **204**",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "I need to count integers from 1 to 1000 divisible by 7 or 11, but not by 13.\n\nFirst, count numbers divisible by 7 or 11:\n- Divisible by 7: floor(1000/7) = 142\n- Divisible by 11: floor(1000/11) = 90\n- Divisible by both (i.e., by 77): floor(1000/77) = 12\n\nSo divisible by 7 or 11: 142 + 90 - 12 = 220\n\nNow subtract those also divisible by 13, i.e., divisible by 91 (7×13) or 143 (11×13), but careful: numbers divisible by 7 or 11 AND 13 means divisible by 91 or 143. Numbers divisible by both 91 and 143 would be divisible by 7×11×13 = 1001, which exceeds 1000, so no overlap.\n\n- Divisible by 91: floor(1000/91) = 10 (91×10 = 910, 91×11 = 1001 > 1000)\n- Divisible by 143: floor(1000/143) = 6 (143×6 = 858, 143×7 = 1001 > 1000)\n\nSo numbers divisible by 7 or 11 and by 13: 10 + 6 = 16.\n\nAnswer: 220 - 16 = 204.\n\nLet me double-check: Numbers divisible by (7 or 11) and not 13.\n\nAlternative: count divisible by 7 not 13: 142 - 10 = 132. Divisible by 11 not 13: 90 - 6 = 84. Divisible by both 7 and 11 (i.e., 77) not 13: 12 - 0 = 12 (divisible by 77 and 13 means 1001, none). By inclusion-exclusion for the \"or\" with the \"not 13\" condition:\n\n|A ∪ B| where A = div by 7 not 13, B = div by 11 not 13. A∩B = div by 77 not 13 = 12 - 0 = 12.\n\nSo total = 132 + 84 - 12 = 204."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 46,
+						"total_tokens": 705,
+						"completion_tokens": 659,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 499
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "tool_choice named 1",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-a937ebae98911da9",
+					"object": "chat.completion",
+					"created": 1798630336,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"tool_calls": [
+									{
+										"id": "chatcmpl-tool-a9ec75129a85e1c1",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"Paris\"}"
+										}
+									}
+								],
+								"reasoning": null
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154829,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 161,
+						"total_tokens": 173,
+						"completion_tokens": 12,
+						"prompt_tokens_details": {
+							"cached_tokens": 128,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "tool_choice named 2",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": {
+						"type": "function",
+						"function": {
+							"name": "get_weather"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-95f6fce1cbd2848c",
+					"object": "chat.completion",
+					"created": 1798630336,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"tool_calls": [
+									{
+										"id": "chatcmpl-tool-afa4bd9797824333",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"London\"}"
+										}
+									}
+								],
+								"reasoning": null
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154829,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 161,
+						"total_tokens": 173,
+						"completion_tokens": 12,
+						"prompt_tokens_details": {
+							"cached_tokens": 128,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 0
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "tool_choice required 1",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-8dbff3f1db5d8fc1",
+					"object": "chat.completion",
+					"created": 1798630337,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"tool_calls": [
+									{
+										"id": "chatcmpl-tool-ac924f0d17ac19fd",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"London\"}"
+										}
+									}
+								],
+								"reasoning": "The user just said \"Hello.\" I should respond warmly and offer to help. No need to call any tools."
+							},
+							"logprobs": null,
+							"finish_reason": "tool_calls",
+							"stop_reason": 154829,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 161,
+						"total_tokens": 196,
+						"completion_tokens": 35,
+						"prompt_tokens_details": {
+							"cached_tokens": 128,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 23
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "tool_choice required 2",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Hello."
+						}
+					],
+					"max_tokens": 1000,
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"tool_choice": "required"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-acbc3a6581df95ee",
+					"object": "chat.completion",
+					"created": 1798630338,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"tool_calls": [
+									{
+										"id": "chatcmpl-tool-9443deda5ac71df4",
+										"type": "function",
+										"function": {
+											"name": "get_weather",
+											"arguments": "{\"city\": \"London\"}"
+										}
+									}
+								],
+								"reasoning": "The user just said \"Hello.\" No task given. I should respond with a greeting and offer help. No need to call any tools."
+							},
+							"logprobs": null,
+							"finish_reason": "tool_calls",
+							"stop_reason": 154829,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 161,
+						"total_tokens": 201,
+						"completion_tokens": 40,
+						"prompt_tokens_details": {
+							"cached_tokens": 128,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 28
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		},
+		{
+			"name": "JSON schema",
+			"provider": "chutes",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "zai-org/GLM-5.4-TEE",
+					"messages": [
+						{
+							"role": "user",
+							"content": "Say hello."
+						}
+					],
+					"max_tokens": 1000,
+					"response_format": {
+						"type": "json_schema",
+						"json_schema": {
+							"name": "count",
+							"strict": true,
+							"schema": {
+								"type": "object",
+								"properties": {
+									"zebras": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"zebras"
+								],
+								"additionalProperties": false
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "chatcmpl-996eb2e766bc29c9",
+					"object": "chat.completion",
+					"created": 1798630339,
+					"model": "zai-org/GLM-5.4-TEE",
+					"choices": [
+						{
+							"index": 0,
+							"message": {
+								"role": "assistant",
+								"content": "{ \"zebras\": 0 }",
+								"refusal": null,
+								"audio": null,
+								"function_call": null,
+								"reasoning": "The user asked me to say hello. Simple request. I should respond with a friendly greeting. No need for anything elaborate."
+							},
+							"logprobs": null,
+							"finish_reason": "stop",
+							"stop_reason": 154827,
+							"token_ids": null,
+							"routed_experts": null,
+							"weight_versions": null
+						}
+					],
+					"service_tier": null,
+					"system_fingerprint": "vllm-0.36.0rc1.dev1081+g475170c3b-tp8-ep-6ddecc4d",
+					"usage": {
+						"prompt_tokens": 15,
+						"total_tokens": 51,
+						"completion_tokens": 36,
+						"prompt_tokens_details": {
+							"cached_tokens": 0,
+							"created_cache_tokens": 0,
+							"multimodal_tokens": null
+						},
+						"completion_tokens_details": {
+							"reasoning_tokens": 25
+						}
+					},
+					"prompt_logprobs": null,
+					"prompt_token_ids": null,
+					"prompt_text": null,
+					"kv_transfer_params": null,
+					"ec_transfer_params": null,
+					"metrics": null
+				}
+			}
+		}
+	]
+}
