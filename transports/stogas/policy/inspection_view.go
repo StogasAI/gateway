@@ -83,6 +83,7 @@ func (v *Inspector) effectiveRouting(compiled *Config) map[string]any {
 	}{
 		{"retries", permissionRetries, routing.Retries},
 		{"fallbacks", permissionFallbacks, routing.Fallbacks},
+		{"fallbackAfterSeconds", permissionFallbackAfter, routing.FallbackAfterSeconds},
 		{"fallbackOrder", permissionFallbackOrder, routing.FallbackOrder},
 		{"missingEncryptionKeys", permissionMissingEncryptionKeys, routing.MissingEncryptionKeys},
 		{"dropParameters", permissionDropParameters, routing.DropParameters},
@@ -366,6 +367,7 @@ func (v *Inspector) setBy(compiled *Config) []map[string]any {
 	every("routing.nodes", permissionNodes)
 	routing := compiled.Routing
 	first("routing.fallbacks", permissionFallbacks, func(c *Config) bool { return c.Routing.Fallbacks == routing.Fallbacks })
+	first("routing.fallbackAfterSeconds", permissionFallbackAfter, func(c *Config) bool { return same(c.Routing.FallbackAfterSeconds, routing.FallbackAfterSeconds) })
 	first("routing.fallbackOrder", permissionFallbackOrder, func(c *Config) bool { return c.Routing.FallbackOrder == routing.FallbackOrder })
 	first("routing.missingEncryptionKeys", permissionMissingEncryptionKeys, func(c *Config) bool { return c.Routing.MissingEncryptionKeys == routing.MissingEncryptionKeys })
 	every("routing.dropParameters", permissionDropParameters)

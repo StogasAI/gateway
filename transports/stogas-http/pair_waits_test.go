@@ -13,7 +13,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // waitingRun is a request whose bound pair calls deployment, with a credential of the customer or
@@ -32,7 +31,7 @@ func waitingRun(t *testing.T, server *Server, mode, organization, deployment str
 	run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
 	run.keyConfig = keyConfig
 	run.pair.ownKey = mode != "managed"
-	run.pair.waits = pairWaitKey(keyConfig, resolution.Provider, 0, deployment, &policy.Timeouts{OutputIdleSeconds: new(10)})
+	run.pair.waits = pairWaitKey(keyConfig, resolution.Provider, 0, deployment, catalog.CallWaits{Output: 10 * time.Second})
 	return run
 }
 
@@ -199,7 +198,7 @@ func TestATimeLimitHoldsOnlyItsOwnRequests(t *testing.T) {
 		server := &Server{}
 		run := waitingRun(t, server, "stored", "org", "openai-gpt-5.6-sol")
 		patient := run.pair.waits
-		patient.limit = time.Minute
+		patient.waits.Output = time.Minute
 		for range pairFailures {
 			run.remember(outcome.Raise(stogas.ErrOutputTimeout))
 		}
@@ -223,6 +222,27 @@ func TestATimeLimitHoldsOnlyItsOwnRequests(t *testing.T) {
 			t.Fatal("the provider's failures held only one limit")
 		}
 	})
+}
+
+// Late starts hold their pair for the streams whose policies wait as long for a start, whatever they
+// give the first output, and for no other request.
+func TestLateStartsHoldOnlyStreamsThatWaitAsLong(t *testing.T) {
+	var waits pairWaits
+	key := pairKey{"credential", "deployment", catalog.CallWaits{Output: 10 * time.Second, Start: 5 * time.Second}}
+	for range pairFailures {
+		waits.fail(key.start(), time.Time{}, catalog.DeploymentFailure, stogas.ErrSlowStart.Answer)
+	}
+	for wait, held := range map[catalog.CallWaits]bool{
+		key.waits: true,
+		{Output: time.Minute, Start: 5 * time.Second}:      true,
+		{Output: 10 * time.Second, Start: 8 * time.Second}: false,
+		{Output: 10 * time.Second}:                         false,
+	} {
+		key.waits = wait
+		if err := refused(&waits, key); (err != nil) != held {
+			t.Errorf("a request that waits %+v: %v", wait, err)
+		}
+	}
 }
 
 // A call with our credential runs on when its caller's wait ends, so that end counts against its

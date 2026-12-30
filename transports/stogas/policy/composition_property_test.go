@@ -11,7 +11,8 @@ import (
 )
 
 // The scalar settings that compose by minimum. Fallbacks and the total wait
-// cover the whole request; retries and the idle wait belong to each pair.
+// cover the whole request; retries, the wait for a stream's start and the idle
+// wait belong to each pair.
 type scalarUnit struct {
 	section, field string
 	choices        []int
@@ -21,6 +22,7 @@ type scalarUnit struct {
 var scalarUnits = []scalarUnit{
 	{"routing", "retries", []int{0, 1, 2, 3}, false},
 	{"routing", "fallbacks", []int{0, 1, 2}, true},
+	{"routing", "fallbackAfterSeconds", []int{1, 10, 60, 3600}, false},
 	{"timeouts", "totalSeconds", []int{1, 30, 600, 3600}, true},
 	{"timeouts", "outputIdleSeconds", []int{1, 15, 300, 3600}, false},
 	{"output", "maxTokens", []int{1, 1024, 8192, 10_000_000}, false},
@@ -146,6 +148,8 @@ func activeScalar(t *testing.T, config *Config, unit int) (int, bool) {
 		return config.Routing.Retries, true
 	case "fallbacks":
 		return config.Routing.Fallbacks, true
+	case "fallbackAfterSeconds":
+		return int(config.Routing.FallbackAfter() / time.Second), config.Routing.FallbackAfterSeconds != nil
 	case "totalSeconds":
 		if config.Timeouts == nil || config.Timeouts.TotalSeconds == nil {
 			return int(config.Timeouts.Total() / time.Second), false
@@ -170,7 +174,7 @@ func activeScalar(t *testing.T, config *Config, unit int) (int, bool) {
 // in it.
 func TestScalarCompositionMatchesTheReferenceModelInEveryOrder(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9, 31))
-	builtIn := map[string]int{"retries": 0, "fallbacks": DefaultFallbacks, "totalSeconds": int(MaxRequestTimeout / time.Second), "outputIdleSeconds": int(DefaultOutputIdleTimeout / time.Second), "maxTokens": 0}
+	builtIn := map[string]int{"retries": 0, "fallbacks": DefaultFallbacks, "fallbackAfterSeconds": 0, "totalSeconds": int(MaxRequestTimeout / time.Second), "outputIdleSeconds": int(DefaultOutputIdleTimeout / time.Second), "maxTokens": 0}
 	scopes := []Scope{FolderScope, FolderScope, RoleScope, RoleScope, MemberScope, KeyScope}
 	for trial := range 3000 {
 		var parts []scalarPart
@@ -297,6 +301,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"routing.filter":                {"candidate", "restriction", "every filter must match"},
 		"routing.nodes":                 {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
 		"routing.retries":               {"candidate", "restriction", "minimum"},
+		"routing.fallbackAfterSeconds":  {"candidate", "restriction", "minimum"},
 		"routing.missingEncryptionKeys": {"candidate", "restriction", "refuse when any policy sets it"},
 		"routing.dropParameters":        {"candidate", "restriction", "allowed parameters intersect and denied parameters join"},
 		"timeouts.outputIdleSeconds":    {"candidate", "restriction", "minimum"},

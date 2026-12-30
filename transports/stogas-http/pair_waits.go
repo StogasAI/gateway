@@ -10,7 +10,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 // pairWaits remembers, on this gateway, each credential and deployment that a request passes over
@@ -33,10 +32,10 @@ type pairWaits struct {
 // another's requests: by the customer's credential, or for our own by the organization.
 type pairKey struct {
 	owner, deployment string
-	// limit is how long a request's policies let a call take to its first output. A call that sent
-	// nothing in that time says nothing about a request that waits longer. It is zero for every
-	// other failure, which counts for all of them.
-	limit time.Duration
+	// waits are how long a request's policies wait for a call. A failure is remembered under the one
+	// that the call passed, because it says nothing about a request that waits longer, and under none
+	// when it counts for all of them.
+	waits catalog.CallWaits
 }
 
 type pairWait struct {
@@ -67,17 +66,26 @@ func (w waitingPair) Error() string { return "earlier calls of the pair failed" 
 
 func (w waitingPair) RetryAfter() time.Duration { return time.Until(w.until) }
 
-func pairWaitKey(keyConfig *billing.KeyConfigSnapshot, provider schemas.ModelProvider, index int, deployment string, timeouts *policy.Timeouts) pairKey {
+func pairWaitKey(keyConfig *billing.KeyConfigSnapshot, provider schemas.ModelProvider, index int, deployment string, waits catalog.CallWaits) pairKey {
 	owner := keyConfig.CustomerCredentialID(string(provider), index)
 	if owner == "" && keyConfig != nil && keyConfig.Claims != nil {
 		owner = keyConfig.Claims.OrganizationID
 	}
-	return pairKey{owner, deployment, timeouts.FirstOutput()}
+	return pairKey{owner, deployment, waits}
 }
 
-// general is the key of the failures that count for every request.
-func (key pairKey) general() pairKey {
-	key.limit = 0
+// general is the key of the failures that count for every request, output that of the calls without
+// output in the request's time, and start that of the streams whose model started later than its
+// policies wait before a fallback.
+func (key pairKey) general() pairKey { return pairKey{owner: key.owner, deployment: key.deployment} }
+
+func (key pairKey) output() pairKey {
+	key.waits.Start = 0
+	return key
+}
+
+func (key pairKey) start() pairKey {
+	key.waits.Output = 0
 	return key
 }
 
@@ -116,15 +124,11 @@ func (w *pairWaits) fail(key pairKey, asked time.Time, cause catalog.FailureCaus
 	w.waiting[key] = wait
 }
 
-// clear forgets a pair that answered. An answer that came after the request's limit leaves what
-// the memory holds of that limit.
-func (w *pairWaits) clear(key pairKey, inTime bool) {
+// clear forgets the failures under a key, once a call of its pair did not fail so.
+func (w *pairWaits) clear(key pairKey) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	delete(w.waiting, key.general())
-	if inTime {
-		delete(w.waiting, key)
-	}
+	delete(w.waiting, key)
 }
 
 // refusal is the error of a pair that a request passes over, or nil, with the cause of the failure
@@ -134,7 +138,7 @@ func (w *pairWaits) refusal(key pairKey) (catalog.FailureCause, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	now := time.Now()
-	keys := [...]pairKey{key.general(), key}
+	keys := [...]pairKey{key.general(), key.output(), key.start()}
 	for _, key := range keys {
 		if wait := w.waiting[key]; wait.until.After(now) {
 			return wait.cause, errors.Join(waitingPair{wait.until}, wait.answer)
@@ -158,11 +162,14 @@ func (r *providerRun) remember(failure *schemas.BifrostError) {
 		return
 	}
 	answer, key := ended.Answer(), r.pair.waits.general()
-	if own := outcome.Raised(failure); own != nil {
+	switch own := outcome.Raised(failure); own {
+	case nil:
+	case stogas.ErrSlowStart:
+		return // Its limit counted it (limitStream).
+	case stogas.ErrOutputTimeout:
+		answer, key = own.Answer, r.pair.waits.output()
+	default:
 		answer = own.Answer
-		if own == stogas.ErrOutputTimeout {
-			key = r.pair.waits
-		}
 	}
 	var asked time.Time
 	if wait := failureWait(answer.Status, failure); wait > retryMaxWait {
@@ -178,6 +185,6 @@ func (r *providerRun) silent(idle time.Duration) func() {
 	if r.server == nil || r.attempts > 0 && idle > r.client.responseWait.remaining() {
 		return nil
 	}
-	waits, key := &r.server.pairWaits, r.pair.waits
+	waits, key := &r.server.pairWaits, r.pair.waits.output()
 	return func() { waits.fail(key, time.Time{}, catalog.DeploymentFailure, stogas.ErrOutputTimeout.Answer) }
 }

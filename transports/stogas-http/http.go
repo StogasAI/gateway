@@ -299,7 +299,7 @@ func (s *Server) inference(ctx *requestContext) {
 	// Later pairs read the received body until the run releases its plan. The
 	// provider's converted request can also borrow it, so it is never cleared.
 	ctx.body = nil
-	if requestType := run.state.Resolution.RequestType; requestType == schemas.ChatCompletionStreamRequest || requestType == schemas.ResponsesStreamRequest {
+	if run.state.Resolution.Streams() {
 		started, pending := runProvider(ctx, run, s.runtime.Stream, true)
 		if pending == nil && (!started.called || started.failure != nil) {
 			s.failRun(ctx, run, started.panic == nil)

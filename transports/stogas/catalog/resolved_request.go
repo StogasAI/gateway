@@ -129,6 +129,7 @@ type ResolvedRequest struct {
 	activeLimits   []policy.LimitMatch
 	retries        int
 	policyTimeouts *policy.Timeouts
+	waits          CallWaits
 	pacing         policy.Pacing
 	promptCaching  string
 	plan           *requestPlan
@@ -148,6 +149,7 @@ const (
 // Inference retains the names of the selected limits, not the source graph, redaction
 // dictionaries or unused credential policies that were needed for selection.
 func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
+	r.waits = callWaits(config, r.Streams())
 	if config != nil {
 		r.activeLimits = append([]policy.LimitMatch(nil), config.ActiveLimits...)
 		r.policyTimeouts = config.Timeouts
@@ -251,6 +253,19 @@ func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {
 		return nil
 	}
 	return r.policyTimeouts
+}
+
+// CallWaits is how long the pair's policies wait for a call of it.
+func (r *ResolvedRequest) CallWaits() CallWaits {
+	if r == nil {
+		return callWaits(nil, false)
+	}
+	return r.waits
+}
+
+// Streams reports whether the client gets its reply as a stream.
+func (r *ResolvedRequest) Streams() bool {
+	return r.RequestType == schemas.ChatCompletionStreamRequest || r.RequestType == schemas.ResponsesStreamRequest
 }
 
 // Retries is how many more times this pair may be called after a failure

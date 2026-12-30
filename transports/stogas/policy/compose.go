@@ -99,7 +99,7 @@ type composer struct {
 	requiredAffinity, defaultAffinity *placedAffinity
 	filters                           []*CELExpression
 	// The smallest value among the policies that set one applies.
-	retries, fallbacks, totalSeconds, outputIdleSeconds *int
+	retries, fallbacks, fallbackAfterSeconds, totalSeconds, outputIdleSeconds *int
 	// processing gives the position in out.ProcessingSources of what several policies share.
 	processing map[*Processing]int
 	schedule   Schedule
@@ -265,6 +265,7 @@ func (c *composer) addRouting(source *Source, allowed Permission) {
 	}
 	c.retries = least(c.retries, &routing.Retries, set&permissionRetries)
 	c.fallbacks = least(c.fallbacks, &routing.Fallbacks, set&permissionFallbacks)
+	c.fallbackAfterSeconds = least(c.fallbackAfterSeconds, routing.FallbackAfterSeconds, allowed&permissionFallbackAfter)
 	// A pair fails a request without its keys when any policy that sets the choice says so.
 	if set&permissionMissingEncryptionKeys != 0 && c.out.Routing.MissingEncryptionKeys != MissingEncryptionKeysRefuse {
 		c.out.Routing.MissingEncryptionKeys = routing.MissingEncryptionKeys
@@ -334,6 +335,7 @@ func (c *composer) config(sources []ScopedSource) *Config {
 	if c.fallbacks != nil {
 		out.Routing.Fallbacks = *c.fallbacks
 	}
+	out.Routing.FallbackAfterSeconds = c.fallbackAfterSeconds
 	if index := out.fallbackOrderSource(sources); index >= 0 {
 		out.Routing.FallbackOrder = sources[index].Value.Config.Routing.FallbackOrder
 	}

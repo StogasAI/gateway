@@ -48,12 +48,9 @@ func (p *requestPlan) take(failure error, cause FailureCause) (*ResolvedRequest,
 		p.variants = choice.variants
 		candidate := choice.candidate
 		if p.input.PairWaits != nil && p.slots > 0 && len(p.choices) > 0 {
-			var timeouts *policy.Timeouts
-			if config := candidate.policy.Config; config != nil {
-				timeouts = config.Timeouts
-			}
+			waits := callWaits(candidate.policy.Config, rawJSONTrue(p.variants.fields["stream"]))
 			var err error
-			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment, timeouts); err != nil {
+			if cause, err = p.input.PairWaits(candidate.Provider, choice.index, candidate.Deployment, waits); err != nil {
 				p.skip(candidate.Deployment, err)
 				continue
 			}

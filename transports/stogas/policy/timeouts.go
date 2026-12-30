@@ -8,6 +8,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
 
+// maxWaitSeconds is the longest time that a setting gives a call or a request.
+const maxWaitSeconds = int(MaxRequestTimeout / time.Second)
+
 type Timeouts struct {
 	TotalSeconds      *int `json:"totalSeconds,omitempty"`
 	OutputIdleSeconds *int `json:"outputIdleSeconds,omitempty"`
@@ -17,8 +20,10 @@ func (t *Timeouts) validate() error {
 	if t == nil {
 		return nil
 	}
-	const most = int(MaxRequestTimeout / time.Second)
-	return cmp.Or(setting.Range("totalSeconds", t.TotalSeconds, 1, most), setting.Range("outputIdleSeconds", t.OutputIdleSeconds, 1, most))
+	return cmp.Or(
+		setting.Range("totalSeconds", t.TotalSeconds, 1, maxWaitSeconds),
+		setting.Range("outputIdleSeconds", t.OutputIdleSeconds, 1, maxWaitSeconds),
+	)
 }
 
 func (t *Timeouts) Total() time.Duration {

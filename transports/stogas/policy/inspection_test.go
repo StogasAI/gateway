@@ -644,8 +644,8 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 }
 
 func TestInspectionNamesWhoSetsEachSetting(t *testing.T) {
-	org := `{"routing":{"retries":1,"filter":"provider.id != 'x'","fallbacks":2},"timeouts":{"totalSeconds":900},"input":{"asciiOnly":true}}`
-	key := `{"routing":{"retries":2,"filter":"model.id != 'y'","fallbacks":1},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30}}`
+	org := `{"routing":{"retries":1,"filter":"provider.id != 'x'","fallbacks":2,"fallbackAfterSeconds":10},"timeouts":{"totalSeconds":900},"input":{"asciiOnly":true}}`
+	key := `{"routing":{"retries":2,"filter":"model.id != 'y'","fallbacks":1,"fallbackAfterSeconds":20},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30}}`
 	inspection, err := InspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
@@ -660,6 +660,7 @@ func TestInspectionNamesWhoSetsEachSetting(t *testing.T) {
 	want := []map[string]any{
 		{"setting": "input.asciiOnly", "policy": organization},
 		{"setting": "routing.fallbacks", "policy": own},
+		{"setting": "routing.fallbackAfterSeconds", "policy": organization},
 		{"setting": "routing.filter", "policy": organization},
 		{"setting": "routing.filter", "policy": own},
 		{"setting": "routing.retries", "policy": organization},

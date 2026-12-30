@@ -561,6 +561,91 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 	})
 }
 
+// startLimitedRequest is a request for a stream whose policy calls its other pair once five seconds
+// passed without a start.
+func startLimitedRequest(t *testing.T) *catalog.ResolvedRequest {
+	t.Helper()
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
+		Method: http.MethodPost, Path: "/v1/chat/completions",
+		Body:   []byte(`{"model":"provider:openai gpt-5.6-sol","models":["deployment:anthropic-claude-opus-4-5"],"messages":[{"role":"user","content":"Hi"}],"stream":true}`),
+		Policy: &policy.Config{Routing: policy.Routing{FallbackAfterSeconds: new(5), Retries: 2}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolution
+}
+
+// A stream whose model does not start within routing.fallbackAfterSeconds ends when the customer's
+// credential pays for it and another pair is left. Any other runs on, and the memory of failed calls
+// counts it too, unless the caller's own wait ends before the stream was due.
+func TestASlowStartMakesWayForTheNextPair(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const answers = 8 * time.Second
+		for _, test := range []struct {
+			name            string
+			ownKey, follows bool
+			waits           time.Duration // how long the caller waits
+			ends            bool
+			late            int
+		}{
+			{"the customer's credential", true, true, time.Minute, true, 1},
+			{"the customer's credential on the last pair", true, false, time.Minute, false, 1},
+			{"our credential", false, true, time.Minute, false, 1},
+			{"a caller who waits no longer", true, true, 5 * time.Second, false, 0},
+		} {
+			resolution := startLimitedRequest(t)
+			ctx := newTestRequest(t)
+			ctx.responseWait = newResponseDeadline(time.Now(), test.waits)
+			request, cancel := schemas.NewBifrostContextWithCancel(t.Context())
+			server := &Server{}
+			run := testRun(server, ctx, request, stogas.NewState(resolution, ""), cancel)
+			run.pair.ownKey, run.pair.waits = test.ownKey, pairKey{"owner", resolution.Deployment.ID, resolution.CallWaits()}
+			if test.follows {
+				run.plan = resolution
+			}
+			started := time.Now()
+			result := <-startProviderCall(run, 0, func(attempt *schemas.BifrostContext, _ *schemas.BifrostRequest) (stogas.ProviderStream, *schemas.BifrostError) {
+				select {
+				case <-time.After(answers):
+					return stogas.ProviderStream{}, nil
+				case <-providerutils.AttemptAbortFromContext(attempt).Done():
+					return stogas.ProviderStream{}, outcome.Raise(outcome.New(outcome.Cancelled))
+				}
+			})
+			took := answers
+			if test.ends {
+				took = 5 * time.Second
+			}
+			if ended := outcome.Raised(result.failure) == stogas.ErrSlowStart; ended != test.ends || time.Since(started) != took {
+				t.Errorf("%s: after %s it ended as %+v", test.name, time.Since(started), result.failure)
+			}
+			if late := server.pairWaits.waiting[run.pair.waits.start()].failures; late != test.late {
+				t.Errorf("%s: %d late starts", test.name, late)
+			}
+			ctx.responseWait.stop()
+			cancel()
+		}
+	})
+}
+
+// A slow start is no reason to call the same pair again, and an output limit is.
+func TestASlowStartGetsNoRetry(t *testing.T) {
+	for failure, retried := range map[*outcome.Error]bool{stogas.ErrSlowStart: false, stogas.ErrOutputTimeout: true} {
+		server := &Server{}
+		run := waitingRun(t, server, "stored", "org", "openai-gpt-5.6-sol")
+		run.state.Resolution = startLimitedRequest(t)
+		run.pair.Pair, run.attempts = run.state.Pair, -1 // Its call is logged.
+		if _, again := run.next(outcome.Raise(failure), answeredContext(nil)); again != retried || run.action != retryPair {
+			t.Errorf("%s: retried %t with action %d", failure.Answer.Message, again, run.action)
+		}
+		// The limit of a start counts by itself, for a call that runs on too.
+		if remembered := len(server.pairWaits.waiting) == 1; remembered != retried {
+			t.Errorf("%s: remembered %t", failure.Answer.Message, remembered)
+		}
+	}
+}
+
 func TestProviderPanicReachesTheOwner(t *testing.T) {
 	ctx := &requestContext{writer: &sessionResponse{}, request: httptest.NewRequest(http.MethodPost, "/v1/responses", nil)}
 	request, cancel := schemas.NewBifrostContextWithCancel(t.Context())

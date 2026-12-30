@@ -55,7 +55,8 @@ const (
 	permissionMaxReasoningEffort
 	permissionInstructions
 	permissionOnExceed
-	allPermissions     = permissionOnExceed | (permissionOnExceed - 1)
+	permissionFallbackAfter
+	allPermissions     = permissionFallbackAfter | (permissionFallbackAfter - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -86,13 +87,14 @@ var permissionSections = map[string]Permission{
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys | permissionDropParameters,
+	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackAfter | permissionFallbackOrder | permissionMissingEncryptionKeys | permissionDropParameters,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
 	"routing.affinity":              permissionAffinity,
 	"routing.nodes":                 permissionNodes,
 	"routing.retries":               permissionRetries,
 	"routing.fallbacks":             permissionFallbacks,
+	"routing.fallbackAfterSeconds":  permissionFallbackAfter,
 	"routing.fallbackOrder":         permissionFallbackOrder,
 	"routing.missingEncryptionKeys": permissionMissingEncryptionKeys,
 	"routing.dropParameters":        permissionDropParameters,

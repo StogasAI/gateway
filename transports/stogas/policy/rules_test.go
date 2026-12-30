@@ -357,9 +357,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h","routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h","routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0,"fallbackAfterSeconds":10}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"classification":[],"instructions":{},"redaction":{},"promptCaching":"off","routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"classification":[],"instructions":{},"redaction":{},"promptCaching":"off","routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2,"fallbackAfterSeconds":3600}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -384,8 +384,8 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 				t.Fatalf("required=%v: wrong active restrictions: %+v", withRequired, active)
 			}
 			// The smallest required value applies; the default rule's never does.
-			if want := map[bool][2]int{false: {3, 2}, true: {1, 0}}[withRequired]; active.Routing.Retries != want[0] || active.Routing.Fallbacks != want[1] {
-				t.Fatalf("required=%v: retries=%d fallbacks=%d, want %v", withRequired, active.Routing.Retries, active.Routing.Fallbacks, want)
+			if got, want := [3]int{active.Routing.Retries, active.Routing.Fallbacks, *active.Routing.FallbackAfterSeconds}, map[bool][3]int{false: {3, 2, 3600}, true: {1, 0, 10}}[withRequired]; got != want {
+				t.Fatalf("required=%v: retries, fallbacks and the wait for a start are %v, want %v", withRequired, got, want)
 			}
 			if active.Routing.Admits(anyNames, &Path{Selection: Selection{ProviderKind: "azure"}}) == withRequired {
 				t.Fatal("wrong catalog restriction")
@@ -796,8 +796,8 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "classification", "export", "input.asciiOnly", "input.mediaTypes", "instructions",
 		"output.maxReasoningEffort", "output.maxTokens", "output.onExceed", "pacing", "promptCaching", "redaction",
-		"routing.dropParameters", "routing.fallbackOrder", "routing.fallbacks", "routing.filter", "routing.missingEncryptionKeys",
-		"routing.nodes", "routing.retries", "screening", "textExtraction.office", "textExtraction.pdf", "textExtraction.text",
+		"routing.dropParameters", "routing.fallbackAfterSeconds", "routing.fallbackOrder", "routing.fallbacks", "routing.filter",
+		"routing.missingEncryptionKeys", "routing.nodes", "routing.retries", "screening", "textExtraction.office", "textExtraction.pdf", "textExtraction.text",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
 	}; !slices.Equal(names, want) {
 		t.Fatalf("names %q", names)
@@ -831,7 +831,7 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"'tools' in request.params","routing":{"fallbacks":0},"timeouts":{"totalSeconds":60}}}}`,
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"outputIdleSeconds":60}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","nodes":{"allow":["provider:openai"]},"retries":2},"timeouts":{"outputIdleSeconds":60}}}}`,
+		`{"rules":{"r":{"when":"provider.id == 'openai'","routing":{"filter":"deployment.id != 'x'","nodes":{"allow":["provider:openai"]},"retries":2,"fallbackAfterSeconds":10},"timeouts":{"outputIdleSeconds":60}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err != nil {
 			t.Fatalf("stable setting rejected: %s: %v", raw, err)

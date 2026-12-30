@@ -318,14 +318,13 @@ func TestTheOutputIdleLimitEndsAStreamBeforeItsFirstOutput(t *testing.T) {
 			if answers {
 				limit = time.Hour
 			}
-			abort := providerutils.NewAttemptAbort(limit)
-			ctx.SetValue(schemas.BifrostContextKeyStreamAttemptAbort, abort)
+			LimitStream(ctx, limit, 0, false, nil)
 			stream, failure := testProviders(t, schemas.Anthropic, server.URL).Stream(ctx, testCall(schemas.Anthropic, "claude-haiku-5-5", false, true))
 			if answers {
 				if failure != nil {
 					t.Fatalf("a stream that answered in time failed: %+v", failure.Error)
 				}
-				abort.Expire()
+				providerutils.AttemptAbortFromContext(ctx).Expire()
 				close(late)
 				streamChunks(t, stream)
 				return

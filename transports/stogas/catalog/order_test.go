@@ -447,7 +447,7 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 		resolved, err := ResolveRequest(RequestInput{
 			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
-			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment, _ *policy.Timeouts) (FailureCause, error) {
+			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment, _ CallWaits) (FailureCause, error) {
 				if slices.Contains(test.waits, provider) {
 					return AccountFailure, waiting
 				}
@@ -485,7 +485,7 @@ func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
 		_, err := ResolveRequest(RequestInput{
 			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "anthropic": {0}},
-			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment, _ *policy.Timeouts) (FailureCause, error) {
+			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment, _ CallWaits) (FailureCause, error) {
 				if provider == schemas.OpenAI && index == 0 {
 					return test.cause, errors.New("waiting")
 				}
@@ -502,33 +502,43 @@ func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
 	}
 }
 
-// The memory of failed calls gets the time that the policies of each pair give a call.
-func TestAPairIsJudgedByItsOwnTimeLimits(t *testing.T) {
+// Each pair waits for its call as its own policies say, and the memory of failed calls is asked with
+// that. Only a stream has a start to wait for, and only one that must start before its output is due.
+func TestEachPairWaitsAsItsOwnPoliciesSay(t *testing.T) {
 	loadTestCatalog(t)
-	for _, limits := range [][]*policy.Timeouts{
-		{{OutputIdleSeconds: new(10)}, {OutputIdleSeconds: new(20)}, nil},
-		{nil, {TotalSeconds: new(30)}, nil},
+	policies := []struct {
+		timeouts      *policy.Timeouts
+		fallbackAfter *int
+	}{
+		{&policy.Timeouts{OutputIdleSeconds: new(10)}, new(5)},
+		{&policy.Timeouts{TotalSeconds: new(30)}, new(30)},
+		{nil, new(3599)},
+	}
+	for stream, want := range map[bool][]CallWaits{
+		false: {{Output: 10 * time.Second}, {Output: 30 * time.Second}, {Output: time.Hour}},
+		true:  {{Output: 10 * time.Second, Start: 5 * time.Second}, {Output: 30 * time.Second}, {Output: time.Hour, Start: 3599 * time.Second}},
 	} {
-		withLimits := func(index int) *policy.Config {
-			config := policyConfig(3)
-			config.Timeouts = limits[index]
-			return config
-		}
-		var asked []*policy.Timeouts
-		_, err := ResolveRequest(RequestInput{
-			Body: []byte(`{"input":"hello","model":"deployment:openai-gpt-5.6-sol"}`), Method: "POST", Path: "/v1/responses", Policy: policyConfig(3),
+		var asked []CallWaits
+		resolved, err := ResolveRequest(RequestInput{
+			Body:   fmt.Appendf(nil, `{"input":"hello","model":"deployment:openai-gpt-5.6-sol","stream":%t}`, stream),
+			Method: "POST", Path: "/v1/responses", Policy: policyConfig(3),
 			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
-				return RequestPolicy{Config: withLimits(index)}, nil
+				config := policyConfig(3)
+				config.Timeouts, config.Routing.FallbackAfterSeconds = policies[index].timeouts, policies[index].fallbackAfter
+				return RequestPolicy{Config: config}, nil
 			},
-			PairWaits: func(_ schemas.ModelProvider, _ int, _ Deployment, timeouts *policy.Timeouts) (FailureCause, error) {
-				asked = append(asked, timeouts)
+			PairWaits: func(_ schemas.ModelProvider, _ int, _ Deployment, waits CallWaits) (FailureCause, error) {
+				asked = append(asked, waits)
 				return AccountFailure, errors.New("waiting")
 			},
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		// The last pair gets its call whatever its earlier calls did.
-		if want := limits[:2]; err != nil || !reflect.DeepEqual(asked, want) {
-			t.Fatalf("the memory got %v, want %v, error %v", asked, want, err)
+		if got := append(asked, resolved.CallWaits()); resolved.Streams() != stream || !reflect.DeepEqual(got, want) {
+			t.Errorf("stream %t: the pairs wait %v, want %v", stream, got, want)
 		}
 	}
 }

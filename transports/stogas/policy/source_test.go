@@ -180,6 +180,7 @@ func TestSavedSourceRejectsMalformedRuntimePolicy(t *testing.T) {
 		`{"routing":{"retries":-1}}`, `{"routing":{"retries":4}}`, `{"routing":{"retries":1.5}}`, `{"routing":{"retries":null}}`,
 		`{"routing":{"fallbacks":-1}}`, `{"routing":{"fallbacks":3}}`, `{"routing":{"fallbacks":null}}`,
 		`{"routing":{"fallbacks":{"maxPreDispatchCandidates":2}}}`,
+		`{"routing":{"fallbackAfterSeconds":0}}`, `{"routing":{"fallbackAfterSeconds":3601}}`, `{"routing":{"fallbackAfterSeconds":null}}`,
 		`{"routing":{"fallbackOrder":"account"}}`, `{"routing":{"fallbackOrder":""}}`, `{"routing":{"fallbackOrder":null}}`, `{"routing":{"fallbackOrder":1}}`,
 		// A model belongs to several groups, and every candidate of a request for a group shares it.
 		`{"routing":{"fallbackOrder":"groups"}}`,

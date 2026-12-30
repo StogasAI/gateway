@@ -2,6 +2,7 @@ package policy
 
 import (
 	"cmp"
+	"time"
 	_ "time/tzdata"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
@@ -10,15 +11,18 @@ import (
 // Nodes limit what a request can use, by the lists of each policy,
 // which must all admit a deployment. Retries repeat a call to the same
 // deployment and credential. Fallbacks move to another pair, so a request
-// calls at most three pairs; what failed decides which pair follows. Query
-// sorts candidates, and Affinity says which value its random() and balanced
-// credential lists draw from. Sorting never adds a deployment that lists,
-// filters or credentials exclude.
+// calls at most three pairs; what failed decides which pair follows, and
+// FallbackAfterSeconds counts a stream that starts too late as a failure.
+// Query sorts candidates, and Affinity says which value its random() and
+// balanced credential lists draw from. Sorting never adds a deployment that
+// lists, filters or credentials exclude.
 type Routing struct {
 	Nodes     []*NodeLists `json:"nodes,omitempty"`
 	Fallbacks int          `json:"fallbacks"`
 	Query     *Query       `json:"query"`
 	Retries   int          `json:"retries"`
+	// FallbackAfterSeconds is nil where no policy sets it, which waits as long as the timeouts allow.
+	FallbackAfterSeconds *int `json:"fallbackAfterSeconds,omitempty"`
 	// Affinity is "" where no policy sets it, which draws as AffinityConversation does.
 	Affinity string `json:"affinity,omitempty"`
 	// FallbackOrder is "" where no policy sets it, which orders as FallbackOrderFailure does.
@@ -77,6 +81,15 @@ const (
 	MissingEncryptionKeysRefuse = "refuse"
 )
 
+// FallbackAfter is how long a stream's model may take to start before the request's next pair is
+// called, or zero where no policy limits it.
+func (r *Routing) FallbackAfter() time.Duration {
+	if r.FallbackAfterSeconds == nil {
+		return 0
+	}
+	return time.Duration(*r.FallbackAfterSeconds) * time.Second
+}
+
 // RefusesMissingKeys reports whether a pair that lacks a key refuses the request.
 func (r *Routing) RefusesMissingKeys() bool {
 	return r.MissingEncryptionKeys == MissingEncryptionKeysRefuse
@@ -91,6 +104,7 @@ func (r *Routing) validate() error {
 	return cmp.Or(
 		setting.Range("retries", &r.Retries, 0, MaxRetries),
 		setting.Range("fallbacks", &r.Fallbacks, 0, MaxFallbacks),
+		setting.Range("fallbackAfterSeconds", r.FallbackAfterSeconds, 1, maxWaitSeconds),
 		setting.Choice("affinity", r.Affinity, AffinityConversation, AffinityNone),
 		setting.Choice("fallbackOrder", r.FallbackOrder, fallbackOrders...),
 		setting.Choice("missingEncryptionKeys", r.MissingEncryptionKeys, MissingEncryptionKeysSkip, MissingEncryptionKeysRefuse),

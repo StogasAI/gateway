@@ -459,7 +459,7 @@ func signInFailure(err error) *schemas.BifrostError {
 // the deployment's hosting, and this adds what depends on the secret.
 func newCloudAccount(ctx *schemas.BifrostContext, state *State, signIns cloudSignIns) (providerAccount, error) {
 	resolution, authorization := state.Resolution, state.Authorization
-	streaming := resolution.RequestType == schemas.ChatCompletionStreamRequest || resolution.RequestType == schemas.ResponsesStreamRequest
+	streaming := resolution.Streams()
 	request, err := newCloudRequest(resolution.Provider, authorization.OrganizationID, authorization.UpstreamByokSecret, authorization.UpstreamByokTarget, resolution.Deployment, streaming, signIns)
 	if err != nil {
 		return providerAccount{}, err

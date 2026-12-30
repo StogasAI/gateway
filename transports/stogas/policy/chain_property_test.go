@@ -185,6 +185,7 @@ var requirementChoices = []struct {
 	{"routing.dropParameters", []any{true, false, map[string]any{"deny": []string{"seed"}}, map[string]any{"allow": []string{"seed", "unknown_fields"}}}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
+	{"routing.fallbackAfterSeconds", []any{5, 60, 3600}},
 	{"timeouts.totalSeconds", []any{30, 600, 3600}},
 	{"timeouts.outputIdleSeconds", []any{15, 300, 3600}},
 }

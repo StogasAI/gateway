@@ -114,6 +114,27 @@ func StreamStarting(chunk *schemas.BifrostStreamChunk) bool {
 		(chunk.BifrostChatResponse == nil || !geminiprovider.CallsOwnTool(chunk.BifrostChatResponse))
 }
 
+// modelRuns reports whether a chunk that comes before the first output shows that the model runs,
+// which can be long before that output: many models start an item or a message, then reason in
+// silence. What a provider sends as it takes a request shows nothing yet, such as a created response
+// or the results of Azure's content filter, which come without a choice. A provider that states usage
+// charges for the call, which nothing can follow then.
+func modelRuns(chunk *schemas.BifrostStreamChunk) bool {
+	if chat := chunk.BifrostChatResponse; chat != nil {
+		return len(chat.Choices) > 0 || chat.Usage != nil
+	}
+	event := chunk.BifrostResponsesStreamResponse
+	if event == nil {
+		return false
+	}
+	switch event.Type {
+	case schemas.ResponsesStreamResponseTypeCreated, schemas.ResponsesStreamResponseTypeQueued,
+		schemas.ResponsesStreamResponseTypeInProgress, schemas.ResponsesStreamResponseTypePing:
+		return event.Response != nil && event.Response.Usage != nil
+	}
+	return true
+}
+
 func endsStream(chunk *schemas.BifrostStreamChunk) bool {
 	if response := chunk.BifrostChatResponse; response != nil {
 		return slices.ContainsFunc(response.Choices, func(choice schemas.BifrostResponseChoice) bool { return choice.FinishReason != nil })

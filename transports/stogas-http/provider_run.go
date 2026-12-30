@@ -124,7 +124,7 @@ func (r *providerRun) bind(resolution *catalog.ResolvedRequest) error {
 	next := &providerPair{
 		ctx: schemas.NewBifrostContext(r.request, schemas.NoDeadline), number: r.pairs,
 		ownKey: r.keyConfig.UsesBYOK(string(resolution.Provider), resolution.CredentialIndex),
-		waits:  pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID, resolution.RequestTimeouts()),
+		waits:  pairWaitKey(r.keyConfig, resolution.Provider, resolution.CredentialIndex, resolution.Deployment.ID, resolution.CallWaits()),
 	}
 	// A bridged request calls its provider with Chat Completions.
 	next.ctx.SetValue(schemas.BifrostContextKeyHTTPRequestType, resolution.WireRequestType())
@@ -463,7 +463,12 @@ func (r *providerRun) next(failure *schemas.BifrostError, attempt *schemas.Bifro
 		r.local = err
 		return 0, false
 	}
-	step, wait := nextStep(r.action, r.retries, r.pair.Resolution.Retries(),
+	retries := r.pair.Resolution.Retries()
+	if outcome.Raised(failure) == stogas.ErrSlowStart {
+		// Its policies asked for another pair by now, so none of them is for this one.
+		retries = 0
+	}
+	step, wait := nextStep(r.action, r.retries, retries,
 		func() (time.Duration, bool) { return retryWait(r.retrySeed(), r.retries, failure) }, r.client.responseWait.remaining(),
 		r.plan.HasNextPair())
 	switch step {
@@ -646,16 +651,17 @@ func (r *providerRun) pause(wait, idle time.Duration, stops bool) (started, limi
 //
 // A call with the customer's own credential stops when it sends no output
 // within its output idle window, and fails with output_timeout, which a retry
-// or a fallback follows when one is left. The customer's provider bills that
-// credential for the work the call did. A call with our credential runs on,
-// because its provider bills us for that work and reports no usage that we
-// could bill.
+// or a fallback follows when one is left. While another pair is left, a stream
+// also stops when its model does not start within routing.fallbackAfterSeconds.
+// The customer's provider bills that credential for the work the call did. A
+// call with our credential runs on, because its provider bills us for that work
+// and reports no usage that we could bill.
 func startProviderCall[T any](r *providerRun, wait time.Duration, call providerCall[T]) <-chan providerResult[T] {
 	if r.plan != nil && !r.plan.HasNextPair() {
 		r.releasePlan()
 		r.hold()
 	}
-	stops := r.pair.ownKey
+	stops, follows := r.pair.ownKey, r.plan.HasNextPair()
 	var limited time.Duration
 	if authorization := r.pair.Authorization; authorization != nil {
 		limited = time.Until(authorization.StartAt)
@@ -698,23 +704,29 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		if server != nil {
 			defer server.providerCalls.begin(provider, time.Now())()
 		}
-		_, streamed := any(result.response).(stogas.ProviderStream)
-		var stopped func() bool
-		if outputLimited {
-			stopped = limitOutput(attempt, idle, streamed)
+		output := idle
+		if !outputLimited {
+			output = 0
+		}
+		var endLimits func() *outcome.Error
+		if _, streamed := any(result.response).(stogas.ProviderStream); streamed {
+			endLimits = r.limitStream(attempt, output, stops && follows).End
+		} else {
+			endLimits = limitReply(attempt, output)
 		}
 		result.response, result.failure = call(attempt, request)
+		overdue := endLimits()
 		// A failure that reports usage ran, whatever stopped it.
-		atLimit := stopped != nil && stopped() && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
+		atLimit := overdue != nil && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
 		switch {
 		case atLimit:
 			// It ends as a provider's timeout, so a retry or a fallback follows it when one is left.
 			var none T
-			result.response, result.failure = none, outcome.Raise(stogas.ErrOutputTimeout)
+			result.response, result.failure = none, outcome.Raise(overdue)
 			if state.Attempts.Count() > attempts {
 				state.Attempts.FailLast(result.failure)
 			}
-		case stopped != nil && result.failure == nil:
+		case outputLimited && result.failure == nil:
 			// The call's first output starts its idle window.
 			deadline.observe(time.Now())
 		}
@@ -726,20 +738,40 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 	return ready
 }
 
-// limitOutput stops a call that sends no output within idle and returns a
-// test of whether the call that returned was stopped. Core stops a stream
-// that gets no output in time (stogas.Runtime.Stream); a buffered call has no
-// output before its response, so a timer cancels it. A buffered call whose
-// timer fired counts as stopped even when its response came in at that
-// moment, because its context is cancelled.
-func limitOutput(attempt *schemas.BifrostContext, idle time.Duration, streamed bool) func() bool {
-	if streamed {
-		abort := providerutils.NewAttemptAbort(idle)
-		attempt.SetValue(schemas.BifrostContextKeyStreamAttemptAbort, abort)
-		return abort.Fired
+// limitReply ends a buffered call that has no response within output, unless that is zero. Such a
+// call has no output before its response, so a timer cancels it. The returned function stops the
+// limit, and returns its error if it ended the call. A call whose timer fired counts as ended even
+// when its response came in at that moment, because its context is cancelled.
+func limitReply(attempt *schemas.BifrostContext, output time.Duration) (end func() *outcome.Error) {
+	if output == 0 {
+		return func() *outcome.Error { return nil }
 	}
-	timer := time.AfterFunc(idle, attempt.Cancel)
-	return func() bool { return !timer.Stop() }
+	timer := time.AfterFunc(output, attempt.Cancel)
+	return func() *outcome.Error {
+		if timer.Stop() {
+			return nil
+		}
+		return stogas.ErrOutputTimeout
+	}
+}
+
+// limitStream limits the call of a stream: the time to its first output, unless output is zero, and
+// the time until its model starts, after which it ends when ends is set. The memory of failed calls
+// learns whether the model started in time. A caller whose own wait ends before then learns nothing
+// about the pair.
+func (r *providerRun) limitStream(attempt *schemas.BifrostContext, output time.Duration, ends bool) *stogas.StreamLimits {
+	start := r.pair.Resolution.CallWaits().Start
+	if r.server == nil || start >= r.client.responseWait.remaining() {
+		start = 0
+	}
+	key := r.pair.waits.start()
+	return stogas.LimitStream(attempt, output, start, ends, func(inTime bool) {
+		if inTime {
+			r.server.pairWaits.clear(key)
+		} else {
+			r.server.pairWaits.fail(key, time.Time{}, catalog.DeploymentFailure, stogas.ErrSlowStart.Answer)
+		}
+	})
 }
 
 // runProvider calls the bound pair, and the pairs after it, until a call
@@ -827,8 +859,11 @@ func (r *providerRun) retire(p *providerPair) {
 
 // commit keeps the bound pair after its call succeeded.
 func (r *providerRun) commit() {
-	inTime := !r.client.responseWait.timedOut() && r.state.ClientStopped().IsZero()
-	r.server.pairWaits.clear(r.pair.waits, inTime)
+	r.server.pairWaits.clear(r.pair.waits.general())
+	// An answer that came after the caller's wait leaves what the memory holds of that wait.
+	if !r.client.responseWait.timedOut() && r.state.ClientStopped().IsZero() {
+		r.server.pairWaits.clear(r.pair.waits.output())
+	}
 	r.releasePlan()
 	previous := [...]*providerPair{r.held, r.called, r.attempted}
 	r.held, r.called, r.attempted, r.last, r.lastCtx = r.pair, r.pair, r.pair, nil, nil

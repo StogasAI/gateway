@@ -130,6 +130,8 @@ type sourceBody struct {
 		Affinity  string     `json:"affinity"`
 		Retries   *int       `json:"retries"`
 		Fallbacks *int       `json:"fallbacks"`
+		// FallbackAfterSeconds limits the start of a stream while a fallback is left.
+		FallbackAfterSeconds *int `json:"fallbackAfterSeconds"`
 		// FallbackOrder is which pair a fallback calls: see the FallbackOrder constants.
 		FallbackOrder string `json:"fallbackOrder"`
 		// MissingEncryptionKeys is skip or refuse: see the MissingEncryptionKeys constants.
@@ -380,6 +382,7 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 		if set.Fallbacks != nil {
 			config.Routing.Fallbacks = *set.Fallbacks
 		}
+		config.Routing.FallbackAfterSeconds = set.FallbackAfterSeconds
 		config.Routing.Affinity, config.Routing.FallbackOrder = set.Affinity, set.FallbackOrder
 		config.Routing.MissingEncryptionKeys, config.Routing.DropParameters = set.MissingEncryptionKeys, set.DropParameters
 	}

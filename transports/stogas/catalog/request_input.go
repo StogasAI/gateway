@@ -101,10 +101,10 @@ type RequestInput struct {
 	// It runs before any redaction or tokenization and must not place a hold.
 	CheckCandidate func(schemas.ModelProvider, int, Deployment) error
 	// PairWaits refuses a planned pair whose earlier calls failed, with the cause of their
-	// failure, for a request whose policies give a call these time limits. The plan asks only
-	// while another pair remains, and the refusal uses the pair's place, so the request's last
-	// pair still gets its call.
-	PairWaits func(schemas.ModelProvider, int, Deployment, *policy.Timeouts) (FailureCause, error)
+	// failure, for a request whose policies wait this long for a call. The plan asks only while
+	// another pair remains, and the refusal uses the pair's place, so the request's last pair still
+	// gets its call.
+	PairWaits func(schemas.ModelProvider, int, Deployment, CallWaits) (FailureCause, error)
 	// PairSkipped receives, in order, each failure of a planned pair before
 	// its call: a credential check or preparation that refused it. The caller
 	// ranks these with its calls' failures.
@@ -128,6 +128,22 @@ type RequestInput struct {
 	// ReadPDF calls read, which waits for a separate program to read a PDF, once the gateway has
 	// room for one more. Its error ends the request. Nil calls read at once.
 	ReadPDF func(read func(context.Context)) error
+}
+
+// CallWaits are how long the policies of a pair wait for a call of it: for its first output, and for
+// the start of its stream while another pair is left, which is zero where it may start at any time
+// before that output.
+type CallWaits struct{ Output, Start time.Duration }
+
+func callWaits(config *policy.Config, stream bool) CallWaits {
+	if config == nil {
+		return CallWaits{Output: (*policy.Timeouts)(nil).FirstOutput()}
+	}
+	waits := CallWaits{Output: config.Timeouts.FirstOutput()}
+	if start := config.Routing.FallbackAfter(); stream && start < waits.Output {
+		waits.Start = start
+	}
+	return waits
 }
 
 // PlannedPair is a deployment and credential pair the request may try, with

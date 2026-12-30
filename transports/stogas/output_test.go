@@ -431,7 +431,8 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 }
 
 // TestStreamStartingHoldsUntilOutputOrTheEnd checks which chunks a call that stops itself holds, so
-// that another call can follow it: those before its first output that do not end the stream.
+// that another call can follow it: those before its first output that do not end the stream. Of
+// these, it checks which show that the model runs.
 func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 	event := func(event schemas.BifrostResponsesStreamResponse) *schemas.BifrostStreamChunk {
 		return &schemas.BifrostStreamChunk{BifrostResponsesStreamResponse: &event}
@@ -451,17 +452,31 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 		return chunk
 	}
 	empty := &schemas.BifrostResponsesResponse{}
-	for name, chunk := range map[string]*schemas.BifrostStreamChunk{
-		"a response's start":    event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated, Response: empty}),
-		"a reasoning's start":   event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: sealed}),
-		"a ping":                event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypePing}),
-		"Claude's empty update": event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`}}),
-		"a role":                chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: new("assistant"), Content: new("")})),
-		"no choice":             chat(),
-		"Gemini's empty text":   gemini(`{"text":""}`),
+	billed := chat()
+	billed.BifrostChatResponse.Usage = &schemas.BifrostLLMUsage{PromptTokens: 25}
+	for name, test := range map[string]struct {
+		chunk *schemas.BifrostStreamChunk
+		runs  bool
+	}{
+		"a response's start":      {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated, Response: empty}), false},
+		"a response in the queue": {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeQueued, Response: empty}), false},
+		"a response in progress":  {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeInProgress, Response: empty}), false},
+		"Claude's start": {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeCreated, Response: &schemas.BifrostResponsesResponse{
+			Usage: &schemas.ResponsesResponseUsage{InputTokens: 25},
+		}}), true},
+		"a reasoning's start":   {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeOutputItemAdded, Item: sealed}), true},
+		"a ping":                {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypePing}), false},
+		"Claude's empty update": {event(schemas.BifrostResponsesStreamResponse{Type: schemas.ResponsesStreamResponseTypeProviderRawEvent, ExtraFields: schemas.BifrostResponseExtraFields{RawResponse: `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`}}), true},
+		"a role":                {chat(delta(schemas.ChatStreamResponseChoiceDelta{Role: new("assistant"), Content: new("")})), true},
+		"no choice":             {chat(), false},
+		"usage alone":           {billed, true},
+		"Gemini's empty text":   {gemini(`{"text":""}`), true},
 	} {
-		if !StreamStarting(chunk) {
+		if !StreamStarting(test.chunk) {
 			t.Errorf("%s ends the wait for output", name)
+		}
+		if modelRuns(test.chunk) != test.runs {
+			t.Errorf("%s shows that the model runs: %t", name, !test.runs)
 		}
 	}
 	for name, chunk := range map[string]*schemas.BifrostStreamChunk{

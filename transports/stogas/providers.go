@@ -172,8 +172,8 @@ func (p providers) Call(ctx *schemas.BifrostContext, request *schemas.BifrostReq
 }
 
 // Stream sends a request to its provider and returns once the provider sent its first output, so
-// that a call which fails before it can still be followed by another. A policy's output idle limit
-// (utils.AttemptAbort) ends the wait for that output. ctx is the call's own.
+// that a call which fails before it can still be followed by another. The limits of ctx, which is
+// the call's own, end the wait for that output (LimitStream).
 func (p providers) Stream(ctx *schemas.BifrostContext, request *schemas.BifrostRequest) (ProviderStream, *schemas.BifrostError) {
 	call, failure := p.begin(ctx, request)
 	if failure != nil {
@@ -221,38 +221,38 @@ func startedReply(started []*schemas.BifrostStreamChunk) *schemas.BifrostRespons
 }
 
 // startStream reads a stream up to its first output. Core's own goroutine ends the stream when its
-// context or its wait for that output does, so the read never outlives them.
+// context or its limits do, so the read never outlives them.
 func startStream(ctx *schemas.BifrostContext, chunks chan *schemas.BifrostStreamChunk) (started []*schemas.BifrostStreamChunk, failure *schemas.BifrostError) {
-	output := false
+	limits, output := streamLimits(ctx), false
 	for chunk := range chunks {
 		if failure = chunk.BifrostError; failure != nil {
 			break
 		}
 		started = append(started, chunk)
-		if output = !StreamStarting(chunk); output {
+		output = !StreamStarting(chunk)
+		if output || modelRuns(chunk) {
+			limits.noteStart()
+		}
+		if output {
 			break
 		}
 	}
-	abort := utils.AttemptAbortFromContext(ctx)
-	timedOut := !abort.Disarm()
-	if failure == nil && !timedOut && (output || ctx.Err() == nil) {
+	overdue := limits.End()
+	if failure == nil && overdue == nil && (output || ctx.Err() == nil) {
 		return started, nil
 	}
 	for range chunks {
 		// Core's goroutine still sends what it read, and until it ends the usage can change.
 	}
 	switch {
-	case timedOut:
-		failure = outcome.Raise(ErrOutputTimeout)
+	case overdue != nil:
+		failure = outcome.Raise(overdue)
 		attachReportedUsage(ctx, failure)
 	case failure == nil:
 		failure = StoppedCallChunk(ctx).BifrostError
 	}
 	return nil, failure
 }
-
-// ErrOutputTimeout ends a call that sent no output within its policy's output idle limit.
-var ErrOutputTimeout = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider sent no output within the output idle limit.")
 
 // providerCall is one call of a provider, which the record of its request shows as an attempt.
 type providerCall struct {
