@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -141,6 +142,59 @@ func TestWordTextFollowsTheDocument(t *testing.T) {
 		"[^2]: A footnote.\nIts second paragraph.\n\n[^e2]: A endnote.\nIts second paragraph."
 	if got != want {
 		t.Fatalf("wrong text:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A page header or footer often holds what no other line says, such as the sender of a letter.
+// Sections and page styles keep copies of it, and a file names parts that it does not have.
+func TestPageHeadersAndFootersShowOnce(t *testing.T) {
+	const wordSpace = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
+	paragraph := func(text string) string { return `<w:p><w:r><w:t>` + text + `</w:t></w:r></w:p>` }
+	margin := func(kind, content string) string {
+		return `<w:` + kind + ` ` + wordSpace + `>` + content + `</w:` + kind + `>`
+	}
+	relationships := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
+	for i, part := range [][2]string{
+		{"header", "header10.xml"}, {"header", "header2.xml"}, {"header", "header1.xml"}, {"header", "header3.xml"},
+		{"header", "header1.xml"}, {"header", "missing.xml"}, {"footer", "footer1.xml"}, {"footer", "footer2.xml"},
+	} {
+		relationships += `<Relationship Id="rId` + strconv.Itoa(i) + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/` + part[0] + `" Target="` + part[1] + `"/>`
+	}
+	document := word(t, paragraph("The body.")+`<w:sectPr><w:headerReference w:type="default"/></w:sectPr>`,
+		"word/_rels/document.xml.rels", relationships+`</Relationships>`,
+		"word/header1.xml", margin("hdr", paragraph("Acme GmbH")+paragraph("Hauptstr. 1")),
+		"word/header2.xml", margin("hdr", paragraph("Acme GmbH")+paragraph("Hauptstr. 1")),
+		"word/header3.xml", margin("hdr", `<w:p/>`),
+		"word/header10.xml", margin("hdr", paragraph("Contract 4711")),
+		"word/footer1.xml", margin("ftr", `<w:tbl><w:tr><w:tc>`+paragraph("IBAN DE02")+`</w:tc><w:tc>`+paragraph("Page 1")+`</w:tc></w:tr></w:tbl>`),
+		// A header and a footer of the same text are two places.
+		"word/footer2.xml", margin("ftr", paragraph("Contract 4711")))
+	open := `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text>`
+	content := open + `<text:p>The body.</text:p></office:text></office:body></office:document-content>`
+	styles := `<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">` +
+		`<office:automatic-styles><style:page-layout><style:header-style/><style:footer-style/></style:page-layout></office:automatic-styles><office:master-styles>` +
+		`<style:master-page style:name="Standard"><style:header><text:p>Acme GmbH</text:p><text:p>Hauptstr. 1</text:p></style:header>` +
+		`<style:header-left style:display="false"><text:p>Never shown</text:p></style:header-left><style:header-first><text:p>Contract 4711</text:p></style:header-first>` +
+		`<style:footer><table:table><table:table-row><table:table-cell><text:p>IBAN DE02</text:p></table:table-cell><table:table-cell><text:p>Page <text:page-number>1</text:page-number></text:p></table:table-cell></table:table-row></table:table></style:footer></style:master-page>` +
+		`<style:master-page style:name="Landscape"><style:header><text:p>Acme GmbH</text:p><text:p>Hauptstr. 1</text:p></style:header><style:header-left/><style:footer><text:p>Contract 4711</text:p></style:footer></style:master-page>` +
+		`</office:master-styles></office:document-styles>`
+	want := "Header:\nAcme GmbH\nHauptstr. 1\n\nHeader:\nContract 4711\n\nThe body.\n\nFooter:\n| IBAN DE02 | Page 1 |\n| --- | --- |\n\nFooter:\nContract 4711"
+	for name, file := range map[string][]byte{
+		"Word":         document,
+		"OpenDocument": archive(t, "content.xml", content, "styles.xml", styles),
+	} {
+		if got, err := extractOffice(file, officeDocument, nil); err != nil || got != want {
+			t.Errorf("%s: %v, wrong text:\n%q\nwant\n%q", name, err, got, want)
+		}
+	}
+	for name, file := range map[string][]byte{
+		"a Word header that ends early": word(t, paragraph("The body."), "word/_rels/document.xml.rels", relationships+`</Relationships>`, "word/header1.xml", `<w:hdr><w:p>`),
+		"page styles that end early":    archive(t, "content.xml", content, "styles.xml", styles[:len(styles)-40]),
+		"a body that ends early":        archive(t, "content.xml", strings.TrimSuffix(content, `</office:document-content>`)),
+	} {
+		if _, err := extractOffice(file, officeDocument, nil); err != errOfficeUnreadable {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

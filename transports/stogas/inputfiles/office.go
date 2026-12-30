@@ -3,11 +3,14 @@ package inputfiles
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"io"
+	"maps"
 	"math"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -206,6 +209,8 @@ type officeReader struct {
 	budget int64
 	out    officeText
 	retain func(int) error
+	// margins holds the page headers and footers that are written.
+	margins map[string]bool
 }
 
 // officeText collects a file's text within officeTextBytes.
@@ -590,14 +595,17 @@ func (b *officeBlocks) endTable() {
 	b.place(table.markdown(), false)
 }
 
-// wordDocument reads a Word document: its body, then the footnotes and endnotes that the body
-// refers to. Headers, footers and comments are left out.
+// wordDocument reads a Word document: its page headers, its body, the footnotes and endnotes that
+// the body refers to, and its page footers. Comments are left out.
 func (r *officeReader) wordDocument(body *officeXML, relationships map[string]officeRelationship) error {
 	styles, err := r.wordStyles(related(relationships, "styles"))
 	if err != nil {
 		return err
 	}
 	blocks := &officeBlocks{out: &r.out}
+	if err := r.wordMargins("Header", relationships, blocks, styles); err != nil {
+		return err
+	}
 	if err := r.wordPart(body, blocks, styles, false, ""); err != nil {
 		return err
 	}
@@ -613,7 +621,55 @@ func (r *officeReader) wordDocument(body *officeXML, relationships map[string]of
 			return err
 		}
 	}
+	return r.wordMargins("Footer", relationships, blocks, styles)
+}
+
+// wordMargins writes the page headers or the page footers, which are parts of their own.
+func (r *officeReader) wordMargins(label string, relationships map[string]officeRelationship, blocks *officeBlocks, styles map[string]wordStyle) error {
+	kind := strings.ToLower(label)
+	names := make(map[string]bool)
+	for _, relationship := range relationships {
+		if relationship.kind == kind {
+			names[relationship.target] = true
+		}
+	}
+	// header2.xml comes before header10.xml.
+	ordered := slices.SortedFunc(maps.Keys(names), func(a, b string) int {
+		return cmp.Or(len(a)-len(b), strings.Compare(a, b))
+	})
+	for _, name := range ordered {
+		part, err := r.part(name)
+		if err != nil {
+			return err
+		}
+		if part == nil {
+			continue
+		}
+		var lines []string
+		blocks.emit = func(text string, _ bool) { lines = append(lines, text) }
+		err = r.wordPart(part, blocks, styles, false, "")
+		blocks.emit = nil
+		if err != nil {
+			return err
+		}
+		r.margin(label, lines)
+	}
 	return nil
+}
+
+// margin writes a page header or footer under its label. It can hold what no other line says,
+// such as the sender of a letter or a contract's number. Sections and page styles hold copies of
+// it, so each text is written once.
+func (r *officeReader) margin(label string, lines []string) {
+	text := label + ":\n" + strings.Join(lines, "\n")
+	if len(lines) == 0 || r.margins[text] {
+		return
+	}
+	if r.margins == nil {
+		r.margins = make(map[string]bool)
+	}
+	r.margins[text] = true
+	r.out.block(text, false)
 }
 
 // wordStyle is what a paragraph style says of its paragraphs: a heading level from 1, or 0, and
@@ -1280,12 +1336,61 @@ func (r *officeReader) openDocument(declared officeKind) (officeKind, error) {
 	if kind != declared {
 		return kind, nil
 	}
-	return kind, r.openDocumentBody(part, kind)
+	var footers [][]string
+	if kind == officeDocument {
+		var headers [][]string
+		if headers, footers, err = r.openDocumentMargins(); err != nil {
+			return 0, err
+		}
+		for _, lines := range headers {
+			r.margin("Header", lines)
+		}
+	}
+	if err := r.openDocumentText(part, kind, nil); err != nil {
+		return 0, err
+	}
+	for _, lines := range footers {
+		r.margin("Footer", lines)
+	}
+	// Nothing but the ends of the outer elements follows the body.
+	return kind, part.each(func(xmlToken) error { return nil })
 }
 
-// openDocumentBody reads the body that just started.
-func (r *officeReader) openDocumentBody(part *officeXML, kind officeKind) error {
-	blocks := &officeBlocks{out: &r.out}
+// openDocumentMargins reads the page headers and page footers of a text document, which its page
+// styles hold. One that a page style does not show is left out.
+func (r *officeReader) openDocumentMargins() (headers, footers [][]string, err error) {
+	part, err := r.part("styles.xml")
+	if err != nil || part == nil {
+		return nil, nil, err
+	}
+	err = part.each(func(token xmlToken) error {
+		if token.kind != xmlStart {
+			return nil
+		}
+		var into *[][]string
+		switch string(token.name) {
+		case "header", "header-left", "header-first":
+			into = &headers
+		case "footer", "footer-left", "footer-first":
+			into = &footers
+		default:
+			return nil
+		}
+		if token.attr("display") == "false" {
+			return part.skip()
+		}
+		var lines []string
+		err := r.openDocumentText(part, officeDocument, func(text string, _ bool) { lines = append(lines, text) })
+		*into = append(*into, lines)
+		return err
+	})
+	return headers, footers, err
+}
+
+// openDocumentText reads the element that just started, such as the body or a page header, up to
+// its end. emit takes its blocks, in place of the file's text.
+func (r *officeReader) openDocumentText(part *officeXML, kind officeKind, emit func(text string, list bool)) error {
+	blocks := &officeBlocks{out: &r.out, emit: emit}
 	sheet := kind == officeSpreadsheet
 	var row csvRow
 	// rows and columns repeat the row or cell that is open.
@@ -1303,11 +1408,8 @@ func (r *officeReader) openDocumentBody(part *officeXML, kind officeKind) error 
 		blocks.emit = func(text string, _ bool) { r.out.line(text) }
 	}
 	repeated := func(start xmlToken, name string) int { return max(start.number(name, 1), 1) }
-	for {
+	for depth := part.depth; part.depth >= depth; {
 		token, err := part.next()
-		if err == io.EOF {
-			return nil
-		}
 		if err != nil {
 			return err
 		}
@@ -1450,4 +1552,5 @@ func (r *officeReader) openDocumentBody(part *officeXML, kind officeKind) error 
 			return r.out.err
 		}
 	}
+	return nil
 }
