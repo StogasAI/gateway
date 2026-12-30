@@ -156,16 +156,12 @@ func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
 		type message struct {
 			Content string `json:"content"`
 		}
-		type part struct {
-			Choices []struct {
-				Message, Delta message
-			}
-			Error struct{ Code, Type string }
-		}
 		var record struct {
 			Request  struct{ Messages []message }
-			Response part
-			Events   []part
+			Response struct {
+				Choices []struct{ Message message }
+				Error   struct{ Code, Type string }
+			}
 		}
 		select {
 		case body := <-receiver:
@@ -175,13 +171,10 @@ func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatalf("no record arrived: %+v", engine.Diagnostics())
 		}
-		for _, part := range append(record.Events, record.Response) {
-			for _, choice := range part.Choices {
-				reply += choice.Message.Content + choice.Delta.Content
-			}
-			reply += cmp.Or(part.Error.Code, part.Error.Type)
+		for _, choice := range record.Response.Choices {
+			reply += choice.Message.Content
 		}
-		return record.Request.Messages[0].Content, reply
+		return record.Request.Messages[0].Content, reply + cmp.Or(record.Response.Error.Code, record.Response.Error.Type)
 	}
 	for name, test := range map[string]struct {
 		redactions             []redaction.Options

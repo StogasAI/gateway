@@ -154,14 +154,8 @@ func (p *protobuf) contentAttributes(requestInterface, reason string, bodies *tr
 	}
 	list := p.beginList("gen_ai.output.messages")
 	switch {
-	case bodies.events != nil && claude:
-		p.claudeStream(bodies.events, finish)
 	case claude:
 		p.claudeMessage(members(bodies.response), finish)
-	case bodies.events != nil && responses:
-		p.responsesMessages(responsesStreamItems(bodies.events), finish)
-	case bodies.events != nil:
-		p.chatStream(bodies.events, finish)
 	case responses:
 		p.responsesMessages(elements(members(bodies.response)["output"]), finish)
 	default:
@@ -405,7 +399,7 @@ func (p *protobuf) chatMessage(message fields, finish []byte, choice fields) {
 	if len(choice) > 0 {
 		source = make(fields, len(message)+len(choice))
 		for key, value := range choice {
-			if key != "message" && key != "delta" {
+			if key != "message" {
 				source[key] = value
 			}
 		}
@@ -437,182 +431,6 @@ func (p *protobuf) chatMessage(message fields, finish []byte, choice fields) {
 	p.others(source, "name", "content", "refusal", "reasoning", "reasoning_content", "tool_calls", "tool_call_id",
 		"finish_reason", "parts")
 	p.put("}")
-}
-
-// joined is a value that the deltas of a stream build up: text, an object
-// whose members each build up, a list whose elements build up by their index,
-// or the last value of any other kind.
-type joined struct {
-	kind    byte
-	text    []byte
-	members map[string]*joined
-	indexed map[string]*joined
-	listed  []json.RawMessage
-	raw     json.RawMessage
-}
-
-// joinedText are the members whose strings arrive in pieces. Any other string,
-// such as an ID, a name or a type, arrives whole, and some providers repeat it
-// in every chunk, so its last value stands.
-var joinedText = [...]string{"content", "reasoning", "reasoning_content", "refusal", "arguments", "transcript", "data", "text", "summary"}
-
-// add joins one delta of the value, which its object holds under key.
-func (j *joined) add(key string, delta []byte) {
-	kind := byte('r')
-	switch {
-	case len(delta) == 0 || string(delta) == "null":
-		return
-	case delta[0] == '"':
-		kind = 's'
-	case delta[0] == '{':
-		kind = 'o'
-	case delta[0] == '[':
-		kind = 'l'
-	}
-	if j.kind != kind {
-		*j = joined{kind: kind}
-	}
-	switch kind {
-	case 's':
-		if piece := inner(delta); slices.Contains(joinedText[:], key) {
-			j.text = append(j.text, piece...)
-		} else if len(piece) > 0 || j.text == nil {
-			j.text = append(j.text[:0], piece...)
-		}
-	case 'o':
-		if j.members == nil {
-			j.members = map[string]*joined{}
-		}
-		for name, value := range members(delta) {
-			member := j.members[name]
-			if member == nil {
-				member = &joined{}
-				j.members[name] = member
-			}
-			member.add(name, value)
-		}
-	case 'l':
-		for _, element := range elements(delta) {
-			index := members(element)["index"]
-			if index == nil {
-				j.listed = append(j.listed, element)
-				continue
-			}
-			if j.indexed == nil {
-				j.indexed = map[string]*joined{}
-			}
-			current := j.indexed[string(index)]
-			if current == nil {
-				current = &joined{}
-				j.indexed[string(index)] = current
-			}
-			current.add("", element)
-		}
-	default:
-		j.raw = delta
-	}
-}
-
-// value is the joined value as JSON, and nil for one that no delta gave.
-func (j *joined) value() json.RawMessage {
-	switch j.kind {
-	case 's':
-		return slices.Concat([]byte{'"'}, j.text, []byte{'"'})
-	case 'o':
-		names := make([]string, 0, len(j.members))
-		for name := range j.members {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		object := []byte{'{'}
-		for _, name := range names {
-			value := j.members[name].value()
-			if value == nil {
-				continue
-			}
-			if len(object) > 1 {
-				object = append(object, ',')
-			}
-			object = append(append(append(object, quote(name)...), ':'), value...)
-		}
-		return append(object, '}')
-	case 'l':
-		list := []byte{'['}
-		for _, index := range sortedIndexes(j.indexed) {
-			if len(list) > 1 {
-				list = append(list, ',')
-			}
-			list = append(list, j.indexed[index].value()...)
-		}
-		for _, element := range j.listed {
-			if len(list) > 1 {
-				list = append(list, ',')
-			}
-			list = append(list, element...)
-		}
-		return append(list, ']')
-	case 'r':
-		return j.raw
-	}
-	return nil
-}
-
-// chatStream joins the deltas of each choice into the message that a reply
-// without a stream would hold, with every member of the deltas and of the
-// choice. Text deltas are JSON strings, whose escaped text joins into one
-// string as it is.
-func (p *protobuf) chatStream(events [][]byte, finish []byte) {
-	type choice struct{ message, rest joined }
-	choices := map[string]*choice{}
-	for _, event := range events {
-		for _, raw := range elements(members(event)["choices"]) {
-			source := members(raw)
-			index := string(source["index"])
-			current := choices[index]
-			if current == nil {
-				current = &choice{}
-				choices[index] = current
-			}
-			for name, value := range source {
-				if name == "delta" {
-					current.message.add("", value)
-				} else {
-					if current.rest.kind == 0 {
-						current.rest = joined{kind: 'o', members: map[string]*joined{}}
-					}
-					member := current.rest.members[name]
-					if member == nil {
-						member = &joined{}
-						current.rest.members[name] = member
-					}
-					member.add(name, value)
-				}
-			}
-		}
-	}
-	for _, index := range sortedIndexes(choices) {
-		current := choices[index]
-		message, rest := members(current.message.value()), members(current.rest.value())
-		if message == nil {
-			message = fields{}
-		}
-		p.chatMessage(message, choiceFinish(rest["finish_reason"], finish), rest)
-	}
-}
-
-// sortedIndexes orders the keys, which are the digits of each index.
-func sortedIndexes[V any](values map[string]V) []string {
-	indexes := make([]string, 0, len(values))
-	for index := range values {
-		indexes = append(indexes, index)
-	}
-	slices.SortFunc(indexes, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(a) - len(b)
-		}
-		return strings.Compare(a, b)
-	})
-	return indexes
 }
 
 // responsesMessages writes Responses items as messages. The items of one model
@@ -783,221 +601,23 @@ func (p *protobuf) without(item fields, keys ...string) []byte {
 	return object
 }
 
-// responsesStreamItems reads the output of a Responses stream from the event
-// that ends it, which holds the whole response. A stream that stopped before
-// that event gives the items that had finished, and each item that had only
-// started with the parts that its deltas had brought, each part by its index.
-// Text deltas are JSON strings, whose escaped text joins into one string as it
-// is.
-func responsesStreamItems(events [][]byte) []json.RawMessage {
-	for _, event := range slices.Backward(events) {
-		event := members(event)
-		switch word(event["type"]) {
-		case "response.completed", "response.incomplete", "response.failed":
-			if output, err := rawjson.Array(members(event["response"])["output"]); err == nil {
-				return output
-			}
-		}
-	}
-	// part is a part's JSON up to its text, and the text so far.
-	type part struct {
-		start string
-		text  []byte
-	}
-	type started struct {
-		item, done       json.RawMessage
-		content, summary map[string]*part
-		arguments        []byte
-	}
-	add := func(parts *map[string]*part, index json.RawMessage, start string, delta []byte) {
-		if *parts == nil {
-			*parts = map[string]*part{}
-		}
-		current := (*parts)[string(index)]
-		if current == nil {
-			current = &part{start: start}
-			(*parts)[string(index)] = current
-		}
-		current.text = append(current.text, delta...)
-	}
-	items := map[string]*started{}
-	for _, raw := range events {
-		event := members(raw)
-		index := string(event["output_index"])
-		if index == "" {
-			continue
-		}
-		current := items[index]
-		if current == nil {
-			current = &started{}
-			items[index] = current
-		}
-		delta := inner(event["delta"])
-		switch word(event["type"]) {
-		case "response.output_item.added":
-			current.item = event["item"]
-		case "response.output_item.done":
-			current.done = event["item"]
-		case "response.output_text.delta":
-			add(&current.content, event["content_index"], `{"type":"output_text","text":"`, delta)
-		case "response.refusal.delta":
-			add(&current.content, event["content_index"], `{"type":"refusal","refusal":"`, delta)
-		case "response.reasoning_summary_text.delta":
-			add(&current.summary, event["summary_index"], `{"type":"summary_text","text":"`, delta)
-		case "response.reasoning_text.delta":
-			add(&current.content, event["content_index"], `{"type":"reasoning_text","text":"`, delta)
-		case "response.function_call_arguments.delta", "response.mcp_call_arguments.delta", "response.custom_tool_call_input.delta":
-			current.arguments = append(current.arguments, delta...)
-		}
-	}
-	list := func(parts map[string]*part) json.RawMessage {
-		written := make([][]byte, 0, len(parts))
-		for _, index := range sortedIndexes(parts) {
-			written = append(written, slices.Concat([]byte(parts[index].start), parts[index].text, []byte(`"}`)))
-		}
-		return slices.Concat([]byte{'['}, bytes.Join(written, []byte{','}), []byte{']'})
-	}
-	output := make([]json.RawMessage, 0, len(items))
-	for _, index := range sortedIndexes(items) {
-		current := items[index]
-		if current.done != nil {
-			output = append(output, current.done)
-			continue
-		}
-		item := members(current.item)
-		if item == nil {
-			continue
-		}
-		switch kind := word(item["type"]); {
-		case kind == "message" && len(current.content) > 0:
-			item["content"] = list(current.content)
-		case kind == "reasoning":
-			if len(current.summary) > 0 {
-				item["summary"] = list(current.summary)
-			}
-			if len(current.content) > 0 {
-				item["content"] = list(current.content)
-			}
-		case kind == "custom_tool_call" && len(current.arguments) > 0:
-			item["input"] = slices.Concat([]byte{'"'}, current.arguments, []byte{'"'})
-		case len(current.arguments) > 0:
-			item["arguments"] = slices.Concat([]byte{'"'}, current.arguments, []byte{'"'})
-		}
-		partial, err := json.Marshal(item)
-		if err != nil {
-			continue
-		}
-		output = append(output, partial)
-	}
-	return output
-}
-
 // claudeMessage writes Claude's reply to a Messages request as one output
-// message. An error reply has no content and writes nothing.
+// message: text, thinking and client tool calls as the conventions' parts, and
+// the tools that Anthropic ran as server tool calls and their responses. A
+// block that the conventions have no type for passes through as Claude wrote
+// it. An error reply has no content and writes nothing.
 func (p *protobuf) claudeMessage(message fields, finish []byte) {
 	content, err := rawjson.Array(message["content"])
 	if err != nil {
 		return
 	}
-	blocks := make([]fields, 0, len(content))
-	for _, raw := range content {
-		blocks = append(blocks, members(raw))
-	}
-	p.claudeTurn(message["role"], message["stop_reason"], blocks, finish)
-}
-
-// claudeStream joins the events of Claude's stream into the message that a
-// reply without a stream would hold. Each block starts whole apart from its
-// text, thinking, tool input or compaction summary, whose deltas join as
-// escaped text, and its signature and citations, which arrive in deltas of
-// their own.
-func (p *protobuf) claudeStream(events [][]byte, finish []byte) {
-	type block struct {
-		fields      fields
-		text, input []byte
-		citations   [][]byte
-	}
-	var role, stopReason []byte
-	started := false
-	blocks := map[string]*block{}
-	for _, raw := range events {
-		event := members(raw)
-		switch word(event["type"]) {
-		case "message_start":
-			started, role = true, members(event["message"])["role"]
-		case "content_block_start":
-			if start := members(event["content_block"]); start != nil {
-				blocks[string(event["index"])] = &block{fields: start}
-			}
-		case "content_block_delta":
-			current := blocks[string(event["index"])]
-			if current == nil {
-				continue
-			}
-			delta := members(event["delta"])
-			switch word(delta["type"]) {
-			case "text_delta":
-				current.text = append(current.text, inner(delta["text"])...)
-			case "thinking_delta":
-				current.text = append(current.text, inner(delta["thinking"])...)
-			case "compaction_delta":
-				current.text = append(current.text, inner(delta["content"])...)
-				if encrypted := delta["encrypted_content"]; len(inner(encrypted)) > 0 {
-					current.fields["encrypted_content"] = encrypted
-				}
-			case "input_json_delta":
-				current.input = append(current.input, inner(delta["partial_json"])...)
-			case "signature_delta":
-				current.fields["signature"] = delta["signature"]
-			case "citations_delta":
-				if citation := delta["citation"]; citation != nil {
-					current.citations = append(current.citations, citation)
-				}
-			}
-		case "message_delta":
-			if reason := members(event["delta"])["stop_reason"]; len(inner(reason)) > 0 {
-				stopReason = reason
-			}
-		}
-	}
-	if !started {
-		return
-	}
-	joined := make([]fields, 0, len(blocks))
-	for _, index := range sortedIndexes(blocks) {
-		current := blocks[index]
-		key := map[string]string{"text": "text", "thinking": "thinking", "compaction": "content"}[word(current.fields["type"])]
-		if key != "" && len(current.text) > 0 {
-			current.fields[key] = slices.Concat([]byte{'"'}, inner(current.fields[key]), current.text, []byte{'"'})
-		}
-		if len(current.citations) > 0 {
-			current.fields["citations"] = slices.Concat([]byte{'['}, bytes.Join(current.citations, []byte{','}), []byte{']'})
-		}
-		// The deltas of an input join into its JSON text, which a stream that
-		// stopped early leaves incomplete, as text.
-		if len(current.input) > 0 {
-			partial := slices.Concat([]byte{'"'}, current.input, []byte{'"'})
-			current.fields["input"] = partial
-			var text string
-			if json.Unmarshal(partial, &text) == nil && json.Valid([]byte(text)) {
-				current.fields["input"] = json.RawMessage(text)
-			}
-		}
-		joined = append(joined, current.fields)
-	}
-	p.claudeTurn(role, stopReason, joined, finish)
-}
-
-// claudeTurn writes Claude's content blocks as one output message: text,
-// thinking and client tool calls as the conventions' parts, and the tools
-// that Anthropic ran as server tool calls and their responses. A block that
-// the conventions have no type for passes through as Claude wrote it.
-func (p *protobuf) claudeTurn(role, stopReason []byte, blocks []fields, finish []byte) {
+	role := message["role"]
 	if inner(role) == nil {
 		role = []byte(`"assistant"`)
 	}
-	p.beginMessage(role, nil, choiceFinish(stopReason, finish))
-	for _, block := range blocks {
+	p.beginMessage(role, nil, choiceFinish(message["stop_reason"], finish))
+	for _, raw := range content {
+		block := members(raw)
 		switch kind := word(block["type"]); {
 		case kind == "text":
 			p.textPart("text", inner(block["text"]), block, "text")

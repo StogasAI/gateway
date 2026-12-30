@@ -81,8 +81,10 @@ func chatReplyOfCore(t *testing.T, name string, raw []byte) []byte {
 	return encoded
 }
 
-// recordedReplies calls visit with each successful reply of the recorded exchanges, whole or streamed.
-func recordedReplies(t *testing.T, visit func(name, requestInterface string, exchange recordedReply, bodies *traceBodies)) {
+var replyFormats = map[string]redaction.ReplyShape{"chat_completions": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
+
+// recordedReplies calls visit with each successful reply of the recorded exchanges, whole or as its events make it.
+func recordedReplies(t *testing.T, visit func(name, requestInterface string, exchange recordedReply, response []byte)) {
 	t.Helper()
 	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "provider", "*", "*.json"))
 	if err != nil || len(files) == 0 {
@@ -114,17 +116,18 @@ func recordedReplies(t *testing.T, visit func(name, requestInterface string, exc
 			if exchange.Response.Status != 200 {
 				continue
 			}
-			name, bodies := fmt.Sprintf("%s %q", file, exchange.Name), &traceBodies{}
+			name, response := fmt.Sprintf("%s %q", file, exchange.Name), []byte(exchange.Response.Body)
+			var events [][]byte
 			for _, event := range exchange.Response.Events {
 				if requestInterface == "chat_completions" {
 					event = chatReplyOfCore(t, name, event)
 				}
-				bodies.events = append(bodies.events, event)
+				events = append(events, event)
 			}
-			if len(bodies.events) == 0 {
-				bodies.response = exchange.Response.Body
+			if events != nil {
+				response = replyOf(t, replyFormats[requestInterface], events...)
 			}
-			visit(name, requestInterface, exchange, bodies)
+			visit(name, requestInterface, exchange, response)
 		}
 	}
 }
@@ -134,7 +137,7 @@ func recordedReplies(t *testing.T, visit func(name, requestInterface string, exc
 // here as soon as a capture records it.
 func TestTraceExportKeepsEveryTextOfRecordedReplies(t *testing.T) {
 	checked := 0
-	recordedReplies(t, func(name, requestInterface string, exchange recordedReply, bodies *traceBodies) {
+	recordedReplies(t, func(name, requestInterface string, exchange recordedReply, response []byte) {
 		want := map[string]bool{}
 		if len(exchange.Response.Events) > 0 {
 			if !streamedTextLeaves(exchange.Response.Events, requestInterface, want) {
@@ -159,7 +162,7 @@ func TestTraceExportKeepsEveryTextOfRecordedReplies(t *testing.T) {
 		}
 		event := traceEvent()
 		event.Interface = requestInterface
-		trace := encodeTrace(t, conventions141, event, `{}`, Trace{}, bodies)
+		trace := encodeTrace(t, conventions141, event, `{}`, Trace{}, &traceBodies{response: response})
 		got := map[string]bool{}
 		textLeaves(messages(t, trace, "gen_ai.output.messages"), "", false, got)
 		exported := make([]string, 0, len(got))
@@ -209,12 +212,11 @@ var replyPlacesWithoutValues = []string{
 	"video_read_call.modalities", "video_read_call_output.output.frames.image_url", "video_read_call_output.output.audio.audio_url",
 }
 
-// replyTexts adds the strings of value to texts under their places. The pieces of a streamed text have one
-// place, which the numbers beside them name.
+// replyTexts adds the strings of value to texts under their places.
 func replyTexts(value any, place, key string, texts map[string]*strings.Builder) {
 	switch value := value.(type) {
 	case map[string]any:
-		for _, name := range []string{"type", "index", "output_index", "content_index", "summary_index", "command_index"} {
+		for _, name := range []string{"type", "index"} {
 			if value[name] != nil {
 				place += fmt.Sprint(" ", value[name])
 			}
@@ -232,31 +234,26 @@ func replyTexts(value any, place, key string, texts map[string]*strings.Builder)
 		}
 		if texts[place] == nil {
 			texts[place] = &strings.Builder{}
-		} else if !strings.Contains(place, "delta") {
-			texts[place].WriteByte('\n')
 		}
-		texts[place].WriteString(value)
+		texts[place].WriteString(value + "\n")
 	}
 }
 
 // longWord finds the words that the test redacts, and jsonEscape an escape in a JSON text.
 var longWord, jsonEscape = regexp.MustCompile(`[A-Za-z]{5,}`), regexp.MustCompile(`\\+[bfnrtu]`)
 
-// An export holds no text that a redaction of replies matches, wherever a reply holds it: in the pieces of
-// a stream, in the events that repeat them, in tool calls, sources and log probabilities. The replies are the
-// recorded ones, so a member that a provider adds shows here as soon as a capture records it.
+// An export holds no text that a redaction of replies matches, wherever a reply holds it: in its texts, tool
+// calls, sources and log probabilities. The replies are the recorded ones, so a member that a provider adds shows
+// here as soon as a capture records it.
 func TestAnExportOfARecordedReplyHoldsNoRedactedValue(t *testing.T) {
-	formats := map[string]redaction.ReplyShape{"chat_completions": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
 	unlimited := func(int) error { return nil }
 	checked := 0
-	recordedReplies(t, func(name, requestInterface string, _ recordedReply, bodies *traceBodies) {
-		read := func(exchange *redaction.Exchange) map[string]string {
+	recordedReplies(t, func(name, requestInterface string, _ recordedReply, response []byte) {
+		read := func(reply []byte) map[string]string {
 			texts, joined := map[string]*strings.Builder{}, map[string]string{}
-			for _, raw := range append(exchange.Events[:len(exchange.Events):len(exchange.Events)], exchange.Response) {
-				var value any
-				if len(raw) > 0 && json.Unmarshal(raw, &value) == nil {
-					replyTexts(value, "", "", texts)
-				}
+			var value any
+			if json.Unmarshal(reply, &value) == nil {
+				replyTexts(value, "", "", texts)
 			}
 			for place, text := range texts {
 				// The letter of an escape in a call's arguments belongs to no word.
@@ -264,12 +261,12 @@ func TestAnExportOfARecordedReplyHoldsNoRedactedValue(t *testing.T) {
 			}
 			return joined
 		}
-		exchange := &redaction.Exchange{Response: bodies.response, Events: bodies.events, Format: formats[requestInterface]}
-		if exchange.Format == redaction.ReplyChat && len(exchange.Response) > 0 {
+		exchange := &redaction.Exchange{Response: response, Format: replyFormats[requestInterface]}
+		if exchange.Format == redaction.ReplyChat {
 			exchange.Response = chatReplyOfCore(t, name, exchange.Response)
 		}
 		words := map[string]bool{}
-		for _, text := range read(exchange) {
+		for _, text := range read(exchange.Response) {
 			longest := ""
 			for _, word := range longWord.FindAllString(text, -1) {
 				if len(word) > len(longest) && len(word) <= redaction.MaxLiteralBytes {
@@ -296,7 +293,7 @@ func TestAnExportOfARecordedReplyHoldsNoRedactedValue(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		checked++
-		for place, text := range read(exchange) {
+		for place, text := range read(exchange.Response) {
 			for word := range words {
 				if strings.Contains(text, word) {
 					t.Errorf("%s: the export holds %q at%s", name, word, place)

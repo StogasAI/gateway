@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -614,8 +615,9 @@ type scriptedText struct {
 	text  string
 	chunk func(piece string) *schemas.BifrostStreamChunk
 	ends  []*schemas.BifrostStreamChunk
-	// document marks a text that stands in the whole reply as the JSON that it is.
-	document bool
+	// document marks a text that stands in the whole reply as the JSON that it is, and undivided one that its
+	// provider sends in one piece.
+	document, undivided bool
 }
 
 // scriptedReply is a reply in both forms.
@@ -651,7 +653,11 @@ func (s scriptedReply) stream(size int) []*schemas.BifrostStreamChunk {
 	var cut [][]string
 	longest := 0
 	for _, text := range s.texts {
-		cut = append(cut, pieces(text.text, size))
+		if text.undivided {
+			cut = append(cut, []string{text.text})
+		} else {
+			cut = append(cut, pieces(text.text, size))
+		}
 		longest = max(longest, len(cut[len(cut)-1]))
 	}
 	if s.parallel {
@@ -727,7 +733,7 @@ func scriptedReplies(t testing.TB, prose, document, content string) map[string]s
 	}
 	return map[string]scriptedReply{
 		"chat": {
-			whole: `{"choices":[{"index":0,"message":{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"send"}},{"type":"custom","custom":{"name":"run"}}],` +
+			whole: `{"choices":[{"index":0,"message":{"role":"assistant","tool_calls":[{"index":0,"type":"function","function":{"name":"send"}},{"index":1,"type":"custom","custom":{"name":"run"}}],` +
 				`"reasoning_details":[{"index":0,"type":"reasoning.text"},{"index":1,"type":"reasoning.summary"}]}},{"index":1,"message":{"role":"assistant"}}]}`,
 			parallel: true,
 			texts: []scriptedText{
@@ -762,7 +768,7 @@ func scriptedReplies(t testing.TB, prose, document, content string) map[string]s
 				{path: "content.2.input", text: document, ends: stop(2), document: true, chunk: func(piece string) *schemas.BifrostStreamChunk {
 					return claudeDelta(2, "input_json_delta", "partial_json", piece)
 				}},
-				{path: "content.3.content", text: prose, ends: stop(3), chunk: func(piece string) *schemas.BifrostStreamChunk {
+				{path: "content.3.content", text: prose, ends: stop(3), undivided: true, chunk: func(piece string) *schemas.BifrostStreamChunk {
 					return claudeDelta(3, "compaction_delta", "content", piece)
 				}},
 			},
@@ -991,11 +997,38 @@ func (s scriptedReply) compare(t *testing.T, label string, got map[string]string
 	}
 }
 
+// joined is the reply that the events of a stream make for an export, by the places of its texts. size is that of
+// the pieces.
+func (s scriptedReply) joined(t testing.TB, format redaction.ReplyShape, size int) []byte {
+	t.Helper()
+	stream := replybody.NewStream(format, true)
+	add := func(event []byte) {
+		if _, err := stream.Add(event); err != nil {
+			t.Fatalf("%s: %v", event, err)
+		}
+	}
+	// The first events of a stream hold what its texts belong to.
+	switch format {
+	case redaction.ReplyChat:
+		add([]byte(strings.ReplaceAll(s.whole, `"message":`, `"delta":`)))
+	case redaction.ReplyMessages:
+		add([]byte(`{"type":"message_start","message":` + s.whole + `}`))
+		for index, block := range gjson.Get(s.whole, "content").Array() {
+			add(fmt.Appendf(nil, `{"type":"content_block_start","index":%d,"content_block":%s}`, index, block.Raw))
+		}
+	}
+	for _, chunk := range s.stream(size) {
+		add(s.encode(t, chunk))
+	}
+	reply, _ := stream.End()
+	return reply
+}
+
 // An export holds what the client of the reply gets, but no value of the request: the placeholders that
-// the provider wrote stay. That holds for a whole reply and for a stream, whose texts the export reads by
-// their places in the encoded events, on each interface, in each kind of text, under each combination of
-// redactions, and wherever the stream cuts the text. Claude's signed thinking stays for the client, which
-// sends it back, and is redacted in an export, which nobody sends back.
+// the provider wrote stay. That holds for a whole reply and for the one that a stream makes, on each
+// interface, in each kind of text, under each combination of redactions, and wherever the stream cuts the
+// text. Claude's signed thinking stays for the client, which sends it back, and is redacted in an export,
+// which nobody sends back.
 func TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues(t *testing.T) {
 	t.Parallel()
 	formats := map[string]redaction.ReplyShape{"chat": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
@@ -1026,31 +1059,28 @@ func TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues(t *testing.T) {
 						thinking, _ := sjson.SetBytes(want, "content.0.thinking", gjson.GetBytes(want, "content.3.content").String())
 						want = thinking
 					}
-					redact := func(label string, exchange redaction.Exchange) redaction.Exchange {
+					redact := func(label string, reply []byte) []byte {
 						t.Helper()
-						exchange.Format, exchange.JSONOutput = format, jsonOutput
+						exchange := redaction.Exchange{Response: reply, Format: format, JSONOutput: jsonOutput}
 						if err := exchange.Redact(exports, false, func(int) error { return nil }, func() error { return nil }); err != nil {
 							t.Fatalf("%s: %v", label, err)
 						}
-						return exchange
+						return exchange.Response
 					}
 					label := fmt.Sprintf("%s, JSON output %t", name, jsonOutput)
-					if got := redact(label, redaction.Exchange{Response: script.wholeReply(t)}).Response; !sameJSON(t, got, want) {
+					if got := redact(label, script.wholeReply(t)); !sameJSON(t, got, want) {
 						t.Fatalf("%s: the whole reply\n  got %s\n want %s", label, got, want)
 					}
 					for _, size := range []int{1, 7, 64, 1 << 20} {
-						label, chunks := fmt.Sprintf("%s, pieces of %d", label, size), script.stream(size)
-						events := make([][]byte, len(chunks))
-						for index, chunk := range chunks {
-							events[index] = script.encode(t, chunk)
+						label, got := fmt.Sprintf("%s, pieces of %d", label, size), map[string]string{}
+						reply := gjson.ParseBytes(redact(label, script.joined(t, format, size)))
+						for _, text := range script.texts {
+							got[text.path] = reply.Get(text.path).String()
 						}
-						events, got := redact(label, redaction.Exchange{Events: events}).Events, map[string]string{}
-						if len(events) != len(chunks) {
-							t.Fatalf("%s: %d events of %d", label, len(events), len(chunks))
+						for index, item := range reply.Get("output").Array() {
+							got[fmt.Sprintf("output.%d", index)] = item.Raw
 						}
-						for index, chunk := range chunks {
-							script.collect(chunk.BifrostResponsesStreamResponse, events[index], got)
-						}
+						got["response"] = reply.Raw
 						if script.compare(t, label, got, want); t.Failed() {
 							return
 						}

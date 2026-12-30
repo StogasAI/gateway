@@ -13,17 +13,21 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 )
 
 // TestRecordedRepliesReachTheOtherInterfaces answers a question on one interface with each recorded reply that a
 // provider wrote for another one. The client gets every text, the reasoning, each call with its arguments, and the
 // reason why the reply ended, whole and streamed. A Messages client also gets the events of a stream in the order in
-// which Claude sends them, a receipt can sign the message that they make, and it is the message of the whole reply.
-// TestRecordedExchangesPassThrough does the same for the interface that a reply was written for.
+// which Claude sends them, and the message that they make is that of the whole reply. A receipt can sign every stream,
+// and it signs the reply that an export holds. TestRecordedExchangesPassThrough does the same for the interface that a
+// reply was written for.
 func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 	const weather = `"name":"get_weather","parameters":{"type":"object","properties":{}}`
 	questions := map[string]string{
@@ -77,26 +81,15 @@ func TestRecordedRepliesReachTheOtherInterfaces(t *testing.T) {
 						continue
 					}
 					var body json.RawMessage
-					var events []json.RawMessage
+					events := clientEvents(t, api, call)
 					if call.reply != nil {
 						body = json.RawMessage(encodeJSON(t, clientReply(api, call)))
-					}
-					for _, chunk := range call.chunks {
-						switch api {
-						case "/v1/responses":
-							events = append(events, json.RawMessage(encodeJSON(t, chunk.BifrostResponsesStreamResponse)))
-						case "/v1/messages":
-							events = append(events, json.RawMessage(chunk.BifrostResponsesStreamResponse.ExtraFields.RawResponse.(string)))
-						default:
-							events = append(events, json.RawMessage(encodeJSON(t, chunk.BifrostChatResponse)))
-						}
+					} else if fault := receiptFault(state, events); fault != nil {
+						t.Errorf("%s, %s, on %s: %v", id, name, api, fault)
 					}
 					if api == "/v1/messages" && body == nil {
 						if fault := messagesStreamFault(events); fault != "" {
 							t.Errorf("%s, %s, on %s: %s", id, name, api, fault)
-						}
-						if err := signable(events); err != nil {
-							t.Errorf("%s, %s, on %s has no receipt: %v", id, name, api, err)
 						}
 						streamed = assembledMessage(t, events)
 						if call.ended != nil {
@@ -155,17 +148,58 @@ func rawEvents(events []json.RawMessage) [][]byte {
 	return raw
 }
 
-// signable reports whether a receipt can sign the message that the events of a Messages stream assemble to.
-func signable(events []json.RawMessage) error {
-	content := verifier.NewStreamContent()
+// clientEvents are the events of a stream as its client gets them.
+func clientEvents(t *testing.T, api string, call geminiCall) (events []json.RawMessage) {
+	t.Helper()
+	for _, chunk := range call.chunks {
+		event := ""
+		switch api {
+		case "/v1/responses":
+			event = encodeJSON(t, chunk.BifrostResponsesStreamResponse)
+		case "/v1/messages":
+			if event, _ = chunk.BifrostResponsesStreamResponse.ExtraFields.RawResponse.(string); event == "" {
+				continue
+			}
+		default:
+			event = encodeJSON(t, chunk.BifrostChatResponse)
+		}
+		// Core's own fields, which the public encoding leaves out.
+		event, _ = sjson.Delete(event, "extra_fields")
+		event, _ = sjson.Delete(event, "response.extra_fields")
+		events = append(events, json.RawMessage(event))
+	}
+	return events
+}
+
+// receiptFault says why no receipt can sign a stream, or that it signs another reply than an export holds.
+func receiptFault(state *State, events []json.RawMessage) error {
+	format := replyFormat(state.Resolution)
+	content, joined := verifier.NewStreamContent(), replybody.NewStream(format, true)
 	defer content.Close()
 	for _, event := range events {
-		if err := content.Push(fmt.Appendf(nil, "event: %s\ndata: %s\n\n", gjson.GetBytes(event, "type").Str, event)); err != nil {
-			return fmt.Errorf("%w: %s", err, event)
+		if _, err := joined.Add(event); err != nil {
+			return fmt.Errorf("no export: %w: %s", err, event)
+		}
+		name := ""
+		if format != redaction.ReplyChat {
+			name = "event: " + gjson.GetBytes(event, "type").Str + "\n"
+		}
+		if err := content.Push(fmt.Appendf(nil, "%sdata: %s\n\n", name, event)); err != nil {
+			return fmt.Errorf("no receipt: %w: %s", err, event)
 		}
 	}
-	_, err := content.Digest()
-	return err
+	if format == redaction.ReplyChat {
+		_ = content.Push([]byte("data: [DONE]\n\n"))
+	}
+	signed, err := content.Digest()
+	if err != nil {
+		return fmt.Errorf("no receipt: %w", err)
+	}
+	reply, _ := joined.End()
+	if exported, err := verifier.ResponseDigest(reply); err != nil || exported != signed {
+		return fmt.Errorf("the receipt signs another reply than %s", reply)
+	}
+	return nil
 }
 
 // assembledMessage joins the events of a Messages stream as Anthropic's SDKs do.

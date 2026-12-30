@@ -113,8 +113,8 @@ func Process(fields map[string]json.RawMessage, responses bool, options Options)
 
 // Describe returns a copy of a validated request whose inline files are replaced by their declared
 // media type and the size and SHA-512 of their decoded bytes: its attachments, and on Responses the
-// archive of each inline skill of a hosted shell. URLs, provider file IDs and other values are
-// borrowed.
+// archive of each inline skill of a hosted shell and each document that Claude fetched. URLs,
+// provider file IDs and other values are borrowed.
 func Describe(fields map[string]json.RawMessage, responses bool) (map[string]json.RawMessage, error) {
 	described := maps.Clone(fields)
 	err := VisitParts(described, responses, func(part Part) (json.RawMessage, error) {
@@ -164,6 +164,21 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 	if responses {
 		if err := describeSkillArchives(described); err != nil {
 			return nil, err
+		}
+		// A document that Claude fetched in an earlier turn, which no provider gets as an attachment.
+		if input := described["input"]; bytes.Contains(input, []byte("web_fetch_call")) && bytes.Contains(input, []byte(`"base64"`)) {
+			input, err = each(object(func(item map[string]json.RawMessage, path string) (json.RawMessage, error) {
+				if stringField(item, "type") != "web_fetch_call" {
+					return nil, nil
+				}
+				return describeCall(item, path)
+			}))(input, "input")
+			if err != nil {
+				return nil, err
+			}
+			if input != nil {
+				described["input"] = input
+			}
 		}
 	}
 	return described, nil

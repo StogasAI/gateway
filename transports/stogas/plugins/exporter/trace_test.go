@@ -21,6 +21,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 )
 
 // The reader below decodes the Protobuf wire format on its own, so that the
@@ -224,6 +226,19 @@ func traceEvent() *billing.RequestEvent {
 		}},
 		GatewayVersion: "v1.2.3",
 	}
+}
+
+// replyOf is the reply that the events of a stream make.
+func replyOf(t *testing.T, format redaction.ReplyShape, events ...[]byte) []byte {
+	t.Helper()
+	stream := replybody.NewStream(format, true)
+	for _, event := range events {
+		if _, err := stream.Add(event); err != nil {
+			t.Fatalf("%s: %v", event, err)
+		}
+	}
+	reply, _ := stream.End()
+	return reply
 }
 
 func encodeTrace(t *testing.T, v conventions, event any, metadata string, trace Trace, bodies *traceBodies) wireTrace {
@@ -692,16 +707,16 @@ func TestTraceExportConvertsChatCompletionsContent(t *testing.T) {
 			[]byte(`{"id":"chatcmpl-1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}`),
 			[]byte(`{"id":"chatcmpl-1","choices":[],"usage":{"prompt_tokens":1}}`),
 		}
-		streamed := encodeTrace(t, v, traceEvent(), `{}`, Trace{}, &traceBodies{request: []byte(request), events: events})
+		streamed := encodeTrace(t, v, traceEvent(), `{}`, Trace{}, &traceBodies{request: []byte(request), response: replyOf(t, redaction.ReplyChat, events...)})
 		expectMessages(t, streamed, "gen_ai.output.messages", wantOutput)
 
 		// A stream that ended early has no finish reason of its own, and takes the record's.
-		cut := encodeTrace(t, v, traceEvent(), `{}`, Trace{}, &traceBodies{events: [][]byte{
-			[]byte(`{"choices":[{"index":0,"delta":{"content":"Par"}}]}`), []byte(`{"error":{"message":"The provider stopped","code":"provider_error"}}`)}})
+		cut := encodeTrace(t, v, traceEvent(), `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyChat,
+			[]byte(`{"choices":[{"index":0,"delta":{"content":"Par"}}]}`), []byte(`{"error":{"message":"The provider stopped","code":"provider_error"}}`))})
 		expectMessages(t, cut, "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"tool_call","parts":[{"type":"text","content":"Par"}]}]`)
 
 		// A failure reply holds no message.
-		for _, bodies := range []*traceBodies{{response: []byte(`{"error":{"message":"No"}}`)}, {events: [][]byte{[]byte(`{"error":{"message":"No"}}`)}}, {}} {
+		for _, bodies := range []*traceBodies{{response: []byte(`{"error":{"message":"No"}}`)}, {}} {
 			if failed := encodeTrace(t, v, traceEvent(), `{}`, Trace{}, bodies); messages(t, failed, "gen_ai.output.messages") != nil || messages(t, failed, "gen_ai.input.messages") != nil {
 				t.Error("a failure reply or a missing request made messages")
 			}
@@ -802,9 +817,9 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			events = append(events, []byte(`{"type":"response.output_item.done","output_index":`+strconv.Itoa(index)+`,"item":`+item+`}`))
 		}
 		ended := append(events[:len(events):len(events)], []byte(`{"type":"response.completed","response":{"status":"completed","output":`+output+`}}`))
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: ended}), "gen_ai.output.messages", wantOutput)
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyResponses, ended...)}), "gen_ai.output.messages", wantOutput)
 		// A stream that stopped before that event keeps the items that had finished.
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: events}), "gen_ai.output.messages", wantOutput)
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyResponses, events...)}), "gen_ai.output.messages", wantOutput)
 		// An item that had only started keeps the text that its deltas had brought.
 		started := [][]byte{
 			[]byte(`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_2","summary":[]}}`),
@@ -823,7 +838,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":3,"summary_index":0,"delta":"First."}`),
 			[]byte(`{"type":"response.reasoning_summary_text.delta","output_index":3,"summary_index":1,"delta":"Second."}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: started}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyResponses, started...)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
 			{"type":"reasoning","content":"Think."},{"type":"text","content":"Done \"so"},{"type":"refusal","content":"No."},
 			{"type":"tool_call","id":"call_4","name":"lookup","arguments":"{\"q\":"},{"type":"reasoning","content":"First.\n\nSecond."}]}]`)
 		// An item's reasoning text keeps its parts as well.
@@ -831,7 +846,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 			[]byte(`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_4","summary":[]}}`),
 			[]byte(`{"type":"response.reasoning_text.delta","output_index":0,"content_index":0,"delta":"More."}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: reasoning}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyResponses, reasoning...)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
 			{"type":"reasoning","content":"More."}]}]`)
 		// The provider runs a shell call in its own container and writes the output, and a
 		// computer call can hold several actions.
@@ -849,7 +864,7 @@ func TestTraceExportConvertsResponsesContent(t *testing.T) {
 }
 
 // A Messages request runs as a Responses request, whose form the capture
-// keeps, and its reply is Claude's: a message, or the events of its stream.
+// keeps, and its reply is Claude's.
 func TestTraceExportConvertsMessagesContent(t *testing.T) {
 	for _, v := range []conventions{conventions141, conventions01} {
 		event := traceEvent()
@@ -899,12 +914,12 @@ func TestTraceExportConvertsMessagesContent(t *testing.T) {
 			[]byte(`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":9}}`),
 			[]byte(`{"type":"message_stop"}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{request: []byte(request), events: events}), "gen_ai.output.messages", wantOutput)
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{request: []byte(request), response: replyOf(t, redaction.ReplyMessages, events...)}), "gen_ai.output.messages", wantOutput)
 
 		// A stream that stopped early keeps the input that had arrived, as text, and takes the
 		// record's finish reason.
 		cut := append(events[:16:16], []byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`))
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: cut}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"tool_call","parts":[
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyMessages, cut...)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"tool_call","parts":[
 			{"type":"reasoning","content":"Think.","signature":"sig"},
 			{"type":"redacted_thinking","data":"opaque"},
 			{"type":"text","content":"Checking."},
@@ -913,20 +928,18 @@ func TestTraceExportConvertsMessagesContent(t *testing.T) {
 			{"type":"tool_call","id":"toolu_1","name":"lookup","arguments":"{\"id\""}]}]`)
 
 		// A compaction summary arrives in its delta.
-		compacted := encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: [][]byte{
+		compacted := encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyMessages,
 			[]byte(`{"type":"message_start","message":{"role":"assistant","content":[]}}`),
 			[]byte(`{"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":null}}`),
 			[]byte(`{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"Summary.","encrypted_content":"opaque"}}`),
 			[]byte(`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`),
-		}})
+		)})
 		expectMessages(t, compacted, "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[{"type":"compaction","content":"Summary.","encrypted_content":"opaque"}]}]`)
 
 		// An error reply holds no message.
 		failure := []byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)
-		for _, bodies := range []*traceBodies{{response: failure}, {events: [][]byte{failure}}} {
-			if failed := encodeTrace(t, v, event, `{}`, Trace{}, bodies); messages(t, failed, "gen_ai.output.messages") != nil {
-				t.Error("an error reply made messages")
-			}
+		if failed := encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: failure}); messages(t, failed, "gen_ai.output.messages") != nil {
+			t.Error("an error reply made messages")
 		}
 	}
 }
@@ -1163,12 +1176,12 @@ func TestTraceExportKeepsMembersThatTheConventionsDoNotName(t *testing.T) {
 			[]byte(`{"choices":[{"index":0,"delta":{"role":"assistant","content":"ts.","audio":{"id":"audio_1","transcript":"ts."},"annotations":[` + citation + `]},"logprobs":{"content":[{"token":".","logprob":-0.2}]},"finish_reason":null}]}`),
 			[]byte(`{"choices":[{"index":0,"delta":{},"finish_reason":"stop","matched_stop":"."}]}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: stream}), "gen_ai.output.messages", wantChat)
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyChat, stream...)}), "gen_ai.output.messages", wantChat)
 		repeated := [][]byte{
 			[]byte(`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"q\":"},"extra_content":{"signature":"sig"}}]}}]}`),
 			[]byte(`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"1}"}}]},"finish_reason":"tool_calls"}]}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: repeated}), "gen_ai.output.messages",
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyChat, repeated...)}), "gen_ai.output.messages",
 			`[{"role":"assistant","finish_reason":"tool_call","parts":[{"type":"tool_call","id":"call_1","name":"lookup","arguments":{"q":1},"extra_content":{"signature":"sig"}}]}]`)
 
 		event.Interface, _ = billing.RequestShape(string(schemas.ResponsesRequest))
@@ -1188,7 +1201,7 @@ func TestTraceExportKeepsMembersThatTheConventionsDoNotName(t *testing.T) {
 			[]byte(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Cats."}}`),
 			[]byte(`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`),
 		}
-		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{events: cited}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
+		expectMessages(t, encodeTrace(t, v, event, `{}`, Trace{}, &traceBodies{response: replyOf(t, redaction.ReplyMessages, cited...)}), "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[
 			{"type":"text","content":"Cats.","citations":[{"type":"web_search_result_location","url":"https://example.com","title":"Cats","cited_text":"Cats are"}]}]}]`)
 	}
 }

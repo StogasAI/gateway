@@ -120,6 +120,14 @@ func TestDescribeReplacesOnlyInlineAttachments(t *testing.T) {
 			body:      `[{"role":"user","content":[{"type":"input_video_reference","execution":"server","file_id":"file-1"}]},{"type":"video_read_call_output","call_id":"a","output":{"frames":[{"timestamp_seconds":1,"image_url":"data:image/jpeg;base64,aGVsbG8="},{"timestamp_seconds":1.5,"image_url":"data:image/png;base64,aGVsbG8="}],"audio":{"start_seconds":1,"audio_url":"data:audio/wav;base64,aGVsbG8="},"prompt_cache_breakpoint":{"mode":"explicit"}}},{"type":"video_read_call_output","call_id":"b","output":"data:image/png;base64,aGVsbG8="}]`,
 			want:      `[{"role":"user","content":[{"type":"input_video_reference","execution":"server","file_id":"file-1"}]},{"type":"video_read_call_output","call_id":"a","output":{"frames":[{"timestamp_seconds":1,"image_url":{"media_type":"image/jpeg","size":5,` + digest + `}},{"timestamp_seconds":1.5,"image_url":{"media_type":"image/png","size":5,` + digest + `}}],"audio":{"start_seconds":1,"audio_url":{"media_type":"audio/wav","size":5,` + digest + `}},"prompt_cache_breakpoint":{"mode":"explicit"}}},{"type":"video_read_call_output","call_id":"b","output":"data:image/png;base64,aGVsbG8="}]`,
 		},
+		{
+			// A PDF that Claude fetched in an earlier turn, and a page, which is text.
+			name:      "fetched documents",
+			field:     "input",
+			responses: true,
+			body:      `[{"type":"web_fetch_call","id":"a","web_fetch_document":{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"aGVsbG8="}}},{"type":"web_fetch_call","id":"b","web_fetch_document":{"type":"document","source":{"type":"text","media_type":"text/plain","data":"aGVsbG8="}}},{"type":"web_fetch_call","id":"c","web_fetch_error_code":"url_not_allowed"},{"role":"user","content":"web_fetch_document"}]`,
+			want:      `[{"type":"web_fetch_call","id":"a","web_fetch_document":{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":{"media_type":"application/pdf","size":5,` + digest + `}}}},{"type":"web_fetch_call","id":"b","web_fetch_document":{"type":"document","source":{"type":"text","media_type":"text/plain","data":"aGVsbG8="}}},{"type":"web_fetch_call","id":"c","web_fetch_error_code":"url_not_allowed"},{"role":"user","content":"web_fetch_document"}]`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := map[string]json.RawMessage{tc.field: json.RawMessage(tc.body), "model": json.RawMessage(`"m"`)}

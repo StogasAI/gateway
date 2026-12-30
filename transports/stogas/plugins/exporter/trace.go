@@ -56,10 +56,7 @@ var errTraceRecord = errors.New("export record has no trace form")
 
 // traceBodies are the captured bodies of a record that a destination gets with
 // content.
-type traceBodies struct {
-	request, response []byte
-	events            [][]byte
-}
+type traceBodies struct{ request, response []byte }
 
 // traceResource starts a trace for one receiver, an OTLP
 // ExportTraceServiceRequest: it opens the spans of one resource, of which
@@ -255,9 +252,8 @@ func traceSpans(event, metadata []byte, trace Trace, bodies *traceBodies, v conv
 }
 
 // traceSize is the room that a trace starts with: the record's fields, whose
-// names are longer as attributes, and each buffered body once, as the messages
-// copy their text. A stream's output is far smaller than its events, and
-// grows the trace as it is written.
+// names are longer as attributes, and each body once, as the messages copy
+// their text.
 func traceSize(record int, bodies *traceBodies) int {
 	size := 2*record + 4<<10
 	if bodies != nil {
@@ -268,18 +264,11 @@ func traceSize(record int, bodies *traceBodies) int {
 
 // textSize is the room for the JSON text of one list of messages, which
 // structured messages are decoded from: about the size of the body that the
-// list comes from, or of a stream's joined events.
-func (b *traceBodies) textSize() int {
-	joined := 0
-	for _, event := range b.events {
-		joined += len(event)
-	}
-	return max(len(b.request), len(b.response), joined) + 4<<10
-}
+// list comes from.
+func (b *traceBodies) textSize() int { return max(len(b.request), len(b.response)) + 4<<10 }
 
 // traceForm builds the record's trace form within admitted memory: the trace
-// itself, while a stream's deltas are joined, their text, which is no longer
-// than the events, and for structured messages, the text of each list.
+// itself, and for structured messages, the text of each list.
 // Refused memory ends the capture, as every refused admission does, and
 // returns errMemory. A record that has no trace form returns another error and
 // leaves the capture to its other forms, with the memory that the trace was
@@ -287,23 +276,20 @@ func (b *traceBodies) textSize() int {
 func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	v, content := f.trace()
 	var bodies *traceBodies
-	joined := 0
+	text := 0
 	if content {
 		if c.withheld {
 			event = slices.Concat(event[:len(event)-1], []byte(withheldContent+"}"))
 		}
-		bodies = &traceBodies{request: c.request, response: c.response, events: c.events}
-		for _, event := range c.events {
-			joined += len(event)
-		}
+		bodies = &traceBodies{request: c.request, response: c.response}
 		if v == conventions01 {
-			joined += bodies.textSize()
+			text = bodies.textSize()
 		}
 	}
 	size := traceSize(len(event)+len(c.metadata), bodies)
 	scratch := c.engine.reserve(c.organization)
 	defer scratch.release()
-	if !scratch.grow(joined) {
+	if !scratch.grow(text) {
 		c.end(&c.engine.dropped)
 		return nil, errMemory
 	}

@@ -23,9 +23,10 @@ import (
 
 // TestRecordedExchangesPassThrough sends each recorded request of a client's interface that a provider answered with
 // 200 through the gateway, as a customer would, and answers it as the provider did. The provider gets what the client
-// wrote, the client gets what the provider wrote, and the client can send the answer back as its next turn. Each
-// difference that the gateway or core makes on purpose stands in intendedDifferences with its reason. A difference that
-// is not there fails, and so does an entry that no exchange shows.
+// wrote, the client gets what the provider wrote, and the client can send the answer back as its next turn. A receipt
+// can sign every stream, and it signs the reply that an export holds. Each difference that the gateway or core makes on
+// purpose stands in intendedDifferences with its reason. A difference that is not there fails, and so does an entry that
+// no exchange shows.
 func TestRecordedExchangesPassThrough(t *testing.T) {
 	seen := make([]int, len(intendedDifferences))
 	patterns := make([]*regexp.Regexp, len(intendedDifferences))
@@ -319,8 +320,12 @@ func replayExchange(t *testing.T, api, deployment string, recorded providerExcha
 		return differences
 	}
 	if recorded.Response.Events != nil {
-		for _, difference := range streamDifferences(t, api, recorded, call) {
+		events := clientEvents(t, api, call)
+		for _, difference := range streamDifferences(t, api, recorded.Response.Events, events) {
 			differ(difference)
+		}
+		if fault := receiptFault(state, events); fault != nil {
+			differ(fault.Error())
 		}
 		return differences
 	}
@@ -491,40 +496,21 @@ func nextTurn(t *testing.T, api string, request map[string]json.RawMessage, repl
 	return next
 }
 
-// streamDifferences compares a recorded stream with the chunks that the client gets: event by event on Responses and
+// streamDifferences compares a recorded stream with the events that the client gets: event by event on Responses and
 // Messages, and joined on Chat Completions, whose chunks core divides anew.
-func streamDifferences(t *testing.T, api string, recorded providerExchange, call geminiCall) (differences []string) {
+func streamDifferences(t *testing.T, api string, wrote, got []json.RawMessage) (differences []string) {
 	t.Helper()
 	if api == "/v1/chat/completions" {
-		var chunks []json.RawMessage
-		for _, chunk := range call.chunks {
-			chunks = append(chunks, json.RawMessage(encodeJSON(t, chunk.BifrostChatResponse)))
-		}
-		wrote, got := joinedChat(recorded.Response.Events), joinedChat(chunks)
-		for _, path := range lost("", parsedJSON(t, encodeJSON(t, wrote)), parsedJSON(t, encodeJSON(t, got))) {
+		for _, path := range lost("", parsedJSON(t, encodeJSON(t, joinedChat(wrote))), parsedJSON(t, encodeJSON(t, joinedChat(got)))) {
 			differences = append(differences, "stream "+path)
 		}
 		return differences
 	}
-	var events []any
-	for _, chunk := range call.chunks {
-		event := chunk.BifrostResponsesStreamResponse
-		if api == "/v1/responses" {
-			events = append(events, parsedJSON(t, unbound(encodeJSON(t, event))))
-			continue
-		}
-		raw, _ := event.ExtraFields.RawResponse.(string)
-		for line := range strings.Lines(raw) {
-			if data := strings.TrimSpace(strings.TrimPrefix(line, "data:")); strings.HasPrefix(data, "{") {
-				events = append(events, parsedJSON(t, data))
-			}
-		}
+	if len(got) != len(wrote) {
+		return []string{fmt.Sprintf("stream of %d events, not %d", len(got), len(wrote))}
 	}
-	if len(events) != len(recorded.Response.Events) {
-		return []string{fmt.Sprintf("stream of %d events, not %d", len(events), len(recorded.Response.Events))}
-	}
-	for index, event := range recorded.Response.Events {
-		for _, path := range lost("", parsedJSON(t, string(event)), events[index]) {
+	for index, event := range wrote {
+		for _, path := range lost("", parsedJSON(t, string(event)), parsedJSON(t, unbound(string(got[index])))) {
 			differences = append(differences, "event "+gjson.GetBytes(event, "type").String()+" "+path)
 		}
 	}

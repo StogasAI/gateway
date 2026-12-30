@@ -32,7 +32,7 @@ var (
 	endlessWork = redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `a.*z|a`}}, Parts: replacePhones.Parts}
 )
 
-// Content leaves redacted in every format of a record: whole, as the events of a stream, and as a trace.
+// Content leaves redacted in every format of a record, and so does the reply that the events of a stream make.
 // The rest of the record and a destination without content are the same as ever.
 func TestContentLeavesRedacted(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
@@ -69,7 +69,7 @@ func TestContentLeavesRedacted(t *testing.T) {
 		bodies[sent.path] += string(sent.body)
 	}
 	if !strings.Contains(bodies["/json"], `"response":{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Dial <PHONE_NUMBER>."}}]}`) ||
-		!strings.Contains(bodies["/json"], `"events":[{"choices":[{"index":0,"delta":{"role":"assistant","content":"Dial <PHONE_NUMBER>"}}]},{"choices":[{"index":0,"finish_reason":"stop","delta":{"content":"."}}]}]`) ||
+		!strings.Contains(bodies["/json"], `"response":{"choices":[{"index":0,"message":{"role":"assistant","content":"Dial <PHONE_NUMBER>."},"finish_reason":"stop"}],"object":"chat.completion"}`) ||
 		strings.Count(bodies["/json"], `"content":"I am on <PHONE_NUMBER>"`) != 2 || strings.Contains(bodies["/json"], "content_error") {
 		t.Errorf("records = %s", bodies["/json"])
 	}
@@ -164,40 +164,42 @@ func TestAHeldExportLeavesRedacted(t *testing.T) {
 }
 
 // A stream ends with its first error, after which an export takes no event. A reply that a redaction refused
-// leaves nothing but that error.
+// leaves nothing but that error, and a text that a failure cut off ends before what could become a match.
 func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
 	e := New(context.Background(), testOptions(1<<20))
 	defer e.Close()
-	record := func(capture func(c *Capture)) string {
-		t.Helper()
-		before := len(got())
-		c := e.Start(testConfig(server.URL), "organization", "record", "", Trace{})
-		capture(c)
-		c.Finish("record", "success", testRecord("record"))
-		await(t, func() bool { return len(got()) > before && e.Diagnostics().PendingDeliveries == 0 })
-		var record map[string]json.RawMessage
-		if err := json.Unmarshal(got()[before].body, &record); err != nil {
-			t.Fatal(err)
-		}
-		return string(record["response"]) + string(record["events"])
-	}
+	const piece = `{"choices":[{"index":0,"delta":{"content":"Dial +44 20 71"}}]}`
 	for name, test := range map[string]struct {
 		capture func(c *Capture)
 		want    string
 	}{
 		"an error in place of a response": {func(c *Capture) { c.Response([]byte(`{"a":1}`)); c.Error([]byte(`{"error":1}`)) }, `{"error":1}`},
 		"events after the error": {func(c *Capture) {
-			c.Event([]byte(`{"a":1}`))
-			c.ErrorEvent([]byte(`{"error":1}`))
-			c.Event([]byte(`{"b":1}`))
-			c.ErrorEvent([]byte(`{"error":2}`))
-		}, `[{"a":1},{"error":1}]`},
-		"a refused stream":   {func(c *Capture) { c.Event([]byte(`{"a":1}`)); c.Refused(); c.ErrorEvent([]byte(`{"error":1}`)) }, `[{"error":1}]`},
+			c.Event([]byte(piece))
+			c.ErrorEvent([]byte(`{"error":{"message":"No"}}`))
+			c.Event([]byte(piece))
+			c.ErrorEvent([]byte(`{"error":{"message":"Again"}}`))
+		}, `{"choices":[{"index":0,"message":{"content":"Dial "}}],"object":"chat.completion","error":{"message":"No"}}`},
+		"a stream that ended": {func(c *Capture) { c.Event([]byte(piece)) }, `{"choices":[{"index":0,"message":{"content":"Dial +44 20 71"}}],"object":"chat.completion"}`},
+		"a refused stream": {func(c *Capture) {
+			c.Event([]byte(piece))
+			c.Refused()
+			c.ErrorEvent([]byte(`{"error":{"message":"No"}}`))
+		}, `{"error":{"message":"No"}}`},
 		"a refused response": {func(c *Capture) { c.Response([]byte(`{"a":1}`)); c.Refused() }, `null`},
 	} {
-		if got := record(test.capture); got != test.want {
-			t.Errorf("%s: %s, want %s", name, got, test.want)
+		before := len(got())
+		c := e.Start(testConfig(server.URL), "organization", "record", "", Trace{}).Redacted(exportRedaction(t, redaction.ReplyChat, replacePhones))
+		test.capture(c)
+		c.Finish("record", "success", testRecord("record"))
+		await(t, func() bool { return len(got()) > before && e.Diagnostics().PendingDeliveries == 0 })
+		var record map[string]json.RawMessage
+		if err := json.Unmarshal(got()[before].body, &record); err != nil {
+			t.Fatal(err)
+		}
+		if string(record["response"]) != test.want || record["events"] != nil {
+			t.Errorf("%s: %s, want %s", name, record["response"], test.want)
 		}
 	}
 	// A capture that ended, or that no destination asked for, takes no call.
@@ -216,7 +218,7 @@ func TestAStoppedGatewayEndsARedaction(t *testing.T) {
 	e := New(context.Background(), testOptions(1<<20))
 	defer e.Close()
 	c := e.Start(testConfig("http://127.0.0.1:1"), "organization", "record", "", Trace{}).Redacted(exportRedaction(t, redaction.ReplyChat, replacePhones))
-	c.Event([]byte(`{"choices":[{"index":0,"delta":{"content":"+44 20 7123 4567"}}]}`))
+	c.Response([]byte(`{"choices":[{"index":0,"message":{"content":"+44 20 7123 4567"}}]}`))
 	c.take("success")
 	if err := c.redact(func() error { return stopped }); !errors.Is(err, stopped) || c.withheld {
 		t.Errorf("err = %v, withheld %t", err, c.withheld)
@@ -294,9 +296,6 @@ func TestEachDestinationRedactsItsOwnRecords(t *testing.T) {
 					t.Fatal(err)
 				}
 				reply := `"message":{"role":"assistant","content":` + want[sent.path] + `}`
-				if streamed {
-					reply = `"delta":{"role":"assistant","content":` + want[sent.path] + `}`
-				}
 				if len(record.Request.Messages) != 1 || string(record.Request.Messages[0].Content) != want[sent.path] || !strings.Contains(string(sent.body), reply) || string(record.Stogas) != `{"billed_cost_usd":"0.001"}` {
 					t.Errorf("%s got %s, want %s", sent.path, sent.body, want[sent.path])
 				}
@@ -391,9 +390,9 @@ func TestAnInterruptedRedactionCountsEveryDestination(t *testing.T) {
 	}{
 		"no place":                     {-1, webhookclient.ErrCapacity, 0, 0, 3},
 		"at the first of two groups":   {0, stopped, 0, 3, 0},
-		"at the second of two groups":  {3, stopped, 1, 2, 0},
-		"without room at the second":   {3, webhookclient.ErrCapacity, 1, 0, 2},
-		"after both groups were ready": {6, stopped, 3, 0, 0},
+		"at the second of two groups":  {1, stopped, 1, 2, 0},
+		"without room at the second":   {1, webhookclient.ErrCapacity, 1, 0, 2},
+		"after both groups were ready": {2, stopped, 3, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server, _ := receiver(t, func(int) int { return 200 })

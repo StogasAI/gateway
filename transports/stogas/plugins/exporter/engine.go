@@ -17,6 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/replybody"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
@@ -213,9 +214,12 @@ type Capture struct {
 	trace                       Trace
 	redaction                   Redaction
 	request, response, metadata []byte
-	events                      [][]byte
-	// failed says that the response, or the last event, is an error, and withheld that the content could
-	// not be redacted.
+	// stream joins the events of a streamed reply until join writes it to response, and streamed is what it
+	// holds. unfinished are the texts of the response that a failure may have cut off.
+	stream     *replybody.Stream
+	streamed   int
+	unfinished []string
+	// failed says that the reply ended with an error, and withheld that the content could not be redacted.
 	failed, withheld bool
 	reservation      *reservation
 	// clock counts the time that capture adds to the request: copying public content and
@@ -437,10 +441,7 @@ func (c *Capture) Discard() {
 	clear(c.request)
 	clear(c.response)
 	clear(c.metadata)
-	for _, event := range c.events {
-		clear(event)
-	}
-	c.request, c.response, c.metadata, c.events, c.destinations = nil, nil, nil, nil, nil
+	c.request, c.response, c.metadata, c.stream, c.destinations = nil, nil, nil, nil, nil
 	c.reservation.release()
 	c.reservation = nil
 }
@@ -539,6 +540,7 @@ func (c *Capture) finish(requestID, outcome string, event any, state int) {
 			record.take(outcome)
 			// Refused memory ends the record, and each later step does nothing.
 			record.grow(len(record.destinations) * state)
+			record.join()
 			for {
 				part = record.part()
 				if err := part.redact(place.Pause); err != nil {
@@ -581,48 +583,39 @@ func (c *Capture) part() *Capture {
 	part := *c
 	part.destinations, c.destinations = alike, others
 	part.reservation = c.engine.reserve(c.organization)
-	size := part.contentBytes() + len(c.metadata) + len(c.events)*24
+	size := part.contentBytes() + len(c.metadata)
 	for _, d := range alike {
 		size += d.Size() + deliveryStateBytes
 	}
-	part.request, part.response, part.metadata, part.events = nil, nil, nil, nil
+	part.request, part.response, part.metadata = nil, nil, nil
 	if part.grow(size) {
 		part.request, part.response, part.metadata = bytes.Clone(c.request), bytes.Clone(c.response), bytes.Clone(c.metadata)
-		if c.events != nil {
-			part.events = make([][]byte, len(c.events))
-			for i, event := range c.events {
-				part.events[i] = bytes.Clone(event)
-			}
-		}
 	}
 	return &part
 }
 
 // contentBytes is the size of the captured content.
-func (c *Capture) contentBytes() int {
-	size := len(c.request) + len(c.response)
-	for _, event := range c.events {
-		size += len(event)
-	}
-	return size
-}
+func (c *Capture) contentBytes() int { return len(c.request) + len(c.response) }
+
+// recordParts is the most parts that the JSON of a record has.
+const recordParts = 9
 
 // deliver makes the forms of the record that its destinations take, and starts
 // their deliveries.
 func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields) {
 	// Parts retain the original JSON buffers without copying the whole body.
 	// Each trace starts with the resource of its destination.
-	capacity, resources := len(c.events)*2+10, 0
+	resources := 0
 	for _, d := range c.destinations {
 		if d.Trace() {
 			resources += resourceBytes(d.ResourceAttributes, fields.GatewayVersion)
 		}
 	}
-	if !c.grow(len(encoded) + (capacity+4)*24 + resources) {
+	if !c.grow(len(encoded) + (recordParts+4)*24 + resources) {
 		clear(encoded)
 		return
 	}
-	parts := make([][]byte, 0, capacity)
+	parts := make([][]byte, 0, recordParts)
 	parts = append(parts, encoded[:len(encoded)-1])
 	if c.metadata != nil {
 		parts = append(parts, []byte(`,"stogas":`), c.metadata)
@@ -636,20 +629,9 @@ func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields)
 		if len(c.request) == 0 {
 			parts[len(parts)-1] = []byte(`null`)
 		}
-		if c.events != nil {
-			parts = append(parts, []byte(`,"events":[`))
-			for i, event := range c.events {
-				if i > 0 {
-					parts = append(parts, []byte{','})
-				}
-				parts = append(parts, event)
-			}
-			parts = append(parts, []byte{']'})
-		} else {
-			parts = append(parts, []byte(`,"response":`), c.response)
-			if len(c.response) == 0 {
-				parts[len(parts)-1] = []byte(`null`)
-			}
+		parts = append(parts, []byte(`,"response":`), c.response)
+		if len(c.response) == 0 {
+			parts[len(parts)-1] = []byte(`null`)
 		}
 	}
 	parts = append(parts, []byte{'}'})
@@ -696,7 +678,7 @@ func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields)
 	}
 	r.remaining = len(destinations)
 	r.seal()
-	c.request, c.response, c.metadata, c.events, c.destinations, c.reservation = nil, nil, nil, nil, nil, nil
+	c.request, c.response, c.metadata, c.destinations, c.reservation = nil, nil, nil, nil, nil
 	c.engine.start(r, destinations)
 }
 

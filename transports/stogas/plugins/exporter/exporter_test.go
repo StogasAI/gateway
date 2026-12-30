@@ -22,6 +22,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
 )
@@ -135,14 +136,15 @@ func TestFullJSONDeliveryAndDetachedOwnership(t *testing.T) {
 			c.Input(body, true)
 			expectedInput, _ := json.Marshal(body)
 			clear(message)
-			responses := []string{`{"type":"response.output_item.added","item":{"type":"reasoning","encrypted_content":"opaque"}}`, `{"type":"response.completed","response":{"output":[{"type":"custom_tool_call","input":"123","name":"freeform"},{"type":"reasoning","summary":[],"encrypted_content":"opaque"}],"usage":{"output_tokens":0}}}`}
-			for _, response := range responses {
-				raw := []byte(response)
-				if streaming {
-					c.Event(raw)
-				} else {
-					c.Response(raw)
-				}
+			c.Redacted(Redaction{Format: redaction.ReplyResponses})
+			const response = `{"output":[{"type":"custom_tool_call","input":"123","name":"freeform"},{"type":"reasoning","summary":[],"encrypted_content":"opaque"}],"usage":{"output_tokens":0}}`
+			replies, capture := []string{`{"output":[]}`, response}, c.Response
+			if streaming {
+				replies, capture = []string{`{"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","encrypted_content":"opaque"}}`, `{"type":"response.completed","response":` + response + `}`}, c.Event
+			}
+			for _, reply := range replies {
+				raw := []byte(reply)
+				capture(raw)
 				clear(raw)
 			}
 			// The response carried a receipt, whose signed metadata the record goes with.
@@ -163,21 +165,8 @@ func TestFullJSONDeliveryAndDetachedOwnership(t *testing.T) {
 				if string(got["stogas"]) != string(testMetadata()) {
 					t.Fatal("metadata changed")
 				}
-				if streaming {
-					var events []json.RawMessage
-					if err := json.Unmarshal(got["events"], &events); err != nil {
-						t.Fatal(err)
-					}
-					if len(events) != len(responses) {
-						t.Fatal("missing stream events")
-					}
-					for i := range events {
-						if string(events[i]) != responses[i] {
-							t.Fatal("event changed or reordered")
-						}
-					}
-				} else if string(got["response"]) != responses[1] {
-					t.Fatal("full response changed")
+				if string(got["response"]) != response {
+					t.Fatalf("full response changed: %s", got["response"])
 				}
 			}
 		})
@@ -219,10 +208,9 @@ func TestDestinationsWithoutContent(t *testing.T) {
 		e := New(context.Background(), testOptions(16<<20))
 		c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL + "/content"}, withoutContent}}, "organization", "id", "", Trace{})
 		c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"prompt"`)}, true)
-		output, field := `{"output":"answer"}`, "response"
+		output := `{"error":{"message":"No"}}`
 		if streaming {
 			c.Event([]byte(output))
-			field = "events"
 		} else {
 			c.Response([]byte(output))
 		}
@@ -232,7 +220,7 @@ func TestDestinationsWithoutContent(t *testing.T) {
 			t.Fatalf("diagnostics = %+v", e.Diagnostics())
 		}
 		full := received["/content"]
-		if string(full["request"]) != `{"input":"prompt"}` || strings.Trim(string(full[field]), "[]") != output {
+		if string(full["request"]) != `{"input":"prompt"}` || string(full["response"]) != output {
 			t.Fatalf("record with content = %s", full)
 		}
 		checkMetadataOnly()
@@ -259,8 +247,8 @@ func TestMemoryPressureDropsWholeCapture(t *testing.T) {
 	defer e.Close()
 	c := e.Start(testConfig(receiver.URL), "organization", "id", "", Trace{})
 	c.Input(map[string]json.RawMessage{"model": json.RawMessage(`"model"`)}, false)
-	c.Event([]byte(`{"delta":"hello"}`))
-	c.Event([]byte(`{"delta":"` + strings.Repeat("x", 8192) + `"}`))
+	c.Event([]byte(`{"choices":[{"index":0,"delta":{"content":"hello"}}]}`))
+	c.Event([]byte(`{"choices":[{"index":0,"delta":{"content":"` + strings.Repeat("x", 8192) + `"}}]}`))
 	c.Finish("dropped", "success", testRecord("dropped"))
 	e.Close()
 	if d := e.Diagnostics(); received.Load() != 0 || d.Dropped != 1 || d.ReservedBytes != 0 {

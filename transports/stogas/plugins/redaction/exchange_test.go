@@ -2,7 +2,6 @@ package redaction
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -20,26 +19,6 @@ func redactExchange(t *testing.T, x Exchange, request bool, options ...Options) 
 
 func noReserve(int) error { return nil }
 func noPause() error      { return nil }
-
-// requireEvents compares a stream with the one that is wanted, event by event.
-func requireEvents(t *testing.T, name string, got [][]byte, want ...string) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("%s: %d events, want %d: %s", name, len(got), len(want), got)
-	}
-	for index, event := range got {
-		if string(event) != want[index] {
-			t.Errorf("%s: event %d\n  got %s\n want %s", name, index, event, want[index])
-		}
-	}
-}
-
-func streamOf(events ...string) (stream [][]byte) {
-	for _, event := range events {
-		stream = append(stream, []byte(event))
-	}
-	return stream
-}
 
 // An export holds no value that the provider or the client did not get, so every redaction but a recording
 // one replaces for good. A placeholder that the provider got stays, with its number.
@@ -121,7 +100,7 @@ func TestARequestSaysWhetherAMatchStayed(t *testing.T) {
 	}
 }
 
-// A Responses reply repeats the settings of its request, and so do the events that hold it.
+// A Responses reply repeats the settings of its request, which a redaction of requests reads there too.
 func TestExportsRedactTheSettingsThatAReplyRepeats(t *testing.T) {
 	t.Parallel()
 	response := `{"id":"resp_1","object":"response","status":"completed","instructions":"Write to a@corp.io","user":"a@corp.io","safety_identifier":"u1",` +
@@ -132,112 +111,78 @@ func TestExportsRedactTheSettingsThatAReplyRepeats(t *testing.T) {
 	if x := redactExchange(t, Exchange{Response: []byte(response), Format: ReplyResponses}, false, options); string(x.Response) != want {
 		t.Errorf("response = %s\nwant %s", x.Response, want)
 	}
-	stream := redactExchange(t, Exchange{Events: streamOf(
-		`{"type":"response.created","sequence_number":0,"response":`+response+`}`,
-		`{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"a@corp.io"}`,
-		`{"type":"response.completed","sequence_number":9,"response":`+response+`}`,
-	), Format: ReplyResponses}, false, options)
-	requireEvents(t, "settings", stream.Events,
-		`{"type":"response.created","sequence_number":0,"response":`+want+`}`,
-		// This redaction reads no replies.
-		`{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"a@corp.io"}`,
-		`{"type":"response.completed","sequence_number":9,"response":`+want+`}`,
-	)
 }
 
-// The error of a failure can quote the request or the reply, so an export reads it as both. The texts that
-// the failure cut off end where more text could still have made them a match, and those that had ended stay
-// whole.
+// The error of a failure can quote the request or the reply, so an export reads it as both, beside what came
+// before it. The texts that the failure cut off end where more text could still have made them a match, and those
+// that had ended stay whole.
 func TestExportsOfFailures(t *testing.T) {
 	t.Parallel()
-	const failure = `{"type":"error","error":{"message":"cannot read a@corp.io or +44 20 7123 4567","type":"upstream_error"}}`
-	const redacted = `{"type":"error","error":{"message":"cannot read <EMAIL_ADDRESS> or <PHONE_NUMBER>","type":"upstream_error"}}`
+	const failure = `"error":{"message":"cannot read a@corp.io or +44 20 7123 4567","type":"upstream_error"}}`
+	const redacted = `"error":{"message":"cannot read <EMAIL_ADDRESS> or <PHONE_NUMBER>","type":"upstream_error"}}`
 	options := []Options{{Patterns: emails, Action: ActionRestore}, {Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse)}}
-	if x := redactExchange(t, Exchange{Response: []byte(failure), Format: ReplyChat, Failed: true}, false, options...); string(x.Response) != redacted {
-		t.Errorf("error = %s", x.Response)
+	for name, test := range map[string]struct {
+		format         ReplyShape
+		json           bool
+		response, want string
+		unfinished     []string
+	}{
+		"only an error":   {ReplyChat, false, `{` + failure, `{` + redacted, nil},
+		"Claude's error":  {ReplyMessages, false, `{"type":"error",` + failure, `{"type":"error",` + redacted, nil},
+		"an error's text": {ReplyChat, false, `{"error":"no route to a@corp.io"}`, `{"error":"no route to <EMAIL_ADDRESS>"}`, nil},
+		"texts of a message": {ReplyChat, false,
+			`{"choices":[{"index":0,"message":{"role":"assistant","reasoning":"I dial +44 20 7123 4567, then +44 20 71","content":"Call +44 20 7123 4567 or +44 20 7123"}},{"index":1,"message":{"content":"Dial +44 20 7123"},"finish_reason":"stop"}],` + failure,
+			`{"choices":[{"index":0,"message":{"role":"assistant","reasoning":"I dial <PHONE_NUMBER>, then ","content":"Call <PHONE_NUMBER> or "}},{"index":1,"message":{"content":"Dial +44 20 7123"},"finish_reason":"stop"}],` + redacted,
+			[]string{"choices.0.message.reasoning", "choices.0.message.content"}},
+		"items": {ReplyResponses, false,
+			`{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial +44 20 7123"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial +44 20 7123"}]}],"status":"failed",` + failure,
+			`{"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial +44 20 7123"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial "}]}],"status":"failed",` + redacted,
+			[]string{"output.1.content.0.text"}},
+		// JSON is read as a whole, which this one never was.
+		"the input of a tool": {ReplyMessages, false,
+			`{"type":"message","content":[{"type":"tool_use","id":"t_1","name":"dial","input":{"to":"+44 20 7123 4567"}},{"type":"tool_use","id":"t_2","name":"dial","input":"{\"to\":\"+44 20 7123 45"}],` + failure,
+			`{"type":"message","content":[{"type":"tool_use","id":"t_1","name":"dial","input":{"to":"<PHONE_NUMBER>"}},{"type":"tool_use","id":"t_2","name":"dial","input":""}],` + redacted,
+			[]string{"content.1.input"}},
+		"arguments, and the text of a tool of its own": {ReplyChat, false,
+			`{"choices":[{"index":0,"message":{"tool_calls":[{"index":0,"function":{"name":"dial","arguments":"{\"to\":1"}},{"index":1,"custom":{"name":"note","input":"to +44 20 7123"}}]}}],` + failure,
+			`{"choices":[{"index":0,"message":{"tool_calls":[{"index":0,"function":{"name":"dial","arguments":""}},{"index":1,"custom":{"name":"note","input":"to "}}]}}],` + redacted,
+			[]string{"choices.0.message.tool_calls.0.function.arguments", "choices.0.message.tool_calls.1.custom.input"}},
+		"a reply that is JSON": {ReplyChat, true,
+			`{"choices":[{"index":0,"message":{"content":"{\"a\":1"}}],` + failure, `{"choices":[{"index":0,"message":{"content":""}}],` + redacted,
+			[]string{"choices.0.message.content"}},
+	} {
+		x := redactExchange(t, Exchange{Response: []byte(test.response), Format: test.format, JSONOutput: test.json, Unfinished: test.unfinished}, false, options...)
+		if string(x.Response) != test.want {
+			t.Errorf("%s: %s\nwant %s", name, x.Response, test.want)
+		}
 	}
 
-	chat := redactExchange(t, Exchange{Format: ReplyChat, Failed: true, Events: streamOf(
-		`{"choices":[{"index":0,"delta":{"role":"assistant","content":"Call +44 20 7123 "}}]}`,
-		`{"choices":[{"index":0,"delta":{"content":"4567 or +44 20 71"}}]}`,
-		`{"choices":[{"index":0,"delta":{"content":"23"}}]}`,
-		failure,
-	)}, false, options...)
-	requireEvents(t, "chat", chat.Events,
-		`{"choices":[{"index":0,"delta":{"role":"assistant","content":"Call <PHONE_NUMBER>"}}]}`,
-		`{"choices":[{"index":0,"delta":{"content":" or "}}]}`,
-		`{"choices":[{"index":0,"delta":{"content":""}}]}`,
-		redacted,
-	)
-
-	responses := redactExchange(t, Exchange{Format: ReplyResponses, Failed: true, Events: streamOf(
-		`{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"Dial +44 20 7123"}`,
-		`{"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial +44 20 7123"}]}}`,
-		`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Dial +44 20 7123"}`,
-		failure,
-	)}, false, options...)
-	requireEvents(t, "responses", responses.Events,
-		`{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"Dial +44 20 7123"}`,
-		`{"type":"response.output_item.done","output_index":0,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Dial +44 20 7123"}]}}`,
-		`{"type":"response.output_text.delta","output_index":1,"content_index":0,"delta":"Dial "}`,
-		redacted,
-	)
-
-	messages := redactExchange(t, Exchange{Format: ReplyMessages, Failed: true, Events: streamOf(
-		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Dial +44 20 7123"}}`,
-		`{"type":"content_block_stop","index":0}`,
-		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"to\":\"+44 20 7123 45"}}`,
-		failure,
-	)}, false, options...)
-	requireEvents(t, "messages", messages.Events,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Dial +44 20 7123"}}`,
-		`{"type":"content_block_stop","index":0}`,
-		// JSON is read as a whole, which this one never was.
-		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}`,
-		redacted,
-	)
-
+	// A redaction that reads no replies cuts nothing off.
+	reply := `{"choices":[{"index":0,"message":{"content":"Dial +44 20 7123"}}],"error":{"message":"No"}}`
+	if x := redactExchange(t, Exchange{Response: []byte(reply), Format: ReplyChat, Unfinished: []string{"choices.0.message.content"}}, false, options[0]); string(x.Response) != reply {
+		t.Errorf("a reply that no redaction reads = %s", x.Response)
+	}
 	// The response that ends a failed Responses stream states the error beside the settings.
-	failed := redactExchange(t, Exchange{Format: ReplyResponses, Events: streamOf(
-		`{"type":"response.failed","response":{"status":"failed","instructions":"for a@corp.io","error":{"code":"server_error","message":"no route to a@corp.io"},"output":[]}}`,
-	)}, false, options...)
-	requireEvents(t, "response.failed", failed.Events,
-		`{"type":"response.failed","response":{"status":"failed","instructions":"for <EMAIL_ADDRESS>","error":{"code":"server_error","message":"no route to <EMAIL_ADDRESS>"},"output":[]}}`)
+	failed := `{"status":"failed","instructions":"for a@corp.io","error":{"code":"server_error","message":"no route to a@corp.io"},"output":[]}`
+	if x := redactExchange(t, Exchange{Response: []byte(failed), Format: ReplyResponses}, false, options...); string(x.Response) != strings.ReplaceAll(failed, "a@corp.io", "<EMAIL_ADDRESS>") {
+		t.Errorf("a failed response = %s", x.Response)
+	}
 }
 
-// The log probabilities of a text spell it, so a text that a redaction reads goes without them, streamed too.
+// The log probabilities of a text spell it, so a text that a redaction changes goes without them.
 func TestExportsLeaveOutLogProbabilities(t *testing.T) {
 	t.Parallel()
 	options := Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse)}
-	x := redactExchange(t, Exchange{Format: ReplyChat, Events: streamOf(
-		`{"choices":[{"index":0,"delta":{"content":"+44 20 7123 4567"},"logprobs":{"content":[{"token":"+44 20 7123 4567","logprob":0}]}}]}`,
-	)}, false, options)
-	requireEvents(t, "chat", x.Events, `{"choices":[{"index":0,"delta":{"content":"<PHONE_NUMBER>"},"logprobs":null}]}`)
-	x = redactExchange(t, Exchange{Format: ReplyResponses, Events: streamOf(
-		`{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"+44 20 7123 4567","logprobs":[{"token":"+44 20 7123 4567"}]}`,
-	)}, false, options)
-	requireEvents(t, "responses", x.Events, `{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"<PHONE_NUMBER>","logprobs":[]}`)
-}
-
-// Where an event of an unknown kind holds text, and whether its next one goes on with it, nobody can say.
-// A redaction that reads replies leaves it out, as it does for the client, and any other keeps it.
-func TestExportsLeaveOutUnknownEventsOfClaude(t *testing.T) {
-	t.Parallel()
-	events := []string{
-		`{"type":"message_start","message":{"id":"msg_1","content":[]}}`,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"future_delta","future":"+44 20 7123"}}`,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}`,
-		`{"type":"future_event","text":"4567"}`,
-		`{"type":"message_stop"}`,
+	for format, texts := range map[ReplyShape][2]string{
+		ReplyChat: {`{"choices":[{"index":0,"message":{"content":"+44 20 7123 4567"},"logprobs":{"content":[{"token":"+44 20 7123 4567","logprob":0}]}}]}`,
+			`{"choices":[{"index":0,"message":{"content":"<PHONE_NUMBER>"},"logprobs":null}]}`},
+		ReplyResponses: {`{"output":[{"type":"message","content":[{"type":"output_text","text":"+44 20 7123 4567","logprobs":[{"token":"+44 20 7123 4567"}]}]}]}`,
+			`{"output":[{"type":"message","content":[{"type":"output_text","text":"<PHONE_NUMBER>","logprobs":[]}]}]}`},
+	} {
+		if x := redactExchange(t, Exchange{Format: format, Response: []byte(texts[0])}, false, options); string(x.Response) != texts[1] {
+			t.Errorf("%s, want %s", x.Response, texts[1])
+		}
 	}
-	x := redactExchange(t, Exchange{Format: ReplyMessages, Events: streamOf(events...)}, false, Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse)})
-	requireEvents(t, "a redaction of replies", x.Events, events[0], events[2], events[4])
-	failure := `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`
-	x = redactExchange(t, Exchange{Format: ReplyMessages, Events: streamOf(append(slices.Clone(events[:2]), failure)...), Failed: true}, false,
-		Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse)})
-	requireEvents(t, "before a failure", x.Events, events[0], failure)
-	x = redactExchange(t, Exchange{Format: ReplyMessages, Events: streamOf(events...)}, false, Options{Patterns: []Pattern{PatternPhoneNumber}})
-	requireEvents(t, "a redaction of requests", x.Events, events...)
 }
 
 // The work of a redaction, the depth of its JSON and the memory that it takes are bounded for an export too,
@@ -247,8 +192,8 @@ func TestExportsThatCannotBeRedacted(t *testing.T) {
 	t.Parallel()
 	refused, stopped := errors.New("no memory"), errors.New("stopped")
 	phones := Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: everyPart}
-	stream := func() [][]byte {
-		return streamOf(`{"choices":[{"index":0,"delta":{"content":"+44 20 "}}]}`, `{"choices":[{"index":0,"delta":{"content":"7123 4567"}}]}`)
+	reply := func() Exchange {
+		return Exchange{Format: ReplyChat, Response: []byte(`{"choices":[{"index":0,"message":{"content":"+44 20 7123 4567 or +44"}}],"error":{"message":"No"}}`), Unfinished: []string{"choices.0.message.content"}}
 	}
 	deep := strings.Repeat(`{"a":`, maxJSONNesting+1) + `1` + strings.Repeat(`}`, maxJSONNesting+1)
 	// Every match of this pattern reads on to the end of the text.
@@ -262,11 +207,11 @@ func TestExportsThatCannotBeRedacted(t *testing.T) {
 		pause    func() error
 		want     error
 	}{
-		"memory for a stream":  {Exchange{Format: ReplyChat, Events: stream()}, phones, func(int) error { return refused }, noPause, refused},
+		"memory for a text":    {reply(), phones, func(int) error { return refused }, noPause, refused},
 		"memory for an answer": {Exchange{Format: ReplyChat, Response: []byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"` + strings.Repeat("::1 ", 50) + `"}}]}`)}, Options{Patterns: []Pattern{PatternIPAddress}, Parts: everyPart}, func(int) error { return refused }, noPause, refused},
-		"a stop at once":       {Exchange{Format: ReplyChat, Events: stream()}, phones, noReserve, func() error { return stopped }, stopped},
-		"a stop in the middle": {Exchange{Format: ReplyChat, Events: stream()}, phones, noReserve, func() error {
-			if calls++; calls > 3 {
+		"a stop at once":       {reply(), phones, noReserve, func() error { return stopped }, stopped},
+		"a stop in the middle": {reply(), phones, noReserve, func() error {
+			if calls++; calls > 1 {
 				return stopped
 			}
 			return nil
@@ -287,7 +232,7 @@ func TestAnExchangeWithoutContent(t *testing.T) {
 	t.Parallel()
 	unexpected := func() error { t.Error("work without content"); return nil }
 	x := Exchange{Format: ReplyChat}
-	if err := x.Redact(partsPolicy(t, Options{Patterns: emails, Parts: everyPart}).ForExports(), true, func(int) error { return unexpected() }, unexpected); err != nil || x.Events != nil || x.Response != nil {
+	if err := x.Redact(partsPolicy(t, Options{Patterns: emails, Parts: everyPart}).ForExports(), true, func(int) error { return unexpected() }, unexpected); err != nil || x.Response != nil {
 		t.Errorf("%+v, %v", x, err)
 	}
 	x = Exchange{Format: ReplyChat, Request: []byte(`{"messages":[]}`), Response: []byte(`not JSON`)}
