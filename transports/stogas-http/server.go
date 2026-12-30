@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -175,6 +176,16 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	s.exports = exporter.New(context.Background(), exporter.Options{
 		Receivers: webhookclient.Options{Gateway: s.receivers.exports(), Local: localReceivers, UserAgent: userAgent},
 		NewLease:  memory.newExportLease, RoleCredentials: runtime.AWSRoleCredentials,
+		Report: func(ctx context.Context, failures []exporter.Failure) error {
+			encoded, err := json.Marshal(failures)
+			if err == nil {
+				err = runtime.Billing().RecordExportFailures(ctx, encoded)
+			}
+			if err != nil {
+				slog.Warn("export failures not recorded", "error", err)
+			}
+			return err
+		},
 	})
 	s.screening = webhookclient.New(webhookclient.Options{Gateway: s.receivers.questions(), Local: localReceivers, UserAgent: userAgent})
 	if secure != nil {

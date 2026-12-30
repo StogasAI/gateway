@@ -95,6 +95,9 @@ type Destination struct {
 	Content   *Content                   `json:"content,omitempty"`
 	Sample    *Sample                    `json:"sample,omitempty"`
 	SampleBy  string                     `json:"sampleBy,omitempty"`
+	// Private says that nobody outside the gateway may read the URL: a customer key encrypts it, or only
+	// the policy of a request names it.
+	Private bool `json:"-"`
 }
 
 // SigV4 signs each request with AWS Signature Version 4, which S3, the object
@@ -545,6 +548,8 @@ func Combine(configs ...*Config) (*Config, error) {
 				result.Destinations = append(result.Destinations, d.withShares(records, bodies))
 				continue
 			}
+			// A URL that one policy states openly is no secret of the others.
+			result.Destinations[i].Private = result.Destinations[i].Private && d.Private
 			keptRecords, keptBodies := result.Destinations[i].shares()
 			for outcome := range records {
 				records[outcome] = max(records[outcome], keptRecords[outcome])

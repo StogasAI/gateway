@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
@@ -332,6 +333,91 @@ func TestExportSamplesWidenAcrossPolicies(t *testing.T) {
 				if string(encoded) != want {
 					t.Fatalf("%s export = %s, want %s", name, encoded, want)
 				}
+			}
+		})
+	}
+}
+
+// The host of a destination leaves the gateway to say that records do not arrive there, but not one that a
+// customer key encrypts or that only a request names.
+func TestDestinationsKnowWhetherTheirURLIsPrivate(t *testing.T) {
+	root := make([]byte, 32)
+	keys := sealTestKeys(t, map[string][]byte{"root": root})
+	const at = "plugins/export"
+	seal := func(purpose, plaintext string) string { return sealTest(t, root, "org", purpose, plaintext) }
+	const open, hidden = `{"url":"https://open.example/"}`, `{"url":"https://hidden.example/"}`
+	export := func(destinations string) string {
+		return `"plugins":{"export":{"destinations":[` + destinations + `]}}`
+	}
+	for name, tc := range map[string]struct {
+		saved, request string
+		want           map[string]bool
+	}{
+		"a readable policy":                              {`{` + export(open) + `}`, ``, map[string]bool{"open": false}},
+		"an encrypted plugin":                            {`{"plugins":{"export":` + seal(at, `{"destinations":[`+hidden+`]}`) + `}}`, ``, map[string]bool{"hidden": true}},
+		"an encrypted list":                              {`{"plugins":{"export":{"destinations":` + seal(at+"/destinations", `[`+hidden+`]`) + `}}}`, ``, map[string]bool{"hidden": true}},
+		"an encrypted destination beside a readable one": {`{` + export(open+`,`+seal(at+"/destinations", hidden)) + `}`, ``, map[string]bool{"open": false, "hidden": true}},
+		"an encrypted URL":                               {`{` + export(`{"url":`+seal(at+"/destinations/url", `"https://hidden.example/"`)+`},`+open) + `}`, ``, map[string]bool{"hidden": true, "open": false}},
+		"an encrypted secret beside a readable URL":      {`{` + export(`{"url":"https://open.example/","signingSecret":`+seal(at+"/destinations/signingSecret", `"whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"`)+`}`) + `}`, ``, map[string]bool{"open": false}},
+		"an encrypted plugin of another kind":            {`{"plugins":{"export":{"destinations":[` + open + `]},"redaction":` + seal("plugins/redaction", `{"presets":["email_address"]}`) + `}}`, ``, map[string]bool{"open": false}},
+		"an encrypted rule beside a readable policy":     {`{` + export(open) + `,"rules":{"all":{"when":"true","plugins":{"export":` + seal(at, `{"destinations":[`+hidden+`]}`) + `}}}}`, ``, map[string]bool{"open": false, "hidden": true}},
+		"a request's own policy":                         {`{` + export(open) + `}`, `{` + export(hidden) + `}`, map[string]bool{"open": false, "hidden": true}},
+		"a rule of a request's own policy":               {`{}`, `{"rules":{"all":{"when":"true",` + export(hidden) + `}}}`, map[string]bool{"hidden": true}},
+		"a request's own encrypted policy":               {`{}`, `{"plugins":{"export":` + seal(at, `{"destinations":[`+hidden+`]}`) + `}}`, map[string]bool{"hidden": true}},
+		// What a saved policy states openly is no secret of a request or of an encrypted value.
+		"a request that names a readable destination": {`{` + export(open) + `}`, `{` + export(open) + `}`, map[string]bool{"open": false}},
+		"an encrypted copy of a readable destination": {`{` + export(seal(at+"/destinations", open)) + `,"rules":{"all":{"when":"true",` + export(open) + `}}}`, ``, map[string]bool{"open": false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			document, err := ParseSourceDocument([]byte(tc.saved))
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, err := document.RoutingSource()
+			if err != nil {
+				t.Fatal(err)
+			}
+			config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, `{"delegation":{"requests":{"allow":["plugins"]}}}`)}, {Scope: KeyScope, Value: saved}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.request != "" {
+				request, err := CompileRequest([]byte(tc.request), "org", keys)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if config, err = ApplyRequest(config, request); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if config, err = config.Activate(ruleValues{}); err != nil {
+				t.Fatal(err)
+			}
+			var opened []*Plugins
+			for _, encrypted := range config.ActiveEncryptedPlugins {
+				source, err := encrypted.Document.OpenPlugins("org", keys, encrypted.Units)
+				if err != nil {
+					t.Fatal(err)
+				}
+				opened = append(opened, source.Config.Plugins)
+			}
+			if config, err = config.WithOpened(opened); err != nil {
+				t.Fatal(err)
+			}
+			exports, err := config.ExportConfig()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]bool{}
+			for _, d := range exports.Destinations {
+				got[strings.TrimSuffix(strings.TrimPrefix(d.URL, "https://"), ".example/")] = d.Private
+			}
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("private destinations %v, want %v", got, tc.want)
+			}
+			// The compiled policies are shared, so nothing marks them.
+			if again, err := config.ExportConfig(); err != nil || len(again.Destinations) != len(exports.Destinations) {
+				t.Fatal(again, err)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"bytes"
+	"cmp"
 	"container/list"
 	"context"
 	"encoding/json"
@@ -35,6 +36,9 @@ type Options struct {
 	NewLease func(organization string) Lease
 	// RoleCredentials signs an organization in to AWS as a role that trusts it.
 	RoleCredentials func(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error)
+	// Report takes the records that destinations did not get, at most once a minute and when the engine
+	// closes. Those that it refuses come again.
+	Report func(ctx context.Context, failures []Failure) error
 }
 
 // Counts are per destination delivery. Dropped are those that the gateway had
@@ -67,6 +71,9 @@ type Engine struct {
 	deliveries                          sync.WaitGroup
 	bytes, pending                      atomic.Int64
 	delivered, retried, failed, dropped atomic.Uint64
+	failures                            failures
+	// reported closes when the reports have ended.
+	reported chan struct{}
 }
 
 // records are those of one organization, the oldest first, and the bytes that
@@ -98,10 +105,12 @@ type batchKey struct {
 
 // gate holds the attempts in flight to one receiver, at most
 // destinationAttempts. users counts the deliveries that hold or wait for a
-// slot, under Engine.mu, so an idle receiver's gate goes.
+// slot, under Engine.mu, so an idle receiver's gate goes, and failed is why its
+// last attempt that ended for a reason failed.
 type gate struct {
-	slots chan struct{}
-	users int
+	slots  chan struct{}
+	users  int
+	failed reason
 }
 type reservation struct {
 	engine *Engine
@@ -341,8 +350,9 @@ func (r *record) release() int64 {
 }
 
 func New(ctx context.Context, options Options) *Engine {
-	e := &Engine{options: options, client: newDeliveryClient(options), records: map[string]*records{}, batches: map[batchKey]*batch{}, gates: map[receiverKey]*gate{}}
+	e := &Engine{options: options, client: newDeliveryClient(options), records: map[string]*records{}, batches: map[batchKey]*batch{}, gates: map[receiverKey]*gate{}, failures: failures{some: make(chan struct{}, 1)}, reported: make(chan struct{})}
 	e.ctx, e.cancel = context.WithCancel(ctx)
+	go e.reports()
 	return e
 }
 
@@ -373,13 +383,13 @@ func (e *Engine) Start(config *exportconfig.Config, organization, requestID, ses
 		return nil
 	}
 	if e.closed.Load() || e.ctx.Err() != nil {
-		e.failed.Add(uint64(reached))
+		e.fail(organization, nil, reason{name: failedStop}, reached)
 		return dropped
 	}
 	r := e.reserve(organization)
 	if !r.grow(size) {
 		r.release()
-		e.dropped.Add(uint64(reached))
+		e.fail(organization, nil, reason{name: failedCapacity}, reached)
 		return dropped
 	}
 	c := &Capture{engine: e, organization: organization, due: dropped.due, trace: trace, reservation: r}
@@ -491,13 +501,13 @@ func (c *Capture) grow(n int) bool {
 	if c.reservation.grow(n) {
 		return true
 	}
-	c.end(&c.engine.dropped)
+	c.end(failedCapacity)
 	return false
 }
 
-// end discards the capture and counts its deliveries.
-func (c *Capture) end(as *atomic.Uint64) {
-	as.Add(uint64(len(c.destinations)))
+// end discards the capture, which the gateway itself could not deliver.
+func (c *Capture) end(why string) {
+	c.engine.fail(c.organization, nil, reason{name: why}, len(c.destinations))
 	c.Discard()
 }
 
@@ -528,7 +538,11 @@ func (c *Capture) finish(requestID, outcome string, event any, state int) {
 	if err != nil || !e.begin() {
 		clear(encoded)
 		c.take(outcome)
-		c.end(&e.failed)
+		why := failedStop
+		if err != nil {
+			why = failedWrite
+		}
+		c.end(why)
 		return
 	}
 	record := *c
@@ -555,12 +569,12 @@ func (c *Capture) finish(requestID, outcome string, event any, state int) {
 		}); err != nil {
 			clear(encoded)
 			record.take(outcome)
-			lost := &e.failed
+			why := failedStop
 			if errors.Is(err, webhookclient.ErrCapacity) {
-				lost = &e.dropped
+				why = failedCapacity
 			}
-			part.end(lost)
-			record.end(lost)
+			part.end(why)
+			record.end(why)
 		}
 	}()
 }
@@ -666,7 +680,7 @@ func (c *Capture) deliver(requestID string, encoded []byte, fields recordFields)
 			}
 		}
 		if formless[f] {
-			c.engine.failed.Add(1)
+			c.engine.fail(c.organization, nil, reason{name: failedWrite}, 1)
 			continue
 		}
 		destinations = append(destinations, d)
@@ -823,17 +837,23 @@ func (e *Engine) deliverBatch(b *batch) {
 // attempt that reclaim cut short.
 func (e *Engine) deliver(ctx context.Context, d destination, entries []entry) {
 	var result attempt
-	var sent []entry
-	defer func() { e.finishDeliveries(entries, sent, result) }()
+	sent := entries
+	defer func() { e.finishDeliveries(d, entries, sent, result) }()
 	receiver := receiverKey{entries[0].record.organization, d.receiver}
 	interval := retryDelay
 	for again := false; ; again = true {
-		leave := e.enter(ctx, receiver)
+		before := result.failed
+		leave, others := e.enter(ctx, receiver)
 		if leave == nil {
+			result.failed = cmp.Or(before, others)
 			return
 		}
 		result, sent = e.attempt(ctx, d, entries)
-		leave()
+		others = leave(result)
+		if ctx.Err() != nil && result.failed.status == 0 {
+			// The time ended during this attempt, so those before it say more.
+			result.failed = cmp.Or(before, others)
+		}
 		if again {
 			e.retried.Add(uint64(len(sent)))
 		}
@@ -869,7 +889,7 @@ func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (a
 		whole, held, err = e.pack(entries, place.Pause)
 		return err
 	}); err != nil {
-		return failedAttempt(ctx, err), held
+		return heldUp(ctx, err), held
 	}
 	defer whole.release()
 	result, sent := e.client.send(ctx, d, []entry{whole.entry(destination{})})
@@ -880,8 +900,10 @@ func (e *Engine) attempt(ctx context.Context, d destination, entries []entry) (a
 }
 
 // enter waits for a slot of the receiver's gate and returns the function that
-// gives it back, or nil when ctx ends first.
-func (e *Engine) enter(ctx context.Context, receiver receiverKey) func() {
+// gives it back after an attempt, or nil when ctx ends first. Both return why
+// the last attempt on the receiver failed that said so. The gateway's own lack
+// of room says less than anything that the receiver did.
+func (e *Engine) enter(ctx context.Context, receiver receiverKey) (leave func(attempt) reason, others reason) {
 	e.mu.Lock()
 	g := e.gates[receiver]
 	if g == nil {
@@ -890,45 +912,66 @@ func (e *Engine) enter(ctx context.Context, receiver receiverKey) func() {
 	}
 	g.users++
 	e.mu.Unlock()
-	leave := func() {
+	end := func(result attempt) reason {
 		e.mu.Lock()
+		defer e.mu.Unlock()
+		if result.delivered || result.failed != (reason{}) && (g.failed == (reason{}) || !result.failed.ours()) {
+			g.failed = result.failed
+		}
 		if g.users--; g.users == 0 {
 			delete(e.gates, receiver)
 		}
-		e.mu.Unlock()
+		return g.failed
 	}
 	select {
 	case g.slots <- struct{}{}:
-		return func() { <-g.slots; leave() }
+		if ctx.Err() == nil {
+			return func(result attempt) reason {
+				<-g.slots
+				return end(result)
+			}, reason{}
+		}
+		<-g.slots
 	case <-ctx.Done():
-		leave()
-		return nil
 	}
+	return nil, end(attempt{})
 }
 
 // finishDeliveries ends a delivery of each entry. An entry that the last
-// attempt left out was released, so reclaim took it.
-func (e *Engine) finishDeliveries(entries, sent []entry, result attempt) {
+// attempt left out was released, so reclaim took it. A receiver of traces does
+// not say whose spans it rejected, so each one counts for a record until none
+// is left.
+func (e *Engine) finishDeliveries(d destination, entries, sent []entry, result attempt) {
 	for _, en := range entries {
 		outcome := result
 		if len(sent) > 0 && sent[0].record == en.record {
 			sent = sent[1:]
+			if result.rejected > 0 {
+				result.rejected--
+				outcome.delivered, outcome.failed = false, reason{name: failedSpans}
+			}
 		} else {
 			outcome = attempt{}
 		}
-		e.finishDelivery(en.record, outcome)
+		e.finishDelivery(d, en.record, outcome)
 	}
 }
 
-func (e *Engine) finishDelivery(r *record, result attempt) {
+func (e *Engine) finishDelivery(d destination, r *record, result attempt) {
 	e.mu.Lock()
+	why := result.failed
 	switch {
-	case result.delivered:
+	case r.reclaimed:
+		why = reason{name: failedCapacity}
+	case why == (reason{}) && e.ctx.Err() != nil:
+		why = reason{name: failedStop}
+	case why == (reason{}):
+		why = reason{name: failedTimeout}
+	}
+	if result.delivered {
 		e.delivered.Add(1)
-	case r.reclaimed || result.dropped:
-		e.dropped.Add(1)
-	default:
-		e.failed.Add(1)
+	} else {
+		e.fail(r.organization, &d, why, 1)
 	}
 	r.remaining--
 	last := r.remaining == 0
@@ -1024,6 +1067,8 @@ func (e *Engine) Close() {
 	<-drained
 	timer.Stop()
 	e.cancel()
+	<-e.reported
+	e.report()
 	e.client.Close()
 }
 func (e *Engine) Diagnostics() Diagnostics {

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
 	"net/http"
@@ -42,6 +43,8 @@ var (
 	ErrCapacity = errors.New("the gateway has no room to call a receiver")
 	// ErrAddress is a URL that the gateway may not call.
 	ErrAddress = errors.New("webhook address refused")
+	// ErrHandshake is a receiver with which no TLS connection begins.
+	ErrHandshake = errors.New("the receiver's TLS handshake failed")
 
 	errHandshake = errors.New("the receiver's TLS handshake is too long")
 )
@@ -200,6 +203,9 @@ func (c *Client) connect(ctx context.Context, p *pool, organization, address str
 	beneath.place = nil
 	if err != nil {
 		_ = conn.Close()
+		if !errors.Is(err, ErrCapacity) {
+			err = fmt.Errorf("%w: %w", ErrHandshake, err)
+		}
 		return nil, err
 	}
 	return secured, nil

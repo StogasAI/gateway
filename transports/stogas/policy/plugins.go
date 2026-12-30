@@ -194,8 +194,23 @@ func (c *Config) RefusingPlugins() []RefusingPlugin {
 	return refusing
 }
 
-// ExportConfig retains independent destinations from every applicable source.
-func (c *Config) ExportConfig() (*exportconfig.Config, error) { return combineExports(c.pluginParts()) }
+// ExportConfig retains independent destinations from every applicable source. Those that only the
+// policy of a request names are private.
+func (c *Config) ExportConfig() (*exportconfig.Config, error) {
+	parts := c.pluginParts()
+	for i := range parts {
+		if parts[i] == nil || parts[i].Export == nil || len(c.pluginOrigins) == 0 || c.OriginScope(c.pluginOrigins[i]) != RequestScope {
+			continue
+		}
+		own := &exportconfig.Config{Destinations: slices.Clone(parts[i].Export.Destinations)}
+		for j := range own.Destinations {
+			own.Destinations[j].Private = true
+		}
+		parts = slices.Clone(parts)
+		parts[i] = &Plugins{Export: own}
+	}
+	return combineExports(parts)
+}
 
 // ScreeningConfig asks the services of every applicable source, which must all allow the request.
 func (c *Config) ScreeningConfig() (*screeningconfig.Config, error) {

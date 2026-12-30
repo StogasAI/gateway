@@ -27,7 +27,7 @@ func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 		err = inputfiles.AsWritten(body)
 	}
 	if err != nil {
-		c.end(&c.engine.failed)
+		c.end(failedWrite)
 		return
 	}
 	size := 2
@@ -60,7 +60,7 @@ func (c *Capture) Response(body []byte) {
 	defer c.measure(time.Now())
 	body, err := inputfiles.DescribeReply(body)
 	if err != nil {
-		c.end(&c.engine.failed)
+		c.end(failedWrite)
 		return
 	}
 	if !c.grow(len(body)) {
@@ -80,7 +80,7 @@ func (c *Capture) Event(body []byte) {
 	}
 	grown, err := c.stream.Add(body)
 	if err != nil {
-		c.end(&c.engine.failed)
+		c.end(failedWrite)
 		return
 	}
 	c.streamed += grown
@@ -188,7 +188,7 @@ func (c *Capture) redact(pause func() error) error {
 	case stopped != nil:
 		return stopped
 	case errors.Is(err, errMemory):
-		c.end(&c.engine.dropped)
+		c.end(failedCapacity)
 	case err != nil:
 		c.request, c.response, c.withheld = nil, nil, true
 	default:

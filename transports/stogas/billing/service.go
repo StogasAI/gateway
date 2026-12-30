@@ -255,6 +255,7 @@ type Service struct {
 	stopAzureTargetQuery       string
 	recordByokCheckQuery       string
 	peersQuery                 string
+	recordExportFailuresQuery  string
 	// Each hold records the boot that owns it, so Control can release the
 	// holds of a boot that stopped.
 	nodeID                  string
@@ -329,6 +330,8 @@ func NewService(
 		apiKeyPepper:            apiKeyPepper,
 		apiKeyPepperFingerprint: apiKeyPepperFingerprint(apiKeyPepper),
 		byok:                    byok,
+
+		recordExportFailuresQuery: db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
 	}
 	if err := db.checkQueries(
 		ctx,
@@ -342,6 +345,7 @@ func NewService(
 		service.stopAzureTargetQuery,
 		service.recordByokCheckQuery,
 		service.peersQuery,
+		service.recordExportFailuresQuery,
 	); err != nil {
 		db.Close()
 		return nil, err

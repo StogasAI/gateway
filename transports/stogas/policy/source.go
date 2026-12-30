@@ -824,7 +824,22 @@ func (d *SourceDocument) openPlugins(organizationID string, key customerkey.Keys
 	if err != nil {
 		return nil, nil, configError("invalid encrypted plugin configuration")
 	}
+	if plugins.Export != nil {
+		for i := range plugins.Export.Destinations {
+			plugins.Export.Destinations[i].Private = d.encrypts("export", "destinations", strconv.Itoa(i), "url")
+		}
+	}
 	return plugins, ids, nil
+}
+
+// encrypts reports whether a customer key encrypts the value at a place of a plugin, alone or with
+// what holds it.
+func (d *SourceDocument) encrypts(plugin string, at ...string) bool {
+	return slices.ContainsFunc(d.encrypted, func(p encryptedPlugin) bool {
+		return p.name == plugin && slices.ContainsFunc(p.sealed, func(value sealedValue) bool {
+			return len(value.at) <= len(at) && slices.Equal(value.at, at[:len(value.at)])
+		})
+	})
 }
 
 // encoding/json accepts case-insensitive aliases even with

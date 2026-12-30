@@ -151,11 +151,15 @@ func (b *deliveryBody) Read(dst []byte) (int, error) {
 func (b *deliveryBody) Close() error { return nil }
 
 // attempt is the result of one attempt. released marks one that failed
-// because reclaim took one of its records, which the next attempt leaves out,
-// and dropped one that the gateway had no room for.
+// because reclaim took one of its records, which the next attempt leaves out.
 type attempt struct {
-	delivered, retryable, released, dropped bool
-	retryAfter                              *time.Duration
+	delivered, retryable, released bool
+	retryAfter                     *time.Duration
+	// failed is why the receiver did not get the records, or no reason when
+	// their time ended before it answered.
+	failed reason
+	// rejected counts the spans that it did not take of delivered records.
+	rejected int64
 }
 
 // request builds one attempt's request of the records that are not released,
@@ -261,26 +265,35 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 	organization := entries[0].record.organization
 	sent, size := unreleased(entries)
 	if err := c.Send(ctx, organization, size); err != nil {
-		return failedAttempt(ctx, err), sent
+		return heldUp(ctx, err), sent
 	}
 	var req *http.Request
-	var response *http.Response
-	err := c.Work(ctx, organization, int(size), func(place webhookclient.Place) (err error) {
+	if err := c.Work(ctx, organization, int(size), func(place webhookclient.Place) (err error) {
 		req, sent, err = c.request(ctx, place, d, entries)
 		return err
-	})
-	if err == nil {
-		response, err = c.Do(organization, req)
+	}); err != nil {
+		return heldUp(ctx, err), sent
 	}
+	response, err := c.Do(organization, req)
 	if err != nil {
 		return failedAttempt(ctx, err), sent
 	}
 	// Reading the answer lets the connection carry another attempt, for as long
 	// as a receiver gets to answer.
 	stop := time.AfterFunc(attemptTimeout, cancel)
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, webhookclient.AnswerLimit))
+	answer := io.LimitReader(response.Body, webhookclient.AnswerLimit)
+	delivered, rejected := response.StatusCode >= 200 && response.StatusCode < 300, int64(0)
+	if delivered && d.Trace() {
+		start, _ := io.ReadAll(io.LimitReader(answer, spansAnswer))
+		rejected = rejectedSpans(start)
+	}
+	_, _ = io.Copy(io.Discard, answer)
 	stop.Stop()
 	response.Body.Close()
+	if delivered {
+		return attempt{delivered: true, rejected: rejected}, sent
+	}
+	failed := reason{failedStatus, response.StatusCode}
 	switch response.StatusCode {
 	case http.StatusInternalServerError:
 		// Object stores ask for another PUT after an error of their own. Another
@@ -290,9 +303,9 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 		}
 		fallthrough
 	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return attempt{retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
+		return attempt{failed: failed, retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
 	}
-	return attempt{delivered: response.StatusCode >= 200 && response.StatusCode < 300}, sent
+	return attempt{failed: failed}, sent
 }
 
 // failedAttempt is the result of an attempt that got no answer. AWS refuses a
@@ -304,10 +317,17 @@ func failedAttempt(ctx context.Context, err error) attempt {
 	var header tls.RecordHeaderError
 	lasting := errors.Is(err, accesstoken.ErrCredential) || errors.Is(err, webhookclient.ErrAddress) ||
 		errors.As(err, &certificate) || errors.As(err, &header) || errors.Is(err, errMemory)
-	return attempt{
-		retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased),
-		dropped: errors.Is(err, errMemory) || errors.Is(err, webhookclient.ErrCapacity),
+	return attempt{failed: reasonOf(ctx, err), retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased)}
+}
+
+// heldUp is the result of an attempt that found no room in the gateway, also
+// one whose time ended while it waited for some.
+func heldUp(ctx context.Context, err error) attempt {
+	result := failedAttempt(ctx, err)
+	if result.failed == (reason{}) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		result.failed.name = failedCapacity
 	}
+	return result
 }
 
 // retryAfter is the wait that a destination asks for, nil without one.

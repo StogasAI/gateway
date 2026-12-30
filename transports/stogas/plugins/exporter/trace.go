@@ -290,7 +290,7 @@ func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	scratch := c.engine.reserve(c.organization)
 	defer scratch.release()
 	if !scratch.grow(text) {
-		c.end(&c.engine.dropped)
+		c.end(failedCapacity)
 		return nil, errMemory
 	}
 	if !c.grow(size) {

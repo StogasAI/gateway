@@ -414,19 +414,24 @@ func TestLastingRefusalsGetNoRetry(t *testing.T) {
 	for name, tc := range map[string]struct {
 		options Options
 		url     string
+		reason  string
 	}{
-		"a certificate of an unknown authority": {testOptions(16 << 20), receiver.URL},
-		"a certificate for another name":        {trusts, strings.Replace(receiver.URL, "127.0.0.1", "localhost", 1)},
-		"no TLS":                                {trusts, strings.Replace(plain.URL, "http://", "https://", 1)},
-		"plain HTTP outside local development":  {hosted, plain.URL},
-		"an address inside the network":         {inside, plain.URL},
+		"a certificate of an unknown authority": {testOptions(16 << 20), receiver.URL, "certificate"},
+		"a certificate for another name":        {trusts, strings.Replace(receiver.URL, "127.0.0.1", "localhost", 1), "certificate"},
+		"no TLS":                                {trusts, strings.Replace(plain.URL, "http://", "https://", 1), "tls"},
+		"plain HTTP outside local development":  {hosted, plain.URL, "address"},
+		"an address inside the network":         {inside, plain.URL, "address"},
 	} {
+		reported := reportsOf(&tc.options)
 		e := New(context.Background(), tc.options)
 		e.Start(testConfig(tc.url), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 		await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
 		e.Close()
 		if d := e.Diagnostics(); d.Failed != 1 || d.Delivered != 0 || d.Retried != 0 {
 			t.Errorf("%s: %+v", name, d)
+		}
+		if got := reported.failures(); len(got) != 1 || got[0].Reason != tc.reason {
+			t.Errorf("%s: reported %+v", name, got)
 		}
 	}
 	if received.Load() != 0 {

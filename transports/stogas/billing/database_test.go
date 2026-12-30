@@ -607,8 +607,9 @@ func authorizeProductUntil(ctx context.Context, t *testing.T, service *Service, 
 	return err
 }
 
-// scriptedService works with a server whose authorization statements and reads
-// of key settings answer decides. Other statements find their request closed.
+// scriptedService works with a server for which answer decides on authorization
+// statements, reads of key settings and reports of failed exports. Other
+// statements find their request closed.
 func scriptedService(t *testing.T, connections int, answer func(fakeStatement) ([]fakeRow, *pgproto3.ErrorResponse)) *Service {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -637,6 +638,8 @@ func scriptedService(t *testing.T, connections int, answer func(fakeStatement) (
 		authorizeHoldsQuery: db.functionQuery("authorize_gateway_holds", "ordinal, "+authorizeHoldColumns, "$1::jsonb, $2::uuid[]"),
 		closeRequestQuery:   db.functionQuery("close_gateway_request", "result", closeRequestArguments),
 		keyConfigQuery:      db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
+
+		recordExportFailuresQuery: db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
 	}
 	t.Cleanup(service.Close)
 	return service
@@ -708,7 +711,7 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 				break
 			}
 			fields := fakeFields(query)
-			if statement.products == nil && !strings.Contains(query, `"gateway_api_key_config"`) {
+			if statement.products == nil && !strings.Contains(query, `"gateway_api_key_config"`) && !strings.Contains(query, `"gateway_record_export_failures"`) {
 				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("closed")}})
 				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 				break
