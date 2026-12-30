@@ -216,12 +216,17 @@ func TestByokCheckSignsInToAWSWithEachKindOfCredential(t *testing.T) {
 		bearer   string
 		workpace string
 	}{
-		{awsIAMSecret(t, "eu-west-1", ""), billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"},
+		{awsIAMSecret(t, ""), billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1", "us-east-1"}},
 			http.MethodPost, "sts.eu-west-1.amazonaws.com", "/", "", "", ""},
-		{awsAPIKeySecret(t, "us-east-1", ""), billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"},
-			http.MethodGet, "bedrock.us-east-1.amazonaws.com", "/foundation-models", "byProvider=Anthropic", "customer-api-key", ""},
-		{awsAPIKeySecret(t, "us-west-2", testWorkspaceID), billing.CloudTarget{Hosting: []string{"anthropic"}, Region: "us-west-2"},
+		{awsAPIKeySecret(t, ""), billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"ap-south-1"}},
+			http.MethodGet, "bedrock.ap-south-1.amazonaws.com", "/foundation-models", "byProvider=Anthropic", "customer-api-key", ""},
+		{awsAPIKeySecret(t, "us-west-2"), billing.CloudTarget{Hosting: []string{"anthropic"}},
 			http.MethodGet, "aws-external-anthropic.us-west-2.api.aws", "/v1/models", "limit=1", "customer-api-key", testWorkspaceID},
+		// A credential that names no Region is checked in one that every account has.
+		{awsIAMSecret(t, ""), billing.CloudTarget{Hosting: []string{"amazon"}},
+			http.MethodPost, "sts.us-east-1.amazonaws.com", "/", "", "", ""},
+		{awsAPIKeySecret(t, ""), billing.CloudTarget{Hosting: []string{"amazon"}},
+			http.MethodGet, "bedrock.us-east-1.amazonaws.com", "/foundation-models", "byProvider=Anthropic", "customer-api-key", ""},
 	}
 	for i, c := range cases {
 		if failure := checker.check(ctx, testOrganizationID, "aws", c.secret, &c.target); failure != (byokFailure{}) {
@@ -245,7 +250,7 @@ func TestByokCheckSignsInToAWSWithEachKindOfCredential(t *testing.T) {
 	verifySigV4(t, sts, "sts", "eu-west-1")
 
 	status = http.StatusForbidden
-	if got := checker.check(ctx, testOrganizationID, "aws", awsIAMSecret(t, "eu-west-1", ""), &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}); got != refusal(byokRejected("aws")) {
+	if got := checker.check(ctx, testOrganizationID, "aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon"}}); got != refusal(byokRejected("aws")) {
 		t.Fatalf("rejected access key: %+v", got)
 	}
 }
@@ -261,8 +266,8 @@ func TestByokCheckAssumesARoleAsTheOrganization(t *testing.T) {
 	status := http.StatusOK
 	server, seen := byokCheckTestServer(t, &status)
 	checker := newTestByokChecker(server, nil, time.Now())
-	target := &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}
-	secret := awsRoleSecret(t, "eu-west-1", "")
+	target := &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}
+	secret := awsRoleSecret(t, "")
 	ctx := context.Background()
 	if got := checker.check(ctx, testOrganizationID, "aws", secret, target); got != unverified(byokUnavailable("aws")) {
 		t.Fatalf("a gateway without a role cache answered %+v", got)
@@ -282,6 +287,7 @@ func TestByokCheckAssumesARoleAsTheOrganization(t *testing.T) {
 		// A refusal names the part of the trust to correct.
 		{awsauth.ErrIssuer, refusal(awsIssuerRejected)},
 		{awsauth.ErrRole, refusal(awsRoleRejected)},
+		{awsauth.ErrRegion, refusal("Your AWS account has not turned on the Region eu-west-1. Turn it on in AWS, or list another Region first in the credential's account options.")},
 		{awsauth.ErrUnavailable, unverified(byokUnavailable("aws"))},
 	} {
 		answer = test.answer
@@ -312,11 +318,12 @@ func TestByokCheckHoldsCloudSecretsToTheirTarget(t *testing.T) {
 		provider, secret string
 		target           *billing.CloudTarget
 	}{
-		"another Region":     {"aws", awsIAMSecret(t, "eu-west-1", ""), &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}},
-		"no workspace":       {"aws", awsIAMSecret(t, "us-east-1", ""), &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "us-east-1"}},
-		"no target":          {"aws", awsIAMSecret(t, "us-east-1", ""), nil},
-		"Google workspace":   {"google-cloud", googleSecret(t, ""), &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}},
-		"Google with Region": {"google-cloud", googleSecret(t, ""), &billing.CloudTarget{Hosting: []string{"google"}, Region: "us"}},
+		"no workspace":              {"aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}}},
+		"no target":                 {"aws", awsIAMSecret(t, ""), nil},
+		"a host in place of Region": {"aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"example.com/"}}},
+		"a location of Google":      {"aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"us-east-1", "eu"}}},
+		"Google workspace":          {"google-cloud", googleSecret(t, ""), &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}},
+		"a Region of AWS":           {"google-cloud", googleSecret(t, ""), &billing.CloudTarget{Hosting: []string{"google"}, Regions: []string{"us-east-1"}}},
 	} {
 		if got := checker.check(ctx, testOrganizationID, c.provider, c.secret, c.target); !got.rejected || !strings.Contains(got.message, "stogas encrypt printed") {
 			t.Fatalf("%s: %+v", name, got)
@@ -327,13 +334,13 @@ func TestByokCheckHoldsCloudSecretsToTheirTarget(t *testing.T) {
 	}
 
 	// Requests parse a secret the same way, so these would fail at every request too.
-	for _, secret := range []string{`{"schema":"stogas.aws-byok.v1"}`, "not json", awsIAMSecret(t, "mars-north-1", ""), strings.Replace(awsIAMSecret(t, "us-east-1", ""), `"region"`, `"unknown":"x","region"`, 1)} {
-		if got := checker.check(ctx, testOrganizationID, "aws", secret, &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}); got != invalidSecret("aws") {
+	for _, secret := range []string{`{"schema":"stogas.aws-byok.v1"}`, "not json", awsIAMSecret(t, "mars-north-1"), strings.Replace(awsIAMSecret(t, ""), `"schema"`, `"region":"us-east-1","schema"`, 1)} {
+		if got := checker.check(ctx, testOrganizationID, "aws", secret, &billing.CloudTarget{Hosting: []string{"amazon"}}); got != invalidSecret("aws") {
 			t.Fatalf("invalid AWS secret: %+v", got)
 		}
 	}
 
-	target := &billing.CloudTarget{Hosting: []string{"google"}}
+	target := &billing.CloudTarget{Hosting: []string{"google"}, Regions: []string{"global", "eu", "us-east5"}}
 	if got := checker.check(ctx, testOrganizationID, "google-cloud", googleSecret(t, ""), target); got != (byokFailure{}) {
 		t.Fatalf("Google: %+v", got)
 	}

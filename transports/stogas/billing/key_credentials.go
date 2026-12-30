@@ -40,13 +40,14 @@ type CachedCredential struct {
 }
 
 // CloudTarget is the public part of an AWS, Azure or Google Cloud credential, which its owner
-// states. For AWS and Google Cloud it says who may run the model for the credential, and for AWS
-// the Region it calls; routing reads it without the secret, and the gateway checks it against the
-// secret before use. For Azure it names the resource's endpoint, which a check calls; the
-// credential's targets carry what requests need.
+// states. For AWS and Google Cloud it says who may run the model for the credential, which the
+// gateway checks against the secret before use, and lists the Regions that the account may call,
+// the first of them first, or none for every Region; routing reads it without the secret. For Azure
+// it names the resource's endpoint, which a check calls; the credential's targets carry what
+// requests need.
 type CloudTarget struct {
 	Hosting  []string `json:"hosting,omitempty"`
-	Region   string   `json:"region,omitempty"`
+	Regions  []string `json:"regions,omitempty"`
 	Endpoint string   `json:"endpoint,omitempty"`
 	// StorageLocation and InstantProject are an Azure credential's, which Control reads.
 	StorageLocation string `json:"storageLocation,omitempty"`
@@ -54,14 +55,14 @@ type CloudTarget struct {
 }
 
 // Fits reports whether a target is what a credential of the provider states: who runs the models
-// for an AWS or Google Cloud credential, and for AWS its Region, an Azure credential's endpoint, and
-// nothing for another provider.
+// for an AWS or Google Cloud credential, an Azure credential's endpoint, and nothing for another
+// provider.
 func (t *CloudTarget) Fits(provider string) bool {
 	switch {
 	case provider == "azure":
-		return t != nil && t.Endpoint != "" && len(t.Hosting) == 0 && t.Region == ""
+		return t != nil && t.Endpoint != "" && len(t.Hosting) == 0 && len(t.Regions) == 0
 	case credentialProviders[provider]:
-		return t != nil && len(t.Hosting) > 0 && len(t.Hosting) <= 2 && (provider == "aws") == (t.Region != "") &&
+		return t != nil && len(t.Hosting) > 0 && len(t.Hosting) <= 2 && len(t.Regions) <= 64 &&
 			t.Endpoint == "" && t.StorageLocation == "" && t.InstantProject == ""
 	}
 	return t == nil
@@ -198,9 +199,9 @@ type CredentialHolder struct{ Index, Target int }
 func indexCredentials(credentials map[string][]CredentialSelection) *credentialIndex {
 	return &credentialIndex{classes: sync.OnceValue(func() map[string][]int {
 		type facts struct {
-			mode, encryptionKey, options, access, hosting, region string
-			policy                                                *sharedCredentialPolicy
-			enabled                                               bool
+			mode, encryptionKey, options, access, hosting, regions string
+			policy                                                 *sharedCredentialPolicy
+			enabled                                                bool
 		}
 		classes := make(map[string][]int, len(credentials))
 		for provider, selections := range credentials {
@@ -213,7 +214,7 @@ func indexCredentials(credentials map[string][]CredentialSelection) *credentialI
 					read.access = credential.ModelAccess.Key()
 					read.policy, read.enabled = credential.policySource, credential.Policy.Enabled
 					if target := credential.Target; target != nil {
-						read.hosting, read.region = strings.Join(target.Hosting, " "), target.Region
+						read.hosting, read.regions = strings.Join(target.Hosting, " "), strings.Join(target.Regions, " ")
 					}
 				}
 				number, found := numbers[read]

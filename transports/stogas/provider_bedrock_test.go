@@ -23,12 +23,12 @@ var awsRegions = []string{
 	"af-south-1", "ap-east-1", "ap-south-2", "ap-southeast-3", "ap-southeast-4", "ca-west-1", "eu-central-2", "eu-south-1", "eu-south-2", "il-central-1", "me-central-1",
 }
 
-// TestBedrockReachesEachDeploymentOnlyFromItsRegions takes a credential in every Region to every
+// TestBedrockReachesEachDeploymentOnlyFromItsRegions takes a credential for each Region to every
 // Bedrock deployment of the catalog that customers' credentials reach. A Region serves a deployment
 // only inside the place where the deployment says that it processes requests, and one that lists its
 // Regions is served from each of them and from no other. Its calls go to the endpoint of its route in
-// the credential's Region and are signed for both, and a credential in any other Region is refused
-// before a call, whatever chose the pair.
+// that Region and are signed for both, and a credential for any other Region is refused before a
+// call, whatever chose the pair. A credential for every Region reaches each deployment.
 func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 	catalogtest.UseFallback(t)
 	var records map[string]struct {
@@ -48,10 +48,7 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 		"aws-bedrock-mantle-responses":         {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
 		"aws-bedrock-mantle-openai-responses":  {"bedrock-mantle.%.api.aws", "bedrock-mantle"},
 	}
-	secrets := map[string]string{}
-	for _, region := range awsRegions {
-		secrets[region] = awsIAMSecret(t, region, "")
-	}
+	secret := awsIAMSecret(t, "")
 	body := []byte(`{"input":"hi"}`)
 	routes := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(records)) {
@@ -71,8 +68,8 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 		routes[deployment.RouteID]++
 		var served []string
 		for _, region := range awsRegions {
-			target := &billing.CloudTarget{Hosting: []string{hostingAmazon}, Region: region}
-			err := validateCloudCredential(catalog.ProviderAWS, secrets[region], target, deployment)
+			target := &billing.CloudTarget{Hosting: []string{hostingAmazon}, Regions: []string{region}}
+			err := validateCloudCredential(catalog.ProviderAWS, secret, target, deployment)
 			if serves := cloudTargetServes(catalog.ProviderAWS, target, deployment); serves != (err == nil) || !serves && !errors.Is(err, billing.ErrByokTarget) {
 				t.Errorf("%s from %s: serves %t, but the decrypted credential gives %v", id, region, serves, err)
 			}
@@ -83,7 +80,7 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 			if place := "aws-" + region; !deployment.Locations.Place(place) || !deployment.Locations.Within(place, deployment.DataHandling.ProcessingLocation) {
 				t.Errorf("%s processes in %s and is served from %s", id, deployment.DataHandling.ProcessingLocation, region)
 			}
-			request, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, secrets[region], deployment, false, cloudSignIns{})
+			request, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, secret, target, deployment, false, cloudSignIns{})
 			if err != nil {
 				t.Errorf("%s from %s: %v", id, region, err)
 				continue
@@ -96,9 +93,13 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 				t.Errorf("%s from %s is signed as %s (%v)", id, region, signed["Authorization"], failure)
 			}
 		}
-		switch regions := deployment.Upstream.Regions; {
+		regions := deployment.Upstream.Regions
+		first, ok := callRegion(catalog.ProviderAWS, &billing.CloudTarget{Hosting: []string{hostingAmazon}}, deployment)
+		switch {
 		case len(served) == 0:
 			t.Errorf("%s is served from no Region", id)
+		case !ok || regions == nil && first != awsDefaultRegion || regions != nil && first != regions[0]:
+			t.Errorf("%s runs in %v, and a credential for every Region calls it from %q", id, regions, first)
 		case regions != nil && !slices.Equal(slices.Sorted(slices.Values(regions)), slices.Sorted(slices.Values(served))):
 			t.Errorf("%s runs in %v and is served from %v", id, regions, served)
 		case deployment.Upstream.InferenceGeo == "global" && len(served) != len(awsRegions):
@@ -111,10 +112,11 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 }
 
 // TestCredentialsRouteToTheRegionsThatTheyName plans a request for a model with customers'
-// credentials in several Regions, in the order that a new organization starts with. The global profile
-// costs less than a deployment in one Region, which follows it as a fallback with a quota of its own.
-// A policy or a deployment ID that asks for a place gets only the credentials whose Region runs the
-// model there, on either of Bedrock's endpoints, and fails without one instead of leaving the place.
+// credentials for several Regions, in the order that a new organization starts with. The global
+// profile costs less than a deployment in one Region, which follows it as a fallback with a quota of
+// its own. A policy or a deployment ID that asks for a place gets only the credentials with a Region
+// that runs the model there, on either of Bedrock's endpoints, and fails without one instead of
+// leaving the place. One credential has one pair with each deployment, however many Regions it names.
 func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const order = `"rules":{"default_order":{"mode":"default","routing":{"sort":[` +
@@ -122,52 +124,64 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 	within := func(place string) string { return "'" + place + "' in deployment.dataHandling.processingWithin" }
 	for _, test := range []struct {
 		name, model, filter string
-		regions             []string
-		// want lists each pair as its deployment and the Region of its credential, in order, or
-		// code is the error of a request that no pair serves.
+		// credentials lists the Regions of each credential, "" for one that may call every Region.
+		credentials []string
+		// want lists each pair as its deployment and the Region that it calls, in order, or code is
+		// the error of a request that no pair serves.
 		want []string
 		code string
 	}{
-		{name: "London", model: "claude-opus-5-5", regions: []string{"eu-west-2"},
+		{name: "London", model: "claude-opus-5-5", credentials: []string{"eu-west-2"},
 			want: []string{"aws-claude-opus-5-5 eu-west-2", "aws-claude-opus-5-5-eu-west-2 eu-west-2"}},
-		{name: "N. Virginia, on both endpoints", model: "claude-opus-5-5", regions: []string{"us-east-1"},
+		{name: "N. Virginia, on both endpoints", model: "claude-opus-5-5", credentials: []string{"us-east-1"},
 			want: []string{"aws-claude-opus-5-5 us-east-1", "aws-claude-opus-5-5-us us-east-1", "aws-claude-opus-5-5-us-east-1 us-east-1"}},
-		{name: "several Regions", model: "claude-opus-5-5", regions: []string{"eu-west-1", "eu-west-2", "ap-northeast-2"},
+		{name: "several Regions", model: "claude-opus-5-5", credentials: []string{"eu-west-1", "eu-west-2", "ap-northeast-2"},
 			want: []string{
 				"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5 eu-west-2", "aws-claude-opus-5-5 ap-northeast-2",
 				"aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2", "aws-claude-opus-5-5-eu eu-west-1", "aws-claude-opus-5-5-eu-west-2 eu-west-2",
 			}},
-		{name: "only the UK", model: "claude-opus-5-5", filter: within("GB"), regions: []string{"eu-west-1", "eu-west-2"},
+		{name: "one credential for several Regions", model: "claude-opus-5-5", credentials: []string{"eu-west-1 eu-west-2 ap-northeast-2"},
+			want: []string{
+				"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2",
+				"aws-claude-opus-5-5-eu eu-west-1", "aws-claude-opus-5-5-eu-west-2 eu-west-2",
+			}},
+		{name: "one credential, whose first Region can't call the place", model: "claude-opus-5-5", filter: within("US"), credentials: []string{"eu-west-1 us-west-2 us-east-1"},
+			want: []string{"aws-claude-opus-5-5-us us-west-2", "aws-claude-opus-5-5-us-east-1 us-east-1"}},
+		{name: "one credential for every Region", model: "claude-opus-5-5", filter: within("GB"), credentials: []string{""},
 			want: []string{"aws-claude-opus-5-5-eu-west-2 eu-west-2"}},
-		{name: "only the UK, without a credential there", model: "claude-opus-5-5", filter: within("GB"), regions: []string{"eu-west-1"}, code: "model_unavailable"},
-		{name: "only the EU, which London is not in", model: "claude-opus-5-5", filter: within("eu"), regions: []string{"eu-west-2", "eu-west-1", "eu-central-1"},
+		{name: "a deployment that every Region can call, by its ID", model: "deployment:aws-claude-opus-5-5", credentials: []string{"", "ap-south-1"},
+			want: []string{"aws-claude-opus-5-5 us-east-1", "aws-claude-opus-5-5 ap-south-1"}},
+		{name: "only the UK", model: "claude-opus-5-5", filter: within("GB"), credentials: []string{"eu-west-1", "eu-west-2"},
+			want: []string{"aws-claude-opus-5-5-eu-west-2 eu-west-2"}},
+		{name: "only the UK, without a credential there", model: "claude-opus-5-5", filter: within("GB"), credentials: []string{"eu-west-1"}, code: "model_unavailable"},
+		{name: "only the EU, which London is not in", model: "claude-opus-5-5", filter: within("eu"), credentials: []string{"eu-west-2", "eu-west-1", "eu-central-1"},
 			want: []string{"aws-claude-opus-5-5-eu eu-west-1", "aws-claude-opus-5-5-eu eu-central-1"}},
-		{name: "only South Korea", model: "claude-opus-5-5", filter: within("KR"), regions: []string{"ap-northeast-1", "ap-northeast-2"},
+		{name: "only South Korea", model: "claude-opus-5-5", filter: within("KR"), credentials: []string{"ap-northeast-1", "ap-northeast-2"},
 			want: []string{"aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2"}},
-		{name: "only Singapore", model: "claude-sonnet-5", filter: within("SG"), regions: []string{"ap-northeast-1", "ap-southeast-1"},
+		{name: "only Singapore", model: "claude-sonnet-5", filter: within("SG"), credentials: []string{"ap-northeast-1", "ap-southeast-1"},
 			want: []string{"aws-claude-sonnet-5-ap-southeast-1 ap-southeast-1"}},
-		{name: "only Ireland, which only bedrock-mantle runs alone", model: "claude-opus-5", filter: within("IE"), regions: []string{"eu-west-1", "eu-central-1"},
+		{name: "only Ireland, which only bedrock-mantle runs alone", model: "claude-opus-5", filter: within("IE"), credentials: []string{"eu-west-1", "eu-central-1"},
 			want: []string{"aws-claude-opus-5-eu-west-1 eu-west-1"}},
-		{name: "only one Region of the US", model: "claude-opus-5", filter: "deployment.dataHandling.processingLocation == 'aws-us-east-1'", regions: []string{"us-west-2", "us-east-1"},
+		{name: "only one Region of the US", model: "claude-opus-5", filter: "deployment.dataHandling.processingLocation == 'aws-us-east-1'", credentials: []string{"us-west-2", "us-east-1"},
 			want: []string{"aws-claude-opus-5-us-east-1 us-east-1"}},
-		{name: "a deployment by its ID", model: "deployment:aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1", "eu-west-2"},
+		{name: "a deployment by its ID", model: "deployment:aws-claude-opus-5-5-eu-west-2", credentials: []string{"eu-west-1", "eu-west-2"},
 			want: []string{"aws-claude-opus-5-5-eu-west-2 eu-west-2"}},
-		{name: "a deployment by its ID, without a credential there", model: "deployment:aws-claude-opus-5-5-eu-west-2", regions: []string{"eu-west-1"}, code: "byok_target_unavailable"},
-		{name: "only bedrock-mantle", model: "route:aws-bedrock-mantle-messages claude-opus-5", regions: []string{"eu-west-2", "eu-north-1", "us-east-1"},
+		{name: "a deployment by its ID, without a credential there", model: "deployment:aws-claude-opus-5-5-eu-west-2", credentials: []string{"eu-west-1"}, code: "byok_target_unavailable"},
+		{name: "only bedrock-mantle", model: "route:aws-bedrock-mantle-messages claude-opus-5", credentials: []string{"eu-west-2", "eu-north-1", "us-east-1"},
 			want: []string{"aws-claude-opus-5-eu-north-1 eu-north-1", "aws-claude-opus-5-us-east-1 us-east-1"}},
-		{name: "never bedrock-mantle", model: "claude-opus-5", filter: "route.id != 'aws-bedrock-mantle-messages'", regions: []string{"eu-west-1"},
+		{name: "never bedrock-mantle", model: "claude-opus-5", filter: "route.id != 'aws-bedrock-mantle-messages'", credentials: []string{"eu-west-1"},
 			want: []string{"aws-claude-opus-5 eu-west-1", "aws-claude-opus-5-eu eu-west-1"}},
-		{name: "a model that only bedrock-mantle runs", model: "gemma-4-31b", regions: []string{"eu-west-1", "us-east-2", "eu-central-1"},
+		{name: "a model that only bedrock-mantle runs", model: "gemma-4-31b", credentials: []string{"eu-west-1", "us-east-2", "eu-central-1"},
 			want: []string{"aws-gemma-4-31b-us us-east-2", "aws-gemma-4-31b-eu-central-1 eu-central-1"}},
-		{name: "a model that no Region of the credentials runs", model: "gemma-4-31b", regions: []string{"eu-west-1"}, code: "byok_target_unavailable"},
+		{name: "a model that no Region of the credentials runs", model: "gemma-4-31b", credentials: []string{"eu-west-1"}, code: "byok_target_unavailable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var selections []billing.CredentialSelection
 			var available []int
-			for i, region := range test.regions {
+			for i, regions := range test.credentials {
 				available = append(available, i)
 				selections = append(selections, billing.CredentialSelection{Mode: "stored", Credential: &billing.CachedCredential{
-					Target: &billing.CloudTarget{Hosting: []string{hostingAmazon}, Region: region},
+					Target: &billing.CloudTarget{Hosting: []string{hostingAmazon}, Regions: strings.Fields(regions)},
 				}})
 			}
 			filter, _ := json.Marshal(cmp.Or(test.filter, "true"))
@@ -179,7 +193,8 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 			}, catalog.RouteChat)
 			var got []string
 			for _, pair := range simulation.Pairs {
-				got = append(got, pair.Deployment.ID+" "+test.regions[pair.Credential])
+				region, _ := callRegion(catalog.ProviderAWS, selections[pair.Credential].Credential.Target, pair.Deployment)
+				got = append(got, pair.Deployment.ID+" "+region)
 			}
 			if !slices.Equal(got, test.want) || catalog.PublicError(simulation.Err).Code != test.code {
 				t.Fatalf("pairs %q, error %v, want %q and the code %q", got, simulation.Err, test.want, test.code)

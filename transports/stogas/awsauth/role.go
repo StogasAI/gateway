@@ -27,11 +27,12 @@ var (
 	ErrCredential  = accesstoken.ErrCredential
 	ErrUnavailable = accesstoken.ErrUnavailable
 	// ErrIssuer means that AWS could not verify the token against an identity
-	// provider of the account, and ErrRole that the role does not let the
-	// organization assume it. Both are ErrCredential, and name the part of the
-	// trust to correct.
+	// provider of the account, ErrRole that the role does not let the
+	// organization assume it, and ErrRegion that the account has not turned the
+	// Region on. All are ErrCredential, and name what to correct.
 	ErrIssuer = fmt.Errorf("%w: issuer", ErrCredential)
 	ErrRole   = fmt.Errorf("%w: role", ErrCredential)
+	ErrRegion = fmt.Errorf("%w: region", ErrCredential)
 )
 
 // Credential names the role that an organization's tokens assume. The caller
@@ -184,7 +185,9 @@ func refusal(status int, body []byte) error {
 		return ErrIssuer
 	case "AccessDenied":
 		return ErrRole
-	case "IDPRejectedClaim", "ExpiredTokenException", "RegionDisabledException", "ValidationError", "MalformedPolicyDocument", "PackedPolicyTooLarge":
+	case "RegionDisabledException":
+		return ErrRegion
+	case "IDPRejectedClaim", "ExpiredTokenException", "ValidationError", "MalformedPolicyDocument", "PackedPolicyTooLarge":
 		return ErrCredential
 	}
 	return ErrUnavailable

@@ -92,7 +92,7 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		"another credential's secret": {grant, StoredByokProbeRequest{Secret: "other"}, billing.ErrStoredByokSecret},
 		"AWS without a target":        {storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed"}, billing.ErrStoredByokRequest},
 		"a target for OpenAI": {grant, StoredByokProbeRequest{
-			Secret: "sealed", Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"},
+			Secret: "sealed", Target: &billing.CloudTarget{Hosting: []string{"amazon"}},
 		}, billing.ErrStoredByokRequest},
 	} {
 		if _, err := probeStoredByok(ctx, opener, checker, c.grant, c.request); !errors.Is(err, c.want) {
@@ -105,8 +105,8 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 
 	// The probe holds a cloud secret to the target that Control would store beside it, as requests
 	// do, and reaches the target's own host.
-	awsTarget := &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}
-	opener.secret = awsIAMSecret(t, "eu-west-1", "")
+	awsTarget := &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}
+	opener.secret = awsIAMSecret(t, "")
 	got, err := probeStoredByok(ctx, opener, checker, storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: awsTarget})
 	if err != nil || got.Outcome != storedByokAccepted || seen()[len(seen())-1].host != "sts.eu-west-1.amazonaws.com" {
 		t.Fatalf("AWS: %+v, %v", got, err)
@@ -129,9 +129,9 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		provider, secret string
 		target           *billing.CloudTarget
 	}{
-		"AWS in another Region":   {"aws", awsIAMSecret(t, "us-east-1", ""), awsTarget},
-		"Google without Claude":   {"google-cloud", googleSecret(t, ""), googleTarget},
-		"AWS without a workspace": {"aws", awsIAMSecret(t, "eu-west-1", ""), &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "eu-west-1"}},
+		"a workspace's API key for Bedrock": {"aws", awsAPIKeySecret(t, "us-east-1"), awsTarget},
+		"Google without Claude":             {"google-cloud", googleSecret(t, ""), googleTarget},
+		"AWS without a workspace":           {"aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}}},
 	} {
 		opener.secret = c.secret
 		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(c.provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: c.target})
@@ -296,8 +296,8 @@ func TestCheckStoredByokRecordsTheResult(t *testing.T) {
 	unreadable := *store
 	unreadable.target.EncryptedSecret = "other"
 	mismatched := *store
-	mismatched.secret, mismatched.target.Provider = awsIAMSecret(t, "us-east-1", ""), "aws"
-	mismatched.target.Target = &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}
+	mismatched.secret, mismatched.target.Provider = awsAPIKeySecret(t, "us-east-1"), "aws"
+	mismatched.target.Target = &billing.CloudTarget{Hosting: []string{"amazon"}}
 	for name, failing := range map[string]*fakeStoredCheck{"unreadable": &unreadable, "mismatched": &mismatched} {
 		failing.recorded, failing.ours = nil, 0
 		if result, err := checkStoredByok(context.Background(), failing, checker, grant); err != nil || result.CheckedAt.IsZero() ||

@@ -383,7 +383,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 	for provider, credential := range map[string]billing.CachedCredential{
 		"openai": {},
 		"azure":  {Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}},
-		"aws":    {Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}},
+		"aws":    {Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"us-east-1"}}},
 	} {
 		credential.ID, credential.EncryptedSecret = provider+"-credential", "sealed"
 		snapshot.Credentials[provider] = []billing.CredentialSelection{{Mode: "stored", Credential: &credential}}

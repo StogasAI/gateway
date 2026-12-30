@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -417,7 +418,8 @@ func (c *byokChecker) checkAzure(ctx context.Context, organizationID, secret str
 // checkAWS makes the cheapest request that each AWS credential can: a role is assumed anew with
 // the organization's token; an access key asks STS who it is, which needs no permission; a Bedrock
 // API key lists Anthropic models, and a Claude Platform on AWS API key lists its workspace's
-// models.
+// models. Each asks in the first of the credential's Regions, or without one in a Region that every
+// account has.
 func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret string, registered *billing.CloudTarget) byokFailure {
 	credential, err := parseAWSByokCredential(secret)
 	if err != nil {
@@ -426,13 +428,17 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 	if failure := cloudTargetMismatch(catalog.ProviderAWS, secret, registered); failure.message != "" {
 		return failure
 	}
+	region := awsDefaultRegion
+	if len(registered.Regions) > 0 {
+		region = registered.Regions[0]
+	}
 	var request *http.Request
 	switch {
 	case credential.RoleARN != "":
 		if c.roles == nil {
 			return unverified(byokUnavailable("aws"))
 		}
-		err := c.roles.SignIn(ctx, awsauth.Credential{OrganizationID: organizationID, Region: credential.Region, RoleARN: credential.RoleARN})
+		err := c.roles.SignIn(ctx, awsauth.Credential{OrganizationID: organizationID, Region: region, RoleARN: credential.RoleARN})
 		switch {
 		case err == nil:
 			return byokFailure{}
@@ -440,24 +446,26 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 			return refusal(awsIssuerRejected)
 		case errors.Is(err, awsauth.ErrRole):
 			return refusal(awsRoleRejected)
+		case errors.Is(err, awsauth.ErrRegion):
+			return refusal(fmt.Sprintf(awsRegionOff, region))
 		case errors.Is(err, awsauth.ErrCredential):
 			return refusal(byokRejected("aws"))
 		default:
 			return unverified(byokUnavailable("aws"))
 		}
 	case credential.AccessKeyID != "":
-		request, err = http.NewRequestWithContext(ctx, http.MethodPost, "https://sts."+credential.Region+".amazonaws.com/", strings.NewReader(stsRequestBody))
+		request, err = http.NewRequestWithContext(ctx, http.MethodPost, "https://sts."+region+".amazonaws.com/", strings.NewReader(stsRequestBody))
 		if err != nil {
 			return unverified(byokUnavailable("aws"))
 		}
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 		digest := sha256.Sum256([]byte(stsRequestBody))
 		if err := v4.NewSigner().SignHTTP(ctx, aws.Credentials{AccessKeyID: credential.AccessKeyID, SecretAccessKey: credential.SecretAccessKey},
-			request, hex.EncodeToString(digest[:]), "sts", credential.Region, c.now()); err != nil {
+			request, hex.EncodeToString(digest[:]), "sts", region, c.now()); err != nil {
 			return unverified(byokUnavailable("aws"))
 		}
 	case credential.WorkspaceID != "":
-		request, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://aws-external-anthropic."+credential.Region+".api.aws/v1/models?limit=1", nil)
+		request, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://aws-external-anthropic."+credential.WorkspaceRegion+".api.aws/v1/models?limit=1", nil)
 		if err != nil {
 			return unverified(byokUnavailable("aws"))
 		}
@@ -465,7 +473,7 @@ func (c *byokChecker) checkAWS(ctx context.Context, organizationID, secret strin
 		request.Header.Set("anthropic-version", "2023-06-01")
 		request.Header.Set("anthropic-workspace-id", credential.WorkspaceID)
 	default:
-		request, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://bedrock."+credential.Region+".amazonaws.com/foundation-models?byProvider=Anthropic", nil)
+		request, err = http.NewRequestWithContext(ctx, http.MethodGet, "https://bedrock."+region+".amazonaws.com/foundation-models?byProvider=Anthropic", nil)
 		if err != nil {
 			return unverified(byokUnavailable("aws"))
 		}
@@ -502,23 +510,18 @@ func (c *byokChecker) checkGoogle(ctx context.Context, organizationID, secret st
 	}
 }
 
-// cloudTargetMismatch refuses a secret that cannot serve the target that the credential was added
-// with, which requests would refuse: another Region, or a hosting that the secret does not serve.
+// cloudTargetMismatch refuses a secret that does not serve what the target that the credential was
+// added with states, which requests would refuse.
 func cloudTargetMismatch(provider schemas.ModelProvider, secret string, registered *billing.CloudTarget) byokFailure {
-	actual, err := cloudCredentialTarget(provider, secret)
+	actual, err := cloudHostings(provider, secret)
 	if err != nil {
 		return invalidSecret(string(provider))
 	}
-	failure := byokFailure{rejected: true, target: true}
-	if registered == nil || registered.Region != actual.Region {
-		failure.message = "The credential is for another Region than the target it was added with. Add the target that stogas encrypt printed for it."
-		return failure
-	}
-	for _, hosting := range registered.Hosting {
-		if !slices.Contains(actual.Hosting, hosting) {
-			failure.message = "The credential cannot serve every hosting of the target it was added with. Add the target that stogas encrypt printed for it."
-			return failure
-		}
+	missing := func(hosting string) bool { return !slices.Contains(actual, hosting) }
+	unknown := func(region string) bool { return !cloudRegion(provider, region) }
+	if !registered.Fits(string(provider)) || slices.ContainsFunc(registered.Hosting, missing) || slices.ContainsFunc(registered.Regions, unknown) {
+		return byokFailure{rejected: true, target: true,
+			message: "The credential cannot serve the target it was added with. Add the target that stogas encrypt printed for it."}
 	}
 	return byokFailure{}
 }
@@ -571,6 +574,7 @@ func byokCredentialName(provider string) string {
 const (
 	awsIssuerRejected            = "AWS could not verify this organization's token. Add the issuer URL to IAM as an identity provider with the audience sts.amazonaws.com."
 	awsRoleRejected              = "AWS did not let this organization assume the role. Check the role ARN and the subject in the role's trust policy."
+	awsRegionOff                 = "Your AWS account has not turned on the Region %s. Turn it on in AWS, or list another Region first in the credential's account options."
 	googleProviderRejected       = "Google Cloud did not accept this organization's token. Check the provider's path and its issuer URL."
 	googleServiceAccountRejected = "Google Cloud did not let this organization act as the service account. Grant the subject roles/iam.workloadIdentityUser on it."
 )

@@ -571,7 +571,7 @@ func searchedModels(graph compiledGraph) map[string]bool {
 func toolsUnavailable(names []string, field string, credentials bool) APIError {
 	subject, fix := "No deployment for this request runs ", "choose another model."
 	if credentials {
-		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Region, hostings, model access, account options and Azure deployments."
+		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Regions, hostings, model access, account options and Azure deployments."
 	}
 	return APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: field,
 		Message: subject + strings.Join(names, " or ") + ", which " + field + " asks for. Change " + field + " or " + fix}

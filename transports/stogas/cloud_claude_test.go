@@ -64,30 +64,29 @@ func cloudSecret(t *testing.T, fields map[string]string) string {
 	return string(encoded)
 }
 
-func awsIAMSecret(t *testing.T, region, workspace string) string {
-	fields := map[string]string{"schema": awsByokSchema, "region": region, "accessKeyId": testAWSAccessKeyID, "secretAccessKey": testAWSSecretKey}
-	if workspace != "" {
-		fields["workspaceId"] = workspace
+// awsSecret is an AWS credential that signs in with the given fields and, with a Region, serves
+// the test's workspace there.
+func awsSecret(t *testing.T, workspaceRegion string, signIn map[string]string) string {
+	fields := map[string]string{"schema": awsByokSchema}
+	maps.Copy(fields, signIn)
+	if workspaceRegion != "" {
+		fields["workspaceId"], fields["workspaceRegion"] = testWorkspaceID, workspaceRegion
 	}
 	return cloudSecret(t, fields)
 }
 
-func awsAPIKeySecret(t *testing.T, region, workspace string) string {
-	fields := map[string]string{"schema": awsByokSchema, "region": region, "apiKey": "customer-api-key"}
-	if workspace != "" {
-		fields["workspaceId"] = workspace
-	}
-	return cloudSecret(t, fields)
+func awsIAMSecret(t *testing.T, workspaceRegion string) string {
+	return awsSecret(t, workspaceRegion, map[string]string{"accessKeyId": testAWSAccessKeyID, "secretAccessKey": testAWSSecretKey})
+}
+
+func awsAPIKeySecret(t *testing.T, workspaceRegion string) string {
+	return awsSecret(t, workspaceRegion, map[string]string{"apiKey": "customer-api-key"})
 }
 
 // awsRoleSecret and googleFederatedSecret hold no secret: the cloud trusts the organization's
 // federation issuer.
-func awsRoleSecret(t *testing.T, region, workspace string) string {
-	fields := map[string]string{"schema": awsByokSchema, "region": region, "roleArn": testAWSRoleARN}
-	if workspace != "" {
-		fields["workspaceId"] = workspace
-	}
-	return cloudSecret(t, fields)
+func awsRoleSecret(t *testing.T, workspaceRegion string) string {
+	return awsSecret(t, workspaceRegion, map[string]string{"roleArn": testAWSRoleARN})
 }
 
 func googleFederatedSecret(t *testing.T, serviceAccount string) string {
@@ -175,35 +174,36 @@ func cloudDeployment(t *testing.T, deploymentID string) catalog.Deployment {
 	return resolveCloudState(t, "/v1/responses", deploymentID, `"input":"hi",`).Resolution.Deployment
 }
 
-func TestCloudCredentialTargetNamesWhatEachSecretServes(t *testing.T) {
+func TestCloudHostingsNameWhatEachSecretServes(t *testing.T) {
 	for _, test := range []struct {
 		name     string
 		provider schemas.ModelProvider
 		secret   string
-		want     billing.CloudTarget
+		want     []string
 	}{
-		{"IAM key", catalog.ProviderAWS, awsIAMSecret(t, "us-east-1", ""), billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}},
-		{"IAM key with workspace", catalog.ProviderAWS, awsIAMSecret(t, "eu-west-1", testWorkspaceID), billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "eu-west-1"}},
-		{"Bedrock API key", catalog.ProviderAWS, awsAPIKeySecret(t, "us-west-2", ""), billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-west-2"}},
-		{"Claude Platform API key", catalog.ProviderAWS, awsAPIKeySecret(t, "us-east-1", testWorkspaceID), billing.CloudTarget{Hosting: []string{"anthropic"}, Region: "us-east-1"}},
-		{"role", catalog.ProviderAWS, awsRoleSecret(t, "us-east-1", ""), billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}},
-		{"role with workspace", catalog.ProviderAWS, awsRoleSecret(t, "eu-west-1", testWorkspaceID), billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "eu-west-1"}},
-		{"workload identity pool", catalog.ProviderGoogleCloud, googleFederatedSecret(t, ""), billing.CloudTarget{Hosting: []string{"google"}}},
-		{"workload identity pool with service account", catalog.ProviderGoogleCloud, googleFederatedSecret(t, "runner@stogas-test.iam.gserviceaccount.com"), billing.CloudTarget{Hosting: []string{"google"}}},
-		{"service account", catalog.ProviderGoogleCloud, googleSecret(t, ""), billing.CloudTarget{Hosting: []string{"google"}}},
-		{"service account with workspace", catalog.ProviderGoogleCloud, googleSecret(t, testWorkspaceID), billing.CloudTarget{Hosting: []string{"anthropic", "google"}}},
+		{"IAM key", catalog.ProviderAWS, awsIAMSecret(t, ""), []string{"amazon"}},
+		{"IAM key with workspace", catalog.ProviderAWS, awsIAMSecret(t, "eu-west-1"), []string{"amazon", "anthropic"}},
+		{"Bedrock API key", catalog.ProviderAWS, awsAPIKeySecret(t, ""), []string{"amazon"}},
+		{"Claude Platform API key", catalog.ProviderAWS, awsAPIKeySecret(t, "us-east-1"), []string{"anthropic"}},
+		{"role", catalog.ProviderAWS, awsRoleSecret(t, ""), []string{"amazon"}},
+		{"role with workspace", catalog.ProviderAWS, awsRoleSecret(t, "eu-west-1"), []string{"amazon", "anthropic"}},
+		{"workload identity pool", catalog.ProviderGoogleCloud, googleFederatedSecret(t, ""), []string{"google"}},
+		{"workload identity pool with service account", catalog.ProviderGoogleCloud, googleFederatedSecret(t, "runner@stogas-test.iam.gserviceaccount.com"), []string{"google"}},
+		{"service account", catalog.ProviderGoogleCloud, googleSecret(t, ""), []string{"google"}},
+		{"service account with workspace", catalog.ProviderGoogleCloud, googleSecret(t, testWorkspaceID), []string{"anthropic", "google"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := cloudCredentialTarget(test.provider, test.secret)
-			if err != nil || !slices.Equal(got.Hosting, test.want.Hosting) || got.Region != test.want.Region {
-				t.Fatalf("target %+v, error %v; want %+v", got, err, test.want)
+			if got, err := cloudHostings(test.provider, test.secret); err != nil || !slices.Equal(got, test.want) {
+				t.Fatalf("hostings %v, error %v; want %v", got, err, test.want)
 			}
 		})
 	}
 }
 
 func TestCloudCredentialsRejectEveryMalformedSecret(t *testing.T) {
-	iam := map[string]string{"schema": awsByokSchema, "region": "us-east-1", "accessKeyId": testAWSAccessKeyID, "secretAccessKey": testAWSSecretKey}
+	iam := map[string]string{"schema": awsByokSchema, "accessKeyId": testAWSAccessKeyID, "secretAccessKey": testAWSSecretKey}
+	workspace := map[string]string{"workspaceId": testWorkspaceID, "workspaceRegion": "us-east-1"}
+	maps.Copy(workspace, iam)
 	with := func(base map[string]string, key, value string) map[string]string {
 		changed := map[string]string{}
 		maps.Copy(changed, base)
@@ -227,26 +227,29 @@ func TestCloudCredentialsRejectEveryMalformedSecret(t *testing.T) {
 		"AWS unknown field":          {catalog.ProviderAWS, cloudSecret(t, with(iam, "sessionToken", "token"))},
 		"AWS trailing JSON":          {catalog.ProviderAWS, cloudSecret(t, iam) + "{}"},
 		"AWS older schema":           {catalog.ProviderAWS, cloudSecret(t, with(iam, "schema", "stogas.aws-byok.v0"))},
-		"AWS GovCloud Region":        {catalog.ProviderAWS, cloudSecret(t, with(iam, "region", "us-gov-west-1"))},
-		"AWS China Region":           {catalog.ProviderAWS, cloudSecret(t, with(iam, "region", "cn-north-1"))},
+		"AWS Region of its own":      {catalog.ProviderAWS, cloudSecret(t, with(iam, "region", "us-east-1"))},
+		"AWS GovCloud workspace":     {catalog.ProviderAWS, cloudSecret(t, with(workspace, "workspaceRegion", "us-gov-west-1"))},
+		"AWS China workspace":        {catalog.ProviderAWS, cloudSecret(t, with(workspace, "workspaceRegion", "cn-north-1"))},
+		"AWS workspace, no Region":   {catalog.ProviderAWS, cloudSecret(t, with(workspace, "workspaceRegion", ""))},
+		"AWS workspace Region alone": {catalog.ProviderAWS, cloudSecret(t, with(workspace, "workspaceId", ""))},
 		"AWS temporary key":          {catalog.ProviderAWS, cloudSecret(t, with(iam, "accessKeyId", "ASIAIOSFODNN7EXAMPLE"))},
 		"AWS short secret":           {catalog.ProviderAWS, cloudSecret(t, with(iam, "secretAccessKey", "short"))},
 		"AWS key without secret":     {catalog.ProviderAWS, cloudSecret(t, with(iam, "secretAccessKey", ""))},
 		"AWS key and API key":        {catalog.ProviderAWS, cloudSecret(t, with(iam, "apiKey", "customer-api-key"))},
-		"AWS no sign-in":             {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1"})},
+		"AWS no sign-in":             {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema})},
 		"AWS role and access key":    {catalog.ProviderAWS, cloudSecret(t, with(iam, "roleArn", testAWSRoleARN))},
-		"AWS role and API key":       {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "roleArn": testAWSRoleARN, "apiKey": "customer-api-key"})},
-		"AWS user instead of a role": {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "roleArn": "arn:aws:iam::123456789012:user/stogas"})},
-		"AWS GovCloud role":          {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "roleArn": "arn:aws-us-gov:iam::123456789012:role/stogas"})},
-		"AWS role with a query":      {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "roleArn": testAWSRoleARN + "&Action=GetCallerIdentity"})},
+		"AWS role and API key":       {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "roleArn": testAWSRoleARN, "apiKey": "customer-api-key"})},
+		"AWS user instead of a role": {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "roleArn": "arn:aws:iam::123456789012:user/stogas"})},
+		"AWS GovCloud role":          {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "roleArn": "arn:aws-us-gov:iam::123456789012:role/stogas"})},
+		"AWS role with a query":      {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "roleArn": testAWSRoleARN + "&Action=GetCallerIdentity"})},
 		"Google pool and key":        {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "workloadIdentityProvider", testGoogleProvider))},
 		"Google pool by project ID":  {catalog.ProviderGoogleCloud, cloudSecret(t, map[string]string{"schema": googleCloudByokSchema, "projectId": "stogas-test", "workloadIdentityProvider": "projects/stogas-test/locations/global/workloadIdentityPools/stogas/providers/stogas"})},
 		"Google pool in a URL":       {catalog.ProviderGoogleCloud, cloudSecret(t, map[string]string{"schema": googleCloudByokSchema, "projectId": "stogas-test", "workloadIdentityProvider": "//iam.googleapis.com/" + testGoogleProvider})},
 		"Google pool, user account":  {catalog.ProviderGoogleCloud, cloudSecret(t, map[string]string{"schema": googleCloudByokSchema, "projectId": "stogas-test", "workloadIdentityProvider": testGoogleProvider, "serviceAccountEmail": "person@example.com"})},
 		"Google key, second account": {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "serviceAccountEmail", "runner@stogas-test.iam.gserviceaccount.com"))},
-		"AWS bad workspace":          {catalog.ProviderAWS, cloudSecret(t, with(iam, "workspaceId", "workspace-1"))},
-		"AWS API key with space":     {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "apiKey": "two words"})},
-		"AWS short-term API key":     {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "region": "us-east-1", "apiKey": "bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t"})},
+		"AWS bad workspace":          {catalog.ProviderAWS, cloudSecret(t, with(workspace, "workspaceId", "workspace-1"))},
+		"AWS API key with space":     {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "apiKey": "two words"})},
+		"AWS short-term API key":     {catalog.ProviderAWS, cloudSecret(t, map[string]string{"schema": awsByokSchema, "apiKey": "bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t"})},
 		"Google unknown field":       {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "tokenUri", "https://example.com/token"))},
 		"Google bad project":         {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "projectId", "Stogas/../x"))},
 		"Google user email":          {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "clientEmail", "person@example.com"))},
@@ -260,13 +263,15 @@ func TestCloudCredentialsRejectEveryMalformedSecret(t *testing.T) {
 		"plain API key as Google":    {catalog.ProviderGoogleCloud, "sk-ant-api03-example"},
 		"Google missing private key": {catalog.ProviderGoogleCloud, cloudSecret(t, with(google, "privateKey", ""))},
 	} {
-		if _, err := cloudCredentialTarget(test.provider, test.secret); err == nil {
+		if _, err := cloudHostings(test.provider, test.secret); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
 }
 
-func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *testing.T) {
+// A credential calls a deployment from the first of its Regions that can, and without a list from
+// the first Region that the deployment names.
+func TestCloudCredentialsCallEachDeploymentFromOneRegion(t *testing.T) {
 	global := cloudDeployment(t, "aws-claude-fable-5-1")
 	us := cloudDeployment(t, "aws-claude-fable-5-1-us")
 	// A model that runs only in the Region of each request names its Regions.
@@ -274,14 +279,63 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 	inRegion.Upstream.Regions = []string{"us-east-1", "us-east-2", "us-west-2"}
 	london := us
 	london.Upstream.InferenceGeo, london.Upstream.Regions = "eu-west-2", []string{"eu-west-2"}
+	govCloud := us
+	govCloud.Upstream.Regions = []string{"us-gov-west-1"}
 	eu := cloudDeployment(t, "aws-claude-haiku-5-5-eu")
 	canada := cloudDeployment(t, "aws-claude-haiku-5-5-ca")
 	platform := cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")
 	vertex := cloudDeployment(t, "google-cloud-claude-fable-5-1-eu")
+	columbus := cloudDeployment(t, "google-cloud-claude-haiku-4-5-us-east5")
 	managed := cloudDeployment(t, "google-cloud-claude-fable-5-1-anthropic-hosted")
-	aws := func(region string, hosting ...string) *billing.CloudTarget {
-		return &billing.CloudTarget{Hosting: hosting, Region: region}
+	amazon := func(regions ...string) *billing.CloudTarget {
+		return &billing.CloudTarget{Hosting: []string{hostingAmazon}, Regions: regions}
 	}
+	google := func(regions ...string) *billing.CloudTarget {
+		return &billing.CloudTarget{Hosting: []string{hostingGoogle}, Regions: regions}
+	}
+	for _, test := range []struct {
+		name       string
+		provider   schemas.ModelProvider
+		target     *billing.CloudTarget
+		deployment catalog.Deployment
+		// want is the Region of the call, or "" where the credential does not serve the deployment.
+		want string
+	}{
+		{"global from Europe", catalog.ProviderAWS, amazon("eu-west-1"), global, "eu-west-1"},
+		{"global from the first of several Regions", catalog.ProviderAWS, amazon("eu-west-1", "us-east-1"), global, "eu-west-1"},
+		{"global from any Region", catalog.ProviderAWS, amazon(), global, "us-east-1"},
+		{"the US from a US Region", catalog.ProviderAWS, amazon("us-east-2"), us, "us-east-2"},
+		{"the US from any Region", catalog.ProviderAWS, amazon(), us, us.Upstream.Regions[0]},
+		{"the US from the first Region that can, not the first of the list", catalog.ProviderAWS, amazon("eu-west-1", "us-west-2", "us-east-1"), us, "us-west-2"},
+		{"the US from Canada", catalog.ProviderAWS, amazon("ca-central-1"), us, ""},
+		{"the US from two Regions of Europe", catalog.ProviderAWS, amazon("eu-west-1", "eu-west-2"), us, ""},
+		{"the EU from Ireland", catalog.ProviderAWS, amazon("eu-west-1"), eu, "eu-west-1"},
+		{"the EU from London, which adds the UK", catalog.ProviderAWS, amazon("eu-west-2"), eu, ""},
+		{"Canada from Canada (Central)", catalog.ProviderAWS, amazon("ca-central-1"), canada, "ca-central-1"},
+		{"Canada from Calgary, an opt-in Region", catalog.ProviderAWS, amazon("ca-west-1"), canada, "ca-west-1"},
+		{"the Region of the request, one that it lists", catalog.ProviderAWS, amazon("us-west-2"), inRegion, "us-west-2"},
+		{"the Region of the request, a US Region that it does not list", catalog.ProviderAWS, amazon("us-west-1"), inRegion, ""},
+		{"London alone from London", catalog.ProviderAWS, amazon("eu-west-2"), london, "eu-west-2"},
+		{"London alone from any Region", catalog.ProviderAWS, amazon(), london, "eu-west-2"},
+		{"London alone from Ireland", catalog.ProviderAWS, amazon("eu-west-1"), london, ""},
+		{"another partition of AWS from any Region", catalog.ProviderAWS, amazon(), govCloud, ""},
+		{"another partition of AWS, though the credential names it", catalog.ProviderAWS, amazon("us-gov-west-1"), govCloud, ""},
+		{"a Region that is no Region of AWS", catalog.ProviderAWS, amazon("example.com/"), global, ""},
+		{"a Region that is none before one that is", catalog.ProviderAWS, amazon("example.com/", "eu-west-1"), global, "eu-west-1"},
+		{"Google's location from any location", catalog.ProviderGoogleCloud, google(), vertex, "eu"},
+		{"Google's location among those of the project", catalog.ProviderGoogleCloud, google("global", "eu"), vertex, "eu"},
+		{"Google's location that the project may not call", catalog.ProviderGoogleCloud, google("global", "us"), vertex, ""},
+		{"a single region of Google", catalog.ProviderGoogleCloud, google("us-east5"), columbus, "us-east5"},
+		{"a single region of Google inside a multi-region that the project may call", catalog.ProviderGoogleCloud, google("us"), columbus, ""},
+	} {
+		region, ok := callRegion(test.provider, test.target, test.deployment)
+		if region != test.want || ok != (test.want != "") || cloudTargetServes(test.provider, test.target, test.deployment) != ok {
+			t.Errorf("%s: calls it from %q, want %q", test.name, region, test.want)
+		}
+	}
+
+	// The company that runs a deployment decides first, and Anthropic answers in one place that no
+	// Region of the credential changes.
 	for _, test := range []struct {
 		name       string
 		provider   schemas.ModelProvider
@@ -289,30 +343,14 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 		deployment catalog.Deployment
 		want       bool
 	}{
-		{"Bedrock global from Europe", catalog.ProviderAWS, aws("eu-west-1", "amazon"), global, true},
-		{"Bedrock US from a US Region", catalog.ProviderAWS, aws("us-east-2", "amazon"), us, true},
-		{"Bedrock US from Canada", catalog.ProviderAWS, aws("ca-central-1", "amazon"), us, false},
-		{"Bedrock US from Europe", catalog.ProviderAWS, aws("eu-west-1", "amazon"), us, false},
-		{"Bedrock EU from Ireland", catalog.ProviderAWS, aws("eu-west-1", "amazon"), eu, true},
-		{"Bedrock EU from London, which adds the UK", catalog.ProviderAWS, aws("eu-west-2", "amazon"), eu, false},
-		{"Bedrock EU from a US Region", catalog.ProviderAWS, aws("us-east-1", "amazon"), eu, false},
-		{"Bedrock Canada from Canada (Central)", catalog.ProviderAWS, aws("ca-central-1", "amazon"), canada, true},
-		{"Bedrock Canada from Calgary, an opt-in Region", catalog.ProviderAWS, aws("ca-west-1", "amazon"), canada, true},
-		{"Bedrock in the Region of the request, one that it lists", catalog.ProviderAWS, aws("us-west-2", "amazon"), inRegion, true},
-		{"Bedrock in the Region of the request, a US Region that it does not list", catalog.ProviderAWS, aws("us-west-1", "amazon"), inRegion, false},
-		{"Bedrock in the Region of the request, from Europe", catalog.ProviderAWS, aws("eu-west-1", "amazon"), inRegion, false},
-		{"Bedrock in London alone, from London", catalog.ProviderAWS, aws("eu-west-2", "amazon"), london, true},
-		{"Bedrock in London alone, from Ireland", catalog.ProviderAWS, aws("eu-west-1", "amazon"), london, false},
-		{"Claude Platform without the hosting", catalog.ProviderAWS, aws("us-east-1", "amazon"), platform, false},
-		{"Claude Platform", catalog.ProviderAWS, aws("eu-west-1", "anthropic"), platform, true},
-		{"Bedrock without the hosting", catalog.ProviderAWS, aws("us-east-1", "anthropic"), global, false},
-		{"AWS target without a Region", catalog.ProviderAWS, aws("", "amazon"), global, false},
-		{"missing target", catalog.ProviderAWS, nil, global, false},
-		{"Vertex", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"google"}}, vertex, true},
-		{"Google target with a Region", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"google"}, Region: "us-east-1"}, vertex, false},
-		{"managed without a workspace", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"google"}}, managed, false},
-		{"managed", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}, managed, true},
-		{"AWS target for Azure", schemas.Azure, aws("us-east-1", "amazon"), global, false},
+		{"Claude Platform without the hosting", catalog.ProviderAWS, amazon("us-east-1"), platform, false},
+		{"Claude Platform", catalog.ProviderAWS, &billing.CloudTarget{Hosting: []string{"anthropic"}}, platform, true},
+		{"Claude Platform beside Regions for Bedrock", catalog.ProviderAWS, &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Regions: []string{"eu-west-2"}}, platform, true},
+		{"Bedrock without the hosting", catalog.ProviderAWS, &billing.CloudTarget{Hosting: []string{"anthropic"}}, global, false},
+		{"Claude on Google Cloud without a workspace", catalog.ProviderGoogleCloud, google(), managed, false},
+		{"Claude on Google Cloud", catalog.ProviderGoogleCloud, &billing.CloudTarget{Hosting: []string{"anthropic", "google"}, Regions: []string{"eu"}}, managed, true},
+		{"no target", catalog.ProviderAWS, nil, global, false},
+		{"an AWS target for Azure", schemas.Azure, amazon("us-east-1"), global, false},
 	} {
 		if got := cloudTargetServes(test.provider, test.target, test.deployment); got != test.want {
 			t.Errorf("%s: serves=%v, want %v", test.name, got, test.want)
@@ -322,26 +360,27 @@ func TestCloudTargetServesOnlyItsHostingsAndTheRegionsWhereItsDeploymentRuns(t *
 
 func TestValidateCloudCredentialHoldsTheSecretToItsRegisteredTarget(t *testing.T) {
 	global := cloudDeployment(t, "aws-claude-fable-5-1")
+	us := cloudDeployment(t, "aws-claude-fable-5-1-us")
 	platform := cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")
-	secret := awsIAMSecret(t, "us-east-1", testWorkspaceID)
+	secret := awsIAMSecret(t, "us-east-1")
 	for _, test := range []struct {
 		name       string
 		registered *billing.CloudTarget
 		deployment catalog.Deployment
 		want       error
 	}{
-		{"everything it serves", &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "us-east-1"}, global, nil},
-		{"a narrower target", &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}, global, nil},
-		{"a hosting the narrower target leaves out", &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}, platform, billing.ErrByokTarget},
-		{"another Region", &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-west-2"}, global, billing.ErrByok},
-		{"a hosting the secret cannot serve", &billing.CloudTarget{Hosting: []string{"amazon", "anthropic", "google"}, Region: "us-east-1"}, global, billing.ErrByok},
+		{"everything it serves", &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}}, global, nil},
+		{"a narrower target", &billing.CloudTarget{Hosting: []string{"amazon"}}, global, nil},
+		{"a hosting the narrower target leaves out", &billing.CloudTarget{Hosting: []string{"amazon"}}, platform, billing.ErrByokTarget},
+		{"a Region that can't call the deployment", &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}, us, billing.ErrByokTarget},
+		{"a hosting the secret cannot serve", &billing.CloudTarget{Hosting: []string{"amazon", "anthropic", "google"}}, global, billing.ErrByok},
 		{"no target", nil, global, billing.ErrByok},
 	} {
 		if err := validateCloudCredential(catalog.ProviderAWS, secret, test.registered, test.deployment); !errors.Is(err, test.want) {
 			t.Errorf("%s: error %v, want %v", test.name, err, test.want)
 		}
 	}
-	if err := validateCloudCredential(catalog.ProviderAWS, "not json", &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}, global); !errors.Is(err, billing.ErrByok) {
+	if err := validateCloudCredential(catalog.ProviderAWS, "not json", &billing.CloudTarget{Hosting: []string{"amazon"}}, global); !errors.Is(err, billing.ErrByok) {
 		t.Fatalf("malformed secret error %v", err)
 	}
 }
@@ -389,9 +428,11 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 		return "ya29.test", nil
 	})
 	for _, test := range []struct {
-		name       string
-		provider   schemas.ModelProvider
-		secret     string
+		name     string
+		provider schemas.ModelProvider
+		secret   string
+		// region is the only one that the credential names, or "" when it names none.
+		region     string
 		deployment string
 		streaming  bool
 		url        string
@@ -400,62 +441,62 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 		auth       map[string]string
 	}{
 		{
-			name: "Bedrock with an IAM key", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-west-1", ""),
+			name: "Bedrock with an IAM key", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "eu-west-1",
 			deployment: "aws-claude-fable-5-1", url: "https://bedrock-runtime.eu-west-1.amazonaws.com/anthropic/v1/messages",
 			headers: map[string]string{}, sigV4: "bedrock",
 		},
 		{
-			name: "Bedrock with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1", ""),
+			name: "Bedrock with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, ""), region: "us-east-1",
 			deployment: "aws-claude-fable-5-1-us", url: "https://bedrock-runtime.us-east-1.amazonaws.com/anthropic/v1/messages",
 			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
 		},
 		{
-			name: "Bedrock in one Region", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-west-2", ""),
+			name: "Bedrock in one Region", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "eu-west-2",
 			deployment: "aws-claude-opus-5-5-eu-west-2", url: "https://bedrock-runtime.eu-west-2.amazonaws.com/anthropic/v1/messages",
 			headers: map[string]string{}, sigV4: "bedrock",
 		},
 		{
-			name: "an open model on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "ap-south-1", ""),
+			name: "an open model on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "ap-south-1",
 			deployment: "aws-kimi-k3-in", url: "https://bedrock-runtime.ap-south-1.amazonaws.com/openai/v1/chat/completions",
 			headers: map[string]string{}, sigV4: "bedrock",
 		},
 		{
-			name: "Grok on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-east-2", ""),
+			name: "Grok on Bedrock", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "us-east-2",
 			deployment: "aws-grok-4.7-us", streaming: true, url: "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1/responses",
 			headers: map[string]string{}, sigV4: "bedrock",
 		},
 		{
-			name: "Claude at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-north-1", ""),
+			name: "Claude at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "eu-north-1",
 			deployment: "aws-claude-opus-5-eu-north-1", url: "https://bedrock-mantle.eu-north-1.api.aws/anthropic/v1/messages",
 			headers: map[string]string{}, sigV4: "bedrock-mantle",
 		},
 		{
-			name: "Claude at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1", ""),
+			name: "Claude at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, ""), region: "us-east-1",
 			deployment: "aws-claude-opus-5-5-us-east-1", streaming: true, url: "https://bedrock-mantle.us-east-1.api.aws/anthropic/v1/messages",
 			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
 		},
 		{
-			name: "an open model at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "eu-west-2", ""),
+			name: "an open model at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "eu-west-2",
 			deployment: "aws-mistral-large-2512-eu-west-2", url: "https://bedrock-mantle.eu-west-2.api.aws/v1/chat/completions",
 			headers: map[string]string{}, sigV4: "bedrock-mantle",
 		},
 		{
-			name: "Grok at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-west-2", ""),
+			name: "Grok at bedrock-mantle", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, ""), region: "us-west-2",
 			deployment: "aws-grok-4.6-us-west-2", url: "https://bedrock-mantle.us-west-2.api.aws/openai/v1/responses",
 			headers: map[string]string{}, sigV4: "bedrock-mantle",
 		},
 		{
-			name: "Gemma at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "eu-central-1", ""),
+			name: "Gemma at bedrock-mantle with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, ""), region: "eu-central-1",
 			deployment: "aws-gemma-4-31b-eu-central-1", url: "https://bedrock-mantle.eu-central-1.api.aws/openai/v1/responses",
 			headers: map[string]string{}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
 		},
 		{
-			name: "Claude Platform with an IAM key", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-west-2", testWorkspaceID),
+			name: "Claude Platform with an IAM key", provider: catalog.ProviderAWS, secret: awsIAMSecret(t, "us-west-2"),
 			deployment: "aws-claude-fable-5-1-anthropic-hosted", url: "https://aws-external-anthropic.us-west-2.api.aws/v1/messages",
 			headers: map[string]string{"anthropic-workspace-id": testWorkspaceID}, sigV4: "aws-external-anthropic",
 		},
 		{
-			name: "Claude Platform with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1", testWorkspaceID),
+			name: "Claude Platform with an API key", provider: catalog.ProviderAWS, secret: awsAPIKeySecret(t, "us-east-1"),
 			deployment: "aws-claude-fable-5-1-anthropic-hosted", url: "https://aws-external-anthropic.us-east-1.api.aws/v1/messages",
 			headers: map[string]string{"anthropic-workspace-id": testWorkspaceID}, auth: map[string]string{"Authorization": "Bearer customer-api-key"},
 		},
@@ -545,7 +586,15 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request, err := newCloudRequest(test.provider, testOrganizationID, test.secret, cloudDeployment(t, test.deployment), test.streaming, cloudSignIns{google: tokens})
+			hostings, err := cloudHostings(test.provider, test.secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := &billing.CloudTarget{Hosting: hostings}
+			if test.region != "" {
+				target.Regions = []string{test.region}
+			}
+			request, err := newCloudRequest(test.provider, testOrganizationID, test.secret, target, cloudDeployment(t, test.deployment), test.streaming, cloudSignIns{google: tokens})
 			if err != nil || request.url != test.url || request.signIn == nil || len(request.headers) != len(test.headers) {
 				t.Fatalf("request %+v, error %v", request, err)
 			}
@@ -589,23 +638,36 @@ func TestCloudClaudeRequestReachesEachOfferingWithItsOwnSignIn(t *testing.T) {
 	}
 }
 
-func TestCloudClaudeRequestRefusesSecretsThatCannotServeTheHosting(t *testing.T) {
+// Whatever the registered target says, a secret calls only what it can sign in to.
+func TestCloudRequestRefusesSecretsThatCannotServeTheHosting(t *testing.T) {
+	bedrock := cloudDeployment(t, "aws-claude-fable-5-1")
 	platform := cloudDeployment(t, "aws-claude-fable-5-1-anthropic-hosted")
 	managed := cloudDeployment(t, "google-cloud-claude-fable-5-1-anthropic-hosted")
-	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsIAMSecret(t, "us-east-1", ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
-		t.Fatalf("Claude Platform without a workspace: %v", err)
-	}
-	if _, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), managed, false, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
-		t.Fatalf("Claude on Google Cloud without a workspace: %v", err)
-	}
-	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, googleSecret(t, ""), platform, false, cloudSignIns{}); !errors.Is(err, billing.ErrByok) {
-		t.Fatalf("Google key for AWS: %v", err)
+	both := &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}}
+	for _, test := range []struct {
+		name       string
+		provider   schemas.ModelProvider
+		secret     string
+		target     *billing.CloudTarget
+		deployment catalog.Deployment
+		want       error
+	}{
+		{"Claude Platform without a workspace", catalog.ProviderAWS, awsIAMSecret(t, ""), both, platform, billing.ErrByokTarget},
+		{"Bedrock with the API key of a workspace", catalog.ProviderAWS, awsAPIKeySecret(t, "us-east-1"), both, bedrock, billing.ErrByokTarget},
+		{"Claude on Google Cloud without a workspace", catalog.ProviderGoogleCloud, googleSecret(t, ""), &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}, managed, billing.ErrByokTarget},
+		{"a Google key for AWS", catalog.ProviderAWS, googleSecret(t, ""), both, platform, billing.ErrByok},
+		{"no target", catalog.ProviderAWS, awsIAMSecret(t, ""), nil, bedrock, billing.ErrByokTarget},
+	} {
+		if _, err := newCloudRequest(test.provider, testOrganizationID, test.secret, test.target, test.deployment, false, cloudSignIns{google: googleTokenFunc(nil)}); !errors.Is(err, test.want) {
+			t.Errorf("%s: error %v, want %v", test.name, err, test.want)
+		}
 	}
 }
 
 func TestGoogleSignInSeparatesRejectedKeysFromOutages(t *testing.T) {
 	vertex := cloudDeployment(t, "google-cloud-claude-fable-5-1")
-	if _, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
+	target := &billing.CloudTarget{Hosting: []string{"google"}}
+	if _, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), target, vertex, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
 		t.Fatalf("no token cache: %v", err)
 	}
 
@@ -613,7 +675,7 @@ func TestGoogleSignInSeparatesRejectedKeysFromOutages(t *testing.T) {
 	// as the provider would, from the first attempt on. No attempt that fails to sign in sent the
 	// request.
 	calls := 0
-	request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), vertex, false,
+	request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleSecret(t, ""), target, vertex, false,
 		cloudSignIns{google: googleTokenFunc(func(context.Context, googleauth.Credential) (string, error) {
 			calls++
 			switch calls {
@@ -662,12 +724,14 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 		}
 		return aws.Credentials{}, awsauth.ErrUnavailable
 	})
-	request, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{roles: roles})
+	target := &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1", "us-east-1"}}
+	request, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, ""), target, bedrock, false, cloudSignIns{roles: roles})
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, _ := signCall(request.signIn, []byte("{}"))
-	if want := (awsauth.Credential{OrganizationID: testOrganizationID, Region: "us-east-1", RoleARN: testAWSRoleARN}); asked[0] != want {
+	// The role signs in where it is used.
+	if want := (awsauth.Credential{OrganizationID: testOrganizationID, Region: "eu-west-1", RoleARN: testAWSRoleARN}); asked[0] != want {
 		t.Fatalf("assumed %+v", asked[0])
 	}
 	second, _ := signCall(request.signIn, []byte("{}"))
@@ -686,7 +750,7 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 	if outcome.Of(unavailable) != outcome.ProviderUnavailable || !providerutils.RequestNotSent(unavailable.Error.Error) {
 		t.Fatalf("an AWS outage answered %+v", unavailable)
 	}
-	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, "us-east-1", ""), bedrock, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
+	if _, err := newCloudRequest(catalog.ProviderAWS, testOrganizationID, awsRoleSecret(t, ""), target, bedrock, false, cloudSignIns{}); !errors.Is(err, billing.ErrGatewayUnavailable) {
 		t.Fatalf("no role cache: %v", err)
 	}
 
@@ -698,7 +762,7 @@ func TestFederatedCredentialsSignInAsTheOrganization(t *testing.T) {
 		return "ya29.federated", nil
 	})
 	for _, account := range []string{"", "runner@stogas-test.iam.gserviceaccount.com"} {
-		request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleFederatedSecret(t, account), vertex, false, cloudSignIns{google: tokens})
+		request, err := newCloudRequest(catalog.ProviderGoogleCloud, testOrganizationID, googleFederatedSecret(t, account), &billing.CloudTarget{Hosting: []string{"google"}}, vertex, false, cloudSignIns{google: tokens})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -715,7 +779,8 @@ func TestApplyCloudClaudeRequestKeepsBetaHeadersAndSendsNoKey(t *testing.T) {
 	state := resolveCloudState(t, "/v1/responses", "aws-claude-fable-5-1-anthropic-hosted", `"input":"hi","stream":true,`)
 	state.Authorization = &billing.Authorization{
 		UpstreamByok:       "00000000-0000-8000-8000-000000000001",
-		UpstreamByokSecret: awsIAMSecret(t, "us-east-1", testWorkspaceID),
+		UpstreamByokSecret: awsIAMSecret(t, "us-east-1"),
+		UpstreamByokTarget: &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}, Regions: []string{"eu-west-2"}},
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	beta := map[string][]string{"anthropic-beta": {"compact-2026-01-12"}}
@@ -736,7 +801,7 @@ func TestApplyCloudClaudeRequestKeepsBetaHeadersAndSendsNoKey(t *testing.T) {
 
 	// Indented JSON is the same credential.
 	var indented bytes.Buffer
-	if err := json.Indent(&indented, []byte(awsIAMSecret(t, "us-east-1", testWorkspaceID)), "", "  "); err != nil {
+	if err := json.Indent(&indented, []byte(awsIAMSecret(t, "us-east-1")), "", "  "); err != nil {
 		t.Fatal(err)
 	}
 	state.Authorization.UpstreamByokSecret = indented.String()
@@ -746,7 +811,7 @@ func TestApplyCloudClaudeRequestKeepsBetaHeadersAndSendsNoKey(t *testing.T) {
 
 	// A secret that cannot serve the routed deployment is refused before any
 	// provider call, whatever the registered target claimed.
-	state.Authorization.UpstreamByokSecret = awsIAMSecret(t, "us-east-1", "")
+	state.Authorization.UpstreamByokSecret = awsIAMSecret(t, "")
 	if err := applyUpstreamCredentials(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline), state, nil, cloudSignIns{}); !errors.Is(err, billing.ErrByokTarget) {
 		t.Fatalf("error %v", err)
 	}
@@ -755,7 +820,7 @@ func TestApplyCloudClaudeRequestKeepsBetaHeadersAndSendsNoKey(t *testing.T) {
 func TestCloudCredentialEligibilityUsesThePublicTarget(t *testing.T) {
 	snapshot := &billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{
 		"aws": {
-			{Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Region: "eu-west-1"}}},
+			{Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}}},
 			{Credential: &billing.CachedCredential{}},
 		},
 		"google-cloud": {{Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"google"}}}}},

@@ -154,7 +154,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			access:   map[int]*policy.NodeLists{1: {Deny: selectors("gpt-5.6-sol")}},
 			removed:  []string{"credential_target azure/azure-gpt-5.6-sol-us#0", "model_access azure/azure-gpt-5.6-sol-us#1"},
 			code:     "byok_target_unavailable",
-			message:  "No assigned BYOK credential provides a deployment of this model. Check each credential's Region, hostings, model access and Azure deployments."},
+			message:  "No assigned BYOK credential provides a deployment of this model. Check each credential's Regions, hostings, model access and Azure deployments."},
 		// Stogas serves OpenAI only with your own credentials, and this Chutes deployment too.
 		{name: "Stogas's account beside your own", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			managed: map[string][]int{"openai": {0}}, removed: []string{"credential_kind openai/openai-gpt-5.6-sol#0"}, pairs: 6, reached: 3},

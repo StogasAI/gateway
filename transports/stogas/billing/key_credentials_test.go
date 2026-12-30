@@ -262,20 +262,24 @@ func TestCredentialSnapshotRejectsConfusedScopeAndMaterial(t *testing.T) {
 		target   *CloudTarget
 		valid    bool
 	}{
-		{"aws", &CloudTarget{Hosting: []string{"amazon", "anthropic"}, Region: "us-east-1"}, true},
+		{"aws", &CloudTarget{Hosting: []string{"amazon", "anthropic"}}, true},
+		{"aws", &CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"us-east-1", "eu-west-1"}}, true},
+		// A later form of a Region closes that Region for this release, not every request of the key.
+		{"aws", &CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"moon-1"}}, true},
+		{"aws", &CloudTarget{Hosting: []string{"amazon"}, Regions: slices.Repeat([]string{"us-east-1"}, 65)}, false},
 		{"aws", nil, false},
-		{"aws", &CloudTarget{Hosting: []string{"amazon"}}, false},
-		{"aws", &CloudTarget{Region: "us-east-1"}, false},
+		{"aws", &CloudTarget{Regions: []string{"us-east-1"}}, false},
 		{"google-cloud", &CloudTarget{Hosting: []string{"google"}}, true},
-		{"google-cloud", &CloudTarget{Hosting: []string{"google"}, Region: "us-east-1"}, false},
+		{"google-cloud", &CloudTarget{Hosting: []string{"google"}, Regions: []string{"eu"}}, true},
 		{"google-cloud", &CloudTarget{Hosting: []string{"amazon", "anthropic", "google"}}, false},
 		{"google-cloud", &CloudTarget{Hosting: []string{"google"}, Endpoint: "https://stogas-east.openai.azure.com"}, false},
-		{"openai", &CloudTarget{Hosting: []string{"amazon"}, Region: "us-east-1"}, false},
+		{"openai", &CloudTarget{Hosting: []string{"amazon"}}, false},
 		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", StorageLocation: "US", InstantProject: "stogas"}, true},
 		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com"}, true},
 		{"azure", nil, false},
 		{"azure", &CloudTarget{StorageLocation: "US"}, false},
 		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", Hosting: []string{"microsoft"}}, false},
+		{"azure", &CloudTarget{Endpoint: "https://stogas-east.openai.azure.com", Regions: []string{"eastus"}}, false},
 	} {
 		credentials := valid()
 		selection := credentials["openai"][0]
@@ -444,7 +448,7 @@ func TestCredentialClassesSplitWhatRoutingReads(t *testing.T) {
 		id := fmt.Sprint("credential-", number)
 		selection := CredentialSelection{Mode: "stored", ID: id, Credential: &CachedCredential{
 			ID: id, EncryptedSecret: "sealed " + id, AccountOptions: []string{"zero-data-retention"},
-			Target: &CloudTarget{Hosting: []string{"aws"}, Region: "us-east-1"}, policySource: shared,
+			Target: &CloudTarget{Hosting: []string{"aws"}, Regions: []string{"us-east-1", "us-west-2"}}, policySource: shared,
 		}}
 		selection.Credential.Policy.Enabled = true
 		change(&selection)
@@ -467,7 +471,10 @@ func TestCredentialClassesSplitWhatRoutingReads(t *testing.T) {
 		func(s *CredentialSelection) { s.Credential.AccountOptions = nil },
 		func(s *CredentialSelection) { s.Credential.AccountOptions = []string{"claude-mythos-access"} },
 		func(s *CredentialSelection) { s.Credential.Target = nil },
-		func(s *CredentialSelection) { s.Credential.Target.Region = "us-west-2" },
+		func(s *CredentialSelection) { s.Credential.Target.Regions = []string{"us-east-1"} },
+		func(s *CredentialSelection) { s.Credential.Target.Regions = nil },
+		// The first Region that can calls the deployment, so the order counts too.
+		func(s *CredentialSelection) { s.Credential.Target.Regions = []string{"us-west-2", "us-east-1"} },
 		func(s *CredentialSelection) { s.Credential.Target.Hosting = []string{"aws", "anthropic"} },
 		func(s *CredentialSelection) { s.Credential.Policy.Enabled = false },
 		func(s *CredentialSelection) { s.Credential.policySource = &sharedCredentialPolicy{} },

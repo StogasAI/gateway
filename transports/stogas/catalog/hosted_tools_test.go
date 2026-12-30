@@ -401,7 +401,7 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		want     string
 	}{
 		{"a credential that reaches only Google's own hosting", google,
-			"No deployment that your credentials reach runs web_fetch, which tool_choice asks for. Change tool_choice or check each credential's Region, hostings, model access, account options and Azure deployments."},
+			"No deployment that your credentials reach runs web_fetch, which tool_choice asks for. Change tool_choice or check each credential's Regions, hostings, model access, account options and Azure deployments."},
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -99,16 +99,16 @@ func (s *Server) listStoredAzureDeployments(ctx *requestContext) {
 }
 
 // storedByokReachRequest is what the owner of a credential states about it, saved or still in a form:
-// the target of an AWS or Google Cloud credential, the account options that its account holds, and
-// the models that the account can call.
+// the target of an AWS or Google Cloud credential with the Regions that its account may call, the
+// other account options that the account holds, and the models that it can call.
 type storedByokReachRequest struct {
 	Target         *billing.CloudTarget `json:"target"`
 	AccountOptions []string             `json:"accountOptions"`
 	ModelAccess    *policy.NodeLists    `json:"modelAccess"`
 }
 
-// Why a credential does not reach a deployment: the company that runs it or the credential's Region,
-// into which a target divides, or what routing calls the reason.
+// Why a credential does not reach a deployment: the company that runs it or the credential's
+// Regions, into which a target divides, or what routing calls the reason.
 const (
 	reachHosting = "hosting"
 	reachRegion  = "region"
@@ -127,9 +127,10 @@ type storedByokReachDeployment struct {
 }
 
 // reachStoredByok lists the deployments of the grant's provider that Stogas serves with a customer's
-// credential, with the reason beside each that a credential with the stated facts does not reach. It
-// applies the rule that a request meets before any policy (catalog.CredentialDeployments). An Azure
-// credential serves what its resource holds, which its own list says.
+// credential, with the reason beside each that a credential with the stated facts does not reach, and
+// the Regions that the credential can choose from. It applies the rule that a request meets before
+// any policy (catalog.CredentialDeployments). An Azure credential serves what its resource holds,
+// which its own list says.
 func (s *Server) reachStoredByok(ctx *requestContext) {
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
@@ -172,7 +173,8 @@ func (s *Server) reachStoredByok(ctx *requestContext) {
 	}
 	s.writeJSON(ctx, http.StatusOK, struct {
 		Deployments []storedByokReachDeployment `json:"deployments"`
-	}{listed})
+		Regions     []string                    `json:"regions"`
+	}{listed, stogas.CloudRegions(provider, target, deployments)})
 }
 
 // decodeStoredByokRequest reads one JSON object of at most limit bytes with only the fields of target,

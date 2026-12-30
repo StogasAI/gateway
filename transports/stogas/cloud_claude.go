@@ -23,6 +23,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
+	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
 )
 
@@ -40,6 +41,10 @@ const (
 	hostingAnthropic = catalog.CompanyAnthropic
 	hostingAmazon    = catalog.CompanyAmazon
 	hostingGoogle    = catalog.CompanyGoogle
+
+	// awsDefaultRegion is where a credential that names no Region calls a deployment that every
+	// commercial Region can call. No account can turn it off.
+	awsDefaultRegion = "us-east-1"
 )
 
 var (
@@ -70,16 +75,16 @@ func vertexHost(location string) (string, bool) {
 // awsByokCredential signs in with an IAM role that trusts the organization's
 // federation issuer or with an IAM access key, which serve Bedrock and, with a
 // workspace, Claude Platform on AWS; or with an API key, which serves Claude
-// Platform on AWS when a workspace is given and Bedrock otherwise. A role holds
-// no secret.
+// Platform on AWS when a workspace is given and Bedrock otherwise. AWS binds a
+// workspace to one Region. A role holds no secret.
 type awsByokCredential struct {
 	Schema          string `json:"schema"`
-	Region          string `json:"region"`
 	RoleARN         string `json:"roleArn"`
 	AccessKeyID     string `json:"accessKeyId"`
 	SecretAccessKey string `json:"secretAccessKey"`
 	APIKey          string `json:"apiKey"`
 	WorkspaceID     string `json:"workspaceId"`
+	WorkspaceRegion string `json:"workspaceRegion"`
 }
 
 // googleCloudByokCredential is a service-account key, or a workload identity
@@ -123,8 +128,9 @@ func parseAWSByokCredential(raw string) (awsByokCredential, error) {
 		return awsByokCredential{}, err
 	}
 	accessKey := credential.AccessKeyID != "" || credential.SecretAccessKey != ""
-	valid := credential.Schema == awsByokSchema && awsname.Region(credential.Region) &&
-		(credential.WorkspaceID == "" || anthropicWorkspacePattern.MatchString(credential.WorkspaceID))
+	workspace := credential.WorkspaceID != "" || credential.WorkspaceRegion != ""
+	valid := credential.Schema == awsByokSchema &&
+		(!workspace || anthropicWorkspacePattern.MatchString(credential.WorkspaceID) && awsname.Region(credential.WorkspaceRegion))
 	switch {
 	case credential.RoleARN != "":
 		valid = valid && !accessKey && credential.APIKey == "" && awsname.Role(credential.RoleARN)
@@ -170,63 +176,125 @@ func parseGoogleCloudByokCredential(raw string) (googleCloudByokCredential, erro
 	return credential, nil
 }
 
-// cloudCredentialTarget parses an AWS or Google Cloud secret and returns
-// everything it can serve.
-func cloudCredentialTarget(provider schemas.ModelProvider, secret string) (billing.CloudTarget, error) {
+// cloudHostings parses an AWS or Google Cloud secret and lists the companies
+// that run what it can serve.
+func cloudHostings(provider schemas.ModelProvider, secret string) ([]string, error) {
 	switch provider {
 	case catalog.ProviderAWS:
 		credential, err := parseAWSByokCredential(secret)
-		if err != nil {
-			return billing.CloudTarget{}, err
-		}
-		hosting := []string{hostingAmazon}
 		switch {
-		case credential.APIKey != "" && credential.WorkspaceID != "":
-			hosting = []string{hostingAnthropic}
-		case credential.WorkspaceID != "":
-			hosting = []string{hostingAmazon, hostingAnthropic}
+		case err != nil:
+			return nil, err
+		case credential.WorkspaceID == "":
+			return []string{hostingAmazon}, nil
+		case credential.APIKey != "":
+			return []string{hostingAnthropic}, nil
 		}
-		return billing.CloudTarget{Hosting: hosting, Region: credential.Region}, nil
+		return []string{hostingAmazon, hostingAnthropic}, nil
 	case catalog.ProviderGoogleCloud:
 		credential, err := parseGoogleCloudByokCredential(secret)
-		if err != nil {
-			return billing.CloudTarget{}, err
+		switch {
+		case err != nil:
+			return nil, err
+		case credential.WorkspaceID == "":
+			return []string{hostingGoogle}, nil
 		}
-		if credential.WorkspaceID != "" {
-			return billing.CloudTarget{Hosting: []string{hostingAnthropic, hostingGoogle}}, nil
-		}
-		return billing.CloudTarget{Hosting: []string{hostingGoogle}}, nil
+		return []string{hostingAnthropic, hostingGoogle}, nil
 	}
-	return billing.CloudTarget{}, errors.New("not a cloud provider")
+	return nil, errors.New("not a cloud provider")
+}
+
+// cloudRegions lists the Regions that can call a deployment that a cloud runs itself, in the order
+// to try them, or gives nil when every commercial Region of AWS can. Google Cloud answers at one
+// location, a Region or a wider place, such as eu.
+func cloudRegions(provider schemas.ModelProvider, deployment catalog.Deployment) []string {
+	if provider == catalog.ProviderGoogleCloud {
+		return []string{deployment.Upstream.InferenceGeo}
+	}
+	return deployment.Upstream.Regions
+}
+
+// cloudRegion reports whether a name has the form of a commercial Region of AWS or of a location of
+// Google Cloud. A Region names a host, so no other value may reach one.
+func cloudRegion(provider schemas.ModelProvider, name string) bool {
+	if provider == catalog.ProviderGoogleCloud {
+		_, ok := vertexHost(name)
+		return ok
+	}
+	return awsname.Region(name)
+}
+
+// CloudRegions lists, in order, what a credential of AWS or Google Cloud can name as its Regions to
+// change which of the deployments it reaches: every commercial Region of the catalog, because some
+// Bedrock deployments take calls from all of them, or the locations where Google Cloud answers.
+func CloudRegions(provider schemas.ModelProvider, target *billing.CloudTarget, deployments []catalog.CredentialDeployment) []string {
+	regions := []string{}
+	for _, deployment := range deployments {
+		if target == nil || deployment.Hosting == hostingAnthropic || !slices.Contains(target.Hosting, deployment.Hosting) {
+			continue
+		}
+		if provider == catalog.ProviderGoogleCloud {
+			regions = append(regions, deployment.Upstream.InferenceGeo)
+			continue
+		}
+		// Nothing kept is kept within every place, so none lists all places of the catalog.
+		for _, place := range deployment.Locations.Containing(location.None) {
+			if region, ok := strings.CutPrefix(place, "aws-"); ok && awsname.Region(region) {
+				regions = append(regions, region)
+			}
+		}
+		return regions
+	}
+	slices.Sort(regions)
+	return slices.Compact(regions)
+}
+
+// callRegion is the Region in which a credential with the target calls a deployment that its cloud
+// runs itself, and whether there is one: the first of the credential's Regions that can call the
+// deployment, or the deployment's own first Region when the credential may call every one.
+func callRegion(provider schemas.ModelProvider, target *billing.CloudTarget, deployment catalog.Deployment) (string, bool) {
+	offered := cloudRegions(provider, deployment)
+	chosen := target.Regions
+	switch {
+	case len(chosen) == 0 && offered == nil:
+		chosen = []string{awsDefaultRegion}
+	case len(chosen) == 0:
+		chosen = offered
+	}
+	index := slices.IndexFunc(chosen, func(region string) bool {
+		return cloudRegion(provider, region) && (offered == nil || slices.Contains(offered, region))
+	})
+	if index < 0 {
+		return "", false
+	}
+	return chosen[index], true
 }
 
 // cloudTargetServes reports whether a target can serve a deployment: it names
-// the deployment's hosting, and its Region is one of those that can call the
-// deployment.
+// the deployment's hosting, and one of its Regions can call the deployment
+// where the cloud itself runs it. What Anthropic runs has no such choice.
 func cloudTargetServes(provider schemas.ModelProvider, target *billing.CloudTarget, deployment catalog.Deployment) bool {
-	if target == nil || !slices.Contains(target.Hosting, deployment.Hosting) {
+	if target == nil || provider != catalog.ProviderAWS && provider != catalog.ProviderGoogleCloud ||
+		!slices.Contains(target.Hosting, deployment.Hosting) {
 		return false
 	}
-	switch provider {
-	case catalog.ProviderAWS:
-		regions := deployment.Upstream.Regions
-		return awsname.Region(target.Region) && (regions == nil || slices.Contains(regions, target.Region))
-	case catalog.ProviderGoogleCloud:
-		return target.Region == ""
+	if deployment.Hosting == hostingAnthropic {
+		return true
 	}
-	return false
+	_, ok := callRegion(provider, target, deployment)
+	return ok
 }
 
 // validateCloudCredential checks a decrypted secret against the public target
-// it was registered with: it must serve every hosting the target names, in the
-// same Region. The target may name less, which keeps a credential off a hosting.
+// it was registered with: it must serve every hosting that the target names.
+// The target may name less, which keeps a credential off a hosting.
 func validateCloudCredential(provider schemas.ModelProvider, secret string, registered *billing.CloudTarget, deployment catalog.Deployment) error {
-	actual, err := cloudCredentialTarget(provider, secret)
-	if err != nil || registered == nil || registered.Region != actual.Region {
+	actual, err := cloudHostings(provider, secret)
+	if err != nil || registered == nil {
 		return billing.ErrByok
 	}
 	for _, hosting := range registered.Hosting {
-		if !slices.Contains(actual.Hosting, hosting) {
+		if !slices.Contains(actual, hosting) {
 			return billing.ErrByok
 		}
 	}
@@ -257,8 +325,17 @@ type cloudRequest struct {
 	signIn  signIn
 }
 
-// newCloudRequest builds the URL, headers and sign-in for a deployment from the customer's secret.
-func newCloudRequest(provider schemas.ModelProvider, organizationID, secret string, deployment catalog.Deployment, streaming bool, signIns cloudSignIns) (cloudRequest, error) {
+// newCloudRequest builds the URL, headers and sign-in for a deployment from the customer's secret
+// and the credential's public target, which says where the account may call it. The secret itself must
+// serve the deployment too, whatever the target let routing choose.
+func newCloudRequest(provider schemas.ModelProvider, organizationID, secret string, target *billing.CloudTarget, deployment catalog.Deployment, streaming bool, signIns cloudSignIns) (cloudRequest, error) {
+	hostings, err := cloudHostings(provider, secret)
+	if err != nil {
+		return cloudRequest{}, billing.ErrByok
+	}
+	if !slices.Contains(hostings, deployment.Hosting) || !cloudTargetServes(provider, target, deployment) {
+		return cloudRequest{}, billing.ErrByokTarget
+	}
 	upstream := deployment.Upstream
 	switch provider {
 	case catalog.ProviderAWS:
@@ -267,18 +344,17 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			return cloudRequest{}, billing.ErrByok
 		}
 		request := cloudRequest{headers: map[string]string{}}
-		var service string
+		var region, service string
 		switch deployment.Hosting {
 		case hostingAmazon:
 			var ok bool
-			if request.url, service, ok = deployment.BedrockEndpoint(credential.Region); !ok {
+			region, _ = callRegion(provider, target, deployment)
+			if request.url, service, ok = deployment.BedrockEndpoint(region); !ok {
 				return cloudRequest{}, billing.ErrByokTarget
 			}
 		case hostingAnthropic:
-			if credential.WorkspaceID == "" {
-				return cloudRequest{}, billing.ErrByokTarget
-			}
-			request.url = "https://aws-external-anthropic." + credential.Region + ".api.aws/v1/messages"
+			region = credential.WorkspaceRegion
+			request.url = "https://aws-external-anthropic." + region + ".api.aws/v1/messages"
 			request.headers["anthropic-workspace-id"] = credential.WorkspaceID
 			service = "aws-external-anthropic"
 		default:
@@ -293,11 +369,11 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			if signIns.roles == nil {
 				return cloudRequest{}, billing.ErrGatewayUnavailable
 			}
-			role := awsauth.Credential{OrganizationID: organizationID, Region: credential.Region, RoleARN: credential.RoleARN}
-			request.signIn = sigV4SignIn(func(ctx context.Context) (aws.Credentials, error) { return signIns.roles.Credentials(ctx, role) }, service, credential.Region, request.url)
+			role := awsauth.Credential{OrganizationID: organizationID, Region: region, RoleARN: credential.RoleARN}
+			request.signIn = sigV4SignIn(func(ctx context.Context) (aws.Credentials, error) { return signIns.roles.Credentials(ctx, role) }, service, region, request.url)
 		default:
 			key := aws.Credentials{AccessKeyID: credential.AccessKeyID, SecretAccessKey: credential.SecretAccessKey}
-			request.signIn = sigV4SignIn(func(context.Context) (aws.Credentials, error) { return key, nil }, service, credential.Region, request.url)
+			request.signIn = sigV4SignIn(func(context.Context) (aws.Credentials, error) { return key, nil }, service, region, request.url)
 		}
 		return request, nil
 	case catalog.ProviderGoogleCloud:
@@ -348,9 +424,6 @@ func newCloudRequest(provider schemas.ModelProvider, organizationID, secret stri
 			}
 			request.url = location + "/publishers/" + publisher + "/models/" + upstream.Model + method
 		case hostingAnthropic:
-			if credential.WorkspaceID == "" {
-				return cloudRequest{}, billing.ErrByokTarget
-			}
 			request.url = "https://claude.googleapis.com/v1/projects/" + credential.ProjectID + "/locations/global/workspaces/" +
 				credential.WorkspaceID + "/invoke/v1/messages"
 		default:
@@ -426,11 +499,8 @@ func signInFailure(err error) *schemas.BifrostError {
 // the deployment's hosting, and this adds what depends on the secret.
 func newCloudAccount(ctx *schemas.BifrostContext, state *State, signIns cloudSignIns) (providerAccount, error) {
 	resolution, authorization := state.Resolution, state.Authorization
-	if !cloudTargetServesSecret(resolution.Provider, authorization.UpstreamByokSecret, resolution.Deployment) {
-		return providerAccount{}, billing.ErrByokTarget
-	}
 	streaming := resolution.RequestType == schemas.ChatCompletionStreamRequest || resolution.RequestType == schemas.ResponsesStreamRequest
-	request, err := newCloudRequest(resolution.Provider, authorization.OrganizationID, authorization.UpstreamByokSecret, resolution.Deployment, streaming, signIns)
+	request, err := newCloudRequest(resolution.Provider, authorization.OrganizationID, authorization.UpstreamByokSecret, authorization.UpstreamByokTarget, resolution.Deployment, streaming, signIns)
 	if err != nil {
 		return providerAccount{}, err
 	}
@@ -441,11 +511,4 @@ func newCloudAccount(ctx *schemas.BifrostContext, state *State, signIns cloudSig
 		}
 	})
 	return providerAccount{url: request.url, signIn: request.signIn}, nil
-}
-
-// cloudTargetServesSecret checks the decrypted secret itself against the
-// deployment, after the registered target let routing choose it.
-func cloudTargetServesSecret(provider schemas.ModelProvider, secret string, deployment catalog.Deployment) bool {
-	target, err := cloudCredentialTarget(provider, secret)
-	return err == nil && cloudTargetServes(provider, &target, deployment)
 }
