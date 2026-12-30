@@ -477,7 +477,7 @@ func (s *KeyConfigSnapshot) RequiredRoots(provider string, index int, config *po
 	}
 	if config != nil {
 		ids = append(ids, config.RequiredEncryptionKeys...)
-		for _, encrypted := range config.ActiveEncryptedPlugins {
+		for _, encrypted := range config.ActiveEncryptedSections {
 			ids = append(ids, encrypted.EncryptionKeyIDs()...)
 		}
 	}

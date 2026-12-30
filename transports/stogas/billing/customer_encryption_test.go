@@ -111,24 +111,24 @@ func (v conditionalPolicyValues) PolicyTokenPrice(meter string, _ int64) (policy
 	return v.PolicyValue("deployment.pricing." + meter + ".per_1m_tokens")
 }
 
-func TestConditionalEncryptedPluginRequiresOnlyItsActiveRoot(t *testing.T) {
+func TestConditionalEncryptedSectionRequiresOnlyItsActiveRoot(t *testing.T) {
 	raw, org, keys := encryptedPolicyFixture(t)
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw[0], &fields); err != nil {
 		t.Fatal(err)
 	}
-	plugins := fields["plugins"]
+	processing := fields["plugins"]
 	delete(fields, "plugins")
-	rules, _ := json.Marshal(map[string]any{"private": map[string]any{"when": "provider.id == 'openai'", "plugins": plugins}})
+	rules, _ := json.Marshal(map[string]any{"private": map[string]any{"when": "provider.id == 'openai'", "plugins": processing}})
 	fields["rules"] = rules
 	raw[0], _ = json.Marshal(fields)
 	validation := &Service{}
 	unchecked, err := validation.ValidatePolicySources(validationSources(raw), org, nil)
-	if err != nil || unchecked.Status != "partial" || len(unchecked.UncheckedPlugins) != 1 || unchecked.UncheckedPlugins[0] != (UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Rule: "private", Plugin: "redaction"}) {
+	if err != nil || unchecked.Status != "partial" || len(unchecked.UncheckedSections) != 1 || unchecked.UncheckedSections[0] != (UncheckedPolicySection{Scope: policy.OrganizationScope, Rule: "private", Section: "redaction"}) {
 		t.Fatalf("conditional plugin incorrectly certified: %+v %v", unchecked, err)
 	}
 	checked, err := validation.ValidatePolicySources(validationSources(raw), org, keys)
-	if err != nil || checked.Status != "valid" || len(checked.UncheckedPlugins) != 0 {
+	if err != nil || checked.Status != "valid" || len(checked.UncheckedSections) != 0 {
 		t.Fatalf("conditional plugin not validated: %+v %v", checked, err)
 	}
 	if _, err := validation.ValidatePolicySources(validationSources(raw), "other-org", keys); !errors.Is(err, customerkey.ErrEnvelope) {
@@ -151,10 +151,10 @@ func TestConditionalEncryptedPluginRequiresOnlyItsActiveRoot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := snapshot.ActivePlugins(active, nil); provider == "openai" && !errors.Is(err, customerkey.ErrKey) || provider == "anthropic" && err != nil {
+		if _, err := snapshot.ActiveProcessing(active, nil); provider == "openai" && !errors.Is(err, customerkey.ErrKey) || provider == "anthropic" && err != nil {
 			t.Fatalf("wrong root requirement for %s: %v", provider, err)
 		}
-		if _, err := snapshot.ActivePlugins(active, keys); err != nil {
+		if _, err := snapshot.ActiveProcessing(active, keys); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -173,7 +173,7 @@ func TestConditionalEncryptedPluginRequiresOnlyItsActiveRoot(t *testing.T) {
 // A requirement replaces a default's plugin of the same kind, so a request
 // needs no root for an encrypted default plugin that another policy requires
 // in its place, while the default's other plugins still need theirs.
-func TestSuppressedEncryptedDefaultPluginNeedsNoRoot(t *testing.T) {
+func TestSuppressedEncryptedDefaultSectionNeedsNoRoot(t *testing.T) {
 	const org = "test-organization"
 	roots := map[string][]byte{"exports": make([]byte, 32), "redactions": make([]byte, 32)}
 	encoded := map[string]string{}
@@ -228,13 +228,13 @@ func TestSuppressedEncryptedDefaultPluginNeedsNoRoot(t *testing.T) {
 				t.Fatalf("required roots %v, want %v", got, test.required)
 			}
 			// Without the default redaction's root, only the export's is needed.
-			if _, err := snapshot.ActivePlugins(active, customerkey.Keys{"exports": keys["exports"]}); (len(test.required) == 1) != (err == nil) {
+			if _, err := snapshot.ActiveProcessing(active, customerkey.Keys{"exports": keys["exports"]}); (len(test.required) == 1) != (err == nil) {
 				t.Fatalf("export root alone: %v", err)
 			}
-			if _, err := snapshot.ActivePlugins(active, nil); !errors.Is(err, customerkey.ErrKey) {
+			if _, err := snapshot.ActiveProcessing(active, nil); !errors.Is(err, customerkey.ErrKey) {
 				t.Fatalf("the export's root was not required: %v", err)
 			}
-			if _, err := snapshot.ActivePlugins(active, keys); err != nil {
+			if _, err := snapshot.ActiveProcessing(active, keys); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -250,10 +250,10 @@ func TestOptionalValidationDistinguishesUncheckedFromInvalid(t *testing.T) {
 			t.Fatal(err)
 		}
 		if supplied == nil {
-			if got.Status != "partial" || len(got.UncheckedPlugins) != 1 || got.UncheckedPlugins[0] != (UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Plugin: "redaction"}) {
+			if got.Status != "partial" || len(got.UncheckedSections) != 1 || got.UncheckedSections[0] != (UncheckedPolicySection{Scope: policy.OrganizationScope, Section: "redaction"}) {
 				t.Fatalf("opaque content certified: %+v", got)
 			}
-		} else if got.Status != "valid" || len(got.UncheckedPlugins) != 0 {
+		} else if got.Status != "valid" || len(got.UncheckedSections) != 0 {
 			t.Fatalf("valid content not checked: %+v", got)
 		}
 	}
@@ -275,7 +275,7 @@ func TestOptionalValidationDistinguishesUncheckedFromInvalid(t *testing.T) {
 
 // Each plugin may use its own root. A check opens the plugins whose root it
 // received, names the others, and still checks every readable setting.
-func TestPolicyValidationOpensEachPluginWithItsOwnRoot(t *testing.T) {
+func TestPolicyValidationOpensEachSectionWithItsOwnRoot(t *testing.T) {
 	const org = "test-organization"
 	roots := map[string][]byte{"exports": make([]byte, 32), "redactions": make([]byte, 32)}
 	encoded := map[string]string{}
@@ -292,9 +292,9 @@ func TestPolicyValidationOpensEachPluginWithItsOwnRoot(t *testing.T) {
 	t.Cleanup(keys.Clear)
 	export := sealTestEnvelope(t, roots["exports"], keys["exports"].ID(), org, "plugins/export", `{"destinations":[{"url":"https://collector.example/v1/traces","headers":{"Authorization":"Bearer private"}}]}`)
 	redaction := sealTestEnvelope(t, roots["redactions"], keys["redactions"].ID(), org, "plugins/redaction", `{"literals":[{"values":["CUSTOMER_PRIVATE_VALUE"]}]}`)
-	plugins := map[string]any{"textExtraction": map[string]any{"text": "always"}, "export": map[string]any{"encrypted": json.RawMessage(export)}, "redaction": map[string]any{"encrypted": json.RawMessage(redaction)}}
-	base, _ := json.Marshal(map[string]any{"plugins": plugins})
-	rule, _ := json.Marshal(map[string]any{"rules": map[string]any{"private": map[string]any{"when": `provider.id == "openai"`, "plugins": plugins}}})
+	processing := map[string]any{"textExtraction": map[string]any{"text": "always"}, "export": map[string]any{"encrypted": json.RawMessage(export)}, "redaction": map[string]any{"encrypted": json.RawMessage(redaction)}}
+	base, _ := json.Marshal(map[string]any{"plugins": processing})
+	rule, _ := json.Marshal(map[string]any{"rules": map[string]any{"private": map[string]any{"when": `provider.id == "openai"`, "plugins": processing}}})
 	s := &Service{}
 	for _, test := range []struct {
 		sent    []string
@@ -313,28 +313,28 @@ func TestPolicyValidationOpensEachPluginWithItsOwnRoot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("roots %v: %v", test.sent, err)
 		}
-		var want []UncheckedPolicyPlugin
-		for _, plugin := range test.missing {
-			want = append(want, UncheckedPolicyPlugin{Scope: policy.OrganizationScope, Plugin: plugin})
+		var want []UncheckedPolicySection
+		for _, section := range test.missing {
+			want = append(want, UncheckedPolicySection{Scope: policy.OrganizationScope, Section: section})
 		}
-		for _, plugin := range test.missing {
-			want = append(want, UncheckedPolicyPlugin{Scope: policy.KeyScope, Rule: "private", Plugin: plugin})
+		for _, section := range test.missing {
+			want = append(want, UncheckedPolicySection{Scope: policy.KeyScope, Rule: "private", Section: section})
 		}
 		status := "valid"
 		if len(want) > 0 {
 			status = "partial"
 		}
-		if got.Status != status || !reflect.DeepEqual(got.UncheckedPlugins, append([]UncheckedPolicyPlugin{}, want...)) {
+		if got.Status != status || !reflect.DeepEqual(got.UncheckedSections, append([]UncheckedPolicySection{}, want...)) {
 			t.Fatalf("roots %v: %+v, want %s %+v", test.sent, got, status, want)
 		}
 	}
 	// A readable setting that fails its checks still fails without any root.
-	invalid, _ := json.Marshal(map[string]any{"rules": map[string]any{"private": map[string]any{"when": `provider.id == "openai"`, "plugins": map[string]any{"textExtraction": map[string]any{"text": "yes"}, "redaction": plugins["redaction"]}}}})
+	invalid, _ := json.Marshal(map[string]any{"rules": map[string]any{"private": map[string]any{"when": `provider.id == "openai"`, "plugins": map[string]any{"textExtraction": map[string]any{"text": "yes"}, "redaction": processing["redaction"]}}}})
 	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{base, json.RawMessage(`null`), invalid}), org, nil); err == nil {
 		t.Fatal("a readable plugin beside an unchecked one escaped its check")
 	}
 	// Ciphertext moved under another plugin does not open.
-	swapped, _ := json.Marshal(map[string]any{"plugins": map[string]any{"export": plugins["redaction"]}})
+	swapped, _ := json.Marshal(map[string]any{"plugins": map[string]any{"export": processing["redaction"]}})
 	if _, err := s.ValidatePolicySources(validationSources([]json.RawMessage{swapped, json.RawMessage(`null`), json.RawMessage(`{}`)}), org, keys); !errors.Is(err, customerkey.ErrEnvelope) {
 		t.Fatalf("redaction ciphertext opened as an export: %v", err)
 	}
@@ -346,7 +346,7 @@ func TestPolicyValidationOpensEachPluginWithItsOwnRoot(t *testing.T) {
 // One request can match every rule of a policy, so a policy's bounds count
 // its rules. Two policies never count together.
 func TestPolicyValidationBoundsEachPolicyWithItsRules(t *testing.T) {
-	plugins := func(prefix string) map[string]any {
+	processing := func(prefix string) map[string]any {
 		literals := make([]string, 600)
 		for i := range literals {
 			literals[i] = fmt.Sprintf("%s-%04d", prefix, i)
@@ -354,9 +354,9 @@ func TestPolicyValidationBoundsEachPolicyWithItsRules(t *testing.T) {
 		return map[string]any{"redaction": map[string]any{"literals": []map[string]any{{"values": literals}}}}
 	}
 	rule := func(name string) map[string]any {
-		return map[string]any{"when": `provider.id == "` + name + `"`, "plugins": plugins(name)}
+		return map[string]any{"when": `provider.id == "` + name + `"`, "plugins": processing(name)}
 	}
-	base, _ := json.Marshal(map[string]any{"plugins": plugins("base")})
+	base, _ := json.Marshal(map[string]any{"plugins": processing("base")})
 	one, _ := json.Marshal(map[string]any{"rules": map[string]any{"azure": rule("azure")}})
 	two, _ := json.Marshal(map[string]any{"rules": map[string]any{"azure": rule("azure"), "openai": rule("openai")}})
 	empty, none := json.RawMessage(`{}`), json.RawMessage(`null`)
@@ -428,10 +428,10 @@ func BenchmarkEncryptedPolicyFullDictionary(b *testing.B) {
 // that it sends.
 func TestCheckWithoutKeysNamesWhatIsWrong(t *testing.T) {
 	validation := &Service{}
-	check := func(plugins string) (*PolicyValidation, error) {
-		return validation.ValidatePolicySources(validationSources([]json.RawMessage{json.RawMessage(`{"plugins":` + plugins + `}`), json.RawMessage(`null`), json.RawMessage(`{}`)}), "test-organization", nil)
+	check := func(processing string) (*PolicyValidation, error) {
+		return validation.ValidatePolicySources(validationSources([]json.RawMessage{json.RawMessage(`{"plugins":` + processing + `}`), json.RawMessage(`null`), json.RawMessage(`{}`)}), "test-organization", nil)
 	}
-	if result, err := check(`{"redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}`); err != nil || result.Status != "valid" || len(result.UncheckedPlugins) != 0 {
+	if result, err := check(`{"redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}`); err != nil || result.Status != "valid" || len(result.UncheckedSections) != 0 {
 		t.Fatalf("readable settings were not checked: %+v %v", result, err)
 	}
 	if _, err := check(`{"redaction":{"presets":["email_adress"]}}`); !errors.Is(err, policy.ErrInvalidConfig) || err.Error() != `unknown redaction preset "email_adress"` {

@@ -342,7 +342,7 @@ whatlang 0.16.4
 https://github.com/greyblake/whatlang-rs
 
 The classification plugin's trigram profiles and alphabets
-(transports/stogas/plugins/classification/language_data.go) are taken from
+(transports/stogas/processing/classification/language_data.go) are taken from
 whatlang, and its language detector is a port of whatlang's.
 
 (The MIT License)

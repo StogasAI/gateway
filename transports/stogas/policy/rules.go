@@ -37,7 +37,7 @@ type ruleDocument struct {
 	source *SourceDocument
 }
 
-func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedPlugin) (map[string]ruleDocument, error) {
+func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedSection) (map[string]ruleDocument, error) {
 	if raw == nil {
 		return nil, nil
 	}
@@ -76,7 +76,7 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[[64]byte]encryptedPlu
 	return documents, nil
 }
 
-func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugins, compiler *celCompiler) ([]Rule, error) {
+func compileRules(documents map[string]ruleDocument, processing map[[64]byte]*Processing, compiler *celCompiler) ([]Rule, error) {
 	names := make([]string, 0, len(documents))
 	for name := range documents {
 		names = append(names, name)
@@ -108,7 +108,7 @@ func compileRules(documents map[string]ruleDocument, plugins map[[64]byte]*Plugi
 		if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
 			return nil, configError("rule %q with mode report_only can set only access, routing.nodes, routing.filter and routing.dropParameters", name)
 		}
-		rule.Value, err = document.source.compile(plugins, compiler)
+		rule.Value, err = document.source.compile(processing, compiler)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +195,7 @@ func (c *Config) Activate(values Values) (*Config, error) {
 func (c *Config) activate(matched []byte) (*Config, error) {
 	active := append([]ScopedSource{}, c.sources...)
 	var limits []LimitMatch
-	var opaque []EncryptedPlugins
+	var opaque []EncryptedSections
 	var reports []ReportOnlyRule
 	next := func() bool {
 		holds := matched[0] == 1
@@ -213,7 +213,7 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 			}
 			part := *rule.Value
 			part.defaultSettings = rule.Default
-			part.encryptedPlugins = rule.Encrypted
+			part.encryptedSections = rule.Encrypted
 			active = append(active, ScopedSource{Scope: entry.Scope, Value: &part, rule: rule.Name, policy: index})
 		}
 		for _, limit := range entry.Value.Limits {
@@ -230,13 +230,13 @@ func (c *Config) activate(matched []byte) (*Config, error) {
 	for i, entry := range active {
 		// A default's encrypted plugin applies unless a requirement sets the
 		// same plugin, as its readable plugins do.
-		if document := entry.Value.encryptedPlugins; document != nil {
+		if document := entry.Value.encryptedSections; document != nil {
 			if units := out.allowedSettings(entry.Value) & document.EncryptedUnits(); units != 0 {
-				opaque = append(opaque, EncryptedPlugins{Document: document, Units: units, origin: entryOrigin(entry, i)})
+				opaque = append(opaque, EncryptedSections{Document: document, Units: units, origin: entryOrigin(entry, i)})
 			}
 		}
 	}
-	out.ActiveLimits, out.ActiveEncryptedPlugins, out.ReportOnlyRules = limits, opaque, reports
+	out.ActiveLimits, out.ActiveEncryptedSections, out.ReportOnlyRules = limits, opaque, reports
 	out.sources, out.activated = active, true
 	return out, nil
 }
@@ -279,7 +279,7 @@ const requestWidePermissions = permissionSort | permissionAffinity | permissionF
 // settingsMask turns sections into the kinds of setting that combine. Each
 // plugin is its own kind, encrypted or not.
 func settingsMask(value Permission) Permission {
-	return value & requestPermissions &^ permissionEncryptedPlugins
+	return value & requestPermissions &^ permissionEncrypted
 }
 
 // ExpressionBytes charges every immutable program once per source.

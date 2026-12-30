@@ -9,8 +9,8 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 type requestPolicyResult struct {
@@ -43,7 +43,7 @@ type requestVariants struct {
 	pdfTime    *time.Duration
 	inputBytes int
 	// clock adds up the time that the plugins take on each body.
-	clock *plugins.Clock
+	clock *processing.Clock
 	// attachments are the request's attachments, where they can narrow the candidates.
 	attachments []Attachment
 	// files are its inline text files, Office files and PDFs, which stay files where a pair's

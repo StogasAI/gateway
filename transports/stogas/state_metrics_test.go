@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
-func TestRequestPluginMetricsDistinguishDisabledAndCleanRedaction(t *testing.T) {
+func TestProcessingMetricsDistinguishDisabledAndCleanRedaction(t *testing.T) {
 	configured, err := redaction.CompilePolicy(redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}})
 	if err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestRequestPluginMetricsDistinguishDisabledAndCleanRedaction(t *testing.T) 
 				t.Fatal(err)
 			}
 			state := NewState(resolved, "")
-			metrics := state.PluginMetrics.Redaction
+			metrics := state.ProcessingMetrics.Redaction
 			if (metrics != nil) != (policy != nil) || metrics != nil && metrics.ItemsRedacted != 0 {
 				t.Fatalf("%s: policy=%t metrics=%+v", path, policy != nil, metrics)
 			}

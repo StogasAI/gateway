@@ -151,7 +151,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 			if got := text(response); got != tc.content {
 				t.Fatalf("the provider's reply changed to %q", got)
 			}
-			metrics := state.PluginMetrics.ResponseHealing
+			metrics := state.ProcessingMetrics.ResponseHealing
 			if (metrics != nil) != tc.checked || metrics != nil && (metrics.Repaired == 1) != (tc.want != tc.content) {
 				t.Fatalf("the record says %+v", metrics)
 			}
@@ -163,7 +163,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		refused := reply("stop", fenced)
 		refused.ChatResponse.Choices[0].ChatNonStreamResponseChoice.Message.ChatAssistantMessage = &schemas.ChatAssistantMessage{Refusal: new("No.")}
 		healed := HealReply(state, refused, nil)
-		if metrics := state.PluginMetrics.ResponseHealing; text(healed) != fenced || metrics == nil || metrics.Repaired != 0 {
+		if metrics := state.ProcessingMetrics.ResponseHealing; text(healed) != fenced || metrics == nil || metrics.Repaired != 0 {
 			t.Fatalf("a refusal was repaired: %+v", metrics)
 		}
 	})
@@ -172,7 +172,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		state := resolvedChatValidationState(t, chat(format, plugin))
 		response := reply("stop", `{a: 1`)
 		healed := HealReply(state, response, func(int) error { return errors.New("full") })
-		if metrics := state.PluginMetrics.ResponseHealing; text(healed) != `{a: 1` || metrics == nil || metrics.Repaired != 0 {
+		if metrics := state.ProcessingMetrics.ResponseHealing; text(healed) != `{a: 1` || metrics == nil || metrics.Repaired != 0 {
 			t.Fatalf("a repair grew a reply past the request's memory: %+v", metrics)
 		}
 	})
@@ -190,7 +190,7 @@ func TestHealReplyRepairsOnlyWhatTheRequestAsksFor(t *testing.T) {
 		if got := *response.Output[0].Content.ContentBlocks[0].Text; got != fenced {
 			t.Fatalf("the provider's reply changed to %q", got)
 		}
-		if metrics := state.PluginMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
+		if metrics := state.ProcessingMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
 			t.Fatalf("metrics = %#v", metrics)
 		}
 		// A reply with a tool call has no final text to repair.

@@ -15,7 +15,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 // testAccount is the provider account that the credential of every test pair reaches.

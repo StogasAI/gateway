@@ -6,15 +6,15 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 type sharedRedactionPlan struct {
 	owner *keyConfigCache
 	// section is the plugin section that holds the redaction alone.
-	section *policy.Plugins
+	section *policy.Processing
 	// matcher builds the matcher once. The requests that need it meanwhile wait
 	// for that build, which takes about 80 ms for the largest dictionary and
 	// 5 ms for a thousand names. Each request builds in its CPU place, which
@@ -30,7 +30,7 @@ func (c *keyConfigCache) planLocked(selected *redactionconfig.Config) *sharedRed
 	plan := c.plans[selected.Digest()]
 	if plan == nil {
 		raw, _ := json.Marshal(selected)
-		plan = &sharedRedactionPlan{owner: c, section: &policy.Plugins{Redaction: selected}, bytes: int64(len(raw))*4 + 256}
+		plan = &sharedRedactionPlan{owner: c, section: &policy.Processing{Redaction: selected}, bytes: int64(len(raw))*4 + 256}
 		plan.matcher = sync.OnceValues(plan.build)
 		if c.plans == nil {
 			c.plans = map[[64]byte]*sharedRedactionPlan{}
@@ -127,7 +127,7 @@ func (snapshot *PolicySnapshot) RedactionPolicy() (*redaction.Policy, error) {
 // ActivePlugins opens only the settings selected by this request.
 // Matchers remain interned with their source, and every encrypted open checks
 // its matching root even when an earlier caller warmed the compiled source.
-func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys customerkey.Keys) (*policy.ActivePlugins, error) {
+func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys customerkey.Keys) (*policy.ActiveProcessing, error) {
 	if snapshot == nil || snapshot.owner == nil || snapshot.Claims == nil || config == nil {
 		return nil, ErrGatewayUnavailable
 	}
@@ -137,14 +137,14 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	c := snapshot.owner
 	var opened []*sharedPolicySource
 	defer func() { c.releaseSources(opened) }()
-	plugins := make([]*policy.Plugins, 0, len(config.ActiveEncryptedPlugins))
-	for _, encrypted := range config.ActiveEncryptedPlugins {
+	processing := make([]*policy.Processing, 0, len(config.ActiveEncryptedSections))
+	for _, encrypted := range config.ActiveEncryptedSections {
 		for _, id := range encrypted.EncryptionKeyIDs() {
 			if !customerkey.Registered(snapshot.EncryptionKeys, id) {
 				return nil, customerkey.ErrKey
 			}
 		}
-		source, err := c.acquireEncryptedPlugins(encrypted, snapshot.Claims.OrganizationID, keys)
+		source, err := c.acquireEncryptedSections(encrypted, snapshot.Claims.OrganizationID, keys)
 		if err != nil {
 			return nil, err
 		}
@@ -160,9 +160,9 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 			c.trimLocked()
 		}
 		c.mu.Unlock()
-		plugins = append(plugins, source.value.Config.Plugins)
+		processing = append(processing, source.value.Config.Processing)
 	}
-	active, err := config.WithOpened(plugins)
+	active, err := config.WithOpened(processing)
 	if err != nil {
 		return nil, err
 	}
@@ -174,15 +174,15 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	if err != nil {
 		return nil, err
 	}
-	sections := active.PluginSources
+	sections := active.ProcessingSources
 	parts := make([]*redaction.Policy, 0, len(sections))
-	for _, plugins := range sections {
+	for _, processing := range sections {
 		// Only redaction compiles to a matcher.
-		if plugins == nil || plugins.Redaction == nil {
+		if processing == nil || processing.Redaction == nil {
 			continue
 		}
 		c.mu.Lock()
-		plan := c.plans[plugins.Redaction.Digest()]
+		plan := c.plans[processing.Redaction.Digest()]
 		if plan != nil {
 			plan.refs++
 		}
@@ -190,7 +190,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 		if plan == nil {
 			// Request-supplied plaintext is deliberately not retained in the
 			// shared cache. Saved rules retain plans through their source.
-			compiled, err := plugins.Redaction.Compile()
+			compiled, err := processing.Redaction.Compile()
 			if err != nil {
 				return nil, err
 			}
@@ -210,7 +210,7 @@ func (snapshot *KeyConfigSnapshot) ActivePlugins(config *policy.Config, keys cus
 	if err != nil {
 		return nil, err
 	}
-	return &policy.ActivePlugins{Config: active, Redaction: combined, Export: exports, Screening: screenings}, nil
+	return &policy.ActiveProcessing{Config: active, Redaction: combined, Export: exports, Screening: screenings}, nil
 }
 
 func conditionalReferenceBytes(source *sharedPolicySource) int64 {

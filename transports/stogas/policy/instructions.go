@@ -14,15 +14,15 @@ type Instructions struct {
 // Instructions returns the text that the policies add to a request, or "" where none adds any. The texts stand in
 // the chain's order, so the organization's comes first.
 func (c *Config) Instructions() string {
-	parts := c.pluginParts()
+	parts := c.processingParts()
 	// The sections of rules and of opened plugins follow those of every policy.
-	if c != nil && len(c.pluginOrigins) == len(parts) {
+	if c != nil && len(c.processingOrigins) == len(parts) {
 		places := make([]int, len(parts))
 		for i := range places {
 			places[i] = i
 		}
-		slices.SortStableFunc(places, func(a, b int) int { return c.pluginOrigins[a].compare(c.pluginOrigins[b]) })
-		ordered := make([]*Plugins, len(parts))
+		slices.SortStableFunc(places, func(a, b int) int { return c.processingOrigins[a].compare(c.processingOrigins[b]) })
+		ordered := make([]*Processing, len(parts))
 		for i, place := range places {
 			ordered[i] = parts[place]
 		}
@@ -36,7 +36,7 @@ func (c *Config) Instructions() string {
 
 // combineInstructions joins the texts of the parts with an empty line between them, or returns nil where none sets
 // the plugin. A text that several parts share stands once.
-func combineInstructions(parts []*Plugins) *Instructions {
+func combineInstructions(parts []*Processing) *Instructions {
 	var texts []string
 	set := false
 	for _, part := range parts {

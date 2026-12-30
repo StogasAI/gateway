@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
+	"github.com/maximhq/bifrost/transports/stogas/processing/classification"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 

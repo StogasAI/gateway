@@ -7,8 +7,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -261,16 +261,16 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 		}
 		shared.refs++
 		snapshot.shared, snapshot.Config = shared, shared.config
-		sections := snapshot.Config.PluginSources
+		sections := snapshot.Config.ProcessingSources
 		if len(sections) == 0 {
-			sections = []*policy.Plugins{snapshot.Config.Plugins}
+			sections = []*policy.Processing{snapshot.Config.Processing}
 		}
-		for _, plugins := range sections {
+		for _, processing := range sections {
 			// Export and text extraction compile to no matcher.
-			if plugins == nil || plugins.Redaction == nil {
+			if processing == nil || processing.Redaction == nil {
 				continue
 			}
-			snapshot.matchers = append(snapshot.matchers, c.planLocked(plugins.Redaction))
+			snapshot.matchers = append(snapshot.matchers, c.planLocked(processing.Redaction))
 		}
 	}
 	for _, source := range snapshot.sourceRefs {

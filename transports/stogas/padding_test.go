@@ -11,7 +11,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
@@ -83,15 +83,15 @@ func TestEveryProviderBodyIsPaddedAndKeepsItsDocument(t *testing.T) {
 // passed it on.
 func TestTheRecordStatesHowLongPacingHeldTheFirstToken(t *testing.T) {
 	state := testState(&State{Resolution: resolvedWithPolicy(t, `{"plugins":{"pacing":{"intervalMilliseconds":200}}}`)})
-	state.FinalEvent = &billing.RequestEvent{Plugins: state.pluginMetrics()}
+	state.FinalEvent = &billing.RequestEvent{Processing: state.processingMetrics()}
 	// A reply that is no stream, and one without a token, pass the zero time.
 	state.SetFirstTokenWrite(time.Time{})
-	if got := state.FinalEvent.Plugins.Pacing; got != nil {
+	if got := state.FinalEvent.Processing.Pacing; got != nil {
 		t.Fatalf("without a token the record states %+v", got)
 	}
 	state.FirstTokenAt = time.Now()
 	state.SetFirstTokenWrite(state.FirstTokenAt.Add(120 * time.Millisecond))
-	for name, metrics := range map[string]plugins.Metrics{"the record": state.FinalEvent.Plugins, "a record built later": state.pluginMetrics()} {
+	for name, metrics := range map[string]processing.Metrics{"the record": state.FinalEvent.Processing, "a record built later": state.processingMetrics()} {
 		if got := metrics.Pacing; got == nil || got.FirstTokenDelayUS != 120_000 {
 			t.Fatalf("%s states %+v, want a delay of 120000 µs", name, got)
 		}

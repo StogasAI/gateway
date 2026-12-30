@@ -12,7 +12,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 // A value that identifies a user or labels a request and that a redaction matches never reaches the
@@ -107,7 +107,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 				if sent := fmt.Sprint(wire); strings.Contains(sent, "@contoso.com") {
 					t.Errorf("%s: an address reached the provider: %s", name, sent)
 				}
-				if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ItemsRedacted != test.items {
+				if metrics := state.ProcessingMetrics.Redaction; metrics == nil || metrics.ItemsRedacted != test.items {
 					t.Errorf("%s: %+v, want %d items", name, metrics, test.items)
 				}
 				// The record labels the request with the client's metadata, and the reply repeats it.
@@ -128,8 +128,8 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 				t.Errorf("%s: %v", name, err)
 			}
 			state, _, wire, err := resolve(path, test.model, test.fields, redaction.ActionRecord)
-			if err != nil || state.PluginMetrics.Redaction.ItemsRecorded != test.items || state.PluginMetrics.Redaction.ItemsRedacted != 0 || !strings.Contains(fmt.Sprint(wire), "ana@contoso.com") {
-				t.Errorf("%s: %+v, %v", name, state.PluginMetrics.Redaction, err)
+			if err != nil || state.ProcessingMetrics.Redaction.ItemsRecorded != test.items || state.ProcessingMetrics.Redaction.ItemsRedacted != 0 || !strings.Contains(fmt.Sprint(wire), "ana@contoso.com") {
+				t.Errorf("%s: %+v, %v", name, state.ProcessingMetrics.Redaction, err)
 			}
 		}
 	}

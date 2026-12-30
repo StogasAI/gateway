@@ -79,7 +79,7 @@ func TestPoliciesPutTheirInstructionsFirst(t *testing.T) {
 					t.Errorf("%s is %s instead of %s: %s", path, got, want, sent)
 				}
 			}
-			if metrics := state.pluginMetrics().Instructions; metrics == nil || metrics.Bytes != uint32(len("Be careful.")) {
+			if metrics := state.processingMetrics().Instructions; metrics == nil || metrics.Bytes != uint32(len("Be careful.")) {
 				t.Errorf("the record holds %+v", metrics)
 			}
 		})
@@ -161,7 +161,7 @@ func TestPolicyInstructionsStandApartFromTheClientsText(t *testing.T) {
 		t.Errorf("the hold covers %d tokens with the text and %d without", tokens(with), tokens(without))
 	}
 	found := func(state *State) string {
-		metrics := state.pluginMetrics()
+		metrics := state.processingMetrics()
 		return encodeJSON(t, metrics.Classification.Language) + encodeJSON(t, metrics.Classification.HiddenCharacters) + encodeJSON(t, metrics.Redaction.ItemsRedacted)
 	}
 	if found(with) != found(without) {

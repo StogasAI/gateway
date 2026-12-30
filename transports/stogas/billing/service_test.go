@@ -24,8 +24,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/location"
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 func TestParseSignedAPIKey(t *testing.T) {
@@ -266,7 +266,7 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 		Meters: EventMeters{
 			"input_tokens": PricedMeter("1", "per_1m_tokens", "2000000", "2"),
 		},
-		Plugins:          plugins.Metrics{Redaction: &plugins.RedactionMetrics{ItemsRedacted: 2, DurationUS: 17}},
+		Processing:       processing.Metrics{Redaction: &processing.RedactionMetrics{ItemsRedacted: 2, DurationUS: 17}},
 		ProviderAttempts: []ProviderAttemptInput{{Provider: "openai", StartedAt: startedAt}},
 		StartedAt:        startedAt,
 	})
@@ -280,10 +280,10 @@ func TestNewRequestEventPreservesSettledPricingAudit(t *testing.T) {
 	if event.MemberFolderID == nil || *event.MemberFolderID != memberFolderID {
 		t.Fatalf("expected member folder attribution, got %#v", event.MemberFolderID)
 	}
-	if event.Plugins.Redaction == nil ||
-		event.Plugins.Redaction.ItemsRedacted != 2 ||
-		event.Plugins.Redaction.DurationUS != 17 {
-		t.Fatalf("expected plugin metrics, got %#v", event.Plugins)
+	if event.Processing.Redaction == nil ||
+		event.Processing.Redaction.ItemsRedacted != 2 ||
+		event.Processing.Redaction.DurationUS != 17 {
+		t.Fatalf("expected plugin metrics, got %#v", event.Processing)
 	}
 }
 
@@ -590,16 +590,16 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
 		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
-		Plugins: plugins.Metrics{TextExtraction: &plugins.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
-			Redaction: &plugins.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,
+		Processing: processing.Metrics{TextExtraction: &processing.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
+			Redaction: &processing.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,
 				ResponseItemsRecorded: count, DurationUS: count, ResponseDurationUS: count},
-			Export: &plugins.ExportMetrics{DurationUS: count},
-			Classification: &plugins.ClassificationMetrics{Language: &plugins.LanguageMetrics{Input: "unknown", Output: "unknown"},
-				HiddenCharacters: &plugins.HiddenCharactersMetrics{Input: count, Output: &count}, DurationUS: count},
-			Pacing:          &plugins.PacingMetrics{FirstTokenDelayUS: count},
-			ResponseHealing: &plugins.ResponseHealingMetrics{Repaired: count, DurationUS: count},
-			Screening:       &plugins.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count, ResponseDurationUS: count},
-			Instructions:    &plugins.InstructionsMetrics{Bytes: count}},
+			Export: &processing.ExportMetrics{DurationUS: count},
+			Classification: &processing.ClassificationMetrics{Language: &processing.LanguageMetrics{Input: "unknown", Output: "unknown"},
+				HiddenCharacters: &processing.HiddenCharactersMetrics{Input: count, Output: &count}, DurationUS: count},
+			Pacing:          &processing.PacingMetrics{FirstTokenDelayUS: count},
+			ResponseHealing: &processing.ResponseHealingMetrics{Repaired: count, DurationUS: count},
+			Screening:       &processing.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count, ResponseDurationUS: count},
+			Instructions:    &processing.InstructionsMetrics{Bytes: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
 		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128), Events: strings.Repeat("f", 128)},
 	}
@@ -856,7 +856,7 @@ func TestMetersDistinguishFreeUnpricedAndAggregateCounts(t *testing.T) {
 	}
 }
 
-func TestRequestUsagePreservesExactMetersAndPluginPresence(t *testing.T) {
+func TestRequestUsagePreservesExactMetersAndProcessing(t *testing.T) {
 	for _, bytes := range []string{"0", "7", "18446744073709551615"} {
 		event, err := NewRequestEvent(EventInput{Meters: EventMeters{MeterInputTextBytes: {Quantity: bytes}, MeterOutputTextBytes: {Quantity: "0"}}, CacheReadSavingsUSD: new("0"), ProviderAttempts: []ProviderAttemptInput{{Provider: "openai"}}})
 		if err != nil {
@@ -890,7 +890,7 @@ func TestRequestUsagePreservesExactMetersAndPluginPresence(t *testing.T) {
 		}
 	}
 	event := testGatewayRequestEvent()
-	event.Plugins = plugins.Metrics{Redaction: &plugins.RedactionMetrics{}, Export: &plugins.ExportMetrics{}}
+	event.Processing = processing.Metrics{Redaction: &processing.RedactionMetrics{}, Export: &processing.ExportMetrics{}}
 	payload, err := encodeRequestRow(&event)
 	if err != nil || !strings.Contains(payload, `"plugins":{"redaction":{"items_redacted":0,"duration_us":0},"export":{"duration_us":0}}`) {
 		t.Fatalf("configured plugins with measured zero disappeared: %s, %v", payload, err)

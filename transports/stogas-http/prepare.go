@@ -16,8 +16,8 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 // neededRoots returns the distinct roots that pairs need, sorted. The log lists
@@ -303,8 +303,8 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, header c
 			if err != nil {
 				return catalog.RequestPolicy{}, publicCatalogError(err)
 			}
-			return catalog.RequestPolicy{Config: selected.Config, Versions: selected.Versions, LoadActivePlugins: func(config *policy.Config) (*policy.ActivePlugins, error) {
-				compiled, err := keyConfig.ActivePlugins(config, credential.EncryptionKeys)
+			return catalog.RequestPolicy{Config: selected.Config, Versions: selected.Versions, LoadActiveProcessing: func(config *policy.Config) (*policy.ActiveProcessing, error) {
+				compiled, err := keyConfig.ActiveProcessing(config, credential.EncryptionKeys)
 				if err != nil {
 					return nil, publicCatalogError(err)
 				}

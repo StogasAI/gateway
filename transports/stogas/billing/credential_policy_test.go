@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization string, organizationPolicy json.RawMessage, credentials map[string][]json.RawMessage) *KeyConfigSnapshot {
@@ -118,14 +118,14 @@ func TestUnusedEncryptedCredentialPolicyDoesNotRequireItsRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(active.ActiveEncryptedPlugins) != 1 || selected.Config.Plugins != nil || cache.planStats.Builds != 0 {
+	if len(active.ActiveEncryptedSections) != 1 || selected.Config.Processing != nil || cache.planStats.Builds != 0 {
 		t.Fatal("candidate enumeration opened encrypted plugins")
 	}
 	for range 2 {
-		if _, err := snapshot.ActivePlugins(active, nil); !errors.Is(err, customerkey.ErrKey) {
+		if _, err := snapshot.ActiveProcessing(active, nil); !errors.Is(err, customerkey.ErrKey) {
 			t.Fatalf("selected encrypted plugin bypassed its root: %v", err)
 		}
-		if _, err := snapshot.ActivePlugins(active, key); err != nil {
+		if _, err := snapshot.ActiveProcessing(active, key); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -392,7 +392,7 @@ func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := snapshot.ActivePlugins(active, key); err != nil {
+	if _, err := snapshot.ActiveProcessing(active, key); err != nil {
 		t.Fatal(err)
 	}
 	grew("an encrypted plugin")

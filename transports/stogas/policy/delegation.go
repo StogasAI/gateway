@@ -20,7 +20,7 @@ const (
 	permissionMediaTypes
 	permissionLimits
 	permissionRedaction
-	permissionEncryptedPlugins
+	permissionEncrypted
 	permissionFilter
 	permissionSort
 	permissionNodes
@@ -82,7 +82,7 @@ var permissionSections = map[string]Permission{
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,
-	"plugins":                       permissionRedaction | permissionEncryptedPlugins | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions,
+	"plugins":                       permissionRedaction | permissionEncrypted | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions,
 	"plugins.classification":        permissionClassification,
 	"plugins.pacing":                permissionPacing,
 	"plugins.export":                permissionExport,
@@ -94,7 +94,7 @@ var permissionSections = map[string]Permission{
 	"plugins.textExtraction.pdf":    permissionPDFExtraction,
 	"plugins.redaction":             permissionRedaction,
 	"plugins.screening":             permissionScreening,
-	"plugins.encrypted":             permissionEncryptedPlugins,
+	"plugins.encrypted":             permissionEncrypted,
 	"routing":                       permissionNodes | permissionFilter | permissionSort | permissionAffinity | permissionRetries | permissionFallbacks | permissionFallbackOrder | permissionMissingEncryptionKeys | permissionDropParameters,
 	"routing.filter":                permissionFilter,
 	"routing.sort":                  permissionSort,
@@ -385,7 +385,7 @@ func (d *SourceDocument) eachSection(visit func(name string, value json.RawMessa
 			section := sectionPermission(setting)
 			// Ciphertext also needs permission to hide a plugin's settings.
 			if name == "plugins" && d.EncryptedUnits()&section != 0 {
-				section |= permissionEncryptedPlugins
+				section |= permissionEncrypted
 			}
 			visit(setting, value, section)
 		})

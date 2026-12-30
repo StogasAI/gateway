@@ -24,11 +24,11 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient/webhooktest"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -243,8 +243,8 @@ func TestServicesCheckTheWholeReplyOfAStream(t *testing.T) {
 					if (request["input"] == nil) == (request["messages"] == nil) || !strings.Contains(string(c.asked[0].Response), test.text) || reply["error"] != nil && string(reply["error"]) != "null" {
 						t.Errorf("the service got the request %s with the reply %s", c.asked[0].Request, c.asked[0].Response)
 					}
-					clock := c.state.Resolution.PluginClock()
-					if took := clock.Took(plugins.ResponseScreening); took != wait || clock.Took(plugins.Screening) != 0 {
+					clock := c.state.Resolution.ProcessingClock()
+					if took := clock.Took(processing.ResponseScreening); took != wait || clock.Took(processing.Screening) != 0 {
 						t.Errorf("screening the reply took %v, want %v", took, wait)
 					}
 					failure := c.state.ResponseError()

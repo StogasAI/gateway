@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 )
 
 // Each file lists what a plugin that names receivers takes and refuses, for every implementation
 // that checks a policy.
 func TestReceiverSourceContracts(t *testing.T) {
-	for _, plugin := range []string{"export", "screening"} {
-		raw, err := os.ReadFile("testdata/" + plugin + "-policies.json")
+	for _, section := range []string{"export", "screening"} {
+		raw, err := os.ReadFile("testdata/" + section + "-policies.json")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestReceiverSourceContracts(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, row := range rows {
-			t.Run(plugin+"/"+row.Name, func(t *testing.T) {
+			t.Run(section+"/"+row.Name, func(t *testing.T) {
 				_, err := CompileSource(row.Source)
 				if (err == nil) != row.Valid {
 					t.Fatalf("valid=%v error=%v", row.Valid, err)
@@ -41,23 +41,23 @@ func TestReceiverSourceContracts(t *testing.T) {
 
 func TestExportCompositionRulesAndInspection(t *testing.T) {
 	const dest = `{"url":"https://collector.example/v1/traces"}`
-	const plugin = `{"export":{"destinations":[` + dest + `]}}`
+	const section = `{"export":{"destinations":[` + dest + `]}}`
 	const withoutContent = `{"export":{"destinations":[{"url":"https://collector.example/v1/traces","content":false}]}}`
 	for _, tc := range []struct {
 		name, org, key, provider string
 		want                     int
 		withoutContent           bool
 	}{
-		{"required survives neutral", `{"plugins":` + plugin + `}`, `{"plugins":{"export":{"destinations":[]}}}`, "openai", 1, false},
-		{"exact duplicate", `{"plugins":` + plugin + `}`, `{"plugins":` + plugin + `}`, "openai", 1, false},
-		{"distinct auth", `{"plugins":` + plugin + `}`, `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces","headers":{"Authorization":"Bearer different"}}]}}}`, "openai", 2, false},
+		{"required survives neutral", `{"plugins":` + section + `}`, `{"plugins":{"export":{"destinations":[]}}}`, "openai", 1, false},
+		{"exact duplicate", `{"plugins":` + section + `}`, `{"plugins":` + section + `}`, "openai", 1, false},
+		{"distinct auth", `{"plugins":` + section + `}`, `{"plugins":{"export":{"destinations":[{"url":"https://collector.example/v1/traces","headers":{"Authorization":"Bearer different"}}]}}}`, "openai", 2, false},
 		{"without content", `{"plugins":` + withoutContent + `}`, `{}`, "openai", 1, true},
-		{"one record per receiver, with content", `{"plugins":` + withoutContent + `}`, `{"plugins":` + plugin + `}`, "openai", 1, false},
-		{"inherited content stays", `{"plugins":` + plugin + `}`, `{"plugins":` + withoutContent + `}`, "openai", 1, false},
-		{"default", `{"rules":{"export":{"mode":"default","plugins":` + plugin + `}}}`, `{}`, "openai", 1, false},
-		{"neutral replaces default", `{"rules":{"export":{"mode":"default","plugins":` + plugin + `}}}`, `{"plugins":{"export":{"destinations":[]}}}`, "openai", 0, false},
-		{"conditional applies", `{"rules":{"export":{"when":"provider.id == 'openai'","plugins":` + plugin + `}}}`, `{}`, "openai", 1, false},
-		{"conditional skips", `{"rules":{"export":{"when":"provider.id == 'openai'","plugins":` + plugin + `}}}`, `{}`, "anthropic", 0, false},
+		{"one record per receiver, with content", `{"plugins":` + withoutContent + `}`, `{"plugins":` + section + `}`, "openai", 1, false},
+		{"inherited content stays", `{"plugins":` + section + `}`, `{"plugins":` + withoutContent + `}`, "openai", 1, false},
+		{"default", `{"rules":{"export":{"mode":"default","plugins":` + section + `}}}`, `{}`, "openai", 1, false},
+		{"neutral replaces default", `{"rules":{"export":{"mode":"default","plugins":` + section + `}}}`, `{"plugins":{"export":{"destinations":[]}}}`, "openai", 0, false},
+		{"conditional applies", `{"rules":{"export":{"when":"provider.id == 'openai'","plugins":` + section + `}}}`, `{}`, "openai", 1, false},
+		{"conditional skips", `{"rules":{"export":{"when":"provider.id == 'openai'","plugins":` + section + `}}}`, `{}`, "anthropic", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, tc.org)}, {Scope: KeyScope, Value: ruleSource(t, tc.key)}})
@@ -84,7 +84,7 @@ func TestExportCompositionRulesAndInspection(t *testing.T) {
 			if n != tc.want {
 				t.Fatalf("destinations=%d want=%d", n, tc.want)
 			}
-			exported, err := shownPlugins(t, active).ExportConfig()
+			exported, err := shownProcessing(t, active).ExportConfig()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,7 +97,7 @@ func TestExportCompositionRulesAndInspection(t *testing.T) {
 			}
 		})
 	}
-	request, err := CompileRequest([]byte(`{"plugins":`+plugin+`}`), "org", nil)
+	request, err := CompileRequest([]byte(`{"plugins":`+section+`}`), "org", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,9 +174,9 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		}
 		return map[string]any{"export": map[string]any{"destinations": destinations}}
 	}
-	rules := func(plugins ...map[string]any) map[string]any {
+	rules := func(processing ...map[string]any) map[string]any {
 		named := map[string]any{}
-		for i, own := range plugins {
+		for i, own := range processing {
 			named[fmt.Sprintf("rule-%d", i)] = map[string]any{"plugins": own}
 		}
 		return named
@@ -233,13 +233,13 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 
 // Only a gateway reads an encrypted plugin, so it counts what a request opens
 // with the other plugins of the same policy, and names that policy.
-func TestOpenedPluginsCountWithTheirOwnPolicy(t *testing.T) {
-	export := func(prefix string, count int) *Plugins {
+func TestOpenedSectionsCountWithTheirOwnPolicy(t *testing.T) {
+	export := func(prefix string, count int) *Processing {
 		config := &exportconfig.Config{}
 		for i := range count {
 			config.Destinations = append(config.Destinations, exportconfig.Destination{URL: fmt.Sprintf("https://%s-%d.example/", prefix, i)})
 		}
-		return &Plugins{Export: config}
+		return &Processing{Export: config}
 	}
 	destinations := make([]map[string]string, 8)
 	for i := range destinations {
@@ -252,19 +252,19 @@ func TestOpenedPluginsCountWithTheirOwnPolicy(t *testing.T) {
 	}
 	// The key's policy opens eight destinations of its own beside the
 	// organization's eight.
-	config.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 1}}}
-	active, err := config.WithOpened([]*Plugins{export("key", 8)})
+	config.ActiveEncryptedSections = []EncryptedSections{{origin: Origin{Source: 1}}}
+	active, err := config.WithOpened([]*Processing{export("key", 8)})
 	if err != nil {
 		t.Fatalf("each policy kept to its own destinations: %v", err)
 	}
-	if exports, err := active.ExportConfig(); err != nil || len(exports.Destinations) != 16 || len(config.PluginSources) != 1 {
+	if exports, err := active.ExportConfig(); err != nil || len(exports.Destinations) != 16 || len(config.ProcessingSources) != 1 {
 		t.Fatalf("opened destinations were lost or changed the cached policy: %v %v", exports, err)
 	}
 	// One more destination in the organization's own encrypted rule passes
 	// the organization's bound.
-	config.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 0}}}
+	config.ActiveEncryptedSections = []EncryptedSections{{origin: Origin{Source: 0}}}
 	var sections *SectionsError
-	if _, err := config.WithOpened([]*Plugins{export("organization", 1)}); !errors.As(err, &sections) || sections.Scope != OrganizationScope || sections.Origin.Source != 0 {
+	if _, err := config.WithOpened([]*Processing{export("organization", 1)}); !errors.As(err, &sections) || sections.Scope != OrganizationScope || sections.Origin.Source != 0 {
 		t.Fatalf("a policy opened a ninth destination: %v", err)
 	}
 }
@@ -317,7 +317,7 @@ func TestExportSamplesWidenAcrossPolicies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			inspected, err := inspectionPlugins(active.PluginSources)
+			inspected, err := inspectionProcessing(active.ProcessingSources)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -393,13 +393,13 @@ func TestDestinationsKnowWhetherTheirURLIsPrivate(t *testing.T) {
 			if config, err = config.Activate(ruleValues{}); err != nil {
 				t.Fatal(err)
 			}
-			var opened []*Plugins
-			for _, encrypted := range config.ActiveEncryptedPlugins {
-				source, err := encrypted.Document.OpenPlugins("org", keys, encrypted.Units)
+			var opened []*Processing
+			for _, encrypted := range config.ActiveEncryptedSections {
+				source, err := encrypted.Document.OpenSections("org", keys, encrypted.Units)
 				if err != nil {
 					t.Fatal(err)
 				}
-				opened = append(opened, source.Config.Plugins)
+				opened = append(opened, source.Config.Processing)
 			}
 			if config, err = config.WithOpened(opened); err != nil {
 				t.Fatal(err)

@@ -9,8 +9,8 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 // The first deployment in the order is the one that cannot read the part, and the policy allows
@@ -136,7 +136,7 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 			config.Routing.Nodes = allowDeployments(order...)
 			config.Routing.Query = orderedQuery(t, "", order...)
 			if tc.extraction != nil {
-				config.Plugins = &policy.Plugins{TextExtraction: tc.extraction}
+				config.Processing = &policy.Processing{TextExtraction: tc.extraction}
 			}
 			messages, part := `"messages":[{"role":"user","content":[{"type":"text","text":"read this"},`+tc.part+`]}]`, "messages[0].content[1]"
 			if path == "/v1/responses" {
@@ -295,19 +295,19 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 	type setting func(*policy.Config)
 	asciiOnly := func(config *policy.Config) { config.Input = &policy.Input{ASCIIOnly: true} }
 	redaction := func(config *policy.Config) {
-		config.Plugins = &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{"ip_address"}}}
+		config.Processing = &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{"ip_address"}}}
 	}
 	extraction := func(text, office string) setting {
 		return func(config *policy.Config) {
-			if config.Plugins == nil {
-				config.Plugins = &policy.Plugins{}
+			if config.Processing == nil {
+				config.Processing = &policy.Processing{}
 			}
-			config.Plugins.TextExtraction = policy.TextExtraction{}
+			config.Processing.TextExtraction = policy.TextExtraction{}
 			if text != "" {
-				config.Plugins.TextExtraction["text"] = text
+				config.Processing.TextExtraction["text"] = text
 			}
 			if office != "" {
-				config.Plugins.TextExtraction["office"] = office
+				config.Processing.TextExtraction["office"] = office
 			}
 		}
 	}

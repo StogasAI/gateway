@@ -17,9 +17,9 @@ import (
 	_ "time/tzdata"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 const (
@@ -46,10 +46,10 @@ var (
 )
 
 type Config struct {
-	ActiveLimits           []LimitMatch       `json:"-"`
-	ActiveEncryptedPlugins []EncryptedPlugins `json:"-"`
-	ReportOnlyRules        []ReportOnlyRule   `json:"-"`
-	sources                []ScopedSource
+	ActiveLimits            []LimitMatch        `json:"-"`
+	ActiveEncryptedSections []EncryptedSections `json:"-"`
+	ReportOnlyRules         []ReportOnlyRule    `json:"-"`
+	sources                 []ScopedSource
 	// conditional is set when a rule, a limit or an encrypted plugin waits for Activate.
 	conditional bool
 	// copiedBytes is the size of the sources that composition copied without
@@ -61,16 +61,16 @@ type Config struct {
 	requiredSorts    int
 	// affinityOrigin names the policy, and for a default its rule, that set Routing.Affinity.
 	affinityOrigin         *Origin
-	RequiredEncryptionKeys []string   `json:"-"`
-	PluginSources          []*Plugins `json:"-"`
+	RequiredEncryptionKeys []string      `json:"-"`
+	ProcessingSources      []*Processing `json:"-"`
 	// pluginOrigins locates the policy or the rule of each plugin section.
-	pluginOrigins     []Origin
+	processingOrigins []Origin
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
 	Output            *Output           `json:"output,omitempty"`
 	Timeouts          *Timeouts         `json:"timeouts,omitempty"`
 	CompilerVersion   int               `json:"compilerVersion"`
-	Plugins           *Plugins          `json:"plugins"`
+	Processing        *Processing       `json:"plugins"`
 	Routing           Routing           `json:"routing"`
 	RequestPermission RequestPermission `json:"requestPermission"`
 	Schema            string            `json:"schema"`
@@ -381,7 +381,7 @@ type Window struct {
 	weekdays    map[time.Weekday]bool
 }
 
-type Plugins struct {
+type Processing struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
 	Classification []string             `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
@@ -505,9 +505,9 @@ func (t TextExtraction) validate() error {
 
 // pluginUnits are the plugins that combine on their own: a required plugin
 // setting replaces only the defaults of the same plugin.
-const pluginUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
+const processingUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
 
-func (p *Plugins) units() Permission {
+func (p *Processing) units() Permission {
 	var units Permission
 	if p != nil && p.Redaction != nil {
 		units |= permissionRedaction
@@ -538,7 +538,7 @@ func (p *Plugins) units() Permission {
 
 // only returns the plugins among units, sharing their settings, or nil when
 // none of them is set.
-func (p *Plugins) only(units Permission) *Plugins {
+func (p *Processing) only(units Permission) *Processing {
 	set := p.units()
 	if set&units == 0 {
 		return nil
@@ -546,7 +546,7 @@ func (p *Plugins) only(units Permission) *Plugins {
 	if set&^units == 0 {
 		return p
 	}
-	part := &Plugins{}
+	part := &Processing{}
 	if units&permissionRedaction != 0 {
 		part.Redaction = p.Redaction
 	}
@@ -626,7 +626,7 @@ func (c *Config) validate() error {
 	if err := c.Output.validate(); err != nil {
 		return err
 	}
-	if err := c.Plugins.validate(); err != nil {
+	if err := c.Processing.validate(); err != nil {
 		return err
 	}
 	return nil
@@ -789,7 +789,7 @@ func (w *Window) validate(list string, locations map[string]*time.Location) erro
 	return nil
 }
 
-func (p *Plugins) validate() error {
+func (p *Processing) validate() error {
 	if p == nil {
 		return nil
 	}

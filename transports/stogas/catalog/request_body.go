@@ -10,11 +10,11 @@ import (
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 // bodyFor prepares the request's body for a pair: its deployment, which decides which text files,
@@ -63,8 +63,8 @@ type openedPolicy struct {
 // open opens the encrypted parts of a pair's policy and compiles its plugins.
 func (v *requestVariants) open(value RequestPolicy) (openedPolicy, error) {
 	opened := openedPolicy{RequestPolicy: value}
-	if value.LoadActivePlugins != nil {
-		active, err := value.LoadActivePlugins(value.Config)
+	if value.LoadActiveProcessing != nil {
+		active, err := value.LoadActiveProcessing(value.Config)
 		if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) && sections.Scope != "" {
 			err = refusalBy(err, value.refusedBy(sections.Origin, true))
 		}
@@ -168,7 +168,7 @@ func (b *bodyPreparation) readFiles() error {
 	}
 	files, err := inputfiles.Process(b.fields, b.request.route == RouteResponses, options)
 	b.files = files
-	b.request.clock.Add(plugins.TextExtraction, files.ExtractionTime)
+	b.request.clock.Add(processing.TextExtraction, files.ExtractionTime)
 	switch {
 	case StopsPlan(err):
 		return err
@@ -267,14 +267,14 @@ func (b *bodyPreparation) addInstructions() error {
 func (b *bodyPreparation) classify() error {
 	b.summary, b.kept, b.textBytes = b.redactor.Summary(), b.redactor.Kept(), b.redactor.InputTextBytes()+len(b.instructions)
 	if b.summary != nil {
-		b.request.clock.Add(plugins.Redaction, time.Duration(b.summary.DurationUS)*time.Microsecond)
+		b.request.clock.Add(processing.Redaction, time.Duration(b.summary.DurationUS)*time.Microsecond)
 	}
 	var took time.Duration
 	b.hidden, took = b.redactor.HiddenCharacters()
-	b.request.clock.Add(plugins.Classification, took)
+	b.request.clock.Add(processing.Classification, took)
 	if slices.Contains(b.classifiers, policy.ClassifierLanguage) {
 		b.language, took = b.request.inputLanguage()
-		b.request.clock.Add(plugins.Classification, took)
+		b.request.clock.Add(processing.Classification, took)
 	}
 	return nil
 }

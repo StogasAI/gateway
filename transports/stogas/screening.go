@@ -7,11 +7,11 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/replybody"
 )
 
@@ -82,11 +82,11 @@ func (s *State) takesResponses() bool { return s.Resolution.Route == catalog.Rou
 
 // screened counts the time of a check since then.
 func (s *State) screened(check string, since time.Time) {
-	plugin := plugins.Screening
+	section := processing.Screening
 	if check == screeningconfig.CheckResponse {
-		plugin = plugins.ResponseScreening
+		section = processing.ResponseScreening
 	}
-	s.Resolution.PluginClock().Add(plugin, time.Since(since))
+	s.Resolution.ProcessingClock().Add(section, time.Since(since))
 }
 
 // screeningFacts names the request as its record will. A moved hold keeps its time, so a fallback

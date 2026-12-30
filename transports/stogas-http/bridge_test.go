@@ -463,7 +463,7 @@ func TestUnaryBridgedReplyIsRepairedForTheClient(t *testing.T) {
 	if err := json.Unmarshal(encoded, &sent); err != nil || len(sent.Choices) != 1 || sent.Choices[0].Message.Content != `{"city":"Paris"}` {
 		t.Fatalf("payload = %s (%v)", encoded, err)
 	}
-	if metrics := state.PluginMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
+	if metrics := state.ProcessingMetrics.ResponseHealing; metrics == nil || metrics.Repaired != 1 {
 		t.Fatalf("metrics = %#v", metrics)
 	}
 	if got := *completed.Output[0].Content.ContentBlocks[0].Text; got != fenced {

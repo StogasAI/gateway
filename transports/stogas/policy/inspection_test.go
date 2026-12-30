@@ -78,7 +78,7 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 			t.Fatal("inspection changed an encrypted plugin or lost its name")
 		}
 	}
-	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
+	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
 		t.Fatal("opaque plugins displaced readable requirements")
 	}
 	after, _ := json.Marshal(entries)
@@ -98,12 +98,12 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128),
 					Salt: base64.RawURLEncoding.EncodeToString(make([]byte, 32)), Nonce: base64.RawURLEncoding.EncodeToString(make([]byte, 12)),
 					Blob: base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{byte(index)}, 250_000))}
-				plugins := map[string]any{"export": map[string]any{"encrypted": envelope}}
+				processing := map[string]any{"export": map[string]any{"encrypted": envelope}}
 				doc := map[string]any{}
 				if conditional {
-					doc["rules"] = map[string]any{"selected": map[string]any{"plugins": plugins}}
+					doc["rules"] = map[string]any{"selected": map[string]any{"plugins": processing}}
 				} else {
-					doc["plugins"] = plugins
+					doc["plugins"] = processing
 				}
 				scope := RoleScope
 				if index == 0 {
@@ -133,7 +133,7 @@ func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 	}
 }
 
-func TestOpenedSourceKeepsReadableAndDecryptedPlugins(t *testing.T) {
+func TestOpenedSourceKeepsReadableAndDecryptedSections(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
 	raw, _ := json.Marshal(map[string]any{"plugins": map[string]any{"textExtraction": map[string]any{"text": "always"}, "redaction": map[string]any{"encrypted": fixture.Envelope}}})
 	document, err := ParseSourceDocument(raw)
@@ -144,8 +144,8 @@ func TestOpenedSourceKeepsReadableAndDecryptedPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plugins := opened.Config.Plugins
-	if plugins == nil || plugins.Redaction == nil || plugins.TextExtraction["text"] != TextExtractionAlways {
+	processing := opened.Config.Processing
+	if processing == nil || processing.Redaction == nil || processing.TextExtraction["text"] != TextExtractionAlways {
 		t.Fatal("opening lost a readable or decrypted plugin")
 	}
 }
@@ -153,15 +153,15 @@ func TestOpenedSourceKeepsReadableAndDecryptedPlugins(t *testing.T) {
 func TestInspectionUsesExecutionPatternValidationAndTypedEditErrors(t *testing.T) {
 	for _, expression := range []string{`^`, `(?=foo)`, `(a)\1`} {
 		redaction := map[string]any{"customPattern": expression}
-		for _, plugins := range []map[string]any{
+		for _, processing := range []map[string]any{
 			{"redaction": redaction},
 			{"export": map[string]any{"destinations": []any{map[string]any{"url": "https://collector.example/", "redaction": redaction}}}},
 		} {
-			raw, _ := json.Marshal(map[string]any{"plugins": plugins})
+			raw, _ := json.Marshal(map[string]any{"plugins": processing})
 			if _, err := InspectSource(raw); err == nil {
 				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
 			}
-			raw, _ = json.Marshal(map[string]any{"rules": map[string]any{"all": map[string]any{"plugins": plugins}}})
+			raw, _ = json.Marshal(map[string]any{"rules": map[string]any{"all": map[string]any{"plugins": processing}}})
 			if _, err := InspectSource(raw); err == nil {
 				t.Errorf("accepted an unsafe or unsupported expression in %s", raw)
 			}
@@ -228,7 +228,7 @@ func TestInspectionChecksTheEditedPolicyAsASaveDoes(t *testing.T) {
 	}
 }
 
-func TestInspectionSharesEqualPluginSectionsAcrossDifferentSources(t *testing.T) {
+func TestInspectionSharesEqualProcessingAcrossDifferentSources(t *testing.T) {
 	inspector := NewInspector(nil, false)
 	for _, entry := range []InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"plugins":{"redaction":{"literals":[{"values":["alice"]}]}},"routing":{"filter": "provider.id != \"first\""}}`)},
@@ -238,7 +238,7 @@ func TestInspectionSharesEqualPluginSectionsAcrossDifferentSources(t *testing.T)
 			t.Fatal(err)
 		}
 	}
-	if inspector.sources[0].Value.Config.Plugins != inspector.sources[1].Value.Config.Plugins {
+	if inspector.sources[0].Value.Config.Processing != inspector.sources[1].Value.Config.Processing {
 		t.Fatal("equal plugins must be compiled once within one inspection")
 	}
 	if inspector.sources[0].Value.Digest == inspector.sources[1].Value.Digest {
@@ -251,7 +251,7 @@ func TestInspectionSharesEqualPluginSectionsAcrossDifferentSources(t *testing.T)
 	if filter := result.Effective["routing"].(map[string]any)["filter"]; filter != `(provider.id != "first") && (provider.id != "second")` {
 		t.Fatalf("sharing plugins lost a filter: %v", filter)
 	}
-	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != 1 {
+	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != 1 {
 		t.Fatalf("sharing plugins repeated a literal: %+v", redactions)
 	}
 }
@@ -331,7 +331,7 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if redactions := result.Effective["plugins"].(*inspectedPlugins).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != len(values) {
+	if redactions := result.Effective["plugins"].(*inspectedProcessing).Redactions; len(redactions) != 1 || len(redactions[0].Literals) != len(values) {
 		t.Fatalf("the shared dictionary does not show once: %d redactions", len(redactions))
 	}
 	if filter := result.Effective["routing"].(map[string]any)["filter"].(string); strings.Count(filter, " && ") != MaxSources-1 {

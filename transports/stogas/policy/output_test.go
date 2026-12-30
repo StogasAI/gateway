@@ -92,23 +92,23 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 // defaults.
 func TestInstructionsOfEveryPolicyJoin(t *testing.T) {
 	const german, legal, brief = "Answer in German.", "Never give legal advice.", "Be brief."
-	plugin := func(text string) string { return `"plugins":{"instructions":{"text":"` + text + `"}}` }
-	inRule := func(rule, plugin string) string { return `{"rules":{"told":{` + rule + `,` + plugin + `}}}` }
+	section := func(text string) string { return `"plugins":{"instructions":{"text":"` + text + `"}}` }
+	inRule := func(rule, section string) string { return `{"rules":{"told":{` + rule + `,` + section + `}}}` }
 	for name, tc := range map[string]struct {
 		sources []string
 		want    string
 	}{
 		"no policy has any":        {[]string{`{}`, `{"plugins":{"promptCaching":"off"}}`}, ""},
-		"the organization":         {[]string{`{` + plugin(german) + `}`}, german},
-		"three policies":           {[]string{`{` + plugin(german) + `}`, `{` + plugin(legal) + `}`, `{` + plugin(brief) + `}`}, german + "\n\n" + legal + "\n\n" + brief},
-		"one text twice":           {[]string{`{` + plugin(german) + `}`, `{` + plugin(legal) + `}`, `{` + plugin(german) + `}`}, german + "\n\n" + legal},
-		"an empty one":             {[]string{`{` + plugin(german) + `}`, `{"plugins":{"instructions":{}}}`}, german},
-		"a rule after its policy":  {[]string{`{` + plugin(german) + `,"rules":{"told":{"when":"provider.id == 'openai'",` + plugin(brief) + `}}}`, `{` + plugin(legal) + `}`}, german + "\n\n" + brief + "\n\n" + legal},
-		"a rule that does not":     {[]string{inRule(`"when":"provider.id == 'azure'"`, plugin(german)), `{` + plugin(legal) + `}`}, legal},
-		"a default":                {[]string{inRule(`"mode":"default"`, plugin(german))}, german},
-		"a requirement replaces":   {[]string{inRule(`"mode":"default"`, plugin(german)), `{` + plugin(legal) + `}`}, legal},
-		"an empty one replaces":    {[]string{inRule(`"mode":"default"`, plugin(german)), `{"plugins":{"instructions":{}}}`}, ""},
-		"another plugin leaves it": {[]string{inRule(`"mode":"default"`, plugin(german)), `{"plugins":{"promptCaching":"off"}}`}, german},
+		"the organization":         {[]string{`{` + section(german) + `}`}, german},
+		"three policies":           {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(brief) + `}`}, german + "\n\n" + legal + "\n\n" + brief},
+		"one text twice":           {[]string{`{` + section(german) + `}`, `{` + section(legal) + `}`, `{` + section(german) + `}`}, german + "\n\n" + legal},
+		"an empty one":             {[]string{`{` + section(german) + `}`, `{"plugins":{"instructions":{}}}`}, german},
+		"a rule after its policy":  {[]string{`{` + section(german) + `,"rules":{"told":{"when":"provider.id == 'openai'",` + section(brief) + `}}}`, `{` + section(legal) + `}`}, german + "\n\n" + brief + "\n\n" + legal},
+		"a rule that does not":     {[]string{inRule(`"when":"provider.id == 'azure'"`, section(german)), `{` + section(legal) + `}`}, legal},
+		"a default":                {[]string{inRule(`"mode":"default"`, section(german))}, german},
+		"a requirement replaces":   {[]string{inRule(`"mode":"default"`, section(german)), `{` + section(legal) + `}`}, legal},
+		"an empty one replaces":    {[]string{inRule(`"mode":"default"`, section(german)), `{"plugins":{"instructions":{}}}`}, ""},
+		"another plugin leaves it": {[]string{inRule(`"mode":"default"`, section(german)), `{"plugins":{"promptCaching":"off"}}`}, german},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entries := make([]ScopedSource, len(tc.sources))

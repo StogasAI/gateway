@@ -384,12 +384,12 @@ func describeChain(chain []modelPolicy) string {
 // settingsOf is every setting that a request gets, apart from the orderings.
 func settingsOf(t testing.TB, config *Config) string {
 	t.Helper()
-	plugins, err := inspectionPlugins(config.PluginSources)
+	processing, err := inspectionProcessing(config.ProcessingSources)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var opaque []string
-	for _, entry := range config.ActiveEncryptedPlugins {
+	for _, entry := range config.ActiveEncryptedSections {
 		opaque = append(opaque, fmt.Sprint(entry.Units.sectionNames(), entry.EncryptionKeyIDs()))
 	}
 	routing := config.Routing
@@ -401,13 +401,13 @@ func settingsOf(t testing.TB, config *Config) string {
 		}
 	}
 	// The plain chain holds the parts of the rules after every policy, so checkChain compares the order.
-	if plugins != nil && plugins.Instructions != nil {
-		texts := strings.Split(plugins.Instructions.Text, "\n\n")
+	if processing != nil && processing.Instructions != nil {
+		texts := strings.Split(processing.Instructions.Text, "\n\n")
 		slices.Sort(texts)
-		plugins.Instructions = &Instructions{Text: strings.Join(texts, "\n\n")}
+		processing.Instructions = &Instructions{Text: strings.Join(texts, "\n\n")}
 	}
 	return encode(map[string]any{"access": config.Access, "input": config.Input, "output": config.Output, "timeouts": config.Timeouts, "routing": routing,
-		"filters": filters, "plugins": plugins, "opaque": opaque})
+		"filters": filters, "plugins": processing, "opaque": opaque})
 }
 
 // checkChain compares what a chain gives a request with the model.
@@ -522,16 +522,16 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 			t.Fatalf("filter %d of %+v, want %+v\n%s", index, got, want, describeChain(chain))
 		}
 	}
-	var plugins []RefusingPlugin
+	var processing []RefusingSetting
 	for _, part := range parts {
-		for _, plugin := range alone[at(part)].RefusingPlugins() {
-			plugins = append(plugins, RefusingPlugin{plugin.Settings, at(part)})
+		for _, section := range alone[at(part)].RefusingSettings() {
+			processing = append(processing, RefusingSetting{section.Settings, at(part)})
 		}
 	}
-	if got := active.RefusingPlugins(); !slices.Equal(got, plugins) {
-		t.Fatalf("refusing plugins %+v, want %+v\n%s", got, plugins, describeChain(chain))
+	if got := active.RefusingSettings(); !slices.Equal(got, processing) {
+		t.Fatalf("refusing plugins %+v, want %+v\n%s", got, processing, describeChain(chain))
 	}
-	return refusals + len(filters) + len(plugins)
+	return refusals + len(filters) + len(processing)
 }
 
 func plainChain(t testing.TB) func([]ScopedSource) *Config {
@@ -564,7 +564,7 @@ func TestTheChainModelCoversEverySetting(t *testing.T) {
 	for _, choice := range requirementChoices {
 		covered |= sectionPermission(modelSection(choice.path))
 	}
-	if want := requestPermissions &^ (permissionSort | permissionAffinity | permissionFallbackOrder | permissionEncryptedPlugins); covered != want {
+	if want := requestPermissions &^ (permissionSort | permissionAffinity | permissionFallbackOrder | permissionEncrypted); covered != want {
 		t.Fatalf("settings without values: %q", (want &^ covered).sectionNames())
 	}
 }

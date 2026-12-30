@@ -184,7 +184,7 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 	for _, route := range []string{"chat/completions", "responses"} {
 		for _, tc := range []struct {
-			name, plugins, data      string
+			name, processing, data   string
 			ascii, reject, encrypted bool
 		}{
 			{"opt in", `"textExtraction":{"text":"always"}`, "aGVsbG8=", false, false, false},
@@ -218,7 +218,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					}
 					source, err = policy.OpenSource(document, "org-test", customerkey.Keys{"default": key})
 				} else {
-					source, err = policy.CompileSource([]byte(`{"plugins":{` + tc.plugins + `},"input":{"asciiOnly":` + ascii + `}}`))
+					source, err = policy.CompileSource([]byte(`{"plugins":{` + tc.processing + `},"input":{"asciiOnly":` + ascii + `}}`))
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -252,7 +252,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if err := ValidateRequest(state); err != nil {
 					t.Fatal(err)
 				}
-				if metrics := state.PluginMetrics.TextExtraction; metrics == nil || metrics.FilesExtracted != 1 {
+				if metrics := state.ProcessingMetrics.TextExtraction; metrics == nil || metrics.FilesExtracted != 1 {
 					t.Fatalf("the record does not count the extracted file: %+v", metrics)
 				}
 				raw, err := json.Marshal(resolved.RawBody())
@@ -262,7 +262,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if bytes.Contains(raw, []byte("base64")) || !bytes.Contains(raw, []byte("note.txt")) {
 					t.Fatal("file was not replaced with text and its filename")
 				}
-				if strings.Contains(tc.plugins, "customPattern") && bytes.Contains(raw, []byte("hello")) {
+				if strings.Contains(tc.processing, "customPattern") && bytes.Contains(raw, []byte("hello")) {
 					t.Fatal("extracted text bypassed redaction")
 				}
 			})

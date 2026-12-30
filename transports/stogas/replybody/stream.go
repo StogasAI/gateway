@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"

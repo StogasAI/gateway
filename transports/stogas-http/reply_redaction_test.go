@@ -13,7 +13,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 var (
@@ -193,7 +193,7 @@ func TestStreamGivesARedactedReplyBehindTheProvider(t *testing.T) {
 		if len(contents) != 16 || strings.Contains(body, "7123") || !strings.Contains(body, "data: [DONE]") {
 			t.Fatalf("%d events in %q", len(contents), body)
 		}
-		if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 2 {
+		if metrics := state.ProcessingMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 2 {
 			t.Fatalf("metrics = %+v", metrics)
 		}
 		if state.ResponseError() != nil {
@@ -272,7 +272,7 @@ func TestStreamHoldsAReplyThatARedactionCanRefuse(t *testing.T) {
 		if !strings.Contains(body, "data: [DONE]") {
 			t.Fatalf("body = %q", body)
 		}
-		if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 0 {
+		if metrics := state.ProcessingMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 0 {
 			t.Fatalf("metrics = %+v", metrics)
 		}
 	})
@@ -399,7 +399,7 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 	if got := document.String(); got != `{"note":"\"draft\""}` {
 		t.Fatalf("document = %s in %q", got, body)
 	}
-	if metrics := state.PluginMetrics.Redaction; metrics == nil || metrics.ItemsRestored != 1 {
+	if metrics := state.ProcessingMetrics.Redaction; metrics == nil || metrics.ItemsRestored != 1 {
 		t.Fatalf("metrics = %+v", metrics)
 	}
 }
@@ -444,7 +444,7 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 	if err := json.Unmarshal(encoded, &sent); err != nil || len(sent.Choices) != 1 || sent.Choices[0].Message.Content != `{"note":"\"draft\""}` {
 		t.Fatalf("payload = %s (%v)", encoded, err)
 	}
-	if metrics := state.PluginMetrics; metrics.ResponseHealing == nil || metrics.ResponseHealing.Repaired != 1 ||
+	if metrics := state.ProcessingMetrics; metrics.ResponseHealing == nil || metrics.ResponseHealing.Repaired != 1 ||
 		metrics.Redaction == nil || metrics.Redaction.ItemsRestored != 1 {
 		t.Fatalf("healing = %+v, redaction = %+v", metrics.ResponseHealing, metrics.Redaction)
 	}
@@ -611,7 +611,7 @@ func TestAClientThatLeavesAHeldReply(t *testing.T) {
 			}
 			if test.code != "" {
 				run.requireFailure(t, test.code)
-			} else if metrics := run.state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 1 || run.state.ResponseError() != nil {
+			} else if metrics := run.state.ProcessingMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 1 || run.state.ResponseError() != nil {
 				t.Errorf("metrics = %+v, failure = %+v", metrics, run.state.ResponseError())
 			}
 		})

@@ -22,9 +22,9 @@ import (
 	"unsafe"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 const MaxSourceBytes = 256 << 10
@@ -52,8 +52,8 @@ type Source struct {
 	yielded         Permission
 	defaultOrdering *ordering
 	// defaultAffinity is the routing.affinity of the policy's default rule.
-	defaultAffinity  *affinityRule
-	encryptedPlugins *SourceDocument
+	defaultAffinity   *affinityRule
+	encryptedSections *SourceDocument
 	// RequiredEncryptionKeyIDs names the roots of the plugins that opening
 	// this source decrypted.
 	RequiredEncryptionKeyIDs []string
@@ -120,10 +120,10 @@ type SourceDocument struct {
 	digest    string
 	// encrypted holds, in name order, the plugins whose settings a customer
 	// key encrypts; readablePlugins is the plugins section without them.
-	encrypted       []encryptedPlugin
-	readablePlugins json.RawMessage
+	encrypted          []encryptedSection
+	readableProcessing json.RawMessage
 	// pluginDelta is how much longer the plugins section is once decrypted.
-	pluginDelta  int
+	openedDelta  int
 	fields       map[string]json.RawMessage
 	rules        map[string]ruleDocument
 	usedSections Permission
@@ -131,7 +131,7 @@ type SourceDocument struct {
 
 // encryptedPlugin is a plugin that holds values under customer keys: the
 // whole plugin, or values inside it. Opening puts each plaintext in its place.
-type encryptedPlugin struct {
+type encryptedSection struct {
 	name string
 	unit Permission
 	// skeleton is the plugin's value as saved, each sealed value in its place.
@@ -158,7 +158,7 @@ func (v sealedValue) plaintextBytes() int { return len(v.envelope.Blob)*3/4 - 16
 
 // encryptablePlugins are the plugins whose values a customer key can encrypt.
 // Text extraction holds no secret.
-var encryptablePlugins = []struct {
+var encryptableSections = []struct {
 	name string
 	unit Permission
 }{{"export", permissionExport}, {"instructions", permissionInstructions}, {"redaction", permissionRedaction}, {"screening", permissionScreening}}
@@ -175,7 +175,7 @@ var receiverHeaders = []string{"plugins/export/destinations/headers", "plugins/s
 
 // EncryptedPlugins is the encrypted plugin settings of one policy or rule
 // that apply to a request: the plugins in Units.
-type EncryptedPlugins struct {
+type EncryptedSections struct {
 	Document *SourceDocument
 	Units    Permission
 	// origin locates the policy and the rule that hold them.
@@ -183,7 +183,7 @@ type EncryptedPlugins struct {
 }
 
 // EncryptionKeyIDs names the roots that open the applied plugins.
-func (e EncryptedPlugins) EncryptionKeyIDs() []string { return e.Document.encryptionKeyIDs(e.Units) }
+func (e EncryptedSections) EncryptionKeyIDs() []string { return e.Document.encryptionKeyIDs(e.Units) }
 
 type sourceBody struct {
 	Schema     *string         `json:"$schema"`
@@ -194,7 +194,7 @@ type sourceBody struct {
 	Input      *Input          `json:"input"`
 	Output     *Output         `json:"output"`
 	Timeouts   *Timeouts       `json:"timeouts"`
-	Plugins    json.RawMessage `json:"plugins"`
+	Processing json.RawMessage `json:"plugins"`
 	Routing    *struct {
 		Nodes     *NodeLists `json:"nodes"`
 		Filter    *string    `json:"filter"`
@@ -217,27 +217,27 @@ func (d *SourceDocument) Encrypted() bool       { return len(d.encrypted) > 0 }
 // EncryptedUnits are the plugins whose settings this document encrypts.
 func (d *SourceDocument) EncryptedUnits() Permission {
 	var units Permission
-	for _, plugin := range d.encrypted {
-		units |= plugin.unit
+	for _, section := range d.encrypted {
+		units |= section.unit
 	}
 	return units
 }
 
 // EncryptionKeyIDs names, once each, the roots of every encrypted plugin.
-func (d *SourceDocument) EncryptionKeyIDs() []string { return d.encryptionKeyIDs(pluginUnits) }
+func (d *SourceDocument) EncryptionKeyIDs() []string { return d.encryptionKeyIDs(processingUnits) }
 
 func (d *SourceDocument) encryptionKeyIDs(units Permission) []string {
 	var ids []string
-	for _, plugin := range d.encrypted {
-		if plugin.unit&units != 0 {
-			ids = plugin.keyIDs(ids)
+	for _, section := range d.encrypted {
+		if section.unit&units != 0 {
+			ids = section.keyIDs(ids)
 		}
 	}
 	return ids
 }
 
 // keyIDs adds the roots of the plugin's sealed values to ids, once each.
-func (p encryptedPlugin) keyIDs(ids []string) []string {
+func (p encryptedSection) keyIDs(ids []string) []string {
 	for _, value := range p.sealed {
 		if !slices.Contains(ids, value.envelope.KeyID) {
 			ids = append(ids, value.envelope.KeyID)
@@ -248,18 +248,18 @@ func (p encryptedPlugin) keyIDs(ids []string) []string {
 
 // EncryptedPlugin is one encrypted plugin of a document. A policy check opens
 // the plugins whose roots it has and names the others.
-type EncryptedPlugin struct {
+type EncryptedSection struct {
 	Name   string
 	Unit   Permission
 	KeyIDs []string
 }
 
-func (d *SourceDocument) EncryptedPlugins() []EncryptedPlugin {
-	plugins := make([]EncryptedPlugin, len(d.encrypted))
-	for i, plugin := range d.encrypted {
-		plugins[i] = EncryptedPlugin{Name: plugin.name, Unit: plugin.unit, KeyIDs: plugin.keyIDs(nil)}
+func (d *SourceDocument) EncryptedSections() []EncryptedSection {
+	processing := make([]EncryptedSection, len(d.encrypted))
+	for i, section := range d.encrypted {
+		processing[i] = EncryptedSection{Name: section.name, Unit: section.unit, KeyIDs: section.keyIDs(nil)}
 	}
-	return plugins
+	return processing
 }
 
 // ParseSourceDocument bounds input before canonicalizing. PostgreSQL jsonb
@@ -268,7 +268,7 @@ func ParseSourceDocument(raw []byte) (*SourceDocument, error) {
 	return parseSourceDocument(raw, nil)
 }
 
-func parseSourceDocument(raw []byte, envelopes map[[64]byte]encryptedPlugin) (*SourceDocument, error) {
+func parseSourceDocument(raw []byte, envelopes map[[64]byte]encryptedSection) (*SourceDocument, error) {
 	if len(raw) == 0 || len(raw) > 2*MaxStoredSourceBytes {
 		return nil, configError("source configuration size is invalid")
 	}
@@ -302,7 +302,7 @@ func parseSourceDocument(raw []byte, envelopes map[[64]byte]encryptedPlugin) (*S
 
 // Fields come from the canonical document. Reuse them for rule fragments and
 // readable compilation instead of decoding the ciphertext at every layer.
-func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelopes map[[64]byte]encryptedPlugin) (*SourceDocument, error) {
+func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelopes map[[64]byte]encryptedSection) (*SourceDocument, error) {
 	if fields == nil {
 		return nil, configError("source configuration requires an object")
 	}
@@ -313,11 +313,11 @@ func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelop
 	}
 	document := &SourceDocument{fields: fields, canonical: canonical}
 	contentBytes := len(canonical)
-	if plugins := fields["plugins"]; len(plugins) > 0 {
-		if err := document.parsePlugins(plugins, envelopes); err != nil {
+	if processing := fields["plugins"]; len(processing) > 0 {
+		if err := document.parseProcessing(processing, envelopes); err != nil {
 			return nil, err
 		}
-		contentBytes += document.pluginDelta
+		contentBytes += document.openedDelta
 	}
 	// Flat rules share the source's content budget. Ciphertext length counts
 	// decoded plugin bytes, just as it does for the root plugin section.
@@ -327,7 +327,7 @@ func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelop
 		return nil, err
 	}
 	for _, rule := range document.rules {
-		contentBytes += rule.source.pluginDelta
+		contentBytes += rule.source.openedDelta
 	}
 	if contentBytes > MaxSourceBytes {
 		return nil, configError("source configuration exceeds size limit")
@@ -345,26 +345,26 @@ func sourceDocument(canonical []byte, fields map[string]json.RawMessage, envelop
 // as {"encrypted": envelope} in place of the value: the whole plugin or any
 // value inside it. The rest of the section stays readable and compiles with
 // the policy's other settings.
-func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[64]byte]encryptedPlugin) error {
-	d.readablePlugins = raw
-	var section map[string]json.RawMessage
-	if jsonv2.Unmarshal(raw, &section) != nil || section == nil {
-		// Readable compilation reports the invalid section.
+func (d *SourceDocument) parseProcessing(raw json.RawMessage, envelopes map[[64]byte]encryptedSection) error {
+	d.readableProcessing = raw
+	var sections map[string]json.RawMessage
+	if jsonv2.Unmarshal(raw, &sections) != nil || sections == nil {
+		// Readable compilation reports the invalid sections.
 		return nil
 	}
-	if section["encrypted"] != nil {
-		return configError("encrypt plugins.export, plugins.instructions, plugins.redaction, plugins.screening or a value inside one, not the plugins section")
+	if sections["encrypted"] != nil {
+		return configError("encrypt plugins.export, plugins.instructions, plugins.redaction, plugins.screening or a value inside one, not the plugins sections")
 	}
-	for _, plugin := range encryptablePlugins {
-		member := section[plugin.name]
+	for _, section := range encryptableSections {
+		member := sections[section.name]
 		if member == nil {
 			continue
 		}
 		identity := sha512.Sum512(member)
 		parsed, cached := envelopes[identity]
 		if !cached {
-			parsed = encryptedPlugin{skeleton: jsontext.Value(member)}
-			if err := parsed.find(parsed.skeleton, nil, "plugins/"+plugin.name); err != nil {
+			parsed = encryptedSection{skeleton: jsontext.Value(member)}
+			if err := parsed.find(parsed.skeleton, nil, "plugins/"+section.name); err != nil {
 				return err
 			}
 			if len(parsed.sealed) == 0 {
@@ -374,15 +374,15 @@ func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[64]byt
 				envelopes[identity] = parsed
 			}
 		}
-		parsed.name, parsed.unit = plugin.name, plugin.unit
+		parsed.name, parsed.unit = section.name, section.unit
 		d.encrypted = append(d.encrypted, parsed)
-		d.pluginDelta += parsed.delta
-		delete(section, plugin.name)
+		d.openedDelta += parsed.delta
+		delete(sections, section.name)
 	}
 	if d.Encrypted() {
-		d.readablePlugins = nil
-		if len(section) > 0 {
-			d.readablePlugins = canonicalObject(section)
+		d.readableProcessing = nil
+		if len(sections) > 0 {
+			d.readableProcessing = canonicalObject(sections)
 		}
 	}
 	return nil
@@ -390,7 +390,7 @@ func (d *SourceDocument) parsePlugins(raw json.RawMessage, envelopes map[[64]byt
 
 // find adds the sealed values in raw, which sits at at in the plugin, to p.
 // Values that are not JSON or not settings are left to readable compilation.
-func (p *encryptedPlugin) find(raw jsontext.Value, at []string, purpose string) error {
+func (p *encryptedSection) find(raw jsontext.Value, at []string, purpose string) error {
 	switch raw.Kind() {
 	case '{':
 		var members map[string]jsontext.Value
@@ -438,7 +438,7 @@ func (p *encryptedPlugin) find(raw jsontext.Value, at []string, purpose string) 
 
 // open decrypts the plugin's sealed values and returns the plugin with each
 // plaintext in its place. opened collects every buffer that holds plaintext.
-func (p encryptedPlugin) open(organizationID string, key customerkey.Keys, opened *[][]byte) (jsontext.Value, error) {
+func (p encryptedSection) open(organizationID string, key customerkey.Keys, opened *[][]byte) (jsontext.Value, error) {
 	plaintexts := make(map[string]jsontext.Value, len(p.sealed))
 	prefixes := map[string]bool{}
 	for _, value := range p.sealed {
@@ -557,14 +557,14 @@ func CompileSource(raw []byte) (*Source, error) {
 func (d *SourceDocument) RoutingSource() (*Source, error) {
 	source, err := d.compile(nil, &celCompiler{prepare: true})
 	if err == nil && d.Encrypted() {
-		source.encryptedPlugins = d
+		source.encryptedSections = d
 	}
 	return source, err
 }
 
 // Compile readable settings. Encrypted plugins keep their separate document
 // and are opened only when the caller has the required customer key.
-func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCompiler) (*Source, error) {
+func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *celCompiler) (*Source, error) {
 	var err error
 	fields := make(map[string]json.RawMessage, len(d.fields))
 	for name, value := range d.fields {
@@ -644,16 +644,16 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
-	if raw := d.readablePlugins; len(raw) > 0 {
+	if raw := d.readableProcessing; len(raw) > 0 {
 		identity := sha512.Sum512(raw)
-		config.Plugins = plugins[identity]
-		if config.Plugins == nil {
-			config.Plugins, err = compileSourcePlugins(raw)
+		config.Processing = processing[identity]
+		if config.Processing == nil {
+			config.Processing, err = compileProcessing(raw)
 			if err != nil {
 				return nil, err
 			}
-			if plugins != nil {
-				plugins[identity] = config.Plugins
+			if processing != nil {
+				processing[identity] = config.Processing
 			}
 		}
 	}
@@ -664,7 +664,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 	for _, limit := range source.Limits {
 		source.targets = source.targets || limit.listed()
 	}
-	source.Rules, err = compileRules(d.rules, plugins, compiler)
+	source.Rules, err = compileRules(d.rules, processing, compiler)
 	if err != nil {
 		return nil, err
 	}
@@ -695,7 +695,7 @@ func (d *SourceDocument) compile(plugins map[[64]byte]*Plugins, compiler *celCom
 	return source, nil
 }
 
-func compileSourcePlugins(raw []byte) (*Plugins, error) {
+func compileProcessing(raw []byte) (*Processing, error) {
 	var doc struct {
 		Classification []string             `json:"classification"`
 		Export         *exportconfig.Config `json:"export"`
@@ -728,7 +728,7 @@ func compileSourcePlugins(raw []byte) (*Plugins, error) {
 			}
 		}
 	}
-	result := &Plugins{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
+	result := &Processing{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, Pacing: pacing, Screening: doc.Screening, Instructions: doc.Instructions}
 	if doc.PromptCaching != nil {
 		if err := validatePromptCaching(*doc.PromptCaching); err != nil {
 			return nil, err
@@ -766,7 +766,7 @@ func (d *SourceDocument) Open(organizationID string, key customerkey.Keys) (*Sou
 	if err != nil {
 		return nil, err
 	}
-	source.Config.Plugins, source.RequiredEncryptionKeyIDs, err = d.openPlugins(organizationID, key, pluginUnits, d.readablePlugins)
+	source.Config.Processing, source.RequiredEncryptionKeyIDs, err = d.openSections(organizationID, key, processingUnits, d.readableProcessing)
 	if err != nil {
 		return nil, err
 	}
@@ -777,21 +777,21 @@ func (d *SourceDocument) Open(organizationID string, key customerkey.Keys) (*Sou
 // OpenPlugins decrypts only the plugins in units, for a request that applies
 // them. Its configuration holds those plugins alone: the policy's readable
 // plugins already compose with its other settings.
-func (d *SourceDocument) OpenPlugins(organizationID string, key customerkey.Keys, units Permission) (*Source, error) {
-	plugins, ids, err := d.openPlugins(organizationID, key, units, nil)
+func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Keys, units Permission) (*Source, error) {
+	processing, ids, err := d.openSections(organizationID, key, units, nil)
 	if err != nil {
 		return nil, err
 	}
-	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}, Plugins: plugins}
+	config := &Config{Schema: "stogas.key-config.compiled.v1", CompilerVersion: CompilerVersion, Routing: Routing{Fallbacks: DefaultFallbacks}, Processing: processing}
 	return &Source{Config: config, Digest: d.digest, RequiredEncryptionKeyIDs: ids}, nil
 }
 
 // openPlugins decrypts each plugin in units with its own purpose and compiles
 // it with the readable plugins, if any. Settings that fail to decrypt or
 // compile report no detail, so that errors cannot show hidden values.
-func (d *SourceDocument) openPlugins(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Plugins, []string, error) {
-	section := map[string]json.RawMessage{}
-	if len(readable) > 0 && jsonv2.Unmarshal(readable, &section) != nil {
+func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, []string, error) {
+	sections := map[string]json.RawMessage{}
+	if len(readable) > 0 && jsonv2.Unmarshal(readable, &sections) != nil {
 		return nil, nil, configError("invalid plugins")
 	}
 	var opened [][]byte
@@ -801,42 +801,42 @@ func (d *SourceDocument) openPlugins(organizationID string, key customerkey.Keys
 		}
 	}()
 	var ids []string
-	for _, plugin := range d.encrypted {
-		if plugin.unit&units == 0 {
+	for _, section := range d.encrypted {
+		if section.unit&units == 0 {
 			continue
 		}
-		plaintext, err := plugin.open(organizationID, key, &opened)
+		plaintext, err := section.open(organizationID, key, &opened)
 		if err != nil {
 			return nil, nil, err
 		}
-		section[plugin.name] = json.RawMessage(plaintext)
-		ids = plugin.keyIDs(ids)
+		sections[section.name] = json.RawMessage(plaintext)
+		ids = section.keyIDs(ids)
 	}
 	if len(ids) == 0 {
 		return nil, nil, configError("no encrypted plugin applies")
 	}
-	combined := canonicalSourceFields(section)
+	combined := canonicalSourceFields(sections)
 	defer clear(combined)
-	plugins, err := compileSourcePlugins(combined)
+	processing, err := compileProcessing(combined)
 	if err == nil {
-		err = plugins.checkPatterns()
+		err = processing.checkPatterns()
 	}
 	if err != nil {
 		return nil, nil, configError("invalid encrypted plugin configuration")
 	}
-	if plugins.Export != nil {
-		for i := range plugins.Export.Destinations {
-			plugins.Export.Destinations[i].Private = d.encrypts("export", "destinations", strconv.Itoa(i), "url")
+	if processing.Export != nil {
+		for i := range processing.Export.Destinations {
+			processing.Export.Destinations[i].Private = d.encrypts("export", "destinations", strconv.Itoa(i), "url")
 		}
 	}
-	return plugins, ids, nil
+	return processing, ids, nil
 }
 
 // encrypts reports whether a customer key encrypts the value at a place of a plugin, alone or with
 // what holds it.
-func (d *SourceDocument) encrypts(plugin string, at ...string) bool {
-	return slices.ContainsFunc(d.encrypted, func(p encryptedPlugin) bool {
-		return p.name == plugin && slices.ContainsFunc(p.sealed, func(value sealedValue) bool {
+func (d *SourceDocument) encrypts(section string, at ...string) bool {
+	return slices.ContainsFunc(d.encrypted, func(p encryptedSection) bool {
+		return p.name == section && slices.ContainsFunc(p.sealed, func(value sealedValue) bool {
 			return len(value.at) <= len(at) && slices.Equal(value.at, at[:len(value.at)])
 		})
 	})
@@ -1149,7 +1149,7 @@ type replaceableSetting struct {
 // activated rule holds one.
 var replaceableSettings = func() []replaceableSetting {
 	var settings []replaceableSetting
-	kinds := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncryptedPlugins
+	kinds := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncrypted
 	for name, kind := range permissionSections {
 		if !sectionGroups[name] && kind&(kind-1) == 0 && kind&kinds == kind {
 			settings = append(settings, replaceableSetting{name, kind})
@@ -1269,7 +1269,7 @@ func composeApplied(sources []ScopedSource) (*Config, error) {
 	out.sources = append([]ScopedSource{}, sources...)
 	for i, entry := range sources {
 		out.sources[i].ID = ""
-		out.conditional = out.conditional || len(entry.Value.Rules)+len(entry.Value.Limits) > 0 || entry.Value.encryptedPlugins != nil
+		out.conditional = out.conditional || len(entry.Value.Rules)+len(entry.Value.Limits) > 0 || entry.Value.encryptedSections != nil
 	}
 	return out, nil
 }
@@ -1333,7 +1333,7 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 	// A pair fails a request without its keys when any policy that sets the choice says so.
 	var missingKeys string
 	// seenPlugins gives the position in out.PluginSources of a section that several policies share.
-	seenPlugins := map[*Plugins]int{}
+	seenProcessing := map[*Processing]int{}
 	seenPeriods := map[string]bool{}
 	var networks []*Networks
 	var countries, transportLists, keyExchangeLists, authenticationLists, issuerLists, dropLists []*Lists
@@ -1484,13 +1484,13 @@ func composeSettings(sources []ScopedSource) (*Config, error) {
 			filters = append(filters, q.Filters...)
 		}
 		// A default yields only the plugins that a requirement sets.
-		if plugins := config.Plugins.only(allowed & pluginUnits); plugins != nil {
+		if processing := config.Processing.only(allowed & processingUnits); processing != nil {
 			origin := entryOrigin(entry, index)
-			if at, seen := seenPlugins[plugins]; !seen {
-				seenPlugins[plugins] = len(out.PluginSources)
-				out.PluginSources, out.pluginOrigins = append(out.PluginSources, plugins), append(out.pluginOrigins, origin)
-			} else if origin.before(out.pluginOrigins[at]) {
-				out.pluginOrigins[at] = origin
+			if at, seen := seenProcessing[processing]; !seen {
+				seenProcessing[processing] = len(out.ProcessingSources)
+				out.ProcessingSources, out.processingOrigins = append(out.ProcessingSources, processing), append(out.processingOrigins, origin)
+			} else if origin.before(out.processingOrigins[at]) {
+				out.processingOrigins[at] = origin
 			}
 		}
 	}

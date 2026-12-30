@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
@@ -88,7 +88,7 @@ func TestTextExtractionRequirementsAndDefaults(t *testing.T) {
 			if _, err := CompileRedaction(active); err != nil {
 				t.Fatal(err)
 			}
-			if got := of(shownPlugins(t, active).TextExtraction()); got != tc.want {
+			if got := of(shownProcessing(t, active).TextExtraction()); got != tc.want {
 				t.Fatalf("inspection gives %v, and execution %v", got, tc.want)
 			}
 		})
@@ -181,7 +181,7 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	var effective struct {
-		Plugins struct {
+		Processing struct {
 			TextExtraction map[string]string `json:"textExtraction"`
 		} `json:"plugins"`
 		SetBy []struct {
@@ -192,7 +192,7 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 	if err := json.Unmarshal(raw, &effective); err != nil {
 		t.Fatal(err)
 	}
-	if got := effective.Plugins.TextExtraction; len(got) != 2 || got["office"] != "always" || got[xlsx] != "auto" {
+	if got := effective.Processing.TextExtraction; len(got) != 2 || got["office"] != "always" || got[xlsx] != "auto" {
 		t.Fatalf("combined text extraction %v", got)
 	}
 	// The organization gives Word files their mode, and the role gives Excel files theirs.
@@ -275,7 +275,7 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 
 // The gateway keeps one value for the equal plugin sections of several policies, which joins a
 // request once. The first of these policies stands for it, whether a rule holds its section or not.
-func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
+func TestSharedProcessingNamesTheFirstPolicy(t *testing.T) {
 	const section = `"plugins":{"redaction":{"presets":["email_address"],"action":"refuse"}}`
 	for _, tc := range []struct {
 		name, organization, key string
@@ -288,15 +288,15 @@ func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
 		{"two rules", `{"rules":{"a":{` + section + `},"b":{` + section + `}}}`, `{}`, Origin{Rule: "a"}},
 	} {
 		sources := []ScopedSource{{Scope: OrganizationScope, Value: ruleSource(t, tc.organization)}, {Scope: KeyScope, Value: ruleSource(t, tc.key)}}
-		var shared *Plugins
+		var shared *Processing
 		share := func(config *Config) {
-			if config.Plugins == nil {
+			if config.Processing == nil {
 				return
 			}
 			if shared == nil {
-				shared = config.Plugins
+				shared = config.Processing
 			}
-			config.Plugins = shared
+			config.Processing = shared
 		}
 		for _, source := range sources {
 			share(source.Value.Config)
@@ -312,8 +312,8 @@ func TestASharedPluginSectionNamesTheFirstPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := active.RefusingPlugins(); len(active.PluginSources) != 1 || len(got) != 1 || got[0].Origin != tc.want {
-			t.Errorf("%s: %+v of %d sections, want %+v", tc.name, got, len(active.PluginSources), tc.want)
+		if got := active.RefusingSettings(); len(active.ProcessingSources) != 1 || len(got) != 1 || got[0].Origin != tc.want {
+			t.Errorf("%s: %+v of %d sections, want %+v", tc.name, got, len(active.ProcessingSources), tc.want)
 		}
 	}
 }
@@ -376,7 +376,7 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		if _, err := document.Open("org", keys); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
 			t.Errorf("%s opened: %v, want %q", purpose, err, want)
 		}
-		if _, err := document.OpenPlugins("org", keys, pluginUnits); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
+		if _, err := document.OpenSections("org", keys, processingUnits); !errors.Is(err, ErrInvalidConfig) || err.Error() != want {
 			t.Errorf("%s opened for a request: %v, want %q", purpose, err, want)
 		}
 	}
@@ -395,7 +395,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"customPattern":"x+","parts":["tool_results"],"action":"restore"}`:                         `{"customPatterns":["x+"],"presets":[],"parts":["tool_results"],"action":"restore"}`,
 		`{"customPattern":"x+","placeholder":"EMPLOYEE_ID","action":"restore"}`:                      `{"customPatterns":["x+"],"presets":[],"action":"restore","placeholder":"EMPLOYEE_ID"}`,
 	} {
-		compiled, err := compileSourcePlugins([]byte(`{"redaction":` + source + `}`))
+		compiled, err := compileProcessing([]byte(`{"redaction":` + source + `}`))
 		if err != nil {
 			t.Fatalf("%s: %v", source, err)
 		}
@@ -416,7 +416,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":["email_address"],"placeholder":"MAIL"}`,
 		`{"customPattern":"x+","placeholder":"ID_1"}`,
 	} {
-		if _, err := compileSourcePlugins([]byte(`{"redaction":` + source + `}`)); err == nil {
+		if _, err := compileProcessing([]byte(`{"redaction":` + source + `}`)); err == nil {
 			t.Errorf("%s compiled", source)
 		}
 	}
@@ -438,7 +438,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 	if !matcher.ChangesRequest() || !matcher.ReadsResponse() || !matcher.Restores() || active.InputCheck() != "plugins.redaction" {
 		t.Fatalf("request=%t response=%t restores=%t check=%q", matcher.ChangesRequest(), matcher.ReadsResponse(), matcher.Restores(), active.InputCheck())
 	}
-	inspected, err := inspectionPlugins(active.PluginSources)
+	inspected, err := inspectionProcessing(active.ProcessingSources)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +501,7 @@ func TestAPlaceholderAndExceptionsStayWithTheirRedaction(t *testing.T) {
 		if err := json.Unmarshal(fields["messages"], &messages); err != nil || messages[0].Content != tc.redacted {
 			t.Errorf("%s: %s, want %s", tc.name, messages[0].Content, tc.redacted)
 		}
-		inspected, err := inspectionPlugins(active.PluginSources)
+		inspected, err := inspectionProcessing(active.ProcessingSources)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -533,7 +533,7 @@ func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		redactions, err := opened.Config.Plugins.redactions()
+		redactions, err := opened.Config.Processing.redactions()
 		if err != nil || len(redactions) != 1 || redactions[0].Exceptions == nil {
 			t.Fatalf("%s: %+v %v", name, redactions, err)
 		}
@@ -549,14 +549,14 @@ func TestSealedExceptionsOpenWithTheirPolicy(t *testing.T) {
 }
 
 // shownPlugins is the configuration that the combined policy shows of a request's plugins.
-func shownPlugins(t *testing.T, active *Config) *Config {
+func shownProcessing(t *testing.T, active *Config) *Config {
 	t.Helper()
-	inspected, err := inspectionPlugins(active.PluginSources)
+	inspected, err := inspectionProcessing(active.ProcessingSources)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if inspected == nil {
 		return &Config{}
 	}
-	return &Config{Plugins: inspected.Plugins}
+	return &Config{Processing: inspected.Processing}
 }

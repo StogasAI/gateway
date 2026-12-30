@@ -288,7 +288,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		PolicyVersions:        state.PolicyVersions,
 		ReportOnlyRefusals:    state.ReportOnlyRefusals,
 		Meters:                metersForState(state),
-		Plugins:               state.pluginMetrics(),
+		Processing:            state.processingMetrics(),
 		ProviderAttempts:      state.providerAttemptInputs(),
 		RateLimitWait:         state.RateLimitWait,
 		FirstOutputAt:         state.FirstOutputAt,
@@ -302,8 +302,8 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		ToolCalls:             state.reply.loggedToolCalls(),
 		AnsweredCallIDs:       state.answeredCallIDs,
 		// After pluginMetrics, which can classify the reply.
-		PluginTimeOutsideCalls: state.pluginTimeOutsideCalls(),
-		ResponseReadyAt:        state.ResponseReadyAt,
+		ProcessingTimeOutsideCalls: state.processingTimeOutsideCalls(),
+		ResponseReadyAt:            state.ResponseReadyAt,
 	}
 	event, err := gatewaybilling.NewRequestEvent(input)
 	if err != nil {

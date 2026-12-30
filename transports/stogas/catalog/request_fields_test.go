@@ -17,19 +17,19 @@ import (
 func TestEveryRequestFieldHasARequest(t *testing.T) {
 	const (
 		// The gateway's own fields.
-		own     = ".policy .encryption_keys .provider .labels .session_id .models .fallbacks fallbacks.model "
-		plugins = ".plugins plugins.id plugins.enabled "
+		own        = ".policy .encryption_keys .provider .labels .session_id .models .fallbacks fallbacks.model "
+		processing = ".plugins plugins.id plugins.enabled "
 		// The words that select a deployment or one of its settings.
 		words = "service_tier=* effort=* mode=* ttl=* "
 	)
 	elsewhere := map[string]string{
 		"/v1/messages": own + "fallbacks=default .model service_tier=standard_only",
 		// Ciphertext goes back only to the account that it came from.
-		"/v1/responses": own + plugins + words + "reasoning.effort=* " +
+		"/v1/responses": own + processing + words + "reasoning.effort=* " +
 			"reasoning.encrypted_content reasoning.signature agent_message.* encrypted_content.* function_call.encrypted_function_args " +
 			"compaction.encrypted_content compaction.id compaction.created_by",
 		// A reply on Chat Completions has no place for the summary of a compaction.
-		"/v1/chat/completions": own + plugins + words + "reasoning_effort=* reasoning.encrypted.* reasoning.text.signature compact_20260112.*",
+		"/v1/chat/completions": own + processing + words + "reasoning_effort=* reasoning.encrypted.* reasoning.text.signature compact_20260112.*",
 	}
 	data, err := os.ReadFile("../testdata/request_fields.json")
 	if err != nil {

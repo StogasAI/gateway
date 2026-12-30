@@ -9,11 +9,11 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -107,7 +107,7 @@ type ResolvedRequest struct {
 	inputLanguage string
 	inputHidden   int
 	// clock adds up the time that the request's plugins take, which every pair shares.
-	clock     *plugins.Clock
+	clock     *processing.Clock
 	responses *openaiprovider.OpenAIResponsesRequest
 	// settingItems are the input items that the checks of the request do not see.
 	settingItems settingItems
@@ -337,7 +337,7 @@ func (r *ResolvedRequest) InputClassification() (language string, hidden int) {
 }
 
 // PluginClock adds up the time that the request's plugins take, for every pair.
-func (r *ResolvedRequest) PluginClock() *plugins.Clock {
+func (r *ResolvedRequest) ProcessingClock() *processing.Clock {
 	if r == nil {
 		return nil
 	}

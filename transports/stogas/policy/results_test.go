@@ -311,7 +311,7 @@ func TestCandidatesThatMatchTheSameRulesShareTheirSettings(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ascii := active.Input != nil && active.Input.ASCIIOnly; ascii != (provider == "anthropic") || (len(active.PluginSources) > 0) == ascii {
+		if ascii := active.Input != nil && active.Input.ASCIIOnly; ascii != (provider == "anthropic") || (len(active.ProcessingSources) > 0) == ascii {
 			t.Fatalf("%s: settings %+v", provider, active)
 		}
 		return active

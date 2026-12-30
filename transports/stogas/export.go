@@ -2,8 +2,8 @@ package stogas
 
 import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
 )
 
 // ExportRedaction is how the export of the request's pair is redacted: as the policies of that pair say,
@@ -71,8 +71,8 @@ func finalizeExportMetrics(state *State) {
 	if state.FinalEvent == nil {
 		return
 	}
-	state.FinalEvent.Plugins.Export = nil
+	state.FinalEvent.Processing.Export = nil
 	if state.Export.Due(state.FinalEvent.Outcome()) {
-		state.FinalEvent.Plugins.Export = &plugins.ExportMetrics{DurationUS: plugins.Microseconds(state.Resolution.PluginClock().Took(plugins.Export))}
+		state.FinalEvent.Processing.Export = &processing.ExportMetrics{DurationUS: processing.Microseconds(state.Resolution.ProcessingClock().Took(processing.Export))}
 	}
 }

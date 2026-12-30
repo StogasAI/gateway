@@ -3,7 +3,7 @@ package stogashttp
 import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
 )
 
 // exportLease charges what an export keeps, which stays until its receivers have it.

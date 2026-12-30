@@ -15,9 +15,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 func keyConfigSnapshot(credentialsGeneration int, digest string) *KeyConfigSnapshot {
@@ -320,11 +320,11 @@ func TestKeyConfigurationRedactionRequiresExplicitSelections(t *testing.T) {
 		wantEmail  bool
 	}{
 		{name: "omitted plugin"},
-		{name: "disabled built-ins", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{}}}}},
-		{name: "custom only", config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{}, CustomPatterns: []string{`EMP-[0-9]{6}`}}}}, wantCustom: true},
+		{name: "disabled built-ins", config: &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{}}}}},
+		{name: "custom only", config: &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{}, CustomPatterns: []string{`EMP-[0-9]{6}`}}}}, wantCustom: true},
 		{
 			name: "IP and custom selection",
-			config: &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{
+			config: &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{
 				CustomPatterns: []string{`EMP-[0-9]{6}`},
 				Presets:        []string{"ip_address"},
 			}}},
@@ -359,11 +359,11 @@ func TestKeyConfigurationRedactionRequiresExplicitSelections(t *testing.T) {
 	}
 
 	for _, patterns := range [][]string{{"unknown"}, {"a*"}, {"<EMAIL_ADDRESS>"}} {
-		config := &policy.Config{Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{}}}
+		config := &policy.Config{Processing: &policy.Processing{Redaction: &redactionconfig.Config{}}}
 		if patterns[0] == "unknown" {
-			config.Plugins.Redaction.Presets = patterns
+			config.Processing.Redaction.Presets = patterns
 		} else {
-			config.Plugins.Redaction.CustomPatterns = patterns
+			config.Processing.Redaction.CustomPatterns = patterns
 		}
 		if _, err := policy.CompileRedaction(config); err == nil {
 			t.Fatalf("invalid configured patterns were accepted: %q", patterns)
@@ -401,7 +401,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 		cache.releaseSources(sources)
 		if first == nil {
 			first = snapshot
-		} else if first.sourceRefs[0] != snapshot.sourceRefs[0] || first.matchers[0] != snapshot.matchers[0] || first.Config.PluginSources[0] != snapshot.Config.PluginSources[0] {
+		} else if first.sourceRefs[0] != snapshot.sourceRefs[0] || first.matchers[0] != snapshot.matchers[0] || first.Config.ProcessingSources[0] != snapshot.Config.ProcessingSources[0] {
 			t.Fatal("large parent was duplicated")
 		}
 	}
@@ -417,7 +417,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 	if cache.bytes != 0 || len(cache.sources) != 0 {
 		t.Fatalf("cache leaked %d bytes", cache.bytes)
 	}
-	if p == nil || first.sourceRefs[0].value.Config.Plugins == nil {
+	if p == nil || first.sourceRefs[0].value.Config.Processing == nil {
 		t.Fatal("eviction invalidated in-flight pointers")
 	}
 }
@@ -437,7 +437,7 @@ func TestPlaintextSourcesShareAcrossOrganizationsWithoutSharingAuthority(t *test
 		t.Fatal("equal plaintext content was duplicated across organizations")
 	}
 	cache.releaseSources([]*sharedPolicySource{first})
-	if second.value.Config.Plugins == nil || second.refs != 1 {
+	if second.value.Config.Processing == nil || second.refs != 1 {
 		t.Fatal("one organization removed another's shared source")
 	}
 	cache.releaseSources([]*sharedPolicySource{second})
@@ -810,7 +810,7 @@ func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 
 // A source that redacts shares its redaction section with equal sources and keeps the other
 // plugins that it sets.
-func TestSourceSharingRedactionKeepsItsOtherPlugins(t *testing.T) {
+func TestSourceSharingRedactionKeepsItsOtherSections(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
 	alone, err := cache.acquireSource([]byte(`{"plugins":{"redaction":{"presets":["email_address"]}}}`), "org", nil)
@@ -823,9 +823,9 @@ func TestSourceSharingRedactionKeepsItsOtherPlugins(t *testing.T) {
 	}
 	config := others.value.Config
 	if !slices.Equal(config.Classification(), []string{"language"}) || config.PromptCaching() != "1h" {
-		t.Fatalf("the source lost its other plugins: %+v", config.Plugins)
+		t.Fatalf("the source lost its other plugins: %+v", config.Processing)
 	}
-	if config.Plugins.Redaction != alone.value.Config.Plugins.Redaction {
+	if config.Processing.Redaction != alone.value.Config.Processing.Redaction {
 		t.Fatal("equal redaction sections were not shared")
 	}
 	cache.releaseSources([]*sharedPolicySource{alone, others})
@@ -856,7 +856,7 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 	}
 	matcher := func(config *policy.Config) *redaction.Policy {
 		t.Helper()
-		compiled, err := config.Plugins.Export.Destinations[0].Redaction.Matcher()
+		compiled, err := config.Processing.Export.Destinations[0].Redaction.Matcher()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -907,7 +907,7 @@ func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if original == changed || original.value.Digest == changed.value.Digest || original.plan != changed.plan || original.value.Config.Plugins != changed.value.Config.Plugins {
+	if original == changed || original.value.Digest == changed.value.Digest || original.plan != changed.plan || original.value.Config.Processing != changed.value.Config.Processing {
 		t.Fatal("a non-PII revision failed to reuse the existing plugin section")
 	}
 	plan, err := original.plan.get()
@@ -922,7 +922,7 @@ func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T)
 	if cache.bytes != 0 || len(cache.sources) != 0 || len(cache.plans) != 0 {
 		t.Fatal("retired revisions leaked cache references")
 	}
-	if plan == nil || original.value.Config.Plugins != changed.value.Config.Plugins {
+	if plan == nil || original.value.Config.Processing != changed.value.Config.Processing {
 		t.Fatal("closing invalidated in-flight content")
 	}
 }

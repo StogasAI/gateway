@@ -27,8 +27,8 @@ import (
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/keyexchange"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 	proxyproto "github.com/pires/go-proxyproto"
 	"golang.org/x/net/netutil"
 )

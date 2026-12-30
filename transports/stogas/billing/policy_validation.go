@@ -13,16 +13,16 @@ import (
 
 // PolicyValidation reports a policy check that creates no hold and changes no state.
 type PolicyValidation struct {
-	Status           string                  `json:"status"`
-	UncheckedPlugins []UncheckedPolicyPlugin `json:"uncheckedPlugins"`
+	Status            string                   `json:"status"`
+	UncheckedSections []UncheckedPolicySection `json:"uncheckedPlugins"`
 }
 
 // UncheckedPolicyPlugin names an encrypted plugin whose root the check did not
 // receive, in the policy itself or in one of its rules.
-type UncheckedPolicyPlugin struct {
+type UncheckedPolicySection struct {
 	PolicyValidationReference
-	Rule   string `json:"rule,omitempty"`
-	Plugin string `json:"plugin"`
+	Rule    string `json:"rule,omitempty"`
+	Section string `json:"plugin"`
 }
 
 func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, token *TokenCredential) (*APIKeyClaims, error) {
@@ -103,7 +103,7 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 		}
 		return order[prepared[i].Scope] < order[prepared[j].Scope]
 	})
-	result := &PolicyValidation{Status: "valid", UncheckedPlugins: []UncheckedPolicyPlugin{}}
+	result := &PolicyValidation{Status: "valid", UncheckedSections: []UncheckedPolicySection{}}
 	var sources []*sharedPolicySource
 	defer func() { s.keyConfigs.releaseSources(sources) }()
 	values := make([]policy.ScopedSource, 0, len(prepared))
@@ -113,10 +113,10 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 			return nil, err
 		}
 		values = append(values, policy.ScopedSource{Scope: entry.Scope, ID: entry.ID, Value: checked.value})
-		for _, plugin := range checked.unchecked {
-			plugin.PolicyValidationReference = entry.PolicyValidationReference
+		for _, section := range checked.unchecked {
+			section.PolicyValidationReference = entry.PolicyValidationReference
 			result.Status = "partial"
-			result.UncheckedPlugins = append(result.UncheckedPlugins, plugin)
+			result.UncheckedSections = append(result.UncheckedSections, section)
 		}
 	}
 	if _, err := policy.ComposeSources(values); err != nil {
@@ -130,7 +130,7 @@ func (s *Service) ValidatePolicySources(raw []PolicyValidationSource, organizati
 // their roots.
 type checkedPolicy struct {
 	value     *policy.Source
-	unchecked []UncheckedPolicyPlugin
+	unchecked []UncheckedPolicySection
 }
 
 // checkPolicySource compiles one policy and checks it alone, without each
@@ -150,23 +150,23 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 	}
 	checked := &checkedPolicy{}
 	// Check the rest of the policy without each plugin whose root is missing.
-	var plugins map[string]json.RawMessage
-	for _, plugin := range document.EncryptedPlugins() {
-		if matchesEvery(key, plugin.KeyIDs) {
+	var processing map[string]json.RawMessage
+	for _, section := range document.EncryptedSections() {
+		if matchesEvery(key, section.KeyIDs) {
 			continue
 		}
-		if plugins == nil && json.Unmarshal(doc["plugins"], &plugins) != nil {
+		if processing == nil && json.Unmarshal(doc["plugins"], &processing) != nil {
 			return nil, policy.ErrInvalidConfig
 		}
-		delete(plugins, plugin.Name)
-		checked.unchecked = append(checked.unchecked, UncheckedPolicyPlugin{Plugin: plugin.Name})
+		delete(processing, section.Name)
+		checked.unchecked = append(checked.unchecked, UncheckedPolicySection{Section: section.Name})
 	}
 	var compiled *sharedPolicySource
-	if plugins == nil {
+	if processing == nil {
 		compiled, err = s.keyConfigs.acquireSourceDocument(document, source, organizationID, key, false)
 	} else {
-		doc["plugins"], _ = json.Marshal(plugins)
-		if len(plugins) == 0 {
+		doc["plugins"], _ = json.Marshal(processing)
+		if len(processing) == 0 {
 			delete(doc, "plugins")
 		}
 		source, _ = json.Marshal(doc)
@@ -184,25 +184,25 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 		return nil, err
 	}
 	// A rule whose encrypted plugins were opened has a second section for them.
-	sections := []*policy.Plugins{compiled.value.Config.Plugins}
+	sections := []*policy.Processing{compiled.value.Config.Processing}
 	for _, rule := range compiled.value.Rules {
-		sections = append(sections, rule.Value.Config.Plugins)
+		sections = append(sections, rule.Value.Config.Processing)
 		if rule.Encrypted == nil {
 			continue
 		}
 		var units policy.Permission
-		for _, plugin := range rule.Encrypted.EncryptedPlugins() {
-			if matchesEvery(key, plugin.KeyIDs) {
-				units |= plugin.Unit
+		for _, section := range rule.Encrypted.EncryptedSections() {
+			if matchesEvery(key, section.KeyIDs) {
+				units |= section.Unit
 				continue
 			}
-			checked.unchecked = append(checked.unchecked, UncheckedPolicyPlugin{Rule: rule.Name, Plugin: plugin.Name})
+			checked.unchecked = append(checked.unchecked, UncheckedPolicySection{Rule: rule.Name, Section: section.Name})
 		}
 		if units == 0 {
 			continue
 		}
 		// The rule's readable plugins are already in its compiled settings.
-		opened, err := s.keyConfigs.acquireEncryptedPlugins(policy.EncryptedPlugins{Document: rule.Encrypted, Units: units}, organizationID, key)
+		opened, err := s.keyConfigs.acquireEncryptedSections(policy.EncryptedSections{Document: rule.Encrypted, Units: units}, organizationID, key)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +210,7 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 		if err := opened.buildMatchers(); err != nil {
 			return nil, err
 		}
-		sections = append(sections, opened.value.Config.Plugins)
+		sections = append(sections, opened.value.Config.Processing)
 	}
 	if err := policy.CheckSections(sections); err != nil {
 		return nil, err

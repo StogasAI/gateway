@@ -10,8 +10,8 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 	"github.com/tidwall/sjson"
 )
 
@@ -33,7 +33,7 @@ type ReplyRedaction struct {
 	// refuses holds the stream until it ends.
 	refuses bool
 	// request is what the request's own redaction recorded.
-	request *plugins.RedactionMetrics
+	request *processing.RedactionMetrics
 	// views are the readings of the reply, and grown the bytes that all of them added to it.
 	views map[string]*replyView
 	grown int
@@ -99,7 +99,7 @@ func newReplyRedaction(state *State, redactor func() *redaction.Redactor, reserv
 	if first == nil {
 		return nil
 	}
-	return &ReplyRedaction{state: state, redactor: redactor, reserve: reserve, request: state.PluginMetrics.Redaction, refuses: first.Refuses()}
+	return &ReplyRedaction{state: state, redactor: redactor, reserve: reserve, request: state.ProcessingMetrics.Redaction, refuses: first.Refuses()}
 }
 
 // view returns the view of the reply with a name.
@@ -628,7 +628,7 @@ func replyDeltas(chunk *schemas.BifrostStreamChunk, visit func(key any, delta *s
 
 // record puts what the views of the reply found beside what the request's redaction recorded.
 func (r *ReplyRedaction) record() {
-	metrics := plugins.RedactionMetrics{}
+	metrics := processing.RedactionMetrics{}
 	if r.request != nil {
 		metrics = *r.request
 	}
@@ -644,9 +644,9 @@ func (r *ReplyRedaction) record() {
 		took += time.Duration(found.DurationUS) * time.Microsecond
 	}
 	// The record takes both durations from the plugin clock (State.pluginMetrics).
-	r.state.Resolution.PluginClock().Add(plugins.ResponseRedaction, took-r.counted)
+	r.state.Resolution.ProcessingClock().Add(processing.ResponseRedaction, took-r.counted)
 	r.counted = took
-	r.state.PluginMetrics.Redaction = &metrics
+	r.state.ProcessingMetrics.Redaction = &metrics
 }
 
 // ReplyRedactionError is the failure of a request whose reply its redaction could not change

@@ -10,9 +10,9 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 )
 
 // screeningFailure is a pair that a screening service of its policies refused, or left without the

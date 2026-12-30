@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/classification"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/classification"
 )
 
 // replyClassification reads the output text for the classifiers of the pair's policy as it
@@ -27,7 +27,7 @@ type replyClassification struct {
 
 // timeClassification counts the time since start as the classifiers' time.
 func (s *State) timeClassification(start time.Time) {
-	s.Resolution.PluginClock().Add(plugins.Classification, time.Since(start))
+	s.Resolution.ProcessingClock().Add(processing.Classification, time.Since(start))
 }
 
 // outputLanguage classifies the sample once, when the record needs it.
@@ -139,27 +139,27 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 // pluginMetrics is the request record's plugin section: the pair's, with what the classifiers of
 // its policy found in the input and the output, and the questions that screening services got for
 // every pair. Each time is what the plugin took on the request, for every pair.
-func (s *State) pluginMetrics() plugins.Metrics {
-	metrics := s.PluginMetrics
-	clock := s.Resolution.PluginClock()
-	if took := clock.Took(plugins.TextExtraction); took > 0 || metrics.TextExtraction != nil {
-		metrics.TextExtraction = &plugins.TextExtractionMetrics{DurationUS: plugins.Microseconds(took)}
-		if extracted := s.PluginMetrics.TextExtraction; extracted != nil {
+func (s *State) processingMetrics() processing.Metrics {
+	metrics := s.ProcessingMetrics
+	clock := s.Resolution.ProcessingClock()
+	if took := clock.Took(processing.TextExtraction); took > 0 || metrics.TextExtraction != nil {
+		metrics.TextExtraction = &processing.TextExtractionMetrics{DurationUS: processing.Microseconds(took)}
+		if extracted := s.ProcessingMetrics.TextExtraction; extracted != nil {
 			metrics.TextExtraction.FilesExtracted = extracted.FilesExtracted
 		}
 	}
-	if took := clock.Took(plugins.Redaction) + clock.Took(plugins.ResponseRedaction); took > 0 || metrics.Redaction != nil {
-		redaction := plugins.RedactionMetrics{}
+	if took := clock.Took(processing.Redaction) + clock.Took(processing.ResponseRedaction); took > 0 || metrics.Redaction != nil {
+		redaction := processing.RedactionMetrics{}
 		if metrics.Redaction != nil {
 			redaction = *metrics.Redaction
 		}
-		redaction.DurationUS = plugins.Microseconds(clock.Took(plugins.Redaction))
-		redaction.ResponseDurationUS = plugins.Microseconds(clock.Took(plugins.ResponseRedaction))
+		redaction.DurationUS = processing.Microseconds(clock.Took(processing.Redaction))
+		redaction.ResponseDurationUS = processing.Microseconds(clock.Took(processing.ResponseRedaction))
 		metrics.Redaction = &redaction
 	}
 	if metrics.Screening = s.screening.Metrics(); metrics.Screening != nil {
-		metrics.Screening.DurationUS = plugins.Microseconds(clock.Took(plugins.Screening))
-		metrics.Screening.ResponseDurationUS = plugins.Microseconds(clock.Took(plugins.ResponseScreening))
+		metrics.Screening.DurationUS = processing.Microseconds(clock.Took(processing.Screening))
+		metrics.Screening.ResponseDurationUS = processing.Microseconds(clock.Took(processing.ResponseScreening))
 	}
 	metrics.Pacing = s.pacing
 	classifiers := s.Resolution.Classifiers()
@@ -167,19 +167,19 @@ func (s *State) pluginMetrics() plugins.Metrics {
 		return metrics
 	}
 	language, hidden := s.Resolution.InputClassification()
-	result := &plugins.ClassificationMetrics{}
+	result := &processing.ClassificationMetrics{}
 	for _, name := range classifiers {
 		switch name {
 		case policy.ClassifierLanguage:
-			result.Language = &plugins.LanguageMetrics{Input: language, Output: s.outputLanguage()}
+			result.Language = &processing.LanguageMetrics{Input: language, Output: s.outputLanguage()}
 		case policy.ClassifierHiddenCharacters:
-			result.HiddenCharacters = &plugins.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
+			result.HiddenCharacters = &processing.HiddenCharactersMetrics{Input: uint32(min(hidden, math.MaxUint32))}
 			if s.classified.counted {
 				result.HiddenCharacters.Output = new(uint32(min(s.classified.hidden.Count(), math.MaxUint32)))
 			}
 		}
 	}
-	result.DurationUS = plugins.Microseconds(clock.Took(plugins.Classification))
+	result.DurationUS = processing.Microseconds(clock.Took(processing.Classification))
 	metrics.Classification = result
 	return metrics
 }

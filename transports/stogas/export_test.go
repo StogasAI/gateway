@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient/webhooktest"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient/webhooktest"
 )
 
 type exportTestLease struct{}
@@ -39,19 +39,19 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	finish := func(attempts []billing.ProviderAttempt) *billing.RequestEvent {
 		state := testState(&State{RequestID: "request", Export: engine.Start(failures, "organization", "request", "", exporter.Trace{})})
 		// An earlier pass over the same event may have marked it.
-		state.FinalEvent = &billing.RequestEvent{RequestID: "request", ProviderAttempts: attempts, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}
+		state.FinalEvent = &billing.RequestEvent{RequestID: "request", ProviderAttempts: attempts, Processing: processing.Metrics{Export: &processing.ExportMetrics{}}}
 		finalizeExportMetrics(state)
-		marked := state.FinalEvent.Plugins.Export != nil
+		marked := state.FinalEvent.Processing.Export != nil
 		FinalizeExportState(state)
-		if state.Export != nil || marked != (state.FinalEvent.Plugins.Export != nil) {
+		if state.Export != nil || marked != (state.FinalEvent.Processing.Export != nil) {
 			t.Fatal("finishing the export kept the capture or changed the record's mark")
 		}
 		return state.FinalEvent
 	}
-	if event := finish(served); event.Plugins.Export != nil {
+	if event := finish(served); event.Processing.Export != nil {
 		t.Fatal("a served request is marked as exported to a destination that gets only failures")
 	}
-	if event := finish(failed); event.Plugins.Export == nil {
+	if event := finish(failed); event.Processing.Export == nil {
 		t.Fatal("a failed request is not marked as exported")
 	}
 	deadline := time.Now().Add(10 * time.Second)
@@ -63,9 +63,9 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	}
 
 	// Without a capture, the record carries no mark.
-	state := testState(&State{RequestID: "request", FinalEvent: &billing.RequestEvent{ProviderAttempts: failed, Plugins: plugins.Metrics{Export: &plugins.ExportMetrics{}}}})
+	state := testState(&State{RequestID: "request", FinalEvent: &billing.RequestEvent{ProviderAttempts: failed, Processing: processing.Metrics{Export: &processing.ExportMetrics{}}}})
 	finalizeExportMetrics(state)
-	if state.FinalEvent.Plugins.Export != nil {
+	if state.FinalEvent.Processing.Export != nil {
 		t.Fatal("a request without a capture is marked as exported")
 	}
 }

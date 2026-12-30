@@ -41,7 +41,7 @@ func TestClassificationRequirementsAndDefaults(t *testing.T) {
 			if got := active.Classification(); !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
 				t.Fatalf("classifiers = %#v, want %#v", got, tc.want)
 			}
-			if got := shownPlugins(t, active).Classification(); !slices.Equal(got, tc.want) {
+			if got := shownProcessing(t, active).Classification(); !slices.Equal(got, tc.want) {
 				t.Fatalf("inspection gives %q, and execution %q", got, tc.want)
 			}
 		})

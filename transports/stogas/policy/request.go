@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 // ErrRequestPolicyDenied is a request policy that the saved policies do not allow.

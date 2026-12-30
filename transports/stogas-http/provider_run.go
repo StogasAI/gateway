@@ -18,9 +18,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening"
 	"github.com/maximhq/bifrost/transports/stogas/providerio"
 )
 
@@ -167,7 +167,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 			Model: resolution.Deployment.ModelID, Provider: string(resolution.Provider),
 			TraceID: state.Trace.TraceID, ParentSpanID: state.Trace.ParentSpanID, TraceFlags: state.Trace.Flags, TraceState: state.Trace.State,
 		}); export != nil {
-			state.Export = export.Redacted(state.ExportRedaction()).Timed(resolution.PluginClock())
+			state.Export = export.Redacted(state.ExportRedaction()).Timed(resolution.ProcessingClock())
 		}
 	}
 	resolution.ExportConfig = nil

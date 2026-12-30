@@ -22,9 +22,9 @@ func (c *Config) Pacing() Pacing {
 	if c == nil {
 		return Pacing{}
 	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
+	parts := c.ProcessingSources
+	if len(parts) == 0 && c.Processing != nil {
+		parts = []*Processing{c.Processing}
 	}
 	if pacing := combinePacing(parts); pacing != nil {
 		return *pacing
@@ -33,7 +33,7 @@ func (c *Config) Pacing() Pacing {
 }
 
 // combinePacing returns the pacing that the parts set together, or nil where none sets any.
-func combinePacing(parts []*Plugins) *Pacing {
+func combinePacing(parts []*Processing) *Pacing {
 	var out *Pacing
 	for _, part := range parts {
 		if part == nil || part.Pacing == nil {

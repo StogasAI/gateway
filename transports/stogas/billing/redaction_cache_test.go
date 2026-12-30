@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 func matcherSnapshot(digest, literal string) *KeyConfigSnapshot {
 	return &KeyConfigSnapshot{Digest: digest, Config: &policy.Config{
-		Plugins: &policy.Plugins{Redaction: &redactionconfig.Config{Presets: []string{},
+		Processing: &policy.Processing{Redaction: &redactionconfig.Config{Presets: []string{},
 			Literals: []redaction.Literal{{Text: literal, Fuzzy: true}}}},
 	}, CredentialsGeneration: 1,
 	}
@@ -134,7 +134,7 @@ func TestRequestsWaitForOneMatcherBuild(t *testing.T) {
 	now := time.Now()
 	good := cache.put("good", matcherSnapshot("good", "ProjectAurora"), now)
 	broken := matcherSnapshot("broken", "ProjectAurora")
-	broken.Config.Plugins.Redaction.CustomPatterns = []string{"("}
+	broken.Config.Processing.Redaction.CustomPatterns = []string{"("}
 	broken = cache.put("broken", broken, now)
 	var policies sync.Map
 	var group sync.WaitGroup

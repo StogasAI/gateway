@@ -11,8 +11,8 @@ import (
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -22,7 +22,7 @@ func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 	input.now = time.Now().UTC()
 	input.state = stateAt(input.now)
 	input.policyBudget = policy.NewCELBudget()
-	input.clock = &plugins.Clock{}
+	input.clock = &processing.Clock{}
 	input.bodyBytes = len(input.Body)
 
 	route, ok, methodOK := routeForInput(input)

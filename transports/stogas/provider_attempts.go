@@ -9,7 +9,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 // ProviderAttempts are the provider calls of one request, in the order in which they started, as its record
@@ -18,14 +18,14 @@ type ProviderAttempts struct {
 	mu    sync.Mutex
 	calls []*providerAttempt
 	// clock adds up what the request's plugins take.
-	clock *plugins.Clock
+	clock *processing.Clock
 }
 
 // providerAttempt is one provider call. pluginsAtStart and pluginsAtEnd are what the request's plugins had
 // taken when the call started and when it ended, which tell their time outside calls from the gateway's.
 type providerAttempt struct {
 	billing.ProviderAttemptInput
-	pluginsAtStart, pluginsAtEnd time.Duration
+	processingAtStart, processingAtEnd time.Duration
 }
 
 // Count is the number of provider calls that the record will show.
@@ -67,7 +67,7 @@ func (a *ProviderAttempts) begin(call billing.ProviderAttemptInput) *providerAtt
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.end(a.last(), call.StartedAt)
-	started := &providerAttempt{ProviderAttemptInput: call, pluginsAtStart: a.clock.Total()}
+	started := &providerAttempt{ProviderAttemptInput: call, processingAtStart: a.clock.Total()}
 	a.calls = append(a.calls, started)
 	return started
 }
@@ -111,16 +111,16 @@ func (a *ProviderAttempts) inputs() []billing.ProviderAttemptInput {
 
 // pluginTimeOutside is the part of what the plugins took that lies before the first call and after the last
 // one, which has nothing after it until it ends, or all of it when no call reached a provider.
-func (a *ProviderAttempts) pluginTimeOutside(took time.Duration) time.Duration {
+func (a *ProviderAttempts) processingTimeOutside(took time.Duration) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	last := a.last()
 	if last == nil {
 		return took
 	}
-	outside := min(a.calls[0].pluginsAtStart, took)
+	outside := min(a.calls[0].processingAtStart, took)
 	if !last.CompletedAt.IsZero() {
-		outside += max(took-last.pluginsAtEnd, 0)
+		outside += max(took-last.processingAtEnd, 0)
 	}
 	return outside
 }
@@ -137,7 +137,7 @@ func (a *ProviderAttempts) end(call *providerAttempt, at time.Time) {
 	if call == nil || !call.CompletedAt.IsZero() {
 		return
 	}
-	call.CompletedAt, call.pluginsAtEnd = at, a.clock.Total()
+	call.CompletedAt, call.processingAtEnd = at, a.clock.Total()
 	if at.Before(call.StartedAt) {
 		call.CompletedAt = call.StartedAt
 	}

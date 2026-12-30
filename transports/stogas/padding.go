@@ -5,7 +5,7 @@ import (
 	"math/bits"
 	"time"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 // providerRequestBlock is the size that a provider request is a whole multiple of, as the requests
@@ -44,8 +44,8 @@ func (s *State) SetFirstTokenWrite(at time.Time) {
 	if at.IsZero() || s.FirstTokenAt.IsZero() {
 		return
 	}
-	s.pacing = &plugins.PacingMetrics{FirstTokenDelayUS: plugins.Microseconds(at.Sub(s.FirstTokenAt))}
+	s.pacing = &processing.PacingMetrics{FirstTokenDelayUS: processing.Microseconds(at.Sub(s.FirstTokenAt))}
 	if s.FinalEvent != nil {
-		s.FinalEvent.Plugins.Pacing = s.pacing
+		s.FinalEvent.Processing.Pacing = s.pacing
 	}
 }

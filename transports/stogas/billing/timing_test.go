@@ -28,7 +28,7 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 		input := EventInput{
 			StartedAt: startedAt, RateLimitWait: readings[rng.IntN(len(readings))], FirstOutputAt: reading(),
 			FirstTokenAt: reading(), FirstAnswerAt: reading(),
-			PluginTimeOutsideCalls: readings[rng.IntN(len(readings))], ResponseReadyAt: reading(),
+			ProcessingTimeOutsideCalls: readings[rng.IntN(len(readings))], ResponseReadyAt: reading(),
 		}
 		stream := rng.IntN(2) == 0
 		if stream {
@@ -84,8 +84,8 @@ func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 		FirstTokenAt:  startedAt.Add(170 * time.Millisecond),
 		FirstAnswerAt: startedAt.Add(250 * time.Millisecond),
 		// 2 ms before the first call and 1 ms after the last.
-		PluginTimeOutsideCalls: 3 * time.Millisecond,
-		ResponseReadyAt:        startedAt.Add(380 * time.Millisecond),
+		ProcessingTimeOutsideCalls: 3 * time.Millisecond,
+		ResponseReadyAt:            startedAt.Add(380 * time.Millisecond),
 		ProviderAttempts: []ProviderAttemptInput{
 			{StartedAt: startedAt.Add(20 * time.Millisecond), CompletedAt: startedAt.Add(120 * time.Millisecond)},
 			{StartedAt: startedAt.Add(150 * time.Millisecond), CompletedAt: startedAt.Add(335 * time.Millisecond)},

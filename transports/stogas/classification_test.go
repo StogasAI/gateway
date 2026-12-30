@@ -7,7 +7,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 const germanReply = "Ich arbeite an einem kleinen Webdienst, der Bestellungen in einer Datenbank speichert. Wenn zwei Kunden gleichzeitig bestellen, verschwindet manchmal eine der Bestellungen."
@@ -32,7 +32,7 @@ func classifiedState(t *testing.T, path, classifiers, body string) *State {
 // took, which a test cannot know.
 func classificationJSON(t *testing.T, state *State) string {
 	t.Helper()
-	metrics := state.pluginMetrics().Classification
+	metrics := state.processingMetrics().Classification
 	if metrics == nil {
 		return "null"
 	}
@@ -71,8 +71,8 @@ func TestClassificationOfAChatStream(t *testing.T) {
 func TestClassificationTimesTheOutput(t *testing.T) {
 	state := classifiedState(t, "/v1/chat/completions", `["language"]`,
 		`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"Please translate this email into a more formal tone."}]}`)
-	clock := state.Resolution.PluginClock()
-	input := clock.Took(plugins.Classification)
+	clock := state.Resolution.ProcessingClock()
+	input := clock.Took(processing.Classification)
 	if input <= 0 {
 		t.Fatal("reading the input took no time")
 	}
@@ -80,17 +80,17 @@ func TestClassificationTimesTheOutput(t *testing.T) {
 	chunk := validChatProviderChunk("chat_stream", false)
 	chunk.Choices[0].Delta.Content = &text
 	state.classifyChatOutput(chunk)
-	read := clock.Took(plugins.Classification)
+	read := clock.Took(processing.Classification)
 	if read <= input {
 		t.Fatal("reading the output took no time")
 	}
-	first := state.pluginMetrics().Classification
-	classified := clock.Took(plugins.Classification)
-	if classified <= read || first.DurationUS != plugins.Microseconds(classified) {
+	first := state.processingMetrics().Classification
+	classified := clock.Took(processing.Classification)
+	if classified <= read || first.DurationUS != processing.Microseconds(classified) {
 		t.Fatalf("the record took %d us of %v", first.DurationUS, classified)
 	}
-	if second := state.pluginMetrics().Classification; second.Language.Output != "de" || clock.Took(plugins.Classification) != classified {
-		t.Fatalf("a second record classified %q again in %v", second.Language.Output, clock.Took(plugins.Classification)-classified)
+	if second := state.processingMetrics().Classification; second.Language.Output != "de" || clock.Took(processing.Classification) != classified {
+		t.Fatalf("a second record classified %q again in %v", second.Language.Output, clock.Took(processing.Classification)-classified)
 	}
 }
 
@@ -179,7 +179,7 @@ func TestNoClassifiersLeaveNoSection(t *testing.T) {
 			Type: schemas.ResponsesOutputMessageContentTypeText, Text: new("​​"),
 		}}},
 	}}})
-	if metrics := state.pluginMetrics(); metrics != (plugins.Metrics{}) {
+	if metrics := state.processingMetrics(); metrics != (processing.Metrics{}) {
 		t.Fatalf("plugin section %+v", metrics)
 	}
 }

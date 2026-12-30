@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/webhook/webhookclient"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 )
 
 // localReceivers are the receivers of a gateway that also calls services on this computer.

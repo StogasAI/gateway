@@ -7,9 +7,9 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 type RequestInput struct {
@@ -19,7 +19,7 @@ type RequestInput struct {
 	state        *snapshot
 	policyBudget *policy.CELBudget
 	// clock adds up the time that the request's plugins take, for every pair.
-	clock *plugins.Clock
+	clock *processing.Clock
 	trace *routingTrace
 	// messages marks a request on Anthropic's Messages API, which planning reads in its Responses
 	// form, and messagesContext holds what core's conversion of it keeps on its context

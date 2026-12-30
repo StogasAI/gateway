@@ -20,16 +20,16 @@ func (c *Config) Classification() []string {
 	if c == nil {
 		return nil
 	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
+	parts := c.ProcessingSources
+	if len(parts) == 0 && c.Processing != nil {
+		parts = []*Processing{c.Processing}
 	}
 	return combineClassification(parts)
 }
 
 // combineClassification returns the classifiers that the parts run, sorted, an empty list when
 // the parts that set the plugin run none, or nil when no part sets it.
-func combineClassification(parts []*Plugins) []string {
+func combineClassification(parts []*Processing) []string {
 	var names []string
 	for _, part := range parts {
 		if part != nil && part.Classification != nil {

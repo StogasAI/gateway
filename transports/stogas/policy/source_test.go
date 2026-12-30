@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 func FuzzSourceCanonicalIdentity(f *testing.F) {
@@ -122,10 +122,10 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 			}
 			// Materialize only in the test to compare the old flat execution contract.
 			// Runtime retains references to these sections and their individual matchers.
-			if len(got.PluginSources) > 0 {
+			if len(got.ProcessingSources) > 0 {
 				p, redacts := &redactionconfig.Config{Presets: []string{}}, false
 				presets, patterns := map[string]bool{}, map[string]bool{}
-				for _, part := range got.PluginSources {
+				for _, part := range got.ProcessingSources {
 					r := part.Redaction
 					if r == nil {
 						continue
@@ -148,9 +148,9 @@ func TestSavedSourceCompositionMatchesCompilerCorpus(t *testing.T) {
 				sort.Strings(p.Presets)
 				sort.Strings(p.CustomPatterns)
 				p.Literals = redaction.NormalizeLiterals(p.Literals)
-				got.Plugins = &Plugins{Instructions: combineInstructions(got.PluginSources)}
+				got.Processing = &Processing{Instructions: combineInstructions(got.ProcessingSources)}
 				if redacts {
-					got.Plugins.Redaction = p
+					got.Processing.Redaction = p
 				}
 			}
 			actualJSON, _ := json.Marshal(got)
@@ -226,7 +226,7 @@ func TestCompositionKeepsParentsImmutableAndChecksCombinedLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if combined.PluginSources[0] != org.Config.Plugins || combined.Routing.Query.Filters[0] != org.Config.Routing.Query.Filters[0] {
+	if combined.ProcessingSources[0] != org.Config.Processing || combined.Routing.Query.Filters[0] != org.Config.Routing.Query.Filters[0] {
 		t.Fatal("parent data was copied")
 	}
 	_, err = applyRequestJSON(combined, []byte(`{"routing":{"filter": "deployment.contextWindowTokens < 1000"}}`))

@@ -9,7 +9,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 func TestUpstreamRecordReadsEachProvidersHeaders(t *testing.T) {
@@ -101,58 +101,58 @@ func TestACallThatNothingEndedEndsWithTheRecord(t *testing.T) {
 // The work between the first call's start and the last call's end lies in the provider's time already,
 // and work for the record alone, such as naming the language of a reply that broke off, keeps no client
 // waiting.
-func TestPluginTimeOutsideCalls(t *testing.T) {
+func TestProcessingTimeOutsideCalls(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	state := NewState(resolution, "sk-test")
-	clock := resolution.PluginClock()
+	clock := resolution.ProcessingClock()
 	before := clock.Total() + 3*time.Millisecond
-	clock.Add(plugins.Screening, 3*time.Millisecond)
-	if got := state.pluginTimeOutsideCalls(); got != before {
+	clock.Add(processing.Screening, 3*time.Millisecond)
+	if got := state.processingTimeOutsideCalls(); got != before {
 		t.Fatalf("without a call: %v, want all %v", got, before)
 	}
 	first := state.beginAttempt(time.Now())
-	clock.Add(plugins.ResponseRedaction, 5*time.Millisecond)
+	clock.Add(processing.ResponseRedaction, 5*time.Millisecond)
 	state.Attempts.finish(first, time.Now(), nil, nil)
-	clock.Add(plugins.Screening, 7*time.Millisecond)
+	clock.Add(processing.Screening, 7*time.Millisecond)
 	second := state.beginAttempt(time.Now())
-	clock.Add(plugins.ResponseRedaction, 11*time.Millisecond)
-	if got := state.pluginTimeOutsideCalls(); got != before {
+	clock.Add(processing.ResponseRedaction, 11*time.Millisecond)
+	if got := state.processingTimeOutsideCalls(); got != before {
 		t.Fatalf("during the last call: %v, want %v", got, before)
 	}
 	state.Attempts.finish(second, time.Now(), nil, nil)
-	clock.Add(plugins.Export, 13*time.Millisecond)
-	if got := state.pluginTimeOutsideCalls(); got != before+13*time.Millisecond {
+	clock.Add(processing.Export, 13*time.Millisecond)
+	if got := state.processingTimeOutsideCalls(); got != before+13*time.Millisecond {
 		t.Fatalf("after the last call: %v, want %v", got, before+13*time.Millisecond)
 	}
 	state.MarkResponseReady()
-	clock.Add(plugins.Classification, 17*time.Millisecond)
+	clock.Add(processing.Classification, 17*time.Millisecond)
 	state.MarkResponseReady()
-	if got := state.pluginTimeOutsideCalls(); got != before+13*time.Millisecond {
+	if got := state.processingTimeOutsideCalls(); got != before+13*time.Millisecond {
 		t.Fatalf("after the response was ready: %v, want %v", got, before+13*time.Millisecond)
 	}
 }
 
 // A client that leaves during a call makes the response ready while the provider still answers, so that no
 // plugin's work after that moment counts, also not the work before the call twice.
-func TestPluginTimeOfAStreamWhoseClientLeft(t *testing.T) {
+func TestProcessingTimeOfAStreamWhoseClientLeft(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	state := NewState(resolution, "sk-test")
-	clock := resolution.PluginClock()
-	clock.Add(plugins.Screening, 3*time.Millisecond)
+	clock := resolution.ProcessingClock()
+	clock.Add(processing.Screening, 3*time.Millisecond)
 	before := clock.Total()
 	call := state.beginAttempt(time.Now())
-	clock.Add(plugins.ResponseRedaction, 5*time.Millisecond)
+	clock.Add(processing.ResponseRedaction, 5*time.Millisecond)
 	state.MarkResponseReady()
-	clock.Add(plugins.ResponseRedaction, 7*time.Millisecond)
+	clock.Add(processing.ResponseRedaction, 7*time.Millisecond)
 	state.Attempts.finish(call, time.Now(), nil, nil)
-	clock.Add(plugins.Classification, 11*time.Millisecond)
-	if got := state.pluginTimeOutsideCalls(); got != before {
+	clock.Add(processing.Classification, 11*time.Millisecond)
+	if got := state.processingTimeOutsideCalls(); got != before {
 		t.Fatalf("plugin time = %v, want the %v before the call", got, before)
 	}
 }

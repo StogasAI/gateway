@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 )
 
 // RequestPolicy is an immutable policy prepared from the key's cached sources.
@@ -17,10 +17,10 @@ type RequestPolicy struct {
 	Config *policy.Config
 	// Versions names the resource of each saved policy of Config, by its position. Config names
 	// none, because keys with equal policies share it.
-	Versions            *billing.PolicyVersions
-	RedactionPolicy     *redaction.Policy
-	LoadRedactionPolicy func() (*redaction.Policy, error)
-	LoadActivePlugins   func(*policy.Config) (*policy.ActivePlugins, error)
+	Versions             *billing.PolicyVersions
+	RedactionPolicy      *redaction.Policy
+	LoadRedactionPolicy  func() (*redaction.Policy, error)
+	LoadActiveProcessing func(*policy.Config) (*policy.ActiveProcessing, error)
 }
 
 // refusedBy names the policy at origin with the rule or the limit in it, or nothing when no policy
@@ -135,8 +135,8 @@ type refusers []refuser
 
 func (p RequestPolicy) refusers() refusers {
 	var list refusers
-	for _, plugin := range p.Config.RefusingPlugins() {
-		list = append(list, refuser{plugin.Settings, p.refusedBy(plugin.Origin, true)})
+	for _, section := range p.Config.RefusingSettings() {
+		list = append(list, refuser{section.Settings, p.refusedBy(section.Origin, true)})
 	}
 	return list
 }

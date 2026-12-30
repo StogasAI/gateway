@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 // ProviderAttempt is one provider call. Deployment is the ID of the deployment that CatalogChainHash
@@ -155,7 +155,7 @@ type RequestEvent struct {
 	NodeID             string                `json:"node_id"`
 	Performance        RequestPerformance    `json:"performance"`
 	Usage              RequestUsage          `json:"usage"`
-	Plugins            plugins.Metrics       `json:"plugins,omitzero"`
+	Processing         processing.Metrics    `json:"plugins,omitzero"`
 	GatewayVersion     string                `json:"gateway_version"`
 	// LogBatch names the signed batch that holds this row and the row's leaf in it, or
 	// is null when no boot key signs the gateway's rows.

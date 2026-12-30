@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 )
 
 // overExported is a policy and a rule of it that export to ten destinations together.
-func overExported() []*policy.Plugins {
-	sections := make([]*policy.Plugins, 2)
+func overExported() []*policy.Processing {
+	sections := make([]*policy.Processing, 2)
 	for i := range sections {
 		export := &exportconfig.Config{}
 		for j := range 5 {
 			export.Destinations = append(export.Destinations, exportconfig.Destination{URL: fmt.Sprintf("https://logs-%d-%d.example.com/ingest", i, j)})
 		}
-		sections[i] = &policy.Plugins{Export: export}
+		sections[i] = &policy.Processing{Export: export}
 	}
 	return sections
 }

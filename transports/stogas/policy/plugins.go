@@ -5,14 +5,14 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter/exportconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 // ActivePlugins contains the request's selected and decrypted plugin settings.
-type ActivePlugins struct {
+type ActiveProcessing struct {
 	// Config is the request's configuration with the plugins that its keys opened (WithOpened).
 	Config    *Config
 	Redaction *redaction.Policy
@@ -22,24 +22,24 @@ type ActivePlugins struct {
 
 // TextExtraction returns the text extraction settings of the policy's plugins as one set, which
 // gives each file the strongest mode that any of them sets for it, or nil when they set none.
-func (c *Config) TextExtraction() TextExtraction { return combineTextExtraction(c.pluginParts()) }
+func (c *Config) TextExtraction() TextExtraction { return combineTextExtraction(c.processingParts()) }
 
 // pluginParts are the plugin sections that apply: those that a chain composed, or the policy's own.
-func (c *Config) pluginParts() []*Plugins {
+func (c *Config) processingParts() []*Processing {
 	switch {
 	case c == nil:
 		return nil
-	case len(c.PluginSources) == 0 && c.Plugins != nil:
-		return []*Plugins{c.Plugins}
+	case len(c.ProcessingSources) == 0 && c.Processing != nil:
+		return []*Processing{c.Processing}
 	}
-	return c.PluginSources
+	return c.ProcessingSources
 }
 
 // combineTextExtraction returns one set that gives each file the strongest mode that the parts
 // set for it, or nil when they set none. A part's media type decides for its files in place of
 // that part's family, so a key combines what each part gives the key's files, and the set shares
 // a single part's settings.
-func combineTextExtraction(parts []*Plugins) TextExtraction {
+func combineTextExtraction(parts []*Processing) TextExtraction {
 	var sets []TextExtraction
 	for _, part := range parts {
 		if part != nil && part.TextExtraction != nil {
@@ -90,13 +90,13 @@ func (c *Config) InputCheck() string {
 	if c.Input != nil && c.Input.ASCIIOnly {
 		return "input.asciiOnly"
 	}
-	for _, part := range c.pluginParts() {
+	for _, part := range c.processingParts() {
 		if part != nil && part.Redaction.Changes(redaction.RequestParts) {
 			return "plugins.redaction"
 		}
 	}
-	for _, plugins := range c.ActiveEncryptedPlugins {
-		if plugins.Units&permissionRedaction != 0 {
+	for _, processing := range c.ActiveEncryptedSections {
+		if processing.Units&permissionRedaction != 0 {
 			return "plugins.redaction"
 		}
 	}
@@ -109,9 +109,9 @@ func (c *Config) InputCheckOrigin() (Origin, bool) {
 		return c.ASCIIOrigin()
 	}
 	first, found := c.RedactionOrigin(redaction.RequestParts)
-	for _, plugins := range c.ActiveEncryptedPlugins {
-		if plugins.Units&permissionRedaction != 0 && (!found || plugins.origin.before(first)) {
-			first, found = plugins.origin, true
+	for _, processing := range c.ActiveEncryptedSections {
+		if processing.Units&permissionRedaction != 0 && (!found || processing.origin.before(first)) {
+			first, found = processing.origin, true
 		}
 	}
 	return first, found
@@ -125,18 +125,18 @@ func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 		first, found = c.InputCheckOrigin()
 		return setting, first, found
 	}
-	reads := func(plugins *Plugins) bool {
-		return plugins != nil && plugins.Screening != nil && slices.ContainsFunc(plugins.Screening.Services, func(service screeningconfig.Service) bool {
+	reads := func(processing *Processing) bool {
+		return processing != nil && processing.Screening != nil && slices.ContainsFunc(processing.Screening.Services, func(service screeningconfig.Service) bool {
 			content, _ := service.SendsContent()
 			return content && service.Performs(screeningconfig.CheckRequest)
 		})
 	}
-	first, found = c.firstPlugins(reads)
-	checks := found || slices.ContainsFunc(c.pluginParts(), reads)
+	first, found = c.firstProcessing(reads)
+	checks := found || slices.ContainsFunc(c.processingParts(), reads)
 	if c != nil {
-		for _, plugins := range c.ActiveEncryptedPlugins {
-			if plugins.Units&permissionScreening != 0 && (!found || plugins.origin.before(first)) {
-				first, found, checks = plugins.origin, true, true
+		for _, processing := range c.ActiveEncryptedSections {
+			if processing.Units&permissionScreening != 0 && (!found || processing.origin.before(first)) {
+				first, found, checks = processing.origin, true, true
 			}
 		}
 	}
@@ -149,16 +149,16 @@ func (c *Config) RequestCheck() (setting string, first Origin, found bool) {
 // RedactionOrigin locates the first policy whose readable plugins.redaction changes or refuses text
 // in one of parts.
 func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {
-	return c.firstPlugins(func(plugins *Plugins) bool { return plugins.Redaction.Changes(parts) })
+	return c.firstProcessing(func(processing *Processing) bool { return processing.Redaction.Changes(parts) })
 }
 
 // firstPlugins locates the first policy whose readable plugins match.
-func (c *Config) firstPlugins(match func(*Plugins) bool) (first Origin, found bool) {
+func (c *Config) firstProcessing(match func(*Processing) bool) (first Origin, found bool) {
 	if c == nil {
 		return first, found
 	}
-	for i, plugins := range c.PluginSources {
-		if origin := c.pluginOrigins[i]; match(plugins) && (!found || origin.before(first)) {
+	for i, processing := range c.ProcessingSources {
+		if origin := c.processingOrigins[i]; match(processing) && (!found || origin.before(first)) {
 			first, found = origin, true
 		}
 	}
@@ -169,41 +169,41 @@ func (c *Config) firstPlugins(match func(*Plugins) bool) (first Origin, found bo
 // that refuses its matches, or a check of a screening service. Settings is the digest of the setting.
 // A refusal carries it in place of the policy, because equal settings of several policies share one
 // matcher and one question.
-type RefusingPlugin struct {
+type RefusingSetting struct {
 	Settings [64]byte
 	Origin   Origin
 }
 
 // RefusingPlugins lists the settings of the plugins that can refuse a request, in the chain's order.
-func (c *Config) RefusingPlugins() []RefusingPlugin {
+func (c *Config) RefusingSettings() []RefusingSetting {
 	if c == nil {
 		return nil
 	}
-	var refusing []RefusingPlugin
-	for i, plugins := range c.PluginSources {
-		if plugins.Redaction.Refuses() {
-			refusing = append(refusing, RefusingPlugin{plugins.Redaction.Digest(), c.pluginOrigins[i]})
+	var refusing []RefusingSetting
+	for i, processing := range c.ProcessingSources {
+		if processing.Redaction.Refuses() {
+			refusing = append(refusing, RefusingSetting{processing.Redaction.Digest(), c.processingOrigins[i]})
 		}
-		if plugins.Screening != nil {
-			for _, service := range plugins.Screening.Services {
+		if processing.Screening != nil {
+			for _, service := range processing.Screening.Services {
 				for _, check := range [...]string{screeningconfig.CheckRequest, screeningconfig.CheckResponse} {
 					if service.Performs(check) {
-						refusing = append(refusing, RefusingPlugin{service.Identity(check), c.pluginOrigins[i]})
+						refusing = append(refusing, RefusingSetting{service.Identity(check), c.processingOrigins[i]})
 					}
 				}
 			}
 		}
 	}
-	slices.SortStableFunc(refusing, func(a, b RefusingPlugin) int { return a.Origin.compare(b.Origin) })
+	slices.SortStableFunc(refusing, func(a, b RefusingSetting) int { return a.Origin.compare(b.Origin) })
 	return refusing
 }
 
 // ExportConfig retains independent destinations from every applicable source. Those that only the
 // policy of a request names are private.
 func (c *Config) ExportConfig() (*exportconfig.Config, error) {
-	parts := c.pluginParts()
+	parts := c.processingParts()
 	for i := range parts {
-		if parts[i] == nil || parts[i].Export == nil || len(c.pluginOrigins) == 0 || c.OriginScope(c.pluginOrigins[i]) != RequestScope {
+		if parts[i] == nil || parts[i].Export == nil || len(c.processingOrigins) == 0 || c.OriginScope(c.processingOrigins[i]) != RequestScope {
 			continue
 		}
 		own := &exportconfig.Config{Destinations: slices.Clone(parts[i].Export.Destinations)}
@@ -211,27 +211,27 @@ func (c *Config) ExportConfig() (*exportconfig.Config, error) {
 			own.Destinations[j].Private = true
 		}
 		parts = slices.Clone(parts)
-		parts[i] = &Plugins{Export: own}
+		parts[i] = &Processing{Export: own}
 	}
 	return combineExports(parts)
 }
 
 // ScreeningConfig asks the services of every applicable source, which must all allow the request.
 func (c *Config) ScreeningConfig() (*screeningconfig.Config, error) {
-	return combineScreenings(c.pluginParts())
+	return combineScreenings(c.processingParts())
 }
 
-func combineExports(parts []*Plugins) (*exportconfig.Config, error) {
-	return combineReceivers(parts, func(p *Plugins) *exportconfig.Config { return p.Export }, exportconfig.Combine)
+func combineExports(parts []*Processing) (*exportconfig.Config, error) {
+	return combineReceivers(parts, func(p *Processing) *exportconfig.Config { return p.Export }, exportconfig.Combine)
 }
 
-func combineScreenings(parts []*Plugins) (*screeningconfig.Config, error) {
-	return combineReceivers(parts, func(p *Plugins) *screeningconfig.Config { return p.Screening }, screeningconfig.Combine)
+func combineScreenings(parts []*Processing) (*screeningconfig.Config, error) {
+	return combineReceivers(parts, func(p *Processing) *screeningconfig.Config { return p.Screening }, screeningconfig.Combine)
 }
 
 // combineReceivers combines what each plugin section names for one plugin, or returns nil when
 // none names anything.
-func combineReceivers[T any](parts []*Plugins, of func(*Plugins) *T, combine func(...*T) (*T, error)) (*T, error) {
+func combineReceivers[T any](parts []*Processing, of func(*Processing) *T, combine func(...*T) (*T, error)) (*T, error) {
 	var configs []*T
 	for _, p := range parts {
 		if p == nil {
@@ -268,17 +268,17 @@ func (e *SectionsError) Unwrap() error { return e.err }
 // redaction.MaxLiteralTotalBytes, and the custom patterns that one redaction
 // policy compiles, counting the exceptions of its redactions and the redactions
 // of its destinations. Each section passed the same bounds alone.
-func CheckSections(sections []*Plugins) error {
-	seen := make(map[*Plugins]bool, len(sections))
+func CheckSections(sections []*Processing) error {
+	seen := make(map[*Processing]bool, len(sections))
 	var literals []redaction.Literal
 	patterns, exceptions := map[string]bool{}, map[string]bool{}
 	var placeholders []string
-	for _, plugins := range sections {
-		if plugins == nil || seen[plugins] {
+	for _, processing := range sections {
+		if processing == nil || seen[processing] {
 			continue
 		}
-		seen[plugins] = true
-		redactions, err := plugins.redactions()
+		seen[processing] = true
+		redactions, err := processing.redactions()
 		if err != nil {
 			return configError("%v", err)
 		}
@@ -328,7 +328,7 @@ func CheckSections(sections []*Plugins) error {
 }
 
 // redactions are the redactions of a plugin section: its own, and those of its export destinations.
-func (p *Plugins) redactions() (redactions []*redactionconfig.Config, err error) {
+func (p *Processing) redactions() (redactions []*redactionconfig.Config, err error) {
 	if p.Redaction != nil {
 		redactions = append(redactions, p.Redaction)
 	}
@@ -350,7 +350,7 @@ func (p *Plugins) redactions() (redactions []*redactionconfig.Config, err error)
 
 // checkPatterns compiles the custom patterns of the section and of its export destinations, with those of
 // their exceptions.
-func (p *Plugins) checkPatterns() error {
+func (p *Processing) checkPatterns() error {
 	if p == nil {
 		return nil
 	}
@@ -377,13 +377,13 @@ func (p *Plugins) checkPatterns() error {
 
 // checkSections bounds a policy with its rules when it compiles.
 func (s *Source) checkSections() error {
-	sections := make([]*Plugins, 0, 1+len(s.Rules))
-	sections = append(sections, s.Config.Plugins)
+	sections := make([]*Processing, 0, 1+len(s.Rules))
+	sections = append(sections, s.Config.Processing)
 	for _, rule := range s.Rules {
-		sections = append(sections, rule.Value.Config.Plugins)
+		sections = append(sections, rule.Value.Config.Processing)
 	}
-	for _, plugins := range sections {
-		if err := plugins.checkPatterns(); err != nil {
+	for _, processing := range sections {
+		if err := processing.checkPatterns(); err != nil {
 			return err
 		}
 	}
@@ -394,27 +394,27 @@ func (s *Source) checkSections() error {
 // in their order, among its plugin sections. Only a gateway reads what an
 // encrypted plugin holds, so each policy that opened one is bounded here with
 // its other sections that apply.
-func (c *Config) WithOpened(opened []*Plugins) (*Config, error) {
+func (c *Config) WithOpened(opened []*Processing) (*Config, error) {
 	out := *c
-	out.PluginSources = append([]*Plugins{}, c.PluginSources...)
-	out.pluginOrigins = append([]Origin{}, c.pluginOrigins...)
+	out.ProcessingSources = append([]*Processing{}, c.ProcessingSources...)
+	out.processingOrigins = append([]Origin{}, c.processingOrigins...)
 	checked := map[int]bool{}
-	for i, plugins := range opened {
-		origin := c.ActiveEncryptedPlugins[i].origin
-		out.PluginSources = append(out.PluginSources, plugins)
-		out.pluginOrigins = append(out.pluginOrigins, origin)
+	for i, processing := range opened {
+		origin := c.ActiveEncryptedSections[i].origin
+		out.ProcessingSources = append(out.ProcessingSources, processing)
+		out.processingOrigins = append(out.processingOrigins, origin)
 		checked[origin.Source] = false
 	}
-	for i, origin := range out.pluginOrigins {
+	for i, origin := range out.processingOrigins {
 		position := origin.Source
 		if done, opened := checked[position]; done || !opened {
 			continue
 		}
 		checked[position] = true
-		var sections []*Plugins
-		for j := i; j < len(out.PluginSources); j++ {
-			if out.pluginOrigins[j].Source == position {
-				sections = append(sections, out.PluginSources[j])
+		var sections []*Processing
+		for j := i; j < len(out.ProcessingSources); j++ {
+			if out.processingOrigins[j].Source == position {
+				sections = append(sections, out.ProcessingSources[j])
 			}
 		}
 		if err := CheckSections(sections); err != nil {

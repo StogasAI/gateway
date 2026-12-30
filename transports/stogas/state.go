@@ -8,9 +8,9 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening"
 )
 
 type contextKey string
@@ -55,13 +55,13 @@ type State struct {
 	// ResponseReadyAt is when the gateway handed the whole response to the client's connection, or stopped
 	// delivery because the client left or its deadline passed, and zero until then. The gateway's own time
 	// ends there, before any wait for the client, and pluginsAtReady is what its plugins had taken by then.
-	ResponseReadyAt time.Time
-	pluginsAtReady  time.Duration
+	ResponseReadyAt   time.Time
+	processingAtReady time.Duration
 	// text counts the reply's text, and classified is what the classifiers of the pair's policy read of it.
 	text       textMeter
 	classified replyClassification
 	// pacing is how long pacing held the stream's first token.
-	pacing *plugins.PacingMetrics
+	pacing *processing.PacingMetrics
 
 	// Signals are the usage that the provider reported, and observedUsage the same once pricing it failed.
 	Signals       Signals
@@ -88,7 +88,7 @@ type Pair struct {
 	PolicyVersions     *billing.LoggedPolicyVersions
 	Authorization      *billing.Authorization
 	RequestParams      billing.RequestParams
-	PluginMetrics      plugins.Metrics
+	ProcessingMetrics  processing.Metrics
 	Execution
 	// promptCache is what the gateway asks this pair's provider to cache (gatewayPromptCache).
 	promptCache string
@@ -119,7 +119,7 @@ func NewState(resolution *catalog.ResolvedRequest, rawAPIKey string) *State {
 	return &State{
 		Arrival:   billing.Arrival{GatewayVersion: GatewayVersion},
 		Pair:      NewPair(resolution),
-		Attempts:  ProviderAttempts{clock: resolution.PluginClock()},
+		Attempts:  ProviderAttempts{clock: resolution.ProcessingClock()},
 		RawAPIKey: rawAPIKey,
 	}
 }
@@ -129,13 +129,13 @@ func NewPair(resolution *catalog.ResolvedRequest) Pair {
 	pair := Pair{Resolution: resolution, Adapter: adapterFor(resolution), reply: newReplyReader(resolution)}
 	// The record takes each plugin's time from the request's plugin clock.
 	if files := resolution.InputFiles(); files.Extracted > 0 {
-		pair.PluginMetrics.TextExtraction = &plugins.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
+		pair.ProcessingMetrics.TextExtraction = &processing.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary != nil {
-		pair.PluginMetrics.Redaction = &plugins.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsRecorded: summary.ItemsRecorded}
+		pair.ProcessingMetrics.Redaction = &processing.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsRecorded: summary.ItemsRecorded}
 	}
 	if added := resolution.AddedInstructions(); added != "" {
-		pair.PluginMetrics.Instructions = &plugins.InstructionsMetrics{Bytes: uint32(min(len(added), math.MaxUint32))}
+		pair.ProcessingMetrics.Instructions = &processing.InstructionsMetrics{Bytes: uint32(min(len(added), math.MaxUint32))}
 	}
 	return pair
 }
@@ -175,19 +175,19 @@ func (s *State) ClientStopped() time.Time {
 // or stopped delivery. The first call counts.
 func (s *State) MarkResponseReady() {
 	if s.ResponseReadyAt.IsZero() {
-		s.ResponseReadyAt, s.pluginsAtReady = time.Now(), s.Resolution.PluginClock().Total()
+		s.ResponseReadyAt, s.processingAtReady = time.Now(), s.Resolution.ProcessingClock().Total()
 	}
 }
 
 // pluginTimeOutsideCalls is the part of the gateway's own time that plugins took: before the first provider
 // call, and after the last one until the response was ready. Work that only the record needs, such as naming
 // the language of a reply that broke off, comes after that and keeps no client waiting.
-func (s *State) pluginTimeOutsideCalls() time.Duration {
-	took := s.pluginsAtReady
+func (s *State) processingTimeOutsideCalls() time.Duration {
+	took := s.processingAtReady
 	if s.ResponseReadyAt.IsZero() {
-		took = s.Resolution.PluginClock().Total()
+		took = s.Resolution.ProcessingClock().Total()
 	}
-	return s.Attempts.pluginTimeOutside(took)
+	return s.Attempts.processingTimeOutside(took)
 }
 
 // repliedWhole reports a reply that came to its end: one that is not streamed, or a stream that ended as its

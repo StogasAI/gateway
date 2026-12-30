@@ -93,7 +93,7 @@ func TestLanguageExamplesCompileAndShowEverySettingAndFunction(t *testing.T) {
 		compile(fmt.Sprintf(`{"routing":{"sort":[{"by":%q}]}}`, sort))
 	}
 	// Limits and delegation have examples of their own, and an encrypted plugin sets the plugin.
-	settings |= permissionLimits | permissionDelegation | permissionEncryptedPlugins
+	settings |= permissionLimits | permissionDelegation | permissionEncrypted
 	for name, permission := range permissionSections {
 		if permission&^settings != 0 {
 			t.Errorf("no example sets all of %s", name)

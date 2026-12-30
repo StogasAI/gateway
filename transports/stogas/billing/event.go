@@ -14,7 +14,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/money"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 const (
@@ -42,7 +42,7 @@ type EventInput struct {
 	ClientStoppedAt    time.Time
 	CatalogVersion     uint64
 	Meters             EventMeters
-	Plugins            plugins.Metrics
+	Processing         processing.Metrics
 	ProviderAttempts   []ProviderAttemptInput
 	RateLimitWait      time.Duration
 	// FirstOutputAt is when the provider's first output arrived, and FirstTokenAt and FirstAnswerAt when
@@ -61,8 +61,8 @@ type EventInput struct {
 	// PluginTimeOutsideCalls is the time that plugins took before the first provider call and
 	// after the last, and ResponseReadyAt when the response was ready for the client, or zero.
 	// The gateway's own time leaves out both the plugins' time and any wait for the client.
-	PluginTimeOutsideCalls time.Duration
-	ResponseReadyAt        time.Time
+	ProcessingTimeOutsideCalls time.Duration
+	ResponseReadyAt            time.Time
 }
 
 type ProviderAttemptInput struct {
@@ -212,7 +212,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 			CacheWriteOverheadUSD: cacheWriteOverheadUSD,
 			Meters:                pricing,
 		},
-		Plugins:        input.Plugins,
+		Processing:     input.Processing,
 		GatewayVersion: strings.TrimSpace(input.GatewayVersion),
 	}, nil
 }
@@ -286,7 +286,7 @@ func requestGatewayTime(input EventInput, startedAt, finishedAt time.Time) uint3
 		end := start + min(max(last.CompletedAt.Sub(last.StartedAt), 0), total-start)
 		outside = min(first, span) + max(span-end, 0)
 	}
-	return plugins.Microseconds(outside - max(input.RateLimitWait, 0) - max(input.PluginTimeOutsideCalls, 0))
+	return processing.Microseconds(outside - max(input.RateLimitWait, 0) - max(input.ProcessingTimeOutsideCalls, 0))
 }
 
 // requestRateLimitWait ends by the start of the first provider call, which the wait held.

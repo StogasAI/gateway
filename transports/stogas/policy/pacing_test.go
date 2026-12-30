@@ -11,8 +11,10 @@ import (
 // The longest interval that any policy of a chain sets wins, so a key or a request cannot remove or
 // shorten what an organization requires. A requirement replaces a default, as for every plugin.
 func TestPacingOfEveryPolicyCombines(t *testing.T) {
-	plugin := func(pacing string) string { return `{"plugins":{"pacing":` + pacing + `}}` }
-	every := func(milliseconds int) string { return plugin(fmt.Sprintf(`{"intervalMilliseconds":%d}`, milliseconds)) }
+	section := func(pacing string) string { return `{"plugins":{"pacing":` + pacing + `}}` }
+	every := func(milliseconds int) string {
+		return section(fmt.Sprintf(`{"intervalMilliseconds":%d}`, milliseconds))
+	}
 	inRule := func(rule, pacing string) string {
 		return `{"rules":{"paced":{` + rule + `,"plugins":{"pacing":` + pacing + `}}}}`
 	}
@@ -25,10 +27,10 @@ func TestPacingOfEveryPolicyCombines(t *testing.T) {
 		"a key":                  {[]string{`{}`, every(100)}, 100},
 		"a shorter one":          {[]string{every(100), every(50)}, 100},
 		"a longer one":           {[]string{every(100), every(250)}, 250},
-		"an empty one":           {[]string{every(100), plugin(`{}`)}, 100},
+		"an empty one":           {[]string{every(100), section(`{}`)}, 100},
 		"a default":              {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`)}, 100},
 		"a requirement replaces": {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), every(50)}, 50},
-		"an empty one replaces":  {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), plugin(`{}`)}, 0},
+		"an empty one replaces":  {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), section(`{}`)}, 0},
 		"another plugin's requirement leaves the default": {[]string{inRule(`"mode":"default"`, `{"intervalMilliseconds":100}`), `{"plugins":{"promptCaching":"off"}}`}, 100},
 		"a rule that applies":                             {[]string{inRule(`"when":"request.interface == 'messages'"`, `{"intervalMilliseconds":100}`)}, 100},
 		"a rule that does not":                            {[]string{inRule(`"when":"request.interface == 'responses'"`, `{"intervalMilliseconds":100}`)}, 0},
@@ -56,12 +58,12 @@ func TestPacingOfEveryPolicyCombines(t *testing.T) {
 		})
 	}
 	for _, pacing := range []string{`true`, `100`, `{"interval":100}`, `{"intervalMilliseconds":"100"}`, `{"intervalMilliseconds":100,"block":64}`, `{"intervalMilliseconds":0}`, `{"intervalMilliseconds":49}`, `{"intervalMilliseconds":2001}`, `{"intervalMilliseconds":1.5}`} {
-		if _, err := CompileSource([]byte(plugin(pacing))); err == nil {
+		if _, err := CompileSource([]byte(section(pacing))); err == nil {
 			t.Errorf("%s compiled", pacing)
 		}
 	}
 	for _, pacing := range []string{`{}`, `{"intervalMilliseconds":50}`, `{"intervalMilliseconds":2000}`} {
-		if _, err := CompileSource([]byte(plugin(pacing))); err != nil {
+		if _, err := CompileSource([]byte(section(pacing))); err != nil {
 			t.Errorf("%s: %v", pacing, err)
 		}
 	}

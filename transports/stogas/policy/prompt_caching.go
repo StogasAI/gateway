@@ -25,15 +25,15 @@ func (c *Config) PromptCaching() string {
 	if c == nil {
 		return ""
 	}
-	parts := c.PluginSources
-	if len(parts) == 0 && c.Plugins != nil {
-		parts = []*Plugins{c.Plugins}
+	parts := c.ProcessingSources
+	if len(parts) == 0 && c.Processing != nil {
+		parts = []*Processing{c.Processing}
 	}
 	return combinePromptCaching(parts)
 }
 
 // combinePromptCaching returns the strongest mode that the parts set, or "" where none sets one.
-func combinePromptCaching(parts []*Plugins) string {
+func combinePromptCaching(parts []*Processing) string {
 	mode := ""
 	for _, part := range parts {
 		if part != nil && slices.Index(promptCachingModes, part.PromptCaching) > slices.Index(promptCachingModes, mode) {

@@ -17,7 +17,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/exporter"
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
 	"net"
 	"net/http"
 	"sync/atomic"

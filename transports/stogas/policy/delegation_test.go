@@ -431,9 +431,9 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 // An encrypted plugin needs permission for that plugin and for encrypted
 // plugins, which hides its settings from the parent. Its purpose keeps the ciphertext
 // to that plugin, so no other plugin's permission is needed.
-func TestEncryptedPluginNeedsItsSectionAndEncryptedPlugins(t *testing.T) {
+func TestAnEncryptedSectionNeedsItsPermissionAndEncrypted(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
-	plugins := map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}}
+	processing := map[string]any{"redaction": map[string]any{"encrypted": fixture.Envelope}}
 	for permission, allowed := range map[string]bool{
 		"plugins": true, "plugins.redaction plugins.encrypted": true,
 		"plugins.redaction": false, "plugins.export plugins.encrypted": false, "plugins.encrypted": false,
@@ -442,7 +442,7 @@ func TestEncryptedPluginNeedsItsSectionAndEncryptedPlugins(t *testing.T) {
 		parent, _ := json.Marshal(map[string]any{
 			"delegation": map[string]any{"keys": map[string]any{"allow": permission}, "requests": map[string]any{"allow": permission}},
 		})
-		for _, child := range []map[string]any{{"plugins": plugins}, {"rules": map[string]any{"private": map[string]any{"plugins": plugins}}}} {
+		for _, child := range []map[string]any{{"plugins": processing}, {"rules": map[string]any{"private": map[string]any{"plugins": processing}}}} {
 			config, _ := json.Marshal(child)
 			entries := []InspectionSource{{Scope: OrganizationScope, Config: parent}, {Scope: KeyScope, Config: config}}
 			_, err := InspectSources(entries, &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)})
@@ -454,7 +454,7 @@ func TestEncryptedPluginNeedsItsSectionAndEncryptedPlugins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config, _ := json.Marshal(map[string]any{"plugins": plugins})
+		config, _ := json.Marshal(map[string]any{"plugins": processing})
 		request, err := CompileRequest(config, fixture.OrganizationID, customerkey.Keys{"test": key})
 		if err != nil {
 			t.Fatal(err)

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 // Response healing repairs the JSON text of a reply, as OpenRouter's plugin of the same name does
@@ -78,8 +78,8 @@ func HealReply(state *State, reply *schemas.BifrostResponse, reserve func(int) e
 		}
 	}
 	took := time.Since(startedAt)
-	state.Resolution.PluginClock().Add(plugins.ResponseHealing, took)
-	state.PluginMetrics.ResponseHealing = &plugins.ResponseHealingMetrics{Repaired: repaired, DurationUS: plugins.Microseconds(took)}
+	state.Resolution.ProcessingClock().Add(processing.ResponseHealing, took)
+	state.ProcessingMetrics.ResponseHealing = &processing.ResponseHealingMetrics{Repaired: repaired, DurationUS: processing.Microseconds(took)}
 	return healed
 }
 

@@ -81,14 +81,14 @@ func TestSealedValuesOpenInTheirPlace(t *testing.T) {
 			t.Fatal(err)
 		}
 		var urls []string
-		for _, sent := range source.Config.Plugins.Export.Destinations {
+		for _, sent := range source.Config.Processing.Export.Destinations {
 			urls = append(urls, sent.URL)
 		}
 		slices.Sort(urls)
 		if !slices.Equal(urls, []string{"https://audit.example.com/b", "https://logs.example.com/a?token=secret"}) {
 			t.Fatalf("destinations %v", urls)
 		}
-		literals, _ := json.Marshal(source.Config.Plugins.Redaction)
+		literals, _ := json.Marshal(source.Config.Processing.Redaction)
 		if !strings.Contains(strings.ToLower(string(literals)), "project falcon") {
 			t.Fatalf("redaction %s", literals)
 		}
@@ -102,7 +102,7 @@ func TestTheSealedRedactionOfADestination(t *testing.T) {
 	rand.Read(root)
 	keys := sealTestKeys(t, map[string][]byte{"root": root})
 	const purpose = "plugins/export/destinations/redaction"
-	want, err := ruleSource(t, `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}]}}}`).Config.Plugins.Export.Destinations[0].Redaction.ForRecords()
+	want, err := ruleSource(t, `{"plugins":{"export":{"destinations":[{"url":"https://logs.example.com","redaction":{"presets":["email_address"],"literals":[{"values":["Project Falcon"]}]}}]}}}`).Config.Processing.Export.Destinations[0].Redaction.ForRecords()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestTheSealedRedactionOfADestination(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if got := source.Config.Plugins.Export.Destinations[0].Redaction.Digest(); got != want.Digest() {
+		if got := source.Config.Processing.Export.Destinations[0].Redaction.Digest(); got != want.Digest() {
 			t.Errorf("%s opened as another redaction", name)
 		}
 	}
@@ -192,14 +192,14 @@ func TestSealedHeadersNeedTheirURL(t *testing.T) {
 	root := make([]byte, 32)
 	rand.Read(root)
 	for _, receivers := range []string{"export/destinations", "screening/services"} {
-		plugin, list, _ := strings.Cut(receivers, "/")
+		section, list, _ := strings.Cut(receivers, "/")
 		headers := sealTest(t, root, "org", "plugins/"+receivers+"/headers", `{"Authorization":"Bearer secret"}`)
 		value := sealTest(t, root, "org", "plugins/"+receivers+"/headers/Authorization", `"Bearer secret"`)
-		section := func(headers string) string {
-			return `{"plugins":{"` + plugin + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}`
+		source := func(headers string) string {
+			return `{"plugins":{"` + section + `":{"` + list + `":[{"url":"https://logs.example.com","headers":` + headers + `}]}}}`
 		}
-		want := "encrypt the headers in plugins." + plugin + "." + list + " together with their url"
-		for _, raw := range []string{section(headers), section(`{"Authorization":` + value + `}`), `{"rules":{"eu":` + section(headers) + `}}`} {
+		want := "encrypt the headers in plugins." + section + "." + list + " together with their url"
+		for _, raw := range []string{source(headers), source(`{"Authorization":` + value + `}`), `{"rules":{"eu":` + source(headers) + `}}`} {
 			if _, err := ParseSourceDocument([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("accepted headers apart from their url: %v", err)
 			}
@@ -235,7 +235,7 @@ func TestSealedScreeningServicesOpen(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if services, _ := json.Marshal(source.Config.Plugins.Screening.Services); string(services) != want {
+		if services, _ := json.Marshal(source.Config.Processing.Screening.Services); string(services) != want {
 			t.Fatalf("services %s, want %s", services, want)
 		}
 	}

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 func classificationPolicy(t *testing.T, raw string) *policy.Config {
@@ -99,7 +99,7 @@ func TestInputClassificationTime(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if took := resolved.PluginClock().Took(plugins.Classification); (took > 0) != test.counted {
+		if took := resolved.ProcessingClock().Took(processing.Classification); (took > 0) != test.counted {
 			t.Fatalf("%s: classification took %s", test.policy, took)
 		}
 	}

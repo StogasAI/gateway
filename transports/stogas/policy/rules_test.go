@@ -177,7 +177,7 @@ func TestAPolicySavedAtTwoScopesRunsItsExpressionsOnce(t *testing.T) {
 		t.Fatalf("filter %d of %d: %v", at, len(config.Routing.Query.Filters), err)
 	}
 	active, err := config.Activate(values)
-	if err != nil || active.Input == nil || !active.Input.ASCIIOnly || len(active.PluginSources) == 0 {
+	if err != nil || active.Input == nil || !active.Input.ASCIIOnly || len(active.ProcessingSources) == 0 {
 		t.Fatalf("active %+v: %v", active, err)
 	}
 	if spent := values.budget.policy(source.work).total; spent < 60_000 || spent > 61_000 {
@@ -256,14 +256,14 @@ func TestRulesDefaultsAndRequirementsAreOrderIndependent(t *testing.T) {
 			if name == "chat_completions" {
 				preset = "credit_card_number"
 			}
-			if len(active.PluginSources) != 1 || active.PluginSources[0].Redaction.Presets[0] != preset || active.Routing.Query.OrderBy[0].By != "provider.id" {
+			if len(active.ProcessingSources) != 1 || active.ProcessingSources[0].Redaction.Presets[0] != preset || active.Routing.Query.OrderBy[0].By != "provider.id" {
 				t.Fatalf("wrong settings for %s: %+v", name, active)
 			}
 			if len(active.Routing.Query.Filters) != 1 {
 				t.Fatal("required filter was lost while replacing defaults")
 			}
 		}
-		if org.Config.Input != nil || org.Config.Plugins != nil || role.Config.Input != nil {
+		if org.Config.Input != nil || org.Config.Processing != nil || role.Config.Input != nil {
 			t.Fatal("activation mutated a cached source")
 		}
 	}
@@ -402,8 +402,8 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 				t.Fatalf("required=%v: classifiers %q", withRequired, active.Classification())
 			}
 			hasPreset := false
-			for _, plugins := range active.PluginSources {
-				hasPreset = hasPreset || len(plugins.Redaction.Presets) > 0
+			for _, processing := range active.ProcessingSources {
+				hasPreset = hasPreset || len(processing.Redaction.Presets) > 0
 			}
 			if hasPreset != withRequired {
 				t.Fatal("wrong redaction requirement")
@@ -769,7 +769,7 @@ func TestReplacedDefaultsNameTheRequirementOnEachDeployment(t *testing.T) {
 		}
 		// What the list names is what composition dropped.
 		replaced := slices.ContainsFunc(active.ReplacedDefaults(), func(r ReplacedDefault) bool { return r.Default.Rule == "private" })
-		if opaque := len(active.ActiveEncryptedPlugins) > 0; provider != "openai" && opaque == replaced {
+		if opaque := len(active.ActiveEncryptedSections) > 0; provider != "openai" && opaque == replaced {
 			t.Errorf("%s: encrypted default applies %v, listed as replaced %v", provider, opaque, replaced)
 		}
 	}
@@ -787,7 +787,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		kinds |= setting.kind
 		names = append(names, setting.name)
 	}
-	if want := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncryptedPlugins; kinds != want {
+	if want := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncrypted; kinds != want {
 		t.Fatalf("named kinds %b, want %b", kinds, want)
 	}
 	if want := []string{

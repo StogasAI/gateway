@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/maximhq/bifrost/transports/stogas/plugins/screening/screeningconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 // Every policy's services must allow a request, so a policy adds services and never takes away or
@@ -59,7 +59,7 @@ func TestServicesOfEveryPolicyScreen(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			inspected, err := inspectionPlugins(active.PluginSources)
+			inspected, err := inspectionProcessing(active.ProcessingSources)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -118,17 +118,17 @@ func TestServicesBoundEachPolicy(t *testing.T) {
 		t.Fatalf("a repeated service counted twice: %v", err)
 	}
 	// Only a gateway reads what a policy encrypts, so it counts that when a request opens it.
-	opened := &Plugins{Screening: &screeningconfig.Config{Services: []screeningconfig.Service{{URL: "https://sealed.example/"}}}}
-	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 1}}}
-	active, err := combined.WithOpened([]*Plugins{opened})
+	opened := &Processing{Screening: &screeningconfig.Config{Services: []screeningconfig.Service{{URL: "https://sealed.example/"}}}}
+	combined.ActiveEncryptedSections = []EncryptedSections{{origin: Origin{Source: 1}}}
+	active, err := combined.WithOpened([]*Processing{opened})
 	if err != nil {
 		t.Fatalf("the key's policy kept to its own services: %v", err)
 	}
 	if services, err := active.ScreeningConfig(); err != nil || len(services.Services) != 10 {
 		t.Fatalf("an opened service was lost: %v, %v", services, err)
 	}
-	combined.ActiveEncryptedPlugins = []EncryptedPlugins{{origin: Origin{Source: 0}}}
-	if _, err := combined.WithOpened([]*Plugins{opened}); !errors.As(err, &sections) || sections.Scope != OrganizationScope {
+	combined.ActiveEncryptedSections = []EncryptedSections{{origin: Origin{Source: 0}}}
+	if _, err := combined.WithOpened([]*Processing{opened}); !errors.As(err, &sections) || sections.Scope != OrganizationScope {
 		t.Fatalf("the organization's policy opened a ninth service: %v", err)
 	}
 }

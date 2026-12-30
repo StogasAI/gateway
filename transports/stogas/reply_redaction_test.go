@@ -15,8 +15,8 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
 	"github.com/maximhq/bifrost/transports/stogas/replybody"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -191,7 +191,7 @@ func TestReplyRedactionChangesAStreamedChatReply(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("deltas\n  got %q\n want %q", got, want)
 	}
-	if metrics := reply.state.PluginMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 5 || metrics.ItemsRestored != 3 {
+	if metrics := reply.state.ProcessingMetrics.Redaction; metrics == nil || metrics.ResponseItemsRedacted != 5 || metrics.ItemsRestored != 3 {
 		t.Errorf("metrics = %+v", metrics)
 	}
 }
@@ -457,7 +457,7 @@ func TestReplyRedactionStreamsAReplyThatOnlyRestores(t *testing.T) {
 				t.Errorf("%s: chunk %d = %q, want %q", name, index, got, step.want)
 			}
 		}
-		if metrics := reply.state.PluginMetrics.Redaction; metrics == nil || metrics.ItemsRestored == 0 || metrics.ItemsRestored > 2 {
+		if metrics := reply.state.ProcessingMetrics.Redaction; metrics == nil || metrics.ItemsRestored == 0 || metrics.ItemsRestored > 2 {
 			t.Errorf("%s: metrics = %+v", name, metrics)
 		}
 	}
@@ -951,7 +951,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 						if size < 64 && held == (early > 0) {
 							t.Errorf("%s: the client had %d chunks when the stream ended", label, early)
 						}
-						streamed, unstreamed := *reply.state.pluginMetrics().Redaction, *whole.state.pluginMetrics().Redaction
+						streamed, unstreamed := *reply.state.processingMetrics().Redaction, *whole.state.processingMetrics().Redaction
 						if streamed.ResponseDurationUS == 0 || unstreamed.ResponseDurationUS == 0 {
 							t.Errorf("%s: metrics = %+v and %+v, want the time of each", label, streamed, unstreamed)
 						}

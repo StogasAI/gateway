@@ -14,8 +14,8 @@ import (
 	"cel.dev/cel-go/common/ast"
 	"cel.dev/cel-go/common/types"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles/filetype"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction"
-	"github.com/maximhq/bifrost/transports/stogas/plugins/redaction/redactionconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
 // Inspection shares the execution compiler. Persistence, resource access and
@@ -189,8 +189,8 @@ type Inspector struct {
 	entries        []InspectionSource
 	documents      []*SourceDocument
 	sources        []ScopedSource
-	plugins        map[[64]byte]*Plugins
-	envelopes      map[[64]byte]encryptedPlugin
+	processing     map[[64]byte]*Processing
+	envelopes      map[[64]byte]encryptedSection
 	seen           map[[64]byte]int
 	edit           *InspectionEdit
 	omitCiphertext bool
@@ -199,7 +199,7 @@ type Inspector struct {
 // omitCiphertext lets bindings retain input envelopes in their host instead of
 // copying them through the combined result. Source digests still cover them.
 func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
-	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), plugins: make(map[[64]byte]*Plugins), envelopes: make(map[[64]byte]encryptedPlugin)}
+	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), processing: make(map[[64]byte]*Processing), envelopes: make(map[[64]byte]encryptedSection)}
 }
 
 func (v *Inspector) Add(entry InspectionSource) error {
@@ -218,7 +218,7 @@ func (v *Inspector) Add(entry InspectionSource) error {
 			return err
 		}
 		// The edited source gets a save's checks, so the preview fails where saving it would.
-		source, err = document.compile(v.plugins, &celCompiler{prepare: v.edit.covers(entry)})
+		source, err = document.compile(v.processing, &celCompiler{prepare: v.edit.covers(entry)})
 		if err != nil {
 			return err
 		}
@@ -244,12 +244,12 @@ func (v *Inspector) Add(entry InspectionSource) error {
 					rule.source.encrypted[i].skeleton, rule.source.encrypted[i].sealed = nil, nil
 				}
 				if v.omitCiphertext {
-					var plugins map[string]json.RawMessage
-					if json.Unmarshal(rule.fields["plugins"], &plugins) == nil {
-						for _, plugin := range rule.source.encrypted {
-							plugins[plugin.name] = json.RawMessage(`{"encrypted":{}}`)
+					var processing map[string]json.RawMessage
+					if json.Unmarshal(rule.fields["plugins"], &processing) == nil {
+						for _, section := range rule.source.encrypted {
+							processing[section.name] = json.RawMessage(`{"encrypted":{}}`)
 						}
-						rule.fields["plugins"] = canonicalObject(plugins)
+						rule.fields["plugins"] = canonicalObject(processing)
 					}
 				}
 			}
@@ -418,13 +418,13 @@ func (v *Inspector) Finish() (*Inspection, error) {
 		if settings&permissionDropParameters != 0 {
 			routing["dropParameters"] = compiled.Routing.DropParameters
 		}
-		for _, plugin := range document.encrypted {
+		for _, section := range document.encrypted {
 			// Null when the host restores the plugin as it was saved.
 			var config json.RawMessage
-			if plugin.skeleton != nil {
-				config = json.RawMessage(plugin.skeleton)
+			if section.skeleton != nil {
+				config = json.RawMessage(section.skeleton)
 			}
-			opaque = append(opaque, map[string]any{"policy": inspectionReference(entry), "plugin": plugin.name, "config": config})
+			opaque = append(opaque, map[string]any{"policy": inspectionReference(entry), "plugin": section.name, "config": config})
 		}
 	}
 	if len(routing) > 0 {
@@ -439,12 +439,12 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if setBy := inspectionSetBy(entries, sources, compiled); len(setBy) > 0 {
 		effective["setBy"] = setBy
 	}
-	plugins, err := inspectionPlugins(compiled.PluginSources)
+	processing, err := inspectionProcessing(compiled.ProcessingSources)
 	if err != nil {
 		return nil, err
 	}
-	if plugins != nil {
-		effective["plugins"] = plugins
+	if processing != nil {
+		effective["plugins"] = processing
 	}
 	if len(opaque) > 0 {
 		effective["uncheckedPlugins"] = opaque
@@ -483,21 +483,21 @@ func inspectionReference(entry InspectionSource) map[string]any {
 // inspectedPlugins are the plugins that a request's policies combine to. Redactions combine by the
 // parts they read, what a match does, its placeholder and the values they leave, so the view lists one
 // redaction for each.
-type inspectedPlugins struct {
-	*Plugins
+type inspectedProcessing struct {
+	*Processing
 	Redactions []*redactionconfig.Config `json:"redactions,omitempty"`
 }
 
-func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
+func inspectionProcessing(parts []*Processing) (*inspectedProcessing, error) {
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	plugins := &Plugins{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts), Instructions: combineInstructions(parts)}
+	processing := &Processing{TextExtraction: combineTextExtraction(parts), PromptCaching: combinePromptCaching(parts), Classification: combineClassification(parts), Pacing: combinePacing(parts), Instructions: combineInstructions(parts)}
 	var err error
-	if plugins.Export, err = combineExports(parts); err != nil {
+	if processing.Export, err = combineExports(parts); err != nil {
 		return nil, err
 	}
-	if plugins.Screening, err = combineScreenings(parts); err != nil {
+	if processing.Screening, err = combineScreenings(parts); err != nil {
 		return nil, err
 	}
 	type union struct {
@@ -530,7 +530,7 @@ func inspectionPlugins(parts []*Plugins) (*inspectedPlugins, error) {
 		}
 		combined.Literals = append(combined.Literals, own.Literals...)
 	}
-	inspected := &inspectedPlugins{Plugins: plugins}
+	inspected := &inspectedProcessing{Processing: processing}
 	for _, key := range slices.Sorted(maps.Keys(unions)) {
 		combined := unions[key]
 		combined.Presets = slices.AppendSeq([]string{}, maps.Keys(combined.presets))
@@ -603,13 +603,13 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 	}
 	// These plugins name the policies whose settings for them combine. A required plugin replaces
 	// the defaults of that plugin alone.
-	for _, plugin := range []struct {
+	for _, section := range []struct {
 		setting string
 		unit    Permission
 	}{{"plugins.classification", permissionClassification}, {"plugins.export", permissionExport}, {"plugins.instructions", permissionInstructions}, {"plugins.pacing", permissionPacing}, {"plugins.redaction", permissionRedaction}, {"plugins.screening", permissionScreening}} {
-		for _, part := range compiled.PluginSources {
-			if part.units()&plugin.unit != 0 {
-				add(plugin.setting, plugin.unit, true, always)
+		for _, part := range compiled.ProcessingSources {
+			if part.units()&section.unit != 0 {
+				add(section.setting, section.unit, true, always)
 				break
 			}
 		}
@@ -639,8 +639,8 @@ func inspectionSetBy(entries []InspectionSource, sources []ScopedSource, compile
 		}
 	}
 	// The strongest prompt caching mode wins, so it names the first policy that sets that mode.
-	if mode := combinePromptCaching(compiled.PluginSources); mode != "" {
-		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Plugins != nil && c.Plugins.PromptCaching == mode })
+	if mode := combinePromptCaching(compiled.ProcessingSources); mode != "" {
+		add("plugins.promptCaching", permissionPromptCaching, false, func(c *Config) bool { return c.Processing != nil && c.Processing.PromptCaching == mode })
 	}
 	if len(compiled.Routing.Nodes) > 0 {
 		add("routing.nodes", permissionNodes, true, func(c *Config) bool { return len(c.Routing.Nodes) > 0 })
