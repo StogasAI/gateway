@@ -21,8 +21,8 @@ import (
 )
 
 // outputStart is the position of the provider's event whose output is a stream's first chunk, of
-// the one that holds its first token, the model's first reasoning or answer, and of the one that
-// holds its first answer token.
+// the one that holds its first token, the model's first step or answer, and of the one that holds
+// its first answer token.
 type outputStart struct{ chunk, token, answer int }
 
 // never marks a stream without such output.
@@ -48,7 +48,7 @@ func recordedOutputStart(t *testing.T, recorded providerExchange, form clientFor
 		if kind != noOutput && start.chunk == never {
 			start.chunk = event
 		}
-		if kind >= reasoningOutput && start.token == never {
+		if kind >= stepOutput && start.token == never {
 			start.token = event
 		}
 		if kind == answerOutput && start.answer == never {
@@ -148,28 +148,28 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/eager-input-streaming: stream":                                         {1, 1, 1},
 		"anthropic/eager-input-streaming: stream of a strict tool":                        {1, 1, 1},
 		"anthropic/eager-input-streaming: stream cut inside the call":                     {1, 1, 1},
-		"anthropic/mcp-connector: call streamed":                                          {1, 1, 1},
-		"anthropic/server-tool-results: two web fetches at once, streamed":                {1, 1, 1},
-		"anthropic/server-tool-results: web fetch outside the tool domains, streamed":     {1, 1, 1},
+		"anthropic/mcp-connector: call streamed":                                          {1, 1, 13},
+		"anthropic/server-tool-results: two web fetches at once, streamed":                {1, 1, 27},
+		"anthropic/server-tool-results: web fetch outside the tool domains, streamed":     {1, 1, 17},
 		"anthropic/server-tool-results: web fetch beside a client tool, streamed":         {1, 1, 1},
 		"anthropic/server-tool-results: two web fetches beside a client tool, streamed":   {1, 1, 1},
 		"anthropic/server-tool-results: web search beside a client tool, streamed":        {1, 1, 1},
-		"anthropic/server-tool-results: web fetch cut at the output limit, streamed":      {1, 1, 1},
-		"anthropic/server-tool-results: web search cut at the output limit, streamed":     {1, 1, 1},
-		"anthropic/server-tool-results: code execution cut at the output limit, streamed": {1, 1, 1},
-		"anthropic/server-tool-results: MCP cut at the output limit, streamed":            {1, 1, 1},
-		"anthropic/server-tool-results: code run, streamed":                               {1, 1, 1},
+		"anthropic/server-tool-results: web fetch cut at the output limit, streamed":      {1, 1, never},
+		"anthropic/server-tool-results: web search cut at the output limit, streamed":     {1, 1, never},
+		"anthropic/server-tool-results: code execution cut at the output limit, streamed": {1, 1, never},
+		"anthropic/server-tool-results: MCP cut at the output limit, streamed":            {1, 1, never},
+		"anthropic/server-tool-results: code run, streamed":                               {1, 1, 8},
 		"anthropic/server-tool-results: web fetch result sent back, streamed":             {3, 3, 3},
 		"anthropic/service-tiers: auto streamed":                                          {3, 3, 3},
 		"anthropic/cache-diagnostics: streamed":                                           {3, 3, 3},
 		"anthropic/safeguards: streamed":                                                  {1, 1, 1},
 		"azure/claude-safeguards: streamed":                                               {1, 1, 1},
 		"anthropic/tool-choice: a client tool beside another, streamed":                   {1, 1, 1},
-		"anthropic/tool-choice: web fetch before a client tool, streamed":                 {1, 1, 1},
+		"anthropic/tool-choice: web fetch before a client tool, streamed":                 {1, 1, 16},
 		"anthropic/tool-search: a reference to the deferred tool, streamed":               {1, 1, 1},
-		"anthropic/web-fetch-call-replay: fetch streamed":                                 {1, 1, 1},
-		"anthropic/web-search-call-replay: search streamed":                               {1, 1, 1},
-		"anthropic/web-search-dynamic-filtering: filtered streamed":                       {1, 1, 1},
+		"anthropic/web-fetch-call-replay: fetch streamed":                                 {1, 1, 17},
+		"anthropic/web-search-call-replay: search streamed":                               {1, 1, 18},
+		"anthropic/web-search-dynamic-filtering: filtered streamed":                       {1, 1, 53},
 		"aws/eager-input-streaming: stream":                                               {1, 1, 1},
 		"aws/eager-input-streaming: stream of a strict tool":                              {1, 1, 1},
 		"aws/eager-input-streaming: stream cut inside the call":                           {1, 1, 1},
@@ -188,13 +188,13 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"azure/eager-input-streaming: stream (Chat Completions)":                          {1, 1, 1},
 		"azure/eager-input-streaming: stream of a strict tool (Chat Completions)":         {1, 1, 1},
 		"azure/eager-input-streaming: stream cut inside the call (Chat Completions)":      {1, 1, 1},
-		"anthropic/own-tool-search: a BM25 search, streamed":                              {1, 1, 1},
+		"anthropic/own-tool-search: a BM25 search, streamed":                              {1, 1, 11},
 		"anthropic/own-tool-search: a search beside a client tool, streamed":              {1, 1, 1},
 		"anthropic/memory-and-toolsets: a memory call, streamed":                          {1, 1, 1},
 		"anthropic/memory-and-toolsets: a computer call, streamed":                        {1, 1, 1},
 		"anthropic/memory-and-toolsets: a browser call, streamed":                         {1, 1, 1},
 		// The tools that an MCP server lists are no output of the model.
-		"anthropic/mcp-tool-listing: listing streamed": {1, 3, 3},
+		"anthropic/mcp-tool-listing: listing streamed": {1, 3, 14},
 		// A call that waited in Claude's last reply opens this one with its result, which the client
 		// has once its block ends. The model's own output follows.
 		"anthropic/server-tool-results: web fetch run, streamed":            {2, 8, 8},
@@ -203,13 +203,13 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"anthropic/own-tool-search: the search run, streamed":               {2, 8, 8},
 		// Thinking that the reply leaves out is its signature alone, which counts once its block ends.
 		"anthropic/prompt-cache-lifetimes: read again streamed":     {5, never, never},
-		"anthropic/own-tool-search: a regex search, streamed":       {5, 6, 6},
-		"anthropic/own-tool-search: two searches at once, streamed": {5, 6, 6},
+		"anthropic/own-tool-search: a regex search, streamed":       {5, 6, 14},
+		"anthropic/own-tool-search: two searches at once, streamed": {5, 6, 24},
 		// The titles of Claude's thinking stream as the thinking's text, after an empty one.
 		"anthropic/thinking-titles: with the beta":                                 {4, 4, 8},
 		"anthropic/prompt-cache-lifetimes: read again streamed (Chat Completions)": {4, never, never},
 		"anthropic/server-tool-results: code beside a client tool, streamed":       {5, 6, 6},
-		"anthropic/web-dynamic-filtering: filtered streamed":                       {5, 6, 6},
+		"anthropic/web-dynamic-filtering: filtered streamed":                       {5, 6, 33},
 
 		// A Chat stream starts with its role. Some models on Amazon Bedrock send empty chunks while
 		// they reason or write a call, and Nemotron a line break.
@@ -280,10 +280,10 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 
 		// Gemini sends no event before its first text, thought or call, also of a tool of its own.
 		"google-ai-studio/generate-content-code-execution: a stream":                                         {0, 0, 0},
-		"google-ai-studio/generate-content-code-execution: fences in the code and its output":                {0, 0, 0},
-		"google-ai-studio/generate-content-code-execution: a drawing in a stream":                            {0, 0, 0},
-		"google-ai-studio/generate-content-code-execution: an answer in JSON in a stream":                    {0, 0, 0},
-		"google-ai-studio/generate-content-file-search: a search in a stream":                                {0, 0, 0},
+		"google-ai-studio/generate-content-code-execution: fences in the code and its output":                {0, 0, 2},
+		"google-ai-studio/generate-content-code-execution: a drawing in a stream":                            {0, 0, 2},
+		"google-ai-studio/generate-content-code-execution: an answer in JSON in a stream":                    {0, 0, 4},
+		"google-ai-studio/generate-content-file-search: a search in a stream":                                {0, 0, 2},
 		"google-ai-studio/generate-content-models: gemini-3.1-flash-lite: the results in a stream, for JSON": {0, 0, 0},
 		"google-ai-studio/generate-content-models: gemini-3.5-flash-lite: the results in a stream, for JSON": {0, 0, 0},
 		"google-ai-studio/generate-content-models: gemini-3.6-flash: the results in a stream, for JSON":      {0, 0, 0},
@@ -295,26 +295,26 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-ai-studio/generate-content-quotes: a quoted poem in a stream":                                {0, 0, 0},
 		"google-ai-studio/generate-content-quotes: quoted code after wide characters in a stream":            {0, 0, 0},
 		"google-ai-studio/generate-content-tool-combination: URL context beside a function in a stream":      {0, 0, 0},
-		"google-ai-studio/generate-content-url-context: three pages in a stream":                             {0, 0, 0},
-		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                            {0, 0, 0},
-		"google-cloud/generate-content-built-in-tools: URL context in a stream":                              {0, 0, 0},
+		"google-ai-studio/generate-content-url-context: three pages in a stream":                             {0, 0, 2},
+		"google-cloud/generate-content-built-in-tools: Google Search in a stream":                            {0, 0, 2},
+		"google-cloud/generate-content-built-in-tools: URL context in a stream":                              {0, 0, 3},
 		"google-cloud/generate-content-cache-control: gemini-3.1-flash-lite: cache writes off in a stream":   {0, 0, 0},
 		"google-cloud/generate-content-code-execution: a stream":                                             {0, 0, 0},
-		"google-cloud/generate-content-code-execution: fences in the code and its output":                    {0, 0, 0},
-		"google-cloud/generate-content-code-execution: a drawing in a stream":                                {0, 0, 0},
-		"google-cloud/generate-content-code-execution: an answer in JSON in a stream":                        {0, 0, 0},
+		"google-cloud/generate-content-code-execution: fences in the code and its output":                    {0, 0, 2},
+		"google-cloud/generate-content-code-execution: a drawing in a stream":                                {0, 0, 2},
+		"google-cloud/generate-content-code-execution: an answer in JSON in a stream":                        {0, 0, 2},
 		"google-cloud/generate-content-code-sent-back: an answer that ran code, streamed":                    {0, 0, 0},
-		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":            {0, 0, 0},
+		"google-cloud/generate-content-grounding-tools: Web Grounding for Enterprise in a stream":            {0, 0, 2},
 		"google-cloud/generate-content-quotes: a withheld quote in a stream":                                 {0, 0, 0},
 		"google-cloud/generate-content-quotes: a quoted poem in a stream":                                    {0, 0, 0},
 		"google-cloud/generate-content-quotes: quoted code after wide characters in a stream":                {0, 0, 0},
-		"google-cloud/generate-content-several-searches: one search after another in a stream":               {0, 0, 0},
+		"google-cloud/generate-content-several-searches: one search after another in a stream":               {0, 0, 4},
 		"google-cloud/generate-content-tool-combination: URL context beside a function in a stream":          {0, 0, 0},
 		"openai/undeclared-calls: gemini on Agent Platform: a function that is gone, streamed":               {0, 0, 0},
 		"google-ai-studio/generate-content-undeclared-calls: a function that is gone, streamed":              {0, 0, 0},
 		"google-ai-studio/generate-content-undeclared-calls: a function that is gone, streamed, and told so": {0, 0, 0},
 		"google-ai-studio/generate-content-undeclared-calls: no tool at all, streamed":                       {0, 0, 0},
-		"google-cloud/generate-content-url-context: three pages in a stream":                                 {0, 0, 0},
+		"google-cloud/generate-content-url-context: three pages in a stream":                                 {0, 0, 3},
 		// A call of Google Maps or of a data store has no item that a client could get, so its reply
 		// starts with the text.
 		"google-cloud/generate-content-data-store: a data store in a stream":                    {2, 2, 2},
@@ -328,7 +328,7 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-ai-studio/generate-content-server-timeout: google-cloud, standard: 1 seconds, streamed":      {0, 0, 0},
 		// Gemini could not write its call, and gave nothing.
 		"google-ai-studio/generate-content-malformed-calls: a stream":                                             {never, never, never},
-		"anthropic/code-execution: a run streamed":                                                                {1, 1, 1},
+		"anthropic/code-execution: a run streamed":                                                                {1, 1, 43},
 		"openai/custom-tools-as-functions: claude, streamed":                                                      {1, 1, 1},
 		"openai/custom-tools-as-functions: gemini on Agent Platform, streamed":                                    {0, 0, 0},
 		"openai/custom-tools-as-functions: muse on Agent Platform, streamed":                                      {3, 6, 6},
@@ -341,33 +341,33 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"google-cloud/generate-content-malformed-calls: a stream":                                                 {never, never, never},
 
 		// A Responses stream starts with response.created and response.in_progress. The event that
-		// starts a hosted tool's call is the first output, although its query, its results or its
-		// image come only after the tool has run.
+		// starts a hosted tool's call is the first token, although its query and its results come only
+		// after the tool has run. The answer is the text, the image or the client's call that follows.
 		"openai/agent-messages: openai: a marked argument in a stream":      {2, 2, 2},
 		"openai/agent-messages: azure: a marked argument in a stream":       {2, 2, 2},
-		"openai/code-interpreter: a streamed run":                           {2, 2, 2},
-		"azure/code-interpreter: a streamed run in the container by its ID": {2, 2, 2},
-		"azure/file-search: a streamed search":                              {2, 2, 2},
-		"azure/image-generation: a streamed image":                          {2, 2, 2},
+		"openai/code-interpreter: a streamed run":                           {2, 2, 24},
+		"azure/code-interpreter: a streamed run in the container by its ID": {2, 2, 65},
+		"azure/file-search: a streamed search":                              {2, 2, 9},
+		"azure/image-generation: a streamed image":                          {2, 2, 6},
 		"openai/computer-use: a streamed call":                              {2, 2, 2},
-		"openai/file-search: a streamed search":                             {2, 2, 2},
-		"openai/hosted-shell: a streamed hosted run":                        {2, 2, 2},
-		"openai/image-generation: a streamed image":                         {2, 2, 2},
+		"openai/file-search: a streamed search":                             {2, 2, 9},
+		"openai/hosted-shell: a streamed hosted run":                        {2, 2, 19},
+		"openai/image-generation: a streamed image":                         {2, 2, 5},
 		"openai/shell-and-apply-patch: shell stream":                        {2, 2, 2},
 		"openai/shell-and-apply-patch: patch stream":                        {2, 2, 2},
 		"openai/shell-and-apply-patch: patch delete stream":                 {2, 2, 2},
 		"openai/tool-call-cut-at-output-limit: responses stream":            {2, 2, 2},
 		"openai/tool-search: client search stream":                          {2, 2, 2},
-		"openai/tool-search: hosted search stream":                          {2, 2, 2},
+		"openai/tool-search: hosted search stream":                          {2, 2, 6},
 		"azure/tool-search: client search stream":                           {2, 2, 2},
-		"azure/tool-search: hosted search stream":                           {2, 2, 2},
-		"openai/programmatic-tool-calling: a streamed program, reply 1":     {2, 2, 2},
+		"azure/tool-search: hosted search stream":                           {2, 2, 6},
+		"openai/programmatic-tool-calling: a streamed program, reply 1":     {2, 2, 4},
 		"openai/programmatic-tool-calling: a streamed program, reply 2":     {2, 2, 2},
 		"openai/programmatic-tool-calling: a streamed program, reply 3":     {3, 6, 6},
-		"azure/programmatic-tool-calling: a streamed program, reply 1":      {3, 4, 4},
+		"azure/programmatic-tool-calling: a streamed program, reply 1":      {3, 4, 6},
 		"azure/programmatic-tool-calling: a streamed program, reply 2":      {2, 2, 2},
 		"azure/programmatic-tool-calling: a streamed program, reply 3":      {3, 6, 6},
-		"azure/web-search: a streamed preview search":                       {2, 2, 2},
+		"azure/web-search: a streamed preview search":                       {2, 2, 9},
 		"azure/provisioned: responses stream":                               {4, 4, 4},
 		"openai/image-context-compression: gpt-6-luna enabled streamed":     {4, 4, 4},
 		"openai/prompt-cache-diagnostics: another tool, streamed":           {4, 4, 4},
@@ -380,9 +380,9 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		// The settings that follow a compaction are no output of the model.
 		"openai/configuration-update: automatic compaction streamed": {3, 8, 8},
 		// The listing of an MCP server's tools ends before the model calls a tool.
-		"openai/mcp-deferred: deferred server stream":                             {5, 6, 6},
-		"azure/mcp-deferred: deferred server stream":                              {5, 6, 6},
-		"openai/named-tool-choice: openai MCP server before a function, streamed": {5, 6, 6},
+		"openai/mcp-deferred: deferred server stream":                             {5, 6, 18},
+		"azure/mcp-deferred: deferred server stream":                              {5, 6, 18},
+		"openai/named-tool-choice: openai MCP server before a function, streamed": {5, 6, 12},
 		// The event that ends a reasoning item holds its encrypted reasoning. OpenAI and Azure put
 		// some into the event that starts the item too, before the model has reasoned.
 		"openai/encrypted-reasoning-stream: stream":                       {3, 4, 4},
@@ -483,19 +483,20 @@ func TestStreamStartingHoldsUntilOutputOrTheEnd(t *testing.T) {
 // Messages client gets each one at once, so the output idle limit of its policy starts again.
 func TestHeldClaudeEventsAreOutput(t *testing.T) {
 	for raw, want := range map[string]outputKind{
-		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"query"}}`:                                                                                                                     answerOutput,
+		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"query"}}`:                                                                                                                     stepOutput,
 		`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}`:                                                                                                                             noOutput,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"The user asked"}}`:                                                                                                                    reasoningOutput,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"compaction_delta","content":"The user asked"}}`:                                                                                                                    stepOutput,
 		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}`:                                                                                                                                   noOutput,
 		`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQS"}}`:                                                                                                                             otherOutput,
 		`{"type":"content_block_delta","index":2,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"Go 1.27","url":"https://go.dev/dl/","title":"Downloads","encrypted_index":"E"}}}`:   otherOutput,
 		`{"type":"content_block_start","index":3,"content_block":{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_1","content":{"type":"code_execution_result","stdout":"4","stderr":"","return_code":0,"content":[]}}}`: otherOutput,
-		`{"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}`:                                                                                       answerOutput,
-		`{"type":"content_block_start","index":1,"content_block":{"type":"mcp_tool_use","id":"mcptoolu_1","name":"search","server_name":"docs","input":{}}}`:                                                                         answerOutput,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}`:                                                                                       stepOutput,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"get_weather","input":{}}}`:                                                                                                answerOutput,
+		`{"type":"content_block_start","index":1,"content_block":{"type":"mcp_tool_use","id":"mcptoolu_1","name":"search","server_name":"docs","input":{}}}`:                                                                         stepOutput,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"EmwKAhgB"}}`:                                                                                                                    otherOutput,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}`:                                                                                                                  noOutput,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`:                                                                                                                                         noOutput,
-		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me"}}`:                                                                                                                             reasoningOutput,
+		`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me"}}`:                                                                                                                             stepOutput,
 		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`:                                                                                                                                         answerOutput,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":""}}`:                                                                                                                                noOutput,
 		`{"type":"content_block_stop","index":0}`: noOutput,
@@ -559,7 +560,7 @@ func filled(kind reflect.Type, depth int) reflect.Value {
 func checkFields[T any](t *testing.T, kind func(*T) outputKind, answer, reasoning, other, none string) {
 	t.Helper()
 	part, want := reflect.TypeFor[T](), map[string]outputKind{}
-	for output, names := range map[outputKind]string{answerOutput: answer, reasoningOutput: reasoning, otherOutput: other, noOutput: none} {
+	for output, names := range map[outputKind]string{answerOutput: answer, stepOutput: reasoning, otherOutput: other, noOutput: none} {
 		for name := range strings.FieldsSeq(names) {
 			want[name] = output
 		}
@@ -595,7 +596,7 @@ func checkFields[T any](t *testing.T, kind func(*T) outputKind, answer, reasonin
 // what its type says (TestEveryItemOfAReplyIsOutputOrNot), and the ones here have none that the gateway knows.
 func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 	checkFields(t, responsesEventOutput,
-		"Part Delta Text Refusal Arguments Input Command Diff Code PartialImageB64", "",
+		"Part Delta Text Refusal PartialImageB64", "Arguments Input Command Diff Code",
 		"Response Item Output ShellOutputDelta Annotation",
 		`Type SequenceNumber OutputIndex SummaryIndex ContentIndex ItemID Signature Obfuscation LogProbs
 		CommandIndex PartialImageIndex PartialImageBackground PartialImageOutputFormat PartialImageQuality
@@ -608,23 +609,26 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 		ResponsesOutputMessageContentRenderedContent ResponsesOutputMessageContentFallback ToolChange
 		CacheControl Citations MediaResolution VideoMetadata PromptCacheBreakpoint GuardContent VideoID Execution
 		AsWritten`)
-	// The texts of a reasoning event are reasoning, whatever else it holds.
+	// The texts of a reasoning event and of a call's input are steps, whatever else it holds.
 	for _, reasoning := range []schemas.ResponsesStreamResponseType{
 		schemas.ResponsesStreamResponseTypeReasoningSummaryPartAdded, schemas.ResponsesStreamResponseTypeReasoningSummaryPartDone,
 		schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, schemas.ResponsesStreamResponseTypeReasoningSummaryTextDone,
 		schemas.ResponsesStreamResponseTypeReasoningTextDelta, schemas.ResponsesStreamResponseTypeReasoningTextDone,
+		schemas.ResponsesStreamResponseTypeCodeInterpreterCallCodeDelta, schemas.ResponsesStreamResponseTypeMCPCallArgumentsDelta,
+		schemas.ResponsesStreamResponseTypeShellCallCommandDelta, schemas.ResponsesStreamResponseTypeFunctionCallArgumentsDelta,
+		schemas.ResponsesStreamResponseTypeCustomToolCallInputDelta, schemas.ResponsesStreamResponseTypeApplyPatchCallOperationDiffDelta,
 	} {
 		for _, event := range []*schemas.BifrostResponsesStreamResponse{
 			{Type: reasoning, Delta: new("x")}, {Type: reasoning, Text: new("x")},
 			{Type: reasoning, Part: &schemas.ResponsesMessageContentBlock{Text: new("x")}},
 		} {
-			if got := responsesEventOutput(event); got != reasoningOutput {
+			if got := responsesEventOutput(event); got != stepOutput {
 				t.Errorf("a %s event is output of kind %d", reasoning, got)
 			}
 		}
 	}
 	for _, reasoning := range []schemas.ResponsesMessageContentBlockType{schemas.ResponsesOutputMessageContentTypeReasoning, schemas.ResponsesOutputMessageContentTypeSummaryText} {
-		if got := responsesBlockOutput(&schemas.ResponsesMessageContentBlock{Type: reasoning, Text: new("x")}); got != reasoningOutput {
+		if got := responsesBlockOutput(&schemas.ResponsesMessageContentBlock{Type: reasoning, Text: new("x")}); got != stepOutput {
 			t.Errorf("a %s block is output of kind %d", reasoning, got)
 		}
 	}
@@ -665,21 +669,34 @@ func TestEveryFieldOfAReplyIsOutputOrNot(t *testing.T) {
 // when a stream starts it and once it holds everything.
 func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 	type worth struct{ started, whole outputKind }
-	text, thought := worth{noOutput, answerOutput}, worth{noOutput, reasoningOutput}
-	result, call := worth{noOutput, otherOutput}, worth{answerOutput, answerOutput}
+	text, thought := worth{noOutput, answerOutput}, worth{noOutput, stepOutput}
+	result, call, hosted := worth{noOutput, otherOutput}, worth{answerOutput, answerOutput}, worth{stepOutput, stepOutput}
 	want := map[schemas.ResponsesMessageType]worth{
 		schemas.ResponsesMessageTypeMessage: text, schemas.ResponsesMessageTypeReasoning: thought,
 		schemas.ResponsesMessageTypeConfigurationUpdate: {}, schemas.ResponsesMessageTypeMCPApprovalRequest: call,
+		// The item names the container of a hosted shell, and none says whose shell an unfinished one is.
+		schemas.ResponsesMessageTypeShellCall: {answerOutput, stepOutput},
+		// The image is the answer, once the provider has made it.
+		schemas.ResponsesMessageTypeImageGenerationCall: {stepOutput, answerOutput},
 	}
 	for _, kind := range []schemas.ResponsesMessageType{
-		schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall, schemas.ResponsesMessageTypeShellCall,
+		schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
 		schemas.ResponsesMessageTypeLocalShellCall, schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
-		schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
-		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeImageGenerationCall, schemas.ResponsesMessageTypeMCPCall,
-		schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeAdvisorCall, schemas.ResponsesMessageTypeClockCall,
-		schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall,
 	} {
 		want[kind] = call
+	}
+	for _, kind := range []schemas.ResponsesMessageType{
+		schemas.ResponsesMessageTypeWebSearchCall, schemas.ResponsesMessageTypeWebFetchCall, schemas.ResponsesMessageTypeFileSearchCall,
+		schemas.ResponsesMessageTypeCodeInterpreterCall, schemas.ResponsesMessageTypeMCPCall, schemas.ResponsesMessageTypeToolSearchCall,
+		schemas.ResponsesMessageTypeAdvisorCall,
+	} {
+		want[kind] = hosted
+	}
+	// OpenAI's own calls that the gateway does not run wait for the client when they have a call ID.
+	for _, kind := range []schemas.ResponsesMessageType{
+		schemas.ResponsesMessageTypeClockCall, schemas.ResponsesMessageTypeVideoReadCall, schemas.ResponsesMessageTypeVideoMetadataCall,
+	} {
+		want[kind] = worth{stepOutput, answerOutput}
 	}
 	// What the model did not write or a client cannot read.
 	for _, kind := range []schemas.ResponsesMessageType{
@@ -720,8 +737,28 @@ func TestEveryItemOfAReplyIsOutputOrNot(t *testing.T) {
 		t.Errorf("core has no %s item", kind)
 	}
 	unknown := schemas.ResponsesMessageType("browser_call")
-	if got := responsesItemOutput(&schemas.ResponsesMessage{Type: &unknown}); got != answerOutput {
+	if got := responsesItemOutput(&schemas.ResponsesMessage{Type: &unknown}); got != stepOutput {
 		t.Errorf("a call that core does not know is worth %v", got)
+	}
+	waits := &schemas.ResponsesToolMessage{CallID: new("call_1")}
+	if got := responsesItemOutput(&schemas.ResponsesMessage{Type: &unknown, ResponsesToolMessage: waits}); got != answerOutput {
+		t.Errorf("an unknown call that waits for the client is worth %v", got)
+	}
+	// The one that runs a shell or a tool search is in the item.
+	search, shell := schemas.ResponsesMessageTypeToolSearchCall, schemas.ResponsesMessageTypeShellCall
+	local, container := &schemas.ResponsesShellCall{Environment: &schemas.ResponsesShellCallEnvironment{Type: "local"}},
+		&schemas.ResponsesShellCall{Environment: &schemas.ResponsesShellCallEnvironment{Type: "container_reference"}}
+	for name, item := range map[string]struct {
+		*schemas.ResponsesMessage
+		want outputKind
+	}{
+		"a client's tool search": {&schemas.ResponsesMessage{Type: &search, ResponsesToolMessage: &schemas.ResponsesToolMessage{Execution: new(schemas.ToolSearchExecutionClient)}}, answerOutput},
+		"a client's shell":       {&schemas.ResponsesMessage{Type: &shell, ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesShellCall: local}}, answerOutput},
+		"a shell in a container": {&schemas.ResponsesMessage{Type: &shell, ResponsesToolMessage: &schemas.ResponsesToolMessage{ResponsesShellCall: container}}, stepOutput},
+	} {
+		if got := responsesItemOutput(item.ResponsesMessage); got != item.want {
+			t.Errorf("%s is worth %v, want %v", name, got, item.want)
+		}
 	}
 }
 

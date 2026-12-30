@@ -84,9 +84,9 @@ type RequestPerformance struct {
 	// RateLimitWaitMS is how long the platform request rate held the first
 	// provider call, which starts when the wait ends.
 	RateLimitWaitMS uint32 `json:"rate_limit_wait_ms"`
-	// TTFCMS is when the provider's first output arrived, TTFTMS when the client had the model's
-	// first reasoning or answer, and TTFATMS when it had the first answer. Each is null without
-	// a stream or without such output.
+	// TTFCMS is when the provider's first output arrived, TTFTMS when the client had the first that
+	// the model wrote, which can be reasoning or a hosted tool's call, and TTFATMS when it had the
+	// first answer. Each is null without a stream or without such output.
 	TTFCMS  *uint32 `json:"ttfc_ms"`
 	TTFTMS  *uint32 `json:"ttft_ms"`
 	TTFATMS *uint32 `json:"ttfat_ms"`

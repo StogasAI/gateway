@@ -306,7 +306,7 @@ func (s *State) ClientStopped() time.Time {
 }
 
 // observeTTFT records the time from the request's start until the client's stream accepted the
-// first reasoning or answer of the model. This includes all gateway work, retries, provider time,
+// first step or answer of the model. This includes all gateway work, retries, provider time,
 // and any backpressure before it.
 func (s *State) observeTTFT(at time.Time) {
 	if s == nil || s.TTFTMS != nil || s.StartedAt.IsZero() {
@@ -317,7 +317,7 @@ func (s *State) observeTTFT(at time.Time) {
 }
 
 // observeTTFAT records the time until the client's stream accepted the first answer of the model,
-// which follows any reasoning, whether or not the client can read it.
+// which follows any reasoning, whether or not the client can read it, and any hosted tools.
 func (s *State) observeTTFAT(at time.Time) {
 	if s == nil || s.TTFATMS != nil || s.StartedAt.IsZero() {
 		return

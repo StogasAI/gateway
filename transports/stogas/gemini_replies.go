@@ -52,10 +52,10 @@ func (s *State) observeGeminiCalls(at time.Time) {
 		}
 		s.responsesToolCalls++
 		s.recordHostedCall(tool)
-		s.observeProviderOutput(answerOutput)
+		s.observeProviderOutput(stepOutput)
 		s.logToolCall(call.Key, observedToolCall{itemType: string(kind), startedAt: at})
 	}
 	if len(s.geminiReplies.StartedItems()) > 0 {
-		s.unsentOutput = answerOutput
+		s.unsentOutput = max(s.unsentOutput, stepOutput)
 	}
 }

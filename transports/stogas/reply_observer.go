@@ -254,15 +254,10 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 			call.server = stringValue(tool.ServerLabel)
 		}
 	}
-	client := false
 	switch *item.Type {
 	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
-		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall:
-		client = true
-	case schemas.ResponsesMessageTypeShellCall:
-		client = !hostedShellCall(item)
-	case schemas.ResponsesMessageTypeToolSearchCall:
-		client = item.ResponsesToolMessage != nil && stringValue(item.ResponsesToolMessage.Execution) == schemas.ToolSearchExecutionClient
+		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
+		schemas.ResponsesMessageTypeShellCall, schemas.ResponsesMessageTypeToolSearchCall:
 	case schemas.ResponsesMessageTypeMCPApprovalRequest:
 		// The client's approval names the request. No call has run.
 		call.callID = key
@@ -279,7 +274,7 @@ func (s *State) observeResponsesItem(index int, item *schemas.ResponsesMessage, 
 		return
 	}
 	s.responsesToolCalls++
-	if client {
+	if clientCall(item) {
 		s.responsesClientCalls++
 	} else {
 		call.callID = ""
@@ -317,6 +312,26 @@ func claudeCallBlocks(state *State, item *schemas.ResponsesMessage) (call, resul
 		return anthropicprovider.ServerCallBlocks(item)
 	}
 	return true, true
+}
+
+// clientCall reports whether the client runs the call that an output item makes. A call that the gateway
+// does not know waits for the client when it has the ID that the client's result would name.
+func clientCall(item *schemas.ResponsesMessage) bool {
+	call := item.ResponsesToolMessage
+	switch *item.Type {
+	case schemas.ResponsesMessageTypeFunctionCall, schemas.ResponsesMessageTypeCustomToolCall,
+		schemas.ResponsesMessageTypeApplyPatchCall, schemas.ResponsesMessageTypeComputerCall,
+		schemas.ResponsesMessageTypeLocalShellCall:
+		return true
+	case schemas.ResponsesMessageTypeShellCall:
+		return !hostedShellCall(item)
+	case schemas.ResponsesMessageTypeToolSearchCall:
+		return call != nil && stringValue(call.Execution) == schemas.ToolSearchExecutionClient
+	case schemas.ResponsesMessageTypeProgram, schemas.ResponsesMessageTypeAdvisorCall:
+		return false
+	}
+	_, hosted := calledHostedTool(item)
+	return !hosted && call != nil && stringValue(call.CallID) != ""
 }
 
 // calledHostedTool is the hosted tool that a reply's call item runs.
