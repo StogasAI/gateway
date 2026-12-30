@@ -70,7 +70,8 @@ func testCall(provider schemas.ModelProvider, model string, responses, streaming
 func testCallContext(t testing.TB, state *State) *schemas.BifrostContext {
 	t.Helper()
 	ctx, cancel := schemas.NewBifrostContextWithTimeout(t.Context(), 20*time.Second)
-	t.Cleanup(cancel)
+	// A parallel subtest keeps its cleanups until its parent ends, so this one lets go of the call and its state.
+	t.Cleanup(func() { cancel(); cancel = nil })
 	if state == nil {
 		state = testState(&State{})
 	}
