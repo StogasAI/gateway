@@ -115,10 +115,10 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
 			removed: []string{"no_credential openai"}, code: "deployment_ambiguous",
 			ambiguous: []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-apac", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-gpt-5.6-sol-us"}},
-		// The test default sorts by release date, so the newest model of a
-		// group leads and the older ones follow.
+		// By the test's default, the newest model of a group leads, the older ones follow, and one
+		// that was made from another comes last.
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
-			removed: []string{"no_credential aws", "no_credential azure"}, pairs: 4, reached: 3},
+			removed: []string{"no_credential aws", "no_credential azure"}, pairs: 5, reached: 3},
 		{name: "a deployments list of the key", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base: compose(`{}`, `{"routing":{"nodes":{"allow":["deployment:azure-gpt-5.6-sol-eu"]}}}`),
 			removed: []string{

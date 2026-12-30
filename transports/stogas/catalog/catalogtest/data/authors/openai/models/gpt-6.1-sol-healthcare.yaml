@@ -1,0 +1,19 @@
+# A version of GPT-6.1 Sol that is newer than it.
+name: GPT-6.1 Sol Healthcare
+groupIds: [gpt-6]
+contextWindowTokens: 1050000
+maxInputTokens: 922000
+maxOutputTokens: 128000
+inputModalities: [text, image]
+outputModalities: [text]
+reasoning: required
+reasoningEfforts: [low, medium, high, xhigh, max]
+reasoningDefault: medium
+openWeights: false
+sampling:
+  temperature: false
+  topP: false
+promptCacheMinimumTokens: 1024
+baseModelIds: [gpt-6.1-sol]
+releaseDate: 2026-11-24
+knowledgeCutoff: 2026-04-30

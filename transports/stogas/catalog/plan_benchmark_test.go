@@ -18,7 +18,7 @@ func planPolicies(tb testing.TB) map[string]*policy.Config {
 	// The default rules that new organizations get.
 	const defaults = `"default_caching":{"mode":"default","promptCaching":"5m"},
 		"default_extraction":{"mode":"default","textExtraction":{"text":"auto","office":"auto","pdf":"auto"}},
-		"default_order":{"mode":"default","routing":{"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`
+		"default_order":{"mode":"default","routing":{"sort":[{"by":"model.baseModelIds != []"},{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`
 	compose := func(scopes []policy.Scope, documents ...string) *policy.Config {
 		sources := make([]policy.ScopedSource, len(documents))
 		for i, document := range documents {

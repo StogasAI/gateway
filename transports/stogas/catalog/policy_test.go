@@ -80,7 +80,7 @@ func policyChatBody(extra string) []byte {
 // testDefaultSort orders like the default that new organizations get, with
 // deployment ID in place of random() so that tests repeat.
 func testDefaultSort() []policy.Sort {
-	return []policy.Sort{{By: "model.releaseDate", Direction: "desc"}, {By: "blendedPrice(3, 1)"}, {By: "deployment.id"}}
+	return []policy.Sort{{By: "model.baseModelIds != []"}, {By: "model.releaseDate", Direction: "desc"}, {By: "blendedPrice(3, 1)"}, {By: "deployment.id"}}
 }
 
 // compileQuery compiles the routing of a policy that sets a filter, an order or both.
@@ -732,6 +732,9 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 			}
 			if candidates.Provider != schemas.OpenAI || candidates.Deployment.ModelID == "" {
 				t.Fatalf("unauthorized or unresolved selection: %#v", candidates.Deployment)
+			}
+			if err := candidates.Translate(); err != nil {
+				t.Fatal(err)
 			}
 			upstream, err := candidates.ToBifrost(schemas.NewBifrostContext(t.Context(), schemas.NoDeadline))
 			if err != nil || upstream == nil {

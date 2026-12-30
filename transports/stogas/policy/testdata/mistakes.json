@@ -136,7 +136,7 @@
 	{"policy":{"routing":{"sort":[{"by":"request.bodyBytes"}]}},"path":"routing.sort.0.by","message":"Read what differs by deployment: author, model, deployment, route, provider or credential fields, or request.maxOutputTokens, request.reasoningEffort or request.store"},
 	{"policy":{"routing":{"sort":[{"by":"model.groupIds"}]}},"path":"routing.sort.0.by","message":"Sort by a boolean, an integer, a string or a decimal, because this returns string_list"},
 	{"policy":{"routing":{"sort":[{"by":"model"}]}},"path":"routing.sort.0.by","message":"Sort by a boolean, an integer, a string or a decimal, because this returns model"},
-	{"policy":{"routing":{"sort":[{"by":"author.id"},{"by":"model.id"},{"by":"deployment.id"},{"by":"route.id"},{"by":"provider.id"}]}},"path":"routing.sort","message":"List at most 4 criteria"},
+	{"policy":{"routing":{"sort":[{"order":["a"]},{"order":["b"]},{"order":["c"]},{"order":["d"]},{"by":"author.id"},{"by":"model.id"},{"by":"deployment.id"},{"by":"route.id"},{"by":"provider.id"}]}},"path":"routing.sort","message":"List at most 8 criteria"},
 	{"policy":{"routing":{"retries":4}},"path":"routing.retries","message":"Use a whole number from 0 to 3"},
 	{"policy":{"routing":{"retries":"2"}},"path":"routing.retries","message":"Use a whole number"},
 	{"policy":{"routing":{"retries":1.5}},"path":"routing.retries","message":"Use a whole number"},

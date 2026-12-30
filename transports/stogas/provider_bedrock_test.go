@@ -120,7 +120,7 @@ func TestBedrockReachesEachDeploymentOnlyFromItsRegions(t *testing.T) {
 func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const order = `"rules":{"default_order":{"mode":"default","routing":{"sort":[` +
-		`{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}}`
+		`{"by":"model.baseModelIds != []"},{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}}`
 	within := func(place string) string { return "'" + place + "' in deployment.dataHandling.processingWithin" }
 	for _, test := range []struct {
 		name, model, filter string

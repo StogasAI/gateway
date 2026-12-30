@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	MaxSorts     = 4
+	MaxSorts     = 8
 	MaxRetries   = 3
 	MaxFallbacks = 2
 	// Without a policy value a request makes one call: no retry and no fallback.

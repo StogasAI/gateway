@@ -140,7 +140,8 @@ func TestSortCriteriaTakeOneKind(t *testing.T) {
 		{`[{"order":["a"]},{"order":["a"]}]`, ".1: List each entry once"},
 		{`[{"providers":["openai"]}]`, ".0.providers" + none},
 		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, ".1: List each entry once"},
-		{`[{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"}]`, ": List at most 4 criteria"},
+		{`[{"order":["a"]},{"order":["b"]},{"order":["c"]},{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"},{"by":"deployment.id"}]`,
+			": List at most 8 criteria"},
 		{`[{"by":"random()"},{"order":["a"]}]`, ".0: Put random() last, because it leaves no ties for another criterion"},
 		{`[{"by":"random()","direction":"asc"}]`, ".0.direction: random() takes no direction"},
 		{`[{"by":"model.id","direction":"up"}]`, `.0.direction: Use "asc" | "desc"`},
@@ -154,7 +155,7 @@ func TestSortCriteriaTakeOneKind(t *testing.T) {
 	}
 	for _, raw := range []string{
 		`[{"order":["author:openai"]},{"order":["group:gpt"]},{"order":["openai-gpt-5.5"]},{"order":["route:openai"]}]`,
-		`[{"order":["a","b"]},{"order":["b","a"]},{"by":"blendedPrice(3, 1)"},{"by":"random()"}]`,
+		`[{"order":["a","b"]},{"order":["b","a"]},{"order":["c"]},{"order":["d"]},{"by":"model.id"},{"by":"model.baseModelIds != []"},{"by":"blendedPrice(3, 1)"},{"by":"random()"}]`,
 		`[{"by":"request.maxOutputTokens","direction":"desc"},{"by":"request.store"}]`,
 	} {
 		if _, err := CompileSource([]byte(`{"routing":{"sort":` + raw + `}}`)); err != nil {

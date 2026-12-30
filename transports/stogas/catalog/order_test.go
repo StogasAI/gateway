@@ -680,11 +680,18 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 			body:        `{"input":"hello"}`,
 			credentials: map[string][]int{"openai": {0}},
 			policy:      `{"routing":{"filter":"author.id == 'openai'","sort":[{"by":"model.releaseDate","direction":"desc"},` + tiebreak + `]}}`,
+			deployment:  "openai-gpt-6.1-sol-healthcare",
+		},
+		{
+			name:        "latest model from an author that was made from no other",
+			body:        `{"input":"hello"}`,
+			credentials: map[string][]int{"openai": {0}},
+			policy:      `{"routing":{"filter":"author.id == 'openai'","sort":[{"by":"model.baseModelIds != []"},{"by":"model.releaseDate","direction":"desc"},` + tiebreak + `]}}`,
 			deployment:  "openai-gpt-6.1-sol",
 		},
 		{
-			// GPT-6 Luna and Sol share a release date behind GPT-6.1 Sol, so the
-			// first fallback is a tie.
+			// GPT-6 Luna and Sol share a release date behind GPT-6.1 Sol and its version for
+			// healthcare, so the second fallback is a tie.
 			name:        "a tie among fallbacks fails",
 			body:        `{"input":"hello"}`,
 			credentials: map[string][]int{"openai": {0}},
@@ -696,7 +703,7 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 			body:        `{"input":"hello"}`,
 			credentials: map[string][]int{"openai": {0}},
 			policy:      `{"routing":{"fallbacks":0,"filter":"author.id == 'openai'","sort":[{"by":"model.releaseDate","direction":"desc"}]}}`,
-			deployment:  "openai-gpt-6.1-sol",
+			deployment:  "openai-gpt-6.1-sol-healthcare",
 		},
 		{
 			name:        "cheapest model in a group",
