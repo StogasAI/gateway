@@ -3,6 +3,7 @@ package billing
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -82,5 +83,44 @@ func TestRefusalsNameTheirPolicyAndLimit(t *testing.T) {
 		if policyResultErrors[test.result].Message == test.message {
 			t.Fatalf("%s changed the shared refusal", test.result)
 		}
+	}
+}
+
+// A coding agent shows its user only the message, so a wait that no client sits out by itself stands
+// there. In a bubble, time starts at midnight UTC on January 1, 2000.
+func TestLimitRefusalsSayWhenToRetry(t *testing.T) {
+	const minute, day = int64(60_000), int64(86_400_000)
+	id, limit, wait := "01a2a036-6561-77c1-98e0-c7bf45db905e", "monthly", func(ms int64) *int64 { return &ms }
+	for name, refused := range map[string]struct {
+		wait  *int64
+		retry string
+	}{
+		"waiting does not help":              {nil, ""},
+		"running requests hold the rest":     {wait(0), ""},
+		"clients wait a minute themselves":   {wait(minute), ""},
+		"a reset at midnight":                {wait(31 * day), ". Retry after Feb 1, 2000, 00:00 UTC."},
+		"a clock behind PostgreSQL's":        {wait(31*day - 40), ". Retry after Feb 1, 2000, 00:00 UTC."},
+		"a clock ahead of PostgreSQL's":      {wait(31*day + 40), ". Retry after Feb 1, 2000, 00:00 UTC."},
+		"an amount that comes back steadily": {wait(minute + 1000), ". Retry after Jan 1, 2000, 00:02 UTC."},
+		"the longest period":                 {wait(365_243 * day), ". Retry after Jan 1, 3000, 00:00 UTC."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// Only a limit's refusal names a time.
+				for result, test := range map[string]struct {
+					by      RefusedBy
+					message string
+				}{
+					"member_spend_limit":    {refusedBy("member_spend_limit", &id, &limit, nil), `Member spend limit "monthly" exceeded` + refused.retry},
+					"folder_token_limit":    {refusedBy("folder_token_limit", &id, &limit, nil), `Folder token limit "monthly" exceeded` + refused.retry},
+					"platform_rate_limited": {RefusedBy{}, ErrPlatformRateLimit.Message},
+				} {
+					var public *RequestError
+					if err := authorizationResultError(result, refused.wait, test.by); !errors.As(err, &public) || public.Message != test.message {
+						t.Fatalf("message = %q, want %q", public.Message, test.message)
+					}
+				}
+			})
+		})
 	}
 }

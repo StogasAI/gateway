@@ -233,6 +233,7 @@ type Service struct {
 	authorizeHoldsQuery        string
 	closeRequestQuery          string
 	keyConfigQuery             string
+	keyLimitsQuery             string
 	toolQueries                chan struct{}
 	keyConfigs                 keyConfigCache
 	keyConfigFlights           singleflight.Group
@@ -318,6 +319,7 @@ func NewService(
 		authorizeHoldsQuery:     db.functionQuery("authorize_gateway_holds", "ordinal, "+authorizeHoldColumns, "$1::jsonb, $2::uuid[]"),
 		closeRequestQuery:       db.functionQuery("close_gateway_request", "*", closeRequestArguments),
 		keyConfigQuery:          db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
+		keyLimitsQuery:          db.functionQuery("gateway_api_key_limits", "*", "$1::text, $2::text"),
 		toolQueries:             make(chan struct{}, poolConns/3),
 		settleQuery:             db.functionQuery("settle_gateway_request_logs", "request_id, result", "$1::json, $2::json, $3::json"),
 		keepFailedLogQuery:      db.functionQuery("keep_failed_gateway_request_log", "*", "$1::uuid, $2::json"),
@@ -339,6 +341,7 @@ func NewService(
 		service.authorizeHoldsQuery,
 		service.closeRequestQuery,
 		service.keyConfigQuery,
+		service.keyLimitsQuery,
 		service.settleQuery,
 		service.keepFailedLogQuery,
 		service.byokCheckTargetQuery,
@@ -777,7 +780,7 @@ func authorizationResultError(result string, waitMS *int64, by RefusedBy) error 
 	if refusal := databaseRefusals[result]; refusal != nil {
 		var err error = refusal
 		if by != (RefusedBy{}) {
-			err = policyRefusal(refusal, by)
+			err = policyRefusal(refusal, by, waitMS)
 		}
 		if refusal.statusCode == 429 && waitMS != nil {
 			// A reset can be up to 1,000 years away, past the longest Duration.

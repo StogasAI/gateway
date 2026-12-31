@@ -41,13 +41,19 @@ func routingInput(config *billing.KeyConfigSnapshot, now time.Time) catalog.Requ
 	}
 }
 
-// admit refuses a request that the key's policy does not let in now or from there, whatever it asks for.
+// admit refuses a request that the key's policy does not let in, whatever it asks for.
 func (r *providerRun) admit(arrival policy.Arrival) error {
 	if err := r.accountPolicyMemory(); err != nil {
 		return err
 	}
-	saved := catalog.RequestPolicy{Config: r.keyConfig.Config, Versions: r.keyConfig.Versions}
-	if refusal, refused := saved.ScheduleRefusal(r.startedAt.UTC()); refused {
+	return refuseArrival(r.keyConfig, arrival, r.startedAt)
+}
+
+// refuseArrival returns the refusal that the key's saved policies give every request at now or from
+// there, or nil.
+func refuseArrival(config *billing.KeyConfigSnapshot, arrival policy.Arrival, now time.Time) error {
+	saved := catalog.RequestPolicy{Config: config.Config, Versions: config.Versions}
+	if refusal, refused := saved.ScheduleRefusal(now.UTC()); refused {
 		return refusal
 	}
 	if refusal, refused := saved.AccessRefusal(arrival); refused {

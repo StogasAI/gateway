@@ -5,6 +5,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -64,8 +65,9 @@ func (e *PolicyRefusal) Unwrap() error { return e.RequestError }
 // policyRefusal says who refused. Its message names the limit, which the error code cannot, as in
 // `Folder token limit "daily" for each member exceeded`: a scope can have several limits of one
 // kind. The policy's ID is for the request record alone, because a caller may not read which
-// policies its key has.
-func policyRefusal(refusal *RequestError, by RefusedBy) *PolicyRefusal {
+// policies its key has. The message also says when a retry can pass, if waitMS is longer than a
+// client waits by itself, because a coding agent shows its user nothing else.
+func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRefusal {
 	if by.Limit != "" {
 		name := ` "` + by.Limit + `"`
 		if by.Each != "" {
@@ -73,14 +75,24 @@ func policyRefusal(refusal *RequestError, by RefusedBy) *PolicyRefusal {
 		}
 		named := *refusal
 		named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded"
+		if waitMS != nil && *waitMS > time.Minute.Milliseconds() {
+			named.Message += ". Retry after " + minuteAfter(time.Now(), *waitMS) + "."
+		}
 		refusal = &named
 	}
 	return &PolicyRefusal{refusal, by}
 }
 
+// minuteAfter names the first whole minute at which a wait from now is over. PostgreSQL's clock
+// counted the wait, so a reset at midnight can seem to come some milliseconds before or after it.
+func minuteAfter(now time.Time, waitMS int64) string {
+	at := time.UnixMilli(now.UnixMilli() + waitMS).UTC().Round(time.Second)
+	return at.Add(59 * time.Second).Truncate(time.Minute).Format("Jan 2, 2006, 15:04 MST")
+}
+
 // credentialRefusal refuses a request on a credential for its state, which result names.
 func credentialRefusal(result, id string) error {
-	return policyRefusal(policyResultErrors[result], refusedBy(result, &id, nil, nil))
+	return policyRefusal(policyResultErrors[result], refusedBy(result, &id, nil, nil), nil)
 }
 
 var (

@@ -220,6 +220,10 @@ func endpointOf(path string) (method string, answer func(*Server, *requestContex
 		return http.MethodPost, (*Server).validatePolicy
 	case policySimulationPath:
 		return http.MethodPost, (*Server).simulatePolicy
+	case keyLimitsPath:
+		return http.MethodGet, (*Server).keyLimits
+	case claudeUsagePath:
+		return http.MethodGet, (*Server).claudeUsage
 	case keyOptionsPath:
 		return http.MethodPost, (*Server).keyOptions
 	case byokCheckPath:

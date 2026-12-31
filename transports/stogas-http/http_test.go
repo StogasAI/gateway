@@ -1076,6 +1076,7 @@ func TestEachPathNamesItsMethod(t *testing.T) {
 		"/v1/catalog": http.MethodGet, part: http.MethodGet, "/v1/models": http.MethodGet, "/v1/models/gpt-5.5": http.MethodGet,
 		"/v1/chat/completions": http.MethodPost, "/v1/responses": http.MethodPost, "/v1/messages": http.MethodPost,
 		"/v1/policies/validate": http.MethodPost, "/v1/policies/simulate": http.MethodPost, "/v1/key/options": http.MethodPost,
+		"/v1/key/limits": http.MethodGet, "/api/oauth/usage": http.MethodGet,
 		"/v1/byok/check": http.MethodPost, "/v1/byok/stored/probe": http.MethodPost, "/v1/byok/stored/check": http.MethodPost,
 		"/v1/byok/stored/azure-deployments": http.MethodPost, "/v1/byok/stored/reach": http.MethodPost,
 		"/": "", "/v1": "", "/v1/models/": "", "/v1/embeddings": "", "/v1/chat/completions/": "",
