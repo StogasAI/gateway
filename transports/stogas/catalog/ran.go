@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 	"strings"
 
@@ -39,12 +38,12 @@ func (r *ResolvedRequest) RanDeployment(ran Ran) Deployment {
 	if ran.Model == "" && tier == chosen.Upstream.ServiceTier && geo == chosen.Upstream.InferenceGeo {
 		return r.Deployment
 	}
-	models := []string{chosen.ModelID}
-	if ran.Model != "" {
-		models = slices.Sorted(maps.Keys(snap.index.deployments))
-	}
 	found := r.Deployment
 	for _, route := range snap.routes(r.Provider, r.WireRoute()) {
+		models := []string{chosen.ModelID}
+		if ran.Model != "" {
+			models = slices.Sorted(slices.Values(snap.index.models[recordKey("route", route.ID)]))
+		}
 		for _, model := range models {
 			for _, id := range snap.index.deployments[model][route.ID] {
 				other := snap.graph.Deployments[id]

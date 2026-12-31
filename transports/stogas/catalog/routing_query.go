@@ -64,6 +64,7 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 	}
 	routing, several := &q.policy.Routing, broad(q.selection)
 	models := make(map[string]refusal)
+	var facts resolvedPolicyValues
 	return func(path *policy.Path) refusal {
 		if !routing.Admits(q.state.policyNames(), path) {
 			return refusedByLists
@@ -76,7 +77,8 @@ func (q routingQuery) screen() func(path *policy.Path) refusal {
 		if !screened {
 			by = refusal(routing.Query.Refuses(func() policy.Values {
 				records := policy.Records{Selection: policy.Selection{policy.ModelKind: modelID}}
-				return &resolvedPolicyValues{context: q.state.policyContext(q.now, q.budget, records), state: q.state}
+				facts = resolvedPolicyValues{context: q.state.policyContext(q.now, q.budget, records), state: q.state}
+				return &facts
 			}))
 			models[modelID] = by
 		}
@@ -92,15 +94,31 @@ func (q routingQuery) refusedBy(path *policy.Path, by refusal) (policy.Origin, b
 	return q.policy.FilterOrigin(int(by))
 }
 
+// models lists the models of which the policy can leave a deployment: those of the selection, or the fewer
+// that an allow list holds. So a request without a model costs what its policies allow, however much the
+// catalog holds.
+func (q routingQuery) models() []string {
+	models := q.state.models(q.selection)
+	if q.policy == nil || !broad(q.selection) {
+		return models
+	}
+	for _, lists := range q.policy.Routing.Nodes {
+		if lists.Allow != nil {
+			models = q.state.allowedModels(lists.Allow, models)
+		}
+	}
+	return models
+}
+
 // tiers returns the service tiers of the deployments that the query would reach in a reasoning
 // mode, whatever tier it asks for.
 func (q routingQuery) tiers(mode string) []string {
-	screened := q.screen()
+	screened, models := q.screen(), q.models()
 	reached := make(map[string]bool, len(tierOrder))
 	for _, tier := range tierOrder {
 		q.variant, q.trace = variant{tier: tier, mode: mode}, nil
-		for path := range q.candidates() {
-			if screened(&path) == admitted {
+		for path := range q.candidates(models) {
+			if screened(path) == admitted {
 				reached[q.state.graph.Deployments[path.Selection[policy.DeploymentKind]].Upstream.ServiceTier] = true
 			}
 		}
@@ -111,12 +129,18 @@ func (q routingQuery) tiers(mode string) []string {
 // routedOut names the policies whose lists and filters leave out deployments that the query
 // would reach without them.
 func (q routingQuery) routedOut() []billing.RefusedBy {
+	if q.policy == nil {
+		return nil
+	}
 	q.trace = nil
-	screened, value := q.screen(), RequestPolicy{Config: q.policy, Versions: q.versions}
+	screened, value, origins := q.screen(), RequestPolicy{Config: q.policy, Versions: q.versions}, q.policy.NodeOrigins()
 	var refusals []billing.RefusedBy
-	for path := range q.candidates() {
-		if by := screened(&path); by != admitted {
-			refusals = appendRefusal(refusals, value.refusedBy(q.refusedBy(&path, by)))
+	for path := range q.candidates(q.state.models(q.selection)) {
+		if by := screened(path); by != admitted {
+			refusals = appendRefusal(refusals, value.refusedBy(q.refusedBy(path, by)))
+		}
+		if len(refusals) == origins {
+			break
 		}
 	}
 	return refusals
@@ -127,11 +151,15 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 // their routes, since stable ties must not depend on Go map iteration or catalog serialization. It
 // returns none when the variant, a credential or the policy leaves none, and the caller names which.
 func (q routingQuery) selections() ([]routingSelection, error) {
-	screened := q.screen()
+	screened, models := q.screen(), q.models()
+	if q.trace != nil {
+		// A trace names what the policy leaves out too.
+		models = q.state.models(q.selection)
+	}
 	selections := make([]routingSelection, 0)
-	for path := range q.candidates() {
-		if by := screened(&path); by != admitted {
-			q.trace.removePath(q, &path, by)
+	for path := range q.candidates(models) {
+		if by := screened(path); by != admitted {
+			q.trace.removePath(q, path, by)
 			continue
 		}
 		routeNode := q.state.graph.Routes[path.Selection[policy.RouteKind]]
@@ -153,16 +181,16 @@ func (q routingQuery) selections() ([]routingSelection, error) {
 	return selections, nil
 }
 
-// candidates yields each deployment that the query's selection reaches at its variant, through the
-// route that serves its interface, whatever the policy says. A named deployment keeps its
+// candidates yields each deployment of the models that the query's selection reaches at its variant, through
+// the route that serves its interface, whatever the policy says. A named deployment keeps its
 // own tier and reasoning mode unless the request sets one; other selections use the Standard tier,
 // or the request's, which each route serves at the first of its servingTiers that it offers for the
-// model. A deployment joins on one route (servedElsewhere).
+// model. A deployment joins on one route (servedElsewhere). A path holds until the next one.
 //
 // A trace names providers without a credential and, for a selection that names a model, group or
 // deployment, providers that serve it only at another tier or reasoning mode.
-func (q routingQuery) candidates() iter.Seq[policy.Path] {
-	return func(yield func(policy.Path) bool) {
+func (q routingQuery) candidates(models []string) iter.Seq[*policy.Path] {
+	return func(yield func(*policy.Path) bool) {
 		s, sel, want, trace := q.state, q.selection, q.variant, q.trace
 		pinned := sel[policy.DeploymentKind]
 		named := !broad(sel) || sel[policy.GroupKind] != ""
@@ -177,7 +205,7 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 		otherVariant := map[schemas.ModelProvider]bool{}
 		served := map[schemas.ModelProvider]bool{}
 		var eligible []string
-		for _, modelID := range s.models(sel) {
+		for _, modelID := range models {
 			for routeID, ids := range s.index.deployments[modelID] {
 				routeNode := s.graph.Routes[routeID]
 				path := s.path(ids[0], routeNode)
@@ -221,7 +249,7 @@ func (q routingQuery) candidates() iter.Seq[policy.Path] {
 					}
 					served[provider] = true
 					path.Selection[policy.DeploymentKind] = id
-					if !yield(path) {
+					if !yield(&path) {
 						return
 					}
 				}

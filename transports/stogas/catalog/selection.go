@@ -56,7 +56,8 @@ type selectorIndex struct {
 	retired map[string]string
 	// unsupported holds each name of a record that Stogas does not serve, keyed as retired is.
 	unsupported map[string]bool
-	// models lists the models that each author: and group: term selects, and every model under "".
+	// models lists the models that each author:, provider:, route: and group: term reaches a deployment of,
+	// and every model under "".
 	models map[string][]string
 	// deployments lists the deployments of each model on each of its routes, in the order of their
 	// tiers, so a request reads the deployments of the models that it names and no others.
@@ -117,7 +118,15 @@ func newSelectorIndex(graph compiledGraph) *selectorIndex {
 			routes[routeID] = append(routes[routeID], deploymentID)
 		}
 	}
-	for _, routes := range index.deployments {
+	for modelID, routes := range index.deployments {
+		terms := make(map[string]bool, 2*len(routes))
+		for routeID := range routes {
+			terms[recordKey("route", routeID)] = true
+			terms[recordKey("provider", graph.Routes[routeID].ProviderID)] = true
+		}
+		for term := range terms {
+			index.models[term] = append(index.models[term], modelID)
+		}
 		for _, ids := range routes {
 			slices.SortFunc(ids, func(a, b string) int {
 				left, right := graph.Deployments[a].Upstream.ServiceTier, graph.Deployments[b].Upstream.ServiceTier
@@ -307,19 +316,45 @@ func (s *snapshot) unservedSelection(sel policy.Selection, now time.Time) error 
 	return nil
 }
 
-// models lists the models whose deployments a selection can name.
+// models lists the models whose deployments a selection can name: the fewest that one of its terms
+// reaches.
 func (s *snapshot) models(sel policy.Selection) []string {
 	switch {
 	case sel[policy.DeploymentKind] != "":
 		return []string{s.graph.Deployments[sel[policy.DeploymentKind]].ModelID}
 	case sel[policy.ModelKind] != "":
 		return []string{sel[policy.ModelKind]}
-	case sel[policy.GroupKind] != "":
-		return s.index.models[recordKey("group", sel[policy.GroupKind])]
-	case sel[policy.AuthorKind] != "":
-		return s.index.models[recordKey("author", sel[policy.AuthorKind])]
 	}
-	return s.index.models[""]
+	models := s.index.models[""]
+	for kind, id := range sel {
+		if id == "" {
+			continue
+		}
+		if named := s.index.models[recordKey(policy.SelectionKinds[kind], id)]; len(named) < len(models) {
+			models = named
+		}
+	}
+	return models
+}
+
+// allowedModels lists the models whose deployments an allow list can hold, or models where that is no
+// longer.
+func (s *snapshot) allowedModels(allow *policy.Selectors, models []string) []string {
+	var allowed []string
+	listed := make(map[string]bool)
+	for selection := range allow.Selections(s.policyNames()) {
+		named := s.models(selection)
+		if len(allowed)+len(named) >= len(models) {
+			return models
+		}
+		for _, modelID := range named {
+			if !listed[modelID] {
+				listed[modelID] = true
+				allowed = append(allowed, modelID)
+			}
+		}
+	}
+	return allowed
 }
 
 // maxSelections is the most deployments that one request can reach. Planning costs about 8 µs and

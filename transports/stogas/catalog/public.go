@@ -148,7 +148,7 @@ func (s *snapshot) publicModel(name string, selection policy.Selection, now time
 		deployments []*compiledDeployment
 		approval    int
 	)
-	for path := range (routingQuery{state: s, selection: selection, now: now}).candidates() {
+	for path := range (routingQuery{state: s, selection: selection, now: now}).candidates(s.models(selection)) {
 		deployment := s.graph.Deployments[path.Selection[policy.DeploymentKind]]
 		needed, order := min(len(deployment.RequiredAccountOptions), 1), -1
 		if len(deployments) > 0 {

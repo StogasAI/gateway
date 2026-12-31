@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"sync/atomic"
 	"time"
 )
 
@@ -168,7 +169,22 @@ func retiredAt(date *string, at time.Time) bool {
 // does at 12:00 UTC on the next day. A provider that names a date can mean its start or its end
 // in any time zone, so the gateway never stops a record before the provider does.
 func endedDay(at time.Time) string {
-	return at.Add(-36 * time.Hour).UTC().Format(time.DateOnly)
+	day := at.Add(-36 * time.Hour).Truncate(24 * time.Hour)
+	if last := lastEndedDay.Load(); last != nil && last.Equal(day) {
+		return last.date
+	}
+	ended := &endedDate{day, day.UTC().Format(time.DateOnly)}
+	lastEndedDay.Store(ended)
+	return ended.date
+}
+
+// lastEndedDay is the last answer of endedDay, which a request asks for each deployment that it looks at.
+var lastEndedDay atomic.Pointer[endedDate]
+
+// endedDate is the start of a day in UTC and its date.
+type endedDate struct {
+	time.Time
+	date string
 }
 
 // snapshotFromFiles reads a release at an instant from its root and files, which holds some of

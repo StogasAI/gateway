@@ -215,14 +215,18 @@ func BenchmarkSelection(b *testing.B) {
 			}
 		}
 		now := time.Now()
-		one, err := policy.CompileSource([]byte(`{"routing":{"nodes":{"allow":["gpt-5.6-sol"]}}}`))
-		if err != nil {
-			b.Fatal(err)
+		admitting := func(document string) *policy.Config {
+			source, err := policy.CompileSource([]byte(document))
+			if err != nil {
+				b.Fatal(err)
+			}
+			config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: source}})
+			if err != nil {
+				b.Fatal(err)
+			}
+			return config
 		}
-		admitsOne, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: one}})
-		if err != nil {
-			b.Fatal(err)
-		}
+		admitsOne, filtersOne := admitting(`{"routing":{"nodes":{"allow":["gpt-5.6-sol"]}}}`), admitting(`{"routing":{"filter":"model.id == 'gpt-5.6-sol'"}}`)
 		for _, test := range []struct {
 			name      string
 			selection policy.Selection
@@ -231,16 +235,27 @@ func BenchmarkSelection(b *testing.B) {
 			{"model", policy.Selection{policy.ModelKind: "gpt-5.6-sol"}, nil},
 			{"group", policy.Selection{policy.GroupKind: "gpt-5.6"}, nil},
 			{"every, one admitted", policy.Selection{}, admitsOne},
+			{"every, one left by a filter", policy.Selection{}, filtersOne},
 		} {
 			b.Run(fmt.Sprintf("%s/%d", test.name, count), func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
-					if selections, err := (routingQuery{now: now, state: snap, route: RouteResponses, selection: test.selection, policy: test.policy}).selections(); err != nil || len(selections) == 0 {
+					query := routingQuery{now: now, state: snap, route: RouteResponses, selection: test.selection, policy: test.policy, budget: policy.NewCELBudget()}
+					if selections, err := query.selections(); err != nil || len(selections) == 0 {
 						b.Fatalf("%d deployments: %v", len(selections), err)
 					}
 				}
 			})
 		}
+		b.Run(fmt.Sprintf("the policies that leave deployments out/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				query := routingQuery{now: now, state: snap, route: RouteResponses, policy: admitsOne, budget: policy.NewCELBudget()}
+				if refusals := query.routedOut(); len(refusals) != 1 {
+					b.Fatalf("%d policies", len(refusals))
+				}
+			}
+		})
 		b.Run(fmt.Sprintf("unserved/%d", count), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

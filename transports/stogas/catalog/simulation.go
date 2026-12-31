@@ -259,7 +259,8 @@ func (t *routingTrace) removeGroup(group toolGroup, missing []string) {
 
 // removePath records a deployment that the query's policy leaves out whatever credential calls it.
 func (t *routingTrace) removePath(q routingQuery, path *policy.Path, by refusal) {
-	if t == nil {
+	if !t.recording() {
+		t.skip(1)
 		return
 	}
 	removed := RemovedCandidate{Reason: RemovedLists, Provider: schemas.ModelProvider(path.Selection[policy.ProviderKind]),

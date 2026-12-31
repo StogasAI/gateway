@@ -95,6 +95,17 @@ func (c *Config) FilterOrigin(index int) (Origin, bool) {
 	return Origin{}, false
 }
 
+// NodeOrigins counts the policies and rules whose node lists or filters can leave a deployment out.
+func (c *Config) NodeOrigins() int {
+	count := 0
+	for _, entry := range c.sources {
+		if c.allowedSettings(entry.Value)&entry.Value.settings&(permissionNodes|permissionFilter) != 0 {
+			count++
+		}
+	}
+	return count
+}
+
 // DenyOrigin locates the first policy whose schedule refuses a request at
 // now.
 func (c *Config) DenyOrigin(now time.Time) (Origin, bool) {

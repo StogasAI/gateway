@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -456,5 +457,73 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 	// The draws have to cover every outcome.
 	if narrowed < 150 || refused < 150 || invalid < 50 || reordered < 100 {
 		t.Fatalf("%d requests narrowed, %d refused, %d invalid and %d reordered", narrowed, refused, invalid, reordered)
+	}
+}
+
+// A refusal names each policy that leaves out a deployment which the policies before it admit, however
+// soon the search for them can end.
+func TestARefusalNamesEveryPolicyThatLeavesADeploymentOut(t *testing.T) {
+	loadTestCatalog(t)
+	snap, now := activeState(), time.Now().UTC()
+	allow := func(entry string) string { return `{"routing":{"nodes":{"allow":["` + entry + `"]}}}` }
+	for name, test := range map[string]struct {
+		organization, key string
+		want              []policy.Scope
+	}{
+		"no lists":                         {`{}`, `{"routing":{"retries":1}}`, nil},
+		"the organization alone":           {allow("group:claude"), `{}`, []policy.Scope{policy.OrganizationScope}},
+		"the key alone":                    {`{}`, allow("group:claude"), []policy.Scope{policy.KeyScope}},
+		"lists without a common model":     {allow("group:claude"), allow("author:openai"), []policy.Scope{policy.OrganizationScope, policy.KeyScope}},
+		"a key that leaves nothing out":    {allow("group:claude"), allow("author:anthropic"), []policy.Scope{policy.OrganizationScope}},
+		"a deny list and a filter":         {`{"routing":{"nodes":{"deny":["provider:aws"]}}}`, `{"routing":{"filter":"model.id == 'gpt-5.5'"}}`, []policy.Scope{policy.OrganizationScope, policy.KeyScope}},
+		"a rule that repeats its policy":   {`{"routing":{"nodes":{"allow":["group:claude"]}},"rules":{"again":{"routing":{"nodes":{"allow":["group:claude"]}}}}}`, `{}`, []policy.Scope{policy.OrganizationScope}},
+		"a filter that leaves nothing out": {`{"routing":{"filter":"model.id != 'none'"}}`, allow("provider:azure"), []policy.Scope{policy.KeyScope}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var sources []policy.ScopedSource
+			for scope, document := range map[policy.Scope]string{policy.OrganizationScope: test.organization, policy.KeyScope: test.key} {
+				source, err := policy.CompileSource([]byte(document))
+				if err != nil {
+					t.Fatal(err)
+				}
+				sources = append(sources, policy.ScopedSource{Scope: scope, Value: source})
+			}
+			slices.SortFunc(sources, func(a, b policy.ScopedSource) int { return cmp.Compare(b.Scope, a.Scope) })
+			config, err := policy.ComposeSources(sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for field := range map[string]bool{"": true, "author:openai": true, "group:claude": true} {
+				selection, err := snap.parseModelSelection(cmp.Or(field, policy.AutoModel))
+				if err != nil {
+					t.Fatal(err)
+				}
+				query := routingQuery{now: now, state: snap, route: RouteResponses, selection: selection, policy: config, budget: policy.NewCELBudget()}
+				// The reference asks every deployment, one after the other.
+				var want []billing.RefusedBy
+				screened := query.screen()
+				for path := range query.candidates(snap.index.models[""]) {
+					if by := screened(path); by != admitted {
+						want = appendRefusal(want, RequestPolicy{Config: config}.refusedBy(query.refusedBy(path, by)))
+					}
+				}
+				got := query.routedOut()
+				if len(got) != len(want) || slices.ContainsFunc(want, func(by billing.RefusedBy) bool { return !slices.Contains(got, by) }) {
+					t.Errorf("%q names %+v, want %+v", field, got, want)
+				}
+				if field != "" {
+					continue
+				}
+				var scopes []policy.Scope
+				for _, by := range got {
+					scopes = append(scopes, by.Policy.Scope)
+				}
+				slices.Sort(scopes)
+				slices.Sort(test.want)
+				if !slices.Equal(slices.Compact(scopes), test.want) {
+					t.Errorf("the policies of %v, want %v", scopes, test.want)
+				}
+			}
+		})
 	}
 }

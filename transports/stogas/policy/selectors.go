@@ -3,6 +3,7 @@ package policy
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -249,6 +250,23 @@ func (s *Selectors) Find(names *Names, path *Path) (first int, found bool) {
 		}
 	}
 	return first, found
+}
+
+// Selections goes through what the entries name, in no order, as names reads them.
+func (s *Selectors) Selections(names *Names) iter.Seq[Selection] {
+	return func(yield func(Selection) bool) {
+		for _, set := range s.read(names).sets {
+			for key := range set.first {
+				var selection Selection
+				for _, kind := range set.kinds {
+					selection[kind], key, _ = strings.Cut(key, " ")
+				}
+				if !yield(selection) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // holds reports whether an entry selects the path.

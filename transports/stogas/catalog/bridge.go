@@ -524,6 +524,9 @@ func newChatWireMessage(message *schemas.ChatMessage) chatWireMessage {
 // any policy, so that a policy only removes deployments and never changes the interface on which
 // the gateway calls one.
 func (q routingQuery) servedElsewhere(visited compiledRoute, id string, deployment *compiledDeployment) bool {
+	if len(deployment.Routes) == 1 {
+		return false
+	}
 	bridging := providerRoutes[visited.ID].translates(q.route)
 	for routeID := range deployment.Routes {
 		node, ok := q.state.graph.Routes[routeID]
