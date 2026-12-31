@@ -50,12 +50,12 @@ type byokCheckGrantClaims struct {
 	Subject      string `json:"sub"`
 }
 
-func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*ByokCheckGrant, error) {
+func parseByokCheckGrant(raw string, key *inferenceTokenKey, now time.Time) (*ByokCheckGrant, error) {
 	token, ok := strings.CutPrefix(raw, byokCheckGrantPrefix)
 	if !ok {
 		return nil, ErrByokCheckGrant
 	}
-	claims, err := readToken[byokCheckGrantClaims](publicKey, token, turn, ErrByokCheckGrant)
+	claims, err := readToken[byokCheckGrantClaims](key, token, ErrByokCheckGrant)
 	if err != nil {
 		return nil, err
 	}
@@ -67,11 +67,11 @@ func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, no
 }
 
 // ParseByokCheckGrant verifies a grant that Control signed for one credential check.
-func (s *Service) ParseByokCheckGrant(raw string, turn Turn) (*ByokCheckGrant, error) {
+func (s *Service) ParseByokCheckGrant(raw string) (*ByokCheckGrant, error) {
 	if s == nil {
 		return nil, ErrByokCheckGrant
 	}
-	return parseByokCheckGrant(raw, s.inferenceTokenPublicKey, turn, time.Now())
+	return parseByokCheckGrant(raw, s.inferenceTokenKey, time.Now())
 }
 
 // ByokCheckTarget is a credential that a gateway checks: a customer-encrypted one for a member or

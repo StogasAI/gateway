@@ -18,7 +18,7 @@ const (
 )
 
 // MaxCredentialLength is the longest credential that a request may send: a workload's token
-// whose identity names the longest issuer, with its three signatures, is about 7.6 KB.
+// whose identity names the longest issuer is 7.5 KB.
 const MaxCredentialLength = 8 << 10
 
 // TokenCredential names a key through a token that Control signed instead of the key's secret.
@@ -93,11 +93,11 @@ func isWorkloadCredential(raw string) bool {
 	return strings.HasPrefix(raw, workloadCredentialPrefix)
 }
 
-func parseTokenCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
+func parseTokenCredential(raw string, key *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
 	if isWorkloadCredential(raw) {
-		return parseWorkloadCredential(raw, publicKey, turn, now)
+		return parseWorkloadCredential(raw, key, now)
 	}
-	return parseDashboardCredential(raw, publicKey, turn, now)
+	return parseDashboardCredential(raw, key, now)
 }
 
 type dashboardTokenClaims struct {
@@ -106,21 +106,21 @@ type dashboardTokenClaims struct {
 	Subject   string `json:"sub"`
 }
 
-func parseDashboardCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
+func parseDashboardCredential(raw string, key *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
 	named, ok := strings.CutPrefix(raw, dashboardCredentialPrefix)
 	keyID, token, found := strings.Cut(named, ".")
 	if !ok || !found || !isUUIDv7(keyID) {
 		return nil, ErrInvalidAPIKey
 	}
-	claims, err := verifyDashboardToken(token, publicKey, turn, now)
+	claims, err := verifyDashboardToken(token, key, now)
 	if err != nil {
 		return nil, err
 	}
 	return &TokenCredential{ActorUserID: claims.Subject, KeyID: keyID, SessionID: claims.SessionID}, nil
 }
 
-func verifyDashboardToken(token string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*dashboardTokenClaims, error) {
-	claims, err := readToken[dashboardTokenClaims](publicKey, token, turn, ErrInvalidAPIKey)
+func verifyDashboardToken(token string, key *inferenceTokenKey, now time.Time) (*dashboardTokenClaims, error) {
+	claims, err := readToken[dashboardTokenClaims](key, token, ErrInvalidAPIKey)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +140,8 @@ type workloadTokenClaims struct {
 
 // parseWorkloadCredential reads the token that Control issued a workload for one key, after it
 // matched the workload's platform token with one of the key's workload identities.
-func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
-	claims, err := readToken[workloadTokenClaims](publicKey, strings.TrimPrefix(raw, workloadCredentialPrefix), turn, ErrInvalidAPIKey)
+func parseWorkloadCredential(raw string, key *inferenceTokenKey, now time.Time) (*TokenCredential, error) {
+	claims, err := readToken[workloadTokenClaims](key, strings.TrimPrefix(raw, workloadCredentialPrefix), ErrInvalidAPIKey)
 	if err != nil {
 		return nil, err
 	}

@@ -32,12 +32,12 @@ func IsPolicyCheckGrant(raw string) bool {
 	return strings.HasPrefix(raw, policyCheckGrantPrefix)
 }
 
-func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*PolicyCheckGrant, error) {
+func parsePolicyCheckGrant(raw string, key *inferenceTokenKey, now time.Time) (*PolicyCheckGrant, error) {
 	token, ok := strings.CutPrefix(raw, policyCheckGrantPrefix)
 	if !ok {
 		return nil, ErrPolicyCheckGrant
 	}
-	claims, err := readToken[policyCheckGrantClaims](publicKey, token, turn, ErrPolicyCheckGrant)
+	claims, err := readToken[policyCheckGrantClaims](key, token, ErrPolicyCheckGrant)
 	if err != nil {
 		return nil, err
 	}
@@ -50,12 +50,12 @@ func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, 
 
 // ParsePolicyCheckGrant verifies a grant and admits its check, which counts against the member in
 // the organization at the organization's rate, as each grant that Control signs for them does.
-func (s *Service) ParsePolicyCheckGrant(raw string, turn Turn) (*PolicyCheckGrant, error) {
+func (s *Service) ParsePolicyCheckGrant(raw string) (*PolicyCheckGrant, error) {
 	if s == nil {
 		return nil, ErrPolicyCheckGrant
 	}
 	now := time.Now()
-	grant, err := parsePolicyCheckGrant(raw, s.inferenceTokenPublicKey, turn, now)
+	grant, err := parsePolicyCheckGrant(raw, s.inferenceTokenKey, now)
 	if err != nil {
 		return nil, err
 	}

@@ -261,7 +261,7 @@ type Service struct {
 	nodeID                  string
 	apiKeyPepper            string
 	apiKeyPepperFingerprint string
-	inferenceTokenPublicKey *inferenceTokenKey
+	inferenceTokenKey       *inferenceTokenKey
 	byok                    *byokDecryptor
 	cpu                     func(organization string, do func()) error
 }
@@ -296,10 +296,10 @@ func NewService(
 	databaseSchema string,
 	apiKeyPepper string,
 	byokEncryptionSecret string,
-	inferenceTokenPublicKey string,
+	inferenceTokenKey string,
 	nodeID string,
 ) (*Service, error) {
-	publicKey, err := parseInferenceTokenPublicKey(inferenceTokenPublicKey)
+	tokenKey, err := parseInferenceTokenKey(inferenceTokenKey)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func NewService(
 		recordByokCheckQuery:    db.functionQuery("gateway_record_byok_check", "result, checked_at", "$1::text, $2::text, $3::uuid, $4::text, $5::text, $6::boolean"),
 		stopAzureTargetQuery:    db.functionQuery("gateway_stop_azure_target", "*", "$1::text, $2::uuid, $3::text"),
 		peersQuery:              db.functionQuery("gateway_peers", "node_id, address, tls_spki_sha512", ""),
-		inferenceTokenPublicKey: publicKey,
+		inferenceTokenKey:       tokenKey,
 		nodeID:                  nodeID,
 		apiKeyPepper:            apiKeyPepper,
 		apiKeyPepperFingerprint: apiKeyPepperFingerprint(apiKeyPepper),
@@ -418,11 +418,11 @@ func (s *Service) ParseAPIKey(rawAPIKey string) (*APIKeyClaims, error) {
 	return claims, s.admitOrganization(claims.admissionKey, claims.OrganizationID, now)
 }
 
-func (s *Service) ParseTokenCredential(raw string, turn Turn) (*TokenCredential, error) {
-	if s == nil || s.inferenceTokenPublicKey == nil {
+func (s *Service) ParseTokenCredential(raw string) (*TokenCredential, error) {
+	if s == nil {
 		return nil, ErrInvalidAPIKey
 	}
-	credential, err := parseTokenCredential(raw, s.inferenceTokenPublicKey, turn, time.Now())
+	credential, err := parseTokenCredential(raw, s.inferenceTokenKey, time.Now())
 	if err != nil {
 		return nil, err
 	}

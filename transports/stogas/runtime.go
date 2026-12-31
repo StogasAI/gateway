@@ -73,7 +73,7 @@ func NewRuntime(ctx context.Context, config Config, nodeID string) (*Runtime, er
 		config.DatabaseSchema,
 		config.APIKeyPepper,
 		config.BYOKEncryptionSecret,
-		config.InferenceTokenPublicKey,
+		config.InferenceTokenKey,
 		nodeID,
 	)
 	if err != nil {
@@ -137,25 +137,25 @@ func (r *Runtime) ParseAPIKey(rawAPIKey string) (*billing.APIKeyClaims, error) {
 	return r.billing.ParseAPIKey(rawAPIKey)
 }
 
-func (r *Runtime) ParseTokenCredential(raw string, turn billing.Turn) (*billing.TokenCredential, error) {
+func (r *Runtime) ParseTokenCredential(raw string) (*billing.TokenCredential, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrInvalidAPIKey
 	}
-	return r.billing.ParseTokenCredential(raw, turn)
+	return r.billing.ParseTokenCredential(raw)
 }
 
-func (r *Runtime) ParseByokCheckGrant(raw string, turn billing.Turn) (*billing.ByokCheckGrant, error) {
+func (r *Runtime) ParseByokCheckGrant(raw string) (*billing.ByokCheckGrant, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrByokCheckGrant
 	}
-	return r.billing.ParseByokCheckGrant(raw, turn)
+	return r.billing.ParseByokCheckGrant(raw)
 }
 
-func (r *Runtime) ParsePolicyCheckGrant(raw string, turn billing.Turn) (*billing.PolicyCheckGrant, error) {
+func (r *Runtime) ParsePolicyCheckGrant(raw string) (*billing.PolicyCheckGrant, error) {
 	if r == nil || r.billing == nil {
 		return nil, billing.ErrPolicyCheckGrant
 	}
-	return r.billing.ParsePolicyCheckGrant(raw, turn)
+	return r.billing.ParsePolicyCheckGrant(raw)
 }
 
 func (r *Runtime) Billing() *billing.Service {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/mldsa"
 	"crypto/sha512"
 	"encoding/base64"
@@ -19,8 +20,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/recent"
 )
 
-// A token that Control signs is a JWT with ML-DSA-87 (RFC 9964), and an ES384 signature (RFC 7518)
-// over the same bytes follows it. A gateway requires both, so a forgery must break both algorithms.
+// A token that Control signs is a JWT with ML-DSA-87 (RFC 9964). An ES384 signature over the same
+// bytes follows it, and then an HS512 MAC over all of that (both RFC 7518), whose key only Control
+// and its gateways hold. A gateway requires the three, so a forgery must break all of them.
 const (
 	inferenceTokenAlgorithm = "ML-DSA-87"
 	inferenceTokenIssuer    = "https://control.stogas.ai"
@@ -32,28 +34,21 @@ const (
 	rememberedTokens = 16_384
 )
 
-// Turn runs work that anybody can ask for once it is the client's turn, or returns why it is not. Nil
-// runs it at once.
-type Turn func(do func()) error
-
-func (t Turn) run(do func()) error {
-	if t == nil {
-		do()
-		return nil
-	}
-	return t(do)
-}
-
-// inferenceTokenKey checks the tokens that Control signs. It checks the signatures of each one once,
-// which takes a millisecond, because a token comes again with every request of its session or
-// workload. What a token says, and when it ends, is read each time.
+// inferenceTokenKey checks the tokens that Control signs. The signatures take a millisecond, so they
+// are checked once for each token, which comes again with every request of its session or workload.
+// The MAC comes first and takes a hundredth of that, so a forged token costs next to nothing. What a
+// token says, and when it ends, is read each time.
 type inferenceTokenKey struct {
 	mldsa *mldsa.PublicKey
 	ecdsa *ecdsa.PublicKey
+	mac   []byte
 
-	mu      sync.Mutex
-	genuine *recent.Map[[sha512.Size]byte, bool]
+	mu sync.Mutex
+	// By their MACs.
+	genuine *recent.Map[tokenMAC, bool]
 }
+
+type tokenMAC = [sha512.Size]byte
 
 // tokenTerms are the claims that every kind of token holds: whom it is for, and from when until when.
 type tokenTerms struct {
@@ -113,79 +108,81 @@ func readSignedToken(raw string) (token signedToken, ok bool) {
 		len(token.mldsa) == mldsa.MLDSA87SignatureSize && len(token.ecdsa) == p384SignatureSize
 }
 
-// parseInferenceTokenPublicKey reads the ML-DSA-87 public key and the uncompressed P-384 point.
-func parseInferenceTokenPublicKey(raw string) (*inferenceTokenKey, error) {
-	invalid := errors.New("invalid inference-token public key")
+// parseInferenceTokenKey reads the ML-DSA-87 public key, the uncompressed P-384 point and the MAC's
+// key.
+func parseInferenceTokenKey(raw string) (*inferenceTokenKey, error) {
+	invalid := errors.New("invalid inference-token key")
 	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize {
+	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize+sha512.Size {
 		return nil, invalid
 	}
+	point, mac := decoded[mldsa.MLDSA87PublicKeySize:][:p384PointSize], decoded[mldsa.MLDSA87PublicKeySize+p384PointSize:]
 	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
 	if err != nil {
 		return nil, invalid
 	}
-	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), decoded[mldsa.MLDSA87PublicKeySize:])
+	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), point)
 	if err != nil {
 		return nil, invalid
 	}
 	return &inferenceTokenKey{
-		mldsa: mldsaKey, ecdsa: ecdsaKey,
-		genuine: recent.NewMap[[sha512.Size]byte, bool](rememberedTokens),
+		mldsa: mldsaKey, ecdsa: ecdsaKey, mac: mac,
+		genuine: recent.NewMap[tokenMAC, bool](rememberedTokens),
 	}, nil
 }
 
 // readToken returns the claims of a token that Control signed, which may hold no other claim than
 // those of their type. For any other token it returns invalid.
-func readToken[Claims any](key *inferenceTokenKey, raw string, turn Turn, invalid error) (claims Claims, err error) {
-	if key == nil {
-		return claims, invalid
-	}
-	payload, err := key.open(raw, turn, invalid)
-	if err == nil && decodeStrictJSON(payload, &claims) != nil {
+func readToken[Claims any](key *inferenceTokenKey, raw string, invalid error) (claims Claims, err error) {
+	payload, ok := key.open(raw)
+	if !ok || decodeStrictJSON(payload, &claims) != nil {
 		err = invalid
 	}
 	return claims, err
 }
 
-// open returns the JSON of the claims of a token that Control signed. For any other token it returns
-// invalid. Anybody can send forged tokens, so the check of an unknown one waits for its turn.
-func (k *inferenceTokenKey) open(raw string, turn Turn, invalid error) ([]byte, error) {
-	token, ok := readSignedToken(raw)
-	if !ok {
-		return nil, invalid
+// open returns the JSON of the claims of a token that Control signed.
+func (k *inferenceTokenKey) open(raw string) (claims []byte, ok bool) {
+	if k == nil {
+		return nil, false
 	}
-	name := sha512.Sum512([]byte(raw))
-	genuine := k.known(name)
-	if !genuine {
-		if err := turn.run(func() {
-			// Another request may have brought the same token while this one waited.
-			if genuine = k.known(name); !genuine && k.signed(token) {
-				genuine = true
-				k.remember(name)
-			}
-		}); err != nil {
-			return nil, err
-		}
+	end := strings.LastIndexByte(raw, '.')
+	if end < 0 {
+		return nil, false
 	}
-	if !genuine {
-		return nil, invalid
+	mac := k.sum(raw[:end])
+	sent, err := base64.RawURLEncoding.DecodeString(raw[end+1:])
+	if err != nil || !hmac.Equal(sent, mac[:]) {
+		return nil, false
 	}
-	return token.claims, nil
+	token, ok := readSignedToken(raw[:end])
+	if !ok || !k.known(mac) && !k.signed(token) {
+		return nil, false
+	}
+	k.remember(mac)
+	return token.claims, true
 }
 
-func (k *inferenceTokenKey) known(name [sha512.Size]byte) bool {
+func (k *inferenceTokenKey) sum(signed string) (sum tokenMAC) {
+	mac := hmac.New(sha512.New, k.mac)
+	io.WriteString(mac, signed)
+	mac.Sum(sum[:0])
+	return sum
+}
+
+func (k *inferenceTokenKey) known(mac tokenMAC) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.genuine.Get(name)
+	return k.genuine.Get(mac)
 }
 
-func (k *inferenceTokenKey) remember(name [sha512.Size]byte) {
+func (k *inferenceTokenKey) remember(mac tokenMAC) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.genuine.Put(name, true)
+	k.genuine.Put(mac, true)
 }
 
-// signed requires both signatures. The quicker check comes first, because a forged token fails there.
+// signed requires both signatures.
 func (k *inferenceTokenKey) signed(token signedToken) bool {
 	message := []byte(token.message)
 	if mldsa.Verify(k.mldsa, message, token.mldsa, nil) != nil {

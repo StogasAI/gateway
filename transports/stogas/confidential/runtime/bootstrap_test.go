@@ -155,7 +155,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			digest := sha512.Sum512(fixture.Boot.document(t))
 			roots, chains := bootFixtureCertificates(t, material)
 			values := []provision.BootSecretValue{}
-			for _, name := range []string{"CHUTES_API_KEY", "API_KEY_PEPPER", "BYOK_ENCRYPTION_SECRET", "DATABASE_SCHEMA", "DATABASE_URL", "INFERENCE_TOKEN_PUBLIC_KEY"} {
+			for _, name := range []string{"CHUTES_API_KEY", "API_KEY_PEPPER", "BYOK_ENCRYPTION_SECRET", "DATABASE_SCHEMA", "DATABASE_URL", "INFERENCE_TOKEN_KEY"} {
 				values = append(values, provision.BootSecretValue{Name: name, Plaintext: "fixture"})
 			}
 			plain, err := json.Marshal(provision.BootSecrets{CertificatePEM: chains[identity.P384], Region: provision.RegionUSVA, Secrets: values})

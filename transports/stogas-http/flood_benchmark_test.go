@@ -7,7 +7,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
-	"crypto/mldsa"
+	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
@@ -312,11 +312,6 @@ func TestFloodGateway(t *testing.T) {
 	memory.reclaim = server.reclaimIdleMemory
 	server.routes()
 	catalog, refusal := make([]byte, 316<<10), make([]byte, 200)
-	signer, err := mldsa.GenerateKey(mldsa.MLDSA87())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokenKey, forgedSignature := signer.PublicKey(), make([]byte, mldsa.MLDSA87SignatureSize)
 	var lapsed atomic.Int64
 	server.server.Handler = chain(func(ctx *requestContext) {
 		if ctx.request.URL.Path == floodCatalogPath {
@@ -330,11 +325,10 @@ func TestFloodGateway(t *testing.T) {
 			return
 		}
 		if message, forged := strings.CutPrefix(organization, floodToken); forged {
-			status := http.StatusUnauthorized
-			if server.unpaidTurn(ctx)(func() { _ = mldsa.Verify(tokenKey, []byte(message), forgedSignature, nil) }) != nil {
-				status = http.StatusServiceUnavailable
-			}
-			ctx.writer.WriteHeader(status)
+			mac := hmac.New(sha512.New, refusal[:sha512.Size])
+			_, _ = io.WriteString(mac, message)
+			mac.Sum(nil)
+			ctx.writer.WriteHeader(http.StatusUnauthorized)
 			_, _ = ctx.writer.Write(refusal)
 			return
 		}
@@ -1005,7 +999,7 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 			return f.discard(connections[index%len(connections)], floodRequestPath, "", nil)
 		}
 	},
-	// A forged token that looks like those of dashboard sessions costs the check of a signature.
+	// A forged token that looks like those of dashboard sessions costs the check of its MAC.
 	"token": func(f *flooder) func(int) error {
 		connections, token := f.connections(), floodToken+strings.Repeat("a", 7<<10)
 		return func(index int) error {

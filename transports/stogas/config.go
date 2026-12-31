@@ -39,7 +39,7 @@ var confidentialRuntimeSecretNames = []string{
 	"BYOK_ENCRYPTION_SECRET",
 	"DATABASE_SCHEMA",
 	"DATABASE_URL",
-	"INFERENCE_TOKEN_PUBLIC_KEY",
+	"INFERENCE_TOKEN_KEY",
 }
 
 type Config struct {
@@ -58,12 +58,12 @@ type Config struct {
 	EvidenceOrigin string
 	// FederationSigningKey signs the identity tokens of provider credentials that hold no secret.
 	// A gateway without one answers such a credential as unavailable.
-	FederationSigningKey    string
-	Host                    string
-	InferenceTokenPublicKey string
-	LogLevel                slog.Level
-	LogOutputStyle          string
-	MaxRequestBodyMiB       int
+	FederationSigningKey string
+	Host                 string
+	InferenceTokenKey    string
+	LogLevel             slog.Level
+	LogOutputStyle       string
+	MaxRequestBodyMiB    int
 	// NVIDIAAttestationServiceKey names this fleet to NVIDIA's attestation service, which may
 	// throttle evidence sent without a key. A gateway without one sends evidence unnamed.
 	NVIDIAAttestationServiceKey string
@@ -107,7 +107,7 @@ func LoadFromEnv() (Config, error) {
 		FederationSigningKey:        strings.TrimSpace(os.Getenv("FEDERATION_SIGNING_KEY")),
 		NVIDIAAttestationServiceKey: strings.TrimSpace(os.Getenv("NVIDIA_ATTESTATION_SERVICE_KEY")),
 		Host:                        defaultHost,
-		InferenceTokenPublicKey:     strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_PUBLIC_KEY")),
+		InferenceTokenKey:           strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_KEY")),
 		LogLevel:                    slog.LevelInfo,
 		LogOutputStyle:              logStyleJSON,
 		MaxRequestBodyMiB:           defaultMaxRequestBodyMiB,
@@ -200,7 +200,7 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 		"BYOK_ENCRYPTION_SECRET",
 		"CHUTES_API_KEY",
 		"GEMINI_API_KEY",
-		"INFERENCE_TOKEN_PUBLIC_KEY",
+		"INFERENCE_TOKEN_KEY",
 		"DATABASE_SCHEMA",
 		"DATABASE_URL",
 		"FEDERATION_SIGNING_KEY",
@@ -227,8 +227,8 @@ func (c Config) Validate() error {
 	if len(c.BYOKEncryptionSecret) < 32 {
 		return fmt.Errorf("BYOK_ENCRYPTION_SECRET must be at least 32 characters (got %d characters)", len(c.BYOKEncryptionSecret))
 	}
-	if c.InferenceTokenPublicKey == "" {
-		return fmt.Errorf("INFERENCE_TOKEN_PUBLIC_KEY is required")
+	if c.InferenceTokenKey == "" {
+		return fmt.Errorf("INFERENCE_TOKEN_KEY is required")
 	}
 	if c.DatabaseURL == "" {
 		return fmt.Errorf("DATABASE_URL is required")
@@ -364,7 +364,7 @@ func applyRuntimeSecretsFromEnv(config *Config) {
 	config.BYOKEncryptionSecret = strings.TrimSpace(os.Getenv("BYOK_ENCRYPTION_SECRET"))
 	config.DatabaseSchema = strings.TrimSpace(os.Getenv("DATABASE_SCHEMA"))
 	config.DatabaseURL = strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	config.InferenceTokenPublicKey = strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_PUBLIC_KEY"))
+	config.InferenceTokenKey = strings.TrimSpace(os.Getenv("INFERENCE_TOKEN_KEY"))
 	config.ChutesAPIKey = strings.TrimSpace(os.Getenv("CHUTES_API_KEY"))
 }
 

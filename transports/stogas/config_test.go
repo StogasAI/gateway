@@ -108,7 +108,7 @@ func TestLoadFromEnvRejectsStagingHostRuntimeSecrets(t *testing.T) {
 		"API_KEY_PEPPER",
 		"CHUTES_API_KEY",
 		"GEMINI_API_KEY",
-		"INFERENCE_TOKEN_PUBLIC_KEY",
+		"INFERENCE_TOKEN_KEY",
 		"DATABASE_SCHEMA",
 		"DATABASE_URL",
 		"OPENAI_API_KEY",
@@ -140,7 +140,7 @@ func TestApplyConfidentialRuntimeSecretsInstallsReleasedRuntimeSecrets(t *testin
 		"CHUTES_API_KEY":                 "released-chutes",
 		"DIAGNOSTICS_CLIENT_SPKI_SHA512": strings.Repeat("d", 128),
 		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
-		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"INFERENCE_TOKEN_KEY":            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"DATABASE_SCHEMA":                "public_0001_initial_schema",
 		"DATABASE_URL":                   "postgres://released:pass@localhost:5432/postgres",
 	})
@@ -166,7 +166,7 @@ func TestApplyConfidentialRuntimeSecretsFailsClosedForMissingRuntimeSecret(t *te
 		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
-		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"INFERENCE_TOKEN_KEY":            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"DATABASE_SCHEMA":                "public_0001_initial_schema",
 	})
 	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
@@ -210,7 +210,7 @@ func TestConfidentialRuntimeStartsWithoutAChutesKey(t *testing.T) {
 		"DRAIN_CLIENT_SPKI_SHA512":       strings.Repeat("e", 128),
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
-		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"INFERENCE_TOKEN_KEY":            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"DATABASE_SCHEMA":                "public_0001_initial_schema",
 		"DATABASE_URL":                   "postgres://released",
 	}); err != nil {
@@ -231,7 +231,7 @@ func TestValidateProviderRuntimeSecretsReadyPassesAfterSecretRelease(t *testing.
 		"API_KEY_PEPPER":                 "released-api-key-pepper-0123456789",
 		"BYOK_ENCRYPTION_SECRET":         "released-byok-encryption-secret-at-least-32-characters",
 		"CHUTES_API_KEY":                 "released-chutes",
-		"INFERENCE_TOKEN_PUBLIC_KEY":     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+		"INFERENCE_TOKEN_KEY":            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"DATABASE_SCHEMA":                "public_0001_initial_schema",
 		"DATABASE_URL":                   "postgres://released:pass@localhost:5432/postgres",
 	}); err != nil {
@@ -252,7 +252,7 @@ func setRequiredEnvWithoutProviderKeys(t *testing.T) {
 	t.Helper()
 	t.Setenv("API_KEY_PEPPER", "01234567890123456789012345678901")
 	t.Setenv("BYOK_ENCRYPTION_SECRET", "test-byok-encryption-secret-at-least-32-characters")
-	t.Setenv("INFERENCE_TOKEN_PUBLIC_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	t.Setenv("INFERENCE_TOKEN_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/postgres")
 	t.Setenv("DATABASE_SCHEMA", "public")
 }

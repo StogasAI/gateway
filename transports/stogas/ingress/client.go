@@ -88,9 +88,6 @@ const (
 	Setup
 	FirstTurn
 	Turn
-	// Token is to check the signatures of a token that the gateway has not seen. It takes a place among
-	// the key exchanges, because it is as much work as a small one.
-	Token
 	// What the services get that an organization names: questions about its requests, and exports. The
 	// other two are the work on what they answer, and its bytes.
 	Question

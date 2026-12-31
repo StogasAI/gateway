@@ -55,12 +55,12 @@ type storedByokGrantClaims struct {
 	Provider     string `json:"provider"`
 }
 
-func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*StoredByokGrant, error) {
+func parseStoredByokGrant(raw string, key *inferenceTokenKey, now time.Time) (*StoredByokGrant, error) {
 	token, ok := strings.CutPrefix(raw, storedByokGrantPrefix)
 	if !ok {
 		return nil, ErrStoredByokGrant
 	}
-	claims, err := readToken[storedByokGrantClaims](publicKey, token, turn, ErrStoredByokGrant)
+	claims, err := readToken[storedByokGrantClaims](key, token, ErrStoredByokGrant)
 	if err != nil {
 		return nil, err
 	}
@@ -74,11 +74,11 @@ func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, turn Turn, n
 }
 
 // ParseStoredByokGrant verifies a grant that Control signed for one use of a stored credential.
-func (s *Service) ParseStoredByokGrant(raw string, turn Turn) (*StoredByokGrant, error) {
+func (s *Service) ParseStoredByokGrant(raw string) (*StoredByokGrant, error) {
 	if s == nil {
 		return nil, ErrStoredByokGrant
 	}
-	return parseStoredByokGrant(raw, s.inferenceTokenPublicKey, turn, time.Now())
+	return parseStoredByokGrant(raw, s.inferenceTokenKey, time.Now())
 }
 
 // OpenStoredByok opens the secret that Control sealed for the grant's credential, as requests open

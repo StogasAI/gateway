@@ -23,7 +23,7 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 	key := newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.November, 3, 12, 0, 0, 0, time.UTC)
 	claims := policyCheckTestClaims(t, now)
-	grant, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, claims), key.public, nil, now)
+	grant, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, claims), key.public, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 		t.Fatalf("grant = %#v", grant)
 	}
 	// Within the clock skew a grant that Control issued a moment ahead still verifies.
-	if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, claims), key.public, nil, now.Add(-20*time.Second)); err != nil {
+	if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, claims), key.public, now.Add(-20*time.Second)); err != nil {
 		t.Fatalf("grant issued within the clock skew: %v", err)
 	}
 
@@ -55,7 +55,7 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 			changed := claims
 			change(&changed)
 			raw := policyCheckGrantPrefix + signDashboardToken(t, key, changed)
-			if _, err := parsePolicyCheckGrant(raw, key.public, nil, now); !errors.Is(err, ErrPolicyCheckGrant) {
+			if _, err := parsePolicyCheckGrant(raw, key.public, now); !errors.Is(err, ErrPolicyCheckGrant) {
 				t.Fatalf("err = %v, want ErrPolicyCheckGrant", err)
 			}
 		})
@@ -66,13 +66,13 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 		encoded, _ := json.Marshal(claims)
 		_ = json.Unmarshal(encoded, &withExtra)
 		withExtra["sid"] = mustUUIDV7(t)
-		if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, withExtra), key.public, nil, now); err == nil {
+		if _, err := parsePolicyCheckGrant(policyCheckGrantPrefix+signDashboardToken(t, key, withExtra), key.public, now); err == nil {
 			t.Fatal("a grant with an unknown claim verified")
 		}
 	})
 	t.Run("another signer", func(t *testing.T) {
 		raw := policyCheckGrantPrefix + signDashboardToken(t, newInferenceTokenTestKey(t), claims)
-		if _, err := parsePolicyCheckGrant(raw, key.public, nil, now); err == nil {
+		if _, err := parsePolicyCheckGrant(raw, key.public, now); err == nil {
 			t.Fatal("a grant from another signer verified")
 		}
 	})
@@ -82,20 +82,20 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 		byok := signDashboardToken(t, key, byokCheckTestClaims(t, now))
 		dashboard := signDashboardToken(t, key, dashboardTestClaims(t, now))
 		for _, raw := range []string{policyCheckGrantPrefix + byok, policyCheckGrantPrefix + dashboard, byokCheckGrantPrefix + byok} {
-			if _, err := parsePolicyCheckGrant(raw, key.public, nil, now); err == nil {
+			if _, err := parsePolicyCheckGrant(raw, key.public, now); err == nil {
 				t.Fatalf("%.30s… worked as a policy check grant", raw)
 			}
 		}
 		grant := signDashboardToken(t, key, claims)
-		if _, err := parseByokCheckGrant(byokCheckGrantPrefix+grant, key.public, nil, now); err == nil {
+		if _, err := parseByokCheckGrant(byokCheckGrantPrefix+grant, key.public, now); err == nil {
 			t.Fatal("a policy check grant worked as a credential check grant")
 		}
-		if _, err := parseDashboardCredential(dashboardCredentialPrefix+mustUUIDV7(t)+"."+grant, key.public, nil, now); err == nil {
+		if _, err := parseDashboardCredential(dashboardCredentialPrefix+mustUUIDV7(t)+"."+grant, key.public, now); err == nil {
 			t.Fatal("a policy check grant worked as a dashboard credential")
 		}
 	})
 	t.Run("without prefix", func(t *testing.T) {
-		if _, err := parsePolicyCheckGrant(signDashboardToken(t, key, claims), key.public, nil, now); err == nil {
+		if _, err := parsePolicyCheckGrant(signDashboardToken(t, key, claims), key.public, now); err == nil {
 			t.Fatal("a grant without its prefix verified")
 		}
 	})
@@ -107,14 +107,14 @@ func TestPolicyCheckGrantAdmission(t *testing.T) {
 	key := newInferenceTokenTestKey(t)
 	now := time.Now()
 	claims := policyCheckTestClaims(t, now)
-	service := &Service{inferenceTokenPublicKey: key.public}
+	service := &Service{inferenceTokenKey: key.public}
 	sign := func(change func(*policyCheckGrantClaims)) string {
 		changed := claims
 		changed.JWTID = uuid.NewString()
 		change(&changed)
 		return policyCheckGrantPrefix + signDashboardToken(t, key, changed)
 	}
-	grant, err := service.ParsePolicyCheckGrant(sign(func(*policyCheckGrantClaims) {}), nil)
+	grant, err := service.ParsePolicyCheckGrant(sign(func(*policyCheckGrantClaims) {}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,18 +123,18 @@ func TestPolicyCheckGrantAdmission(t *testing.T) {
 	for range int(limit.burst) {
 		service.credentialRequests.allow(grant.admissionKey(), now.Add(time.Hour), limit)
 	}
-	if _, err := service.ParsePolicyCheckGrant(sign(func(*policyCheckGrantClaims) {}), nil); !errors.Is(err, ErrRateLimit) {
+	if _, err := service.ParsePolicyCheckGrant(sign(func(*policyCheckGrantClaims) {})); !errors.Is(err, ErrRateLimit) {
 		t.Fatalf("a new grant got a fresh allowance: %v", err)
 	}
 	for name, change := range map[string]func(*policyCheckGrantClaims){
 		"another organization": func(c *policyCheckGrantClaims) { c.Organization = mustUUIDV7(t) },
 		"another member":       func(c *policyCheckGrantClaims) { c.Subject = mustUUIDV7(t) },
 	} {
-		if _, err := service.ParsePolicyCheckGrant(sign(change), nil); err != nil {
+		if _, err := service.ParsePolicyCheckGrant(sign(change)); err != nil {
 			t.Fatalf("%s shared the allowance: %v", name, err)
 		}
 	}
-	if _, err := service.ParsePolicyCheckGrant(policyCheckGrantPrefix+"a.b.c", nil); !errors.Is(err, ErrPolicyCheckGrant) {
+	if _, err := service.ParsePolicyCheckGrant(policyCheckGrantPrefix + "a.b.c"); !errors.Is(err, ErrPolicyCheckGrant) {
 		t.Fatalf("an unsigned grant was not refused as invalid: %v", err)
 	}
 }

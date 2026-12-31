@@ -773,7 +773,7 @@ func TestAConnectionThatPaysComesFirst(t *testing.T) {
 					gateway.markHeld(ctx, "customer")
 					gateway.finalizeState(&providerRun{client: ctx, state: stogas.NewState(&catalog.ResolvedRequest{}, "")}, schemas.NewBifrostContext(t.Context(), schemas.NoDeadline), nil)
 				default:
-					if err := gateway.unpaidTurn(ctx)(func() { checked <- path }); err != nil {
+					if err := gateway.turns.Run(t.Context(), ingressConn(ctx.request.Context()).Caller(), ingress.FirstTurn, func() { checked <- path }); err != nil {
 						t.Error(err)
 					}
 				}

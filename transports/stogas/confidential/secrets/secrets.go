@@ -25,7 +25,7 @@ var requiredSecretNames = []string{
 	"BYOK_ENCRYPTION_SECRET",
 	"DATABASE_SCHEMA",
 	"DATABASE_URL",
-	"INFERENCE_TOKEN_PUBLIC_KEY",
+	"INFERENCE_TOKEN_KEY",
 }
 
 func NewStore() *Store {
