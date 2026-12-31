@@ -71,8 +71,8 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 	for _, path := range paths {
 		ctx := catalogRequest(t, path, nil)
 		server.catalogPart(ctx)
-		if testResponse(ctx).Code != http.StatusNotFound {
-			t.Fatalf("%s = %d, want 404", path, testResponse(ctx).Code)
+		if response := testResponse(ctx); response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), "no catalog file with this SHA-512") {
+			t.Fatalf("%s = %d %s, want 404 with the reason", path, response.Code, response.Body)
 		}
 	}
 }

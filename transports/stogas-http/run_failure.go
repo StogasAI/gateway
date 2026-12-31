@@ -76,9 +76,9 @@ func callFailure(state *stogas.State, failure *schemas.BifrostError, action fail
 		f.response = outcomeUnknownResponse(failure, providerWords(state, failure), call, deployment, provider)
 	}
 	switch {
-	case action == nextPair, providerRan(failure):
+	case action != retryPair:
 		f.response.final = true
-	case action == retryPair && !f.response.final:
+	case !f.response.final:
 		f.passes = true
 		f.response.retry = !f.response.retried()
 	}

@@ -117,8 +117,8 @@ func StreamStarting(chunk *schemas.BifrostStreamChunk) bool {
 // modelRuns reports whether a chunk that comes before the first output shows that the model runs,
 // which can be long before that output: many models start an item or a message, then reason in
 // silence. What a provider sends as it takes a request shows nothing yet, such as a created response
-// or the results of Azure's content filter, which come without a choice. A provider that states usage
-// charges for the call, which nothing can follow then.
+// or the results of Azure's content filter, which come without a choice. Usage does, because the
+// provider has read the prompt then.
 func modelRuns(chunk *schemas.BifrostStreamChunk) bool {
 	if chat := chunk.BifrostChatResponse; chat != nil {
 		return len(chat.Choices) > 0 || chat.Usage != nil

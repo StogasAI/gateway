@@ -118,22 +118,25 @@ func startProviderCall[T any](r *providerRun, wait time.Duration, call providerC
 		}
 		result.response, result.failure = call(attempt, request)
 		overdue := endLimits()
-		// A failure that reports usage ran, whatever stopped it.
-		atLimit := overdue != nil && (result.failure == nil || result.failure.ExtraFields.BilledUsage == nil)
 		switch {
-		case atLimit:
-			// It ends as a provider's timeout, so a retry or a fallback follows it when one is left.
+		case overdue != nil:
+			// It ends as a provider's timeout, so a retry or a fallback follows it when one is left, and
+			// keeps the usage that it reported.
+			ended := outcome.Raise(overdue)
+			if result.failure != nil {
+				ended.ExtraFields.BilledUsage = result.failure.ExtraFields.BilledUsage
+			}
 			var none T
-			result.response, result.failure = none, outcome.Raise(overdue)
+			result.response, result.failure = none, ended
 			if state.Attempts.Count() > attempts {
-				state.Attempts.FailLast(result.failure)
+				state.Attempts.FailLast(ended)
 			}
 		case outputLimited && result.failure == nil:
 			// The call's first output starts its idle window.
 			deadline.observe(time.Now())
 		}
 		// The customer's limit tells nothing about whether this gateway reaches the provider.
-		if server != nil && !atLimit {
+		if server != nil && overdue == nil {
 			server.providers.observe(provider, result.failure, stogas.ProviderAnswered(attempt))
 		}
 	}()

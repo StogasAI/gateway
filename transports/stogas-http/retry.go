@@ -63,16 +63,15 @@ const (
 // request, its content filter and its limits are its own, and a refusal that
 // this gateway does not know must not end a request that another pair serves.
 // Failures of our own end the request, and so does a call that the provider
-// ran.
+// ran. ours says that the call used our credential.
 //
 // A lost connection, a timeout, a 408 or a 5xx does not show whether the
 // provider ran the request. Another call follows it as it follows a 429,
 // which is what the providers' own SDKs do by default and what a client would
-// do with the error anyway; the failed call reported no usage, so it costs the
-// customer nothing. A request makes one call unless its policies set
-// routing.retries or routing.fallbacks.
-func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease) failureAction {
-	if failure == nil || memory != nil && memory.responseFailed.Load() || providerRan(failure) {
+// do with the error anyway. A request makes one call unless its policies set
+// routing.retries or routing.fallbacks, and costs what its last one reports.
+func failureActionFor(failure *schemas.BifrostError, attempt *schemas.BifrostContext, memory *requestMemoryLease, ours bool) failureAction {
+	if failure == nil || memory != nil && memory.responseFailed.Load() || providerRan(failure, ours) {
 		return stopRun
 	}
 	action := nextPair
@@ -111,11 +110,14 @@ func failedUnsent(failure *schemas.BifrostError) bool {
 	return false
 }
 
-// providerRan reports a failed call that the provider ran, or ran part of, so
-// that another call would run it twice: a failure with billed usage, or an
-// answer that the gateway cannot read.
-func providerRan(failure *schemas.BifrostError) bool {
-	return !requestNotSent(failure) && (failure.ExtraFields.BilledUsage != nil || outcome.Of(failure) == outcome.InvalidResponse)
+// providerRan reports a failed call that the provider ran, so that no other
+// follows it: one whose answer the gateway cannot read, and one with our
+// credential that reported usage, which the request pays. With the customer's
+// credential usage tells no more than a lost connection does: Claude and Gemini
+// report the prompt's before they write anything, and OpenAI reports none until
+// a reply ends.
+func providerRan(failure *schemas.BifrostError, ours bool) bool {
+	return !requestNotSent(failure) && (ours && failure.ExtraFields.BilledUsage != nil || outcome.Of(failure) == outcome.InvalidResponse)
 }
 
 // retrySeed names the bound pair's calls within the request, from which

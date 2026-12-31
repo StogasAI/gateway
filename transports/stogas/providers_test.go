@@ -236,51 +236,136 @@ func TestAStreamedCallRecordsItsProviderIDs(t *testing.T) {
 }
 
 // A provider that answers a stream request with something else, or breaks off before any output,
-// got the request, so nothing may read the failure as one that no provider ran. The call itself
-// goes out once.
+// got the request, so nothing may read the failure as one that no provider ran. The call itself goes
+// out once, and a stream that ends without its last event broke off, however its connection closed.
 func TestAStreamThatFailsBeforeItsOutputGoesOutOnce(t *testing.T) {
-	for _, provider := range []schemas.ModelProvider{schemas.OpenAI, schemas.Anthropic, schemas.Azure} {
-		for _, responses := range []bool{false, true} {
-			for _, broken := range []string{"non-SSE success", "closed after headers", "closed in an event"} {
-				t.Run(fmt.Sprintf("%s/responses=%t/%s", provider, responses, broken), func(t *testing.T) {
-					var calls atomic.Int32
-					server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-						calls.Add(1)
-						if broken == "non-SSE success" {
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = fmt.Fprint(w, `{"error":{"message":"generation interrupted"}}`)
-							return
-						}
-						w.Header().Set("Content-Type", "text/event-stream")
-						w.WriteHeader(http.StatusOK)
-						if broken == "closed in an event" {
-							_, _ = fmt.Fprint(w, "event: message_start\ndata: {\"type\":\"mess")
-						}
-						w.(http.Flusher).Flush()
+	// What each format sends until its first output, while the model may reason in silence. Claude and
+	// Gemini state usage there.
+	const (
+		chat      = `data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"gpt-5","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}` + "\n\n"
+		responses = "event: response.created\n" + `data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_1","object":"response","created_at":1,"status":"in_progress","model":"gpt-5","output":[]}}` + "\n\n" +
+			"event: response.output_item.added\n" + `data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[]}}` + "\n\n"
+		claude = "event: message_start\n" + `data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":25,"output_tokens":1}}}` + "\n\n" +
+			"event: content_block_start\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}` + "\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\n"
+		gemini = `data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":""}]}}],"usageMetadata":{"promptTokenCount":25,"thoughtsTokenCount":3,"totalTokenCount":28}}` + "\n\n"
+	)
+	for _, format := range []struct {
+		provider  schemas.ModelProvider
+		responses bool
+		start     string
+		usage     int // the prompt tokens that the start states
+	}{
+		{schemas.OpenAI, false, chat, 0}, {schemas.OpenAI, true, responses, 0},
+		{schemas.Azure, false, chat, 0}, {schemas.Azure, true, responses, 0},
+		{schemas.Anthropic, false, claude, 25}, {schemas.Anthropic, true, claude, 25},
+		{schemas.Gemini, false, gemini, 25}, // which gets a Responses request in this form too
+	} {
+		for name, broken := range map[string]struct {
+			sent  string
+			whole bool // the connection closes as after a whole reply
+			usage int
+		}{
+			"cut after its headers":    {"", false, 0},
+			"closed after its headers": {"", true, 0},
+			"cut after a comment":      {": ping\n\n", false, 0},
+			"closed after a comment":   {": ping\n\n", true, 0},
+			"cut in an event":          {"event: message_start\ndata: {\"type\":\"mess", false, 0},
+			"cut after its start":      {format.start, false, format.usage},
+			"closed after its start":   {format.start, true, format.usage},
+			"no stream":                {`{"error":{"message":"generation interrupted"}}`, true, 0},
+		} {
+			t.Run(fmt.Sprintf("%s/responses=%t/%s", format.provider, format.responses, name), func(t *testing.T) {
+				var calls atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					calls.Add(1)
+					w.Header().Set("Content-Type", "text/event-stream")
+					if name == "no stream" {
+						w.Header().Set("Content-Type", "application/json")
+					}
+					_, _ = io.WriteString(w, broken.sent)
+					w.(http.Flusher).Flush()
+					if !broken.whole {
 						panic(http.ErrAbortHandler)
-					}))
-					t.Cleanup(server.Close)
-					model := "gpt-5"
-					if provider == schemas.Anthropic {
-						model = "claude-sonnet-4-6"
 					}
-					state := testCallState(provider, schemas.ChatCompletionStreamRequest)
-					stream, failure := testProviders(t, provider, server.URL).Stream(testCallContext(t, state), testCall(provider, model, responses, true))
-					if failure == nil || stream.Chunks != nil || stream.Started != nil {
-						t.Fatalf("the stream started: %+v", stream)
+				}))
+				t.Cleanup(server.Close)
+				model := "gpt-5"
+				if format.provider == schemas.Anthropic {
+					model = "claude-sonnet-4-6"
+				}
+				state := testCallState(format.provider, schemas.ChatCompletionStreamRequest)
+				stream, failure := testProviders(t, format.provider, server.URL).Stream(testCallContext(t, state), testCall(format.provider, model, format.responses, true))
+				if failure == nil || stream.Chunks != nil || stream.Started != nil {
+					t.Fatalf("the stream started: %+v", stream)
+				}
+				if failure.Error == nil || providerutils.RequestNotSent(failure.Error.Error) || calls.Load() != 1 {
+					t.Fatalf("%d calls, failure %+v", calls.Load(), failure.Error)
+				}
+				// A lost connection can pass to the next deployment. The usage that it stated is the customer's to
+				// know.
+				if ended := outcome.Of(failure); name != "no stream" && ended != outcome.ConnectionError {
+					t.Fatalf("the stream ended as %s", ended)
+				}
+				usage := 0
+				if stated := failure.ExtraFields.BilledUsage; stated != nil {
+					usage = stated.PromptTokens
+				}
+				if usage != broken.usage {
+					t.Fatalf("the failure states %d prompt tokens, want %d", usage, broken.usage)
+				}
+				if attempts := state.providerAttemptInputs(); len(attempts) != 1 || attempts[0].Error != failure {
+					t.Fatalf("attempts = %#v", attempts)
+				}
+			})
+		}
+	}
+}
+
+// A whole reply that ends before its JSON does broke off as well, however its connection closed. One
+// that ends in another form is an answer, which the gateway cannot read.
+func TestAReplyThatEndsEarlyIsALostConnection(t *testing.T) {
+	for _, format := range []struct {
+		provider  schemas.ModelProvider
+		model     string
+		responses bool
+		reply     string
+	}{
+		{schemas.OpenAI, "gpt-5", false, `{"id":"chatcmpl-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hel`},
+		{schemas.OpenAI, "gpt-5", true, `{"id":"resp_1","object":"response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hel`},
+		{schemas.Azure, "gpt-5", false, `{"id":"chatcmpl-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hel`},
+		{schemas.Anthropic, "claude-sonnet-4-6", false, `{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"Hel`},
+		{schemas.Anthropic, "claude-sonnet-4-6", true, `{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"Hel`},
+		{schemas.Gemini, "gemini-3.8-flash", false, `{"candidates":[{"content":{"role":"model","parts":[{"text":"Hel`},
+	} {
+		for name, answer := range map[string]struct {
+			body  string
+			whole bool // the connection closes as after a whole reply
+			want  outcome.Outcome
+		}{
+			"nothing, and cut":           {"", false, outcome.ConnectionError},
+			"nothing":                    {"", true, outcome.ConnectionError},
+			"spaces":                     {" \n \n", true, outcome.ConnectionError},
+			"half a reply, cut":          {format.reply, false, outcome.ConnectionError},
+			"half a reply":               {format.reply, true, outcome.ConnectionError},
+			"a web page":                 {"<html><body>Welcome</body></html>", true, outcome.InvalidResponse},
+			"a text that no one expects": {"ok", true, outcome.InvalidResponse},
+		} {
+			t.Run(fmt.Sprintf("%s/responses=%t/%s", format.provider, format.responses, name), func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, answer.body)
+					w.(http.Flusher).Flush()
+					if !answer.whole {
+						panic(http.ErrAbortHandler)
 					}
-					if failure.Error == nil || providerutils.RequestNotSent(failure.Error.Error) || calls.Load() != 1 {
-						t.Fatalf("%d calls, failure %+v", calls.Load(), failure.Error)
-					}
-					// A lost connection can pass to the next deployment, and an unreadable reply cannot.
-					if ended := outcome.Of(failure); broken != "non-SSE success" && ended != outcome.ConnectionError {
-						t.Fatalf("the stream ended as %s", ended)
-					}
-					if attempts := state.providerAttemptInputs(); len(attempts) != 1 || attempts[0].Error != failure {
-						t.Fatalf("attempts = %#v", attempts)
-					}
-				})
-			}
+				}))
+				t.Cleanup(server.Close)
+				state := testCallState(format.provider, schemas.ChatCompletionRequest)
+				reply, failure := testProviders(t, format.provider, server.URL).Call(testCallContext(t, state), testCall(format.provider, format.model, format.responses, false))
+				if failure == nil || outcome.Of(failure) != answer.want || providerutils.RequestNotSent(failure.Error.Error) {
+					t.Fatalf("reply %+v, failure %+v (%s)", reply, failure, outcome.Of(failure))
+				}
+			})
 		}
 	}
 }

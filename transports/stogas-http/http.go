@@ -161,7 +161,10 @@ const catalogPartsPath = "/v1/catalog/parts/"
 func (s *Server) catalogPart(ctx *requestContext) {
 	file, ok := catalog.ActiveFile(strings.TrimPrefix(ctx.request.URL.Path, catalogPartsPath))
 	if !ok {
-		s.notFound(ctx)
+		s.writeError(ctx, http.StatusNotFound, map[string]any{"error": map[string]any{
+			"message": "The gateway has no catalog file with this SHA-512. If a newer catalog replaced the file, GET /v1/catalog names the new one.",
+			"type":    "invalid_request_error",
+		}})
 		return
 	}
 	// The path names the file's bytes, so they never change.

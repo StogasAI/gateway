@@ -179,17 +179,8 @@ func (provider *GeminiProvider) completeRequest(ctx *schemas.BifrostContext, mod
 
 	// Parse Gemini's response
 	var geminiResponse GenerateContentResponse
-	pt, ph := providerUtils.StartResponseParseSpan(ctx)
-	umErr := sonic.Unmarshal(body, &geminiResponse)
-	if pt != nil {
-		if umErr != nil {
-			pt.EndSpan(ph, schemas.SpanStatusError, "response parse failed")
-		} else {
-			pt.EndSpan(ph, schemas.SpanStatusOk, "")
-		}
-	}
-	if umErr != nil {
-		return nil, nil, latency, providerResponseHeaders, providerUtils.NewBifrostOperationError(schemas.ErrProviderResponseUnmarshal, umErr)
+	if _, _, bifrostErr := providerUtils.HandleProviderResponseCtx(ctx, body, &geminiResponse, nil, false, false); bifrostErr != nil {
+		return nil, nil, latency, providerResponseHeaders, providerUtils.EnrichError(ctx, bifrostErr, jsonBody, body, provider.sendBackRawRequest, provider.sendBackRawResponse, latency)
 	}
 
 	var rawResponse interface{}

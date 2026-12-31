@@ -53,6 +53,8 @@ func billed(failure *schemas.BifrostError) *schemas.BifrostError {
 	return failure
 }
 
+// The calls used our credential. With the customer's own, reported usage ends nothing
+// (TestReportedUsageEndsOnlyACallWithOurCredential).
 func TestFailureActionFor(t *testing.T) {
 	status := func(status int) *schemas.BifrostError { return providerAnswered(status, nil, `{}`) }
 	named := func(status int, code string) *schemas.BifrostError {
@@ -130,7 +132,7 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "provider asks to retry billed usage", failure: billed(status(503)), headers: asks("true"), want: stopRun},
 		{name: "provider asks to retry our failure", failure: raised(outcome.Unknown), headers: asks("true"), want: stopRun},
 	} {
-		if got := failureActionFor(test.failure, answeredContext(test.headers), test.memory); got != test.want {
+		if got := failureActionFor(test.failure, answeredContext(test.headers), test.memory, true); got != test.want {
 			t.Errorf("%s: action = %d, want %d", test.name, got, test.want)
 		}
 		if got, want := failureCause(test.failure), cmp.Or(test.cause, catalog.DeploymentFailure); got != want {
@@ -270,7 +272,7 @@ func TestProviderRan(t *testing.T) {
 		{"an answer that the gateway cannot read", outcome.Raise(outcome.ErrInvalidAnswer), true},
 		{"a failure before the call", unsentFailure(outcome.Unknown), false},
 	} {
-		if got := providerRan(test.failure); got != test.want {
+		if got := providerRan(test.failure, true); got != test.want {
 			t.Errorf("%s: providerRan = %v, want %v", test.name, got, test.want)
 		}
 	}
@@ -323,7 +325,7 @@ func TestADeclinedRequestGoesToAnotherModel(t *testing.T) {
 		"":                               "The provider's content filter refused the request.",
 	} {
 		failure := &schemas.BifrostError{Error: &schemas.ErrorField{Error: stogas.ErrDeclined, Code: new(string(outcome.ContentFilter)), Message: explanation}}
-		if action, cause := failureActionFor(failure, answeredContext(nil), nil), failureCause(failure); action != nextPair || cause != catalog.ModelFailure {
+		if action, cause := failureActionFor(failure, answeredContext(nil), nil, true), failureCause(failure); action != nextPair || cause != catalog.ModelFailure {
 			t.Fatalf("action=%d cause=%d", action, cause)
 		}
 		state := stogas.NewState(&catalog.ResolvedRequest{Provider: schemas.Anthropic}, "")
@@ -517,8 +519,7 @@ func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 }
 
 // A call with the customer's own credential ends as a timeout when it sends no output within its
-// policies' limit, and says nothing about the way to its provider. One that reported usage ran, so its
-// own failure stays.
+// policies' limit, also after it reported usage, and says nothing about the way to its provider.
 func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
@@ -543,7 +544,7 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 			{"a call that reported usage", "credential", func(attempt *schemas.BifrostContext) *schemas.BifrostError {
 				<-attempt.Done()
 				return billed(outcome.Raise(outcome.New(outcome.Cancelled)))
-			}, nil, 10 * time.Second, 50 * time.Second},
+			}, stogas.ErrOutputTimeout, 10 * time.Second, 50 * time.Second},
 			{"a call that answers in time", "credential", func(*schemas.BifrostContext) *schemas.BifrostError {
 				time.Sleep(9 * time.Second)
 				return nil
@@ -567,6 +568,9 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 			})
 			if test.want == nil && result.failure != own || outcome.Raised(result.failure) != test.want && test.want != nil {
 				t.Errorf("%s ended as %+v", test.name, result.failure)
+			}
+			if own != nil && result.failure.ExtraFields.BilledUsage != own.ExtraFields.BilledUsage {
+				t.Errorf("%s lost its usage", test.name)
 			}
 			if (result.response == "") != (test.want != nil) || time.Since(started) != test.took || max(0, ctx.responseWait.remaining()) != test.left {
 				t.Errorf("%s: reply %q after %s, with %s left", test.name, result.response, time.Since(started), ctx.responseWait.remaining())
@@ -666,6 +670,34 @@ func TestASlowStartGetsNoRetry(t *testing.T) {
 	}
 }
 
+// A failed call with the customer's credential gets its retry although it reported usage, and the client
+// may repeat it when none is left. With our credential the request pays that usage, and ends.
+func TestReportedUsageEndsOnlyACallWithOurCredential(t *testing.T) {
+	for name, test := range map[string]struct {
+		failure *schemas.BifrostError
+		retried bool // with the customer's credential
+	}{
+		"an overload":                            {providerAnswered(529, nil, `{}`), true},
+		"a lost connection":                      {outcome.Raise(outcome.New(outcome.ConnectionError)), true},
+		"no output in time":                      {outcome.Raise(stogas.ErrOutputTimeout), true},
+		"a call that Gemini could not finish":    {brokenGeminiCall(), true},
+		"an invalid request":                     {providerAnswered(400, nil, `{}`), false},
+		"an answer that the gateway cannot read": {outcome.Raise(outcome.ErrInvalidAnswer), false},
+		"our own failure":                        {outcome.Raise(outcome.New(outcome.Unknown)), false},
+	} {
+		for _, mode := range []string{"stored", "managed"} {
+			failure, retried := *test.failure, test.retried && mode == "stored"
+			run := waitingRun(t, &Server{}, mode, "org", "openai-gpt-5.6-sol")
+			run.state.Resolution = startLimitedRequest(t)
+			run.pair.Pair, run.attempts = run.state.Pair, -1 // Its call is logged.
+			_, again := run.next(billed(&failure), answeredContext(nil))
+			if again != retried || run.failure().final == retried || run.last.ExtraFields.BilledUsage == nil {
+				t.Errorf("%s with a %s credential: retried %t, answered with %+v", name, mode, again, run.failure())
+			}
+		}
+	}
+}
+
 // The request's record names each pair that got no provider call, with its credential and the reason. It
 // lists no pair that an attempt shows, and none for a failure of the request.
 func TestTheRecordNamesEachPairWithoutACall(t *testing.T) {
@@ -722,7 +754,7 @@ func TestProviderPanicReachesTheOwner(t *testing.T) {
 	if pending != nil || result.panic != http.ErrAbortHandler || calls != 1 {
 		t.Fatalf("panic = %v, calls = %d", result.panic, calls)
 	}
-	if result.failure == nil || *result.failure.StatusCode != http.StatusInternalServerError || failureActionFor(result.failure, result.ctx, nil) != stopRun {
+	if result.failure == nil || *result.failure.StatusCode != http.StatusInternalServerError || failureActionFor(result.failure, result.ctx, nil, true) != stopRun {
 		t.Fatal("a provider panic can start another call")
 	}
 }
@@ -954,7 +986,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 						failure.ExtraFields.BilledUsage = &schemas.BifrostLLMUsage{PromptTokens: 3}
 					}
 					run.last, run.lastCtx = failure, attempt
-					run.note(callFailure(run.state, failure, failureActionFor(failure, attempt, nil), f.pair, 1+f.pair, "deployment"))
+					run.note(callFailure(run.state, failure, failureActionFor(failure, attempt, nil, true), f.pair, 1+f.pair, "deployment"))
 				}
 				if run.reportsLocal() != test.gateway {
 					t.Fatalf("gateway error = %v", run.reportsLocal())

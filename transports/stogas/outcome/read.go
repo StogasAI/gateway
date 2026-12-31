@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
@@ -96,6 +97,8 @@ func Read(failure *schemas.BifrostError, head Head) {
 		raise(failure, ErrLargeAnswer)
 	case !kept && field.Error != nil && field.Message != schemas.ErrProviderResponseUnmarshal:
 		interrupt(failure, ConnectionError) // The stream broke off.
+	case field.Message == schemas.ErrProviderResponseEmpty, kept && endsEarly(body):
+		interrupt(failure, ConnectionError) // The answer broke off, although its connection closed as after a whole one.
 	default:
 		field.Error = ErrInvalidAnswer
 		raise(failure, ErrInvalidAnswer)
@@ -180,10 +183,13 @@ func keptBody(raw any) (body []byte, kept bool) {
 	default:
 		body, _ = json.Marshal(value)
 	}
-	if body = bytes.TrimSpace(body); len(body) > maxErrorBody {
-		body = nil
-	}
-	return body, true
+	return bytes.TrimSpace(body), true
+}
+
+// endsEarly reports a body that ends before its JSON does.
+func endsEarly(body []byte) bool {
+	err := json.NewDecoder(bytes.NewReader(body)).Decode(new(json.RawMessage))
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // decoded writes an error that core decoded itself as the JSON that it came from.
@@ -194,7 +200,7 @@ func decoded(field *schemas.ErrorField) []byte {
 
 // statesFailure reports a body that is an error, in an answer that began as a success.
 func statesFailure(body []byte) bool {
-	if !gjson.ValidBytes(body) {
+	if len(body) > maxErrorBody || !gjson.ValidBytes(body) {
 		return false
 	}
 	value := gjson.ParseBytes(body)
@@ -228,9 +234,11 @@ func (s said) or(other said) said {
 // page, which a proxy before the provider sends, or no text.
 func readBody(body []byte) said {
 	switch {
+	case len(body) == 0, len(body) > maxErrorBody:
+		return said{}
 	case gjson.ValidBytes(body):
 		return read(gjson.ParseBytes(body), maxNesting)
-	case len(body) == 0, body[0] == '<', !utf8.Valid(body):
+	case body[0] == '<', !utf8.Valid(body):
 		return said{}
 	}
 	return said{message: string(body)}

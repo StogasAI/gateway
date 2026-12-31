@@ -428,8 +428,9 @@ func (r *providerRun) failed(failure *schemas.BifrostError, attempt *schemas.Bif
 	previous := r.called
 	r.called, r.last, r.lastCtx = r.pair, failure, attempt
 	r.retire(previous)
-	r.action = failureActionFor(failure, attempt, r.client.memory)
-	if providerRan(failure) {
+	ours := r.pair.credential == ""
+	r.action = failureActionFor(failure, attempt, r.client.memory, ours)
+	if providerRan(failure, ours) {
 		r.client.providerRan.Store(true)
 	}
 	r.remember(failure)
