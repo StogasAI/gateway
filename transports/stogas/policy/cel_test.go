@@ -108,16 +108,16 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 // A string that a field can never hold would make its comparison always or never match.
 func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 	_, err := compileCEL(`deployment.dataHandling.processingLocation == "EU"`)
-	if err == nil || !strings.Contains(err.Error(), "deployment.dataHandling.processingLocation cannot be 'EU'; use 'eu'") {
+	if err == nil || !strings.Contains(err.Error(), "character 47: deployment.dataHandling.processingLocation is never 'EU'. Use 'eu'") {
 		t.Fatalf("error = %v", err)
 	}
 	// Some parameters have another name on some interfaces, and a policy names each by one.
 	for source, want := range map[string]string{
-		`'max_tokens' in request.params`:                            "request.params cannot be 'max_tokens'; use 'max_output_tokens'",
-		`request.params.exists(p, p == 'stop')`:                     "request.params cannot be 'stop'; use 'stop_sequences'",
-		`request.params.all(p, p in ['model', 'reasoning.effort'])`: "request.params cannot be 'reasoning.effort'; use 'reasoning_effort'",
-		`'messages' in request.params`:                              "request.params cannot be 'messages'; use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
-		`request.reasoningEffort == 'extreme'`:                      "request.reasoningEffort cannot be 'extreme'; use",
+		`'max_tokens' in request.params`:                            "request.params is never 'max_tokens'. Use 'max_output_tokens'",
+		`request.params.exists(p, p == 'stop')`:                     "request.params is never 'stop'. Use 'stop_sequences'",
+		`request.params.all(p, p in ['model', 'reasoning.effort'])`: "request.params is never 'reasoning.effort'. Use 'reasoning_effort'",
+		`'messages' in request.params`:                              "request.params is never 'messages'. Use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
+		`request.reasoningEffort == 'extreme'`:                      "request.reasoningEffort is never 'extreme'. Use 'none' | 'enabled' | 'minimal'",
 	} {
 		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", source, err, want)
@@ -157,9 +157,13 @@ func TestCELReadsTheCompaniesThatReceiveARequest(t *testing.T) {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
-	for _, source := range []string{`deployment.hosting == "Microsoft"`, `"fire works" in deployment.companies`, `deployment.companies.exists(c, c == "aws")`} {
-		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), "cannot be") {
-			t.Errorf("%s: error = %v", source, err)
+	for source, want := range map[string]string{
+		`deployment.hosting == "Microsoft"`:              "deployment.hosting is never 'Microsoft'. Use 'microsoft'",
+		`"fire works" in deployment.companies`:           "deployment.companies is never 'fire works'. Use a company that the catalog lists",
+		`deployment.companies.exists(c, c == "a.w.s,b")`: "deployment.companies is never 'a.w.s,b'. Use a company that the catalog lists",
+	} {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", source, err, want)
 		}
 	}
 }

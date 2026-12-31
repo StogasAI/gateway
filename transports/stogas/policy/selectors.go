@@ -60,7 +60,7 @@ type Term struct {
 // ParseSelector reads a selector's terms. Its error is a sentence for whoever wrote the selector.
 func ParseSelector(text string) ([]Term, error) {
 	if len(text) > maxSelectorBytes {
-		return nil, fmt.Errorf("Name what to select in at most %s bytes.", setting.Number(maxSelectorBytes))
+		return nil, fmt.Errorf("Use at most %s bytes.", setting.Number(maxSelectorBytes))
 	}
 	words := strings.Fields(text)
 	terms := make([]Term, len(words))
@@ -80,7 +80,7 @@ func ParseSelector(text string) ([]Term, error) {
 		}
 		for _, kind := range kinds {
 			if slices.Contains(named, kind) {
-				return nil, fmt.Errorf("%q names more than one %s.", text, kind)
+				return nil, fmt.Errorf("%q names more than one %s. Name one.", text, kind)
 			}
 		}
 		named = append(named, kinds...)
@@ -92,10 +92,10 @@ func parseTerm(word string) (Term, error) {
 	kind, id, typed := strings.Cut(word, ":")
 	if typed {
 		if kind == "" || id == "" || strings.ContainsAny(id, ":/") {
-			return Term{}, fmt.Errorf("Write %q as kind:ID, such as provider:azure, or author/model alone.", word)
+			return Term{}, noTerm(word)
 		}
 		if kind = strings.ToLower(kind); !slices.Contains(SelectionKinds[:], kind) {
-			return Term{}, fmt.Errorf("Unknown term %q. A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID.", word)
+			return Term{}, fmt.Errorf("Unknown kind %q in %q. Use %s, as in provider:azure.", kind, word, setting.Values(SelectionKinds[:]))
 		}
 		return Term{Kind: kind, ID: id}, nil
 	}
@@ -104,9 +104,13 @@ func parseTerm(word string) (Term, error) {
 		return Term{Kind: SelectionKinds[ModelKind], ID: word}, nil
 	}
 	if author == "" || id == "" || strings.Contains(id, "/") {
-		return Term{}, fmt.Errorf("Write %q as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.", word)
+		return Term{}, noTerm(word)
 	}
 	return Term{Kind: SelectionKinds[ModelKind], Author: author, ID: id}, nil
+}
+
+func noTerm(word string) error {
+	return fmt.Errorf("%q names nothing in the catalog. Write it like openai/gpt-5.5 or provider:azure.", word)
 }
 
 // Selection is what a selector names once a catalog has read its names: the ID of one record of a
@@ -289,14 +293,14 @@ func selectorEntry(entry string) string {
 		return strings.TrimSuffix(err.Error(), ".")
 	}
 	if len(terms) == 0 {
-		return "Name a model, or a record of the catalog such as provider:azure"
+		return `Name a model, or a part of the catalog such as "provider:azure"`
 	}
 	for _, term := range terms {
 		if term.Kind == SelectionKinds[ModelKind] && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
-			return `"auto" names no model, so name one, or a record of the catalog such as provider:azure`
+			return `"auto" is not a model. Name one, or a part of the catalog such as "provider:azure"`
 		}
 		if strings.Contains(term.ID, "*") {
-			return "Name an author, a provider or a group to take all of its models, such as author:openai"
+			return `"*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group`
 		}
 		if !selectorIDPattern.MatchString(term.ID) || term.Author != "" && !selectorIDPattern.MatchString(term.Author) {
 			return `Use letters, digits, ".", "_" and "-" in an ID`

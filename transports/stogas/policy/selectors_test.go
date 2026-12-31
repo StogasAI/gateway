@@ -53,23 +53,26 @@ func TestParseSelector(t *testing.T) {
 			t.Errorf("%q: %+v, %v", text, terms, err)
 		}
 	}
-	const kinds = "A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID."
+	const (
+		kinds   = `Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in provider:azure.`
+		nothing = " names nothing in the catalog. Write it like openai/gpt-5.5 or provider:azure."
+	)
 	for text, want := range map[string]string{
-		"family:claude":                         `Unknown term "family:claude". ` + kinds,
-		"gemma4:27b":                            `Unknown term "gemma4:27b". ` + kinds,
-		"group:":                                `Write "group:" as kind:ID, such as provider:azure, or author/model alone.`,
-		":claude":                               `Write ":claude" as kind:ID, such as provider:azure, or author/model alone.`,
-		"provider:azure:west":                   `Write "provider:azure:west" as kind:ID, such as provider:azure, or author/model alone.`,
-		"model:openai/gpt-5.5":                  `Write "model:openai/gpt-5.5" as kind:ID, such as provider:azure, or author/model alone.`,
-		"/gpt-5.5":                              `Write "/gpt-5.5" as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.`,
-		"openai/":                               `Write "openai/" as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.`,
-		"openrouter/openai/gpt-5.5":             `Write "openrouter/openai/gpt-5.5" as author/model, such as openai/gpt-5.5, or use terms such as provider:azure gpt-5.5.`,
-		"gpt-5.5 gpt-5.6-sol":                   `"gpt-5.5 gpt-5.6-sol" names more than one model, group or deployment.`,
-		"group:claude claude-opus-5-5":          `"group:claude claude-opus-5-5" names more than one model, group or deployment.`,
-		"provider:aws provider:azure":           `"provider:aws provider:azure" names more than one provider.`,
-		"route:a route:b":                       `"route:a route:b" names more than one route.`,
-		"author:openai openai/gpt-5.5":          `"author:openai openai/gpt-5.5" names more than one author.`,
-		strings.Repeat("a", maxSelectorBytes+1): "Name what to select in at most 1,024 bytes.",
+		"family:claude":                         `Unknown kind "family" in "family:claude". ` + kinds,
+		"gemma4:27b":                            `Unknown kind "gemma4" in "gemma4:27b". ` + kinds,
+		"group:":                                `"group:"` + nothing,
+		":claude":                               `":claude"` + nothing,
+		"provider:azure:west":                   `"provider:azure:west"` + nothing,
+		"model:openai/gpt-5.5":                  `"model:openai/gpt-5.5"` + nothing,
+		"/gpt-5.5":                              `"/gpt-5.5"` + nothing,
+		"openai/":                               `"openai/"` + nothing,
+		"openrouter/openai/gpt-5.5":             `"openrouter/openai/gpt-5.5"` + nothing,
+		"gpt-5.5 gpt-5.6-sol":                   `"gpt-5.5 gpt-5.6-sol" names more than one model, group or deployment. Name one.`,
+		"group:claude claude-opus-5-5":          `"group:claude claude-opus-5-5" names more than one model, group or deployment. Name one.`,
+		"provider:aws provider:azure":           `"provider:aws provider:azure" names more than one provider. Name one.`,
+		"route:a route:b":                       `"route:a route:b" names more than one route. Name one.`,
+		"author:openai openai/gpt-5.5":          `"author:openai openai/gpt-5.5" names more than one author. Name one.`,
+		strings.Repeat("a", maxSelectorBytes+1): "Use at most 1,024 bytes.",
 	} {
 		if terms, err := ParseSelector(text); err == nil || err.Error() != want {
 			t.Errorf("%.60q: %+v, %v, want %q", text, terms, err, want)
@@ -254,15 +257,15 @@ func TestDeploymentListsValidate(t *testing.T) {
 	long := strings.Repeat("a", 129)
 	const (
 		id     = `Use letters, digits, ".", "_" and "-" in an ID`
-		auto   = `"auto" names no model, so name one, or a record of the catalog such as provider:azure`
-		all    = "Name an author, a provider or a group to take all of its models, such as author:openai"
-		record = "Name a model, or a record of the catalog such as provider:azure"
-		once   = "List each entry once"
+		auto   = `"auto" is not a model. Name one, or a part of the catalog such as "provider:azure"`
+		all    = `"*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group`
+		record = `Name a model, or a part of the catalog such as "provider:azure"`
+		once   = "This entry is already in the list"
 	)
 	for lists, message := range map[string]string{
 		`{}`:                                        `: Add "allow", "deny" or both`,
 		`{"allow":[]}`:                              ".allow: Add at least one entry",
-		`{"allow":[""]}`:                            ".allow.0: Write a value, or remove it",
+		`{"allow":[""]}`:                            ".allow.0: This is empty. Write a value, or remove it",
 		`{"deny":["  "]}`:                           ".deny.0: " + record,
 		`{"allow":["Auto"]}`:                        ".allow.0: " + auto,
 		`{"deny":["provider:aws auto"]}`:            ".deny.0: " + auto,
@@ -271,11 +274,11 @@ func TestDeploymentListsValidate(t *testing.T) {
 		`{"allow":["gpt-5.5","group:claude-*"]}`:    ".allow.1: " + all,
 		`{"deny":["` + long + `"]}`:                 ".deny.0: " + id,
 		`{"deny":["claude,gpt"]}`:                   ".deny.0: " + id,
-		`{"allow":["family:claude"]}`:               `.allow.0: Unknown term "family:claude". A term is a model, author/model, or author:, provider:, route:, model:, group: or deployment: followed by an ID`,
-		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `.allow.0: "gpt-5.5 gpt-5.6" names more than one model, group or deployment`,
+		`{"allow":["family:claude"]}`:               `.allow.0: Unknown kind "family" in "family:claude". Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in provider:azure`,
+		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `.allow.0: "gpt-5.5 gpt-5.6" names more than one model, group or deployment. Name one`,
 		`{"allow":["group:claude","group:claude"]}`: ".allow.1: " + once,
-		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: `.deny: This holds everything that "allow" lists`,
-		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        `.except: There is no such setting. Use "allow" | "deny"`,
+		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: `.deny: "deny" covers everything in "allow", so nothing is allowed`,
+		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        `.except: Unknown setting "except". Use "allow" | "deny"`,
 		`{"allow":"group:claude"}`:                                               ".allow: Use a list",
 	} {
 		if _, err := CompileSource([]byte(`{"routing":{"nodes":` + lists + `}}`)); err == nil || err.Error() != "routing.nodes"+message {

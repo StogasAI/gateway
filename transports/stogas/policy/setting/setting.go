@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // ErrInvalid matches every Issue.
@@ -21,13 +22,32 @@ var ErrInvalid = errors.New("the policy is invalid")
 type Issue struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	// Character is where the mistake starts in the text of the setting, such as an expression, and Line the line that
+	// holds it, which a text of one line leaves out. Both count from 1.
+	Line      int `json:"line,omitzero"`
+	Character int `json:"character,omitzero"`
 }
 
 func (i *Issue) Error() string {
-	if i.Path == "" {
-		return i.Message
+	if place := i.Place(i.Path); place != "" {
+		return place + ": " + i.Message
 	}
-	return i.Path + ": " + i.Message
+	return i.Message
+}
+
+// Place names where the mistake stands: the setting, as an answer calls it, and the character in its text.
+func (i *Issue) Place(name string) string {
+	places := []string{name}
+	if i.Line > 0 {
+		places = append(places, "line "+strconv.Itoa(i.Line))
+	}
+	if i.Character > 0 {
+		places = append(places, "character "+strconv.Itoa(i.Character))
+	}
+	if name == "" {
+		places = places[1:]
+	}
+	return strings.Join(places, ", ")
 }
 
 func (*Issue) Is(target error) bool { return target == ErrInvalid }
@@ -43,11 +63,12 @@ func Within(place string, err error) error {
 	if !ok {
 		return err
 	}
-	path := issue.Path
-	if place != "" && path != "" {
-		path = "." + path
+	placed := *issue
+	if place != "" && placed.Path != "" {
+		place += "."
 	}
-	return &Issue{Path: place + path, Message: issue.Message}
+	placed.Path = place + placed.Path
+	return &placed
 }
 
 // Decode reads a JSON object into target, whose JSON names are the only settings that it takes.
@@ -59,7 +80,7 @@ func Decode(raw []byte, target any) error {
 	}
 	place := Path(failure.JSONPointer)
 	if errors.Is(failure.Err, jsonv2.ErrUnknownName) {
-		return Unknown(place, Names(failure.GoType))
+		return Within(Path(failure.JSONPointer.Parent()), Unknown(failure.JSONPointer.LastToken(), Names(failure.GoType)))
 	}
 	if issue, ok := errors.AsType[*Issue](failure.Err); ok {
 		return Within(place, issue)
@@ -68,8 +89,73 @@ func Decode(raw []byte, target any) error {
 }
 
 // Unknown refuses a setting that is none of the known ones of its object.
-func Unknown(path string, known []string) error {
-	return At(path, "There is no such setting. Use %s", Values(known))
+func Unknown(name string, known []string) error {
+	advice := "Use " + Values(known)
+	if meant := Nearest(name, known); meant != "" {
+		advice = `Did you mean "` + meant + `"?`
+	}
+	return At(name, `Unknown setting "%s". %s`, Shown(name), advice)
+}
+
+// maxShown is how much of a name that someone made up a message repeats.
+const maxShown = 48
+
+// Shown is a name as a message repeats it, on one line and no longer than a name needs to be.
+func Shown(name string) string {
+	runes := []rune(strings.Map(func(character rune) rune {
+		if unicode.IsControl(character) {
+			return ' '
+		}
+		return character
+	}, name))
+	if len(runes) > maxShown {
+		return string(runes[:maxShown]) + "…"
+	}
+	return string(runes)
+}
+
+// Nearest is the known name that someone meant who wrote another one: the same name in another case, or with one
+// letter in three at most wrong, missing, extra or swapped with the next one. It is empty when no known name is near.
+func Nearest(name string, known []string) string {
+	if len(name) > maxShown {
+		return ""
+	}
+	nearest, least := "", max(len(plain(name))/3, 1)+1
+	for _, candidate := range known {
+		if edits := editsBetween(plain(name), plain(candidate)); edits < least {
+			nearest, least = candidate, edits
+		}
+	}
+	return nearest
+}
+
+// plain is a name without its case, its underscores and its hyphens, in which max_tokens is maxTokens.
+func plain(name string) string {
+	return strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(name))
+}
+
+// editsBetween counts the letters to change, add, remove or swap with the next one to make two names equal.
+func editsBetween(a, b string) int {
+	var before, last []int
+	row := make([]int, len(b)+1)
+	for at := range row {
+		row[at] = at
+	}
+	for i := range len(a) {
+		before, last, row = last, row, make([]int, len(b)+1)
+		row[0] = i + 1
+		for j := range len(b) {
+			changed := last[j]
+			if a[i] != b[j] {
+				changed++
+			}
+			row[j+1] = min(changed, last[j+1]+1, row[j]+1)
+			if i > 0 && j > 0 && a[i] == b[j-1] && a[i-1] == b[j] {
+				row[j+1] = min(row[j+1], before[j-1]+1)
+			}
+		}
+	}
+	return row[len(b)]
 }
 
 // AddOne refuses an object without any of its settings, which nothing else would show.
@@ -164,7 +250,7 @@ func OneOf(values ...string) Entry {
 // What a list says that holds nothing, and at an entry that it already holds.
 const (
 	Empty = "Add at least one entry"
-	Once  = "List each entry once"
+	Once  = "This entry is already in the list"
 )
 
 // Check refuses the first text of a list that the entry does not take or that stands there twice.

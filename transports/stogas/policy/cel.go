@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 	"unique"
 
 	"cel.dev/cel-go/cel"
@@ -83,7 +84,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	if expression := c.expressions[source]; expression != nil {
 		if c.prepare && condition && expression.kind != "boolean" {
-			return nil, noCondition(expression.kind)
+			return nil, noCondition(withArticle(expression.kind))
 		}
 		return expression, nil
 	}
@@ -98,7 +99,7 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	nodes := 0
 	ast.PostOrderVisit(parsed.NativeRep().Expr(), ast.NewExprVisitor(func(ast.Expr) { nodes++ }))
 	if c.nodes+nodes > MaxSourceCELNodes {
-		return nil, configError("The expressions of this policy hold more than %s names, constants and operators", setting.Number(MaxSourceCELNodes))
+		return nil, configError("Use at most %s names, constants and operators in all expressions of a policy together", setting.Number(MaxSourceCELNodes))
 	}
 	c.nodes += nodes
 	if c.expressions == nil {
@@ -117,25 +118,25 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 	}
 	checked, issues := environment.Check(parsed)
 	if issues.Err() != nil {
-		if advice := listAdvice(parsed.NativeRep().Expr()); advice != "" {
-			return nil, configError("%s", advice)
+		if err := listAdvice(parsed.NativeRep(), source); err != nil {
+			return nil, err
 		}
 		return nil, expressionError(issues.Errors()[0], source)
 	}
 	kind := resultKind(checked.OutputType())
 	switch {
 	case condition && kind != "boolean":
-		return nil, noCondition(typeNames(checked.OutputType().String()))
+		return nil, noCondition(typeName(checked.OutputType().String()))
 	case kind == "":
-		return nil, configError("Sort by a boolean, an integer, a string or a decimal, because this returns %s", typeNames(checked.OutputType().String()))
+		return nil, configError("This returns %s, but a sort needs a number, a string or a boolean", typeName(checked.OutputType().String()))
 	}
-	check := celCheck{tree: checked.NativeRep(), condition: condition}
+	check := celCheck{tree: checked.NativeRep(), source: source, condition: condition}
 	if err := check.run(); err != nil {
 		return nil, err
 	}
 	root := check.tree.Expr()
 	constants := map[int64]string{}
-	if err := checkFieldLiterals(check.tree, root, nil, constants); err != nil {
+	if err := (&fieldLiterals{check.tree, source, constants}).check(root, nil); err != nil {
 		return nil, err
 	}
 	program, reads, err := celProgram(environment, checked)
@@ -161,16 +162,16 @@ func (c *celCompiler) compile(source string, condition bool) (*CELExpression, er
 }
 
 func noCondition(kind string) error {
-	return configError("Write a condition such as provider.id == 'openai', because this returns %s, not boolean", kind)
+	return configError("This returns %s, but a condition must be true or false, such as provider.id == 'openai'", kind)
 }
 
 // constantError is what an expression gets whose constants do not evaluate, which cel-go does once for all requests.
 func constantError(err error) error {
 	switch message := err.Error(); {
 	case strings.Contains(message, "RFC 3339"):
-		return configError("Write the time of timestamp() as in timestamp('2026-01-31T09:00:00Z')")
+		return configError("timestamp() needs a time such as timestamp('2026-01-31T09:00:00Z')")
 	case strings.Contains(message, "google.protobuf.Duration"):
-		return configError("Write the length of duration() as in duration('1h30m')")
+		return configError("duration() needs a length such as duration('1h30m')")
 	default:
 		return configError("This expression does not run: %s", message)
 	}
@@ -181,94 +182,217 @@ var celMistakes = []struct {
 	cel   *regexp.Regexp
 	words string
 }{
-	{regexp.MustCompile(`^token recognition error at: '=.*`), "Compare with =="},
-	{regexp.MustCompile(`^(?:token recognition error at: '&|\w+ input 'and').*`), "Combine conditions with &&"},
-	{regexp.MustCompile(`^(?:token recognition error at: '\||\w+ input 'or').*`), "Combine conditions with ||"},
-	{regexp.MustCompile(`^undeclared reference to '(?i:not)'.*`), negate},
-	{regexp.MustCompile(`^token recognition error at: '[‘’“”].*`), `Write a quote as ' or "`},
+	{regexp.MustCompile(`^token recognition error at: '=.*`), "Use == to compare"},
+	{regexp.MustCompile(`^(?:token recognition error at: '&|\w+ input 'and').*`), "Use && between two conditions"},
+	{regexp.MustCompile(`^(?:token recognition error at: '\||\w+ input 'or').*`), "Use || between two conditions"},
+	{regexp.MustCompile(`^token recognition error at: '[‘’“”].*`), `Use straight quotes, ' or "`},
+	{regexp.MustCompile("^\\w+ input '`.*"), `Put text in ' or ", not in backticks`},
 	{regexp.MustCompile(`^token recognition error at: '[\p{Z}\p{C}].*`), "Remove this special space or invisible character"},
-	{regexp.MustCompile(`^token recognition error at: '(["'][^\\\n]*)\n?'$`), "$1 has no closing quote"},
-	{regexp.MustCompile(`^.*'<EOF>'.*`), "The expression ends too early"},
-	{regexp.MustCompile("^\\w+ input '([\"'`].*?)'(?: expecting .*)?$"), "$1 has no meaning here"},
-	{regexp.MustCompile(`^(?:token recognition error at:|\w+ input|no viable alternative at input|unsupported syntax) ('.*?')(?: expecting .*)?$`), "$1 has no meaning here"},
-	{regexp.MustCompile(`^reserved identifier: (\w+)$`), "'$1' has no meaning here"},
-	{regexp.MustCompile(`^undeclared reference to '(all|exists|exists_one|filter|map)'$`), "Give $1() a name for each item and what to test, as in model.groupIds.exists(item, item == 'claude')"},
-	{regexp.MustCompile(`^undeclared reference to ('.*?') \(enable with .*`), "There is no $1"},
-	{regexp.MustCompile(`^undeclared reference to `), "There is no "},
-	{regexp.MustCompile(`^undefined field `), "There is no field "},
-	{regexp.MustCompile(`^invalid argument to has\(\) macro$`), "Give has() one field, as in " + testedField},
-	{regexp.MustCompile(`^found no matching overload for '_[!=]=_' applied to '\((?:null, .*|.*, null)\)'`), "Test whether a field has a value with has(), as in " + testedField},
-	{regexp.MustCompile(`^found no matching overload for '(contains|startsWith|endsWith|matches)' applied to '\(string, string\)'`), "Write $1() after the text that it reads, as in model.id.$1('gpt')"},
-	{regexp.MustCompile(`^type '(.*)' does not support field selection`), "A value of the type $1 has no fields"},
-	{regexp.MustCompile(`^expected type '(.*)' but found '(.*)'`), "This has to be $1, not $2"},
-	{regexp.MustCompile(`^found no matching overload for 'decimal' .*`), quotedAmount},
-	{regexp.MustCompile(`^found no matching overload for '_(?:[<>]=?|[!=]=)_' applied to '\((?:` + decimalName + `, .*|.*, ` + decimalName + `)\)'`), "Compare a price with an amount such as decimal('2.50')"},
-	{regexp.MustCompile(`^found no matching overload for '(.*)' applied to '(.*?)\.(\(.*\))'`), "'$1' of $2 does not take $3"},
-	{regexp.MustCompile(`^found no matching overload for '(.*)' applied to '(.*)'`), "'$1' does not work on $2"},
+	{regexp.MustCompile(`^token recognition error at: '(["'][^\\\n]*)\n?'$`), "Add the closing quote of $1"},
+	{regexp.MustCompile(`^.*'<EOF>'.*`), "The expression is incomplete"},
+	{regexp.MustCompile(`^(?:token recognition error at:|\w+ input|no viable alternative at input|unsupported syntax) '(.*?)'(?: expecting .*)?$`), "Unexpected $1"},
+	{regexp.MustCompile(`^reserved identifier: (\w+)$`), "Expressions have no $1"},
+	{regexp.MustCompile(`^invalid argument to has\(\) macro$`), "has() needs one field, as in " + testedField},
 }
 
 const (
-	negate       = "Negate a condition with !"
+	negate       = "Use ! to negate, as in !(provider.id == 'openai')"
 	testedField  = "has(deployment.dataHandling.retentionDays)"
-	quotedAmount = "Write the amount of decimal() as a quoted constant, such as decimal('2.50')"
+	quotedAmount = "decimal() needs an amount in quotes, as in decimal('2.50')"
+	pricedAmount = "Compare a price with an amount such as decimal('2.50')"
+	wholeWeights = "blendedPrice() takes whole numbers, as in blendedPrice(3, 1, 200000)"
 )
 
 // notWord ends an expression up to the mistake that cel-go finds after the word not.
 var notWord = regexp.MustCompile(`(?i)(?:^|\W)not\s+$`)
 
-var decimalName = regexp.QuoteMeta(decimalCELType.TypeName())
+// What cel-go says of a name that it does not know, of a value of another type and of a call that takes other values.
+var (
+	fieldless    = regexp.MustCompile(`^type '(.*)' does not support field selection`)
+	undeclared   = regexp.MustCompile(`^undeclared reference to '(.*?)'`)
+	undefined    = regexp.MustCompile(`^undefined field '(.*)'$`)
+	otherType    = regexp.MustCompile(`^expected type '(.*)' but found '(.*)'`)
+	otherOperand = regexp.MustCompile(`^found no matching overload for '(.*)' applied to '(?:(.*)\.)?\((.*)\)'`)
+)
 
-// expressionError is the first mistake that cel-go finds in an expression, whose other ones mostly
-// follow from it, with where it stands.
+// expressionError is the first mistake that cel-go finds in an expression, whose other ones mostly follow from it.
 func expressionError(mistake *cel.Error, source string) error {
 	message, syntax := strings.CutPrefix(mistake.Message, "Syntax error: ")
-	before, rest := cutAt(source, mistake.Location)
-	switch {
-	case syntax && notWord.MatchString(before):
-		message = negate
-	case unquoted(message, rest):
-		message += ", so write text in quotes"
+	at := textAt(source, mistake.Location)
+	switch parts := otherOperand.FindStringSubmatch(message); {
+	case syntax && notWord.MatchString(at.before):
+		return at.mistake(negate)
+	case parts != nil:
+		return at.mistake(otherOperands(parts[1], parts[2], parts[3]))
+	}
+	if name := undeclared.FindStringSubmatch(message); name != nil {
+		return at.mistake(unknownReference(name[1], at))
+	}
+	if name := undefined.FindStringSubmatch(message); name != nil {
+		return at.mistake(unknownField(name[1], at))
+	}
+	if kind := fieldless.FindStringSubmatch(message); kind != nil {
+		return at.mistake("No field can follow " + typeName(kind[1]))
+	}
+	if kinds := otherType.FindStringSubmatch(message); kinds != nil {
+		return at.mistake(fmt.Sprintf("This needs %s, not %s", typeName(kinds[1]), typeName(kinds[2])))
 	}
 	for _, known := range celMistakes {
 		if known.cel.MatchString(message) {
-			message = typeNames(operatorNames(known.cel.ReplaceAllString(message, known.words)))
-			break
+			return at.mistake(typeNames(known.cel.ReplaceAllString(message, known.words)))
 		}
 	}
-	place := fmt.Sprintf("character %d", mistake.Location.Column()+1)
-	if strings.Contains(source, "\n") {
-		place = fmt.Sprintf("line %d, %s", mistake.Location.Line(), place)
-	}
-	return configError("%s, at %s", strings.ToUpper(message[:1])+message[1:], place)
+	return at.mistake(strings.ToUpper(message[:1]) + message[1:])
 }
 
-// cutAt divides an expression where a mistake stands.
-func cutAt(source string, at common.Location) (before, rest string) {
+// position is one in an expression, between what stands before it and the rest.
+type position struct {
+	source, before, rest string
+	line, character      int
+}
+
+// textAt finds a location of cel-go, which gives a call the place of its parenthesis and a field that of its dot, and
+// moves it to the start of the name.
+func textAt(source string, at common.Location) position {
 	lines := strings.SplitAfter(source, "\n")
 	line := min(max(at.Line()-1, 0), len(lines)-1)
 	runes := []rune(lines[line])
 	column := min(max(at.Column(), 0), len(runes))
-	return strings.Join(lines[:line], "") + string(runes[:column]), string(runes[column:])
+	if column < len(runes) {
+		switch runes[column] {
+		case '(':
+			for column > 0 && (runes[column-1] == '_' || unicode.IsLetter(runes[column-1]) || unicode.IsDigit(runes[column-1])) {
+				column--
+			}
+		case '.':
+			column++
+		}
+	}
+	return position{source, strings.Join(lines[:line], "") + string(runes[:column]), string(runes[column:]), line + 1, column + 1}
 }
 
-// unquoted reports whether a mistake is a word alone that no field has, which mostly is a text without its quotes.
-func unquoted(message, rest string) bool {
-	name, unknown := strings.CutPrefix(message, "undeclared reference to '")
-	name, alone := strings.CutSuffix(name, "'")
-	after, stands := strings.CutPrefix(rest, name)
-	return unknown && alone && stands && !strings.HasPrefix(after, ".")
+// mistake is what an expression gets whose mistake stands here.
+func (p position) mistake(message string) error {
+	issue := &setting.Issue{Message: message, Character: p.character}
+	if strings.Contains(p.source, "\n") {
+		issue.Line = p.line
+	}
+	return issue
 }
 
-// operatorNames writes cel-go's name of an operator, such as _==_, as an expression does.
-func operatorNames(message string) string {
-	return celOperator.ReplaceAllStringFunc(message, func(quoted string) string {
-		name := strings.Trim(quoted, "'")
-		symbol, _ := operators.FindReverse(name)
-		return "'" + cmp.Or(symbol, strings.ReplaceAll(name, "_", "")) + "'"
-	})
+// mistakeAt is what the part of a checked expression gets that no policy can use.
+func mistakeAt(tree *ast.AST, source string, part int64, format string, arguments ...any) error {
+	return textAt(source, tree.SourceInfo().GetStartLocation(part)).mistake(fmt.Sprintf(format, arguments...))
 }
 
-var celOperator = regexp.MustCompile(`'(?:@in|[!-]_|_[^\w' ]+_(?:[^\w' ]+_)?|_\[_\])'`)
+// celFunctionNames lists the functions that an expression can call.
+var celFunctionNames = sync.OnceValue(func() (names []string) {
+	environment, err := celEnvironment()
+	if err != nil {
+		return nil
+	}
+	for name := range environment.Functions() {
+		if unicode.IsLetter(rune(name[0])) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+})
+
+// unknownReference says what to write instead of a name that an expression starts with or calls.
+func unknownReference(name string, at position) string {
+	// Its last part, where the name is that of a function in a package, such as optional.none().
+	after := strings.TrimPrefix(at.rest, name[strings.LastIndexByte(name, '.')+1:])
+	switch {
+	case strings.EqualFold(name, "not"):
+		return negate
+	case slices.Contains([]string{"all", "exists", "exists_one", "filter", "map"}, name):
+		return name + "() needs a name for each item and a test, as in model.groupIds.exists(item, item == 'claude')"
+	case strings.HasPrefix(after, "("):
+		if meant := setting.Nearest(name, celFunctionNames()); meant != "" {
+			return fmt.Sprintf("Unknown function %s(). Did you mean %s()?", name, meant)
+		}
+		return "Unknown function " + name + "()"
+	}
+	if meant := setting.Nearest(name, celRoots); meant != "" {
+		return fmt.Sprintf("Unknown field %s. Did you mean %s?", name, meant)
+	}
+	if strings.HasPrefix(after, ".") || !strings.HasPrefix(at.rest, name) {
+		return "Unknown field " + name
+	}
+	return fmt.Sprintf("Unknown field %s. Write text in quotes, as in '%[1]s'", name)
+}
+
+// parentPath ends an expression before the dot of a field.
+var parentPath = regexp.MustCompile(`[A-Za-z_][\w.]*\.$`)
+
+// unknownField says that a record has no field of a name, and which one its writer can have meant.
+func unknownField(name string, at position) string {
+	parent := parentPath.FindString(at.before)
+	var fields []string
+	for _, path := range FieldPaths() {
+		if field, ok := strings.CutPrefix(path, parent); ok {
+			field, _, _ = strings.Cut(field, ".")
+			fields = append(fields, field)
+		}
+	}
+	if meant := setting.Nearest(name, fields); parent != "" && meant != "" {
+		return fmt.Sprintf("Unknown field %s%s. Did you mean %[1]s%[3]s?", parent, name, meant)
+	}
+	return "Unknown field " + parent + name
+}
+
+// otherOperands says of a function or an operator that it does not take the types of some values. A method also has
+// the type that it is called on.
+func otherOperands(name, target, types string) string {
+	operands := strings.Split(types, ", ")
+	if types == "" {
+		operands = nil
+	}
+	decimals := slices.Contains(operands, decimalCELType.TypeName())
+	switch {
+	case (name == operators.Equals || name == operators.NotEquals) && slices.Contains(operands, "null"):
+		return "Use has() to test whether a field has a value, as in " + testedField
+	case name == operators.In && len(operands) == 2:
+		return "in needs a list after it, as in provider.id in ['openai', 'anthropic']"
+	case name == "decimal":
+		return quotedAmount
+	case name == "blendedPrice":
+		return wholeWeights
+	case target == "" && slices.Contains([]string{"contains", "startsWith", "endsWith", "matches"}, name):
+		return fmt.Sprintf("Write %s() after the text that it reads, as in model.id.%[1]s('gpt')", name)
+	case name == "random" && len(operands) > 0:
+		return "random() takes one whole number as a weight, as in random(3)"
+	case decimals && comparison.MatchString(name):
+		return pricedAmount
+	}
+	values := make([]string, len(operands))
+	for index, operand := range operands {
+		values[index] = typeName(operand)
+	}
+	if symbol, ok := operators.FindReverse(name); ok {
+		return fmt.Sprintf("Cannot use %s with %s", cmp.Or(symbol, strings.ReplaceAll(name, "_", "")), Enumerated(values, "and"))
+	}
+	if len(values) == 0 {
+		return fmt.Sprintf("%s() does not work on %s", name, typeName(target))
+	}
+	return fmt.Sprintf("%s() does not take %s", name, Enumerated(values, "and"))
+}
+
+var comparison = regexp.MustCompile(`^_(?:[<>]=?|[!=]=)_$`)
+
+// typeName is a type of cel-go in a sentence, such as an integer.
+func typeName(name string) string {
+	name = typeNames(name)
+	if items, ok := strings.CutPrefix(name, "list("); ok {
+		return "a list of " + strings.TrimSuffix(items, ")") + "s"
+	}
+	if name == "null" {
+		return name
+	}
+	return withArticle(name)
+}
 
 // typeNames writes cel-go's names of types as the field reference does.
 func typeNames(text string) string {
@@ -280,8 +404,6 @@ func typeNames(text string) string {
 			return "integer"
 		case "bool":
 			return "boolean"
-		case "list(string)":
-			return "string_list"
 		case "null_type":
 			return "null"
 		}
@@ -293,7 +415,7 @@ func typeNames(text string) string {
 	})
 }
 
-var celType = regexp.MustCompile(`\bstogas\.policy\.\w+|\bgoogle\.protobuf\.\w+|\blist\(string\)|\b(?:int|bool|null_type)\b`)
+var celType = regexp.MustCompile(`\bstogas\.policy\.\w+|\bgoogle\.protobuf\.\w+|\b(?:int|bool|null_type)\b`)
 
 // celProgram builds the program of a checked expression, and returns what the
 // expression reads.
@@ -309,11 +431,11 @@ func randomCall(expression ast.Expr) bool {
 }
 
 // listAdvice says how to test a list field that an expression compares with a text, because
-// cel-go's own error names only their types. It is empty for an expression that does neither.
-func listAdvice(root ast.Expr) (advice string) {
+// cel-go's own error names only their types. It is nil for an expression that does neither.
+func listAdvice(tree *ast.AST, source string) (advice error) {
 	comparisons := []string{operators.Equals, operators.NotEquals, overloads.Contains, overloads.StartsWith, overloads.EndsWith, overloads.Matches}
-	ast.PostOrderVisit(root, ast.NewExprVisitor(func(expression ast.Expr) {
-		if advice != "" || expression.Kind() != ast.CallKind || !slices.Contains(comparisons, expression.AsCall().FunctionName()) {
+	ast.PostOrderVisit(tree.Expr(), ast.NewExprVisitor(func(expression ast.Expr) {
+		if advice != nil || expression.Kind() != ast.CallKind || !slices.Contains(comparisons, expression.AsCall().FunctionName()) {
 			return
 		}
 		call := expression.AsCall()
@@ -327,7 +449,7 @@ func listAdvice(root ast.Expr) (advice string) {
 				continue
 			}
 			if text, ok := operands[1-index].AsLiteral().(types.String); ok {
-				advice = fmt.Sprintf("%s is a list, so write '%s' in %s, or test each item, as in %s.exists(item, item == '%s')", path, text, path, path, text)
+				advice = mistakeAt(tree, source, expression.ID(), "%s is a list. Write '%s' in %s", path, text, path)
 			}
 		}
 	}))

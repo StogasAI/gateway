@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/location"
 )
@@ -74,17 +73,6 @@ func countryCode(code string) bool {
 func countryEntry(entry string) bool {
 	_, region := regionCountries[entry]
 	return region || countryCode(entry)
-}
-
-// meantEntry gives the country or region whose ID differs from value only in
-// case, such as eu for EU.
-func meantEntry(value string) (string, bool) {
-	if upper := strings.ToUpper(value); countryCode(upper) {
-		return upper, true
-	}
-	lower := strings.ToLower(value)
-	_, region := regionCountries[lower]
-	return lower, region
 }
 
 // countriesOf gives the countries of the entries in order, each once, with

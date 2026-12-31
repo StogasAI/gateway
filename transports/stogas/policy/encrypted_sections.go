@@ -185,14 +185,14 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 		if envelope := members["encrypted"]; len(members) == 1 && envelope.Kind() == '{' {
 			for _, headers := range receiverHeaders {
 				if place == headers || strings.HasPrefix(place, headers+"/") {
-					return setting.At(p.path(at), "Encrypt the headers together with their url, as one value")
+					return setting.At(p.path(at), "Encrypt the whole entry, so that the headers stay with their url")
 				}
 			}
 			value := sealedValue{at: slices.Clone(at), purpose: sealedPurpose(place)}
 			// v2 matches field names exactly. Every envelope member is required
 			// and Validate rejects its zero value, including JSON null.
 			if jsonv2.Unmarshal(envelope, &value.envelope, jsonv2.RejectUnknownMembers(true)) != nil || value.envelope.Validate(MaxSourceBytes) != nil {
-				return setting.At(p.path(at), "This is not a whole encrypted value, as stogas encrypt writes it")
+				return setting.At(p.path(at), "This encrypted value is incomplete. Paste all that stogas encrypt printed")
 			}
 			p.sealed = append(p.sealed, value)
 			p.delta += value.plaintextBytes() - len(raw)
@@ -200,7 +200,7 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 		}
 		// A header can be called encrypt, and its value is a text.
 		if marked := members["encrypt"]; len(members) == 1 && marked != nil && (marked.Kind() == '{' || !slices.Contains(receiverHeaders, place)) {
-			return setting.At(p.path(at), `Save this policy with stogas policy edit, which encrypts what "encrypt" marks`)
+			return setting.At(p.path(at), `"encrypt" works only in stogas policy edit, which encrypts the value when it saves`)
 		}
 		if len(at) == maxSealedDepth {
 			return nil

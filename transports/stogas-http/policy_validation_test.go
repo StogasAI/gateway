@@ -13,11 +13,11 @@ import (
 func TestPolicyCheckNamesTheFieldOfItsRequest(t *testing.T) {
 	for _, test := range []struct{ body, param, instead string }{
 		{`{}`, "policySources", "List the policies of the organization and of a key, and each other one that applies"},
-		{`{"policies":[]}`, "policies", `There is no such setting. Use "policySources" | "encryption_keys"`},
-		{`{"policySources":[],"model":"gpt-5"}`, "model", `There is no such setting. Use "policySources" | "encryption_keys"`},
+		{`{"policies":[]}`, "policies", `Unknown setting "policies". Use "policySources" | "encryption_keys"`},
+		{`{"policySources":[],"model":"gpt-5"}`, "model", `Unknown setting "model". Use "policySources" | "encryption_keys"`},
 		{`{"policySources":{}}`, "policySources", "Use a list"},
 		{`{"policySources":[]}`, "policySources", `Add the policy with the scope "organization", whose config is null when it is empty`},
-		{`{"policySources":[{"scope":"organization","config":null},{"scope":"key","source":{}}]}`, "policySources[1].source", `There is no such setting. Use "scope" | "id" | "config"`},
+		{`{"policySources":[{"scope":"organization","config":null},{"scope":"key","source":{}}]}`, "policySources[1].source", `Unknown setting "source". Use "scope" | "id" | "config"`},
 		{`{"policySources":[{"scope":1,"config":null}]}`, "policySources[0].scope", "Use a string"},
 		{`{"policySources":[{"scope":"organization","config":{"redaction":{"presets":["email_address","email_adress"]}}},{"scope":"key","config":null}]}`, "policySources[0].config.redaction.presets[1]",
 			`Use "email_address" | "phone_number" | "social_security_number" | "credit_card_number" | "ip_address" | "api_keys_and_secrets" | "bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`},

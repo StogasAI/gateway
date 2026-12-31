@@ -140,7 +140,7 @@ func (s *Sort) compile(compiler *celCompiler, last bool) error {
 	case (s.By != "") == (s.Order != nil):
 		return configError(`Set "by" or "order", not both`)
 	case s.Order != nil && s.Direction != "":
-		return setting.At("direction", "An order takes no direction, so list the entries in the order to try")
+		return setting.At("direction", `Remove "direction". "order" already lists what to try first`)
 	case s.Order != nil:
 		s.rank = s.Order.Find
 		return setting.Within("order", setting.Entry(selectorEntry).CheckSome(s.Order.entries))
@@ -154,13 +154,13 @@ func (s *Sort) compile(compiler *celCompiler, last bool) error {
 	}
 	switch {
 	case expression.random && !last:
-		return configError("Put random() last, because it leaves no ties for another criterion")
+		return configError("Put random() last. Nothing after it has an effect")
 	case expression.random && s.Direction != "":
-		return setting.At("direction", "random() takes no direction")
+		return setting.At("direction", `Remove "direction". A random order has none`)
 	// A key that is the same for every candidate would order nothing. random() differs per deployment
 	// without reading a field.
 	case !expression.random && compiler.prepare && expression.reads&^readsRequest == 0:
-		return setting.At("by", "Read what differs by deployment: %s", factsOfDeployments())
+		return setting.At("by", "Sort by something that differs between deployments, such as blendedPrice(3, 1)")
 	case !expression.random && s.Direction == "":
 		s.Direction = "asc"
 	}

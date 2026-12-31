@@ -1319,22 +1319,24 @@ func TestInvalidRequestPolicyNamesTheSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ request, param, message string }{
-		{`{"routing":{"filter":"provider.id == ''"}}`, "policy.routing.filter", "provider.id cannot be ''; use a catalog ID, which uses letters, digits, '.', '_' and '-'"},
-		{`{"routing":{"retries":9}}`, "policy.routing.retries", "Use a whole number from 0 to 3"},
-		{`{"routing":{"nodes":{"allow":["gpt-5.6-sol","openai/*"]}}}`, "policy.routing.nodes.allow[1]", "Name an author, a provider or a group to take all of its models, such as author:openai"},
-		{`{"routing":{"sort":[{"by":"model.id"},{"order":["gpt-5.6-sol","gpt-5.6-sol"]}]}}`, "policy.routing.sort[1].order[1]", "List each entry once"},
+		{`{"routing":{"filter":"provider.id == ''"}}`, "policy.routing.filter", ", character 16: provider.id is never ''. Use an ID with lowercase letters, digits, '.', '_' and '-'."},
+		{`{"routing":{"filter":"provider.id\n== 'openai' and model.id == 'gpt-5.6-sol'"}}`, "policy.routing.filter", ", line 2, character 13: Use && between two conditions."},
+		{`{"routing":{"Filter":"true"}}`, "policy.routing.Filter", `: Unknown setting "Filter". Did you mean "filter"?`},
+		{`{"routing":{"retries":9}}`, "policy.routing.retries", ": Use a whole number from 0 to 3."},
+		{`{"routing":{"nodes":{"allow":["gpt-5.6-sol","openai/*"]}}}`, "policy.routing.nodes.allow[1]", `: "*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group.`},
+		{`{"routing":{"sort":[{"by":"model.id"},{"order":["gpt-5.6-sol","gpt-5.6-sol"]}]}}`, "policy.routing.sort[1].order[1]", ": This entry is already in the list."},
 		// An entry of a list names a model unless it states another kind.
-		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "policy", "claude is a group, not a model. Write group:claude"},
-		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "policy", "azure is a provider, not a model. Write provider:azure"},
-		{`{"redaction":{"customPattern":"EMP-("}}`, "policy.redaction.customPattern", "This is not a regular expression in RE2 syntax: missing closing )"},
-		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "policy.export.destinations[0].redaction.customPattern", "This matches empty text, so make it require a character"},
-		{`{"limits":{"day":{"amount":"5"}}}`, "policy.limits", "The policy of a request cannot set this"},
-		{`"strict"`, "policy", "Use an object"},
+		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "policy", ": claude is a group, not a model. Write group:claude."},
+		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "policy", ": azure is a provider, not a model. Write provider:azure."},
+		{`{"redaction":{"customPattern":"EMP-("}}`, "policy.redaction.customPattern", ": This regular expression does not work in RE2: missing closing )."},
+		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "policy.export.destinations[0].redaction.customPattern", ": This also matches empty text. Make it match at least one character."},
+		{`{"limits":{"day":{"amount":"5"}}}`, "policy.limits", ": The policy of a request cannot set this."},
+		{`"strict"`, "policy", ": Use an object."},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
 		_, err = ResolveRequest(RequestInput{Body: body, Path: "/v1/chat/completions", Policy: base})
 		var apiErr APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != test.param || apiErr.Message != "Invalid '"+test.param+"': "+test.message+"." {
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != test.param || apiErr.Message != "Invalid '"+test.param+"'"+test.message {
 			t.Fatalf("%s: error %#v", test.request, err)
 		}
 	}

@@ -25,7 +25,7 @@ type Lists struct {
 // it allows.
 const (
 	noLists   = `Add "allow", "deny" or both`
-	deniesAll = `This holds everything that "allow" lists`
+	deniesAll = `"deny" covers everything in "allow", so nothing is allowed`
 )
 
 // validate checks the lists of a setting that holds such entries. An empty deny list replaces a

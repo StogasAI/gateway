@@ -134,18 +134,18 @@ func (s *SigV4) validate() error {
 	switch {
 	// Object stores of other vendors have Regions of their own, such as auto.
 	case !scopeName.MatchString(s.Region):
-		return setting.At("region", "Use the Region that the signature names, such as us-east-1")
+		return setting.At("region", `Use the region of the bucket or service, such as "us-east-1"`)
 	case !scopeName.MatchString(s.ServiceName()):
-		return setting.At("service", "Use the service that the signature names, such as s3")
+		return setting.At("service", `Use the name of an AWS service, such as "s3"`)
 	case role && !awsname.Role(s.RoleARN):
-		return setting.At("roleArn", "Use the ARN of an IAM role, such as arn:aws:iam::123456789012:role/stogas-export")
+		return setting.At("roleArn", `Use the ARN of an IAM role, such as "arn:aws:iam::123456789012:role/stogas-export"`)
 	case role && key:
 		return setting.At("roleArn", "Use a role or an access key, not both")
 	// AWS signs the role in at the Region's own Security Token Service.
 	case role && !awsname.Region(s.Region):
-		return setting.At("region", "A role needs a commercial AWS Region, such as us-east-1")
+		return setting.At("region", `A role works only in commercial AWS regions, such as "us-east-1"`)
 	case !role && (s.AccessKeyID == "" || s.SecretAccessKey == ""):
-		return setting.At("", "Add roleArn, or accessKeyId with secretAccessKey")
+		return setting.At("", `Add "roleArn", or "accessKeyId" and "secretAccessKey"`)
 	case key && !accessKeyPattern.MatchString(s.AccessKeyID):
 		return setting.At("accessKeyId", "Use the ID of an access key")
 	case key && !secretKeyPattern.MatchString(s.SecretAccessKey):
@@ -435,7 +435,7 @@ func (c *Config) Validate() error {
 		return nil
 	}
 	if c.Destinations == nil {
-		return setting.At("destinations", "List the destinations, or none to replace a default")
+		return setting.At("destinations", `Add "destinations" with the receivers of the records`)
 	}
 	if len(c.Destinations) > MaxDestinations {
 		return setting.At("destinations", "List at most %d destinations", MaxDestinations)
@@ -477,14 +477,14 @@ func (d *Destination) validatePlaceholders() error {
 // it, and that of the requests, which writes headers of its own.
 func (d *Destination) validateSignatures() error {
 	if d.SigningSecret != "" && (d.Format != "" || d.Compression != "") {
-		return setting.At("signingSecret", "A signing secret signs single JSON records, so remove it, or remove format and compression")
+		return setting.At("signingSecret", `A signing secret works only without "format" and "compression". Remove it, or remove them`)
 	}
 	if d.SigV4 == nil {
 		return nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(d.Headers)) {
 		if slices.Contains(sigV4Headers, strings.ToLower(name)) {
-			return setting.At("headers."+name, "The signature sets the header %q itself", name)
+			return setting.At("headers."+name, `Remove "%s", which the AWS signature sets`, name)
 		}
 	}
 	return setting.Within("sigv4", d.SigV4.validate())
@@ -497,7 +497,7 @@ func (d *Destination) validateRedaction() error {
 		return nil
 	}
 	if d.Content != nil && *d.Content == (Content{}) {
-		return setting.At("", "Records without content have nothing to redact, so remove redaction or content")
+		return setting.At("", `These records have no content to redact. Remove "redaction", or remove "content": false`)
 	}
 	_, err := d.Redaction.ForRecords()
 	return err
@@ -510,7 +510,7 @@ func (d *Destination) validateResource() error {
 		return nil
 	}
 	if !d.Trace() {
-		return setting.At("", "Only an OTLP format has resource attributes")
+		return setting.At("", `Set "format" to "otlp-genai-0.1" | "otlp-genai-1.41", or remove this`)
 	}
 	if len(d.ResourceAttributes) > maxAttributes {
 		return setting.At("", "Use at most %d attributes", maxAttributes)
@@ -522,7 +522,7 @@ func (d *Destination) validateResource() error {
 		case name == "":
 			return setting.At("", "Give each attribute a name")
 		case value == "":
-			return setting.At(name, "Write a value, or remove it")
+			return setting.At(name, "This is empty. Write a value, or remove it")
 		case strings.ContainsFunc(name, unicode.IsControl):
 			return setting.At(name, "Remove line breaks and other control characters from the name")
 		case strings.ContainsFunc(value, unicode.IsControl):

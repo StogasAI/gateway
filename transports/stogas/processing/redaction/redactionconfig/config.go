@@ -138,7 +138,7 @@ func (s *Source) Config() (*Config, error) {
 		config.Action = ""
 	case "restore":
 		if parts&redaction.PartsOf(redaction.PartResponse) != 0 {
-			return nil, setting.At("parts", `"restore" works on the request, so remove "response"`)
+			return nil, setting.At("parts", `Remove "response". "restore" works only on requests`)
 		}
 	default:
 		if err := setting.Choice("action", config.Action, "replace", "restore", "refuse", "record"); err != nil {
@@ -149,13 +149,13 @@ func (s *Source) Config() (*Config, error) {
 	case (s.Parts != nil || s.Action != "" || s.Exceptions != nil) && config.empty():
 		return nil, errNoDetector
 	case s.Placeholder != nil && len(config.CustomPatterns)+len(config.Literals) == 0:
-		return nil, setting.At("placeholder", "Add a custom pattern or literals, whose matches the placeholder replaces")
+		return nil, setting.At("placeholder", `Add "customPattern" or "literals", whose matches get this placeholder`)
 	}
 	return config, nil
 }
 
 // errNoDetector is what a redaction gets that finds nothing and says what to do with it.
-var errNoDetector = setting.At("presets", "Add presets, a custom pattern or literals")
+var errNoDetector = setting.At("presets", `Add "presets", "customPattern" or "literals"`)
 
 // matchers returns the pattern and the terms that a redaction or its exceptions name.
 func matchers(pattern *string, groups []LiteralGroup) (patterns []string, literals []redaction.Literal, err error) {
@@ -186,7 +186,7 @@ func (g LiteralGroup) literals() ([]redaction.Literal, error) {
 	case len(g.Values) == 0:
 		return nil, setting.At("values", setting.Empty)
 	case g.Fuzzy && g.WholeWord != nil && !*g.WholeWord:
-		return nil, setting.At("wholeWord", "Fuzzy matching finds only whole words, so remove wholeWord or fuzzy")
+		return nil, setting.At("wholeWord", `"fuzzy" finds only whole words. Remove "wholeWord" or "fuzzy"`)
 	}
 	literals := make([]redaction.Literal, len(g.Values))
 	for index, text := range g.Values {
@@ -210,7 +210,7 @@ func partsOf(names []string) (parts redaction.Parts, err error) {
 	for index, name := range names {
 		named := namedParts[name]
 		if named&redaction.RequestParts != 0 && name != "request" && slices.Contains(names, "request") {
-			return 0, setting.At(strconv.Itoa(index), `"request" already holds this part, so remove "%s" or "request"`, name)
+			return 0, setting.At(strconv.Itoa(index), `"request" already includes "%s". Remove one of them`, name)
 		}
 		parts |= named
 	}

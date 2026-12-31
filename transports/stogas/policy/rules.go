@@ -42,9 +42,6 @@ type ruleDocument struct {
 // ruleFields say where a rule's settings apply and with what precedence.
 var ruleFields = []string{"when", "mode", "include", "exclude"}
 
-// errPolicyName is what the name of a rule or of a limit gets that none can have.
-var errPolicyName = configError(`Use up to 48 lowercase letters, digits, "_" and "-", starting with a letter, and not "constructor"`)
-
 func parseRuleDocuments(raw json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (map[string]ruleDocument, error) {
 	if raw == nil {
 		return nil, nil
@@ -65,8 +62,8 @@ func parseRuleDocuments(raw json.RawMessage, envelopes map[sectionIdentity]encry
 }
 
 func parseRuleDocument(name string, raw json.RawMessage, envelopes map[sectionIdentity]encryptedSection) (ruleDocument, error) {
-	if !validPolicyName(name) {
-		return ruleDocument{}, errPolicyName
+	if err := checkPolicyName(name); err != nil {
+		return ruleDocument{}, err
 	}
 	var fields map[string]json.RawMessage
 	if jsonv2.Unmarshal(raw, &fields) != nil {
@@ -125,7 +122,7 @@ func compileRule(name string, document ruleDocument, processing map[[64]byte]*Pr
 	// input check reads differs from pair to pair, and the other settings change how a request runs
 	// instead of whether it runs.
 	if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
-		return rule, configError(`A report-only rule can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"`)
+		return rule, configError(`A rule with "mode": "report_only" can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"`)
 	}
 	if rule.Value, err = document.source.compile(processing, compiler); err != nil {
 		return rule, err
@@ -134,12 +131,12 @@ func compileRule(name string, document ruleDocument, processing map[[64]byte]*Pr
 	// places each without reading rules; sort expressions can read request fields instead. The
 	// affinity is what random() in the ordering draws from, so it is set where the ordering is.
 	if rule.Value.settings&(permissionSort|permissionAffinity) != 0 && (!rule.Default || rule.When != nil || rule.listed()) {
-		return rule, configError(`A rule can set routing.sort or routing.affinity only with "mode": "default" and without when, include or exclude`)
+		return rule, configError(`A rule can set routing.sort or routing.affinity only with "mode": "default" and without "when", "include" or "exclude"`)
 	}
 	// One fallback count, one total wait and one reply apply to every candidate, so only a
 	// condition on the request may set them.
-	if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-		return rule, setting.At("when", "A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing cannot read what differs by deployment: %s", factsOfDeployments())
+	if wide := rule.Value.settings & requestWidePermissions; rule.When != nil && rule.When.reads&^readsRequest != 0 && wide != 0 {
+		return rule, setting.Within("when", rule.When.differs(wide.sectionNames()[0]))
 	}
 	if document.source.Encrypted() {
 		// Its condition and readable settings can be evaluated without the

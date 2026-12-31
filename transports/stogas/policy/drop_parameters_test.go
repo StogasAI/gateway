@@ -69,12 +69,12 @@ func TestDropParametersNamesWhatADeploymentCanLeaveOut(t *testing.T) {
 	for value, want := range map[string]string{
 		`"seed"`: shape, `1`: shape, `["seed"]`: shape,
 		`{"allow":"seed"}`:                   ".allow: Use a list",
-		`{"only":["seed"]}`:                  `.only: There is no such setting. Use "allow" | "deny"`,
-		`null`:                               ": Write a value, or remove it",
+		`{"only":["seed"]}`:                  `.only: Unknown setting "only". Use "allow" | "deny"`,
+		`null`:                               ": This is empty. Write a value, or remove it",
 		`{}`:                                 `: Add "allow", "deny" or both`,
-		`{"allow":[]}`:                       ".allow: Use false to allow none",
-		`{"allow":["seed"],"deny":["seed"]}`: `.deny: This holds everything that "allow" lists`,
-		`{"deny":["seed","seed"]}`:           ".deny.1: List each entry once",
+		`{"allow":[]}`:                       ".allow: Use false to allow nothing",
+		`{"allow":["seed"],"deny":["seed"]}`: `.deny: "deny" covers everything in "allow", so nothing is allowed`,
+		`{"deny":["seed","seed"]}`:           ".deny.1: This entry is already in the list",
 		`{"deny":["text.verbosity"]}`:        `.deny.0: Use "verbosity"`,
 		// A deployment that lacks one of these does not serve the request, so nothing leaves it out.
 		`{"deny":["tool_choice"]}`:        ".deny.0" + name,

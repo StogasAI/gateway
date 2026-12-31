@@ -28,8 +28,8 @@ func TestCountriesTakeRegions(t *testing.T) {
 	for raw, message := range map[string]string{
 		`{"access":{"countries":{"deny":["EU"]}}}`:                     "access.countries.deny.0: " + form,
 		`{"access":{"countries":{"deny":["US-CA"]}}}`:                  "access.countries.deny.0: " + form,
-		`{"access":{"countries":{"allow":["eu","eu"]}}}`:               "access.countries.allow.1: List each entry once",
-		`{"access":{"countries":{"allow":["AT","FR"],"deny":["eu"]}}}`: `access.countries.deny: This holds everything that "allow" lists`,
+		`{"access":{"countries":{"allow":["eu","eu"]}}}`:               "access.countries.allow.1: This entry is already in the list",
+		`{"access":{"countries":{"allow":["AT","FR"],"deny":["eu"]}}}`: `access.countries.deny: "deny" covers everything in "allow", so nothing is allowed`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)

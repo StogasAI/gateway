@@ -116,7 +116,7 @@ func TestPlaceholderNamesAreChecked(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	const want = "This can match a placeholder such as <EMPLOYEE_ID>, so make it narrower"
+	const want = "This also matches placeholders such as <EMPLOYEE_ID>. Make it more specific"
 	touching := []CustomPattern{{Expression: `EMPLOYEE_[A-Z]+`}}
 	if _, err := CompilePolicy(Options{CustomPatterns: touching, Placeholder: "EMPLOYEE_ID"}); err == nil || err.Error() != want {
 		t.Errorf("its own name: %v", err)

@@ -32,9 +32,9 @@ func TestAuthenticationListsAdmitOnlyTheirMethods(t *testing.T) {
 		`{"access":{"authentication":["secret"]}}`:                                 "access.authentication: Use an object",
 		`{"access":{"authentication":{"allow":["oidc"]}}}`:                         `access.authentication.allow.0: Use "secret" | "workload" | "dashboard"`,
 		`{"access":{"authentication":{"deny":["Secret"]}}}`:                        `access.authentication.deny.0: Use "secret" | "workload" | "dashboard"`,
-		`{"access":{"authentication":{"deny":["secret","secret"]}}}`:               "access.authentication.deny.1: List each entry once",
+		`{"access":{"authentication":{"deny":["secret","secret"]}}}`:               "access.authentication.deny.1: This entry is already in the list",
 		`{"access":{"authentication":{"allow":[]}}}`:                               "access.authentication.allow: Add at least one entry",
-		`{"access":{"authentication":{"allow":["workload"],"deny":["workload"]}}}`: `access.authentication.deny: This holds everything that "allow" lists`,
+		`{"access":{"authentication":{"allow":["workload"],"deny":["workload"]}}}`: `access.authentication.deny: "deny" covers everything in "allow", so nothing is allowed`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)
@@ -93,8 +93,8 @@ func TestWorkloadIssuerListsCompareIssuersAsWritten(t *testing.T) {
 	for raw, message := range map[string]string{
 		`{"access":{"workloadIssuers":{}}}`:                                                                 `access.workloadIssuers: Add "allow", "deny" or both`,
 		`{"access":{"workloadIssuers":{"allow":[]}}}`:                                                       "access.workloadIssuers.allow: Add at least one entry",
-		`{"access":{"workloadIssuers":{"deny":["` + githubIssuer + `","` + githubIssuer + `"]}}}`:           "access.workloadIssuers.deny.1: List each entry once",
-		`{"access":{"workloadIssuers":{"allow":["` + githubIssuer + `"],"deny":["` + githubIssuer + `"]}}}`: `access.workloadIssuers.deny: This holds everything that "allow" lists`,
+		`{"access":{"workloadIssuers":{"deny":["` + githubIssuer + `","` + githubIssuer + `"]}}}`:           "access.workloadIssuers.deny.1: This entry is already in the list",
+		`{"access":{"workloadIssuers":{"allow":["` + githubIssuer + `"],"deny":["` + githubIssuer + `"]}}}`: `access.workloadIssuers.deny: "deny" covers everything in "allow", so nothing is allowed`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)

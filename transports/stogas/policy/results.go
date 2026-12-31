@@ -205,6 +205,45 @@ func readsOf(node ast.NavigableExpr, info *ast.SourceInfo, parts map[int64]resul
 	return all
 }
 
+// differs refuses the condition of a setting that applies to a whole request, because it reads what can differ between
+// the deployments that the request can go to.
+func (e *CELExpression) differs(setting string) error {
+	environment, err := celEnvironment()
+	if err != nil {
+		return err
+	}
+	checked, issues := environment.Compile(e.Source)
+	if issues.Err() != nil {
+		return issues.Err()
+	}
+	tree := checked.NativeRep()
+	part := differingPart(ast.NavigateAST(tree))
+	at := textAt(e.Source, tree.SourceInfo().GetStartLocation(part.ID()))
+	name := selectedPath(part)
+	if !strings.HasPrefix(at.rest, name[strings.LastIndexByte(name, '.')+1:]) {
+		// A call reads the deployment without naming it, as blendedPrice(3, 1) does.
+		name, _, _ = strings.Cut(at.rest, "(")
+		name += "()"
+	}
+	return at.mistake(setting + " applies to the whole request, so its condition cannot read " + name + ", which can differ between deployments")
+}
+
+// differingPart finds the first field or value in an expression that reads more than what every deployment of a request
+// reads alike.
+func differingPart(node ast.NavigableExpr) ast.NavigableExpr {
+	if readsOf(node, nil, nil)&^readsRequest == 0 {
+		return nil
+	}
+	if node.Kind() != ast.SelectKind {
+		for _, child := range node.Children() {
+			if part := differingPart(child); part != nil {
+				return part
+			}
+		}
+	}
+	return node
+}
+
 // holdRequestParts puts a requestPart in place of each part. A match stays as it is, because
 // cel-go puts a celMatch in its place later, which reads the call.
 func holdRequestParts(parts map[int64]resultKey) cel.ProgramOption {

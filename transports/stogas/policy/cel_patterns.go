@@ -19,11 +19,11 @@ import (
 func compileCELPattern(pattern string) (*meteredregexp.Program, error) {
 	parsed, err := syntax.Parse(pattern, syntax.Perl)
 	if failure, ok := errors.AsType[*syntax.Error](err); ok {
-		return nil, configError("The pattern of matches() is not a regular expression in RE2 syntax: %s", failure.Code)
+		return nil, configError("This regular expression does not work in RE2: %s", failure.Code)
 	}
 	program, err := syntax.Compile(parsed.Simplify())
 	if err != nil || len(program.Inst) > MaxCELPatternInstructions {
-		return nil, configError("The pattern of matches() is too complex, so shorten it or its repetitions")
+		return nil, configError("This regular expression is too complex. Shorten it or its repetitions")
 	}
 	return meteredregexp.NewProgram(program), nil
 }

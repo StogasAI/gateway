@@ -108,7 +108,7 @@ func (t TextExtraction) validate() error {
 		return nil
 	}
 	if len(t) == 0 {
-		return configError("Set the mode of at least one kind of file")
+		return configError(`Add at least one kind of file, such as "pdf": "auto"`)
 	}
 	for _, key := range slices.Sorted(maps.Keys(t)) {
 		if textExtractionFamily(key) == "" {

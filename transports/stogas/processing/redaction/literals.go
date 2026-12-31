@@ -59,10 +59,10 @@ func (rule Literal) Validate() (size int, err error) {
 		return 0, setting.At("", "Use a shorter text, whose normal form has at most %d bytes", MaxLiteralBytes)
 	}
 	if rule.Fuzzy && (len(form) < 8 || len(form) > 64 || !asciiWord(form[0]) || !asciiWord(form[len(form)-1]) || slices.ContainsFunc(form, func(b byte) bool { return b < 32 || b > 126 })) {
-		return 0, setting.At("", `Fuzzy matching needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`)
+		return 0, setting.At("", `"fuzzy" needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`)
 	}
 	if rule.Fuzzy && !wholeWord(rule) {
-		return 0, setting.At("", "Fuzzy matching finds only whole words, so remove wholeWord or fuzzy")
+		return 0, setting.At("", `"fuzzy" finds only whole words. Remove "wholeWord" or "fuzzy"`)
 	}
 	return max(len(rule.Text), len(form)), nil
 }

@@ -293,7 +293,7 @@ func parseNetwork(entry string) (netip.Prefix, error) {
 		network = netip.PrefixFrom(address, address.BitLen())
 	}
 	if network.Addr().Is4In6() {
-		return netip.Prefix{}, configError(`Write the IPv4 address in its own form, such as "%s"`, network.Addr().Unmap())
+		return netip.Prefix{}, configError(`Write this as the IPv4 address "%s"`, network.Addr().Unmap())
 	}
 	if network != network.Masked() {
 		return netip.Prefix{}, configError(`Start the range at its first address, as in "%s"`, network.Masked())

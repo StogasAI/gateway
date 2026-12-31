@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"slices"
+	"strconv"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 )
@@ -55,12 +56,14 @@ func parseTargets(fields map[string]json.RawMessage) (Targets, error) {
 		}, "Write each entry as "+setting.Values(target.entries)).Check(entries); err != nil {
 			return Targets{}, setting.Within(target.field, err)
 		}
-		*target.list = listed
-	}
-	for resource := range targets.Include {
-		if _, both := targets.Exclude[resource]; both {
-			return Targets{}, configError("List a resource in include or in exclude, not in both")
+		// Include comes first, so it is empty while its own entries are read.
+		for index, entry := range entries {
+			resource, _ := targetNamed(entry)
+			if _, both := targets.Include[resource]; both {
+				return Targets{}, setting.At(target.field+"."+strconv.Itoa(index), `"include" lists this too. Remove one of them`)
+			}
 		}
+		*target.list = listed
 	}
 	return targets, nil
 }

@@ -58,7 +58,7 @@ func combineInstructions(parts []*Processing) *Instructions {
 
 func (i *Instructions) validate() error {
 	if i != nil && i.Text != "" && strings.TrimSpace(i.Text) == "" {
-		return setting.At("text", "Write more than spaces")
+		return setting.At("text", "Write text, not only spaces")
 	}
 	return nil
 }

@@ -90,7 +90,7 @@ func ParamFields(name string) []string {
 
 // paramDomain holds the parameters.
 var paramDomain = fieldDomain{func(value string) bool { _, known := RequestParams[value]; return known },
-	"the name of a parameter, such as 'temperature' or 'max_output_tokens'", func(value string) (string, bool) { return ParamOf(value), true }}
+	"the name of a parameter, such as 'temperature' or 'max_output_tokens'", false}
 
 // fieldDomain describes the strings that a field, or an item of a list field, can hold when they
 // form a closed set or have a fixed form. A comparison with any other string could never match, so
@@ -98,8 +98,8 @@ var paramDomain = fieldDomain{func(value string) bool { _, known := RequestParam
 type fieldDomain struct {
 	valid func(string) bool
 	hint  string
-	// meant, when set, names the valid value that a refused one stands for, such as the same in another case.
-	meant func(string) (string, bool)
+	// cased says that two values can differ in case alone, so that no advice changes the case of one.
+	cased bool
 }
 
 // places are the catalog's places when a policy is saved, so that a location that no catalog
@@ -136,44 +136,31 @@ func validLocation(value string, storage bool) bool {
 	return location.Form(value) && (storage || value != location.None)
 }
 
-func meantPlace(value string) (string, bool) {
-	if places == nil {
-		return "", false
-	}
-	return places.Fold(value)
-}
-
-func meantCountry(value string) (string, bool) {
-	upper := strings.ToUpper(value)
-	return upper, countryCode(upper)
-}
-
 var (
-	catalogID = patternDomain(`^[a-z0-9][a-z0-9._-]*$`, "a catalog ID, which uses letters, digits, '.', '_' and '-'")
+	catalogID = patternDomain(`^[a-z0-9][a-z0-9._-]*$`, "an ID with lowercase letters, digits, '.', '_' and '-'")
 	modelTerm = fieldDomain{func(value string) bool { _, _, ok := modelFieldTerm(value); return ok },
-		"one term with its kind, which is " + strings.Join(SelectionKinds[:len(SelectionKinds)-1], ", ") + " or " +
-			SelectionKinds[len(SelectionKinds)-1] + ", such as 'model:gpt-5.6-sol' or 'group:claude'", nil}
-	country = fieldDomain{countryCode, "an uppercase ISO country code, such as 'US'", meantCountry}
+		"a kind and an ID, such as 'model:gpt-5.6-sol' or 'group:claude'", false}
+	country = fieldDomain{countryCode, "an uppercase ISO country code, such as 'US'", false}
 	// An author whose company no source names, such as a person who publishes weights under a
 	// pseudonym, has unknown headquarters, and a client can be in no known country.
 	countryOrUnknown = fieldDomain{func(value string) bool { return value == location.Unknown || countryCode(value) },
-		"an uppercase ISO country code, such as 'US', or 'unknown'", meantCountry}
+		"an uppercase ISO country code, such as 'US', or 'unknown'", false}
 	// The places of a client are the entries of access.countries.
 	clientPlace = fieldDomain{func(value string) bool { return value == location.Unknown || countryEntry(value) },
-		"a country or a region of the catalog, such as 'DE' or 'eu', or 'unknown'", meantEntry}
+		"a country or a region of the catalog, such as 'DE' or 'eu', or 'unknown'", false}
 	processingLocation = fieldDomain{func(value string) bool { return validLocation(value, false) },
-		"a location that the catalog lists, such as 'eu', 'world', 'unknown' or 'DE'", meantPlace}
+		"a location that the catalog lists, such as 'eu', 'world', 'unknown' or 'DE'", false}
 	storageLocation = fieldDomain{func(value string) bool { return validLocation(value, true) },
-		"a location that the catalog lists, such as 'none', 'eu', 'world' or 'DE'", meantPlace}
+		"a location that the catalog lists, such as 'none', 'eu', 'world' or 'DE'", false}
 	// A geography, or one Region of AWS or Google Cloud, which is a place under its cloud's ID.
 	inferenceGeo = fieldDomain{func(value string) bool {
 		return slices.Contains([]string{"global", "us", "eu", "jp", "au", "in", "ca"}, value) ||
 			validLocation("aws-"+value, false) || validLocation("google-cloud-"+value, false)
-	}, "'global', 'us', 'eu', 'jp', 'au', 'in', 'ca' or one Region of AWS or Google Cloud, such as 'eu-west-1' or 'us-east5'", nil}
+	}, "'global', 'us', 'eu', 'jp', 'au', 'in', 'ca' or one Region of AWS or Google Cloud, such as 'eu-west-1' or 'us-east5'", false}
 	catalogDate = fieldDomain{func(value string) bool {
 		_, err := time.Parse(time.DateOnly, value)
 		return err == nil
-	}, "a date such as '2027-01-31'", nil}
+	}, "a date such as '2027-01-31'", false}
 	interfaces = oneOf("chat_completions", "responses", "messages")
 	// A provider's API at a route: a client API, or Gemini's own.
 	providerInterfaces = oneOf("chat_completions", "responses", "messages", "generate_content")
@@ -181,10 +168,10 @@ var (
 	// lowercase ID, and each of its tools as the server, a slash and the tool's name, or * for every
 	// tool.
 	// A server name never holds a #, so the # of a tool's entry always ends the server.
-	mcpServer = patternDomain(`^`+mcpServerPattern+`$`,
-		"a server's host and path, such as 'mcp.example.com/mcp', or an ID, such as 'connector:connector_gmail'")
-	mcpTool = patternDomain(`^`+mcpServerPattern+`#.+$`,
-		"a server and one of its tools, such as 'mcp.example.com/mcp#search', or 'mcp.example.com/mcp#*' for every tool")
+	mcpServer = fieldDomain{regexp.MustCompile(`^` + mcpServerPattern + `$`).MatchString,
+		"a server's host and path, such as 'mcp.example.com/mcp', or an ID, such as 'connector:connector_gmail'", true}
+	mcpTool = fieldDomain{regexp.MustCompile(`^` + mcpServerPattern + `#.+$`).MatchString,
+		"a server and one of its tools, such as 'mcp.example.com/mcp#search', or 'mcp.example.com/mcp#*' for every tool", true}
 	// A company that receives requests: one that the catalog lists, or unknown for one that the
 	// provider does not name.
 	company = fieldDomain{func(value string) bool {
@@ -192,7 +179,7 @@ var (
 			return companies[value] || value == "unknown"
 		}
 		return catalogID.valid(value)
-	}, "a company that the catalog lists, such as 'anthropic', or 'unknown'", nil}
+	}, "a company that the catalog lists, such as 'anthropic', or 'unknown'", false}
 	reasoning  = oneOf("unsupported", "optional", "required")
 	modalities = oneOf("text", "image", "audio", "video")
 	efforts    = oneOf(ReasoningEfforts...)
@@ -285,15 +272,11 @@ func oneOf(values ...string) fieldDomain {
 	for index, value := range values {
 		quoted[index] = "'" + value + "'"
 	}
-	hint := quoted[len(quoted)-1]
-	if len(quoted) > 1 {
-		hint = strings.Join(quoted[:len(quoted)-1], ", ") + " or " + hint
-	}
-	return fieldDomain{func(value string) bool { return slices.Contains(values, value) }, hint, nil}
+	return fieldDomain{func(value string) bool { return slices.Contains(values, value) }, strings.Join(quoted, " | "), false}
 }
 
 func patternDomain(pattern, hint string) fieldDomain {
-	return fieldDomain{regexp.MustCompile(pattern).MatchString, hint, nil}
+	return fieldDomain{regexp.MustCompile(pattern).MatchString, hint, false}
 }
 
 // VocabularyPaths lists in order the fields whose values have a vocabulary.
@@ -308,11 +291,17 @@ func ValidFieldValue(path, value string) bool {
 	return !ok || domain.valid(value)
 }
 
-// checkFieldLiterals rejects a string constant that the field it is compared with can never hold,
-// and adds each constant that names a catalog record to named, by its expression's ID. items maps
-// comprehension variables, as in deployment.inputModalities.exists(m, m == 'image'), to the list
-// field that they iterate.
-func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]string, named map[int64]string) error {
+// fieldLiterals checks the string constants of an expression.
+type fieldLiterals struct {
+	tree   *ast.AST
+	source string
+	// named holds each constant that names a catalog record, by its expression's ID.
+	named map[int64]string
+}
+
+// check rejects a string constant that the field it is compared with can never hold. items maps comprehension
+// variables, as in deployment.inputModalities.exists(m, m == 'image'), to the list field that they iterate.
+func (l *fieldLiterals) check(expression ast.Expr, items map[string]string) error {
 	switch expression.Kind() {
 	case ast.CallKind:
 		call := expression.AsCall()
@@ -321,8 +310,8 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 		case operators.Equals, operators.NotEquals, operators.Less, operators.LessEquals, operators.Greater, operators.GreaterEquals:
 			if len(args) == 2 {
 				for _, pair := range [2][2]ast.Expr{{args[0], args[1]}, {args[1], args[0]}} {
-					if path, ok := fieldPath(checked, pair[0], items); ok {
-						if err := checkLiterals(path, pair[1], named); err != nil {
+					if path, ok := fieldPath(l.tree, pair[0], items); ok {
+						if err := l.compared(path, pair[1]); err != nil {
 							return err
 						}
 					}
@@ -330,34 +319,34 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 			}
 		case operators.In:
 			if len(args) == 2 {
-				if path, ok := fieldPath(checked, args[1], items); ok {
-					if err := checkLiterals(path, args[0], named); err != nil {
+				if path, ok := fieldPath(l.tree, args[1], items); ok {
+					if err := l.compared(path, args[0]); err != nil {
 						return err
 					}
 				}
-				if path, ok := fieldPath(checked, args[0], items); ok {
-					if err := checkLiterals(path, args[1], named); err != nil {
+				if path, ok := fieldPath(l.tree, args[0], items); ok {
+					if err := l.compared(path, args[1]); err != nil {
 						return err
 					}
 				}
 			}
 		}
 		if call.IsMemberFunction() {
-			if err := checkFieldLiterals(checked, call.Target(), items, named); err != nil {
+			if err := l.check(call.Target(), items); err != nil {
 				return err
 			}
 		}
 		for _, arg := range args {
-			if err := checkFieldLiterals(checked, arg, items, named); err != nil {
+			if err := l.check(arg, items); err != nil {
 				return err
 			}
 		}
 	case ast.ComprehensionKind:
 		comprehension := expression.AsComprehension()
-		if err := checkFieldLiterals(checked, comprehension.IterRange(), items, named); err != nil {
+		if err := l.check(comprehension.IterRange(), items); err != nil {
 			return err
 		}
-		if err := checkFieldLiterals(checked, comprehension.AccuInit(), items, named); err != nil {
+		if err := l.check(comprehension.AccuInit(), items); err != nil {
 			return err
 		}
 		scope := make(map[string]string, len(items)+1)
@@ -366,19 +355,19 @@ func checkFieldLiterals(checked *ast.AST, expression ast.Expr, items map[string]
 				scope[name] = path
 			}
 		}
-		if path, ok := fieldPath(checked, comprehension.IterRange(), items); ok && !comprehension.HasIterVar2() {
+		if path, ok := fieldPath(l.tree, comprehension.IterRange(), items); ok && !comprehension.HasIterVar2() {
 			scope[comprehension.IterVar()] = path
 		}
 		for _, inner := range []ast.Expr{comprehension.LoopCondition(), comprehension.LoopStep(), comprehension.Result()} {
-			if err := checkFieldLiterals(checked, inner, scope, named); err != nil {
+			if err := l.check(inner, scope); err != nil {
 				return err
 			}
 		}
 	case ast.SelectKind:
-		return checkFieldLiterals(checked, expression.AsSelect().Operand(), items, named)
+		return l.check(expression.AsSelect().Operand(), items)
 	case ast.ListKind:
 		for _, element := range expression.AsList().Elements() {
-			if err := checkFieldLiterals(checked, element, items, named); err != nil {
+			if err := l.check(element, items); err != nil {
 				return err
 			}
 		}
@@ -404,8 +393,8 @@ func fieldPath(checked *ast.AST, expression ast.Expr, items map[string]string) (
 	return "", false
 }
 
-// checkLiterals checks a string constant, or each string constant of a list literal.
-func checkLiterals(path string, expression ast.Expr, named map[int64]string) error {
+// compared checks a string constant, or each string constant of a list literal, that a field is compared with.
+func (l *fieldLiterals) compared(path string, expression ast.Expr) error {
 	domain, ok := fieldDomains[path]
 	if !ok {
 		return nil
@@ -424,7 +413,7 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 		}
 		held := string(text)
 		if own, record := namedFields[path]; record {
-			named[value.ID()] = own
+			l.named[value.ID()] = own
 			// The name of a record ignores case, as in a selector.
 			held = strings.ToLower(held)
 			// A field holds IDs alone, whose kind its name says, and never a term of a model field.
@@ -433,17 +422,22 @@ func checkLiterals(path string, expression ast.Expr, named map[int64]string) err
 				if kind == own || kind == originKinds[own] {
 					field = path
 				}
-				return configError("%s cannot be '%s'; compare %s with '%s'", path, text, field, id)
+				return l.never(value, path, "Compare "+field+" with '"+id+"'")
 			}
 		}
 		if !domain.valid(held) {
-			if domain.meant != nil {
-				if meant, ok := domain.meant(held); ok && domain.valid(meant) {
-					return configError("%s cannot be '%s'; use '%s'", path, text, meant)
+			for _, meant := range []string{ParamOf(held), strings.ToLower(held), strings.ToUpper(held)} {
+				if !domain.cased && domain.valid(meant) {
+					return l.never(value, path, "Use '"+meant+"'")
 				}
 			}
-			return configError("%s cannot be '%s'; use %s", path, text, domain.hint)
+			return l.never(value, path, "Use "+domain.hint)
 		}
 	}
 	return nil
+}
+
+// never says of a constant that a field cannot hold it, and what to write instead.
+func (l *fieldLiterals) never(constant ast.Expr, path, advice string) error {
+	return mistakeAt(l.tree, l.source, constant.ID(), "%s is never '%s'. %s", path, constant.AsLiteral().Value(), advice)
 }

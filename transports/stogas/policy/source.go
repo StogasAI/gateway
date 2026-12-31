@@ -29,8 +29,15 @@ var policyName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 // validPolicyName reports whether a rule or a limit can have a name. Every JavaScript object
 // inherits a constructor property, so a reader that looks one up by name in a plain object would
 // find a function for it.
-func validPolicyName(name string) bool {
-	return policyName.MatchString(name) && name != "constructor"
+// checkPolicyName refuses what cannot name a rule or a limit.
+func checkPolicyName(name string) error {
+	switch {
+	case name == "constructor":
+		return configError(`Use another name than "constructor"`)
+	case !policyName.MatchString(name):
+		return configError(`Use up to 48 lowercase letters, digits, "_" and "-", and start with a letter`)
+	}
+	return nil
 }
 
 // Source is immutable. Control owns the amounts of limits and editing permissions; Config
@@ -229,7 +236,7 @@ func checkValues(raw []byte) error {
 		}
 		if failure, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
 			if errors.Is(failure, jsontext.ErrDuplicateName) {
-				return setting.At(setting.Path(failure.JSONPointer), "Write this name once")
+				return setting.At(setting.Path(failure.JSONPointer), "This name is already used here")
 			}
 			return setting.At(setting.Path(failure.JSONPointer), "This is not valid JSON: %v", failure.Err)
 		}
@@ -243,7 +250,7 @@ func checkValues(raw []byte) error {
 			missing = container != '{' || read%2 == 0 && decoder.StackPointer().Parent().LastToken() != "headers"
 		}
 		if missing {
-			return setting.At(setting.Path(decoder.StackPointer()), "Write a value, or remove it")
+			return setting.At(setting.Path(decoder.StackPointer()), "This is empty. Write a value, or remove it")
 		}
 		if token.Kind() == '0' {
 			if _, err := token.Float(); err != nil {
@@ -420,7 +427,7 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder)
 		if again := orders & ordered; again != 0 {
 			name := again.sectionNames()[0]
-			return nil, setting.At("rules."+rule.Name+"."+name, "Set %s in one rule at most", name)
+			return nil, setting.At("rules."+rule.Name+"."+name, "Only one rule can set %s", name)
 		}
 		ordered |= orders
 		if orders&permissionAffinity != 0 {

@@ -104,11 +104,11 @@ func (n *Names) Correction(term Term) string {
 	return fmt.Sprintf("%s is %s, not %s. Write %s", name, Enumerated(held, "and"), withArticle(kind), Enumerated(terms, "or"))
 }
 
-func withArticle(kind string) string {
-	if kind == "author" {
-		return "an " + kind
+func withArticle(noun string) string {
+	if strings.ContainsRune("aeio", rune(noun[0])) {
+		return "an " + noun
 	}
-	return "a " + kind
+	return "a " + noun
 }
 
 // Enumerated lists names in a sentence, with the conjunction before the last one.

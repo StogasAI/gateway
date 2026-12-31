@@ -65,8 +65,8 @@ func compileLimits(raw json.RawMessage, compiler *celCompiler) ([]Limit, []Scope
 
 func compileLimit(name string, raw json.RawMessage, compiler *celCompiler) (limit Limit, each Scope, err error) {
 	limit.Name = name
-	if !validPolicyName(name) {
-		return limit, "", errPolicyName
+	if err := checkPolicyName(name); err != nil {
+		return limit, "", err
 	}
 	var fields map[string]json.RawMessage
 	if jsonv2.Unmarshal(raw, &fields) != nil {

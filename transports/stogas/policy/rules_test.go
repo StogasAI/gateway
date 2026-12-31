@@ -42,7 +42,7 @@ func TestCELCompilationBudgetSharesRepeatedExpressionsAndBoundsDistinctWork(t *t
 		t.Fatal("repeated expressions were rebuilt or their retained memory was counted repeatedly")
 	}
 	oversized := makeSource(8, 0, false)
-	const tooMuch = "rules.rule_3.when: The expressions of this policy hold more than 4,096 names, constants and operators"
+	const tooMuch = "rules.rule_3.when: Use at most 4,096 names, constants and operators in all expressions of a policy together"
 	if _, err := CompileSource(oversized); err == nil || err.Error() != tooMuch {
 		t.Fatalf("source work limit was bypassed: %v", err)
 	}
@@ -542,7 +542,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 		`{"rules":{"r":{"when":"[1].exists(deployment, deployment == 1)","routing":{"sort":[{"by":"random()"}]}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil ||
-			err.Error() != `rules.r: A rule can set routing.sort or routing.affinity only with "mode": "default" and without when, include or exclude` {
+			err.Error() != `rules.r: A rule can set routing.sort or routing.affinity only with "mode": "default" and without "when", "include" or "exclude"` {
 			t.Fatalf("conditional or required rule ordering accepted: %s: %v", raw, err)
 		}
 	}
@@ -552,7 +552,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 		t.Fatalf("required and default ordering rejected: %v", err)
 	}
 	raw := `{"rules":{"a":{"mode":"default","routing":{` + sort + `}},"b":{"mode":"default","routing":{"sort":[{"order":["deployment:deployment-a"]}]}}}}`
-	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.sort: Set routing.sort in one rule at most" {
+	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.sort: Only one rule can set routing.sort" {
 		t.Fatalf("second default ordering accepted: %s: %v", raw, err)
 	}
 	source := ruleSource(t, `{"rules":{"r":{"mode":"default","routing":{"filter":"provider.id != 'x'","sort":[{"order":["deployment:deployment-a"]},{"by":"provider.id","direction":"asc"}]}}}}`)
@@ -744,21 +744,24 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 }
 
 func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
-	for _, raw := range []string{
-		`{"rules":{"r":{"when":"provider.id == 'chutes'","routing":{"fallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"request.interface == 'chat_completions' && author.id == 'openai'","routing":{"fallbacks":1}}}}`,
-		`{"rules":{"r":{"when":"blendedPrice(3, 1) < decimal('5')","routing":{"fallbacks":1}}}}`,
-		`{"rules":{"r":{"when":"'claude-opus' in model.groupIds","timeouts":{"totalSeconds":60}}}}`,
-		`{"rules":{"r":{"when":"credential.kind == 'managed'","routing":{"fallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"provider.id == 'azure'","routing":{"fallbackOrder":"credentials"}}}}`,
-		`{"rules":{"r":{"when":"request.store","routing":{"fallbacks":0}}}}`,
-		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
-		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","pacing":{"intervalMilliseconds":100}}}}`,
-		`{"rules":{"r":{"when":"model.id == 'gpt-5.5'","padding":"off"}}}`,
+	for _, test := range []struct{ when, settings, setting, character, reads string }{
+		{`provider.id == 'chutes'`, `"routing":{"fallbacks":0}`, "routing.fallbacks", "10", "provider.id"},
+		{`request.interface == 'chat_completions' && author.id == 'openai'`, `"routing":{"fallbacks":1}`, "routing.fallbacks", "51", "author.id"},
+		{`blendedPrice(3, 1) < decimal('5')`, `"routing":{"fallbacks":1}`, "routing.fallbacks", "1", "blendedPrice()"},
+		{`'claude-opus' in model.groupIds`, `"timeouts":{"totalSeconds":60}`, "timeouts.totalSeconds", "24", "model.groupIds"},
+		{`credential.kind == 'managed'`, `"routing":{"fallbacks":0}`, "routing.fallbacks", "12", "credential.kind"},
+		{`provider.id == 'azure'`, `"routing":{"fallbackOrder":"credentials"}`, "routing.fallbackOrder", "10", "provider.id"},
+		{`request.store`, `"routing":{"fallbacks":0}`, "routing.fallbacks", "9", "request.store"},
+		{`request.maxOutputTokens > 8192`, `"timeouts":{"totalSeconds":600}`, "timeouts.totalSeconds", "9", "request.maxOutputTokens"},
+		{`request.reasoningEffort == 'max' && 'tools' in request.params`, `"pacing":{"intervalMilliseconds":100}`, "pacing", "9", "request.reasoningEffort"},
+		{`model.id == 'gpt-5.5'`, `"padding":"off"`, "padding", "7", "model.id"},
+		{`!(deployment.dataHandling.processingLocation in ['eu'])`, `"padding":"on"`, "padding", "27", "deployment.dataHandling.processingLocation"},
+		{`[1].exists(route, route == 1) && [deployment].exists(d, d.id == 'a')`, `"padding":"on"`, "padding", "35", "deployment"},
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.r.when: A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing cannot read "+
-			"what differs by deployment: author, model, deployment, route, provider or credential fields, or request.maxOutputTokens, request.reasoningEffort or request.store" {
-			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
+		raw := `{"rules":{"r":{"when":"` + test.when + `",` + test.settings + `}}}`
+		want := "rules.r.when, character " + test.character + ": " + test.setting + " applies to the whole request, so its condition cannot read " + test.reads + ", which can differ between deployments"
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %q", raw, err, want)
 		}
 	}
 	if _, err := ComposeSources([]ScopedSource{{Scope: CredentialScope, Value: ruleSource(t, `{"routing":{"fallbacks":1}}`)}}); err == nil {
@@ -903,7 +906,7 @@ func TestReportOnlyRulesHoldOnlyRefusalsAndChangeNoSettings(t *testing.T) {
 		`{"access":{"transports":{"allow":["e2ee"]}},"routing":{"fallbacks":0}}`,
 	} {
 		_, err := CompileSource([]byte(`{"rules":{"trial":{"mode":"report_only",` + body[1:] + `}}`))
-		if err == nil || err.Error() != `rules.trial: A report-only rule can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"` {
+		if err == nil || err.Error() != `rules.trial: A rule with "mode": "report_only" can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"` {
 			t.Fatalf("%s: %v", body, err)
 		}
 	}
@@ -1391,7 +1394,7 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 	}
 	// Rules have no order, and one request can match both.
 	raw := `{"rules":{"a":{"when":"request.storedInput","routing":{"fallbackOrder":"credentials"}},"b":{"mode":"default","routing":{"fallbackOrder":"deployments"}}}}`
-	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.fallbackOrder: Set routing.fallbackOrder in one rule at most" {
+	if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.b.routing.fallbackOrder: Only one rule can set routing.fallbackOrder" {
 		t.Fatalf("two rules set the fallback order: %v", err)
 	}
 }

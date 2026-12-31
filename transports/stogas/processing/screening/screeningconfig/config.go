@@ -120,7 +120,7 @@ func (c *Config) Validate() error {
 		return nil
 	}
 	if c.Services == nil {
-		return setting.At("services", "List the services to ask, or none to replace a default")
+		return setting.At("services", `Add "services" with the services to ask`)
 	}
 	if len(c.Services) > MaxServices {
 		return setting.At("services", "List at most %d services", MaxServices)
@@ -143,7 +143,7 @@ func (s Service) validate() error {
 	)
 	// What the record states is the same before and after the reply, so there is nothing to check.
 	if err == nil && s.Content == ContentNone && s.Performs(CheckResponse) {
-		return setting.At("content", "Set content to %s, because this service checks responses", setting.Values([]string{ContentAll, ContentText}))
+		return setting.At("content", "Use %s. A service that checks responses needs their content", setting.Values([]string{ContentAll, ContentText}))
 	}
 	return err
 }

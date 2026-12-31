@@ -25,9 +25,9 @@ func TestTransportsAdmitOnlyTheirConnectionModes(t *testing.T) {
 		`{"access":{"transports":{}}}`:                                 `access.transports: Add "allow", "deny" or both`,
 		`{"access":{"transports":["e2ee"]}}`:                           "access.transports: Use an object",
 		`{"access":{"transports":{"allow":["tls"]}}}`:                  `access.transports.allow.0: Use "https" | "attested_tls" | "e2ee"`,
-		`{"access":{"transports":{"deny":["e2ee","e2ee"]}}}`:           "access.transports.deny.1: List each entry once",
+		`{"access":{"transports":{"deny":["e2ee","e2ee"]}}}`:           "access.transports.deny.1: This entry is already in the list",
 		`{"access":{"transports":{"allow":[]}}}`:                       "access.transports.allow: Add at least one entry",
-		`{"access":{"transports":{"allow":["e2ee"],"deny":["e2ee"]}}}`: `access.transports.deny: This holds everything that "allow" lists`,
+		`{"access":{"transports":{"allow":["e2ee"],"deny":["e2ee"]}}}`: `access.transports.deny: "deny" covers everything in "allow", so nothing is allowed`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != message {
 			t.Errorf("%s: %v, want %q", raw, err, message)

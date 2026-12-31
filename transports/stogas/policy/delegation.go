@@ -217,7 +217,7 @@ func readPermission(raw []byte, all Permission) (Permission, error) {
 }
 
 // noneAllowed is what lists that admit nothing get where false says so.
-const noneAllowed = "Use false to allow none"
+const noneAllowed = "Use false to allow nothing"
 
 func sectionsNamed(names []string) (sections Permission, err error) {
 	err = setting.Matching(func(name string) bool {

@@ -180,20 +180,20 @@ func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 	}
 	const (
 		form    = `: Use true | false, or an object with "allow", "deny" or both, each a list of sections`
-		none    = ": Use false to allow none"
+		none    = ": Use false to allow nothing"
 		section = `: Use a section, such as "routing" or "access.networks"`
 	)
 	for permission, message := range map[string]string{
-		`null`: ": Write a value, or remove it", `"input"`: form, `["input"]`: form,
+		`null`: ": This is empty. Write a value, or remove it", `"input"`: form, `["input"]`: form,
 		`{}`:                                   `: Add "allow", "deny" or both`,
 		`{"deny":true}`:                        ".deny: Use a list",
 		`{"allow":"input"}`:                    ".allow: Use a list",
-		`{"allow":["input"],"except":[]}`:      `.except: There is no such setting. Use "allow" | "deny"`,
+		`{"allow":["input"],"except":[]}`:      `.except: Unknown setting "except". Use "allow" | "deny"`,
 		`{"allow":[]}`:                         ".allow" + none,
 		`{"allow":[],"deny":["input"]}`:        ".allow" + none,
 		`{"allow":["input"],"deny":["input"]}`: ".deny" + none,
 		`{"deny":["nothing"]}`:                 ".deny.0" + section,
-		`{"allow":["input","input"]}`:          ".allow.1: List each entry once",
+		`{"allow":["input","input"]}`:          ".allow.1: This entry is already in the list",
 		`{"allow":["routing.models"]}`:         ".allow.0" + section,
 	} {
 		if _, err := CompileSource([]byte(`{"delegation":{"keys":` + permission + `}}`)); !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation.keys"+message {
@@ -301,8 +301,8 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 	for delegation, message := range map[string]string{
 		`{}`:                      ": Add at least one of " + names,
 		`[]`:                      ": Use an object",
-		`{"keys":null}`:           ".keys: Write a value, or remove it",
-		`{"resources":null}`:      ".resources: Write a value, or remove it",
+		`{"keys":null}`:           ".keys: This is empty. Write a value, or remove it",
+		`{"resources":null}`:      ".resources: This is empty. Write a value, or remove it",
 		`{"key":true}`:            ".key: Use " + names,
 		`{"Keys":true}`:           ".Keys: Use " + names,
 		`{"key:not-an-id":false}`: ".key:not-an-id: Use " + names,
@@ -312,7 +312,7 @@ func TestDelegationFollowsResourceOwnershipAndRequestPermissionsIntersect(t *tes
 		`{"request:` + id + `":false}`:              ".request:" + id + ": Use " + names,
 		`{"key:service":false}`:                     ".key:service: Use " + names,
 		`{"` + id + `":false}`:                      "." + id + ": Use " + names,
-		`{"keys":true,"keys":false}`:                ".keys: Write this name once",
+		`{"keys":true,"keys":false}`:                ".keys: This name is already used here",
 	} {
 		if _, err := CompileSource([]byte(`{"delegation":` + delegation + `}`)); !errors.Is(err, ErrInvalidConfig) || err.Error() != "delegation"+message {
 			t.Errorf("%s: %v, want %q", delegation, err, message)

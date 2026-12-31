@@ -186,7 +186,7 @@ func TestTheRedactionsOfDestinationsCountWithTheirPolicy(t *testing.T) {
 		{"a pattern and an exception", map[string]any{"redaction": excepting(patterns("a", 1)[0], patterns("a", 1)[0].(map[string]any))}, ""},
 		{"a pattern that matches a rule's placeholder", map[string]any{"redaction": map[string]any{"customPattern": "PROJECT_[A-Z]+"}, "rules": rules(map[string]any{
 			"redaction": map[string]any{"customPattern": "P-[0-9]+", "placeholder": "PROJECT_CODE"},
-		})}, "A custom pattern of one redaction can match the placeholder of another one, so make it narrower"},
+		})}, "A custom pattern of one redaction also matches the placeholder of another one. Make it more specific"},
 		{"too many patterns with an exception", with(export(patterns("a", 8)...), append(redacting[2:], map[string]any{
 			"redaction": excepting(redacting[1]["redaction"], patterns("c", 1)[0].(map[string]any)),
 		})...), tooManyPatterns},

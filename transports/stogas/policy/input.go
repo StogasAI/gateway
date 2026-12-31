@@ -46,7 +46,7 @@ func (in *Input) validate() error {
 		if len(list.values) > MaxMediaTypes {
 			return setting.At(list.place, "List at most %d entries", MaxMediaTypes)
 		}
-		entry := setting.Matching(validMediaTypePattern, "Use a lowercase media type such as image/png or a class such as image/*")
+		entry := setting.Matching(validMediaTypePattern, `Use a lowercase media type, such as "image/png" or "image/*"`)
 		if err := entry.Check(list.values); err != nil {
 			return setting.Within(list.place, err)
 		}

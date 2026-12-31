@@ -36,14 +36,15 @@ func TestMain(m *testing.M) {
 }
 
 func TestSavedCompaniesAreCatalogCompanies(t *testing.T) {
-	for _, source := range []string{
-		`deployment.hosting == "aws"`,
-		`provider.companyId == "Anthropic"`,
-		`deployment.companies.all(company, company in ["anthropic", "azure"])`,
-		`"google-cloud" in deployment.dataHandling.sharedWith`,
+	const listed = "Use a company that the catalog lists, such as 'anthropic', or 'unknown'"
+	for source, want := range map[string]string{
+		`deployment.hosting == "aws"`:                                          "deployment.hosting is never 'aws'. " + listed,
+		`provider.companyId == "Anthropic"`:                                    "provider.companyId is never 'Anthropic'. Use 'anthropic'",
+		`deployment.companies.all(company, company in ["anthropic", "azure"])`: "deployment.companies is never 'azure'. " + listed,
+		`"google-cloud" in deployment.dataHandling.sharedWith`:                 "deployment.dataHandling.sharedWith is never 'google-cloud'. " + listed,
 	} {
-		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), "use a company that the catalog lists") {
-			t.Errorf("%s: error = %v", source, err)
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", source, err, want)
 		}
 	}
 	for _, source := range []string{
@@ -92,20 +93,20 @@ func TestSavedCertificationsAreKnown(t *testing.T) {
 
 func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 	for source, message := range map[string]string{
-		`deployment.dataHandling.processingLocation == "EU"`:             "processingLocation cannot be 'EU'; use 'eu'",
-		`deployment.dataHandling.storageLocation in ["eu", "us"]`:        "storageLocation cannot be 'us'; use 'US'",
-		`"Europe" in deployment.dataHandling.processingWithin`:           "processingWithin cannot be 'Europe'; use 'europe'",
-		`deployment.dataHandling.processingLocation == "mars"`:           "cannot be 'mars'; use a location that the catalog lists",
-		`deployment.dataHandling.processingLocation == "none"`:           "cannot be 'none'; use a location that the catalog lists",
-		`author.headquarteredCountry == "EU"`:                            "cannot be 'EU'; use an uppercase ISO country code",
-		`provider.headquarteredCountry != "cn"`:                          "headquarteredCountry cannot be 'cn'; use 'CN'",
-		`provider.headquarteredCountry == "unknown"`:                     "cannot be 'unknown'; use an uppercase ISO country code",
-		`deployment.dataHandling.storageWithin.exists(p, p == "Europe")`: "storageWithin cannot be 'Europe'; use 'europe'",
+		`deployment.dataHandling.processingLocation == "EU"`:             "processingLocation is never 'EU'. Use 'eu'",
+		`deployment.dataHandling.storageLocation in ["eu", "us"]`:        "storageLocation is never 'us'. Use 'US'",
+		`"Europe" in deployment.dataHandling.processingWithin`:           "processingWithin is never 'Europe'. Use 'europe'",
+		`deployment.dataHandling.processingLocation == "mars"`:           "is never 'mars'. Use a location that the catalog lists",
+		`deployment.dataHandling.processingLocation == "none"`:           "is never 'none'. Use a location that the catalog lists",
+		`author.headquarteredCountry == "EU"`:                            "is never 'EU'. Use an uppercase ISO country code",
+		`provider.headquarteredCountry != "cn"`:                          "headquarteredCountry is never 'cn'. Use 'CN'",
+		`provider.headquarteredCountry == "unknown"`:                     "is never 'unknown'. Use an uppercase ISO country code",
+		`deployment.dataHandling.storageWithin.exists(p, p == "Europe")`: "storageWithin is never 'Europe'. Use 'europe'",
 		// A Region goes by its cloud's own name for it, without the cloud.
-		`deployment.upstream.inferenceGeo == "EU"`:                "inferenceGeo cannot be 'EU'; use 'global', 'us', 'eu'",
-		`deployment.upstream.inferenceGeo in ["eu", "eu-west-9"]`: "inferenceGeo cannot be 'eu-west-9'",
-		`deployment.upstream.inferenceGeo != "eu-west1"`:          "inferenceGeo cannot be 'eu-west1'",
-		`deployment.upstream.inferenceGeo == "aws-eu-west-1"`:     "inferenceGeo cannot be 'aws-eu-west-1'",
+		`deployment.upstream.inferenceGeo == "EU"`:                "inferenceGeo is never 'EU'. Use 'eu'",
+		`deployment.upstream.inferenceGeo in ["eu", "eu-west-9"]`: "inferenceGeo is never 'eu-west-9'. Use 'global', 'us', 'eu'",
+		`deployment.upstream.inferenceGeo != "eu-west1"`:          "inferenceGeo is never 'eu-west1'. Use 'global', 'us', 'eu'",
+		`deployment.upstream.inferenceGeo == "aws-eu-west-1"`:     "inferenceGeo is never 'aws-eu-west-1'. Use 'global', 'us', 'eu'",
 	} {
 		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("%s: error = %v, want %q", source, err, message)

@@ -40,8 +40,6 @@ type Places struct {
 	within map[string][]string
 	// inside lists each place with every place inside it, in order.
 	inside map[string][]string
-	// folded gives each place by its ID in lowercase, which no two places share.
-	folded map[string]string
 	// all lists none and every place, in order: the locations that contain none.
 	all []string
 }
@@ -75,7 +73,7 @@ func Read(parents map[string][]string) (*Places, error) {
 			}
 		}
 	}
-	places := &Places{within: make(map[string][]string, len(ids)), inside: make(map[string][]string, len(ids)), folded: folded}
+	places := &Places{within: make(map[string][]string, len(ids)), inside: make(map[string][]string, len(ids))}
 	// A visit finishes a place's parents first, so reaching a place again before its own visit
 	// finishes means that it contains itself.
 	visiting := make(map[string]bool)
@@ -153,12 +151,6 @@ func (p *Places) Place(value string) bool {
 // headquarters in.
 func (p *Places) Country(value string) bool {
 	return countryForm.MatchString(value) && p.Place(value)
-}
-
-// Fold gives the place whose ID differs from value only in case, such as 'eu' for 'EU'.
-func (p *Places) Fold(value string) (string, bool) {
-	place, ok := p.folded[strings.ToLower(value)]
-	return place, ok
 }
 
 // Valid reports whether value can be a data handling location: a place or unknown, or none for

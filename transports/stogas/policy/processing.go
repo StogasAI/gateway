@@ -277,10 +277,10 @@ func CheckSections(sections []*Processing) error {
 		}
 	}
 	if exports := combineExports(sections); exports != nil && len(exports.Destinations) > exportconfig.MaxDestinations {
-		return &SectionsError{err: configError("A policy exports to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
+		return &SectionsError{err: configError("A policy can export to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
 	}
 	if screenings := combineScreenings(sections); screenings != nil && len(screenings.Services) > screeningconfig.MaxServices {
-		return &SectionsError{err: configError("A policy asks at most %d screening services, counting its rules", screeningconfig.MaxServices)}
+		return &SectionsError{err: configError("A policy can ask at most %d screening services, counting its rules", screeningconfig.MaxServices)}
 	}
 	if redaction.ValidateLiterals(literals) != nil {
 		return &SectionsError{err: configError("A policy holds at most %s literals in %s bytes, counting its rules", setting.Number(redaction.MaxLiterals), setting.Number(redaction.MaxLiteralTotalBytes))}
@@ -295,7 +295,7 @@ func CheckSections(sections []*Processing) error {
 			return &SectionsError{err: err}
 		}
 		if redaction.ValidateCustomPatterns(own, excepted, placeholders) != nil {
-			return &SectionsError{err: configError("A custom pattern of one redaction can match the placeholder of another one, so make it narrower")}
+			return &SectionsError{err: configError("A custom pattern of one redaction also matches the placeholder of another one. Make it more specific")}
 		}
 	}
 	return nil

@@ -387,16 +387,16 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		"rules.mail.redaction":            `{"rules":{"mail":{"redaction":%s}}}`,
 		"export.destinations.0.redaction": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}`,
 	}
-	const syntax = "This is not a regular expression in RE2 syntax: "
-	const empty = "This matches empty text, so make it require a character"
+	const syntax = "This regular expression does not work in RE2: "
+	const empty = "This also matches empty text. Make it match at least one character"
 	for pattern, want := range map[string]string{
 		`EMP-[0-9]{6}`: "",
 		`SECRET-(`:     syntax + "missing closing )",
 		`(?=SECRET)`:   syntax + "invalid or unsupported Perl syntax",
 		`SECRET{1001}`: syntax + "invalid repeat count",
 		`(SECRET)*`:    empty,
-		`<SECRET|.+`:   "This can match a placeholder such as <EMAIL_ADDRESS>, so make it narrower",
-		`PROJECT_\w+`:  "This can match a placeholder such as <PROJECT_CODE>, so make it narrower",
+		`<SECRET|.+`:   "This also matches placeholders such as <EMAIL_ADDRESS>. Make it more specific",
+		`PROJECT_\w+`:  "This also matches placeholders such as <PROJECT_CODE>. Make it more specific",
 	} {
 		setting, _ := json.Marshal(map[string]string{"customPattern": pattern, "placeholder": "PROJECT_CODE"})
 		for place, source := range places {

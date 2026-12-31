@@ -123,30 +123,29 @@ func TestRequestOrdersRank(t *testing.T) {
 func TestSortCriteriaTakeOneKind(t *testing.T) {
 	const (
 		one  = `.0: Set "by" or "order", not both`
-		none = `: There is no such setting. Use "by" | "direction" | "order"`
+		uses = `. Use "by" | "direction" | "order"`
 	)
 	for _, test := range []struct{ raw, err string }{
 		{`[{}]`, one},
 		{`[{"direction":"asc"}]`, one},
-		{`[{"by":"","order":["provider:openai"]}]`, ".0.by: Write a value, or remove it"},
+		{`[{"by":"","order":["provider:openai"]}]`, ".0.by: This is empty. Write a value, or remove it"},
 		{`[{"by":"model.id","order":["provider:openai"]}]`, one},
-		{`[{"models":["provider:openai"]}]`, ".0.models" + none},
-		{`[{"order":["provider:openai"],"direction":"desc"}]`, ".0.direction: An order takes no direction, so list the entries in the order to try"},
+		{`[{"models":["provider:openai"]}]`, `.0.models: Unknown setting "models"` + uses},
+		{`[{"order":["provider:openai"],"direction":"desc"}]`, ".0.direction: Remove \"direction\". \"order\" already lists what to try first"},
 		{`[{"order":[]}]`, ".0.order: Add at least one entry"},
-		{`[{"order":["gpt-5.5","gpt-5.5"]}]`, ".0.order.1: List each entry once"},
-		{`[{"order":["Open AI"]}]`, `.0.order.0: "Open AI" names more than one model, group or deployment`},
-		{`[{"order":["openai/*"]}]`, ".0.order.0: Name an author, a provider or a group to take all of its models, such as author:openai"},
-		{`[{"order":["auto"]}]`, `.0.order.0: "auto" names no model, so name one, or a record of the catalog such as provider:azure`},
-		{`[{"order":["a"]},{"order":["a"]}]`, ".1: List each entry once"},
-		{`[{"providers":["openai"]}]`, ".0.providers" + none},
-		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, ".1: List each entry once"},
+		{`[{"order":["gpt-5.5","gpt-5.5"]}]`, ".0.order.1: This entry is already in the list"},
+		{`[{"order":["Open AI"]}]`, `.0.order.0: "Open AI" names more than one model, group or deployment. Name one`},
+		{`[{"order":["openai/*"]}]`, `.0.order.0: "*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group`},
+		{`[{"order":["auto"]}]`, `.0.order.0: "auto" is not a model. Name one, or a part of the catalog such as "provider:azure"`},
+		{`[{"order":["a"]},{"order":["a"]}]`, ".1: This entry is already in the list"},
+		{`[{"providers":["openai"]}]`, `.0.providers: Unknown setting "providers"` + uses},
+		{`[{"by":"model.id"},{"by":"model.id","direction":"desc"}]`, ".1: This entry is already in the list"},
 		{`[{"order":["a"]},{"order":["b"]},{"order":["c"]},{"order":["d"]},{"by":"model.id"},{"by":"provider.id"},{"by":"route.id"},{"by":"author.id"},{"by":"deployment.id"}]`,
 			": List at most 8 criteria"},
-		{`[{"by":"random()"},{"order":["a"]}]`, ".0: Put random() last, because it leaves no ties for another criterion"},
-		{`[{"by":"random()","direction":"asc"}]`, ".0.direction: random() takes no direction"},
+		{`[{"by":"random()"},{"order":["a"]}]`, ".0: Put random() last. Nothing after it has an effect"},
+		{`[{"by":"random()","direction":"asc"}]`, ".0.direction: Remove \"direction\". A random order has none"},
 		{`[{"by":"model.id","direction":"up"}]`, `.0.direction: Use "asc" | "desc"`},
-		{`[{"by":"size(request.params)"}]`, ".0.by: Read what differs by deployment: author, model, deployment, route, provider or credential fields, or " +
-			"request.maxOutputTokens, request.reasoningEffort or request.store"},
+		{`[{"by":"size(request.params)"}]`, ".0.by: Sort by something that differs between deployments, such as blendedPrice(3, 1)"},
 	} {
 		raw := `{"routing":{"sort":` + test.raw + `}}`
 		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "routing.sort"+test.err {

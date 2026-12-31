@@ -73,13 +73,13 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 		`{"maxTokens":9007199254740992}`: ".maxTokens: Use a smaller number",
 		`{"maxTokens":1.5}`:              ".maxTokens: Use a whole number",
 		`{"maxTokens":"8192"}`:           ".maxTokens: Use a whole number",
-		`{"maxTokens":null}`:             ".maxTokens: Write a value, or remove it",
+		`{"maxTokens":null}`:             ".maxTokens: This is empty. Write a value, or remove it",
 		`{"maxReasoningEffort":"none"}`:  ".maxReasoningEffort: " + efforts,
 		`{"maxReasoningEffort":"LOW"}`:   ".maxReasoningEffort: " + efforts,
-		`{"maxReasoningEffort":""}`:      ".maxReasoningEffort: Write a value, or remove it",
+		`{"maxReasoningEffort":""}`:      ".maxReasoningEffort: This is empty. Write a value, or remove it",
 		`{"onExceed":"fail"}`:            `.onExceed: Use "lower" | "refuse"`,
-		`{"onExceed":""}`:                ".onExceed: Write a value, or remove it",
-		`{"max_tokens":8192}`:            `.max_tokens: There is no such setting. Use "maxTokens" | "maxReasoningEffort" | "onExceed"`,
+		`{"onExceed":""}`:                ".onExceed: This is empty. Write a value, or remove it",
+		`{"max_tokens":8192}`:            `.max_tokens: Unknown setting "max_tokens". Did you mean "maxTokens"?`,
 		`8192`:                           ": Use an object",
 	} {
 		if _, err := CompileSource([]byte(output(caps))); !errors.Is(err, ErrInvalidConfig) || err.Error() != "output"+reason {

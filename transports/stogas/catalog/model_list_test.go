@@ -126,7 +126,7 @@ func TestARefusalNamesThePlaceOfItsModel(t *testing.T) {
 		{fields: sol + `,"models":["gpt-9"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
 		{fields: sol + `,"fallbacks":["gpt-5.6-sol",{"model":"group:gpt-9"}]`, code: "model_unavailable", param: "fallbacks[1].model", messagesParam: "fallbacks.1.model",
 			message: "The catalog has no group gpt-9. GET /v1/models lists the IDs."},
-		{fields: `"model":"vendor:openai","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: `Unknown term "vendor:openai".`},
+		{fields: `"model":"vendor:openai","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: `Unknown kind "vendor" in "vendor:openai".`},
 		{fields: sol + `,"models":["gpt-5.6-sol","gpt-5.6-sol gpt-5.6-luna"]`, code: "invalid_request", param: "models[1]", messagesParam: "models.1",
 			message: `"gpt-5.6-sol gpt-5.6-luna" names more than one model, group or deployment.`},
 		{fields: `"model":""`, code: "invalid_request", param: "model", message: "Name a model in model."},

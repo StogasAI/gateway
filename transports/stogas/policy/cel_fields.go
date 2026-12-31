@@ -100,15 +100,6 @@ var requestWideFacts = map[string]bool{
 	"storedInput": true, "systemMessages": true, "time": true, "transport": true,
 }
 
-// factsOfDeployments names the fields that can differ between the candidates of a request: those of the catalog and of
-// the credential, and the request's own that are not request-wide.
-func factsOfDeployments() string {
-	return "author, model, deployment, route, provider or credential fields, or " + Enumerated(slices.DeleteFunc(FieldPaths(), func(path string) bool {
-		name, request := strings.CutPrefix(path, "request.")
-		return !request || requestWideFacts[name]
-	}), "or")
-}
-
 // modelCELType says whether a value is the candidate's model or author, or an object in one.
 func modelCELType(value *cel.Type) bool {
 	path, ok := strings.CutPrefix(value.TypeName(), celNodeTypeName(""))

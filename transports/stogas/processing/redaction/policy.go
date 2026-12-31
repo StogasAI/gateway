@@ -513,7 +513,7 @@ func refusePlaceholders(patterns []CustomPattern, named []string) error {
 			return errComplexPatterns
 		}
 		if touched := touchedPlaceholder(matcher, named); touched != "" {
-			return setting.At("", "This can match a placeholder such as %s, so make it narrower", touched)
+			return setting.At("", "This also matches placeholders such as %s. Make it more specific", touched)
 		}
 	}
 	return nil
@@ -539,11 +539,11 @@ func compileCustomPatterns(patterns []CustomPattern, placeholder string) ([]*cus
 		parsed, err := syntax.Parse(expression, syntax.Perl)
 		if invalid, ok := errors.AsType[*syntax.Error](err); ok {
 			// The error itself quotes the pattern, which an error of a redaction never does.
-			return nil, setting.At("", "This is not a regular expression in RE2 syntax: %s", invalid.Code)
+			return nil, setting.At("", "This regular expression does not work in RE2: %s", invalid.Code)
 		}
 		parsed = parsed.Simplify()
 		if minimumRegexpRunes(parsed) == 0 {
-			return nil, setting.At("", "This matches empty text, so make it require a character")
+			return nil, setting.At("", "This also matches empty text. Make it match at least one character")
 		}
 		program, compileErr := syntax.Compile(parsed)
 		if compileErr != nil {
@@ -587,7 +587,7 @@ func minimumRegexpRunes(expression *syntax.Regexp) int {
 	}
 }
 
-var errComplexPatterns = setting.At("", "The custom patterns of the policy and its rules are too complex, so shorten them or their repetitions")
+var errComplexPatterns = setting.At("", "The custom patterns of the policy and its rules are too complex. Shorten them or their repetitions")
 
 func (m entityMask) has(entity Entity) bool {
 	if !builtInEntity(entity) {

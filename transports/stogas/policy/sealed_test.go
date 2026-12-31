@@ -204,7 +204,7 @@ func TestSealedHeadersNeedTheirURL(t *testing.T) {
 			place + ".Authorization": source(`{"Authorization":` + value + `}`),
 			"rules.eu." + place:      `{"rules":{"eu":` + source(headers) + `}}`,
 		} {
-			if _, err := ParseSourceDocument([]byte(raw)); err == nil || err.Error() != want+": Encrypt the headers together with their url, as one value" {
+			if _, err := ParseSourceDocument([]byte(raw)); err == nil || err.Error() != want+": Encrypt the whole entry, so that the headers stay with their url" {
 				t.Fatalf("headers apart from their url: %v", err)
 			}
 		}

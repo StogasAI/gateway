@@ -135,13 +135,13 @@ func (w *Window) validate(locations map[string]*time.Location) error {
 		return setting.At("end", `Write the time as HH:MM, such as "17:30", or "24:00" for the end of the day`)
 	}
 	if start >= end {
-		return setting.At("end", "Use an end after the start, and split a period that passes midnight into two")
+		return setting.At("end", "Use an end later than the start. Write a period that passes midnight as two")
 	}
 	location := locations[w.TimeZone]
 	if location == nil {
 		var err error
 		if location, err = time.LoadLocation(w.TimeZone); err != nil || !timeZonePattern.MatchString(w.TimeZone) {
-			return setting.At("timeZone", "Use UTC or an IANA time zone name such as America/New_York")
+			return setting.At("timeZone", `Use "UTC" or an IANA time zone, such as "America/New_York"`)
 		}
 		locations[w.TimeZone] = location
 	}

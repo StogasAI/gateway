@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -130,7 +129,11 @@ func FieldError(issue *setting.Issue) APIError {
 			field += "." + name
 		}
 	}
-	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: fmt.Sprintf("Invalid '%s': %s.", field, issue.Message), Param: field}
+	message := "Invalid " + issue.Place("'"+field+"'") + ": " + issue.Message
+	if !strings.HasSuffix(message, "?") {
+		message += "."
+	}
+	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: message, Param: field}
 }
 
 // piiRedactionError answers a request whose text a redaction refused or could not read. refusers are

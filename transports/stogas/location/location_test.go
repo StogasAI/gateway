@@ -123,15 +123,6 @@ func TestReadRefusesMalformedPlaces(t *testing.T) {
 	}
 }
 
-func TestFoldFindsThePlaceThatDiffersOnlyInCase(t *testing.T) {
-	places := testPlaces(t)
-	for value, want := range map[string]string{"EU": "eu", "de": "DE", "Us-ca": "US-CA", "eu": "eu", "mars": "", "": ""} {
-		if place, ok := places.Fold(value); place != want || ok != (want != "") {
-			t.Errorf("Fold(%q) = %q, %v; want %q", value, place, ok, want)
-		}
-	}
-}
-
 func TestDecodeReadsARootsLocations(t *testing.T) {
 	places, err := Decode([]byte(`{"eu":{"name":"European Union","parentIds":["world"]},"world":{"name":"World","parentIds":[]}}`))
 	if err != nil || !places.Place("eu") || !places.Within("eu", "world") {

@@ -91,20 +91,20 @@ func TestALimitsConditionHasOneDigestInEverySpelling(t *testing.T) {
 func TestLimitsTakeTheConditionsAndListsOfRules(t *testing.T) {
 	const include, exclude = `"folder:<ID>" | "role:<ID>" | "member:<ID>" | "key:<ID>" | "key:member" | "key:service"`, `"folder:<ID>" | "member:<ID>" | "key:<ID>" | "key:member" | "key:service"`
 	for limit, want := range map[string]string{
-		`{"usd":"1","when":""}`:                                           ".when: Write a value, or remove it",
+		`{"usd":"1","when":""}`:                                           ".when: This is empty. Write a value, or remove it",
 		`{"usd":"1","when":true}`:                                         ".when: Use a string",
-		`{"usd":"1","when":"provider.id"}`:                                ".when: Write a condition such as provider.id == 'openai', because this returns string, not boolean",
-		`{"usd":"1","when":"request.tier == 'gold'"}`:                     ".when: There is no field 'tier', at character 8",
+		`{"usd":"1","when":"provider.id"}`:                                ".when: This returns a string, but a condition must be true or false, such as provider.id == 'openai'",
+		`{"usd":"1","when":"request.tier == 'gold'"}`:                     ".when, character 9: Unknown field request.tier",
 		`{"usd":"1","include":{}}`:                                        ".include: List at least one " + include,
 		`{"usd":"1","exclude":[]}`:                                        ".exclude: List at least one " + exclude,
 		`{"usd":"1","include":["credential:` + otherKey + `"]}`:           ".include.0: Write each entry as " + include,
 		`{"usd":"1","exclude":["role:` + otherKey + `"]}`:                 ".exclude.0: Write each entry as " + exclude,
 		`{"usd":"1","exclude":["key:every"]}`:                             ".exclude.0: Write each entry as " + exclude,
 		`{"usd":"1","exclude":["member:member"]}`:                         ".exclude.0: Write each entry as " + exclude,
-		`{"usd":"1","include":["key:service"],"exclude":["key:service"]}`: ": List a resource in include or in exclude, not in both",
+		`{"usd":"1","include":["key:service"],"exclude":["key:service"]}`: `.exclude.0: "include" lists this too. Remove one of them`,
 		`{"usd":"1","each":"role"}`:                                       `.each: Use "folder" | "member" | "key"`,
 		`{"usd":"1","each":7}`:                                            `.each: Use "folder" | "member" | "key"`,
-		`{"usd":"1","each":null}`:                                         ".each: Write a value, or remove it",
+		`{"usd":"1","each":null}`:                                         ".each: This is empty. Write a value, or remove it",
 	} {
 		_, err := CompileSource([]byte(`{"limits":{"l":` + limit + `}}`))
 		if !errors.Is(err, ErrInvalidConfig) || err.Error() != "limits.l"+want {

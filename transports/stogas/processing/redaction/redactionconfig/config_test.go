@@ -99,13 +99,13 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 func TestAMistakeInARedactionIsRefused(t *testing.T) {
 	const (
 		some   = ": Add at least one entry"
-		once   = ": List each entry once"
-		none   = "presets: Add presets, a custom pattern or literals"
+		once   = ": This entry is already in the list"
+		none   = `presets: Add "presets", "customPattern" or "literals"`
 		preset = `presets.0: Use "email_address" | "phone_number" | "social_security_number" | "credit_card_number" | "ip_address" | "api_keys_and_secrets" | ` +
 			`"bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`
 		part   = `parts.0: Use "request" | "system" | "user" | "assistant" | "tool_results" | "tools" | "response"`
-		unused = "placeholder: Add a custom pattern or literals, whose matches the placeholder replaces"
-		fuzzy  = `literals.0.values.1: Fuzzy matching needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`
+		unused = `placeholder: Add "customPattern" or "literals", whose matches get this placeholder`
+		fuzzy  = `literals.0.values.1: "fuzzy" needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`
 	)
 	values := func(count int) string { return `["` + strings.Repeat(`x","`, count-1) + `x"]` }
 	for source, want := range map[string]string{
@@ -120,13 +120,13 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 		`{"literals":[{"values":` + values(redaction.MaxLiterals) + `},{"values":["y"]}]}`:       `literals: Use at most 1,000 values in all groups together`,
 		`{"literals":[{"values":["project falcon","falcon"],"fuzzy":true}]}`:                     fuzzy,
 		`{"literals":[{"values":["project falcon","project falcon!"],"fuzzy":true}]}`:            fuzzy,
-		`{"literals":[{"values":["project falcon"],"fuzzy":true,"wholeWord":false}]}`:            `literals.0.wholeWord: Fuzzy matching finds only whole words, so remove wholeWord or fuzzy`,
+		`{"literals":[{"values":["project falcon"],"fuzzy":true,"wholeWord":false}]}`:            `literals.0.wholeWord: "fuzzy" finds only whole words. Remove "wholeWord" or "fuzzy"`,
 		`{"presets":["email_address"],"parts":[]}`:                                               `parts` + some,
 		`{"presets":["email_address"],"parts":["reply"]}`:                                        part,
 		`{"presets":["email_address"],"parts":["user","user"]}`:                                  `parts.1` + once,
-		`{"presets":["email_address"],"parts":["request","user"]}`:                               `parts.1: "request" already holds this part, so remove "user" or "request"`,
+		`{"presets":["email_address"],"parts":["request","user"]}`:                               `parts.1: "request" already includes "user". Remove one of them`,
 		`{"presets":["email_address"],"action":"hide"}`:                                          `action: Use "replace" | "restore" | "refuse" | "record"`,
-		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:        `parts: "restore" works on the request, so remove "response"`,
+		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:        `parts: Remove "response". "restore" works only on requests`,
 		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                    unused,
 		`{"customPattern":"x+","placeholder":"employee"}`:                                        `placeholder: Use up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
 		`{"action":"refuse"}`:                                                                          none,
@@ -196,11 +196,11 @@ func TestTheRedactionOfRecordsReadsAndReplacesEverything(t *testing.T) {
 		t.Fatalf("a policy reads back as %s", raw)
 	}
 	for raw, want := range map[string]string{
-		`{}`:                                    "presets: Add presets, a custom pattern or literals",
-		`{"exceptions":{"customPattern":"x+"}}`: "presets: Add presets, a custom pattern or literals",
+		`{}`:                                    `presets: Add "presets", "customPattern" or "literals"`,
+		`{"exceptions":{"customPattern":"x+"}}`: `presets: Add "presets", "customPattern" or "literals"`,
 		`{"presets":[]}`:                        "presets: Add at least one entry",
 		`{"literals":[]}`:                       "literals: Add at least one entry",
-		`{"placeholder":"NAME"}`:                "presets: Add presets, a custom pattern or literals",
+		`{"placeholder":"NAME"}`:                `presets: Add "presets", "customPattern" or "literals"`,
 	} {
 		broken := read[Detectors](t, raw)
 		if _, err := broken.ForRecords(); err == nil || err.Error() != want {

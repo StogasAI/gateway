@@ -10,7 +10,7 @@ import (
 )
 
 func TestMediaTypeListsTakeLowercaseTypesAndClasses(t *testing.T) {
-	const form = ".0: Use a lowercase media type such as image/png or a class such as image/*"
+	const form = ".0: Use a lowercase media type, such as \"image/png\" or \"image/*\""
 	for _, tc := range []struct {
 		types string
 		err   string
@@ -23,7 +23,7 @@ func TestMediaTypeListsTakeLowercaseTypesAndClasses(t *testing.T) {
 		{`{"deny":["image"]}`, ".deny" + form},
 		{`{"deny":["*/*"]}`, ".deny" + form},
 		{`{"deny":["text/plain; charset=utf-8"]}`, ".deny" + form},
-		{`{"deny":["image/png","image/png"]}`, ".deny.1: List each entry once"},
+		{`{"deny":["image/png","image/png"]}`, ".deny.1: This entry is already in the list"},
 		{`{"deny":[` + manyTypes(65) + `]}`, ".deny: List at most 64 entries"},
 	} {
 		t.Run(tc.types, func(t *testing.T) {

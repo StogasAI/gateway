@@ -85,13 +85,13 @@ func validateHeaders(headers map[string]string) error {
 		previous, again := seen[key]
 		switch {
 		case !httpguts.ValidHeaderFieldName(name):
-			return setting.At(name, "Use an HTTP header name: letters, digits and !#$%%&'*+.^_`|~- without spaces")
+			return setting.At(name, `Use a header name without spaces, such as "X-Api-Key"`)
 		case !httpguts.ValidHeaderFieldValue(value):
 			return setting.At(name, "Remove line breaks and other control characters")
 		case again:
-			return setting.At(name, "This is the header %q again, because case makes no difference", previous)
+			return setting.At(name, `This header is already here as "%s". Header names ignore case`, previous)
 		case reserved[key]:
-			return setting.At(name, "Each delivery sets the header %q itself", name)
+			return setting.At(name, `Remove "%s", which the gateway sets itself`, name)
 		}
 		seen[key] = name
 		size += len(name) + len(value)
@@ -132,9 +132,9 @@ func validateSecrets(current, previous string) error {
 	case signingKey(previous) == nil:
 		return setting.At("previousSigningSecret", form)
 	case current == "":
-		return setting.At("previousSigningSecret", "Add signingSecret with the new secret")
+		return setting.At("previousSigningSecret", `Add "signingSecret" with the new secret`)
 	case current == previous:
-		return setting.At("previousSigningSecret", "Use the old secret here and the new one in signingSecret")
+		return setting.At("previousSigningSecret", `Use the old secret here and the new one in "signingSecret"`)
 	}
 	return nil
 }
