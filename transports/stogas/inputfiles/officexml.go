@@ -4,7 +4,12 @@ import (
 	"bytes"
 	"io"
 	"strconv"
+	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/htmlindex"
+	"golang.org/x/text/encoding/unicode"
 )
 
 // officeXML reads the tokens of one part of an Office file, which is in memory. Go's
@@ -17,8 +22,8 @@ type officeXML struct {
 	data  []byte
 	at    int
 	depth int
-	// open holds the qualified names of the open elements.
-	open [officeDepth][]byte
+	// open holds the qualified names of the open elements up to depth, and the last ones that closed.
+	open [][]byte
 	// closing is a start element that closes itself, whose end is the next token.
 	closing bool
 }
@@ -40,23 +45,27 @@ type xmlToken struct {
 	text  []byte
 }
 
-// newOfficeXML reads a part as UTF-8, the encoding that Office and LibreOffice write.
-func newOfficeXML(data []byte) (*officeXML, error) {
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	if bytes.HasPrefix(data, []byte("\xff\xfe")) || bytes.HasPrefix(data, []byte("\xfe\xff")) {
-		return nil, errOfficeUnreadable
+// newOfficeXML reads a part, which is UTF-8 (xmlEncoding).
+func newOfficeXML(data []byte) *officeXML {
+	return &officeXML{data: bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))}
+}
+
+// xmlEncoding returns the encoding of a part, or nil for UTF-8, which Office and LibreOffice write. Other
+// programs write UTF-16, which its byte order mark shows, or the encoding that the declaration names.
+func xmlEncoding(data []byte) (encoding.Encoding, error) {
+	if markedUTF16(data) {
+		return unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM), nil
 	}
-	if bytes.HasPrefix(data, []byte("<?xml")) {
-		end := bytes.Index(data, []byte("?>"))
-		if end < 0 {
-			return nil, errOfficeUnreadable
-		}
-		declaration := xmlToken{attrs: data[len("<?xml"):end]}
-		if encoding := declaration.attr("encoding"); encoding != "" && !bytes.EqualFold([]byte(encoding), []byte("utf-8")) {
-			return nil, errOfficeUnreadable
-		}
+	data, declared := bytes.CutPrefix(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), []byte("<?xml"))
+	end := bytes.Index(data, []byte("?>"))
+	if !declared || end < 0 {
+		return nil, nil
 	}
-	return &officeXML{data: data}, nil
+	name := xmlToken{attrs: data[:end]}.attr("encoding")
+	if name == "" || strings.EqualFold(name, "utf-8") {
+		return nil, nil
+	}
+	return htmlindex.Get(name)
 }
 
 func xmlSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
@@ -156,14 +165,14 @@ func (x *officeXML) next() (xmlToken, error) {
 			}
 			name, attrs := rest[1:i], rest[i:j]
 			// A part has one root element.
-			if len(name) == 0 || x.depth == officeDepth || x.depth == 0 && x.open[0] != nil {
+			if len(name) == 0 || x.depth == officeDepth || x.depth == 0 && len(x.open) > 0 {
 				return xmlToken{}, errOfficeUnreadable
 			}
 			if len(attrs) > 0 && attrs[len(attrs)-1] == '/' {
 				attrs, x.closing = attrs[:len(attrs)-1], true
 			}
 			x.at += j + 1
-			x.open[x.depth] = name
+			x.open = append(x.open[:x.depth], name)
 			x.depth++
 			return xmlToken{kind: xmlStart, name: local(name), attrs: attrs}, nil
 		}
@@ -285,6 +294,19 @@ func (t xmlToken) number(name string, fallback int) int {
 		return n
 	}
 	return fallback
+}
+
+// parent returns the name of the element that holds the token just read, or of the one that is above levels
+// further out, or "".
+func (x *officeXML) parent(token xmlToken, above int) string {
+	at := x.depth - 1 - above
+	if token.kind == xmlStart {
+		at--
+	}
+	if at < 0 {
+		return ""
+	}
+	return string(local(x.open[at]))
 }
 
 // text returns the text inside the element that just started, up to 1 KiB, and reads past the

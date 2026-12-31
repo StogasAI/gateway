@@ -60,7 +60,6 @@ const (
 	errPDFUnreadable = readError("is not a readable PDF")
 	errPDFPages      = readError("has more than 2,000 pages, which is the most that text extraction reads")
 	errPDFText       = readError("holds more than the 8 MiB of text that text extraction reads")
-	errPDFPassword   = readError("needs a password")
 	errPDFMemory     = readError("needs more than the 1 GiB of memory that text extraction gives a PDF")
 	errPDFSeconds    = readError("takes more than the 20 seconds that text extraction gives the PDFs of a request")
 	errPDFScanned    = readError("is a PDF without text, such as a scan")
@@ -150,7 +149,7 @@ func extractPDF(request context.Context, file []byte, left *time.Duration) (stri
 	case pdfExitText:
 		return "", errPDFText
 	case pdfExitPassword:
-		return "", errPDFPassword
+		return "", errPassword
 	case pdfExitMemory:
 		return "", errPDFMemory
 	case pdfExitNotConfined:

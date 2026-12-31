@@ -113,7 +113,7 @@ func TestPDFText(t *testing.T) {
 		file []byte
 		want error
 	}{
-		"a password":            {testPDF(true, false, "Board minutes"), errPDFPassword},
+		"a password":            {testPDF(true, false, "Board minutes"), errPassword},
 		"pages without text":    {testPDF(false, true, "", " "), errPDFScanned},
 		"more pages":            {testPDF(false, true, many...), errPDFPages},
 		"more text":             {testPDF(false, true, long...), errPDFText},

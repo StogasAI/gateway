@@ -9,7 +9,7 @@ Revenue grew 12% in the third quarter. Costs fell.
 
 - Europe: Zürich, Kraków
 - Asia: 東京
-- First step
+1. First step
 
 | Region | Revenue |
 | --- | --- |

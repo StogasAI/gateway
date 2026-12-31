@@ -202,12 +202,8 @@ func TestPageHeadersAndFootersShowOnce(t *testing.T) {
 // type declaration, whose entities are how XML expands without bound.
 func TestOfficeXMLReadsWhatPartsHold(t *testing.T) {
 	read := func(source string) (string, error) {
-		x, err := newOfficeXML([]byte(source))
-		if err != nil {
-			return "", err
-		}
 		var out strings.Builder
-		err = x.each(func(token xmlToken) error {
+		err := newOfficeXML([]byte(source)).each(func(token xmlToken) error {
 			switch token.kind {
 			case xmlStart:
 				out.WriteString("<" + string(token.name))
@@ -237,7 +233,7 @@ func TestOfficeXMLReadsWhatPartsHold(t *testing.T) {
 	for _, source := range []string{
 		`<!DOCTYPE r [<!ENTITY a "aaaa">]><r>&a;</r>`, `<r>&a;</r>`, `<r>&#0;</r>`, `<r>&#xD800;</r>`, `<r>&#x110000;</r>`, `<r>&amp</r>`,
 		`<r><t></r></t>`, `<r></r><r></r>`, `<r>`, `</r>`, `text<r/>`, `<r/>text`, `<r a="1></r>`, `<r <t/>></r>`, `<r><![CDATA[x</r>`, `<r><!-- x</r>`,
-		`<?xml version="1.0" encoding="ISO-8859-1"?><r/>`, "\xff\xfe<\x00r\x00/\x00>\x00", strings.Repeat("<r>", officeDepth+1),
+		strings.Repeat("<r>", officeDepth+1),
 	} {
 		if got, err := read(source); err != errOfficeUnreadable {
 			t.Errorf("%q: got %q %v", source, got, err)
@@ -471,6 +467,13 @@ func TestProcessRefusesOfficeFilesItCannotRead(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+	t.Run("a password", func(t *testing.T) {
+		locked := []byte(oldOffice + "\x00\x00E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c\x00k\x00a\x00g\x00e\x00")
+		_, err := Process(officeRequest(false, "", "book.xlsx", locked, ""), false, Options{Extract: families(filetype.Office)})
+		if err == nil || err.Error() != "messages[0].content[0] needs a password" {
+			t.Fatalf("got %v", err)
+		}
+	})
 	t.Run("capacity", func(t *testing.T) {
 		capacity := errors.New("capacity")
 		reserved := 0
@@ -486,6 +489,18 @@ func TestProcessRefusesOfficeFilesItCannotRead(t *testing.T) {
 	})
 }
 
+// checkExtraction reads a file of a fuzz test, whose text must stay within the bounds and be admitted.
+func checkExtraction(t *testing.T, data []byte, kind officeKind) {
+	retained := 0
+	text, err := extractOffice(data, kind, func(bytes int) error {
+		retained += bytes
+		return nil
+	})
+	if err == nil && (len(text) > officeTextBytes || retained < len(text)) {
+		t.Fatalf("%d bytes of text with %d admitted", len(text), retained)
+	}
+}
+
 func FuzzExtractOffice(f *testing.F) {
 	files, _ := filepath.Glob("testdata/office/*")
 	for _, name := range files {
@@ -493,15 +508,52 @@ func FuzzExtractOffice(f *testing.F) {
 			f.Add(data, uint8(officeMediaTypes[FileMediaType("", "", name)]))
 		}
 	}
-	f.Add(word(f, `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`), uint8(officeDocument))
+	numbering := `<w:numbering><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+	chart := chartPart(`<c:ser><c:cat>` + points("strLit", "", "Q1", "Q2") + `</c:cat><c:val>` + points("numLit", "", "1.5", "2") + `</c:val></c:ser>`)
+	f.Add(linked(f, `<w:tbl><w:tr><w:tc><w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r><m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num></m:f></m:oMath></w:p></w:tc></w:tr></w:tbl><w:p><c:chart r:id="rId2"/></w:p>`,
+		"numbering", numbering, "chart", chart), uint8(officeDocument))
+	f.Add(deck(f, `<p:sp><p:txBody><a:p><a:pPr lvl="1"><a:buAutoNum type="alphaLcParenR"/></a:pPr><a:r><a:t>a</a:t></a:r></a:p></p:txBody></p:sp><dgm:relIds r:dm="rId1"/>`,
+		"diagramData", `<dgm:dataModel><dgm:pt modelId="0" type="doc"/><dgm:pt modelId="1"><dgm:t><a:p><a:r><a:t>a</a:t></a:r></a:p></dgm:t></dgm:pt><dgm:cxn srcId="0" destId="1"/></dgm:dataModel>`), uint8(officePresentation))
+	f.Add(openDocumentFile(f, `<text:list-style style:name="One"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style>`,
+		`<text:list text:style-name="One"><text:list-item><text:p>a</text:p></text:list-item></text:list><text:p><draw:object xlink:href="./Object 1"/></text:p>`, `<text:outline-style><text:outline-level-style text:level="1" style:num-format="1"/></text:outline-style>`,
+		"Object 1/content.xml", `<office:document-content><office:body><office:chart><table:table><table:table-row><table:table-cell><text:p>1</text:p></table:table-cell></table:table-row></table:table></office:chart></office:body></office:document-content>`), uint8(officeDocument))
 	f.Fuzz(func(t *testing.T, data []byte, kind uint8) {
-		retained := 0
-		text, err := extractOffice(data, officeKind(kind%3+1), func(bytes int) error {
-			retained += bytes
-			return nil
-		})
-		if err == nil && (len(text) > officeTextBytes || retained < len(text)) {
-			t.Fatalf("%d bytes of text with %d admitted", len(text), retained)
+		if kind < uint8(officeDocument) || kind > uint8(officePresentation) {
+			return
+		}
+		checkExtraction(t, data, officeKind(kind))
+	})
+}
+
+// FuzzOfficeParts changes the parts themselves. A changed archive seldom reaches their readers, because
+// each part has a checksum. other stands for every part that the main one names.
+func FuzzOfficeParts(f *testing.F) {
+	const openDocument = uint8(officePresentation) + 1
+	const item = `<w:p><w:pPr><w:pStyle w:val="A"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`
+	const formula = `<m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub><m:r><m:t>i</m:t></m:r></m:sub><m:e><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den/></m:f></m:e></m:nary></m:oMath>`
+	other := `<x>` + item + `<w:style w:type="paragraph" w:default="1" w:styleId="A"><w:name w:val="heading 1"/><w:basedOn w:val="B"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>` +
+		`<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="1"><w:start w:val="2"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1.%2)"/><w:lvlRestart w:val="1"/><w:isLgl/></w:lvl></w:abstractNum>` +
+		`<w:num w:numId="1"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="1"><w:startOverride w:val="3"/></w:lvlOverride></w:num><w:footnote w:id="2">` + item + `</w:footnote>` +
+		`<c:title><c:tx><a:p><a:r><a:t>T</a:t></a:r></a:p></c:tx></c:title><c:ser id="1"><c:tx><c:v>S</c:v></c:tx><c:cat>` + points("numCache", "yyyy", "46082", "2") + `</c:cat><c:val>` + points("numCache", "", "1.5", "2") + `</c:val><c:bubbleSize>` + points("numCache", "", "3") + `</c:bubbleSize></c:ser><c:catAx/>` +
+		`<dgm:pt modelId="0" type="doc"/><dgm:pt modelId="1"><a:p><a:t>N</a:t></a:p></dgm:pt><dgm:cxn srcId="0" destId="1"/><dgm:cxn srcId="1" destId="0" srcOrd="1"/>` +
+		`<si><t>shared</t></si><cellXfs><xf numFmtId="14"/></cellXfs>` +
+		`<text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="i" style:num-suffix="."/></text:list-style><text:outline-style><text:outline-level-style text:level="1" style:num-format="1"/></text:outline-style>` +
+		`<style:header><text:p>H</text:p></style:header><office:body><office:chart><table:table><table:table-row><table:table-cell><text:p>1</text:p></table:table-cell></table:table-row></table:table></office:chart></office:body></x>`
+	f.Add(uint8(officeDocument), item+`<w:tbl><w:tr><w:tc>`+item+`</w:tc></w:tr></w:tbl><w:p><w:pPr><w:framePr w:dropCap="drop"/></w:pPr>`+formula+`<w:r><w:sym w:font="Wingdings" w:char="F0FC"/><c:chart r:id="rId5"/><dgm:relIds r:dm="rId6"/><w:footnoteReference w:id="2"/></w:r></w:p>`, other)
+	f.Add(uint8(officeSpreadsheet), `<row><c t="s"><v>0</v></c><c s="0"><v>46082.5</v></c><c r="D1"><v>8.1999999999999993</v></c></row>`, other)
+	f.Add(uint8(officePresentation), `<p:sp><p:ph type="ftr"/></p:sp><p:sp><p:txBody><a:p><a:pPr lvl="1"><a:buAutoNum type="alphaLcParenR" startAt="2"/></a:pPr><a:r><a:latin typeface="Symbol"/><a:t>a</a:t></a:r>`+formula+`</a:p></p:txBody></p:sp><c:chart r:id="rId2"/><dgm:relIds r:dm="rId3"/>`, other)
+	f.Add(openDocument, `<text:h text:outline-level="1">a</text:h><text:list xml:id="1" text:style-name="L"><text:list-item text:start-value="3"><text:p>a<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>n</text:p></text:note-body></text:note></text:p><text:list><text:list-item><text:p>b</text:p></text:list-item></text:list></text:list-item></text:list><text:list text:continue-list="1"/><text:p><draw:object xlink:href="Object"/></text:p>`, other)
+	f.Fuzz(func(t *testing.T, kind uint8, main, other string) {
+		switch kind {
+		case uint8(officeDocument):
+			checkExtraction(t, linked(t, main, "styles", other, "numbering", other, "footnotes", other, "header", other, "chart", other, "diagramData", other), officeDocument)
+		case uint8(officeSpreadsheet):
+			checkExtraction(t, workbook(t, "", main, "xl/sharedStrings.xml", other, "xl/styles.xml", other, "xl/drawing.xml", other,
+				"xl/worksheets/_rels/sheet1.xml.rels", `<Relationships><Relationship Id="rId1" Type="x/drawing" Target="../drawing.xml"/></Relationships>`), officeSpreadsheet)
+		case uint8(officePresentation):
+			checkExtraction(t, deck(t, main, "notesSlide", other, "chart", other, "diagramData", other), officePresentation)
+		case openDocument:
+			checkExtraction(t, openDocumentFile(t, other, main, other, "object/content.xml", other), officeDocument)
 		}
 	})
 }

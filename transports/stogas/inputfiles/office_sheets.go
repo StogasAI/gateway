@@ -9,11 +9,15 @@ import (
 
 // workbook reads an Excel file: each worksheet in the order of the workbook, as a heading with
 // its name and the sheet's rows as CSV.
-func (r *officeReader) workbook(main *officeXML, relationships map[string]officeRelationship) error {
+func (r *officeReader) workbook(name string, main *officeXML) error {
+	relationships, err := r.relationships(name)
+	if err != nil {
+		return err
+	}
 	type sheet struct{ name, target string }
 	var sheets []sheet
 	date1904 := false
-	err := main.each(func(token xmlToken) error {
+	err = main.each(func(token xmlToken) error {
 		start, ok := token, token.kind == xmlStart
 		if !ok {
 			return nil
@@ -41,12 +45,28 @@ func (r *officeReader) workbook(main *officeXML, relationships map[string]office
 		return err
 	}
 	for _, sheet := range sheets {
-		r.out.block("## "+strings.TrimSpace(sheet.name), false)
+		r.out.title(strings.TrimSpace(sheet.name))
 		part, err := r.required(sheet.target)
 		if err != nil {
 			return err
 		}
 		if err := r.worksheet(part, shared, dates, date1904); err != nil {
+			return err
+		}
+		// The text boxes and diagrams of a sheet lie on a drawing. Its charts show cells, which the
+		// text has.
+		own, err := r.relationships(sheet.target)
+		if err != nil {
+			return err
+		}
+		drawing := related(own, "drawing")
+		if part, err = r.part(drawing); err != nil {
+			return err
+		}
+		if part == nil {
+			continue
+		}
+		if err := r.slidePart(drawing, part, &officeBlocks{out: &r.out}, "chart"); err != nil {
 			return err
 		}
 	}
@@ -85,10 +105,8 @@ func (r *officeReader) sharedStrings(name string) ([]string, error) {
 			case "t":
 				inText = false
 			case "si":
-				if r.retain != nil {
-					if err := r.retain(item.Len() + 16); err != nil {
-						return capacityError{err}
-					}
+				if err := r.keep(item.Len() + 16); err != nil {
+					return err
 				}
 				table = append(table, item.String())
 			}
@@ -196,6 +214,38 @@ func excelDate(serial float64, date1904 bool) (string, bool) {
 		return moment.Format("2006-01-02"), true
 	}
 	return moment.Format("2006-01-02T15:04:05"), true
+}
+
+// shownValue returns the number of a cell or of a point in a chart as text: as a date where its format shows
+// one.
+func shownValue(text string, date, date1904 bool) string {
+	if date {
+		if serial, err := strconv.ParseFloat(text, 64); err == nil {
+			if shown, ok := excelDate(serial, date1904); ok {
+				return shown
+			}
+		}
+	}
+	return shownNumber(text)
+}
+
+// shownNumber returns a number of a file with the 15 digits that Excel shows at most. Files hold 17, so that
+// 8.2 is 8.1999999999999993 in them. A whole number stays as it is, because the ID that another program
+// wrote can have more digits.
+func shownNumber(text string) string {
+	if !strings.ContainsAny(text, "eE") && (len(text) <= 16 || !strings.Contains(text, ".")) {
+		return text
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsInf(number, 0) {
+		return text
+	}
+	number, _ = strconv.ParseFloat(strconv.FormatFloat(number, 'e', 14, 64), 64)
+	format := byte('f')
+	if size := math.Abs(number); size >= 1e21 || size > 0 && size < 1e-6 {
+		format = 'e'
+	}
+	return strconv.FormatFloat(number, format, -1, 64)
 }
 
 // csvRow collects the cells of a sheet's row by column.
@@ -317,13 +367,8 @@ func (r *officeReader) worksheet(part *officeXML, shared []string, dates []bool,
 						text = "FALSE"
 					}
 				case "", "n":
-					if style >= 0 && style < len(dates) && dates[style] {
-						if serial, err := strconv.ParseFloat(text, 64); err == nil {
-							if date, ok := excelDate(serial, date1904); ok {
-								text = date
-							}
-						}
-					}
+					date := style >= 0 && style < len(dates) && dates[style]
+					text = shownValue(text, date, date1904)
 				}
 				row.set(at, text)
 			case "row":

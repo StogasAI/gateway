@@ -48,19 +48,20 @@ var officeMediaTypes = func() map[string]officeKind {
 	return kinds
 }()
 
-// officeFile names the Office type of an inline document, or "": a zip archive that declares an
-// Office type, or that declares no type, only application/octet-stream or only that it is a zip
-// archive, and whose filename has an Office extension. The content then has to be of that type's kind.
+// officeFile names the Office type of an inline document, or "": a zip archive, or the container of one with
+// a password, that declares an Office type, or that declares no type, only application/octet-stream or only
+// that it is a zip archive, and whose filename has an Office extension. The content then has to be of that
+// type's kind.
 func officeFile(declared, payload, filename string) string {
 	mediaType := strings.ToLower(declared)
 	if mediaType == "application/zip" || mediaType == "application/x-zip-compressed" {
 		mediaType = ""
 	}
 	mediaType = FileMediaType(mediaType, "", filename)
-	if officeMediaTypes[mediaType] == 0 || !bytes.HasPrefix(head(payload), []byte("PK\x03\x04")) {
-		return ""
+	if start := head(payload); officeMediaTypes[mediaType] != 0 && (bytes.HasPrefix(start, []byte("PK\x03\x04")) || bytes.HasPrefix(start, []byte(oldOffice))) {
+		return mediaType
 	}
-	return mediaType
+	return ""
 }
 
 // Extractable names an inline document that text extraction can turn into prompt text, or
@@ -110,11 +111,23 @@ func (e readError) Error() string { return string(e) }
 const (
 	errOfficeUnreadable = readError("is not a readable Office file")
 	errOfficeTooLarge   = readError("holds more than text extraction reads: 32 MiB of XML or 8 MiB of text")
+	errOfficePictures   = readError("holds pictures but no text, such as a scan")
+	errPassword         = readError("needs a password")
 )
+
+// oldOffice starts the container of the Office formats before 2007, in which Office also puts a file that
+// has a password.
+const oldOffice = "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 // extractOffice returns the text of an Office file of the declared kind. retain admits bytes
 // that the extraction keeps in memory, before it keeps them.
 func extractOffice(data []byte, kind officeKind, retain func(int) error) (string, error) {
+	if bytes.HasPrefix(data, []byte(oldOffice)) {
+		if bytes.Contains(data, []byte("E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c\x00k\x00a\x00g\x00e\x00")) {
+			return "", errPassword
+		}
+		return "", errOfficeUnreadable
+	}
 	archive, err := openOfficeArchive(data, retain)
 	if err != nil {
 		return "", err
@@ -133,14 +146,20 @@ func extractOffice(data []byte, kind officeKind, retain func(int) error) (string
 	if err != nil {
 		var refusal readError
 		var capacity capacityError
-		if errors.As(err, &refusal) || errors.As(err, &capacity) {
+		if errors.As(err, &refusal) && refusal != errOfficeUnreadable || errors.As(err, &capacity) {
 			return "", err
+		}
+		if reader.encrypted() {
+			return "", errPassword
 		}
 		// A syntax error of the archive or its XML says nothing that helps the client more.
 		return "", errOfficeUnreadable
 	}
 	if found != kind {
 		return "", readError("declares " + kind.String() + ", but its content is " + found.String())
+	}
+	if !reader.out.own && reader.pictures() {
+		return "", errOfficePictures
 	}
 	text := strings.TrimRight(reader.out.b.String(), "\n")
 	// The same rule as for a text file: the text is UTF-8 and has no NUL.
@@ -204,8 +223,42 @@ type officeReader struct {
 	budget int64
 	out    officeText
 	retain func(int) error
+	// links holds the relationships of the parts that were asked for.
+	links map[string]map[string]officeRelationship
 	// margins holds the page headers and footers that are written.
 	margins map[string]bool
+}
+
+// keep admits bytes that the reader keeps beside the text.
+func (r *officeReader) keep(n int) error {
+	if r.retain != nil {
+		if err := r.retain(n); err != nil {
+			return capacityError{err}
+		}
+	}
+	return nil
+}
+
+// encrypted reports whether an OpenDocument file has a password, which leaves its parts unreadable.
+func (r *officeReader) encrypted() bool {
+	found := false
+	if manifest, err := r.part("META-INF/manifest.xml"); err == nil && manifest != nil {
+		_ = manifest.each(func(token xmlToken) error {
+			found = found || string(token.name) == "encryption-data"
+			return nil
+		})
+	}
+	return found
+}
+
+// pictures reports whether the file holds a picture.
+func (r *officeReader) pictures() bool {
+	for name := range r.parts {
+		if strings.Contains(name, "/media/") || strings.HasPrefix(name, "pictures/") {
+			return true
+		}
+	}
+	return false
 }
 
 // officeText collects a file's text within officeTextBytes.
@@ -219,6 +272,8 @@ type officeText struct {
 	// list says that the last block was a list item, which the next one follows without a
 	// blank line.
 	list bool
+	// own says that the file has text beyond the headings of its slides and sheets.
+	own bool
 }
 
 // admit admits the text that is held and written once held more bytes are held and written more
@@ -262,12 +317,20 @@ func (o *officeText) write(text string) {
 	}
 }
 
+// title writes the heading of a slide or a sheet.
+func (o *officeText) title(text string) {
+	own := o.own
+	o.block("## "+text, false)
+	o.own = own
+}
+
 // block writes a paragraph, heading, table or list item after a blank line, or after a single
 // line break between two list items.
 func (o *officeText) block(text string, list bool) {
 	if text == "" {
 		return
 	}
+	o.own = true
 	if o.b.Len() > 0 {
 		if list && o.list {
 			o.write("\n")
@@ -284,7 +347,7 @@ func (o *officeText) line(text string) {
 	if o.b.Len() > 0 {
 		o.write("\n")
 	}
-	o.list = false
+	o.list, o.own = false, true
 	o.write(text)
 }
 
@@ -296,14 +359,14 @@ func (r *officeReader) part(name string) (*officeXML, error) {
 		return nil, nil
 	}
 	size := file.UncompressedSize64
-	if size > uint64(r.budget) {
+	// Opening a part is work too, and a file can name one again and again.
+	cost := max(size, 1<<10)
+	if cost > uint64(r.budget) {
 		return nil, errOfficeTooLarge
 	}
-	r.budget -= int64(size)
-	if r.retain != nil {
-		if err := r.retain(int(size)); err != nil {
-			return nil, capacityError{err}
-		}
+	r.budget -= int64(cost)
+	if err := r.keep(int(size)); err != nil {
+		return nil, err
 	}
 	stream, err := file.Open()
 	if err != nil {
@@ -317,7 +380,24 @@ func (r *officeReader) part(name string) (*officeXML, error) {
 	if err != io.ErrUnexpectedEOF || uint64(n) != size {
 		return nil, errOfficeUnreadable
 	}
-	return newOfficeXML(data[:n])
+	data = data[:n]
+	other, err := xmlEncoding(data)
+	if err != nil {
+		return nil, err
+	}
+	if other != nil {
+		// A byte of another encoding takes at most three in UTF-8.
+		if err := r.keep(3 * n); err != nil {
+			return nil, err
+		}
+		if data, err = other.NewDecoder().Bytes(data); err != nil {
+			return nil, err
+		}
+		if r.budget -= int64(max(len(data)-n, 0)); r.budget < 0 {
+			return nil, errOfficeTooLarge
+		}
+	}
+	return newOfficeXML(data), nil
 }
 
 // required opens a part that the format requires.
@@ -336,12 +416,19 @@ type officeRelationship struct {
 // relationships reads the relationships of a part, by ID, with each target as a part name.
 // External targets are left out.
 func (r *officeReader) relationships(name string) (map[string]officeRelationship, error) {
+	if known, found := r.links[name]; found {
+		return known, nil
+	}
+	if r.links == nil {
+		r.links = make(map[string]map[string]officeRelationship)
+	}
 	dir, base := path.Split(name)
 	part, err := r.part(dir + "_rels/" + base + ".rels")
 	if err != nil || part == nil {
 		return nil, err
 	}
 	relationships := make(map[string]officeRelationship)
+	r.links[name] = relationships
 	err = part.each(func(token xmlToken) error {
 		start, ok := token, token.kind == xmlStart
 		if !ok || string(start.name) != "Relationship" || start.attr("TargetMode") == "External" {
@@ -380,10 +467,6 @@ func (r *officeReader) openXML(declared officeKind) (officeKind, error) {
 	if main == "" {
 		return 0, errOfficeUnreadable
 	}
-	own, err := r.relationships(main)
-	if err != nil {
-		return 0, err
-	}
 	part, err := r.required(main)
 	if err != nil {
 		return 0, err
@@ -412,11 +495,11 @@ func (r *officeReader) openXML(declared officeKind) (officeKind, error) {
 	}
 	switch kind {
 	case officeDocument:
-		err = r.wordDocument(part, own)
+		err = r.wordDocument(main, part)
 	case officeSpreadsheet:
-		err = r.workbook(part, own)
+		err = r.workbook(main, part)
 	default:
-		err = r.presentation(part, own)
+		err = r.presentation(main, part)
 	}
 	return kind, err
 }
