@@ -52,7 +52,7 @@ func TestBlockedSSESendEndsWhenRequestContextCloses(t *testing.T) {
 
 	sendChunk("first")
 	sendChunk("second")
-	idle := drain.start()
+	idle := drain.close()
 	select {
 	case <-idle:
 		t.Fatal("request completed while the downstream SSE queue was blocked")

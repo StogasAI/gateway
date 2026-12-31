@@ -146,7 +146,7 @@ func (c *checkedReply) whole(t *testing.T, response *schemas.BifrostResponse) *h
 		return response, nil
 	})
 	if goesOn {
-		<-c.server.requests.start()
+		<-c.server.requests.close()
 	} else {
 		c.client.memory.release()
 	}

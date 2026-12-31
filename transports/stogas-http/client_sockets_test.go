@@ -616,14 +616,23 @@ func TestASocketCountsUntilItsClientHasClosed(t *testing.T) {
 	if err := errors.Join(framer.WriteSettings(), framer.WriteHeaders(http2.HeadersFrameParam{StreamID: 1, BlockFragment: floodFields("/"), EndStream: true, EndHeaders: true})); err != nil {
 		t.Fatal(err)
 	}
-	for name, test := range map[string]struct{ protocol, request string }{
-		"a last request over HTTP/1.1": {"http/1.1", "GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"},
-		"a drain over HTTP/1.1":        {"http/1.1", "GET / HTTP/1.1\r\nHost: a\r\n\r\n"},
-		"a drain over HTTP/2":          {"h2", frames.String()},
+	request := "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
+	for name, test := range map[string]struct {
+		protocol, request string
+		drains, shutsDown bool
+	}{
+		"a last request over HTTP/1.1": {protocol: "http/1.1", request: "GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"},
+		"a drain over HTTP/1.1":        {protocol: "http/1.1", request: request, drains: true},
+		"a drain over HTTP/2":          {protocol: "h2", request: frames.String(), drains: true},
+		"the end of a drain, HTTP/1.1": {protocol: "http/1.1", request: request, shutsDown: true},
+		"the end of a drain, HTTP/2":   {protocol: "h2", request: frames.String(), shutsDown: true},
 	} {
 		for _, closes := range []bool{true, false} {
 			t.Run(fmt.Sprintf("%s, closed by its client: %t", name, closes), func(t *testing.T) {
 				gateway, dial := listeningGateway(t, 8<<30, []byte("ok"))
+				if test.drains {
+					gateway.requests.leave()
+				}
 				sockets := &gateway.clientSockets
 				raw, err := dial(t.Context(), "192.0.2.50:1000")
 				if err != nil {
@@ -641,7 +650,9 @@ func TestASocketCountsUntilItsClientHasClosed(t *testing.T) {
 					}
 					answer = append(answer, data[:n]...)
 				}
-				go gateway.drainPublic()
+				if test.shutsDown {
+					go func() { _ = gateway.server.Shutdown(t.Context()) }()
+				}
 				if _, err := io.ReadAll(conn); err != nil {
 					t.Fatal(err)
 				}

@@ -150,7 +150,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			s.sessions.Remove(incoming.ID)
 			writer.WriteHeader(http.StatusNoContent)
 		} else if !s.admissionReady() {
-			s.requireAdmission(ctx)
+			s.rejectAdmission(ctx)
 		} else {
 			inner := ctx.request.Clone(ctx.request.Context())
 			inner.Method, inner.URL, inner.RequestURI = metadata.Method, &url.URL{Path: metadata.Path}, metadata.Path
@@ -174,7 +174,8 @@ func (s *Server) openSession(ctx *requestContext, start *sessionStart, caller in
 		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
-	if !s.requireAdmission(ctx) {
+	if !s.admissionReady() {
+		s.rejectAdmission(ctx)
 		return
 	}
 	setupContext, cancel := context.WithDeadline(start.ctx, deadline)

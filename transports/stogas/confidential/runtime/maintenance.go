@@ -15,7 +15,7 @@ import (
 
 // bootMaintenance has one I/O owner. Public admission reads only this small
 // local state; neither a health probe nor a request performs evidence network I/O.
-// A policy pause is reversible. Terminal drain cannot be undone by maintenance.
+// A drain ends registration and renewal, while the gateway serves the connections that it has.
 type bootMaintenance struct {
 	evidence *currentEvidence
 	boot     attest.BootEvidence
@@ -90,10 +90,7 @@ func (m *bootMaintenance) maintain(ctx context.Context) error {
 func (m *bootMaintenance) readiness() readiness.Result {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	reasons := make([]string, 0, 5)
-	if m.terminal {
-		reasons = append(reasons, "node is draining")
-	}
+	reasons := make([]string, 0, 4)
 	if m.evidenceReason != "" {
 		reasons = append(reasons, m.evidenceReason)
 	}

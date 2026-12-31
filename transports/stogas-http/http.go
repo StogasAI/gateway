@@ -20,9 +20,11 @@ import (
 // Readiness and warm-channel admission share policy state. Transient memory
 // pressure is handled by request admission, without ejecting healthy LB members.
 func (s *Server) admissionReady() bool {
-	if s == nil || s.requests.diagnostics().Draining {
-		return false
-	}
+	return s != nil && !s.requests.diagnostics().Draining && s.canServe()
+}
+
+// canServe is what readiness asks besides a drain.
+func (s *Server) canServe() bool {
 	if !s.finalizationReady() {
 		return false
 	}
@@ -64,8 +66,11 @@ func (s *Server) readiness(ctx *requestContext) {
 	ctx.writer.WriteHeader(http.StatusNoContent)
 }
 
+// requireAdmission refuses a request that this gateway may not serve. While it drains, it still serves
+// the plain requests that come over its connections, because their clients may not repeat them. The SDK
+// repeats an encrypted one in a new session, which leads to another gateway.
 func (s *Server) requireAdmission(ctx *requestContext) bool {
-	if s.admissionReady() {
+	if s.admissionReady() || ctx.encrypted == nil && s.requests.serves() && s.canServe() {
 		return true
 	}
 	s.rejectAdmission(ctx)
@@ -589,7 +594,7 @@ func (s *Server) shutdownWithContext(ctx context.Context) {
 	s.networkLists.close()
 	var idle <-chan struct{}
 	if s.requests != nil {
-		idle = s.requests.start()
+		idle = s.requests.close()
 	}
 	var shutdowns sync.WaitGroup
 	shutdownServer := func(name string, server *http.Server) {

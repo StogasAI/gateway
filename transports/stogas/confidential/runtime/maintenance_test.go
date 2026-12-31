@@ -209,7 +209,7 @@ func TestMaintenanceEvidenceExpiryClosesAdmissionUntilANewerCopyArrives(t *testi
 	}
 }
 
-func TestMaintenanceLocalExpiryClockPolicyRecoveryAndTerminalDrain(t *testing.T) {
+func TestMaintenanceLocalExpiryClockPolicyRecoveryAndDrain(t *testing.T) {
 	fixture := evidenceFixture(t)
 	evidence := fixtureEvidence(t, fixture)
 	snapshot, summary := fixtureSnapshot(t, evidence, fixture.Evidence)
@@ -251,12 +251,8 @@ func TestMaintenanceLocalExpiryClockPolicyRecoveryAndTerminalDrain(t *testing.T)
 		t.Fatal("policy recovery did not reopen admission")
 	}
 	m.drain()
-	if err := m.appraise(snapshot, summary); err != nil {
-		t.Fatal(err)
-	}
-	m.catalogReady = true
-	if m.readiness().Ready || !slices.Contains(m.readiness().Reasons, "node is draining") {
-		t.Fatal("evidence refresh undid terminal drain")
+	if !m.readiness().Ready {
+		t.Fatal("a drain closed the gateway to the connections that it has")
 	}
 }
 
@@ -283,8 +279,8 @@ func TestMaintenanceAdmissionReadsRaceSafelyWithAppraisalAndDrain(t *testing.T) 
 	})
 	group.Go(m.drain)
 	group.Wait()
-	if m.readiness().Ready {
-		t.Fatal("terminal drain was lost")
+	if !m.terminal {
+		t.Fatal("the drain was lost")
 	}
 }
 
@@ -418,7 +414,7 @@ func TestRegistrationAcknowledgementRetriesWithoutChangingLocalAdmission(t *test
 				t.Fatal(err)
 			}
 			if terminal {
-				if calls.Load() != 1 || m.registrationComplete || m.readiness().Ready {
+				if calls.Load() != 1 || m.registrationComplete {
 					t.Fatal("draining boot retried completion")
 				}
 			} else {

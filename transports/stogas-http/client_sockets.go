@@ -152,6 +152,19 @@ func (c *clientSockets) observe(conn net.Conn, state http.ConnState) {
 	}
 }
 
+// any reports whether a client could still send a request over a connection of its own. Those that
+// other gateways open lead to encrypted sessions.
+func (c *clientSockets) any() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, socket := range c.all {
+		if !socket.parting && !socket.conn.relayed {
+			return true
+		}
+	}
+	return false
+}
+
 // ended forgets a socket that takes no place any more.
 func (c *clientSockets) ended(conn net.Conn) {
 	c.mu.Lock()

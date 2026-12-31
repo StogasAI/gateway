@@ -35,35 +35,39 @@ func (s *Server) drain(ctx *requestContext) {
 		s.writeJSON(ctx, http.StatusConflict, map[string]string{"error": "node_mismatch"})
 		return
 	}
-	// Close admission before acknowledging. Duplicate commands are harmless.
-	s.requests.start()
+	// Leave before acknowledging. Duplicate commands are harmless.
+	s.requests.leave()
 	s.secure.Drain()
 	s.writeJSON(ctx, http.StatusAccepted, map[string]string{"node_id": s.sessionNodeID, "status": "draining"})
 }
 
 // Operator drain leaves private diagnostics and readiness alive until the host
 // stops this instance. Admitted provider work still owns its normal deadline.
+//
 // The listener stays open until every encryption session has expired, so each
 // request sent on one gets an authenticated refusal rather than a proxy error.
-// Disabling keep-alives closes idle HTTP/1 connections at once, as nginx and
-// HAProxy do, and busy ones after their response. HTTP/2 connections send
-// GOAWAY when their last stream ends. A request written while an idle HTTP/1
-// connection closes gets no reply; RFC 9112 tells clients to expect that.
+// Meanwhile the gateway serves what comes over the connections that it already
+// has, and each answer ends its connection. A client that sends nothing until
+// serverIdleTimeout has given its connection up. Closing idle connections at
+// once, as nginx and HAProxy do, would lose the requests that are on their way,
+// and most HTTP clients repeat no POST.
 func (s *Server) drainPublic() {
-	s.requests.start()
+	s.requests.leave()
 	ctx, cancel := context.WithTimeout(context.Background(), guestShutdownHardCap)
 	defer cancel()
-	s.server.SetKeepAlivesEnabled(false)
-	if s.sessions != nil {
-		poll := time.NewTicker(time.Second)
-		defer poll.Stop()
-		for s.sessions.ExpireIdle() > 0 && ctx.Err() == nil {
-			select {
-			case <-poll.C:
-			case <-ctx.Done():
-			}
+	poll := time.NewTicker(time.Second)
+	defer poll.Stop()
+	for idle := time.Now().Add(serverIdleTimeout); ctx.Err() == nil; {
+		sessions := s.sessions != nil && s.sessions.ExpireIdle() > 0
+		if !sessions && (time.Now().After(idle) || !s.clientSockets.any()) {
+			break
+		}
+		select {
+		case <-poll.C:
+		case <-ctx.Done():
 		}
 	}
+	s.requests.close()
 	if err := s.server.Shutdown(ctx); err != nil {
 		_ = s.server.Close()
 		slog.Warn("public drain deadline reached")

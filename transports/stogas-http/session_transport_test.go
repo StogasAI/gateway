@@ -538,8 +538,6 @@ func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
 			for !gateway.requests.diagnostics().Draining {
 				time.Sleep(time.Millisecond)
 			}
-			// The drain closes idle HTTP/1.1 connections, and a POST that meets that close fails without a retry.
-			client.CloseIdleConnections()
 			setup, err := sendSession(t.Context(), client, url, bytes.NewReader(sessionTestHello(t)), "")
 			if err != nil {
 				t.Fatal(err)
@@ -564,6 +562,7 @@ func TestPublicDrainRefusesSessionRequestsUntilSessionsEnd(t *testing.T) {
 			if result, _ := readSessionResponse(t, ask(wire), decoder); result.Status != http.StatusNoContent {
 				t.Fatal("draining prevented authenticated cleanup")
 			}
+			client.CloseIdleConnections()
 			select {
 			case <-drained:
 			case <-time.After(5 * time.Second):

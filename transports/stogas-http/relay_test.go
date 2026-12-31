@@ -13,6 +13,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
 	"os"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -844,26 +846,111 @@ func TestADrainFinishesWhatAGatewayPassesOn(t *testing.T) {
 		_, _ = writer.Write([]byte("two"))
 	}, "owner", "other")
 	other := fleet.gateways[1]
-	session := fleet.gateways[0].open("192.0.2.10:1")
+	session, client := fleet.gateways[0].open("192.0.2.10:1"), other.client("192.0.2.10:1", true)
 	wire, reply := session.request(relayedMetadata, nil)
-	response := session.send(t, other.client("192.0.2.10:1", true), bytes.NewReader(wire))
+	response := session.send(t, client, bytes.NewReader(wire))
 	drained := make(chan struct{})
 	go func() { other.drainPublic(); close(drained) }()
-	eventually(t, "the draining gateway takes no connections", func() bool {
-		conn, err := other.connect(t.Context(), "192.0.2.11:1")
-		if err == nil {
-			_ = conn.Close()
-		}
-		return err != nil
-	})
+	eventually(t, "the gateway drains", other.requests.serves)
 	close(proceed)
 	if metadata, body := readSessionResponse(t, response, reply); metadata.Status != http.StatusOK || string(body) != "onetwo" {
 		t.Fatalf("%+v %q", metadata, body)
 	}
+	client.CloseIdleConnections()
 	select {
 	case <-drained:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the drain waits for more")
+	}
+}
+
+// A gateway that stops serves the plain requests that still come over its connections, because many
+// clients repeat none, and ends each connection with its answer. The load balancer leads the next one
+// to another gateway. An encrypted request goes there at once.
+func TestADrainServesItsConnectionsUntilTheyEnd(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		t.Run(map[bool]string{false: "HTTP/1.1", true: "HTTP/2"}[http2], func(t *testing.T) {
+			t.Parallel()
+			fleet := newRelayFleet(t, func(gateway *relayGateway, ctx *requestContext) {
+				if gateway.requireAdmission(ctx) {
+					ctx.writer.WriteHeader(http.StatusOK)
+				}
+			}, "owner", "other")
+			gateway := fleet.gateways[0]
+			ask := func(client *http.Client) (response *http.Response, reused bool) {
+				trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) { reused = info.Reused }}
+				request, err := http.NewRequestWithContext(httptrace.WithClientTrace(t.Context(), trace), http.MethodPost, relayURL+"/v1/chat/completions", strings.NewReader("{}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				response, err = client.Do(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _ = io.Copy(io.Discard, response.Body)
+				_ = response.Body.Close()
+				if response.StatusCode != http.StatusOK || response.Header.Get("Stogas-Refused") != "" {
+					t.Fatalf("a plain request got %d", response.StatusCode)
+				}
+				return response, reused
+			}
+			busy, quiet := gateway.client("192.0.2.10:1", http2), gateway.client("192.0.2.11:1", http2)
+			ask(busy)
+			ask(quiet)
+			session := gateway.open("192.0.2.12:1")
+			drained := make(chan struct{})
+			go func() { gateway.drainPublic(); close(drained) }()
+			eventually(t, "the gateway drains", gateway.requests.serves)
+
+			if response, reused := ask(busy); !reused || !http2 && !response.Close {
+				t.Fatalf("answered over an open connection: %v, which ends: %v", reused, response.Close)
+			}
+			// The client learns of an HTTP/2 connection's end just after the answer.
+			eventually(t, "the next request takes another connection", func() bool { _, reused := ask(busy); return !reused })
+			client := gateway.client("192.0.2.12:1", http2)
+			if status := session.ask(t, client); status != http.StatusServiceUnavailable {
+				t.Fatalf("an encrypted request got %d", status)
+			}
+			busy.CloseIdleConnections()
+			client.CloseIdleConnections()
+			gateway.sessions.Close()
+			time.Sleep(1500 * time.Millisecond)
+			select {
+			case <-drained:
+				t.Fatal("the drain closed a connection that its client could still use")
+			default:
+			}
+			if active := gateway.requests.diagnostics().Active; active != 1 {
+				t.Fatalf("%d active, so the host would stop a gateway that still serves", active)
+			}
+			ask(quiet)
+			quiet.CloseIdleConnections()
+			select {
+			case <-drained:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the drain outlived the last connection")
+			}
+			if gateway.requests.diagnostics().Active != 0 || gateway.requests.begin() {
+				t.Fatal("a gateway that has drained takes requests")
+			}
+		})
+	}
+}
+
+// Another gateway keeps its connection here for minutes, and nobody waits for that.
+func TestADrainWaitsForClientsAloneAndNotForever(t *testing.T) {
+	for _, relayed := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			gateway := &Server{requests: newRequestDrain(), server: new(http.Server)}
+			gateway.clientSockets.all = map[net.Conn]*clientSocket{}
+			conn := &ingressTLSConn{relayed: relayed}
+			gateway.clientSockets.all[conn] = &clientSocket{conn: conn}
+			start := time.Now()
+			gateway.drainPublic()
+			if waited := time.Since(start); relayed && waited != 0 || !relayed && (waited < serverIdleTimeout || waited > serverIdleTimeout+2*time.Second) {
+				t.Fatalf("relayed %v: waited %v", relayed, waited)
+			}
+		})
 	}
 }
 

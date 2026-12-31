@@ -73,8 +73,8 @@ func TestPrivateDrainRequiresActuatorAndExactGuest(t *testing.T) {
 			}
 		})
 	}
-	if s.requests.begin() {
-		t.Fatal("terminal drain reopened work")
+	if s.admissionReady() || !s.requests.serves() || s.requests.diagnostics().Active != 1 {
+		t.Fatal("the gateway did not begin to leave")
 	}
 }
 
@@ -102,15 +102,13 @@ func TestPublicDrainFinishesStreamAndLeavesPrivateDiagnostics(t *testing.T) {
 	go func() { s.drainPublic(); close(drained) }()
 	deadline, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	for !s.requests.diagnostics().Draining {
+	for s.requests.begin() {
+		s.requests.end()
 		select {
 		case <-deadline.Done():
-			t.Fatal("drain never started")
+			t.Fatal("drain never closed admission")
 		case <-time.After(time.Millisecond):
 		}
-	}
-	if s.requests.begin() {
-		t.Fatal("drain still admitted work")
 	}
 	select {
 	case <-drained:

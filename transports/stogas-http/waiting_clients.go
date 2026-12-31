@@ -106,6 +106,9 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 			return
 		}
 		defer response.release()
+		if s.requests.serves() {
+			ctx.writer.Header().Set("Connection", "close") // HTTP/2 sends GOAWAY instead, and finishes its other streams
+		}
 		defer func() {
 			if response.paid.Swap(true) {
 				s.clientSockets.release(conn)

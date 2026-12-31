@@ -490,7 +490,7 @@ func TestReadinessSaysWhetherANodeTakesNewConnections(t *testing.T) {
 			}
 			t.Cleanup(lease.release)
 		}},
-		{name: "draining", setup: func(_ *testing.T, server *Server) { server.requests.start() }},
+		{name: "draining", setup: func(_ *testing.T, server *Server) { server.requests.close() }},
 		{name: "incomplete confidential runtime", setup: func(_ *testing.T, server *Server) {
 			server.secure = &confidentialruntime.Runtime{}
 		}},

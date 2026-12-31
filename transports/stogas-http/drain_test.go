@@ -15,9 +15,22 @@ func TestRequestDrainRejectsNewWorkAndWaitsForEveryActiveRequest(t *testing.T) {
 	if !drain.begin() {
 		t.Fatal("request drain rejected work before draining")
 	}
-	idle := drain.start()
-	if drain.begin() {
-		t.Fatal("request drain accepted work after draining")
+	drain.leave()
+	drain.leave()
+	if !drain.serves() || !drain.diagnostics().Draining || !drain.begin() {
+		t.Fatal("a gateway that leaves refused a request")
+	}
+	drain.end()
+	if active := drain.diagnostics().Active; active != 3 {
+		t.Fatalf("%d active, not both requests and the drain itself", active)
+	}
+	idle := drain.close()
+	if drain.begin() || drain.serves() {
+		t.Fatal("request drain accepted work after it closed")
+	}
+	drain.leave()
+	if state := drain.diagnostics(); state.Active != 2 || !state.Draining {
+		t.Fatalf("a repeated command changed a closed drain: %+v", state)
 	}
 	drain.end()
 	select {
