@@ -101,7 +101,7 @@ func reportCheck(config *policy.Config, values *resolvedPolicyValues, input Requ
 
 // evaluationCode is the code of the refusal that an expression failure gives a request.
 func evaluationCode(err error) string {
-	return PublicError(policyEvaluationError(err, RequestPolicy{}, nil)).Code
+	return PublicError(policyEvaluationError(err, RequestPolicy{})).Code
 }
 
 // reportOnlyRefused returns the report-only rules that would have refused the request. The first are

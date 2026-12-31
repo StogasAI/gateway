@@ -672,6 +672,43 @@ func TestInspectionNamesWhoSetsEachSetting(t *testing.T) {
 	}
 }
 
+// replacedSetting is a setting of a matched default rule that a requirement of the same kind, or a nearer policy's
+// default, replaces for one request and deployment. By is the first requirement in the chain that sets the same kind,
+// or without one the nearest default, and Others counts the rest.
+type replacedSetting struct {
+	Setting     string
+	Default, By Origin
+	Others      int
+}
+
+// replacedSettings lists what activation left out of the default rules that matched, by rule in the chain's order.
+func replacedSettings(c *Config) (out []replacedSetting) {
+	for i, entry := range c.sources {
+		replaced := entry.Value.settings &^ c.allowedSettings(entry.Value)
+		if !entry.Value.defaultSettings {
+			continue
+		}
+		for _, setting := range replaceableSettings {
+			if replaced&setting.kind == 0 {
+				continue
+			}
+			required := c.requiredSettings&setting.kind != 0
+			found := replacedSetting{Setting: setting.name, Default: c.origin(i), Others: -1}
+			for j, by := range c.sources {
+				if by.Value.settings&setting.kind == 0 || by.Value.defaultSettings == required || !required && by.Value.yielded&setting.kind != 0 {
+					continue
+				}
+				if origin := c.origin(j); found.Others < 0 || origin.before(found.By) {
+					found.By = origin
+				}
+				found.Others++
+			}
+			out = append(out, found)
+		}
+	}
+	return out
+}
+
 // The combined view's replaced defaults agree with request activation: a
 // setting marked replaced on every request is replaced whatever the request,
 // one marked conditional only when the rule that replaces it matches, and an
@@ -828,7 +865,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 					if fields["when"] != nil && !matched {
 						continue
 					}
-					index := slices.IndexFunc(active[matched].ReplacedDefaults(), func(replaced ReplacedDefault) bool {
+					index := slices.IndexFunc(replacedSettings(active[matched]), func(replaced replacedSetting) bool {
 						return replaced.Default == Origin{Source: position, Rule: name} && replaced.Setting == setting
 					})
 					want := entry != nil && (entry["conditional"] == nil || matched)
@@ -847,7 +884,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 					if index < 0 || entry["conditional"] == nil && matched {
 						continue
 					}
-					by := active[matched].ReplacedDefaults()[index].By
+					by := replacedSettings(active[matched])[index].By
 					rule, _ := entry["rule"].(string)
 					if by.Rule != rule || !reflect.DeepEqual(inspectionReference(entries[by.Source]), entry["policy"]) {
 						t.Fatalf("trial %d: %s rule %s %s matched=%v: replaced by %+v, marked %+v\n%s", trial, reference["scope"], name, setting, matched, by, entry, entries)

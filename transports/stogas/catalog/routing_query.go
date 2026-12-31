@@ -3,7 +3,6 @@ package catalog
 import (
 	"cmp"
 	"iter"
-	"maps"
 	"slices"
 	"time"
 
@@ -41,7 +40,6 @@ type routingQuery struct {
 	// versions names the resources of policy (RequestPolicy.Versions).
 	versions *billing.PolicyVersions
 	budget   *policy.CELBudget
-	trace    *routingTrace
 }
 
 // refusal is what of a query's policy leaves a deployment out whatever credential calls it: its
@@ -116,7 +114,7 @@ func (q routingQuery) tiers(mode string) []string {
 	screened, models := q.screen(), q.models()
 	reached := make(map[string]bool, len(tierOrder))
 	for _, tier := range tierOrder {
-		q.variant, q.trace = variant{tier: tier, mode: mode}, nil
+		q.variant = variant{tier: tier, mode: mode}
 		for path := range q.candidates(models) {
 			if screened(path) == admitted {
 				reached[q.state.graph.Deployments[path.Selection[policy.DeploymentKind]].Upstream.ServiceTier] = true
@@ -132,7 +130,6 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 	if q.policy == nil {
 		return nil
 	}
-	q.trace = nil
 	screened, value, origins := q.screen(), RequestPolicy{Config: q.policy, Versions: q.versions}, q.policy.NodeOrigins()
 	var refusals []billing.RefusedBy
 	for path := range q.candidates(q.state.models(q.selection)) {
@@ -151,15 +148,10 @@ func (q routingQuery) routedOut() []billing.RefusedBy {
 // their routes, since stable ties must not depend on Go map iteration or catalog serialization. It
 // returns none when the variant, a credential or the policy leaves none, and the caller names which.
 func (q routingQuery) selections() ([]routingSelection, error) {
-	screened, models := q.screen(), q.models()
-	if q.trace != nil {
-		// A trace names what the policy leaves out too.
-		models = q.state.models(q.selection)
-	}
+	screened := q.screen()
 	selections := make([]routingSelection, 0)
-	for path := range q.candidates(models) {
-		if by := screened(path); by != admitted {
-			q.trace.removePath(q, path, by)
+	for path := range q.candidates(q.models()) {
+		if screened(path) != admitted {
 			continue
 		}
 		routeNode := q.state.graph.Routes[path.Selection[policy.RouteKind]]
@@ -186,24 +178,14 @@ func (q routingQuery) selections() ([]routingSelection, error) {
 // own tier and reasoning mode unless the request sets one; other selections use the Standard tier,
 // or the request's, which each route serves at the first of its servingTiers that it offers for the
 // model. A deployment joins on one route (servedElsewhere). A path holds until the next one.
-//
-// A trace names providers without a credential and, for a selection that names a model, group or
-// deployment, providers that serve it only at another tier or reasoning mode.
 func (q routingQuery) candidates(models []string) iter.Seq[*policy.Path] {
 	return func(yield func(*policy.Path) bool) {
-		s, sel, want, trace := q.state, q.selection, q.variant, q.trace
+		s, sel, want := q.state, q.selection, q.variant
 		pinned := sel[policy.DeploymentKind]
-		named := !broad(sel) || sel[policy.GroupKind] != ""
 		// The records above a deployment decide for every deployment of a model on a route.
 		above := sel
 		above[policy.DeploymentKind] = ""
 		tiers, mode := servingTiers(cmp.Or(want.tier, TierStandard)), want.upstreamMode()
-		// uncredentialed holds the providers that serve the selection and have no credential.
-		uncredentialed := map[schemas.ModelProvider]bool{}
-		// otherVariant holds the providers that serve the selection only at another variant, and
-		// whether they serve it in the requested mode.
-		otherVariant := map[schemas.ModelProvider]bool{}
-		served := map[schemas.ModelProvider]bool{}
 		var eligible []string
 		for _, modelID := range models {
 			for routeID, ids := range s.index.deployments[modelID] {
@@ -212,9 +194,7 @@ func (q routingQuery) candidates(models []string) iter.Seq[*policy.Path] {
 				if !above.Selects(&path) {
 					continue
 				}
-				provider := schemas.ModelProvider(routeNode.ProviderID)
-				credentialed := q.credentials == nil || len(q.credentials[routeNode.ProviderID]) > 0
-				if trace == nil && !credentialed {
+				if q.credentials != nil && len(q.credentials[routeNode.ProviderID]) == 0 {
 					continue
 				}
 				// best is the position in tiers of the tier that the route runs the model at.
@@ -238,16 +218,8 @@ func (q routingQuery) candidates(models []string) iter.Seq[*policy.Path] {
 						inMode, atTier = want.mode == "" || inMode, want.tier == "" || slices.Contains(tiers, compiled.Upstream.ServiceTier)
 					}
 					if !inMode || !atTier {
-						if credentialed {
-							otherVariant[provider] = otherVariant[provider] || inMode
-						}
 						continue
 					}
-					if !credentialed {
-						uncredentialed[provider] = true
-						break
-					}
-					served[provider] = true
 					path.Selection[policy.DeploymentKind] = id
 					if !yield(&path) {
 						return
@@ -255,37 +227,16 @@ func (q routingQuery) candidates(models []string) iter.Seq[*policy.Path] {
 				}
 			}
 		}
-		for _, provider := range slices.Sorted(maps.Keys(uncredentialed)) {
-			trace.removeProvider(provider, RemovedNoCredential)
-		}
-		if trace == nil || !named {
-			return
-		}
-		for _, provider := range slices.Sorted(maps.Keys(otherVariant)) {
-			if served[provider] {
-				continue
-			}
-			if otherVariant[provider] {
-				trace.removeProvider(provider, RemovedServiceTier)
-			} else if want.mode != "" {
-				trace.removeProvider(provider, RemovedReasoningMode)
-			}
-		}
 	}
 }
 
 // filterProviderSelections keeps the deployments of the providers that a request allows. Its order applies after
 // every candidate's credential policy has been intersected.
-func filterProviderSelections(selections []routingSelection, preference RoutingPreference, trace *routingTrace) ([]routingSelection, error) {
-	kept := selections[:0]
-	for _, selection := range selections {
+func filterProviderSelections(selections []routingSelection, preference RoutingPreference) ([]routingSelection, error) {
+	kept := slices.DeleteFunc(selections, func(selection routingSelection) bool {
 		provider := string(selection.provider)
-		if len(preference.Only) > 0 && !slices.Contains(preference.Only, provider) || preference.OrderOnly && !slices.Contains(preference.Order, provider) {
-			trace.ruleOut([]ruledOut{{selection, APIError{Message: "The request's provider field does not list this provider"}}})
-		} else {
-			kept = append(kept, selection)
-		}
-	}
+		return len(preference.Only) > 0 && !slices.Contains(preference.Only, provider) || preference.OrderOnly && !slices.Contains(preference.Order, provider)
+	})
 	if len(kept) == 0 {
 		return nil, unserved{ErrProviderSelection}
 	}

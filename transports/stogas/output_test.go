@@ -257,10 +257,10 @@ func TestOutputStartsWhereProvidersSendIt(t *testing.T) {
 		"azure/mistral-content-parts: mistral-medium-3-5 sources, streamed":                                                                          {1, 1, 1},
 		"azure/mistral-content-parts: mistral-large-3 sources, streamed":                                                                             {1, 1, 1},
 		"azure/mistral-reasoning-history: mistral-medium-3-5 high, streamed":                                                                         {2, 2, 246},
-		"openai/search-models-chat: stream":                 {0, 0, 0},
-		"openai/tool-call-cut-at-output-limit: chat stream": {0, 0, 0},
-		"openai/custom-tools: openai chat stream":           {0, 0, 0},
-		"openai/custom-tools: azure chat stream":            {1, 1, 1},
+		"openai/search-models-chat: stream":                                                                                                          {0, 0, 0},
+		"openai/tool-call-cut-at-output-limit: chat stream":                                                                                          {0, 0, 0},
+		"openai/custom-tools: openai chat stream":                                                                                                    {0, 0, 0},
+		"openai/custom-tools: azure chat stream":                                                                                                     {1, 1, 1},
 		// Models that stream readable reasoning send it before the answer or the call. DeepSeek V4
 		// Pro on Chutes sends its role with its first reasoning.
 		"aws/chat-completions-stream: stream with usage":                                            {1, 1, 46},

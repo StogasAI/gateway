@@ -78,16 +78,6 @@ func (r Route) Interface() string {
 	return strings.ReplaceAll(string(r), "-", "_")
 }
 
-// RouteForInterface reads an interface as policies and request logs spell it.
-func RouteForInterface(name string) (Route, bool) {
-	for _, route := range []Route{RouteChat, RouteResponses, RouteMessages} {
-		if route.Interface() == name {
-			return route, true
-		}
-	}
-	return "", false
-}
-
 type Identity struct {
 	Sequence uint64 `json:"sequence"`
 	Digest   string `json:"digest"`

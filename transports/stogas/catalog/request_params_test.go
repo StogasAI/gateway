@@ -124,7 +124,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 	}
 	for route, body := range map[Route]fields{RouteChat: chatBody, RouteResponses: responsesBody, RouteMessages: messagesBody} {
 		for field, shape := range body {
-			if _, refused := shape.(refusedShape); !refused && field != "model" && !sent[route][field] && !slices.Contains(route.PromptFields(), field) {
+			if _, refused := shape.(refusedShape); !refused && field != "model" && !sent[route][field] && !slices.Contains(promptFields[route], field) {
 				t.Errorf("no %s request here sends %s", route, field)
 			}
 		}
@@ -171,7 +171,7 @@ func TestAValueThatAsksForNothingIsNoSetting(t *testing.T) {
 	}
 	// A request that names no model does not set one, and one that sends auto does.
 	for model, want := range map[string]string{"": "", "auto": "model"} {
-		plan, _, err := simulatedPlan(RequestInput{Body: requestBody(model, ""), Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]}}`)}, RouteChat, time.Now())
+		plan, err := planned(RequestInput{Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]}}`)}, RouteChat, model, "", time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -184,8 +184,7 @@ func TestAValueThatAsksForNothingIsNoSetting(t *testing.T) {
 // settingsOf names, as policies do, what a request to a deployment sets.
 func settingsOf(t *testing.T, route Route, deployment, settings string) string {
 	t.Helper()
-	plan, _, err := simulatedPlan(RequestInput{Body: requestBody("deployment:"+deployment, settings),
-		Policy: composedPolicy(t, `{"delegation":{"requests":{"allow":["routing"]}}}`)}, route, time.Now())
+	plan, err := planned(RequestInput{Policy: composedPolicy(t, `{"delegation":{"requests":{"allow":["routing"]}}}`)}, route, "deployment:"+deployment, settings, time.Now())
 	if err != nil {
 		t.Errorf("%s with %s: %v", route, settings, err)
 		return ""
@@ -267,7 +266,7 @@ func TestOnlyACustomersAccountGetsItsEndUsersAndLabels(t *testing.T) {
 // droppedFrom names what a deployment serves a request without. A body without a prompt gets one.
 func droppedFrom(t *testing.T, input RequestInput, route Route, deployment, body string) string {
 	t.Helper()
-	if prompt := route.PromptFields()[0]; !strings.Contains(body, `"`+prompt+`":`) {
+	if prompt := promptFields[route][0]; !strings.Contains(body, `"`+prompt+`":`) {
 		body += `,"` + prompt + `":[{"role":"user","content":"hi"}]`
 	}
 	input.Path = map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]

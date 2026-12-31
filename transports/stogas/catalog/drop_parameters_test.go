@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"fmt"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -173,30 +171,5 @@ func TestARefusalNamesThePolicyThatKeepsAParameter(t *testing.T) {
 	}
 	if reports := resolved.ReportOnlyRefusals(); len(reports) != 1 || reports[0].Rule != "later" || reports[0].Code != "unsupported_parameter" {
 		t.Errorf("reports = %+v", reports)
-	}
-}
-
-// TestASimulationShowsWhichParametersRemoveADeployment: the simulator names what a deployment lacks and the setting that
-// keeps it, or no setting where the request itself requires its parameters.
-func TestASimulationShowsWhichParametersRemoveADeployment(t *testing.T) {
-	loadTestCatalog(t)
-	const azure = "azure-glm-5.2-v1-fireworks-hosted-us"
-	for document, request := range map[string]string{
-		`{"rules":{"strict":{"routing":{"dropParameters":false}}}}`: `"top_k":5,"repetition_penalty":1.1`,
-		`{}`: `"top_k":5,"repetition_penalty":1.1,"provider":{"require_parameters":true}`,
-	} {
-		simulation := SimulateRouting(RequestInput{Body: requestBody("glm-5.2", request), Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document)}, RouteChat)
-		if simulation.Err != nil {
-			t.Fatalf("%s: %v", document, simulation.Err)
-		}
-		index := slices.IndexFunc(simulation.Removed, func(removed RemovedCandidate) bool { return removed.Deployment == azure })
-		if index < 0 {
-			t.Fatalf("%s: nothing removed %s", document, azure)
-		}
-		removed := simulation.Removed[index]
-		if removed.Reason != RemovedParameters || !slices.Equal(removed.Parameters, []string{"repetition_penalty", "top_k"}) ||
-			strings.Contains(document, "strict") != (removed.Origin != nil && removed.Origin.Rule == "strict") {
-			t.Errorf("%s: %+v", document, removed)
-		}
 	}
 }

@@ -89,21 +89,21 @@ func (s *snapshot) requestedModels(rawData map[string]json.RawMessage, messages 
 // planModels plans the request for its models, each as if the request named it alone, so a list never reaches a pair
 // that one of its names would not reach. A model that nothing can serve is passed over while another one can, and the
 // refusal of the first stands otherwise, unless no credential reaches that one and one reaches a later model.
-func (p *groupPlanner) planModels(models []requestedModel, query routingQuery) (*requestPlan, error) {
+func (p *groupPlanner) planModels() (*requestPlan, error) {
 	var (
 		planned []*planner
 		refusal error
 		slots   int
 		order   string
 	)
-	for i, model := range models {
+	for i, model := range p.models {
 		if i > 0 {
 			if err := p.variants.step(); err != nil {
 				return nil, err
 			}
 			p.input.policyBudget.ForgetResults() // Policies read the model.
 		}
-		candidates, err := p.planModel(model, query)
+		candidates, err := p.planModel(model)
 		switch {
 		case errors.As(err, new(unserved)):
 			if refusal == nil || reachesNothing(refusal) && !reachesNothing(err) {
@@ -114,10 +114,10 @@ func (p *groupPlanner) planModels(models []requestedModel, query routingQuery) (
 			return nil, model.at(err)
 		}
 		if planned = append(planned, candidates); len(planned) == 1 {
-			slots, order = candidates.calls(len(models) > 1 || p.preference.Fallbacks)
+			slots, order = candidates.calls(len(p.models) > 1 || p.preference.Fallbacks)
 		}
 		// Each model gets a call (pairQueue.next), so the request reaches no model beyond.
-		if len(planned) == slots && p.input.trace == nil {
+		if len(planned) == slots {
 			break
 		}
 	}
@@ -128,10 +128,11 @@ func (p *groupPlanner) planModels(models []requestedModel, query routingQuery) (
 }
 
 // planModel plans the request for one of its models.
-func (p *groupPlanner) planModel(model requestedModel, query routingQuery) (*planner, error) {
+func (p *groupPlanner) planModel(model requestedModel) (*planner, error) {
 	if model.gone != nil {
 		return nil, model.gone
 	}
+	query := p.query
 	p.model, query.selection = model.selection.Terms(), model.selection
 	p.variants.routedOut = query.routedOut
 	selections, err := query.selections()
@@ -154,7 +155,7 @@ func (p *groupPlanner) planModel(model requestedModel, query routingQuery) (*pla
 		}
 		return nil, unserved{err}
 	}
-	if selections, err = filterProviderSelections(selections, p.preference, query.trace); err != nil {
+	if selections, err = filterProviderSelections(selections, p.preference); err != nil {
 		return nil, err
 	}
 	return p.planGroups(selections)

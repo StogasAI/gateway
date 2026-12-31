@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,8 +127,8 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 		name, model, filter string
 		// credentials lists the Regions of each credential, "" for one that may call every Region.
 		credentials []string
-		// want lists each pair as its deployment and the Region that it calls, in order, or code is
-		// the error of a request that no pair serves.
+		// want lists each call that follows a server error of the one before, as its deployment and the Region that
+		// it goes to, or code is the error of a request that no credential serves.
 		want []string
 		code string
 	}{
@@ -136,15 +137,9 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 		{name: "N. Virginia, on both endpoints", model: "claude-opus-5-5", credentials: []string{"us-east-1"},
 			want: []string{"aws-claude-opus-5-5 us-east-1", "aws-claude-opus-5-5-us us-east-1", "aws-claude-opus-5-5-us-east-1 us-east-1"}},
 		{name: "several Regions", model: "claude-opus-5-5", credentials: []string{"eu-west-1", "eu-west-2", "ap-northeast-2"},
-			want: []string{
-				"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5 eu-west-2", "aws-claude-opus-5-5 ap-northeast-2",
-				"aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2", "aws-claude-opus-5-5-eu eu-west-1", "aws-claude-opus-5-5-eu-west-2 eu-west-2",
-			}},
+			want: []string{"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2", "aws-claude-opus-5-5-eu eu-west-1"}},
 		{name: "one credential for several Regions", model: "claude-opus-5-5", credentials: []string{"eu-west-1 eu-west-2 ap-northeast-2"},
-			want: []string{
-				"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2",
-				"aws-claude-opus-5-5-eu eu-west-1", "aws-claude-opus-5-5-eu-west-2 eu-west-2",
-			}},
+			want: []string{"aws-claude-opus-5-5 eu-west-1", "aws-claude-opus-5-5-ap-northeast-2 ap-northeast-2", "aws-claude-opus-5-5-eu eu-west-1"}},
 		{name: "one credential, whose first Region can't call the place", model: "claude-opus-5-5", filter: within("US"), credentials: []string{"eu-west-1 us-west-2 us-east-1"},
 			want: []string{"aws-claude-opus-5-5-us us-west-2", "aws-claude-opus-5-5-us-east-1 us-east-1"}},
 		{name: "one credential for every Region", model: "claude-opus-5-5", filter: within("GB"), credentials: []string{""},
@@ -185,19 +180,19 @@ func TestCredentialsRouteToTheRegionsThatTheyName(t *testing.T) {
 				}})
 			}
 			filter, _ := json.Marshal(cmp.Or(test.filter, "true"))
-			simulation := catalog.SimulateRouting(catalog.RequestInput{
+			calls, err := catalog.SimulateRouting(catalog.RequestInput{
 				AvailableCredentials: map[string][]int{"aws": available},
 				CredentialTarget:     CredentialTarget(&billing.KeyConfigSnapshot{Credentials: map[string][]billing.CredentialSelection{"aws": selections}}),
-				Policy:               organizationPolicy(t, `{"routing":{"filter":`+string(filter)+`},`+order+`}`),
-				Body:                 []byte(`{"model":"` + test.model + `"}`),
-			}, catalog.RouteChat)
+				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"filter":`+string(filter)+`},`+order+`}`),
+				Fields:               map[string]json.RawMessage{"model": json.RawMessage(strconv.Quote(test.model))},
+			})
 			var got []string
-			for _, pair := range simulation.Pairs {
-				region, _ := callRegion(catalog.ProviderAWS, selections[pair.Credential].Credential.Target, pair.Deployment)
-				got = append(got, pair.Deployment.ID+" "+region)
+			for _, call := range calls {
+				region, _ := callRegion(catalog.ProviderAWS, selections[call.Credential].Credential.Target, call.Deployment)
+				got = append(got, call.Deployment.ID+" "+region)
 			}
-			if !slices.Equal(got, test.want) || catalog.PublicError(simulation.Err).Code != test.code {
-				t.Fatalf("pairs %q, error %v, want %q and the code %q", got, simulation.Err, test.want, test.code)
+			if !slices.Equal(got, test.want) || err != nil && catalog.PublicError(err).Code != test.code || err == nil && test.code != "" {
+				t.Fatalf("calls %q, error %v, want %q and the code %q", got, err, test.want, test.code)
 			}
 		})
 	}

@@ -2,7 +2,8 @@ package catalog
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -33,7 +34,6 @@ type factsCandidate struct {
 type routingCandidates struct {
 	filtered []*ResolvedRequest
 	values   map[*ResolvedRequest]*resolvedPolicyValues
-	trace    *routingTrace
 	// state is the catalog state that the request reads.
 	state *snapshot
 	// seed is RequestInput.OrderSeed, which random() follows.
@@ -49,16 +49,16 @@ func (r *routingCandidates) add(candidate *ResolvedRequest, values *resolvedPoli
 }
 
 // policyFilterFailure returns the index of the first routing filter that
-// removes a candidate, or -1, and whether that filter read only stated facts.
-func policyFilterFailure(value RequestPolicy, values *resolvedPolicyValues, pair *PlannedPair) (int, bool, error) {
+// removes a candidate, or -1.
+func policyFilterFailure(value RequestPolicy, values *resolvedPolicyValues) (int, error) {
 	if value.Config == nil || value.Config.Routing.Query == nil {
-		return -1, true, nil
+		return -1, nil
 	}
-	index, known, err := value.Config.Routing.Query.FirstFailure(values)
+	index, _, err := value.Config.Routing.Query.FirstFailure(values)
 	if err != nil {
-		return index, known, policyEvaluationError(err, value, pair)
+		return index, policyEvaluationError(err, value)
 	}
-	return index, known, nil
+	return index, nil
 }
 
 // finish returns the candidates in routing order, grouped by deployment and
@@ -97,7 +97,7 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 	}
 	indexes, ties, err := query.Sort(candidates, r.seed)
 	if err != nil {
-		return nil, nil, policyEvaluationError(err, filtered[0].policy, nil)
+		return nil, nil, policyEvaluationError(err, filtered[0].policy)
 	}
 	groups := make([][]*ResolvedRequest, 0, len(filtered))
 	groupTies := make([]bool, 0, len(filtered))
@@ -117,24 +117,19 @@ func (r *routingCandidates) finish(preference RoutingPreference) ([][]*ResolvedR
 
 // ambiguousError names what tied groups differ in: their models when they
 // span several, otherwise their deployments. It names the first few in ID
-// order and counts the rest, and returns every ID for a simulation.
-func ambiguousError(groups [][]*ResolvedRequest) (APIError, []string) {
+// order and counts the rest.
+func ambiguousError(groups [][]*ResolvedRequest) APIError {
 	models, deployments := map[string]bool{}, map[string]bool{}
 	for _, group := range groups {
 		models[group[0].Deployment.ModelID] = true
 		deployments[group[0].Deployment.ID] = true
 	}
-	base, set := ErrDeploymentAmbiguous, deployments
+	base, ids := ErrDeploymentAmbiguous, deployments
 	if len(models) > 1 {
-		base, set = ErrModelAmbiguous, models
+		base, ids = ErrModelAmbiguous, models
 	}
-	ids := make([]string, 0, len(set))
-	for id := range set {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	base.Message = fmt.Sprintf(base.Message, namedIDs(ids))
-	return base, ids
+	base.Message = fmt.Sprintf(base.Message, namedIDs(slices.Sorted(maps.Keys(ids))))
+	return base
 }
 
 // maxNamedIDs bounds the IDs that an error names, so a request cannot list the catalog through

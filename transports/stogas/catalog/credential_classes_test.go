@@ -337,26 +337,6 @@ func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 	}
 }
 
-// A simulation lists what routing removes until its list is full, and then only counts it, also for
-// the credentials that its plan no longer reads.
-func TestSimulationsCountTheCredentialsThatTheyDoNotList(t *testing.T) {
-	drawer := newKeyDrawer(t)
-	for round := range 12 {
-		key := drawer.draw(1500)
-		var simulations [2]*RoutingSimulation
-		for i := range simulations {
-			var planned []string
-			simulations[i] = simulate(key.input(i == 1, &planned), RouteResponses, "gpt-5.6-sol", "")
-		}
-		want, got := simulations[0], simulations[1]
-		if fmt.Sprint(got.Err) != fmt.Sprint(want.Err) || !slices.Equal(describePairs(got.Pairs), describePairs(want.Pairs)) ||
-			!slices.Equal(describeRemovals(got.Removed), describeRemovals(want.Removed)) || got.Truncated != want.Truncated {
-			t.Fatalf("round %d: %d pairs, %d listed and %d counted (%v), want %d, %d and %d (%v)", round,
-				len(got.Pairs), len(got.Removed), got.Truncated, got.Err, len(want.Pairs), len(want.Removed), want.Truncated, want.Err)
-		}
-	}
-}
-
 // The list of what a key serves names each deployment that some credential of its provider can
 // serve by its kind, its account's deployments, its model access and its account options, whether
 // it reads every credential or only the first of each class and those whose accounts hold the

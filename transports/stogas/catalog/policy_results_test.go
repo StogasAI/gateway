@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -161,7 +160,7 @@ func TestARequestRoutesTheSameAfterOthers(t *testing.T) {
 	}
 	route := func(request request, results func() *policy.CatalogResults) string {
 		snap.policyResults = results
-		simulation := simulate(RequestInput{Policy: policies[request.policy], OrderSeed: func(bool) uint64 { return 1 },
+		plan := planPairs(RequestInput{Policy: policies[request.policy], OrderSeed: func(bool) uint64 { return 1 },
 			AvailableCredentials: map[string][]int{"anthropic": {0, 1}, "aws": {0}, "azure": {0}, "chutes": {0}, "google-cloud": {0}, "openai": {0, 1}},
 			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string {
 				if index == 1 {
@@ -169,18 +168,7 @@ func TestARequestRoutesTheSameAfterOthers(t *testing.T) {
 				}
 				return request.options
 			}}, RouteResponses, request.model, toolsOf(request.tools...))
-		var removed, pairs []string
-		for _, entry := range simulation.Removed {
-			removed = append(removed, fmt.Sprint(entry.Reason, entry.Provider, entry.Deployment, entry.Expression, entry.Unknown))
-		}
-		for _, pair := range simulation.Pairs {
-			pairs = append(pairs, fmt.Sprint(pair.Deployment.ID, pair.Credential, pair.Reached, pair.Retries))
-		}
-		text, err := json.Marshal([]any{pairs, removed, simulation.Truncated, fmt.Sprint(simulation.Err)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(text)
+		return fmt.Sprint(describePairs(plan.Pairs), plan.Err)
 	}
 	warm := snap.policyResults
 	for range 2 {
@@ -220,7 +208,7 @@ func TestEachCatalogStateFindsItsOwnResults(t *testing.T) {
 		{"after a release without it", plain, start, false},
 	} {
 		active.Store(step.release)
-		_, _, err := simulatedPlan(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}, Body: requestBody("deployment:"+sol, "")}, RouteResponses, step.at)
+		_, err := planned(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}}}, RouteResponses, "deployment:"+sol, "", step.at)
 		if (err == nil) != step.promoted {
 			t.Fatalf("%s the filter admits the deployment: %t, want %t (%v)", step.name, err == nil, step.promoted, err)
 		}

@@ -19,10 +19,13 @@ import (
 // after the other.
 type groupPlanner struct {
 	input RequestInput
-	// own names those of ownFields that the request sent, model the terms of the model that it plans, and preference
-	// what the request's provider field asks for.
+	// own names those of ownFields that the request sent, models what the request names, model the terms of the one
+	// that it plans, query what looks for the deployments of each, and preference what the request's provider field
+	// asks for.
 	own        []string
+	models     []requestedModel
 	model      []string
+	query      routingQuery
 	preference RoutingPreference
 	// reached counts the deployments that the models so far reach.
 	reached int
@@ -64,9 +67,6 @@ func (p *groupPlanner) planGroups(selections []routingSelection) (*planner, erro
 		}
 		plan, err := p.plan(group, refusal != nil && reachesNothing(refusal))
 		if !errors.As(err, new(unserved)) {
-			for _, rest := range groups[i+1:] {
-				input.trace.removeGroup(rest, p.tools.missing(rest))
-			}
 			return plan, err
 		}
 		if refusal == nil || reachesNothing(refusal) && slices.ContainsFunc(group.selections, input.reaches) {
@@ -84,11 +84,6 @@ func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *planner, e
 	var missing unknownFields
 	if slices.Contains(group.lacked, true) {
 		if input.unvetted.content && p.tools.lacks(group, nativeNeed) {
-			var removed []ruledOut
-			for _, selection := range group.selections {
-				removed = append(removed, ruledOut{selection, input.unvetted.native})
-			}
-			input.trace.ruleOut(removed)
 			return nil, unserved{input.unvetted.native}
 		}
 		fields := maps.Clone(variants.fields)
@@ -99,7 +94,6 @@ func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *planner, e
 		}
 		missing = p.tools.missing(group)
 		if err := p.tools.without(group, fields, &variants.settingItems, native, credentials); err != nil {
-			input.trace.removeGroup(group, missing)
 			return nil, unserved{err}
 		}
 	}
@@ -115,7 +109,6 @@ func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *planner, e
 	}
 	// kept records what a filter rules out, and returns its refusal.
 	kept := func(removed []ruledOut, err error) error {
-		input.trace.ruleOut(removed)
 		variants.ruledOut = append(variants.ruledOut, removed...)
 		if err != nil && len(removed) > 0 {
 			return unserved{err}

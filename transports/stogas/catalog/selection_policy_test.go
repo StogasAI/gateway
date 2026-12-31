@@ -299,11 +299,10 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		value["routing"], value["delegation"] = routing, map[string]any{"requests": true}
 		return value
 	}
-	// reach returns the pairs that a request can call, in their order. A plan with a trace, as a
-	// simulation makes it, lists every pair that is left, however few the request can call.
-	reach := func(route Route, config *policy.Config, fields map[string]any, trace *routingTrace) ([]pair, error) {
+	// reach returns every pair that a request leaves in its order, or with called alone, those that it can call.
+	reach := func(route Route, config *policy.Config, fields map[string]any, called bool) (reached []pair, err error) {
 		t.Helper()
-		input := RequestInput{Policy: config, state: snap, now: now, policyBudget: policy.NewCELBudget(), trace: trace}
+		input := RequestInput{Policy: config, state: snap, now: now, policyBudget: policy.NewCELBudget()}
 		if route == RouteMessages {
 			input.messages, route = true, RouteResponses
 		}
@@ -311,13 +310,29 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		for name, value := range fields {
 			raw[name], _ = json.Marshal(value)
 		}
-		plan, err := planRoutes(input, route, raw)
+		add := func(choice pairChoice) {
+			reached = append(reached, pair{choice.candidate.Deployment.ID, choice.candidate.Deployment.RouteID})
+		}
+		if called {
+			plan, err := planRoutes(input, route, raw)
+			if err != nil {
+				return nil, err
+			}
+			for _, choice := range plan.choices {
+				add(choice)
+			}
+			return reached, nil
+		}
+		planner, err := readRoutes(input, route, raw)
 		if err != nil {
 			return nil, err
 		}
-		reached := make([]pair, len(plan.choices))
-		for i, choice := range plan.choices {
-			reached[i] = pair{choice.candidate.Deployment.ID, choice.candidate.Deployment.RouteID}
+		planned, err := planner.planModel(planner.models[0])
+		if err != nil {
+			return nil, planner.models[0].at(err)
+		}
+		for _, choice := range planned.pairs(maxPairs) {
+			add(choice.pairChoice)
 		}
 		return reached, nil
 	}
@@ -345,7 +360,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		if tier := tiers[random.IntN(len(tiers))]; tier != "" {
 			fields["service_tier"] = tier
 		}
-		base, baseErr := reach(route, open, fields, &routingTrace{})
+		base, baseErr := reach(route, open, fields, false)
 
 		// A list that holds the field leaves a request that names nothing the same pairs. A route and
 		// a deployment are chosen before policies: a term for one also decides on which interface the
@@ -354,7 +369,7 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			without := maps.Clone(fields)
 			delete(without, "model")
 			allowed := map[string]any{"routing": map[string]any{"nodes": map[string]any{"allow": []string{field}}}}
-			if listed, err := reach(route, compose(ordered(allowed)), without, &routingTrace{}); err != nil || !slices.Equal(listed, base) {
+			if listed, err := reach(route, compose(ordered(allowed)), without, false); err != nil || !slices.Equal(listed, base) {
 				t.Fatalf("%s %v: a list reaches %v (%v), and the model field %v", route, fields, listed, err, base)
 			}
 		}
@@ -390,11 +405,11 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			fields["policy"], checks = own, append(checks, admits)
 		}
 
-		config, trace := compose(chain...), &routingTrace{}
-		left, err := reach(route, config, fields, trace)
-		called, callErr := reach(route, config, fields, nil)
+		config := compose(chain...)
+		left, err := reach(route, config, fields, false)
+		called, callErr := reach(route, config, fields, true)
 		if PublicError(err).Message != PublicError(callErr).Message {
-			t.Fatalf("%s %v with %v: a simulation says %v, and a request %v", route, fields, chain, err, callErr)
+			t.Fatalf("%s %v with %v: the model says %v, and a request %v", route, fields, chain, err, callErr)
 		}
 		if baseErr != nil {
 			// What the field itself does wrong stays the answer, whatever the policies say. That only
@@ -407,12 +422,9 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 			continue
 		}
 		var want []pair
-		removed, named := map[string]bool{}, map[string]bool{}
 		for _, candidate := range base {
 			own := recordsOf(candidate)
-			if slices.ContainsFunc(checks, func(admits check) bool { return !admits(own, terms) }) {
-				removed[candidate.deployment] = true
-			} else {
+			if !slices.ContainsFunc(checks, func(admits check) bool { return !admits(own, terms) }) {
 				want = append(want, candidate)
 			}
 		}
@@ -430,14 +442,6 @@ func TestTheModelFieldAndPoliciesNameTheSameRecords(t *testing.T) {
 		})
 		if !slices.Equal(left, want) || !slices.Equal(called, want[:min(len(want), 1+policy.DefaultFallbacks)]) {
 			t.Fatalf("%s %v with %v leaves %v and calls %v (%v), want %v of %v", route, fields, chain, left, called, err, want, base)
-		}
-		for _, entry := range trace.removed {
-			if entry.Reason == RemovedLists || entry.Reason == RemovedFilter {
-				named[entry.Deployment] = true
-			}
-		}
-		if saved && !maps.Equal(named, removed) {
-			t.Fatalf("%s %v with %v: a simulation names %v, want %v", route, fields, chain, named, removed)
 		}
 		if len(want) == 0 {
 			// The policies can leave only what serves at another tier or in the other mode, which the

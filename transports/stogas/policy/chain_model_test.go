@@ -190,7 +190,7 @@ type modelPart struct {
 // modelResult is what a chain gives a request.
 type modelResult struct {
 	parts    []modelPart
-	replaced []ReplacedDefault
+	replaced []replacedSetting
 	limits   []LimitMatch
 	// sorts lists the criteria of the orderings by their expressions.
 	sorts                   []string
@@ -273,7 +273,7 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 			first := slices.MinFunc(by, func(a, b modelPart) int {
 				return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.rule, b.rule))
 			})
-			result.replaced = append(result.replaced, ReplacedDefault{Setting: section, Default: Origin{Source: part.policy, Rule: part.rule},
+			result.replaced = append(result.replaced, replacedSetting{Setting: section, Default: Origin{Source: part.policy, Rule: part.rule},
 				By: Origin{Source: first.policy, Rule: first.rule}, Others: len(by) - 1})
 			maps.DeleteFunc(settings, func(path string, _ any) bool { return modelSection(path) == section })
 		}
@@ -446,7 +446,7 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	if !slices.Equal(active.ActiveLimits, want.limits) {
 		t.Fatalf("%+v: limits %v, want %v\n%s", request, active.ActiveLimits, want.limits, describeChain(chain))
 	}
-	if got := active.ReplacedDefaults(); !slices.Equal(got, want.replaced) {
+	if got := replacedSettings(active); !slices.Equal(got, want.replaced) {
 		t.Fatalf("%+v: replaced %+v, want %+v\n%s", request, got, want.replaced, describeChain(chain))
 	}
 	var sorts, reports []string
@@ -845,7 +845,7 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 					if !modelConditions[rule.when].matches(request) {
 						continue
 					}
-					found := slices.ContainsFunc(outcomes[request].replaced, func(entry ReplacedDefault) bool {
+					found := slices.ContainsFunc(outcomes[request].replaced, func(entry replacedSetting) bool {
 						return entry.Setting == section && entry.Default == Origin{Source: position, Rule: item["name"].(string)}
 					})
 					// An unmarked setting is never replaced, and one marked without a condition always is.

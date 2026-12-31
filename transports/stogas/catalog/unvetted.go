@@ -43,6 +43,11 @@ func (u *unvetted) nativeRefusal(strange *misfit, refusal error, place string) {
 	u.word, u.place, u.native, u.content = strange.value, place, ItemError(refusal), strange.inPrompt()
 }
 
+// promptFields hold the conversation of a request on each interface. Every request has the first one.
+var promptFields = map[Route][]string{
+	RouteChat: {"messages"}, RouteResponses: {"input", "instructions"}, RouteMessages: {"messages", "system"},
+}
+
 // isPrompt reports whether a field of a request holds its conversation, on any interface.
 func isPrompt(field string) bool {
 	return slices.ContainsFunc(slices.Collect(maps.Values(promptFields)), func(fields []string) bool { return slices.Contains(fields, field) })

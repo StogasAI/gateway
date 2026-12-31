@@ -22,7 +22,6 @@ type planner struct {
 	model      []string
 	preference RoutingPreference
 	variants   *requestVariants
-	trace      *routingTrace
 	pools      map[schemas.ModelProvider]*credentialPool
 	candidates routingCandidates
 	// ordered are the candidates in routing order and ties says which of them tie the one before (routingCandidates.finish).
@@ -49,9 +48,9 @@ type planner struct {
 func planRequest(input RequestInput, route Route, model []string, preference RoutingPreference, variants *requestVariants) (*planner, error) {
 	seed := variants.orderSeed(input.OrderSeed)
 	p := &planner{
-		input: input, route: route, model: model, preference: preference, variants: variants, trace: input.trace,
+		input: input, route: route, model: model, preference: preference, variants: variants,
 		pools:       make(map[schemas.ModelProvider]*credentialPool),
-		candidates:  routingCandidates{trace: input.trace, state: input.state, seed: seed},
+		candidates:  routingCandidates{state: input.state, seed: seed},
 		credentials: make(map[*ResolvedRequest][]int, len(variants.selections)),
 		keyless:     make(map[*ResolvedRequest]*resolvedPolicyValues),
 	}
@@ -145,10 +144,10 @@ func (d *plannedDeployment) request() ResolvedRequest {
 }
 
 // places lists the credentials to examine. Those of one class do the same, so the first ones stand for the rest, except
-// where a simulation lists every pair or an account's own ciphertext tells them apart.
+// where an account's own ciphertext tells them apart.
 func (d *plannedDeployment) places() []int {
 	pool := d.pool
-	if d.trace.recording() || len(d.ciphertexts) > 0 {
+	if len(d.ciphertexts) > 0 {
 		return pool.all
 	}
 	places := pool.first
@@ -159,7 +158,6 @@ func (d *plannedDeployment) places() []int {
 			d.left.target = d.left.target || others
 		}
 	}
-	d.trace.skip(len(pool.all) - len(places))
 	return places
 }
 
@@ -169,11 +167,10 @@ func (d *plannedDeployment) credential(place int) error {
 	reach := d.input.credentialReach(d.selection.provider, index, kind, *d.selection.deployment)
 	if reach.removed != "" {
 		d.left.unreached(reach)
-		d.trace.removePair(d.selection, index, RemovedCandidate{Reason: reach.removed, Options: reach.missing})
 		return nil
 	}
 	d.left.reached = true
-	if d.writtenElsewhere(index) || kind == CredentialManaged && d.needsCustomerAccount(index) {
+	if d.writtenElsewhere(index) || kind == CredentialManaged && d.needsCustomerAccount() {
 		return nil
 	}
 	value, err := d.variants.policyFor(d.selection.provider, index)
@@ -182,9 +179,6 @@ func (d *plannedDeployment) credential(place int) error {
 			return err
 		}
 		d.keep(d.selection, err)
-		if d.trace != nil {
-			d.trace.removePair(d.selection, index, RemovedCandidate{Reason: RemovedCredential, Code: PublicError(err).Code})
-		}
 		return nil
 	}
 	key := credentialGroupKey{value.Config, candidateFacts{kind, optionsKey(reach.options), reach.storage}}
@@ -203,7 +197,6 @@ func (d *plannedDeployment) credential(place int) error {
 		d.facts[key.facts] = facts
 	}
 	if facts.retained == maxPairs {
-		d.trace.removePair(d.selection, index, RemovedCandidate{Reason: RemovedPairLimit})
 		return nil
 	}
 	group := &credentialGroup{facts: facts}
@@ -232,18 +225,14 @@ func (d *plannedDeployment) writtenElsewhere(index int) bool {
 // needsCustomerAccount reports whether the request asks for what only a customer's own provider account gives, so that
 // the credentials of Stogas leave it: a file of the customer's, what the provider keeps for a request, or a tool that
 // the gateway does not know and whose price it does not know either.
-func (d *plannedDeployment) needsCustomerAccount(index int) bool {
+func (d *plannedDeployment) needsCustomerAccount() bool {
 	switch {
 	case d.fileID != nil:
 		d.left.managed.file = true
 	case len(d.state.Fields) > 0:
 		d.left.managed.state = true
-		if d.trace != nil {
-			d.trace.removePair(d.selection, index, RemovedCandidate{Reason: RemovedRequest, Message: PublicError(d.state.ManagedRefusal()).Message})
-		}
 	case d.input.unvetted.native != nil:
 		d.left.managed.unknown = true
-		d.trace.removePair(d.selection, index, RemovedCandidate{Reason: RemovedHostedTool, Tools: []string{d.input.unvetted.word}})
 	default:
 		return false
 	}
@@ -257,7 +246,6 @@ func (d *plannedDeployment) join(group *credentialGroup, place int, value Reques
 		if group.left.again != nil {
 			group.left.again(value)
 		}
-		d.trace.removePair(d.selection, index, group.left.removed)
 		return
 	}
 	value.Config = candidate.policy.Config
@@ -269,27 +257,24 @@ func (d *plannedDeployment) join(group *credentialGroup, place int, value Reques
 		d.add(group, place)
 	case len(d.credentials[candidate]) < maxPairs:
 		d.credentials[candidate] = append(d.credentials[candidate], place)
-	default:
-		d.trace.removePair(d.selection, index, RemovedCandidate{Reason: RemovedPairLimit})
 	}
 }
 
 // first examines the first credential of a group, which finds a candidate or why the group's policies leave it out.
 func (d *plannedDeployment) first(group *credentialGroup, place int, value RequestPolicy) error {
 	index := d.pool.indexes[place]
-	value, left, err := d.examinePolicy(group.facts, index, value)
+	value, left, err := d.examinePolicy(group.facts, value)
 	if err != nil {
 		return err
 	}
 	if left != nil {
 		group.left = left
-		d.trace.removePair(d.selection, index, left.removed)
 		return nil
 	}
 	candidate := group.facts.request
 	candidate.CredentialIndex, candidate.policy = index, value
 	// A simulation shows how a request routes, which report-only rules never change.
-	if value.Config != nil && len(value.Config.ReportOnlyRules) > 0 && d.trace == nil {
+	if value.Config != nil && len(value.Config.ReportOnlyRules) > 0 && !d.input.simulated {
 		if d.reportBudget == nil {
 			d.reportBudget = policy.NewCELBudget()
 		}
@@ -313,8 +298,8 @@ func (d *plannedDeployment) add(group *credentialGroup, place int) {
 
 // examinePolicy decides whether a pair's policy lets it serve the request, and returns the policy with the rules that
 // match it.
-func (d *plannedDeployment) examinePolicy(facts *factsCandidate, index int, value RequestPolicy) (RequestPolicy, *leftPair, error) {
-	value, left, err := d.routed(facts.values, index, value)
+func (d *plannedDeployment) examinePolicy(facts *factsCandidate, value RequestPolicy) (RequestPolicy, *leftPair, error) {
+	value, left, err := d.routed(facts.values, value)
 	if err != nil || left != nil {
 		return value, left, err
 	}
@@ -336,41 +321,41 @@ func (d *plannedDeployment) examinePolicy(facts *factsCandidate, index int, valu
 }
 
 // routed applies the routing of a pair's policy: its lists, its rules and its filters.
-func (d *plannedDeployment) routed(values *resolvedPolicyValues, index int, value RequestPolicy) (RequestPolicy, *leftPair, error) {
+func (d *plannedDeployment) routed(values *resolvedPolicyValues, value RequestPolicy) (RequestPolicy, *leftPair, error) {
 	unlisted := func(value RequestPolicy) *leftPair {
 		if values.admits(value.Config) {
 			return nil
 		}
-		return leftBy(&d.left.routedOut, value, RemovedCandidate{Reason: RemovedLists, Origin: values.listsOrigin(value.Config)})
+		return leftBy(&d.left.routedOut, value, values.listsOrigin(value.Config))
 	}
 	// Rules only narrow a policy's lists, so a candidate that the lists leave out stays out whatever its rules match, and
 	// their conditions need not run for it.
 	if left := unlisted(value); left != nil {
 		return value, left, nil
 	}
-	pair, saved := &PlannedPair{Provider: d.selection.provider, Credential: index}, value
+	saved := value
 	active, err := value.Config.Activate(values)
 	value.Config = active
 	// A condition that reads what the deployment does not state excludes only this candidate, as a filter does.
-	if unknown := (*policy.UnknownConditionError)(nil); errors.As(err, &unknown) {
-		d.keep(d.selection, policyEvaluationError(err, saved, pair))
-		return value, &leftPair{removed: RemovedCandidate{Reason: RemovedCondition, Origin: &unknown.Origin, Expression: unknown.Condition}}, nil
+	if errors.As(err, new(*policy.UnknownConditionError)) {
+		d.keep(d.selection, policyEvaluationError(err, saved))
+		return value, &leftPair{}, nil
 	}
 	if err != nil {
-		return value, nil, policyEvaluationError(err, saved, pair)
+		return value, nil, policyEvaluationError(err, saved)
 	}
 	if left := unlisted(value); left != nil {
 		return value, left, nil
 	}
-	failed, known, err := policyFilterFailure(value, values, pair)
+	failed, err := policyFilterFailure(value, values)
 	if err != nil || failed < 0 {
 		return value, nil, err
 	}
-	removed := RemovedCandidate{Reason: RemovedFilter, Expression: value.Config.Routing.Query.Filters[failed].Source, Unknown: !known}
-	if origin, found := value.Config.FilterOrigin(failed); found {
-		removed.Origin = &origin
+	origin, found := value.Config.FilterOrigin(failed)
+	if !found {
+		return value, &leftPair{}, nil
 	}
-	return value, leftBy(&d.left.routedOut, value, removed), nil
+	return value, leftBy(&d.left.routedOut, value, &origin), nil
 }
 
 // exceedsCap leaves out a pair whose policies refuse a request that asks for more than their caps (output.onExceed).
@@ -395,7 +380,7 @@ func (d *plannedDeployment) losesParameter(facts *factsCandidate, value RequestP
 		return nil
 	}
 	d.left.lacking.add(missing, origin == nil)
-	return leftBy(&d.left.lacking.by, value, RemovedCandidate{Reason: RemovedParameters, Parameters: missing.names, Origin: origin})
+	return leftBy(&d.left.lacking.by, value, origin)
 }
 
 // cannotRead leaves out a pair that cannot read an attachment of the request.
@@ -408,7 +393,7 @@ func (d *plannedDeployment) cannotRead(value RequestPolicy) *leftPair {
 		return nil
 	}
 	pairs := &d.left.attachments
-	left := &leftPair{removed: RemovedCandidate{Reason: RemovedRequest}, again: func(other RequestPolicy) {
+	left := &leftPair{again: func(other RequestPolicy) {
 		pair.policy.Versions = other.Versions
 		*pairs = append(*pairs, pair)
 	}}
@@ -439,12 +424,9 @@ func (d *plannedDeployment) cannotCheck(value RequestPolicy) *leftPair {
 // denied leaves out a pair whose policy denies the request at this time or from where it comes.
 func (d *plannedDeployment) denied(value RequestPolicy) *leftPair {
 	if refusal, refused := value.ScheduleRefusal(d.input.now); refused {
-		d.keep(d.selection, refusal)
-		origin, _ := value.Config.DenyOrigin(d.input.now)
-		return &leftPair{removed: RemovedCandidate{Reason: RemovedSchedule, Origin: &origin}}
+		return d.refused(refusal)
 	}
-	// A simulation runs from a dashboard and not from the client that sends the request, so access lists admit it.
-	if d.trace == nil {
+	if !d.input.simulated {
 		if refusal, refused := value.AccessRefusal(d.input.Arrival); refused {
 			return d.refused(refusal)
 		}
@@ -455,7 +437,7 @@ func (d *plannedDeployment) denied(value RequestPolicy) *leftPair {
 // refused leaves a pair out with the refusal that its own request would get.
 func (d *plannedDeployment) refused(err error) *leftPair {
 	d.keep(d.selection, err)
-	return &leftPair{removed: RemovedCandidate{Reason: RemovedRequest, Message: PublicError(err).Message}}
+	return &leftPair{}
 }
 
 // lacksKey reports whether a pair needs an encryption key that the request did not send. It cannot serve the request,
@@ -474,18 +456,12 @@ func (d *plannedDeployment) lacksKey(index int, value RequestPolicy) bool {
 		return false
 	}
 	d.left.keyless = append(d.left.keyless, pair)
-	removed := RemovedCandidate{Reason: RemovedEncryptionKey, Labels: missing.Labels}
 	if config != nil && config.Routing.RefusesMissingKeys() {
-		origin, found := config.MissingEncryptionKeysOrigin()
 		if len(d.left.failing) == 0 {
-			d.left.failedBy = value.refusedBy(origin, found)
+			d.left.failedBy = value.refusedBy(config.MissingEncryptionKeysOrigin())
 		}
 		d.left.failing = append(d.left.failing, pair)
-		if found {
-			removed.Origin = &origin
-		}
 	}
-	d.trace.removePair(d.selection, index, removed)
 	return true
 }
 
@@ -514,24 +490,23 @@ type leftPairs struct {
 	failedBy         billing.RefusedBy
 }
 
-// leftPair is why the policies of a group of credentials leave their pairs out.
+// leftPair says that the policies of a group of credentials leave their pairs out.
 type leftPair struct {
-	// removed is what a simulation shows.
-	removed RemovedCandidate
-	// again records the reason for one of the credentials, whose own policy has the same settings.
+	// again records the reason for one of the credentials, whose own policy has the same settings. It is nil where one
+	// record is enough.
 	again func(RequestPolicy)
 }
 
-// leftBy leaves pairs out for a setting of a policy, which joins refusals when removed names its place.
-func leftBy(refusals *[]billing.RefusedBy, value RequestPolicy, removed RemovedCandidate) *leftPair {
-	left := &leftPair{removed: removed}
-	if removed.Origin != nil {
-		left.again = func(other RequestPolicy) {
-			other.Config = value.Config
-			*refusals = appendRefusal(*refusals, other.refusedBy(*removed.Origin, true))
-		}
-		left.again(value)
+// leftBy leaves pairs out for the setting of a policy at origin, which joins refusals.
+func leftBy(refusals *[]billing.RefusedBy, value RequestPolicy, origin *policy.Origin) *leftPair {
+	if origin == nil {
+		return &leftPair{}
 	}
+	left := &leftPair{again: func(other RequestPolicy) {
+		other.Config = value.Config
+		*refusals = appendRefusal(*refusals, other.refusedBy(*origin, true))
+	}}
+	left.again(value)
 	return left
 }
 
@@ -565,11 +540,7 @@ func (p *planner) keep(selection routingSelection, err error) {
 func (p *planner) refusal() error {
 	left := &p.left
 	if len(left.failing) > 0 {
-		err := p.input.CheckRoots(left.failing, false)
-		if origin, ok := left.failing[0].Policy.MissingEncryptionKeysOrigin(); ok && p.trace != nil {
-			return &MissingKeysError{error: err, Pair: left.failing[0], Origin: origin}
-		}
-		return refusalBy(err, left.failedBy)
+		return refusalBy(p.input.CheckRoots(left.failing, false), left.failedBy)
 	}
 	if len(p.candidates.filtered) > 0 {
 		return nil
@@ -692,17 +663,12 @@ func newPlan(models []*planner, slots int, order string) (*requestPlan, error) {
 	if err := first.checkRoots(kept); err != nil {
 		return nil, err
 	}
-	if first.trace != nil {
-		first.trace.reached = reached // A simulation lists the pairs beyond too.
-		return plan, nil
-	}
 	plan.pairQueue = newPairQueue(kept, slots, order)
 	return plan, nil
 }
 
 // pairs lists the pairs in routing order: the sort orders the deployments, and a deployment's credential list orders
-// its credentials, which the sort can also rank apart. A request of one call reaches the first deployment alone, and a
-// simulation shows the others too.
+// its credentials, which the sort can also rank apart. A request of one call reaches the first deployment alone.
 func (p *planner) pairs(slots int) (pairs []orderedPair) {
 	for i, group := range p.ordered {
 		if p.preference.OneProvider && group[0].Provider != p.ordered[0][0].Provider {
@@ -716,7 +682,7 @@ func (p *planner) pairs(slots int) (pairs []orderedPair) {
 			}
 		}
 		slices.SortFunc(pairs[start:], func(a, b orderedPair) int { return a.place - b.place })
-		if slots == 1 && p.trace == nil {
+		if slots == 1 {
 			break
 		}
 	}
@@ -741,11 +707,7 @@ func (p *planner) tied(pairs []orderedPair, reached map[pairChoice]bool) error {
 		if !slices.Contains(tried[first:last+1], true) {
 			continue
 		}
-		err, ids := ambiguousError(p.ordered[first : last+1])
-		if p.trace != nil {
-			p.trace.ambiguous = ids
-		}
-		return err
+		return ambiguousError(p.ordered[first : last+1])
 	}
 	return nil
 }
@@ -763,13 +725,3 @@ func (p *planner) checkRoots(choices []pairChoice) error {
 	}
 	return p.input.CheckRoots(pairs, true)
 }
-
-// MissingKeysError locates, for a simulation, the policy that fails a request
-// for a pair whose encryption key the request did not send.
-type MissingKeysError struct {
-	error
-	Pair   PlannedPair
-	Origin policy.Origin
-}
-
-func (e *MissingKeysError) Unwrap() error { return e.error }

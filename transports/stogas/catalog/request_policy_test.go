@@ -801,12 +801,11 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 		prepared []int
 		planned  []int
 		labels   []string
-		removed  []int
 	}{
-		{name: "a shared policy's first credential", shared: true, wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
-		{name: "the first credential with its own policy", wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}, removed: []int{0}},
-		{name: "two credentials take no slot", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit"}, want: 2, prepared: []int{2}, planned: []int{2}, removed: []int{0, 1}},
-		{name: "every credential", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit", 2: "audit"}, want: -1, labels: []string{"audit", "billing"}, removed: []int{0, 1, 2}},
+		{name: "a shared policy's first credential", shared: true, wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}},
+		{name: "the first credential with its own policy", wrong: -1, missing: map[int]string{0: "billing"}, want: 1, prepared: []int{1}, planned: []int{1}},
+		{name: "two credentials take no slot", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit"}, want: 2, prepared: []int{2}, planned: []int{2}},
+		{name: "every credential", shared: true, wrong: -1, missing: map[int]string{0: "billing", 1: "audit", 2: "audit"}, want: -1, labels: []string{"audit", "billing"}},
 		{name: "a root that does not open its content", shared: true, wrong: 0, want: -2, planned: []int{0}},
 		{name: "nothing missing", shared: true, wrong: -1, want: 0, prepared: []int{0}, planned: []int{0}},
 	} {
@@ -863,18 +862,13 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 				t.Fatalf("plan check covered %v, want %v", planned, test.planned)
 			}
 			input.CheckCandidate = nil
-			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
-			var removed []int
-			for _, entry := range simulation.Removed {
-				if entry.Reason == RemovedEncryptionKey {
-					if len(entry.Labels) != 1 || entry.Labels[0] != test.missing[*entry.Credential] {
-						t.Fatalf("removal %+v does not name its label", entry)
-					}
-					removed = append(removed, *entry.Credential)
-				}
+			simulated, err := simulateCalls(t, input, "deployment:openai-gpt-5.6-sol", "")
+			var calls []int
+			for _, call := range simulated {
+				calls = append(calls, call.Credential)
 			}
-			if !slices.Equal(removed, test.removed) {
-				t.Fatalf("simulation removed %v, want %v", removed, test.removed)
+			if (err == nil) != (test.want >= 0) || test.want >= 0 && !slices.Equal(calls, test.planned) {
+				t.Fatalf("simulated calls %v, error %v, want %v", calls, err, test.planned)
 			}
 		})
 	}
@@ -883,8 +877,8 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 // A pair whose policies set routing.missingEncryptionKeys to fail fails the request without its
 // key before any pair is prepared, whether the request would call it first or only after another
 // pair, so each request of a client that forgot the key fails alike. Pairs whose policies skip
-// still leave the plan, and a credential that cannot serve the request never fails it. The
-// simulation names the policy that fails the request.
+// still leave the plan, and a credential that cannot serve the request never fails it. A
+// simulation fails as the request does.
 func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 	loadTestCatalog(t)
 	const sort = `"sort":[{"by":"model.releaseDate","direction":"desc"},{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]`
@@ -971,12 +965,8 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 				t.Fatalf("resolved %v after preparing %d pairs, %v; want labels %v", resolved, prepared, err, test.labels)
 			}
 			input.CheckCandidate = nil
-			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
-			failure := (*MissingKeysError)(nil)
-			if found := errors.As(simulation.Err, &failure); found != (test.want < 0) {
-				t.Fatalf("simulation error %v", simulation.Err)
-			} else if found && failure.Origin.Source != test.origin {
-				t.Fatalf("simulation names source %d, want %d", failure.Origin.Source, test.origin)
+			if _, simulated := simulateCalls(t, input, "deployment:openai-gpt-5.6-sol", ""); fmt.Sprint(simulated) != fmt.Sprint(err) {
+				t.Fatalf("simulation error %v, and the request's %v", simulated, err)
 			}
 		})
 	}
@@ -1241,13 +1231,13 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		{"customer encrypted", "credential.kind == 'encrypted'", []int{2}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := simulate(input(`{"routing":{"filter":"`+test.filter+`"}}`, 0, 1, 2), RouteChat, "deployment:chutes-kimi-k3", "")
+			plan := planPairs(input(`{"routing":{"fallbacks":2,"filter":"`+test.filter+`"}}`, 0, 1, 2), RouteChat, "deployment:chutes-kimi-k3", "")
 			var got []int
-			for _, pair := range simulation.Pairs {
+			for _, pair := range plan.Pairs {
 				got = append(got, pair.Credential)
 			}
 			if !slices.Equal(got, test.want) {
-				t.Fatalf("credentials %v (%v), want %v", got, simulation.Err, test.want)
+				t.Fatalf("credentials %v (%v), want %v", got, plan.Err, test.want)
 			}
 		})
 	}
@@ -1296,7 +1286,7 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := 0
-	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+	plan := planPairs(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 		OrderCredentials: func(provider schemas.ModelProvider, indexes []int, _ func() uint64) []int {
 			if provider != schemas.OpenAI || !slices.Equal(indexes, []int{0, 1, 2}) {
 				t.Fatalf("drew %s %v", provider, indexes)
@@ -1304,11 +1294,11 @@ func TestTheCredentialDrawOrdersEachDeployment(t *testing.T) {
 			asked++
 			return []int{2, 0, 1}
 		}}, RouteResponses, "deployment:openai-gpt-5.6-sol", "")
-	if simulation.Err != nil {
-		t.Fatal(simulation.Err)
+	if plan.Err != nil {
+		t.Fatal(plan.Err)
 	}
 	var got []int
-	for _, pair := range simulation.Pairs {
+	for _, pair := range plan.Pairs {
 		got = append(got, pair.Credential)
 	}
 	if !slices.Equal(got, []int{2, 0, 1}) || asked != 1 {

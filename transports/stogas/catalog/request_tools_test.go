@@ -212,15 +212,15 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		})
 	}
 
-	// A simulation sends no prompt, and policies read its tools as those of a request.
+	// Policies read the tools of a request whatever its prompt says.
 	for tool, filter := range map[string]string{
 		"":         `size(request.clientTools) == 0 && request.standardTextTokens == 0`,
 		"function": `request.clientTools == ['look']`,
 	} {
-		simulation := simulate(RequestInput{AvailableCredentials: anthropic, Policy: compile(`!request.systemMessages && ` + filter)},
+		plan := planPairs(RequestInput{AvailableCredentials: anthropic, Policy: compile(`!request.systemMessages && ` + filter)},
 			RouteResponses, "deployment:"+deployment, toolsOf(strings.Fields(tool)...))
-		if simulation.Err != nil || len(simulation.Pairs) == 0 {
-			t.Fatalf("simulation with the tool %q: %v with %d pairs", tool, simulation.Err, len(simulation.Pairs))
+		if plan.Err != nil || len(plan.Pairs) == 0 {
+			t.Fatalf("the tool %q: %v with %d pairs", tool, plan.Err, len(plan.Pairs))
 		}
 	}
 }

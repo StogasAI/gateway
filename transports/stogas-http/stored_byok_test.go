@@ -134,7 +134,7 @@ func TestReachSaysWhatKeepsACredentialFromADeployment(t *testing.T) {
 		Mode: catalog.CredentialStored, Credential: &billing.CachedCredential{Target: &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}},
 	}}}}
 	now := time.Now()
-	input := simulatedRoutingInput(snapshot, now, nil)
+	input := simulatedRoutingInput(snapshot, now)
 	input.CredentialClass = nil // which only a snapshot from the database numbers
 	if served, ok := catalog.ServedDeployments(&input, now); !ok || !slices.Equal(served, withReason(europe, "")) {
 		t.Fatalf("the key serves %v, and the credential reaches %v", served, withReason(europe, ""))

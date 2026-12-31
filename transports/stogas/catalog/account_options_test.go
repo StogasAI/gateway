@@ -154,14 +154,14 @@ func TestSortRanksCredentialsOfOneDeploymentBeforeTheirListOrder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+		plan := planPairs(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
 			RouteResponses, "deployment:openai-gpt-5.6-sol", "")
-		if simulation.Err != nil {
-			t.Fatal(simulation.Err)
+		if plan.Err != nil {
+			t.Fatal(plan.Err)
 		}
 		var got []int
-		for _, pair := range simulation.Pairs {
+		for _, pair := range plan.Pairs {
 			got = append(got, pair.Credential)
 		}
 		return got
@@ -187,14 +187,16 @@ func TestASortReachesACredentialBehindThreeWithOtherOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
+	plan := planPairs(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1, 2, 3}},
 		CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string { return held[index] }},
 		RouteResponses, "deployment:openai-gpt-5.6-sol", "")
-	if simulation.Err != nil {
-		t.Fatal(simulation.Err)
+	if plan.Err != nil {
+		t.Fatal(plan.Err)
 	}
-	if len(simulation.Pairs) != 4 || simulation.Pairs[0].Credential != 3 {
-		t.Fatalf("pairs %+v, want four with the credential that keeps nothing first", simulation.Pairs)
+	// The other three differ in no fact that the sort reads, so they follow in the order of the list, as far as the
+	// request can reach.
+	if got, want := describePairs(plan.Pairs), []string{"openai-gpt-5.6-sol#3", "openai-gpt-5.6-sol#0", "openai-gpt-5.6-sol#1"}; !slices.Equal(got, want) {
+		t.Fatalf("pairs %v, want %v", got, want)
 	}
 }
 
@@ -289,7 +291,7 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 	loadTestCatalog(t)
 	compile := func(filter string) *policy.Config {
 		t.Helper()
-		document, _ := json.Marshal(map[string]any{"routing": map[string]string{"filter": filter}})
+		document, _ := json.Marshal(map[string]any{"routing": map[string]any{"fallbacks": 2, "filter": filter}})
 		source, err := policy.CompileSource(document)
 		if err != nil {
 			t.Fatal(err)
@@ -332,14 +334,14 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 			tools: []string{"web_fetch"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := simulate(input(compile(test.filter)), RouteResponses, test.model, toolsOf(test.tools...))
+			plan := planPairs(input(compile(test.filter)), RouteResponses, test.model, toolsOf(test.tools...))
 			var got []int
-			for _, pair := range simulation.Pairs {
+			for _, pair := range plan.Pairs {
 				got = append(got, pair.Credential)
 			}
 			slices.Sort(got)
 			if !slices.Equal(got, test.want) {
-				t.Fatalf("credentials %v (%v), want %v", got, simulation.Err, test.want)
+				t.Fatalf("credentials %v (%v), want %v", got, plan.Err, test.want)
 			}
 		})
 	}

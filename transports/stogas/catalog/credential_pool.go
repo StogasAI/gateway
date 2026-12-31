@@ -98,6 +98,19 @@ func (p *credentialPool) holding(holders []billing.CredentialHolder, deployment 
 	return places, len(held) < served
 }
 
+// What keeps a credential from a deployment before any policy reads the pair.
+const (
+	// Stogas does not serve the deployment with the credential's kind: a customer's own, or
+	// Stogas's account.
+	RemovedCredentialKind = "credential_kind"
+	// The credential's provider account has no matching deployment.
+	RemovedCredentialTarget = "credential_target"
+	// The credential's owner says that its provider account cannot call the deployment.
+	RemovedModelAccess = "model_access"
+	// The credential does not hold an account option that the deployment requires.
+	RemovedAccountOption = "account_option"
+)
+
 // credentialReach is what a credential can do for a deployment before any policy reads the pair.
 type credentialReach struct {
 	// removed names the step that keeps the credential from the deployment, or "".

@@ -145,30 +145,6 @@ func (c *Config) ASCIIOrigin() (Origin, bool) {
 	})
 }
 
-// FallbackOrderOrigin locates the policy, or the matched rule, that sets the composed fallback
-// order.
-func (c *Config) FallbackOrderOrigin() (Origin, bool) {
-	if index := c.fallbackOrderSource(c.sources); index >= 0 {
-		return c.origin(index), true
-	}
-	return Origin{}, false
-}
-
-// ReplacedDefault is a setting of a matched default rule that a requirement of
-// the same kind, or a nearer policy's default, replaces on one activated request
-// and deployment.
-type ReplacedDefault struct {
-	// Setting names the setting as policies write it, such as routing.retries.
-	Setting string
-	// Default locates the default rule.
-	Default Origin
-	// By locates the first requirement in the chain that sets the same kind:
-	// a policy's own settings, or a required rule that matched. Without a
-	// requirement, it locates the nearest default. Others counts the rest.
-	By     Origin
-	Others int
-}
-
 type replaceableSetting struct {
 	name string
 	kind Permission
@@ -189,47 +165,6 @@ var replaceableSettings = func() []replaceableSetting {
 	slices.SortFunc(settings, func(a, b replaceableSetting) int { return strings.Compare(a.name, b.name) })
 	return settings
 }()
-
-// ReplacedDefaults lists, on an activated request, each setting of a matched
-// default rule that a requirement or a nearer default replaces, by rule in the chain's order. It
-// says for one request and deployment what the policy page can say only of
-// every request.
-func (c *Config) ReplacedDefaults() []ReplacedDefault {
-	if c == nil {
-		return nil
-	}
-	var out []ReplacedDefault
-	for i, entry := range c.sources {
-		replaced := entry.Value.settings &^ c.allowedSettings(entry.Value)
-		if !entry.Value.defaultSettings || replaced == 0 {
-			continue
-		}
-		for _, setting := range replaceableSettings {
-			if replaced&setting.kind == 0 {
-				continue
-			}
-			required := c.requiredSettings&setting.kind != 0
-			found := ReplacedDefault{Setting: setting.name, Default: c.origin(i), Others: -1}
-			for j, by := range c.sources {
-				if by.Value.settings&setting.kind == 0 || by.Value.defaultSettings == required ||
-					!required && by.Value.yielded&setting.kind != 0 {
-					continue
-				}
-				if origin := c.origin(j); found.Others < 0 || origin.before(found.By) {
-					found.By = origin
-				}
-				found.Others++
-			}
-			out = append(out, found)
-		}
-	}
-	return out
-}
-
-// SortOrigins locates the policy, and for a default ordering its rule, that
-// sets each composed routing.sort criterion. The first RequiredSorts are
-// required; the rest are defaults.
-func (c *Config) SortOrigins() []Origin { return c.sortOrigins }
 
 // RequestOrigin locates the first policy whose delegation.requests leaves out a section that the
 // request sets. None does when the policies above withhold it from the only policy that lists it.

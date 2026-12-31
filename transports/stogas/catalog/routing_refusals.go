@@ -167,22 +167,10 @@ func (l *lackedParameters) refusal() APIError {
 	return public
 }
 
-// WorkLimitError is the refusal of a request whose policies exceeded a work
-// limit, with the policy that it names for a simulation.
-type WorkLimitError struct {
-	APIError
-	Origin policy.Origin
-	// Pair is the candidate whose policies Origin counts, or nil for the
-	// key's own policies, which order every candidate.
-	Pair *PlannedPair
-}
-
-func (e *WorkLimitError) Unwrap() error { return e.APIError }
-
 // policyEvaluationError makes an evaluation failure of value's policies a public error.
 // A work limit names the policy to simplify, unless that is the policy of a
 // credential that value does not hold.
-func policyEvaluationError(err error, value RequestPolicy, pair *PlannedPair) error {
+func policyEvaluationError(err error, value RequestPolicy) error {
 	public := APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Code: "invalid_request", Message: err.Error()}
 	if unknown := (*policy.UnknownConditionError)(nil); value.Config != nil && errors.As(err, &unknown) {
 		public.RefusedBy = value.refusedBy(unknown.Origin, true)
@@ -203,5 +191,5 @@ func policyEvaluationError(err error, value RequestPolicy, pair *PlannedPair) er
 		public.Message = fmt.Sprintf("The %s policy exceeded its limit of 100,000 work units. Simplify its expressions.", scope)
 	}
 	public.RefusedBy = value.refusedBy(origin, true)
-	return &WorkLimitError{APIError: public, Origin: origin, Pair: pair}
+	return public
 }

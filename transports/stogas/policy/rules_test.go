@@ -472,8 +472,8 @@ func TestRoutingOrderingsStack(t *testing.T) {
 						sortBy = append(sortBy, criterion.By)
 					}
 				}
-				if !slices.Equal(sortBy, test.sortBy) || !slices.Equal(config.SortOrigins(), test.origins) || config.RequiredSorts() != test.required {
-					t.Fatalf("sort %q from %v, %d required", sortBy, config.SortOrigins(), config.RequiredSorts())
+				if !slices.Equal(sortBy, test.sortBy) || !slices.Equal(config.sortOrigins, test.origins) || config.RequiredSorts() != test.required {
+					t.Fatalf("sort %q from %v, %d required", sortBy, config.sortOrigins, config.RequiredSorts())
 				}
 			}
 		})
@@ -521,14 +521,14 @@ func TestFourFoldersRankByLevel(t *testing.T) {
 	if want := []string{"model.id", "deployment.id", "provider.id", "random()", "route.id"}; !slices.Equal(sortBy, want) {
 		t.Fatalf("sort %q, want %q", sortBy, want)
 	}
-	if want := []Origin{{Source: 2}, {Source: 4}, {Source: 8}, {Source: 3, Rule: "d"}, {Source: 1, Rule: "d"}}; !slices.Equal(combined.SortOrigins(), want) || combined.RequiredSorts() != 3 {
-		t.Fatalf("origins %v, %d required", combined.SortOrigins(), combined.RequiredSorts())
+	if want := []Origin{{Source: 2}, {Source: 4}, {Source: 8}, {Source: 3, Rule: "d"}, {Source: 1, Rule: "d"}}; !slices.Equal(combined.sortOrigins, want) || combined.RequiredSorts() != 3 {
+		t.Fatalf("origins %v, %d required", combined.sortOrigins, combined.RequiredSorts())
 	}
 	if combined.Routing.Affinity != "conversation" {
 		t.Fatalf("affinity %q, want the innermost default", combined.Routing.Affinity)
 	}
-	if origin, _ := combined.FallbackOrderOrigin(); combined.Routing.FallbackOrder != FallbackOrderCredentials || origin.Source != 2 {
-		t.Fatalf("fallback order %q from %v, want the outermost folder that sets one", combined.Routing.FallbackOrder, origin)
+	if combined.Routing.FallbackOrder != FallbackOrderCredentials {
+		t.Fatalf("fallback order %q, want that of the outermost folder that sets one", combined.Routing.FallbackOrder)
 	}
 }
 
@@ -689,10 +689,10 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := required.SortOrigins(); !slices.Equal(got, []Origin{{Source: 1}}) || required.RequiredSorts() != 1 {
+	if got := required.sortOrigins; !slices.Equal(got, []Origin{{Source: 1}}) || required.RequiredSorts() != 1 {
 		t.Fatalf("required order origins %v", got)
 	}
-	if got := active.SortOrigins(); !slices.Equal(got, []Origin{{Source: 0, Rule: "order"}}) || active.RequiredSorts() != 0 {
+	if got := active.sortOrigins; !slices.Equal(got, []Origin{{Source: 0, Rule: "order"}}) || active.RequiredSorts() != 0 {
 		t.Fatalf("default order origins %v", got)
 	}
 	if got := located(required.FallbacksOrigin()); got != "0 false" {
@@ -712,67 +712,6 @@ func TestOriginsLocateTheDecidingPolicyAndRule(t *testing.T) {
 		index, known, err := query.FirstFailure(test.values)
 		if err != nil || index != test.index || known != test.known {
 			t.Fatalf("first failure for %v = %d known %v: %v", test.values, index, known, err)
-		}
-	}
-}
-
-// A routing simulation shows, for each deployment that a request tries, which settings of the
-// matched default rules a requirement or a nearer default replaces there, and which one does.
-func TestReplacedDefaultsNameTheRequirementOnEachDeployment(t *testing.T) {
-	fixture, _ := loadWebcryptoFixture(t)
-	envelope, err := json.Marshal(fixture.Envelope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	org := ruleSource(t, `{"textExtraction":{"text":"always"},"rules":{`+
-		`"base":{"mode":"default","input":{"asciiOnly":true},"textExtraction":{"text":"off"},"redaction":{"presets":["email_address"]},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}},`+
-		`"strict_openai":{"when":"provider.id == 'openai'","redaction":{"presets":["credit_card_number"]}}}}`)
-	folder := ruleSource(t, `{"rules":{`+
-		`"openai_too":{"when":"provider.id == 'openai'","redaction":{"presets":["phone_number"]}},`+
-		`"private":{"mode":"default","when":"provider.id != 'openai'","redaction":{"encrypted":`+string(envelope)+`}},`+
-		`"never":{"mode":"default","when":"provider.id == 'none'","timeouts":{"outputIdleSeconds":5}}}}`)
-	key := ruleSource(t, `{"routing":{"retries":0,"sort":[{"by":"provider.id","direction":"desc"}]},"rules":{`+
-		`"chutes_redaction":{"when":"provider.id == 'chutes'","redaction":{}}}}`)
-	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: FolderScope, Value: folder}, {Scope: KeyScope, Value: key}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Before activation no rule has matched, so nothing is replaced yet.
-	if got := combined.ReplacedDefaults(); got != nil {
-		t.Fatalf("replaced before activation: %+v", got)
-	}
-	textExtraction := ReplacedDefault{Setting: "textExtraction.text", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0}}
-	retries := ReplacedDefault{Setting: "routing.retries", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 2}}
-	for provider, want := range map[string][]ReplacedDefault{
-		// Two required rules replace the default redaction; the first in the chain is named. The
-		// unmatched default sets nothing, and orderings and input, which no requirement sets, stay.
-		"openai": {
-			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 0, Rule: "strict_openai"}, Others: 1},
-			retries, textExtraction,
-		},
-		// No requirement sets redaction, so the folder's encrypted default replaces the organization's.
-		"anthropic": {
-			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 1, Rule: "private"}},
-			retries, textExtraction,
-		},
-		// An empty redaction replaces each default redaction, encrypted or not.
-		"chutes": {
-			{Setting: "redaction", Default: Origin{Source: 0, Rule: "base"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
-			retries, textExtraction,
-			{Setting: "redaction", Default: Origin{Source: 1, Rule: "private"}, By: Origin{Source: 2, Rule: "chutes_redaction"}},
-		},
-	} {
-		active, err := combined.Activate(ruleValues{"provider.id": {Type: "string", String: provider}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := active.ReplacedDefaults(); !slices.Equal(got, want) {
-			t.Errorf("%s: replaced %+v, want %+v", provider, got, want)
-		}
-		// What the list names is what composition dropped.
-		replaced := slices.ContainsFunc(active.ReplacedDefaults(), func(r ReplacedDefault) bool { return r.Default.Rule == "private" })
-		if opaque := len(active.ActiveEncryptedSections) > 0; provider != "openai" && opaque == replaced {
-			t.Errorf("%s: encrypted default applies %v, listed as replaced %v", provider, opaque, replaced)
 		}
 	}
 }
@@ -1445,10 +1384,6 @@ func TestTheBroadestPolicyDecidesTheFallbackOrder(t *testing.T) {
 		if got := config.Routing.FallbackOrder; got != test.want {
 			t.Fatalf("organization %q, folder %q, key %q: order %q, want %q", test.organization, test.folder, test.key, got, test.want)
 		}
-		origin, set := config.FallbackOrderOrigin()
-		if wantSource := slices.IndexFunc([]string{test.organization, test.folder, test.key}, func(order string) bool { return order != "" }); set != (wantSource >= 0) || set && origin.Source != wantSource {
-			t.Fatalf("organization %q, folder %q, key %q: origin %+v, set %v", test.organization, test.folder, test.key, origin, set)
-		}
 	}
 	// A rule may set the order when its condition reads the request alone.
 	if _, err := CompileSource([]byte(`{"rules":{"long":{"when":"request.interface == 'responses'","routing":{"fallbackOrder":"deployments"}}}}`)); err != nil {
@@ -1485,20 +1420,18 @@ func TestAMatchedRuleSetsTheFallbackOrderAtItsPolicysPlace(t *testing.T) {
 	type policy struct{ own, rule string }
 	for _, test := range []struct {
 		organization, folder, key policy
-		interface_                string
-		want                      string
-		origin                    Origin
+		interface_, want          string
 	}{
 		// The organization's rule decides over the key's own order.
-		{policy{}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderDeployments, Origin{Source: 2}},
-		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials, Origin{Source: 0, Rule: "responses"}},
-		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderDeployments, Origin{Source: 2}},
+		{policy{}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderDeployments},
+		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials},
+		{policy{"", FallbackOrderCredentials}, policy{}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderDeployments},
 		// A rule replaces its own policy's order for the requests it matches.
-		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials, Origin{Source: 1, Rule: "responses"}},
-		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderFailure, Origin{Source: 1}},
+		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "responses", FallbackOrderCredentials},
+		{policy{}, policy{FallbackOrderFailure, FallbackOrderCredentials}, policy{FallbackOrderDeployments, ""}, "messages", FallbackOrderFailure},
 		// A narrower policy's rule gives way to a broader policy's own order.
-		{policy{}, policy{FallbackOrderFailure, ""}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderFailure, Origin{Source: 1}},
-		{policy{}, policy{}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderCredentials, Origin{Source: 2, Rule: "responses"}},
+		{policy{}, policy{FallbackOrderFailure, ""}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderFailure},
+		{policy{}, policy{}, policy{"", FallbackOrderCredentials}, "responses", FallbackOrderCredentials},
 	} {
 		combined, err := ComposeSources([]ScopedSource{
 			{Scope: OrganizationScope, Value: order(test.organization.own, test.organization.rule)},
@@ -1512,9 +1445,8 @@ func TestAMatchedRuleSetsTheFallbackOrderAtItsPolicysPlace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		origin, set := active.FallbackOrderOrigin()
-		if active.Routing.FallbackOrder != test.want || !set || origin != test.origin {
-			t.Fatalf("%+v: order %q from %+v (%v), want %q from %+v", test, active.Routing.FallbackOrder, origin, set, test.want, test.origin)
+		if active.Routing.FallbackOrder != test.want {
+			t.Fatalf("%+v: order %q, want %q", test, active.Routing.FallbackOrder, test.want)
 		}
 	}
 }

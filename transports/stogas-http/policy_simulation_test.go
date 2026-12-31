@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
@@ -24,23 +25,25 @@ func simulationTaken(t *testing.T, body string) bool {
 	return testResponse(ctx).Code != http.StatusBadRequest
 }
 
-func TestPolicySimulationTakesARequestWithoutItsPrompt(t *testing.T) {
+func TestPolicySimulationTakesAModelAndADraft(t *testing.T) {
 	for _, test := range []struct {
 		name, body string
 		valid      bool
 	}{
-		{"no request", `{"interface":"responses"}`, true},
-		{"a null request", `{"interface":"messages","request":null}`, true},
-		{"settings and tools", `{"interface":"responses","request":{"model":"gpt-5.6-sol","temperature":0.2,"tools":[{"type":"web_search"}]}}`, true},
-		{"input", `{"interface":"responses","request":{"input":"hi"}}`, false},
-		{"instructions", `{"interface":"responses","request":{"instructions":"Be brief."}}`, false},
-		{"messages of Chat Completions", `{"interface":"chat_completions","request":{"messages":[]}}`, false},
-		{"messages of Messages", `{"interface":"messages","request":{"messages":[]}}`, false},
-		{"a system prompt", `{"interface":"messages","request":{"system":"Be brief."}}`, false},
-		{"encryption keys", `{"interface":"responses","request":{"encryption_keys":{}}}`, false},
-		{"a request that is no object", `{"interface":"responses","request":"hi"}`, false},
-		{"a setting beside the request", `{"interface":"responses","model":"gpt-5.6-sol"}`, false},
-		{"another interface", `{"interface":"embeddings","request":{}}`, false},
+		{"nothing", `{}`, true},
+		{"a model", `{"model":"gpt-5.6-sol"}`, true},
+		{"a draft", `{"policy":{"scope":"key","id":"key-1","config":{"routing":{"retries":1}}}}`, true},
+		{"a draft that empties its policy", `{"policy":{"scope":"organization","id":"org-1","config":null}}`, true},
+		{"a model and a draft", `{"model":"group:claude","policy":{"scope":"credential","id":"byok-1","config":{}}}`, true},
+		{"a model that is no text", `{"model":5}`, false},
+		{"a draft that is no object", `{"policy":"key"}`, false},
+		{"a draft of an unknown scope", `{"policy":{"scope":"team","id":"team-1","config":{}}}`, false},
+		{"a draft without an ID", `{"policy":{"scope":"key","config":{}}}`, false},
+		{"a draft whose ID is too long", `{"policy":{"scope":"key","id":"` + strings.Repeat("k", 65) + `","config":{}}}`, false},
+		{"a draft without its config", `{"policy":{"scope":"key","id":"key-1"}}`, false},
+		{"a field that a draft lacks", `{"policy":{"scope":"key","id":"key-1","config":{},"name":"Checkout"}}`, false},
+		{"a whole request", `{"request":{"model":"gpt-5.6-sol"}}`, false},
+		{"a request's settings", `{"model":"gpt-5.6-sol","temperature":0.2}`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if valid := simulationTaken(t, test.body); valid != test.valid {

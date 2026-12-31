@@ -212,41 +212,30 @@ func TestEffectiveDataHandlingOnlyWorsens(t *testing.T) {
 func TestRoutingPrefersDeploymentsThatTakeEveryTool(t *testing.T) {
 	loadTestCatalog(t)
 	aws := map[string][]int{"aws": {0}}
-	simulation := simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "claude-fable-5-1", toolsOf("function", "web_fetch_20250910"))
-	if simulation.Err != nil {
-		t.Fatal(simulation.Err)
+	plan := planPairs(RequestInput{AvailableCredentials: aws}, RouteResponses, "claude-fable-5-1", toolsOf("function", "web_fetch_20250910"))
+	if plan.Err != nil {
+		t.Fatal(plan.Err)
 	}
 	var served []string
-	for _, pair := range simulation.Pairs {
+	for _, pair := range plan.Pairs {
 		served = append(served, pair.Deployment.ID)
 	}
 	if !slices.Equal(served, []string{"aws-claude-fable-5-1-anthropic-hosted"}) {
 		t.Fatalf("pairs %v", served)
 	}
-	var removed []string
-	for _, entry := range simulation.Removed {
-		if entry.Reason == RemovedHostedTool && slices.Equal(entry.Tools, []string{"web_fetch_20250910"}) {
-			removed = append(removed, entry.Deployment)
-		}
-	}
-	slices.Sort(removed)
-	if !slices.Equal(removed, []string{"aws-claude-fable-5-1", "aws-claude-fable-5-1-us"}) {
-		t.Fatalf("removed %v from %+v", removed, simulation.Removed)
-	}
-
 	for choice, want := range map[string]string{
 		"": "", `,"tool_choice":"auto"`: "", `,"tool_choice":"none"`: "",
 		`,"tool_choice":"required"`:            "No deployment for this request runs web_fetch or web_search, which tool_choice asks for. Change tool_choice or choose another model.",
 		`,"tool_choice":{"type":"web_search"}`: "No deployment for this request runs web_search, which tool_choice asks for. Change tool_choice or choose another model.",
 	} {
-		simulation = simulate(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", toolsOf("web_fetch", "web_search")+choice)
+		plan = planPairs(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", toolsOf("web_fetch", "web_search")+choice)
 		if want == "" {
-			if simulation.Err != nil || len(simulation.Pairs) != 1 || len(describeRemovals(simulation.Removed)) != 0 {
-				t.Errorf("tool_choice %s: %v, pairs %v, removed %v", choice, simulation.Err, simulation.Pairs, describeRemovals(simulation.Removed))
+			if plan.Err != nil || len(plan.Pairs) != 1 {
+				t.Errorf("tool_choice %s: %v, pairs %v", choice, plan.Err, describePairs(plan.Pairs))
 			}
 			continue
 		}
-		if refusal := PublicError(simulation.Err); refusal.Code != "unsupported_tool" || refusal.Param != "tool_choice" || refusal.Message != want {
+		if refusal := PublicError(plan.Err); refusal.Code != "unsupported_tool" || refusal.Param != "tool_choice" || refusal.Message != want {
 			t.Errorf("tool_choice %s: %+v", choice, refusal)
 		}
 	}
@@ -405,10 +394,10 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := simulate(RequestInput{AvailableCredentials: credentials, CredentialTarget: test.eligible}, RouteResponses, "claude-haiku-4-5",
+			plan := planPairs(RequestInput{AvailableCredentials: credentials, CredentialTarget: test.eligible}, RouteResponses, "claude-haiku-4-5",
 				toolsOf("web_fetch")+`,"tool_choice":{"type":"web_fetch"}`)
-			if simulation.Err == nil || PublicError(simulation.Err).Message != test.want {
-				t.Fatalf("error %v, want %q", simulation.Err, test.want)
+			if plan.Err == nil || PublicError(plan.Err).Message != test.want {
+				t.Fatalf("error %v, want %q", plan.Err, test.want)
 			}
 		})
 	}
@@ -589,11 +578,11 @@ func TestSimulationsRouteAForcedToolAsRequestsDo(t *testing.T) {
 		`{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"look"}]}`: false,
 	} {
 		for model, forced := range map[string]bool{"anthropic-claude-opus-5-5": false, "anthropic-claude-haiku-5-5": true} {
-			simulation := simulate(input, RouteResponses, "deployment:"+model, toolsOf("function")+`,"tool_choice":`+choice)
-			if (simulation.Err == nil) != (takes || forced) {
-				t.Errorf("%s with tool_choice %s: %v", model, choice, simulation.Err)
+			plan := planPairs(input, RouteResponses, "deployment:"+model, toolsOf("function")+`,"tool_choice":`+choice)
+			if (plan.Err == nil) != (takes || forced) {
+				t.Errorf("%s with tool_choice %s: %v", model, choice, plan.Err)
 			}
-			if refusal := PublicError(simulation.Err); simulation.Err != nil && refusal.Param != "tool_choice" {
+			if refusal := PublicError(plan.Err); plan.Err != nil && refusal.Param != "tool_choice" {
 				t.Errorf("%s with tool_choice %s fails with %+v", model, choice, refusal)
 			}
 		}
@@ -618,15 +607,15 @@ func TestSimulationsReadHostedToolsAsRequestsDo(t *testing.T) {
 		{"function tools alone", toolsOf("function") + `,"tool_choice":"auto"`, "anthropic-claude-fable-5-1-us"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			simulation := simulate(input, RouteResponses, "claude-fable-5-1", test.settings)
+			plan := planPairs(input, RouteResponses, "claude-fable-5-1", test.settings)
 			got := ""
-			if simulation.Err != nil {
-				got = PublicError(simulation.Err).Code
+			if plan.Err != nil {
+				got = PublicError(plan.Err).Code
 			} else {
-				got = simulation.Pairs[0].Deployment.ID
+				got = plan.Pairs[0].Deployment.ID
 			}
 			if got != test.want {
-				t.Fatalf("got %s (%v), want %s", got, simulation.Err, test.want)
+				t.Fatalf("got %s (%v), want %s", got, plan.Err, test.want)
 			}
 		})
 	}

@@ -2,8 +2,6 @@ package catalog
 
 import (
 	"net/netip"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
@@ -98,7 +96,6 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 		Transport: policy.TransportE2EE, KeyExchange: policy.KeyExchangeMLKEM1024P384, Authentication: policy.AuthenticationSecret}
 	for _, test := range []struct {
 		name, document string
-		removed        []string
 		code           string
 		// refused is the error of a request that arrives as the simulation did, where the two differ.
 		refused string
@@ -106,28 +103,22 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 		{name: "lists that refuse the arrival", refused: "country_denied",
 			document: `{"rules":{"home":{"when":"provider.id == 'openai'","access":{"countries":{"allow":["eu"]},"transports":{"deny":["e2ee"]},"authentication":{"deny":["secret"]},"keyExchanges":{"allow":["secp384r1"]}}}}}`},
 		{name: "a condition that reads the country", code: "model_unavailable",
-			document: `{"rules":{"outside":{"when":"!('eu' in request.clientWithin)","routing":{"filter":"provider.id == 'azure'"}}}}`,
-			removed:  []string{"filter openai/openai-gpt-5.6-sol#0 @0outside provider.id == 'azure'"}},
+			document: `{"rules":{"outside":{"when":"!('eu' in request.clientWithin)","routing":{"filter":"provider.id == 'azure'"}}}}`},
 		{name: "a filter that reads the connection",
 			document: `{"routing":{"filter":"request.transport == 'e2ee' && request.authentication == 'secret'"}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{Policy: compose(test.document), Arrival: own, AvailableCredentials: map[string][]int{"openai": {0}}}
-			simulation := simulate(input, RouteChat, "deployment:openai-gpt-5.6-sol", "")
-			if got := describeRemovals(simulation.Removed); !slices.Equal(got, test.removed) {
-				t.Errorf("removed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(test.removed, "\n"))
+			const model = "deployment:openai-gpt-5.6-sol"
+			_, err := simulateCalls(t, input, model, "")
+			if code := PublicError(err).Code; err != nil && code != test.code || err == nil && test.code != "" {
+				t.Fatalf("error %v, want %q", err, test.code)
 			}
-			if code := PublicError(simulation.Err).Code; simulation.Err != nil && code != test.code || simulation.Err == nil && test.code != "" {
-				t.Fatalf("error %v, want %q", simulation.Err, test.code)
-			}
+			plan := planPairs(input, RouteResponses, model, "")
 			if test.refused == "" {
-				checkRequestPaths(t, simulation, input, RouteChat, "deployment:openai-gpt-5.6-sol", "", test.code)
-				return
-			}
-			input.Path = "/v1/chat/completions"
-			input.Body = []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
-			if _, err := ResolveRequest(input); PublicError(err).Code != test.refused {
-				t.Errorf("request error %v, want %q", err, test.refused)
+				checkRequestPaths(t, plan, input, RouteResponses, model, "")
+			} else if PublicError(plan.Err).Code != test.refused {
+				t.Errorf("request error %v, want %q", plan.Err, test.refused)
 			}
 		})
 	}

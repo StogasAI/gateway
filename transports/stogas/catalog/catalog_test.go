@@ -695,12 +695,12 @@ func TestModelsMadeFromAnother(t *testing.T) {
 				Policy:               composedPolicy(t, `{"routing":{"fallbacks":2,`+test.routing+`}}`),
 				AvailableCredentials: map[string][]int{"chutes": {0}},
 			}
-			simulation := simulate(input, RouteChat, test.model, "")
-			if got := describePairs(simulation.Pairs); !slices.Equal(got, test.want) {
-				t.Fatalf("pairs %v, want %v (error %v)", got, test.want, simulation.Err)
+			plan := planPairs(input, RouteChat, test.model, "")
+			if got := describePairs(plan.Pairs); !slices.Equal(got, test.want) {
+				t.Fatalf("pairs %v, want %v (error %v)", got, test.want, plan.Err)
 			}
-			if code := PublicError(simulation.Err).Code; test.want == nil && code != ErrModelUnavailable.Code {
-				t.Fatalf("error %v, want the code %s", simulation.Err, ErrModelUnavailable.Code)
+			if code := PublicError(plan.Err).Code; test.want == nil && code != ErrModelUnavailable.Code {
+				t.Fatalf("error %v, want the code %s", plan.Err, ErrModelUnavailable.Code)
 			}
 		})
 	}
@@ -726,12 +726,12 @@ func TestPoliciesNameOriginsThatStogasDoesNotServe(t *testing.T) {
 		`'Mistral.AI' in model.originAuthorIds`:    true,
 		`!('Mistral.AI' in model.originAuthorIds)`: false,
 	} {
-		simulation := simulate(RequestInput{
+		plan := planPairs(RequestInput{
 			Policy:               composedPolicy(t, `{"routing":{"filter":"`+expression+`"}}`),
 			AvailableCredentials: map[string][]int{"chutes": {0}},
 		}, RouteChat, id, "")
-		if admitted := len(simulation.Pairs) == 1; admitted != admits {
-			t.Errorf("%s admits the model: %t, want %t (error %v)", expression, admitted, admits, simulation.Err)
+		if admitted := len(plan.Pairs) == 1; admitted != admits {
+			t.Errorf("%s admits the model: %t, want %t (error %v)", expression, admitted, admits, plan.Err)
 		}
 	}
 }

@@ -110,7 +110,17 @@ func planInputRoutes(input RequestInput, route Route) (*requestPlan, error) {
 
 // planRoutes runs the routing steps that every interface and a simulation share, from the
 // request policy to catalog selection and the pair plan.
-func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (plan *requestPlan, err error) {
+func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (*requestPlan, error) {
+	planner, err := readRoutes(input, route, rawData)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planner.planModels()
+	return plan, planner.variants.settingItems.clientError(err, rawData)
+}
+
+// readRoutes reads from a request's fields what its plan needs.
+func readRoutes(input RequestInput, route Route, rawData map[string]json.RawMessage) (planner *groupPlanner, err error) {
 	var taken settingItems
 	defer func() { err = taken.clientError(err, rawData) }()
 	own := ownParams(rawData)
@@ -190,11 +200,11 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	}
 	query := routingQuery{
 		now: input.now, state: input.state, route: route, variant: asked, throughResponses: throughResponses,
-		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget, trace: input.trace,
+		credentials: input.AvailableCredentials, policy: input.Policy, versions: input.PolicyVersions, budget: input.policyBudget,
 	}
 	pdfTime := inputfiles.PDFTime
-	planner := groupPlanner{
-		input: input, own: own, preference: providerPreference, bridgeGap: bridgeGap, tools: readBuiltInTools(route, rawData, input),
+	planner = &groupPlanner{
+		input: input, own: own, models: models, query: query, preference: providerPreference, bridgeGap: bridgeGap, tools: readBuiltInTools(route, rawData, input),
 		variants: requestVariants{
 			base: RequestPolicy{Config: input.Policy, Versions: input.PolicyVersions, RedactionPolicy: input.RedactionPolicy, LoadRedactionPolicy: input.LoadRedactionPolicy},
 			load: input.CredentialPolicy, requestPolicy: requestPolicy, names: input.state.policyNames(), policies: map[credentialCandidate]requestPolicyResult{}, applied: map[*policy.Config]requestPolicyResult{},
@@ -210,7 +220,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if route == RouteResponses {
 		planner.variants.ciphertexts = boundCiphertexts(rawData["input"])
 	}
-	return planner.planModels(models, query)
+	return planner, nil
 }
 
 func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, error) {

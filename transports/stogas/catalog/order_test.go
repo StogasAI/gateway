@@ -1008,15 +1008,15 @@ func TestSortCriteriaCombineDeploymentAndCredentialFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
-		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
+		plan := planPairs(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
 			CredentialKind: func(provider schemas.ModelProvider, index int) string { return kinds[provider][index] }},
 			RouteResponses, "gpt-5.6-sol", "")
 		var got []string
-		for _, pair := range simulation.Pairs {
+		for _, pair := range plan.Pairs {
 			got = append(got, string(pair.Provider)+" "+kinds[pair.Provider][pair.Credential])
 		}
-		if simulation.Err != nil || !slices.Equal(got, test.want) {
-			t.Fatalf("%s: order %v (%v), want %v", test.name, got, simulation.Err, test.want)
+		if plan.Err != nil || !slices.Equal(got, test.want) {
+			t.Fatalf("%s: order %v (%v), want %v", test.name, got, plan.Err, test.want)
 		}
 	}
 }
@@ -1038,14 +1038,14 @@ func TestASortExpressionThatReadsTheRequestOrdersEachRequestItsOwnWay(t *testing
 		RouteResponses: {schemas.OpenAI, schemas.Azure},
 		RouteChat:      {schemas.Azure, schemas.OpenAI},
 	} {
-		simulation := simulate(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}}},
+		plan := planPairs(RequestInput{Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}}},
 			route, "gpt-5.6-sol", "")
 		var got []schemas.ModelProvider
-		for _, pair := range simulation.Pairs {
+		for _, pair := range plan.Pairs {
 			got = append(got, pair.Provider)
 		}
-		if simulation.Err != nil || !slices.Equal(got, want) {
-			t.Fatalf("%s: order %v (%v), want %v", route, got, simulation.Err, want)
+		if plan.Err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: order %v (%v), want %v", route, got, plan.Err, want)
 		}
 	}
 	if _, err := policy.CompileSource([]byte(`{"rules":{"r":{"when":"request.interface == 'responses'","mode":"default","routing":{"sort":[{"order":["provider:openai"]}]}}}}`)); err == nil {

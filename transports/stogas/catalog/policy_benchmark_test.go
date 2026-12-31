@@ -282,7 +282,7 @@ func finalizeRoutingCandidates(resolved []*ResolvedRequest, config *policy.Confi
 	for _, candidate := range resolved {
 		values := newResolvedPolicyValues(candidate, CredentialStored)
 		value := RequestPolicy{Config: config}
-		failed, _, err := policyFilterFailure(value, values, nil)
+		failed, err := policyFilterFailure(value, values)
 		if err != nil {
 			return nil, err
 		}

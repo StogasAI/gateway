@@ -135,7 +135,7 @@ func (s *Server) reachStoredByok(ctx *requestContext) {
 		grant.Provider: {{Mode: catalog.CredentialStored, Credential: &billing.CachedCredential{
 			Target: target, AccountOptions: request.AccountOptions, ModelAccess: request.ModelAccess,
 		}}},
-	}}, now, nil)
+	}}, now)
 	deployments, ok := catalog.CredentialDeployments(&routing, provider, now)
 	if !ok {
 		s.writeCatalogError(ctx, catalog.ErrCatalogUnavailable)

@@ -20,7 +20,8 @@ type RequestInput struct {
 	policyBudget *policy.CELBudget
 	// clock adds up the time that the processing of the request's content takes, for every pair.
 	clock *processing.Clock
-	trace *routingTrace
+	// simulated marks the plan of a simulation (SimulateRouting).
+	simulated bool
 	// messages marks a request on Anthropic's Messages API, which planning reads in its Responses
 	// form, and messagesContext holds what core's conversion of it keeps on its context
 	// (messagesToResponses).
