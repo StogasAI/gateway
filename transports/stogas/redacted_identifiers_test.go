@@ -35,7 +35,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 			"/v1/responses":        `"input":"hi",`,
 			"/v1/messages":         `"max_tokens":16,"messages":[{"role":"user","content":"hi"}],`,
 		}[path] + fields + `}`
-		input := catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body), RedactionPolicy: policy(action)}
+		input := catalog.RequestInput{Path: path, Body: []byte(body), RedactionPolicy: policy(action)}
 		resolution, err := catalog.ResolveRequest(input)
 		if err != nil {
 			return nil, nil, nil, err

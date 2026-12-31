@@ -42,7 +42,7 @@ const (
 // it holds funds.
 func resolveGoogleState(t *testing.T, path, body string) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}

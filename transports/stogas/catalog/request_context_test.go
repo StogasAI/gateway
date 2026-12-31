@@ -49,7 +49,7 @@ func TestProviderOwnsContextAcceptanceAfterRedaction(t *testing.T) {
 				snap.graph.Deployments["openai-gpt-5.6-sol"] = &deployment
 				reservedBody, checked := 0, 0
 				resolved, err := ResolveRequest(RequestInput{
-					Body: encoded, Method: "POST", Path: path, RedactionPolicy: matcher,
+					Body: encoded, Path: path, RedactionPolicy: matcher,
 					CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checked++; return nil },
 					ReserveBody:    func(body, _ int) error { reservedBody = body; return nil },
 				})
@@ -60,8 +60,8 @@ func TestProviderOwnsContextAcceptanceAfterRedaction(t *testing.T) {
 				if after <= 2*contextWindow {
 					t.Fatalf("fixture did not exceed twice the context: estimate=%d context=%d", after, contextWindow)
 				}
-				if estimate, known := resolved.EstimatedInputTokens(); !known || estimate != contextWindow || resolved.InputTokenLimit() != contextWindow {
-					t.Fatalf("reservation must remain capped independently: estimate=%d known=%t hold=%d", estimate, known, resolved.InputTokenLimit())
+				if estimate := resolved.EstimatedInputTokens(); estimate != contextWindow {
+					t.Fatalf("the reservation is %d tokens, want the cap of %d", estimate, contextWindow)
 				}
 				var want json.RawMessage
 				expected := text
@@ -112,7 +112,7 @@ func TestExpandedBodyMemoryDenialDoesNotRestartSelection(t *testing.T) {
 			capacity := errors.New("request memory capacity")
 			checks, reservations := 0, 0
 			resolved, err := ResolveRequest(RequestInput{
-				Body: encoded, Method: "POST", Path: path, Policy: config, RedactionPolicy: matcher,
+				Body: encoded, Path: path, Policy: config, RedactionPolicy: matcher,
 				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
 				ReserveBody: func(body, beside int) error {
 					reservations++
@@ -152,7 +152,7 @@ func TestARequestKnowsWhetherItsConversationHoldsACall(t *testing.T) {
 		if strings.HasPrefix(test.conversation, `"messages"`) {
 			path = "/v1/chat/completions"
 		}
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"` + test.model + `",` + test.conversation + `}`),
+		resolved, err := ResolveRequest(RequestInput{Path: path, Body: []byte(`{"model":"` + test.model + `",` + test.conversation + `}`),
 			CredentialKind: func(schemas.ModelProvider, int) string { return CredentialStored }})
 		if err != nil {
 			t.Fatalf("%s: %v", test.conversation, err)
@@ -170,11 +170,11 @@ func TestARequestKnowsWhetherItsConversationHoldsACall(t *testing.T) {
 
 func TestReleaseInputPreservesIndependentResponseParameters(t *testing.T) {
 	body := []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8="}]}],"instructions":"Keep answers short","parallel_tool_calls":false,"tools":[{"type":"function","name":"check","parameters":{"type":"object","properties":{}}}]}`)
-	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: body})
+	resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}
-	estimate, _ := resolved.EstimatedInputTokens()
+	estimate := resolved.EstimatedInputTokens()
 	resolved.ReleaseInput()
 	clear(body)
 	if resolved.chat != nil || resolved.responses != nil || len(resolved.RawBody()["input"]) != 0 {
@@ -183,7 +183,7 @@ func TestReleaseInputPreservesIndependentResponseParameters(t *testing.T) {
 	if string(resolved.RawBody()["instructions"]) != `"Keep answers short"` || string(resolved.RawBody()["parallel_tool_calls"]) != "false" || string(resolved.RawTools()[0]["name"]) != `"check"` {
 		t.Fatal("response parameters borrowed discarded input")
 	}
-	if after, _ := resolved.EstimatedInputTokens(); after != estimate || resolved.InputFiles().InlineBytes != 5 {
+	if after := resolved.EstimatedInputTokens(); after != estimate || resolved.InputFiles().InlineBytes != 5 {
 		t.Fatal("release lost accounting")
 	}
 	if _, err := resolved.ToBifrost(nil); err == nil {

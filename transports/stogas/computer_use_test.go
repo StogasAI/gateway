@@ -253,7 +253,7 @@ func TestComputerScreenshotByFileIDOnCustomerKey(t *testing.T) {
 	_, prepared := customerOpenAICredential(t)
 	body := `{"model":"provider:openai gpt-5.5","max_output_tokens":100,"tools":[{"type":"computer"}],"input":[{"role":"user","content":"Click the button."},` +
 		`{"type":"computer_call","call_id":"call_1","actions":[{"type":"screenshot"}]},{"type":"computer_call_output","call_id":"call_1","output":{"type":"computer_screenshot","file_id":"file-customer-owned"}}]}`
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -143,7 +143,7 @@ func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 		} {
 			t.Run(model+tc.path+"/"+tc.want, func(t *testing.T) {
 				body := fmt.Sprintf(`{"model":%q,%s,"parallel_tool_calls":false%s}`, model, tc.tools, tc.toolChoice)
-				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: tc.path, Body: []byte(body)})
+				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: tc.path, Body: []byte(body)})
 				if err != nil {
 					t.Fatalf("ResolveRequest returned error: %v", err)
 				}
@@ -180,7 +180,7 @@ func TestAnthropicCarriesParallelToolCallsFalse(t *testing.T) {
 
 func TestOpenAIProviderOwnedScalarsReachTheWireUnchanged(t *testing.T) {
 	body := `{"model":"provider:openai gpt-5.5","reasoning_effort":"none","messages":[{"role":"user","content":"hi"}],"temperature":2.01,"top_p":1.01,"frequency_penalty":-2.01,"presence_penalty":2.01,"logprobs":false,"top_logprobs":21,"logit_bias":{"future-token":100.1},"verbosity":"future-verbosity","stop":["a","b","c","d","e"]}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestChatClientToolContinuationReachesEveryProviderWireLosslessly(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			// The client sends back a reply's tool call with its index.
 			body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"find the record"},{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{\"key\":\"value\"}"}}]},{"role":"tool","tool_call_id":"call_1","content":"record-result"},{"role":"user","content":"continue"}],"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]}`, tc.model)
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -467,7 +467,7 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"first"},{"role":"assistant","content":"answer","reasoning":"visible thought\n","reasoning_details":[{"index":0,"type":"reasoning.text","text":"visible thought","signature":"signed-thought"},{"index":1,"type":"reasoning.encrypted","data":"opaque-redacted"}]},{"role":"user","content":"continue"}],"reasoning":{"effort":"high"}}`, tc.model)
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -497,9 +497,8 @@ func TestChatSignedReasoningHistoryReachesAnthropicFamilyWireLosslessly(t *testi
 
 func TestChatStopStringShorthandNormalizesToBifrostStopArray(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":"END"}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":"END"}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -535,9 +534,8 @@ func TestChatResponseFormatReachesProviderWireRequest(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(tc.body),
+				Path: "/v1/chat/completions",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -606,7 +604,7 @@ func TestAnthropicResponsesCacheControlOnImageAndFileReachesTheWire(t *testing.T
 		`{"type":"input_image","image_url":"data:image/png;base64,aGVsbG8=",` + cacheControl + `},` +
 		`{"type":"input_file","filename":"a.pdf","file_data":"data:application/pdf;base64,aGVsbG8=",` + cacheControl + `},` +
 		`{"type":"input_text","text":"Say ok"}]}]}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
@@ -688,9 +686,8 @@ func TestAnthropicCachePrewarmAllowsZeroOutputTokens(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
+				Path: tc.path,
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -726,9 +723,8 @@ func TestAnthropicFastDeploymentUsesModelSlugAndStandardTier(t *testing.T) {
 		`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast","messages":[{"role":"user","content":"hi"}],"service_tier":"fast"}`,
 	} {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(body),
+			Path: "/v1/chat/completions",
+			Body: []byte(body),
 		})
 		if err != nil {
 			t.Fatalf("ResolveRequest returned error: %v", err)
@@ -758,9 +754,8 @@ func TestAnthropicFastDeploymentUsesModelSlugAndStandardTier(t *testing.T) {
 
 func TestAnthropicUSDeploymentSetsInferenceGeoInternally(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","messages":[{"role":"user","content":"hi"}]}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","messages":[{"role":"user","content":"hi"}]}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -828,7 +823,7 @@ func TestNoOpCompatibilityFieldsDoNotReachProvider(t *testing.T) {
 		},
 	} {
 		t.Run(item.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: item.path, Body: []byte(item.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: item.path, Body: []byte(item.body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -907,7 +902,7 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 	} {
 		for path := range strings.FieldsSeq(test.on) {
 			body := `{"model":"deployment:anthropic-claude-haiku-5-5",` + bodies[path] + `,"` + test.field + `":` + test.value + `}`
-			_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+			_, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 			want := test.field + " is a " + test.api + " field"
 			if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || !strings.HasSuffix(refusal.Message, want) {
 				t.Errorf("%s on %s: %v, want %q", test.field, path, err, want)
@@ -915,7 +910,7 @@ func TestAFieldOfAnotherInterfaceIsRefused(t *testing.T) {
 		}
 	}
 	for path, prompt := range bodies {
-		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + prompt + `,"functions":["x"]}`)})
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + prompt + `,"functions":["x"]}`)})
 		if err == nil || !strings.Contains(err.Error(), "functions ") {
 			t.Errorf("functions on %s: %v", path, err)
 		}
@@ -926,7 +921,7 @@ func TestClientMetadataMustBeAStringMap(t *testing.T) {
 	for value, param := range map[string]string{
 		`"codex"`: "client_metadata", `[]`: "client_metadata", `{"turn":1}`: "client_metadata.turn", `{"turn":{"id":"1"}}`: "client_metadata.turn",
 	} {
-		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","client_metadata":` + value + `}`)})
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","client_metadata":` + value + `}`)})
 		var apiErr catalog.APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadRequest || apiErr.Param != param {
 			t.Fatalf("client_metadata %s: expected 400 naming the field, got %v", value, err)
@@ -990,9 +985,8 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   item.path,
-				Body:   []byte(item.body),
+				Path: item.path,
+				Body: []byte(item.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1043,9 +1037,8 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 
 func TestMetadataReachesRequestRecordsButNotProviders(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"tenant":"test"}}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"tenant":"test"}}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1368,9 +1361,8 @@ func TestSessionIDNeverReachesProviders(t *testing.T) {
 
 func TestSanitizeRequestForcesChatStreamUsage(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":false}}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":false}}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1452,9 +1444,8 @@ func TestResponsesPolicyRejectsUnsupportedFieldsAndInvalidShapes(t *testing.T) {
 
 func TestResponsesReasoningEffortAliasIsAdmittedBeforeProviderConversion(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":"high"}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","reasoning.effort":"high"}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1564,9 +1555,8 @@ func TestReasoningEffortAdmissionAcrossCatalogModels(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
+				Path: tc.path,
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1760,9 +1750,8 @@ func TestEveryAdvertisedReasoningEffortReachesProviderWireFormat(t *testing.T) {
 							t.Fatal(err)
 						}
 						resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-							Method: "POST",
-							Path:   path,
-							Body:   body,
+							Path: path,
+							Body: body,
 						})
 						if err != nil {
 							t.Fatalf("resolve catalog deployment: %v", err)
@@ -2019,7 +2008,7 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 					if err != nil {
 						t.Fatal(err)
 					}
-					resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: body})
+					resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: body})
 					if err != nil {
 						t.Fatalf("resolve manual reasoning budget: %v", err)
 					}
@@ -2078,9 +2067,8 @@ func TestEveryAdvertisedManualReasoningBudgetReachesAnthropicWireFormat(t *testi
 
 func TestChatReasoningMaxTokensAliasUsesTheSameManualBudgetContract(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":2048,"reasoning_max_tokens":1024}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:anthropic-claude-opus-4-6","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":2048,"reasoning_max_tokens":1024}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve reasoning_max_tokens alias: %v", err)
@@ -2191,7 +2179,7 @@ func TestResponsesClientToolContinuationReachesProviderWireLosslessly(t *testing
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"input":[{"type":"message","role":"user","content":"find the record"},{"type":"function_call","id":"fc_1","status":"completed","call_id":"call_1","name":"lookup","arguments":"{\"key\":\"value\"}"},{"type":"function_call_output","id":"fco_1","status":"completed","call_id":"call_1","output":"record-result"},{"type":"message","role":"user","content":"continue"}],"tools":[{"type":"function","name":"lookup"}]}`, tc.model)
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -2296,7 +2284,7 @@ func TestResponsesAssistantOutputHistoryReachesProviderWireLosslessly(t *testing
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(tc.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(tc.body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -2353,7 +2341,7 @@ func TestResponsesAssistantOutputHistoryReachesProviderWireLosslessly(t *testing
 
 func TestResponsesCustomToolContinuationReachesOpenAIWireLosslessly(t *testing.T) {
 	body := `{"model":"provider:openai gpt-5.5","input":[{"type":"custom_tool_call","id":"ctc_1","status":"completed","call_id":"call_1","name":"shell","input":"printf safe"},{"type":"custom_tool_call_output","id":"ctco_1","status":"completed","call_id":"call_1","output":"safe"}],"tools":[{"type":"custom","name":"shell"}]}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
@@ -2461,7 +2449,7 @@ func TestResponsesShellAndPatchContinuationReachesOpenAIWireLosslessly(t *testin
 		`{"type":"apply_patch_call_output","call_id":"call_3","status":"completed"}],` +
 		`"tools":[{"type":"shell","environment":{"type":"local","skills":[{"name":"lint","description":"Lint the repository","path":"/skills/lint"}]}},{"type":"apply_patch"}],` +
 		`"tool_choice":{"type":"allowed_tools","mode":"auto","tools":[{"type":"shell"},{"type":"apply_patch"}]}}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
@@ -2518,7 +2506,7 @@ func TestResponsesShellAndPatchContinuationReachesOpenAIWireLosslessly(t *testin
 
 func TestOpenAIAllowedToolsChoiceReachesProviderWireExactly(t *testing.T) {
 	body := `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"function","name":"lookup"},{"type":"web_search_preview_2025_03_11"}],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"lookup"},{"type":"web_search_preview_2025_03_11"}]},"max_tool_calls":2}`
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}
@@ -2591,9 +2579,8 @@ func TestOpenAIChatWebSearchOptionsReachProviderWireRequest(t *testing.T) {
 		"max_completion_tokens":100
 	}`
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(body),
+		Path: "/v1/chat/completions",
+		Body: []byte(body),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -2740,9 +2727,8 @@ func TestOpenAIResponsesEncryptedReasoningSharesInputEstimate(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(tc.body),
+				Path: "/v1/responses",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -2750,9 +2736,9 @@ func TestOpenAIResponsesEncryptedReasoningSharesInputEstimate(t *testing.T) {
 			if resolution.Deployment.ContextWindowTokens != tc.wantContext {
 				t.Fatalf("expected deployment context cap %d, got %d for %#v", tc.wantContext, resolution.Deployment.ContextWindowTokens, resolution.Deployment)
 			}
-			wantInput, known := resolution.EstimatedInputTokens()
-			if !known || resolution.InputTokenLimit() != wantInput || wantInput >= tc.wantContext/2 {
-				t.Fatalf("encrypted reasoning must use the shared local estimate, got %d", resolution.InputTokenLimit())
+			wantInput := resolution.EstimatedInputTokens()
+			if wantInput <= 0 || wantInput >= tc.wantContext/2 {
+				t.Fatalf("encrypted reasoning must use the shared local estimate, got %d", wantInput)
 			}
 
 			state := testPair(resolution)
@@ -2831,9 +2817,8 @@ func TestResponsesTextFormatReachesProviderWireRequest(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(tc.body),
+				Path: "/v1/responses",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -2926,9 +2911,8 @@ func TestOpenAIPromptCacheOptionsAndBreakpointsReachWireRequest(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
+				Path: tc.path,
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -2998,9 +2982,8 @@ func TestOpenAIPromptCacheFieldsReachTheWire(t *testing.T) {
 		},
 	} {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(tc.body),
+			Path: "/v1/responses",
+			Body: []byte(tc.body),
 		})
 		if err != nil {
 			t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3126,9 +3109,8 @@ func TestClaudesOwnParametersReachTheProviderRequest(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
+				Path: tc.path,
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3231,9 +3213,8 @@ func TestAnthropicTaskBudgetReachesProviderRequest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tc.path,
-				Body:   []byte(tc.body),
+				Path: tc.path,
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3351,9 +3332,8 @@ func TestResponsesHostedToolsWithoutACapSendNone(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(tc.body),
+				Path: "/v1/responses",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3413,9 +3393,8 @@ func TestAnthropicResponsesExplicitMaxToolCallsBecomesMaxUses(t *testing.T) {
 
 func testExplicitMaxToolCallsBecomesMaxUses(t *testing.T, model string) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"` + model + `","input":"hi","max_tool_calls":3,"tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"` + model + `","input":"hi","max_tool_calls":3,"tools":[{"type":"web_search_20250305","name":"web_search"}],"tool_choice":"auto"}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3448,9 +3427,8 @@ func testExplicitMaxToolCallsBecomesMaxUses(t *testing.T, model string) {
 
 func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"Fetch https://example.com and summarize it.","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"max_output_tokens":64}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"Fetch https://example.com and summarize it.","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_fetch_20250910","name":"web_fetch","max_content_tokens":1000}],"max_output_tokens":64}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3497,9 +3475,9 @@ func TestAnthropicResponsesWebFetchOmittedCapSendsNoCap(t *testing.T) {
 	}
 	assertMeterQuantity(t, state.Hold.Meters, billing.MeterOutputTokens, strconv.Itoa(req.OutputTokenLimit))
 	state.Signals = &StandardSignals{
-		Prompt:       resolution.InputTokenLimit() + 1000*defaultResponsesHostedToolCalls,
+		Prompt:       resolution.EstimatedInputTokens() + 1000*defaultResponsesHostedToolCalls,
 		Completion:   resolution.OutputTokenLimit(),
-		CacheWrite1h: resolution.InputTokenLimit() + 1000*defaultResponsesHostedToolCalls,
+		CacheWrite1h: resolution.EstimatedInputTokens() + 1000*defaultResponsesHostedToolCalls,
 		WebSearch:    defaultResponsesHostedToolCalls,
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -3548,9 +3526,8 @@ func TestResponsesHostedToolsDoNotInjectCapWhenToolChoicePrecludesHostedCalls(t 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(tc.body),
+				Path: "/v1/responses",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3601,8 +3578,7 @@ func TestResponsesHostedToolsDoNotInjectCapWhenToolChoicePrecludesHostedCalls(t 
 
 func TestAnthropicResponsesWebFetchToolChoiceNoneDoesNotReserveContentHeadroom(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{
 			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":"Summarize https://example.com/article.",
@@ -3687,9 +3663,8 @@ func TestResponsesWithoutAHostedToolCapHoldTenCallsAndSettleAll(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(tc.body),
+				Path: "/v1/responses",
+				Body: []byte(tc.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3739,8 +3714,7 @@ func TestResponsesWithoutAHostedToolCapHoldTenCallsAndSettleAll(t *testing.T) {
 
 func TestResponsesPolicyForwardsAnthropicCacheControl(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{
 			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"5m"}}]}],
@@ -3778,9 +3752,8 @@ func TestResponsesPolicyForwardsAnthropicCacheControl(t *testing.T) {
 
 func TestResponsesPolicySanitizesMetadataBeforeUpstream(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":"test"}}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","metadata":{"tenant":"test"}}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3803,9 +3776,8 @@ func TestResponsesPolicySanitizesMetadataBeforeUpstream(t *testing.T) {
 
 func TestResponsesPolicyMaxToolCallsScalesWebSearchHold(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"max_tool_calls":3}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"max_tool_calls":3}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3833,9 +3805,8 @@ func TestResponsesPolicyMaxToolCallsScalesWebSearchHold(t *testing.T) {
 
 func TestOpenAIResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"max_tool_calls":1}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"web_search_preview"}],"max_tool_calls":1}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -4058,9 +4029,8 @@ func TestResponsesIngestionTracksActualWebSearchCalls(t *testing.T) {
 
 func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","cache_control":{"type":"ephemeral","ttl":"1h"},"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":3}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -4126,8 +4096,7 @@ func TestAnthropicResponsesWebSearchPricingUsesObservedCalls(t *testing.T) {
 
 func TestAnthropicResponsesWebFetchIsCappedAndTokenPriced(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{
 			"model":"deployment:anthropic-claude-sonnet-4-6",
 			"input":"Summarize https://example.com/article in one sentence.",
@@ -4243,7 +4212,7 @@ func TestAnthropicCompactionHoldOnlyWhenTheTriggerIsReachable(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(tc.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(tc.body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -4294,9 +4263,8 @@ func TestAnthropicCompactionHoldOnlyWhenTheTriggerIsReachable(t *testing.T) {
 
 func TestAnthropicResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":1}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":1}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -4329,8 +4297,7 @@ func TestAnthropicResponsesPricesActualHostedToolUsageAboveHold(t *testing.T) {
 
 func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{
 			"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us",
 			"input":[{"role":"user","content":[{"type":"input_text","text":"hi","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],
@@ -4367,9 +4334,9 @@ func TestAnthropicStackedPricingModifiersHoldCoversUpstreamCost(t *testing.T) {
 
 	state.ActualTier = catalog.TierFast
 	state.Signals = &StandardSignals{
-		Prompt:       resolution.InputTokenLimit(),
+		Prompt:       resolution.EstimatedInputTokens(),
 		Completion:   resolution.OutputTokenLimit(),
-		CacheWrite1h: resolution.InputTokenLimit() / 2,
+		CacheWrite1h: resolution.EstimatedInputTokens() / 2,
 		WebSearch:    2,
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -4511,9 +4478,8 @@ func assertMeterQuantity(t *testing.T, meters []catalog.MeterEstimate, key strin
 func validateResolvedChat(t *testing.T, body string) error {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(body),
+		Path: "/v1/chat/completions",
+		Body: []byte(body),
 	})
 	if err != nil {
 		return err
@@ -4525,9 +4491,8 @@ func validateResolvedChat(t *testing.T, body string) error {
 func validateResolvedResponses(t *testing.T, body string) error {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(body),
+		Path: "/v1/responses",
+		Body: []byte(body),
 	})
 	if err != nil {
 		return err
@@ -4544,13 +4509,13 @@ func TestSavedSelectionReachesProviderValidationWithoutRequestModel(t *testing.T
 				body = []byte(`{"input":"hi"}`)
 			}
 			explicit, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: path, Body: []byte(`{"model":"provider:openai gpt-5.5",` + string(body[1:])),
+				Path: path, Body: []byte(`{"model":"provider:openai gpt-5.5",` + string(body[1:])),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: path, Body: body,
+				Path: path, Body: body,
 				Policy: organizationPolicy(t, `{"routing":{"nodes":{"allow":["deployment:`+explicit.Deployment.ID+`"]}}}`),
 			})
 			if err != nil {

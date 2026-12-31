@@ -59,7 +59,7 @@ var callPricingMeters = map[string]bool{
 	meterOpenAIResponsesFileSearchCalls:                   true,
 }
 
-func validateDeploymentPricing(owner, providerID string, claude bool, route compiledDeploymentRoute, checks *valueChecks) error {
+func validateDeploymentPricing(owner string, claude bool, route compiledDeploymentRoute, checks *valueChecks) error {
 	pricing := route.Pricing
 	for _, required := range []string{
 		billing.MeterInputTokens,

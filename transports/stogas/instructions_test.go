@@ -153,7 +153,7 @@ func TestPolicyInstructionsStandApartFromTheClientsText(t *testing.T) {
 		t.Errorf("an export reads %s", raw)
 	}
 	bytes := func(state *State) int { count, _ := state.Resolution.InputTextBytes(); return count }
-	tokens := func(state *State) int { count, _ := state.Resolution.EstimatedInputTokens(); return count }
+	tokens := func(state *State) int { return state.Resolution.EstimatedInputTokens() }
 	if more := bytes(with) - bytes(without); more != len(text) {
 		t.Errorf("the text counts %d bytes instead of %d", more, len(text))
 	}

@@ -71,7 +71,7 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 				`rule "always" of the key policy`:          `{"rules":{"always":` + setting + `}}}`,
 				`rule "matched" of the key policy`:         `{"rules":{"matched":{"when":"'model' in request.params",` + setting[1:] + `}}}`,
 			} {
-				resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions",
+				resolved, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions",
 					Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document),
 					Body:   requestBody("glm-5.2", test.settings+`,"messages":[{"role":"user","content":"hi"}]`)})
 				if test.refusal == "" {
@@ -89,7 +89,7 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 	}
 	// A rule that does not match and a key without the setting change nothing.
 	for _, document := range []string{`{}`, `{"rules":{"r":{"when":"'seed' in request.params","routing":{"dropParameters":false}}}}`} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document),
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document),
 			Body: requestBody("glm-5.2", `"top_k":5,"messages":[{"role":"user","content":"hi"}]`)})
 		if err != nil || resolved.Deployment.ID != azure {
 			t.Errorf("%s: %v, %v, want %s", document, resolved, err, azure)
@@ -131,7 +131,7 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 			if routing += `}`; test.rules != "" {
 				routing += `,"rules":` + test.rules
 			}
-			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: composedPolicy(t, routing+`}`),
+			resolved, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Policy: composedPolicy(t, routing+`}`),
 				Body: requestBody("glm-5.2", test.settings+`,"provider":`+test.provider+`,"messages":[{"role":"user","content":"hi"}]`)})
 			if test.refusal == "" {
 				if err != nil || resolved.Deployment.ID != test.served {
@@ -154,7 +154,7 @@ func TestARefusalNamesThePolicyThatKeepsAParameter(t *testing.T) {
 	key := composedPolicy(t, `{}`)
 	keeps := composedPolicies(t, policy.OrganizationScope, `{}`, policy.CredentialScope, `{"routing":{"dropParameters":{"deny":["top_k"]}}}`)
 	resolve := func(first, second *policy.Config) (*ResolvedRequest, error) {
-		return ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: body, Policy: key, AvailableCredentials: map[string][]int{"azure": {0, 1}},
+		return ResolveRequest(RequestInput{Path: "/v1/chat/completions", Body: body, Policy: key, AvailableCredentials: map[string][]int{"azure": {0, 1}},
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 				return RequestPolicy{Config: []*policy.Config{first, second}[index]}, nil
 			}})
@@ -166,7 +166,7 @@ func TestARefusalNamesThePolicyThatKeepsAParameter(t *testing.T) {
 	if by := PublicError(err).RefusedBy; by != (billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.CredentialScope}}) {
 		t.Errorf("refused by %+v", by)
 	}
-	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: body,
+	resolved, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Body: body,
 		Policy: composedPolicy(t, `{"rules":{"later":{"mode":"report_only","routing":{"dropParameters":{"deny":["top_k"]}}}}}`)})
 	if err != nil {
 		t.Fatal(err)

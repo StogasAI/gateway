@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -157,9 +158,8 @@ func TestChutesOutputLimitAboveTheDeploymentMaximumSendsNone(t *testing.T) {
 	for _, field := range []string{"max_completion_tokens", "max_tokens"} {
 		t.Run(field, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(`{"model":"glm-5.2","messages":[{"role":"user","content":"hi"}],"provider":{"order":["chutes"]},"` + field + `":70000}`),
+				Path: "/v1/chat/completions",
+				Body: []byte(`{"model":"glm-5.2","messages":[{"role":"user","content":"hi"}],"provider":{"order":["chutes"]},"` + field + `":70000}`),
 			})
 			if err != nil || resolution.Deployment.ID != "chutes-glm-5.2" || resolution.Deployment.MaxOutputTokens >= 70000 {
 				t.Fatalf("resolution=%v err=%v, want Chutes' GLM-5.2, which writes less than 70,000 tokens", resolution, err)
@@ -183,13 +183,13 @@ func assertChutesSendsNoOutputLimit(t *testing.T, state *State) {
 	if want <= 1024 || state.Resolution.OutputTokenLimit() != want {
 		t.Fatalf("output token limit = %d, want the deployment's %d", state.Resolution.OutputTokenLimit(), want)
 	}
-	// The output limit bounds only the output, so the input hold stays the prompt's estimate.
-	wantInput, known := state.Resolution.EstimatedInputTokens()
-	if !known || state.Resolution.InputTokenLimit() != wantInput {
-		t.Fatalf("input token limit = %d, want the prompt's estimate %d", state.Resolution.InputTokenLimit(), wantInput)
-	}
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
+	}
+	// The output limit bounds only the output, so the input hold stays the prompt's estimate.
+	input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens)
+	if input == nil || input.Quantity != strconv.Itoa(state.Resolution.EstimatedInputTokens()) {
+		t.Fatalf("the input hold is %#v, want the prompt's estimate of %d", input, state.Resolution.EstimatedInputTokens())
 	}
 	output := findMeterEstimate(state.Hold.Meters, billing.MeterOutputTokens)
 	if output == nil || output.Quantity != fmt.Sprintf("%d", want) || !output.HoldRequired {
@@ -294,9 +294,8 @@ func TestChutesSamplingRangesAreProviderOwned(t *testing.T) {
 	for _, field := range invalid {
 		t.Run("reject "+field, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(chutesBody(field)),
+				Path: "/v1/chat/completions",
+				Body: []byte(chutesBody(field)),
 			})
 			if err != nil {
 				return
@@ -333,7 +332,7 @@ func TestChutesRejectsUnaccountedAndNonTextFeatures(t *testing.T) {
 		// Kimi K3 reads images and video, but the Chutes route carries only text, so routing
 		// refuses the request before it prepares a pair.
 		body := fmt.Sprintf(`{"model":"provider:chutes kimi-k3","messages":[{"role":"user","content":%s}]}`, content)
-		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 		if public := catalog.PublicError(err); public.Code != catalog.AttachmentUnsupported ||
 			!strings.Contains(public.Message, "input is not supported by any deployment that this request can use") {
 			t.Fatalf("non-text content was accepted or failed for another reason: %s: %v", content, err)
@@ -549,7 +548,6 @@ func TestChutesRequestMetadataIsConsumedBeforeProviderValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Body:   []byte(`{"model":"provider:chutes qwen3.6-27b","messages":[{"role":"user","content":"hi"}],"encryption_keys":{"providers":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},"policy":{"routing":{"filter": "provider.id == \"chutes\""}}}`),
 		Policy: config,
@@ -592,7 +590,7 @@ func TestEveryChutesDeploymentHoldCoversMaximumReportedUsage(t *testing.T) {
 				if err := state.Adapter.EstimateHold(state); err != nil {
 					t.Fatalf("EstimateHold returned error: %v", err)
 				}
-				input := state.Resolution.InputTokenLimit()
+				input := state.Resolution.EstimatedInputTokens()
 				output := state.Resolution.OutputTokenLimit()
 				state.Signals = &StandardSignals{
 					Cached:     input / 2,
@@ -758,9 +756,8 @@ func resolveChutesState(t *testing.T, body string) *State {
 		body = string(encodedRequest)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(body),
+		Path: "/v1/chat/completions",
+		Body: []byte(body),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)

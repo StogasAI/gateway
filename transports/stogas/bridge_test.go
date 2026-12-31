@@ -18,7 +18,7 @@ const bridgedTestTools = `"tools":[{"type":"function","name":"lookup","descripti
 // prepares it as a pair does.
 func bridgedState(t *testing.T, body string) *State {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func bridgedState(t *testing.T, body string) *State {
 
 func bridgedValidationError(t *testing.T, body string) error {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func TestResponsesReachChatOnlyDeploymentsThroughChatCompletions(t *testing.T) {
 
 func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hi"}`),
+		Path: "/v1/responses", Body: []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 	}
 	// A model field that names the deployment's Chat Completions route chooses the translation.
 	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"route:azure-chat-completions deployment:azure-gpt-5.6-sol","input":"hi"}`),
+		Path: "/v1/responses", Body: []byte(`{"model":"route:azure-chat-completions deployment:azure-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestDeploymentsWithResponsesKeepResponses(t *testing.T) {
 func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 	catalogtest.UseFallback(t)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"gpt-5-search-api","input":"hi"}`),
+		Path: "/v1/responses", Body: []byte(`{"model":"gpt-5-search-api","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 		t.Fatalf("the hold leaves out the model's search: %#v", state.Hold.Meters)
 	}
 	resolution, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`),
+		Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`),
 	})
 	if err != nil {
 		t.Fatal(err)

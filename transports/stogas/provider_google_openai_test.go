@@ -196,7 +196,7 @@ func TestGoogleCloudReplyNamesTheOpenAIModel(t *testing.T) {
 			t.Errorf("%s is the deployment's own model: %v, want %v", reported, got, own)
 		}
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-6.3-astra","input":"hi"}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-6.3-astra","input":"hi"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

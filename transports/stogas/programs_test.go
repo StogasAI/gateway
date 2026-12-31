@@ -315,7 +315,7 @@ func TestAProgramHoldsItsResultAndAnotherPass(t *testing.T) {
 		// The model writes the request's own input to its cache, which has a meter of its own.
 		for meter, tokens := range map[string]int{
 			billing.MeterInputTokens:       hostedCallContentTokens,
-			billing.MeterCachedInputTokens: state.Resolution.InputTokenLimit(),
+			billing.MeterCachedInputTokens: state.Resolution.EstimatedInputTokens(),
 		} {
 			held := findMeterEstimate(state.Hold.Meters, meter)
 			if runs != (held != nil) || runs && held.Quantity != strconv.Itoa(tokens) {

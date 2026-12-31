@@ -580,7 +580,7 @@ func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
 	share := newShareTest(t)
 	waits := 0
 	_, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_file","filename":"a.pdf","file_data":"data:application/pdf;base64,` +
 			base64.StdEncoding.EncodeToString(invoice) + `"}]}]}`),
 		Policy: config,

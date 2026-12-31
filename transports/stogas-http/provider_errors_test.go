@@ -330,7 +330,7 @@ func TestOutcomeUnknownNamesTheProviderFailure(t *testing.T) {
 // URL beside the origin keeps the provider's words without the value, so no export of the
 // failure holds one.
 func TestProviderErrorOmitsMCPCredentials(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/responses", Body: []byte(
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki",` +
 			`"server_url":"https://user:url-password@mcp.example.com/s/path-secret/mcp?api_key=query-secret",` +
 			`"authorization":"token-secret","headers":{"X-Api-Key":"header-secret"}}]}`)})

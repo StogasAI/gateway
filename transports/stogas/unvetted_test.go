@@ -24,7 +24,6 @@ var (
 // request, or the gateway's refusal.
 func sentToProvider(t *testing.T, input catalog.RequestInput) (gjson.Result, []string, *State, error) {
 	t.Helper()
-	input.Method = "POST"
 	resolution, err := catalog.ResolveRequest(input)
 	if err != nil {
 		return gjson.Result{}, nil, nil, err

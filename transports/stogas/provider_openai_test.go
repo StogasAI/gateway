@@ -27,7 +27,7 @@ func TestOpenAIWireChatSendsSmallOutputCapsAsGiven(t *testing.T) {
 		{"Azure OpenAI", `{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":5}`},
 	} {
 		t.Run(item.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(item.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(item.body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -442,9 +442,8 @@ func TestServiceTiersBillAtPublishedPrices(t *testing.T) {
 			t.Run(provider.capture+"/"+name, func(t *testing.T) {
 				model, tier, _ := strings.Cut(name, " ")
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST",
-					Path:   "/v1/responses",
-					Body:   []byte(`{"model":"deployment:` + provider.prefix + model + suffixes[tier] + `","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"}}`),
+					Path: "/v1/responses",
+					Body: []byte(`{"model":"deployment:` + provider.prefix + model + suffixes[tier] + `","input":"Reply with OK.","max_output_tokens":64,"reasoning":{"effort":"low"}}`),
 				})
 				if err != nil {
 					t.Fatal(err)

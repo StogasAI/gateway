@@ -18,7 +18,7 @@ func TestProcessingMetricsDistinguishDisabledAndCleanRedaction(t *testing.T) {
 			if path == "/v1/responses" {
 				body = []byte(`{"model":"provider:openai gpt-5.5","input":"hello"}`)
 			}
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: body, RedactionPolicy: policy})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: body, RedactionPolicy: policy})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -47,7 +47,7 @@ func TestAVideoGoesOnlyToAModelThatReadsVideos(t *testing.T) {
 	openAILast := organizationPolicy(t, `{"routing":{"sort":[{"by":"provider.id"},{"by":"deployment.id"}]}}`)
 	provider := func(body string) schemas.ModelProvider {
 		t.Helper()
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/responses", Policy: openAILast, Body: []byte(body)})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: openAILast, Body: []byte(body)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestPoliciesCheckAVideoAsTheAttachmentsThatItIs(t *testing.T) {
 		{"no tool that the client runs", `{"routing":{"filter":"!('video_read' in request.clientTools)"}}`, "client", videoAsk, "leave no deployment for this request", nil},
 		{"no such tool, and OpenAI reads", `{"routing":{"filter":"!('video_read' in request.clientTools)"}}`, "server", hostedVideoAsk, "", nil},
 	} {
-		input := catalog.RequestInput{Method: http.MethodPost, Path: "/v1/responses", Policy: organizationPolicy(t, test.policy),
+		input := catalog.RequestInput{Path: "/v1/responses", Policy: organizationPolicy(t, test.policy),
 			Body: []byte(videoRequest("deployment:openai-gpt-6.3-astra", test.execution, test.input, ""))}
 		if test.credentials != nil {
 			input.AvailableCredentials = map[string][]int{"openai": test.credentials}

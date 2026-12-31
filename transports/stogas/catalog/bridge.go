@@ -404,6 +404,26 @@ func chatReasoning(reasoning *schemas.ResponsesParametersReasoning) *schemas.Cha
 	return &schemas.ChatReasoning{Effort: reasoning.Effort, MaxTokens: reasoning.MaxTokens, Display: display}
 }
 
+// wireFields are a translated request's parameters, its turns under the name that its interface gives
+// them, and whether it streams.
+func wireFields(params any, name string, turns any, stream *bool) (map[string]json.RawMessage, error) {
+	encoded, err := sonic.Marshal(params)
+	if err != nil {
+		return nil, ErrInvalidJSON
+	}
+	fields, err := rawjson.Object(encoded)
+	if err != nil {
+		return nil, ErrInvalidJSON
+	}
+	if fields[name], err = sonic.Marshal(turns); err != nil {
+		return nil, ErrInvalidJSON
+	}
+	if stream != nil {
+		fields["stream"] = json.RawMessage(strconv.FormatBool(*stream))
+	}
+	return fields, nil
+}
+
 // chatWireFields are the fields of a Chat Completions request in the form in which a Chat
 // Completions client sends them, because the gateway decodes and measures the translation as it does a
 // client's body. The Responses body raw gives the fields that both
@@ -415,23 +435,13 @@ func chatWireFields(converted *schemas.BifrostChatRequest, stream *bool, reasoni
 		params = *converted.Params
 	}
 	params.Reasoning, params.ServiceTier, params.ExtraParams = reasoning, nil, nil
-	encoded, err := sonic.Marshal(&params)
-	if err != nil {
-		return nil, ErrInvalidJSON
-	}
-	fields, err := rawjson.Object(encoded)
-	if err != nil {
-		return nil, ErrInvalidJSON
-	}
 	messages := make([]chatWireMessage, len(converted.Input))
 	for i := range converted.Input {
 		messages[i] = newChatWireMessage(&converted.Input[i])
 	}
-	if fields["messages"], err = sonic.Marshal(messages); err != nil {
-		return nil, ErrInvalidJSON
-	}
-	if stream != nil {
-		fields["stream"] = json.RawMessage(strconv.FormatBool(*stream))
+	fields, err := wireFields(&params, "messages", messages, stream)
+	if err != nil {
+		return nil, err
 	}
 	for responsesName, chatName := range chatSharedFields {
 		if value, ok := raw[responsesName]; ok {
@@ -456,19 +466,9 @@ var chatSharedFields = map[string]string{
 func responsesWireFields(converted *schemas.BifrostResponsesRequest, stream *bool, raw map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	params := *converted.Params
 	params.ServiceTier, params.ExtraParams = nil, nil
-	encoded, err := sonic.Marshal(&params)
+	fields, err := wireFields(&params, "input", converted.Input, stream)
 	if err != nil {
-		return nil, ErrInvalidJSON
-	}
-	fields, err := rawjson.Object(encoded)
-	if err != nil {
-		return nil, ErrInvalidJSON
-	}
-	if fields["input"], err = sonic.Marshal(converted.Input); err != nil {
-		return nil, ErrInvalidJSON
-	}
-	if stream != nil {
-		fields["stream"] = json.RawMessage(strconv.FormatBool(*stream))
+		return nil, err
 	}
 	for _, name := range []string{"labels", "model", "provider", "service_tier", "session_id"} {
 		if value, ok := raw[name]; ok {

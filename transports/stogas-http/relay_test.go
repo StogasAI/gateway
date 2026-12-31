@@ -63,9 +63,7 @@ func newRelayFleet(t *testing.T, handle func(gateway *relayGateway, ctx *request
 		gateway.config = gateway.ordinaryTLSConfig()
 		gateway.config.GetCertificate = certificates.Certificate
 		gateway.peers.read = f.read
-		if err := gateway.routes(); err != nil {
-			t.Fatal(err)
-		}
+		gateway.routes()
 		gateway.server.Handler = chain(func(ctx *requestContext) { handle(gateway, ctx) }, gateway.publicRequests, securityHeaders, gateway.admitLocation, cors, gateway.sessionTransport)
 		f.gateways = append(f.gateways, gateway)
 		f.directory[nodeID] = billing.Peer{Address: netip.MustParseAddr(gateway.address), TLSKeySHA512: certificateKey(t, certificates)}

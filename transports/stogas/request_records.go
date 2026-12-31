@@ -64,7 +64,7 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 
 // parseLabels reads Google Cloud's request labels. Google decides which keys and values it takes
 // and refuses the others itself, so the gateway checks only that they are strings.
-func parseLabels(raw json.RawMessage) (map[string]string, error) {
+func parseLabels(raw json.RawMessage) map[string]string {
 	values, _ := rawObject(raw)
 	labels := make(map[string]string, len(values))
 	for key, value := range values {
@@ -73,9 +73,9 @@ func parseLabels(raw json.RawMessage) (map[string]string, error) {
 		}
 	}
 	if len(labels) == 0 {
-		return nil, nil
+		return nil
 	}
-	return labels, nil
+	return labels
 }
 
 func metadataText(text string) bool {

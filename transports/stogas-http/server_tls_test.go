@@ -39,9 +39,7 @@ func TestGatewayTLSNegotiatesHTTP2AndDrainsActiveResponse(t *testing.T) {
 		memory: &requestMemoryAdmission{budget: budgetToStart(connectionRetainedBytes + requestRetainedBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	finish, waiting := make(chan struct{}), make(chan struct{})
 	var finishOnce sync.Once
 	defer finishOnce.Do(func() { close(finish) })
@@ -570,9 +568,7 @@ func TestStartFailsWhenPrivateReadinessListenerCannotBind(t *testing.T) {
 		Port:                 "0",
 		PrivateReadinessPort: occupiedPort,
 	}}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	if err := server.Start(); err == nil || !strings.Contains(err.Error(), "listen for private readiness") {
 		t.Fatalf("expected private readiness bind failure, got %v", err)
 	}

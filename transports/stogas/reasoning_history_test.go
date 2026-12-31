@@ -50,7 +50,7 @@ func testPair(resolution *catalog.ResolvedRequest) *State {
 // gets, with the context of the provider call.
 func providerBody(t *testing.T, path, body string) (map[string]json.RawMessage, *schemas.BifrostContext, *State) {
 	t.Helper()
-	return providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	return providerBodyOf(t, catalog.RequestInput{Path: path, Body: []byte(body)})
 }
 
 // providerBodyOf is providerBody for a request with other input, such as a redaction policy.
@@ -99,7 +99,7 @@ func stateBody(t *testing.T, state *State) (map[string]json.RawMessage, *schemas
 // requestCheckError is the error of the checks of a request on path.
 func requestCheckError(t *testing.T, path, body string) error {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		return err
 	}
@@ -809,7 +809,7 @@ func TestRecordedEncryptedReasoningGoesBackAsTheProviderTookIt(t *testing.T) {
 			}
 
 			mint := exchange(t, exchanges, "mint")
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(forGateway(t, mint.Request.Body, test.model, ""))})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(forGateway(t, mint.Request.Body, test.model, ""))})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1118,7 +1118,7 @@ func TestStreamedReasoningPartsJoinBeforeTheHistoryIsRead(t *testing.T) {
 		t.Fatalf("an open model got Claude's thinking: %s", sent)
 	}
 
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:chutes-glm-5.2","messages":[` +
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:chutes-glm-5.2","messages":[` +
 		`{"role":"user","content":"hi"},{"role":"assistant","content":"ok","reasoning_details":[` +
 		`{"type":"reasoning.text","index":0,"text":"A","signature":"s0"},{"type":"reasoning.text","index":0,"text":"B"},` +
 		`{"type":"reasoning.text","index":1,"text":"C","format":"anthropic-claude-v1"},{"type":"reasoning.text","index":1,"text":"D"},` +
@@ -1150,7 +1150,7 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := func(model, assistant string) catalog.RequestInput {
-		return catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", RedactionPolicy: policy, Body: []byte(`{"model":"` + model + `","messages":[` +
+		return catalog.RequestInput{Path: "/v1/chat/completions", RedactionPolicy: policy, Body: []byte(`{"model":"` + model + `","messages":[` +
 			`{"role":"user","content":"Who owns the repository?"},` + assistant + `,{"role":"user","content":"Thanks."}]}`)}
 	}
 
@@ -1180,7 +1180,7 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 	// A Responses item with encrypted content or a signature stays as the client sent it: Claude
 	// checks its signed thinking, and no provider gets the summary of encrypted reasoning.
 	responses := func(model, item string) catalog.RequestInput {
-		return catalog.RequestInput{Method: "POST", Path: "/v1/responses", RedactionPolicy: policy, Body: []byte(`{"model":"` + model + `","input":[` +
+		return catalog.RequestInput{Path: "/v1/responses", RedactionPolicy: policy, Body: []byte(`{"model":"` + model + `","input":[` +
 			`{"role":"user","content":"Who owns the repository?"},` + item + `,{"role":"assistant","content":"The owner."},{"role":"user","content":"Thanks."}]}`)}
 	}
 	body, _, _ = providerBodyOf(t, responses("deployment:anthropic-claude-sonnet-5", `{"type":"reasoning","id":"rs_1","signature":"sig","summary":[],`+

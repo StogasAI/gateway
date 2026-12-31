@@ -40,7 +40,7 @@ func TestTheDeploymentThatRan(t *testing.T) {
 		"another version on Azure":            {"azure-gpt-5.6-sol", Ran{Model: "gpt-5.6-sol-2031-01-01"}, "azure-gpt-5.6-sol"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + test.chosen + `","input":"hi"}`)})
+			resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + test.chosen + `","input":"hi"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}

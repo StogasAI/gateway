@@ -21,7 +21,7 @@ const chatBridgeTools = `"tools":[{"type":"function","function":{"name":"lookup"
 // chatBridgeValidation resolves a Chat Completions request and checks it as a pair does.
 func chatBridgeValidation(t *testing.T, body string) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func TestChatReachesDeploymentsThatTakeBothInterfacesOnOne(t *testing.T) {
 		"an effort that neither takes":                   {`"model":"provider:openai gpt-5.5",` + user + `,"reasoning_effort":"max"`, "openai-chat-completions"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte("{" + test.body + "}")})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte("{" + test.body + "}")})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -201,7 +201,7 @@ func TestChatWithMoreToolsThanChatTakesGoesThroughResponses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: data})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: data})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -261,7 +261,7 @@ func TestChatSummarizedReasoningGoesThroughResponses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			body := "{" + test.body + "}"
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)})
 			if err != nil {
 				t.Fatal(err)
 			}

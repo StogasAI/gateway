@@ -36,59 +36,23 @@ func securityHeaders(next requestHandler) requestHandler {
 	}
 }
 
+// cors lets the pages of any site call the API with the API key that they hold. No request carries a
+// cookie.
 func cors(next requestHandler) requestHandler {
 	return func(ctx *requestContext) {
-		ctx.writer.Header().Set("Access-Control-Allow-Origin", "*")
-		ctx.writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		ctx.writer.Header().Set("Access-Control-Max-Age", "86400")
-		ctx.writer.Header().Set("Access-Control-Expose-Headers", "*")
-		ctx.writer.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders(ctx))
-
-		if ctx.request.Method == http.MethodOptions {
-			ctx.writer.WriteHeader(http.StatusNoContent)
+		header := ctx.writer.Header()
+		header.Set("Access-Control-Allow-Origin", "*")
+		if ctx.request.Method != http.MethodOptions {
+			header.Set("Access-Control-Expose-Headers", "*")
+			next(ctx)
 			return
 		}
-
-		next(ctx)
+		header.Set("Access-Control-Allow-Methods", "GET, POST")
+		// The wildcard stands for every header but Authorization.
+		header.Set("Access-Control-Allow-Headers", "Authorization, *")
+		header.Set("Access-Control-Max-Age", "86400")
+		ctx.writer.WriteHeader(http.StatusNoContent)
 	}
-}
-
-func corsAllowedHeaders(ctx *requestContext) string {
-	requested := strings.TrimSpace(string(ctx.request.Header.Get("Access-Control-Request-Headers")))
-	if requested == "" {
-		return catalog.AllClientHeadersValue()
-	}
-	names := make([]string, 0, strings.Count(requested, ",")+1)
-	seen := make(map[string]bool, cap(names))
-	for raw := range strings.SplitSeq(requested, ",") {
-		name := strings.ToLower(strings.TrimSpace(raw))
-		if !validHTTPFieldName(name) || seen[name] {
-			continue
-		}
-		seen[name] = true
-		names = append(names, name)
-	}
-	if len(names) == 0 {
-		return catalog.AllClientHeadersValue()
-	}
-	ctx.writer.Header().Add("Vary", "Access-Control-Request-Headers")
-	return strings.Join(names, ", ")
-}
-
-func validHTTPFieldName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for index := range len(name) {
-		char := name[index]
-		if (char >= 'a' && char <= 'z') ||
-			(char >= '0' && char <= '9') ||
-			strings.ContainsRune("!#$%&'*+-.^_`|~", rune(char)) {
-			continue
-		}
-		return false
-	}
-	return true
 }
 
 func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
@@ -96,7 +60,7 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 		s.memory = newRequestMemoryAdmission()
 	}
 	return func(ctx *requestContext) {
-		if !isGatewayRequestPath(ctx.request.URL.Path) || ctx.request.Method != http.MethodPost {
+		if ctx.request.Method != http.MethodPost || !readsBody(ctx.request.URL.Path) {
 			next(ctx)
 			return
 		}
@@ -141,7 +105,7 @@ func (s *Server) requestBodyAdmission(next requestHandler) requestHandler {
 
 func (s *Server) publicAdmission(next requestHandler) requestHandler {
 	return func(ctx *requestContext) {
-		if isGatewayRequestPath(ctx.request.URL.Path) && ctx.request.Method == http.MethodPost && !s.requireAdmission(ctx) {
+		if ctx.request.Method == http.MethodPost && readsBody(ctx.request.URL.Path) && !s.requireAdmission(ctx) {
 			return
 		}
 		next(ctx)
@@ -339,9 +303,4 @@ func chain(handler requestHandler, middlewares ...func(requestHandler) requestHa
 		handler = middleware(handler)
 	}
 	return handler
-}
-
-func isGatewayRequestPath(path string) bool {
-	return path == policyValidationPath || path == policySimulationPath || path == keyOptionsPath || path == byokCheckPath || isStoredByokPath(path) ||
-		isInferencePath(path)
 }

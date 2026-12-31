@@ -37,7 +37,6 @@ const (
 	startupDatabaseSchemaIncompatible                 startupReasonCode = "database_schema_incompatible"
 	startupGatewayRuntimeInitFailed                   startupReasonCode = "gateway_runtime_initialization_failed"
 	startupOpenFileLimitFailed                        startupReasonCode = "open_file_limit_failed"
-	startupRouteInitFailed                            startupReasonCode = "route_initialization_failed"
 	startupRuntimeInitFailed                          startupReasonCode = "runtime_initialization_failed"
 	startupServerFailed                               startupReasonCode = "server_failed"
 	startupListenAddressInUse                         startupReasonCode = "listen_address_in_use"
@@ -111,8 +110,6 @@ func runtimeInitializationReason(err error) startupReasonCode {
 		return startupDatabaseSchemaIncompatible
 	case errors.Is(err, stogashttp.ErrGatewayRuntimeInitialization):
 		return startupGatewayRuntimeInitFailed
-	case errors.Is(err, stogashttp.ErrRouteInitialization):
-		return startupRouteInitFailed
 	default:
 		return startupRuntimeInitFailed
 	}

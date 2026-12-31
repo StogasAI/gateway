@@ -40,7 +40,6 @@ type RequestInput struct {
 	Fields map[string]json.RawMessage
 	// bodyBytes is the size of the body that the client sent.
 	bodyBytes int
-	Method    string
 	Path      string
 	// Arrival is how the request reached the gateway and proved its key.
 	Arrival policy.Arrival

@@ -661,10 +661,9 @@ func TestSessionHTTPMetadataAndOuterRoutingCannotGrantAuthority(t *testing.T) {
 		`{"method":"GET","path":"/v1/models/","headers":{}}`,
 		`{"method":"GET","path":"/v1/models/%zz","headers":{}}`,
 		`{"method":"POST","path":"/v1/models/gpt-5.5","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("A", 128) + `","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 126) + `/x","headers":{}}`,
-		`{"method":"GET","path":"/v1/catalog/parts/` + strings.Repeat("a", 64) + `","headers":{}}`,
+		`{"method":"HEAD","path":"/v1/catalog","headers":{}}`,
+		`{"method":"","path":"/v1/embeddings","headers":{}}`,
+		`{"headers":{}}`,
 	} {
 		wire, decoder := f.request([]byte(metadata), nil)
 		result, _ := readSessionResponse(t, f.post(t, wire, true), decoder)

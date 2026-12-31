@@ -101,7 +101,7 @@ func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "Invalid type for 'tools': expected an array, but got an object instead."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})
+			_, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23",` + tc.body + `}`)})
 			var apiErr APIError
 			if !errors.As(err, &apiErr) || apiErr.Message != tc.message || apiErr.StatusCode != 400 {
 				t.Fatalf("err = %v, want %q", err, tc.message)
@@ -114,7 +114,7 @@ func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 // input item declares is one: the request keeps them, so the model calls nothing it was denied.
 func TestAdditionalToolsKeepToolChoice(t *testing.T) {
 	loadTestCatalog(t)
-	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses",
+	resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses",
 		AvailableCredentials: map[string][]int{"openai": {0}}, Body: []byte(`{"model":"gpt-5.5",
 		"input":[{"type":"additional_tools","tools":[{"type":"function","name":"delete_db","parameters":{"type":"object"}}]},
 			{"role":"user","content":"Summarize only."}],"tool_choice":"none","parallel_tool_calls":false,"tools":null}`)})

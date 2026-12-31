@@ -26,7 +26,7 @@ func toolScaleBodies(count int, chatFields string) (chat, responses string) {
 
 func admitToolScaleRequest(b *testing.B, path, body string) *State {
 	b.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -193,7 +193,7 @@ func TestCiphertextFindsItsAccount(t *testing.T) {
 	}
 	resolve := func(items string, account func(schemas.ModelProvider, int, catalog.Deployment) string) (*catalog.ResolvedRequest, error) {
 		return catalog.ResolveRequest(catalog.RequestInput{
-			Method: http.MethodPost, Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": indexes}, CredentialAccount: account,
+			Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": indexes}, CredentialAccount: account,
 			CredentialClass: func(schemas.ModelProvider, int) int { return 0 },
 			Body:            []byte(`{"model":"provider:openai gpt-6.1-sol","input":[{"type":"additional_tools","role":"developer","tools":[]},{"role":"user","content":"hi"},` + items + `]}`),
 		})
@@ -523,7 +523,7 @@ func TestResponseDeadlineLetsAStoppingCallLimitItself(t *testing.T) {
 func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","messages":[{"role":"user","content":"Hi"}]}`),
+			Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","messages":[{"role":"user","content":"Hi"}]}`),
 			Policy: &policy.Config{Timeouts: &policy.Timeouts{OutputIdleSeconds: new(10)}},
 		})
 		if err != nil {
@@ -589,7 +589,7 @@ func TestASilentCallEndsAtItsOutputLimit(t *testing.T) {
 func startLimitedRequest(t *testing.T) *catalog.ResolvedRequest {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: "/v1/chat/completions",
+		Path:   "/v1/chat/completions",
 		Body:   []byte(`{"model":"provider:openai gpt-5.6-sol","models":["deployment:anthropic-claude-opus-4-5"],"messages":[{"role":"user","content":"Hi"}],"stream":true}`),
 		Policy: &policy.Config{Routing: policy.Routing{FallbackAfterSeconds: new(5), Retries: 2}},
 	})

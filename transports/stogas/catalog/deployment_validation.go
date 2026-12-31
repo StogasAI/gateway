@@ -84,7 +84,7 @@ func validateCompiledDeployment(graph compiledGraph, checks *valueChecks, deploy
 			!sortedIn(route.DocumentFormats.Extensions, formats.Extensions) {
 			return fmt.Errorf("%s reads a document format that its route does not", owner)
 		}
-		if err := validateDeploymentPricing(owner, providerID, claudeRoute(routeID), route, checks); err != nil {
+		if err := validateDeploymentPricing(owner, claudeRoute(routeID), route, checks); err != nil {
 			return err
 		}
 		if err := validateHostedTools(owner, providerID, providerRoutes[routeID].tools(), route, deployment); err != nil {

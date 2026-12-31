@@ -379,7 +379,7 @@ func TestContinuedRepliesKeepTheirConfigurationUpdates(t *testing.T) {
 		{"another provider's deployment", "gpt-5.6-luna", compacts + `,"provider":{"order":["azure","openai"]}`, greetingUpdate, "openai-gpt-5.6-luna"},
 	} {
 		body := `{"model":"` + test.model + `",` + test.fields + `,"input":[{"role":"user","content":"Say hi."},` + test.update + `]}`
-		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 		if test.want == "" {
 			if public := catalog.PublicError(err); err == nil || public.StatusCode != 400 || public.Message != refusal || public.Param != "input" {
 				t.Errorf("%s: error %v, want the refusal", test.name, err)
@@ -394,7 +394,7 @@ func TestContinuedRepliesKeepTheirConfigurationUpdates(t *testing.T) {
 // the request, where the policy's change reaches it. The effort stays in the conversation.
 func TestPoliciesReadTheFormatOfAConfigurationUpdate(t *testing.T) {
 	described := strings.Replace(greetingUpdate, `"name":"greeting"`, `"name":"greeting","description":"For PROJECT_ATLAS."`, 1)
-	sent, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+	sent, _, _ := providerBodyOf(t, catalog.RequestInput{Path: "/v1/responses",
 		Policy: organizationPolicy(t, `{"redaction":{"literals":[{"values":["PROJECT_ATLAS"]}]}}`),
 		Body:   []byte(`{"model":"provider:openai gpt-6-luna","input":[{"role":"user","content":"Say hi."},` + described + `,` + effortUpdate("high") + `]}`)})
 	if got, text := settingsOutline(t, sent), string(sent["text"]); got != "[greeting] user update[high]" || strings.Contains(text, "ATLAS") || !strings.Contains(text, `"description":"For `) {
@@ -404,7 +404,7 @@ func TestPoliciesReadTheFormatOfAConfigurationUpdate(t *testing.T) {
 
 // A failed pair's next one takes the updates in its own form.
 func TestTheNextPairTakesConfigurationUpdatesInItsOwnForm(t *testing.T) {
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses",
 		AvailableCredentials: map[string][]int{"openai": {0}, "azure": {1}},
 		Policy:               organizationPolicy(t, `{"routing":{"fallbacks":1,"filter":"deployment.id in ['azure-gpt-5.6-luna', 'openai-gpt-5.6-luna']","sort":[{"by":"deployment.id"}]}}`),
 		Body:                 []byte(`{"model":"gpt-5.6-luna","reasoning":{"effort":"low"},"input":[{"role":"user","content":"Say hi."},` + greetingUpdate + `,` + effortUpdate("high") + `]}`)})
@@ -440,8 +440,7 @@ func TestTheHoldCountsReplacedFormats(t *testing.T) {
 	estimate := func(fields, updates string) int {
 		t.Helper()
 		_, _, state := providerBody(t, "/v1/responses", `{"model":"provider:openai gpt-6-luna",`+fields+`"input":[{"role":"user","content":"Say hi."}`+updates+`]}`)
-		tokens, _ := state.Resolution.EstimatedInputTokens()
-		return tokens
+		return state.Resolution.EstimatedInputTokens()
 	}
 	large := strings.Replace(greetingFormat, `"greeting"`, `"greeting","description":"`+strings.Repeat("one two three ", 2000)+`"`, 1)
 	const text = `,{"type":"configuration_update","text":{"format":{"type":"text"}}}`

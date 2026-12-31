@@ -46,8 +46,8 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 		}{"from Germany": {germany, test.inGermany}, "from no country": {noCountry, test.inNoCountry}} {
 			send := func(config *policy.Config) (*ResolvedRequest, error) {
 				return ResolveRequest(RequestInput{
-					Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"status of PROJECT_ATLAS"}]}`),
-					Method: "POST", Path: "/v1/chat/completions", Arrival: sent.arrival, Policy: config,
+					Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"status of PROJECT_ATLAS"}]}`),
+					Path: "/v1/chat/completions", Arrival: sent.arrival, Policy: config,
 				})
 			}
 			if _, err := send(deny); sent.matches && PublicError(err).Code != "model_unavailable" || !sent.matches && err != nil {
@@ -69,7 +69,7 @@ func TestConditionsReadHowTheRequestArrived(t *testing.T) {
 func TestAConditionOnAKeyExchangeThatARequestLacksFails(t *testing.T) {
 	loadTestCatalog(t)
 	for _, when := range []string{"request.keyExchange == 'secp384r1'", "request.keyExchange != 'secp384r1'"} {
-		_, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions",
+		_, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Path: "/v1/chat/completions",
 			Arrival: policy.Arrival{Transport: policy.TransportHTTPS, Authentication: policy.AuthenticationSecret},
 			Policy:  composedPolicy(t, `{"rules":{"classical":{"when":"`+when+`","input":{"asciiOnly":true}}}}`)})
 		if PublicError(err).Code != "invalid_request" {
@@ -124,7 +124,7 @@ func TestASimulationPassesAccessListsAndReadsItsOwnArrival(t *testing.T) {
 				checkRequestPaths(t, simulation, input, RouteChat, "deployment:openai-gpt-5.6-sol", "", test.code)
 				return
 			}
-			input.Method, input.Path = "POST", "/v1/chat/completions"
+			input.Path = "/v1/chat/completions"
 			input.Body = []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`)
 			if _, err := ResolveRequest(input); PublicError(err).Code != test.refused {
 				t.Errorf("request error %v, want %q", err, test.refused)

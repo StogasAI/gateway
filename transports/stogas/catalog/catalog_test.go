@@ -53,28 +53,6 @@ func selectModels(snap *snapshot, now time.Time, route Route, field string, want
 	return routingQuery{now: now, state: snap, route: route, selection: selection, variant: want}.selections()
 }
 
-func TestClientHeaderCatalogOmitsRemovedProviderSecrets(t *testing.T) {
-	for _, header := range []string{
-		"stogas-metadata",
-	} {
-		if !strings.Contains(allClientHeadersValue, header) {
-			t.Fatalf("client header catalog omitted %q", header)
-		}
-	}
-	for _, legacy := range []string{
-		"stogas-receipt",
-		"x-stogas-upstream-anthropic-api-key",
-		"x-stogas-upstream-chutes-api-key",
-		"x-stogas-upstream-openai-api-key",
-		"x-stogas-upstream-api-key",
-		"x-stogas-upstream-provider",
-	} {
-		if strings.Contains(allClientHeadersValue, legacy) {
-			t.Fatalf("client header catalog retained legacy header %q", legacy)
-		}
-	}
-}
-
 // A gateway serves the fallback until it approves a release, so the fallback loads with every
 // record that its root lists, but for models without a deployment and the models, routes and
 // deployments that Stogas does not serve.
@@ -363,19 +341,16 @@ func TestSnapshotValidationAllowsUncachedPricingOnlyWhenCachingIsUnavailable(t *
 func TestResolveRequestRejectsAmbiguousOrPathologicalJSON(t *testing.T) {
 	tests := []RequestInput{
 		{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"gpt-5.6-sol","model":"gpt-5.6-terra","messages":[{"role":"user","content":"hi"}]}`),
+			Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"gpt-5.6-sol","model":"gpt-5.6-terra","messages":[{"role":"user","content":"hi"}]}`),
 		},
 		{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"a","text":"b"}]}]}`),
+			Path: "/v1/responses",
+			Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"a","text":"b"}]}]}`),
 		},
 		{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"gpt-5.6-sol","input":"hi"}{"model":"gpt-5.6-sol","input":"again"}`),
+			Path: "/v1/responses",
+			Body: []byte(`{"model":"gpt-5.6-sol","input":"hi"}{"model":"gpt-5.6-sol","input":"again"}`),
 		},
 	}
 	for _, input := range tests {
@@ -386,9 +361,8 @@ func TestResolveRequestRejectsAmbiguousOrPathologicalJSON(t *testing.T) {
 
 	deepInput := strings.Repeat("[", maxRequestJSONDepth+2) + `"hi"` + strings.Repeat("]", maxRequestJSONDepth+2)
 	if _, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"gpt-5.6-sol","input":` + deepInput + `}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.6-sol","input":` + deepInput + `}`),
 	}); !errors.Is(err, errRequestJSONDepthLimit) {
 		t.Fatalf("deeply nested request error = %v, want %v", err, errRequestJSONDepthLimit)
 	}
@@ -408,9 +382,8 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 			deploymentID := "openai-" + model + "-pro" + tierCase.suffix
 			t.Run(deploymentID, func(t *testing.T) {
 				resolution, err := ResolveRequest(RequestInput{
-					Method: "POST",
-					Path:   "/v1/responses",
-					Body:   []byte(`{"model":"deployment:` + deploymentID + `","input":"hello"}`),
+					Path: "/v1/responses",
+					Body: []byte(`{"model":"deployment:` + deploymentID + `","input":"hello"}`),
 				})
 				if err != nil {
 					t.Fatalf("resolve Pro deployment: %v", err)
@@ -432,9 +405,8 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 					t.Fatalf("Pro mode did not reach the typed provider request: %#v", request.ResponsesRequest)
 				}
 				chat, err := ResolveRequest(RequestInput{
-					Method: "POST",
-					Path:   "/v1/chat/completions",
-					Body:   []byte(`{"model":"deployment:` + deploymentID + `","messages":[{"role":"user","content":"hello"}]}`),
+					Path: "/v1/chat/completions",
+					Body: []byte(`{"model":"deployment:` + deploymentID + `","messages":[{"role":"user","content":"hello"}]}`),
 				})
 				if err != nil {
 					t.Fatalf("resolve Pro deployment for Chat Completions: %v", err)
@@ -447,9 +419,8 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 	}
 
 	standard, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.6-sol","input":"hello"}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.6-sol","input":"hello"}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve standard GPT-5.6: %v", err)
@@ -465,9 +436,8 @@ func TestGPT56ProDeploymentsUseFixedResponsesModeWithoutChangingTheUpstreamModel
 		t.Fatalf("Standard tier lookup did not preserve Pro mode: %#v", actual)
 	}
 	if _, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol-pro","input":"hello","service_tier":"flex"}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol-pro","input":"hello","service_tier":"flex"}`),
 	}); err == nil {
 		t.Fatal("a conflicting service tier changed an exact Pro deployment selector")
 	}
@@ -493,7 +463,7 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 	snap.index = newSelectorIndex(snap.graph)
 	resolve := func(fields, routing string) (*ResolvedRequest, error) {
 		return ResolveRequest(RequestInput{
-			Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello"` + fields + `}`),
+			Path: "/v1/responses", Body: []byte(`{"input":"hello"` + fields + `}`),
 			Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+routing+`}}`),
 		})
 	}
@@ -791,7 +761,7 @@ func TestProviderRestrictionKeepsThePolicyOrder(t *testing.T) {
 			path = "/v1/chat/completions"
 			body = `{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"provider":{"only":["azure"]}}`
 		}
-		resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(body), Policy: policyConfig(3)})
+		resolution, err := ResolveRequest(RequestInput{Path: path, Body: []byte(body), Policy: policyConfig(3)})
 		if err != nil || resolution.Deployment.ID != "azure-gpt-5.6-sol" {
 			t.Fatalf("provider restriction skipped the cheapest region: resolution=%#v err=%v", resolution, err)
 		}
@@ -819,9 +789,8 @@ func TestResolveRequestSupportsModelProviderAndDeploymentSelectors(t *testing.T)
 		for _, test := range tests {
 			t.Run(route.path+"/"+test.selector, func(t *testing.T) {
 				resolution, err := ResolveRequest(RequestInput{
-					Method: "POST",
-					Path:   route.path,
-					Body:   []byte(fmt.Sprintf(route.body, test.selector)),
+					Path: route.path,
+					Body: []byte(fmt.Sprintf(route.body, test.selector)),
 				})
 				if err != nil {
 					t.Fatal(err)
@@ -841,7 +810,7 @@ func TestRequestCompatibilityPrecedesProviderPreference(t *testing.T) {
 		if path == "/v1/chat/completions" {
 			body = `{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}],"service_tier":"flex"}`
 		}
-		resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+		resolution, err := ResolveRequest(RequestInput{Path: path, Body: []byte(body)})
 		if err != nil {
 			t.Fatalf("%s Flex request: %v", path, err)
 		}
@@ -851,18 +820,16 @@ func TestRequestCompatibilityPrecedesProviderPreference(t *testing.T) {
 	}
 
 	ordered, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"gpt-5.5","input":"hello","service_tier":"flex","provider":{"order":["azure","openai"]}}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.5","input":"hello","service_tier":"flex","provider":{"order":["azure","openai"]}}`),
 	})
 	if err != nil || ordered.Provider != schemas.OpenAI {
 		t.Fatalf("incompatible preferred provider was selected: resolution=%#v err=%v", ordered, err)
 	}
 
 	if _, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"gpt-5.5","input":"hello","service_tier":"flex","provider":{"only":["azure"]}}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"gpt-5.5","input":"hello","service_tier":"flex","provider":{"only":["azure"]}}`),
 	}); !errors.Is(err, ErrProviderSelection) {
 		t.Fatalf("strict provider rule error = %v, want provider selection error", err)
 	}
@@ -905,7 +872,7 @@ func TestOutputLimitAboveADeploymentsMaximumServesAsNoLimit(t *testing.T) {
 			config.Routing.Query = orderedQuery(t, "", "azure-gpt-5.6-sol", "openai-gpt-5.6-sol")
 			resolve := func(limit int) (*ResolvedRequest, error) {
 				return ResolveRequest(RequestInput{
-					Method: "POST", Path: path, Body: []byte(fmt.Sprintf(body, limit)), Policy: config,
+					Path: path, Body: []byte(fmt.Sprintf(body, limit)), Policy: config,
 					AvailableCredentials: map[string][]int{"azure": {1}, "openai": {2}},
 				})
 			}
@@ -967,7 +934,6 @@ func TestUnusablePreferredProviderLeavesThePolicyOrder(t *testing.T) {
 		`,"provider":{"order":["openai","azure"]}`: "azure-gpt-5.6-sol",
 	} {
 		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
 			Path:   "/v1/chat/completions",
 			Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"stream":true` + providerRule + `}`),
 			Policy: policyConfig(3),
@@ -1020,7 +986,7 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 		{fields: `"model":"provider:openai gpt-5.5","service_tier":"scale"`, err: unsupportedValue("service_tier", "scale", tierWords)},
 		{fields: `"model":"provider:anthropic claude-opus-4-8","service_tier":"standard_only"`, err: unsupportedValue("service_tier", "standard_only", tierWords)},
 	} {
-		resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello",` + test.fields + `}`), Policy: config})
+		resolution, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"input":"hello",` + test.fields + `}`), Policy: config})
 		if test.err != nil {
 			if !errors.Is(err, test.err) {
 				t.Fatalf("%s error = %v, want %v", test.fields, err, test.err)
@@ -1100,7 +1066,7 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 		if config == nil {
 			config = policyConfig(3)
 		}
-		resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello",` + test.fields + `}`), Policy: config})
+		resolution, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"input":"hello",` + test.fields + `}`), Policy: config})
 		if test.err != nil {
 			if !errors.Is(err, test.err) {
 				t.Fatalf("%s error = %v, want %v", test.fields, err, test.err)
@@ -1124,9 +1090,8 @@ func TestReasoningModeSelectsDeployments(t *testing.T) {
 	chat := func(mode string) *ResolvedRequest {
 		t.Helper()
 		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"provider:openai gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"mode":"` + mode + `"}}`),
+			Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"provider:openai gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"mode":"` + mode + `"}}`),
 		})
 		if err != nil {
 			t.Fatalf("resolve Chat Completions in %s mode: %v", mode, err)
@@ -1163,9 +1128,8 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 		priorityID := "azure-" + model + "-fast"
 		for _, serviceTier := range []string{"fast", "priority"} {
 			resolution, err := ResolveRequest(RequestInput{
-				Method: "POST",
-				Path:   "/v1/responses",
-				Body:   []byte(`{"model":"` + model + `","provider":"azure","input":"hello","service_tier":"` + serviceTier + `"}`),
+				Path: "/v1/responses",
+				Body: []byte(`{"model":"` + model + `","provider":"azure","input":"hello","service_tier":"` + serviceTier + `"}`),
 			})
 			if err != nil {
 				t.Fatalf("resolve Azure %s %s request: %v", model, serviceTier, err)
@@ -1185,9 +1149,8 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 
 		proPriorityID := "azure-" + model + "-pro-fast"
 		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"deployment:azure-` + model + `-pro-fast","input":"hello"}`),
+			Path: "/v1/responses",
+			Body: []byte(`{"model":"deployment:azure-` + model + `-pro-fast","input":"hello"}`),
 		})
 		if err != nil {
 			t.Fatalf("resolve Azure Pro Priority deployment: %v", err)
@@ -1219,9 +1182,8 @@ func TestAzureGPT56PriorityAndProAreIndependentDeploymentAxes(t *testing.T) {
 	// at Standard above its ramp rate.
 	for _, model := range []string{"azure-gpt-5.6-luna", "azure-gpt-5.6-luna-pro"} {
 		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"deployment:` + model + `","input":"hello","service_tier":"priority"}`),
+			Path: "/v1/responses",
+			Body: []byte(`{"model":"deployment:` + model + `","input":"hello","service_tier":"priority"}`),
 		})
 		if err != nil || resolution.Deployment.ID != model || resolution.responses.ResponsesParameters.ServiceTier == nil ||
 			*resolution.responses.ResponsesParameters.ServiceTier != "default" {
@@ -1234,14 +1196,12 @@ func TestAzureClaudeUsesNativeRoute(t *testing.T) {
 	loadTestCatalog(t)
 	for _, input := range []RequestInput{
 		{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"provider:azure claude-fable-5-1","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":8192}`),
+			Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"provider:azure claude-fable-5-1","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":8192}`),
 		},
 		{
-			Method: "POST",
-			Path:   "/v1/responses",
-			Body:   []byte(`{"model":"provider:azure claude-fable-5-1","input":"hello","max_output_tokens":8192}`),
+			Path: "/v1/responses",
+			Body: []byte(`{"model":"provider:azure claude-fable-5-1","input":"hello","max_output_tokens":8192}`),
 		},
 	} {
 		resolution, err := ResolveRequest(input)
@@ -1278,9 +1238,8 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 	// another of its fields.
 	for fields, want := range map[string]string{``: "max", `,"stop":["END"]`: "xhigh"} {
 		resolution, err := ResolveRequest(RequestInput{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}` + fields + `}`),
+			Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"deployment:azure-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"reasoning":{"effort":"max"}` + fields + `}`),
 		})
 		if err != nil {
 			t.Fatalf("resolve Azure GPT-5.6 Chat request: %v", err)
@@ -1291,9 +1250,8 @@ func TestGPT56ReasoningEffortsFollowTheSelectedRoute(t *testing.T) {
 	}
 
 	resolution, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hello","reasoning":{"effort":"max"}}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:azure-gpt-5.6-sol","input":"hello","reasoning":{"effort":"max"}}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve Azure GPT-5.6 Responses request: %v", err)
@@ -1449,7 +1407,6 @@ func TestGroupsFollowThePolicyOrder(t *testing.T) {
 		resolved, err := ResolveRequest(RequestInput{
 			AvailableCredentials: test.credentials,
 			Body:                 []byte(test.body),
-			Method:               "POST",
 			Path:                 "/v1/responses",
 			Policy:               config,
 			CredentialOptions:    func(schemas.ModelProvider, int, Deployment) []string { return test.held },
@@ -1873,9 +1830,8 @@ func TestReasoningEffortSelectsABudgetWhereADeploymentHasNoLevels(t *testing.T) 
 func TestResolvedRequestPinsCatalogIdentityAndFiveNodeChain(t *testing.T) {
 	snap := loadTestCatalog(t)
 	resolution, err := ResolveRequest(RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","input":"hello","reasoning":{"effort":"high"}}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hello","reasoning":{"effort":"high"}}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve request: %v", err)

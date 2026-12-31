@@ -94,7 +94,7 @@ func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 				{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "outer"},
 				{Scope: policy.FolderScope, ID: "inner"}, {Scope: policy.KeyScope, ID: "key"},
 			}, test.organization, test.outer, test.inner, test.key)
-			_, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions", Policy: value.Config, PolicyVersions: value.Versions})
+			_, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Path: "/v1/chat/completions", Policy: value.Config, PolicyVersions: value.Versions})
 			if public := PublicError(err); public.Code != ErrModelUnavailable.Code || public.Message != test.message || public.RefusedBy != test.by {
 				t.Fatalf("refusal = %+v", public)
 			}
@@ -174,7 +174,7 @@ func (s refusingSetting) request(value RequestPolicy) RequestInput {
 	if s.body == "" {
 		s.body = string(deploymentBody(`"hello"`, ""))
 	}
-	return RequestInput{Body: []byte(s.body), Method: "POST", Path: s.path, Policy: value.Config, PolicyVersions: value.Versions,
+	return RequestInput{Body: []byte(s.body), Path: s.path, Policy: value.Config, PolicyVersions: value.Versions,
 		Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1,
 			Authentication: policy.AuthenticationWorkload, WorkloadIssuer: "https://a.example.com",
 			Client: policy.Client{Address: netip.MustParseAddr("203.0.113.5"), Country: "US"}}}
@@ -258,7 +258,7 @@ func TestKeysWithEqualPoliciesNameTheirOwnResources(t *testing.T) {
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope}, {Scope: policy.FolderScope}, {Scope: policy.KeyScope}}
 	config := composeChain(t, places, "", folder, "").Config
 	for _, owner := range []string{"one", "other"} {
-		input := RequestInput{Body: deploymentBody(`"hello"`, ""), Method: "POST", Path: "/v1/chat/completions", Policy: config,
+		input := RequestInput{Body: deploymentBody(`"hello"`, ""), Path: "/v1/chat/completions", Policy: config,
 			PolicyVersions: &billing.PolicyVersions{{ID: owner + " organization"}, {ID: owner + " folder"}, {ID: owner + " key"}},
 			Arrival:        policy.Arrival{Client: policy.Client{Country: "BR"}}}
 		_, err := ResolveRequest(input)
@@ -299,8 +299,8 @@ func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 		for count, want := range map[int]string{1: test.alone, 2: test.shared} {
 			ids := []string{"first", "second"}
 			_, err := ResolveRequest(RequestInput{
-				Body:   deploymentBody(`[{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}]`, ""),
-				Method: "POST", Path: "/v1/chat/completions", Policy: composeChain(t, places[:1], test.organization).Config, PolicyVersions: &billing.PolicyVersions{{ID: "org"}},
+				Body: deploymentBody(`[{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}}]`, ""),
+				Path: "/v1/chat/completions", Policy: composeChain(t, places[:1], test.organization).Config, PolicyVersions: &billing.PolicyVersions{{ID: "org"}},
 				AvailableCredentials: map[string][]int{"openai": []int{0, 1}[:count]},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					return RequestPolicy{Config: value.Config, Versions: &billing.PolicyVersions{{ID: "org"}, {ID: ids[index]}, {ID: "key"}}}, nil
@@ -326,7 +326,7 @@ func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 		{name: "the second serves alone", credentials: []int{0, 1}, missing: []int{0}, want: "second"},
 	} {
 		resolved, err := ResolveRequest(RequestInput{
-			Body: deploymentBody(`"hello"`, ""), Method: "POST", Path: "/v1/chat/completions",
+			Body: deploymentBody(`"hello"`, ""), Path: "/v1/chat/completions",
 			Policy: policyConfig(1), Arrival: policy.Arrival{Client: policy.Client{Country: "US"}}, AvailableCredentials: map[string][]int{"openai": test.credentials},
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 				return RequestPolicy{Config: value.Config, Versions: &billing.PolicyVersions{{ID: "org"}, {ID: []string{"first", "second"}[index]}, {ID: "key"}}}, nil
@@ -371,7 +371,7 @@ func TestADeniedRequestPolicyNamesWhoWithholdsIt(t *testing.T) {
 		"no list and no own credential": {message: "The policies of this API key do not allow request policies."},
 	} {
 		value := composeChain(t, places, test.settings[:]...)
-		input := RequestInput{Body: deploymentBody(`"hello"`, `,"policy":{"routing":{"filter":"provider.id != 'chutes'","sort":[{"by":"provider.id"}]}}`), Method: "POST", Path: "/v1/chat/completions",
+		input := RequestInput{Body: deploymentBody(`"hello"`, `,"policy":{"routing":{"filter":"provider.id != 'chutes'","sort":[{"by":"provider.id"}]}}`), Path: "/v1/chat/completions",
 			CredentialPolicy: func(schemas.ModelProvider, int) (RequestPolicy, error) { return value, nil }}
 		if name == "no list and no own credential" {
 			input.Policy, input.PolicyVersions, input.CredentialPolicy = value.Config, value.Versions, nil
@@ -404,7 +404,7 @@ func TestAnUnavailableVariantNamesThePolicyThatExcludesIt(t *testing.T) {
 		{"a mode that the request leaves out", "", allow("openai-gpt-5.6-sol-pro"), model, onlyInMode(ModePro), "folder"},
 	} {
 		value := composeChain(t, places, test.organization, test.folder)
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello",` + test.fields + `}`), Method: "POST", Path: "/v1/responses", Policy: value.Config, PolicyVersions: value.Versions})
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello",` + test.fields + `}`), Path: "/v1/responses", Policy: value.Config, PolicyVersions: value.Versions})
 		if public := PublicError(err); public.Code != test.err.Code || public.Message != test.err.Message || public.RefusedBy.Policy.ID != test.want {
 			t.Errorf("%s: %+v, want %q", test.name, public, test.want)
 		}
@@ -426,7 +426,7 @@ func TestOpenedSectionsNameTheirPolicies(t *testing.T) {
 	screens := `"screening":{"services":[{"url":"https://check.example/"}]}`
 	checksResponses := `"screening":{"services":[{"url":"https://check.example/","checks":["response"]}]}`
 	resolve := func(value RequestPolicy, opened *policy.Processing) (*ResolvedRequest, error) {
-		return ResolveRequest(RequestInput{Body: deploymentBody(`"hello"`, ""), Method: "POST", Path: "/v1/chat/completions",
+		return ResolveRequest(RequestInput{Body: deploymentBody(`"hello"`, ""), Path: "/v1/chat/completions",
 			CredentialPolicy: func(schemas.ModelProvider, int) (RequestPolicy, error) {
 				value.LoadActiveProcessing = func(config *policy.Config) (*policy.ActiveProcessing, error) {
 					// The organization's policy encrypts what the request opens.

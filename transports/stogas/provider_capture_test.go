@@ -254,7 +254,7 @@ func TestRecordedReasoningStreamKeepsEachEventsEncryptedReasoning(t *testing.T) 
 	}
 	fields["model"] = json.RawMessage(`"provider:openai gpt-6-luna"`)
 	body, _ := json.Marshal(fields)
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: body})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestTheCatalogKnowsWhichModelsKeepToToolChoiceNone(t *testing.T) {
 func toolChoiceNoneRequest(deployment string) catalog.RequestInput {
 	body := `{"model":"deployment:` + deployment + `","messages":[{"role":"user","content":"What is the weather in Paris?"}],` +
 		`"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}],"tool_choice":"none"}`
-	return catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(body)}
+	return catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(body)}
 }
 
 // writtenCall matches a call to get_weather that a model writes into its answer, as it does where

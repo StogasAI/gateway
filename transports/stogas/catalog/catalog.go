@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"sort"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -61,18 +60,17 @@ func servesAt(deployment *compiledDeployment, route compiledRoute, now time.Time
 	return deploymentAvailableAt(deployment, now) && !retiredAt(route.RetirementDate, now)
 }
 
+// RouteForPath returns the interface that an inference path speaks.
 func RouteForPath(path string) (Route, bool) {
-	normalized := strings.TrimSpace(path)
-	route, ok := routeByPath[normalized]
-	return route, ok
-}
-
-func InferencePaths() []string {
-	paths := []string{}
-	for _, spec := range routeSpecs {
-		paths = append(paths, spec.Path)
+	switch path {
+	case "/v1/chat/completions":
+		return RouteChat, true
+	case "/v1/messages":
+		return RouteMessages, true
+	case "/v1/responses":
+		return RouteResponses, true
 	}
-	return stableStrings(paths)
+	return "", false
 }
 
 func FilterExtraParams(provider schemas.ModelProvider, route Route, params map[string]any) map[string]any {
@@ -109,18 +107,6 @@ func allowedClientExtraParams(provider schemas.ModelProvider, route Route) map[s
 		return map[string]bool{"cache_control": true, "context_management": true, "task_budget": true, "diagnostics": true, "fallback_credit_token": true, "safeguards": true}
 	}
 	return nil
-}
-
-func AuthHeaderNames(route Route) []string {
-	spec, ok := specForRoute(route)
-	if !ok || len(spec.AuthHeaders) == 0 {
-		return []string{canonicalAuthHeader}
-	}
-	return stableAuthHeaderOrder(spec.AuthHeaders)
-}
-
-func AllClientHeadersValue() string {
-	return allClientHeadersValue
 }
 
 // routes lists the routes on which a provider takes requests on an interface without the translation.
@@ -199,58 +185,4 @@ func (s *snapshot) deploymentFromCompiledAt(deploymentID string, route compiledR
 		snapshot:               s,
 		startedAt:              at,
 	}, true
-}
-
-func stableAuthHeaderOrder(names []string) []string {
-	priority := map[string]int{
-		canonicalAuthHeader: 0,
-		"api-key":           1,
-		"x-api-key":         2,
-		"x-goog-api-key":    3,
-	}
-	ordered := make([]string, 0, len(names))
-	seen := map[string]bool{}
-	for _, name := range names {
-		normalized := strings.ToLower(strings.TrimSpace(name))
-		if normalized == "" || seen[normalized] {
-			continue
-		}
-		seen[normalized] = true
-		ordered = append(ordered, normalized)
-	}
-	sort.SliceStable(ordered, func(i, j int) bool {
-		leftPriority := headerPriority(priority, ordered[i])
-		rightPriority := headerPriority(priority, ordered[j])
-		if leftPriority != rightPriority {
-			return leftPriority < rightPriority
-		}
-		return ordered[i] < ordered[j]
-	})
-	return ordered
-}
-
-func stableHeaderOrder(names []string) []string {
-	ordered := make([]string, 0, len(names))
-	seen := map[string]bool{}
-	for _, name := range names {
-		normalized := strings.ToLower(strings.TrimSpace(name))
-		if normalized == "" || seen[normalized] {
-			continue
-		}
-		seen[normalized] = true
-		ordered = append(ordered, normalized)
-	}
-	return stableStrings(ordered)
-}
-
-func stableStrings(values []string) []string {
-	sort.Strings(values)
-	return values
-}
-
-func headerPriority(priority map[string]int, name string) int {
-	if value, ok := priority[name]; ok {
-		return value
-	}
-	return 100
 }

@@ -97,16 +97,7 @@ func (a OpenAIAdapter) EstimateHold(state *State) error {
 	if err := a.DefaultAdapter.EstimateHold(state); err != nil {
 		return err
 	}
-	added := openAIHoldMeters(openAIAdapterContextForHold(state))
-	meters, total, err := canonicalizeHoldMeters(append(state.Hold.Meters, added...), holdPricingForState(state))
-	if err != nil {
-		return err
-	}
-	state.Hold.Meters = meters
-	state.Hold.EstimatedUpstreamCostUSD = total
-	// What hosted tools and search models read is input, which token limits count too.
-	state.Hold.ReservedTokens = state.Hold.ReservedTokens.plus(heldTokens(added))
-	return nil
+	return state.holdMore(openAIHoldMeters(openAIAdapterContextForHold(state)))
 }
 
 func (a OpenAIAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
@@ -186,10 +177,6 @@ func openAIAdapterContextForHold(state *State) openAIAdapterContext {
 func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployment) openAIAdapterContext {
 	resolution := state.Resolution
 	pricing := clonePricing(deployment.Pricing)
-	inputTokenLimit := resolution.InputTokenLimit()
-	if deployment.ContextWindowTokens > 0 && inputTokenLimit > deployment.ContextWindowTokens {
-		inputTokenLimit = deployment.ContextWindowTokens
-	}
 	return openAIAdapterContext{
 		Route:     openAIAdapterRoute(resolution.Route),
 		WireRoute: openAIAdapterRoute(resolution.WireRoute()),
@@ -204,7 +191,7 @@ func openAIAdapterContextForDeployment(state *State, deployment catalog.Deployme
 		RawTools:              resolution.RawTools(),
 		ActualWebSearchCalls:  actualWebSearchCalls(state),
 		ActualFileSearchCalls: actualFileSearchCalls(state),
-		InputTokenLimit:       inputTokenLimit,
+		InputTokenLimit:       resolution.EstimatedInputTokens(),
 	}
 }
 

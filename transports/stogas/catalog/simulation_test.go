@@ -446,7 +446,7 @@ func TestRoutingSimulationGivesEachPairTheRetriesOfItsPolicy(t *testing.T) {
 	// A request that uses a provider's pair takes the retries that the
 	// simulation shows for it.
 	for provider, retries := range want {
-		input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{string(provider): {0}}, Path: "/v1/chat/completions", Method: "POST"}
+		input := RequestInput{Policy: config, AvailableCredentials: map[string][]int{string(provider): {0}}, Path: "/v1/chat/completions"}
 		input.Body, _ = json.Marshal(map[string]any{"model": "gpt-5.6-sol", "messages": []map[string]string{{"role": "user", "content": "hello"}}})
 		input.CheckCandidate = func(schemas.ModelProvider, int, Deployment) error { return nil }
 		resolved, err := ResolveRequest(input)
@@ -605,7 +605,7 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 	}
 	fields[prompts[route]] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
 	input.Body, _ = json.Marshal(fields)
-	input.Method, input.Path = "POST", map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
+	input.Path = map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
 	ordered, called := describePairs(simulation.Pairs), map[string]bool{}
 	byFailure := simulation.FallbackOrder == policy.FallbackOrderFailure || simulation.FallbackOrder == policy.FallbackOrderCredentials
 	var walk func(run []failure)

@@ -57,7 +57,7 @@ func TestAPartOutsideTheAgreementEndsHIPAA(t *testing.T) {
 			if test.path == messages {
 				limit = `,"max_tokens":1024`
 			}
-			input := RequestInput{Method: "POST", Path: test.path, Body: requestBody("deployment:anthropic-claude-sonnet-5-5", test.body+limit),
+			input := RequestInput{Path: test.path, Body: requestBody("deployment:anthropic-claude-sonnet-5-5", test.body+limit),
 				AvailableCredentials: map[string][]int{"anthropic": {0}}, CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string { return []string{"business-associate-agreement"} }}
 			if policy != "" {
 				input.Policy = composedPolicy(t, policy)
@@ -102,7 +102,7 @@ func TestAPartOutsideTheAgreementEndsHIPAA(t *testing.T) {
 // its certification whatever the request holds.
 func TestAPartThatADeploymentGoesWithoutKeepsHIPAA(t *testing.T) {
 	loadTestCatalog(t)
-	resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/messages", AvailableCredentials: map[string][]int{"anthropic": {0}},
+	resolved, err := ResolveRequest(RequestInput{Path: "/v1/messages", AvailableCredentials: map[string][]int{"anthropic": {0}},
 		Body: requestBody("deployment:anthropic-claude-sonnet-5-5", `"max_tokens":1024,"messages":[{"role":"user","content":"hi"}],"diagnostics":{"previous_message_id":"msg_1"}`)})
 	if err != nil {
 		t.Fatal(err)

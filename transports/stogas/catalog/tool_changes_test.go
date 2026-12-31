@@ -17,7 +17,7 @@ const (
 
 // changedTools is a Messages request whose system message holds the given blocks, with more fields after it.
 func changedTools(model, blocks, more string) RequestInput {
-	return RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(`{"model":"` + model + `","max_tokens":512,
+	return RequestInput{Path: "/v1/messages", Body: []byte(`{"model":"` + model + `","max_tokens":512,
 		"messages":[{"role":"user","content":"How many orders came in?"},{"role":"system","content":[{"type":"text","text":"Your tools change."},` + blocks + `]}]` + more + `}`)}
 }
 
@@ -119,8 +119,8 @@ func TestToolsThatAMessageDefinesAreTheRequestsTools(t *testing.T) {
 		}
 	})
 	t.Run("hold", func(t *testing.T) {
-		own, without := resolve(t, declared).InputTokenLimit(), resolve(t, changedTools(model, `{"type":"text","text":"Go on."}`, "")).InputTokenLimit()
-		if got := resolve(t, defined).InputTokenLimit(); got*100 < own*95 || without*2 > own {
+		own, without := resolve(t, declared).EstimatedInputTokens(), resolve(t, changedTools(model, `{"type":"text","text":"Go on."}`, "")).EstimatedInputTokens()
+		if got := resolve(t, defined).EstimatedInputTokens(); got*100 < own*95 || without*2 > own {
 			t.Errorf("a defined tool holds %d tokens, a declared one %d and none %d", got, own, without)
 		}
 	})

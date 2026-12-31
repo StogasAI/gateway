@@ -15,13 +15,13 @@ import (
 )
 
 func TestEstimatedInputMeterIsIndependentOfReportedAndChargedUsage(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions",
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions",
 		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":16}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	estimate, known := resolution.EstimatedInputTokens()
-	if !known || estimate <= 0 {
+	estimate := resolution.EstimatedInputTokens()
+	if estimate <= 0 {
 		t.Fatal("request has no local estimate")
 	}
 	state := testState(&State{Resolution: resolution})
@@ -49,7 +49,7 @@ func TestHeldOutputMeterRecordsTheHoldsOutput(t *testing.T) {
 		// Grok reasons past the request's limit, so its hold covers the deployment's maximum.
 		{`{"model":"provider:azure grok-4.7","messages":[{"role":"user","content":"hello"}],"max_completion_tokens":16}`, ""},
 	} {
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(test.body)})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(test.body)})
 		if err != nil {
 			t.Fatal(err)
 		}

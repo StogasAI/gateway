@@ -287,7 +287,7 @@ func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 	plan := func(key *drawnKey, classes bool, path, body string) (outcome, error) {
 		var result outcome
 		input := key.input(classes, &result.planned)
-		input.Method, input.Path, input.Body = "POST", path, []byte(body)
+		input.Path, input.Body = path, []byte(body)
 		var first pairChoice
 		input.CheckCandidate = func(provider schemas.ModelProvider, index int, deployment Deployment) error {
 			first.index = index

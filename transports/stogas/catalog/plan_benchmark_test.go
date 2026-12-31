@@ -75,7 +75,7 @@ func BenchmarkPlan(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				input := RequestInput{Body: raw, Method: "POST", Path: "/v1/chat/completions", Policy: policies[name], AvailableCredentials: available,
+				input := RequestInput{Body: raw, Path: "/v1/chat/completions", Policy: policies[name], AvailableCredentials: available,
 					OrderSeed: func(bool) uint64 { return 1 }}
 				b.ReportAllocs()
 				for b.Loop() {

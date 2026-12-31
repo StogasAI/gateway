@@ -160,7 +160,7 @@ func TestAReviewOfToolCallsReachesClaudeAsWritten(t *testing.T) {
 	const review = `[{"type":"dangerous_tool_use","classifier_context":{"mode":"auto","allow":["ls *"],"about":"The repository of owner@corp.io","limits":{"z":9007199254740993,"a":1.0,"none":null}}}]`
 	for _, deployment := range []string{"anthropic-claude-haiku-4-5", "azure-claude-haiku-5-5-v1-anthropic-hosted", "aws-claude-sonnet-4-6", "google-cloud-claude-haiku-4-5"} {
 		for want, policy := range map[string]*redaction.Policy{review: nil, strings.Replace(review, "owner@corp.io", "<EMAIL_ADDRESS>", 1): emails} {
-			body, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/messages", RedactionPolicy: policy,
+			body, _, _ := providerBodyOf(t, catalog.RequestInput{Path: "/v1/messages", RedactionPolicy: policy,
 				Body: []byte(`{"model":"deployment:` + deployment + `","max_tokens":512,"messages":[{"role":"user","content":"List the files."}],"tools":[{"type":"bash_20250124","name":"bash"}],"safeguards":` + review + `}`)})
 			if got := string(body["safeguards"]); got != want {
 				t.Errorf("%s got %s, want %s", deployment, got, want)
@@ -191,7 +191,7 @@ func claudeMessagesProviderCall(t *testing.T, record claudeCodeRequest, deployme
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: body, AnthropicBeta: catalog.Betas([]string{record.AnthropicBeta})})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/messages", Body: body, AnthropicBeta: catalog.Betas([]string{record.AnthropicBeta})})
 	if err != nil {
 		t.Fatalf("%s on %s: %v", record.Name, deploymentID, err)
 	}

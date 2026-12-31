@@ -23,7 +23,7 @@ func TestAzureHoldersAgreeWithEachCredentialsTarget(t *testing.T) {
 	served, sharing := 0, 0
 	for _, id := range []string{"azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "azure-gpt-5.6-sol-instant", "azure-claude-opus-5-5-v1-anthropic-hosted"} {
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: []byte(`{"model":"deployment:` + id + `","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions",
+			Body: []byte(`{"model":"deployment:` + id + `","messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/chat/completions",
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)

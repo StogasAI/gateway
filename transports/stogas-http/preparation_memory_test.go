@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -278,7 +277,7 @@ func TestRequestPreparationFitsItsMemoryCharges(t *testing.T) {
 			t.Fatal(err)
 		}
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: body, Fields: fields, Method: http.MethodPost, Path: mustCatalogPath(t, route), RedactionPolicy: policy,
+			Body: body, Fields: fields, Path: inferencePaths[route], RedactionPolicy: policy,
 			ReserveBody: func(changed, beside int) error { return lease.prepare(max(received, changed), beside) },
 		})
 		if err != nil {

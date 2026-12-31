@@ -37,7 +37,7 @@ func TestPreparedProviderRequestPreservesDecodedPrompt(t *testing.T) {
 					limitField = "max_completion_tokens"
 				}
 				resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST", Path: "/v1/" + route,
+					Path: "/v1/" + route,
 					Body: []byte(fmt.Sprintf(`{"model":"provider:openai gpt-5.5",%q:16,%s}`, limitField, input)),
 				})
 				if err != nil {
@@ -101,7 +101,7 @@ func TestPreparedAnthropicThinkingDisplayPreservesCallerChoice(t *testing.T) {
 				if display == "updates" {
 					model = "anthropic-claude-fable-5-1"
 				}
-				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route,
+				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + route,
 					Body: []byte(`{"model":"deployment:` + model + `",` + fields + `}`)})
 				if err != nil {
 					t.Fatal(err)
@@ -158,7 +158,7 @@ func TestPreparedBudgetOnlyReasoningSendsTheEffortAsAThinkingBudget(t *testing.T
 		{"responses", `"input":"hello","reasoning":{"effort":"none"}`, "disabled", 0, 64000},
 	} {
 		t.Run(test.route+"/"+test.fields, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + test.route,
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + test.route,
 				Body: []byte(`{"model":"deployment:anthropic-claude-haiku-4-5",` + test.fields + `}`)})
 			if err != nil {
 				t.Fatal(err)
@@ -353,7 +353,7 @@ func TestGoogleCloudLabelsReachOnlyACustomersGeminiAndClaude(t *testing.T) {
 		} {
 			for _, own := range []bool{true, false} {
 				name := fmt.Sprintf("%s %s customer=%v", path, tc.deployment, own)
-				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path,
+				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path,
 					Body: []byte(`{` + input + `"user":"user-1","labels":{"team":"research","cost-center":"cc-1234","gone":null},"model":"deployment:` + tc.deployment + `"}`)})
 				if err != nil {
 					t.Fatalf("%s: %v", name, err)
@@ -413,7 +413,7 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 		{"long responses values", "responses", `"input":"hi","user":"` + long + `","safety_identifier":"` + long + `"`, long, long},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.route, Body: []byte(`{"model":"provider:openai gpt-5.5",` + tc.fields + `}`)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.route, Body: []byte(`{"model":"provider:openai gpt-5.5",` + tc.fields + `}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -447,7 +447,7 @@ func TestCustomerRequestBodyEndUserIDsReachOpenAI(t *testing.T) {
 		})
 	}
 	for _, fields := range []string{`"user":123`, `"safety_identifier":{"id":"user-1"}`} {
-		if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],` + fields + `}`)}); err == nil {
+		if _, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],` + fields + `}`)}); err == nil {
 			t.Fatalf("%s was accepted", fields)
 		}
 	}
@@ -529,7 +529,7 @@ func TestPrepareProviderRequestRecordsSettingsWithoutContent(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.route, Body: []byte(tc.body)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.route, Body: []byte(tc.body)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -818,7 +818,7 @@ func TestPrepareProviderRequestSendsOpenAIWebSearchDomainFilters(t *testing.T) {
 		}
 		t.Run(tool, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
+				Path: "/v1/responses",
 				Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","max_output_tokens":16,"tools":[` + tool + `}]}`),
 			})
 			if err != nil {
@@ -873,7 +873,7 @@ func TestOpenAIAccessProgramsReachOnlyOpenAI(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
+				Path: "/v1/responses",
 				Body: []byte(`{"model":"` + item.model + `","input":"hi","max_output_tokens":16,"access_programs":` + item.programs + item.extra + `}`),
 			})
 			var state *State
@@ -929,7 +929,7 @@ func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 	for _, model := range []string{"provider:openai gpt-5.5", "deployment:azure-gpt-5.6-sol"} {
 		t.Run(model, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
+				Path: "/v1/responses",
 				Body: []byte(`{"model":"` + model + `","input":"hi","max_output_tokens":16,"tools":[` +
 					`{"type":"function","name":"left_out","parameters":` + parameters + `},` +
 					`{"type":"function","name":"null","parameters":` + parameters + `,"strict":null},` +
@@ -980,7 +980,7 @@ func TestResponsesFunctionToolsKeepTheClientsStrict(t *testing.T) {
 // never sent to a provider.
 func TestClientMetadataNeverReachesProvider(t *testing.T) {
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses",
+		Path: "/v1/responses",
 		Body: []byte(`{"model":"provider:openai gpt-5.5","input":"hi","max_output_tokens":16,"client_metadata":{"x-codex-installation-id":"must-not-leave","traceparent":null}}`),
 	})
 	if err != nil {
@@ -1106,7 +1106,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 		`{"type":"namespace","name":"crm","description":"CRM tools.","tools":[{"type":"function","name":"find","description":"Find a customer.","parameters":` + parameters + `}]}]}`
 	prepare := func(t *testing.T, model string) (*schemas.BifrostResponsesRequest, []byte) {
 		t.Helper()
-		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"` + model + `",` + body)})
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"` + model + `",` + body)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1166,7 +1166,7 @@ func TestNamespaceToolsReachEachInterface(t *testing.T) {
 // lets the model call, as every other request does.
 func TestBridgedRequestRecordsHostedTools(t *testing.T) {
 	catalogtest.UseFallback(t)
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses",
 		Body: []byte(`{"model":"deployment:google-cloud-gemini-3.1-flash-lite","input":"secret prompt","tools":[{"type":"web_search"}]}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -1265,7 +1265,7 @@ func TestRequestRecordsOfferedTools(t *testing.T) {
 // preparedForRecord prepares a request for its provider as a gateway does before it calls one.
 func preparedForRecord(t *testing.T, path, body string) *State {
 	t.Helper()
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1298,7 +1298,7 @@ func TestClaudeWebSearchCarriesTheRegion(t *testing.T) {
 			"user_location":{"type":"approximate","city":"San Francisco","region":"California","country":"US","timezone":"America/Los_Angeles"}}]}`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.path, Body: []byte(tc.body)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.path, Body: []byte(tc.body)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1396,7 +1396,7 @@ func TestEachAttemptGetsWhatItsModelWouldGetAlone(t *testing.T) {
 			}
 			list := encodeJSON(t, entries)
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: test.path, Body: []byte(test.body),
+				Path: test.path, Body: []byte(test.body),
 				AvailableCredentials: map[string][]int{"openai": {0}, "azure": {0}, "anthropic": {0}, "google-cloud": {0}, "google-ai-studio": {0}},
 				Policy:               organizationPolicy(t, `{"routing":{"fallbacks":2,"nodes":{"allow":`+list+`},"sort":[{"order":`+list+`}]}}`),
 			})

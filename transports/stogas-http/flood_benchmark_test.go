@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -309,9 +310,7 @@ func TestFloodGateway(t *testing.T) {
 	server := &Server{memory: memory, requests: newRequestDrain(), sessions: sessions, sessionNodeID: nodeID, turns: turns}
 	server.peers.read = func(context.Context) (map[string]billing.Peer, error) { return known, nil }
 	memory.reclaim = server.reclaimIdleMemory
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	catalog, refusal := make([]byte, 316<<10), make([]byte, 200)
 	signer, err := mldsa.GenerateKey(mldsa.MLDSA87())
 	if err != nil {
@@ -521,7 +520,7 @@ func floodTLS(groups ...tls.CurveID) *tls.Config {
 
 func floodAttestedTLS() *tls.Config {
 	config := floodTLS(tls.SecP384r1MLKEM1024)
-	config.NextProtos = []string{attest.NativeALPN([32]byte{1}), "h2"}
+	config.NextProtos = []string{attest.NativeALPNPrefix + base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, 31)...)), "h2"}
 	return config
 }
 

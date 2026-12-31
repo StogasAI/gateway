@@ -346,7 +346,7 @@ func TestRoutingAndPoliciesReadEachCredentialsAccountOptions(t *testing.T) {
 
 	// The pair that a request takes carries its credential's options to the log and the policies.
 	request := input(compile("deployment.dataHandling.zeroDataRetention"))
-	request.Body, request.Method, request.Path = []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`), "POST", "/v1/responses"
+	request.Body, request.Path = []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi"}`), "/v1/responses"
 	resolved, err := ResolveRequest(request)
 	if err != nil {
 		t.Fatal(err)

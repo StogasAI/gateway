@@ -406,7 +406,7 @@ func metersForState(state *State) gatewaybilling.EventMeters {
 			}
 		}
 	}
-	if estimate, known := state.Resolution.EstimatedInputTokens(); known {
+	if estimate := state.Resolution.EstimatedInputTokens(); estimate > 0 {
 		count(billing.MeterEstimatedInputTokens, estimate)
 	}
 	if held := state.Hold.ReservedTokens.Output; held > 0 {

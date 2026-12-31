@@ -148,7 +148,7 @@ func resolveCloudRequest(t *testing.T, path, deploymentID, extra string) (*State
 	}
 	body := `{` + extra + `"model":"provider:` + provider + ` ` + model + `"}`
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Body: []byte(body), Method: "POST", Path: path,
+		Body: []byte(body), Path: path,
 		AvailableCredentials: map[string][]int{provider: {0}},
 		CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment catalog.Deployment) (string, bool) {
 			return "", deployment.ID == deploymentID

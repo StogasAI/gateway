@@ -167,7 +167,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		{name: "4,001 bytes of text", config: short, body: `{"model":"deployment:` + deployment + `","input":"` + strings.Repeat("abcd", 1000) + `e"}`, want: "model_unavailable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Path: "/v1/responses",
 				Policy: test.config, AvailableCredentials: anthropic})
 			got := ""
 			if err != nil {
@@ -204,7 +204,7 @@ func TestPoliciesReadRequestToolsAndMessages(t *testing.T) {
 		{"approved calls", `size(request.mcpServersWithoutApproval) == 0`, mcp("a.example/mcp", ""), true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Path: "/v1/responses",
 				Policy: compile(test.filter), AvailableCredentials: openai})
 			if allowed := err == nil; allowed != test.allowed || err != nil && PublicError(err).Code != "model_unavailable" {
 				t.Fatalf("resolved %v (%v), want allowed %v", resolved, err, test.allowed)
@@ -415,7 +415,7 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:anthropic-claude-fable-5-1",` + test.input + `,"tools":[` + test.tool + `]}`),
-				Method: "POST", Path: test.path, Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
+				Path: test.path, Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
 			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "longer than 1024 bytes")
 			if refused != test.refused {
 				t.Fatalf("refused %v (%v), want %v", refused, err, test.refused)
@@ -470,7 +470,7 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Path: "/v1/responses",
 				Policy: config, AvailableCredentials: map[string][]int{"anthropic": {0}}})
 			got := ""
 			if err != nil {

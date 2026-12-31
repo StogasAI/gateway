@@ -129,7 +129,7 @@ func TestUnknownFieldsAreNamedToTheClientAlone(t *testing.T) {
 			if !strings.Contains(test.body, `"messages":`) {
 				test.body = strings.TrimPrefix(test.body+`,"messages":[{"role":"user","content":"hi"}]`, ",")
 			}
-			input := RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: requestBody("deployment:openai-gpt-5.6-sol", test.body),
+			input := RequestInput{Path: "/v1/chat/completions", Body: requestBody("deployment:openai-gpt-5.6-sol", test.body),
 				AvailableCredentials: map[string][]int{"openai": {0}}}
 			resolved, err := ResolveRequest(input)
 			if err != nil {
@@ -386,7 +386,7 @@ func TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow(t *testing.T) {
 			for index := range indexes {
 				indexes[index] = index
 			}
-			input := RequestInput{Method: "POST", Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body),
+			input := RequestInput{Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body),
 				AvailableCredentials: map[string][]int{request.provider: indexes}, CredentialKind: func(_ schemas.ModelProvider, index int) string { return test.kinds[index] }}
 			resolved, err := ResolveRequest(input)
 			if test.served >= 0 {
@@ -456,14 +456,14 @@ func TestPoliciesReadWhatTheGatewayDoesNotKnow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[`+test.tool+`]`),
+		_, err = ResolveRequest(RequestInput{Path: "/v1/responses", Body: requestBody("deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[`+test.tool+`]`),
 			Policy: composedPolicy(t, `{"routing":{"filter":`+string(filter)+`}}`), AvailableCredentials: map[string][]int{"openai": {0}}})
 		if (err == nil) != test.admitted || err != nil && PublicError(err).Code != "model_unavailable" {
 			t.Errorf("%s with %s: %v", test.filter, test.tool, err)
 		}
 	}
 	for tool, known := range map[string]bool{clock: false, search: false, altered: false, `{"type":"function","name":"look","priority":1}`: true} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[`+tool+`]`),
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: requestBody("deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[`+tool+`]`),
 			AvailableCredentials: map[string][]int{"openai": {0}}})
 		if err != nil {
 			t.Fatal(err)
@@ -496,7 +496,7 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	} {
 		config := composedPolicy(t, document)
 		for _, request := range unvettedRequests {
-			resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body), Policy: config,
+			resolved, err := ResolveRequest(RequestInput{Path: request.path, Body: requestBody("deployment:"+request.deployment, request.body), Policy: config,
 				AvailableCredentials: map[string][]int{request.provider: {0}}})
 			if setting != "" && request.tool != "" && !strings.HasPrefix(document, `{"rules"`) {
 				if err != nil || len(resolved.responses.Tools) > 0 || !slices.Equal(resolved.DroppedFields(), []string{request.tool}) {
@@ -513,7 +513,7 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 			"/v1/responses": {"openai", "deployment:openai-gpt-5.6-sol", `"input":"hi","tools":[{"type":"function","name":"look","priority":"1.2.3.4"}]`},
 			"/v1/messages":  {"anthropic", "deployment:anthropic-claude-haiku-5-5", `"max_tokens":16,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"look","input_schema":{"type":"object"},"priority":"1.2.3.4"}]`},
 		} {
-			input := RequestInput{Method: "POST", Path: path, Body: requestBody(request[1], request[2]), Policy: config, AvailableCredentials: map[string][]int{request[0]: {0}}}
+			input := RequestInput{Path: path, Body: requestBody(request[1], request[2]), Policy: config, AvailableCredentials: map[string][]int{request[0]: {0}}}
 			resolved, err := ResolveRequest(input)
 			if err != nil {
 				t.Fatal(err)
@@ -540,14 +540,14 @@ func TestANewFieldOfAToolCanChooseTheDeployment(t *testing.T) {
 	loadTestCatalog(t)
 	const azureFirst = `{"routing":{"sort":[{"by":"provider.id"},{"by":"deployment.id"}]}}`
 	for setting, served := range map[string]string{`true`: "azure", `false`: "openai", `{"deny":["unknown_fields"]}`: "openai", `{"allow":["unknown_fields"]}`: "azure"} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("gpt-5.6-sol", `"input":"hi","tools":[{"type":"function","name":"look","priority":1}]`),
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: requestBody("gpt-5.6-sol", `"input":"hi","tools":[{"type":"function","name":"look","priority":1}]`),
 			Policy:               composedPolicies(t, policy.OrganizationScope, azureFirst, policy.KeyScope, `{"routing":{"dropParameters":`+setting+`}}`),
 			AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}}})
 		if err != nil || string(resolved.Provider) != served {
 			t.Errorf("with %s: %v, %v, want %s", setting, resolved, err, served)
 		}
 	}
-	_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("deployment:azure-gpt-5.6-sol", `"input":"hi","tools":[{"type":"function","name":"look","priority":1}]`),
+	_, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: requestBody("deployment:azure-gpt-5.6-sol", `"input":"hi","tools":[{"type":"function","name":"look","priority":1}]`),
 		Policy: composedPolicy(t, `{"routing":{"dropParameters":false}}`)})
 	if refusal := PublicError(err); refusal.Code != "unsupported_parameter" || refusal.Param != "tools.priority" {
 		t.Errorf("Azure alone: %+v", refusal)
@@ -568,7 +568,7 @@ func TestAnErrorRepeatsLittleOfAClientsText(t *testing.T) {
 		{"/v1/messages", "deployment:openai-gpt-5.6-sol", `"max_tokens":16,"messages":[{"role":"user","content":[{"type":"` + long + `"}]}]`},
 		{"/v1/messages", "deployment:anthropic-claude-haiku-5-5", `"max_tokens":16,"messages":[{"role":"` + long + `","content":"hi"}]`},
 	} {
-		_, err := ResolveRequest(RequestInput{Method: "POST", Path: request.path, Body: requestBody(request.model, request.body)})
+		_, err := ResolveRequest(RequestInput{Path: request.path, Body: requestBody(request.model, request.body)})
 		if refusal := PublicError(err); err == nil || refusal.StatusCode != 400 || len(refusal.Message) > 2048 || len(refusal.Param) > 512 {
 			t.Errorf("%s with %.60s: an error of %d bytes about %d bytes: %.200s", request.path, request.body, len(refusal.Message), len(refusal.Param), refusal.Message)
 		}
@@ -577,7 +577,7 @@ func TestAnErrorRepeatsLittleOfAClientsText(t *testing.T) {
 		`"tools":[{"type":"` + long + `"}]`: "tools." + long[:maxUnknownNameBytes-len("tools.")],
 		`"include":["` + long + `"]`:        "include." + long[:maxUnknownNameBytes-len("include.")],
 	} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: requestBody("deployment:anthropic-claude-haiku-5-5", `"input":"hi",`+body)})
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: requestBody("deployment:anthropic-claude-haiku-5-5", `"input":"hi",`+body)})
 		if err != nil {
 			t.Fatal(err)
 		}

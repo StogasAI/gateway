@@ -64,7 +64,6 @@ func TestRuntimeInitializationReasonUsesOnlyFixedStages(t *testing.T) {
 		{stogashttp.ErrConfidentialRuntimeInitialization, startupConfidentialRuntimeInitFailed},
 		{stogashttp.ErrGatewayRuntimeInitialization, startupGatewayRuntimeInitFailed},
 		{fmt.Errorf("%w: %w", stogashttp.ErrGatewayRuntimeInitialization, billing.ErrSchemaIncompatible), startupDatabaseSchemaIncompatible},
-		{stogashttp.ErrRouteInitialization, startupRouteInitFailed},
 	}
 	for _, test := range tests {
 		if got := runtimeInitializationReason(test.err); got != test.want {

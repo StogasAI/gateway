@@ -162,7 +162,7 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 				available[provider] = []int{0}
 			}
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/messages",
+				Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/messages",
 				AvailableCredentials: available,
 				CredentialTarget:     CredentialTarget(snapshot),
 				CredentialOptions:    CredentialAccountOptions(snapshot),
@@ -203,7 +203,7 @@ func TestAzureReasoningFollowsTheResourceOfTheHeldDeployment(t *testing.T) {
 		`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]}`
 	for held, want := range map[*billing.AzureBinding]string{&cached: "from-cached", &moved: "", &renamed: "from-cached"} {
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: []byte(body), Method: "POST", Path: "/v1/responses",
+			Body: []byte(body), Path: "/v1/responses",
 			AvailableCredentials: map[string][]int{"azure": {0}},
 			CredentialTarget:     CredentialTarget(snapshot),
 		})
@@ -263,7 +263,7 @@ func TestAzureResourceGeographyNarrowsStorage(t *testing.T) {
 			"azure": {{Mode: "stored", Credential: &billing.CachedCredential{Bindings: []billing.AzureCredentialBinding{{AzureBinding: binding}}}}},
 		}}
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"azure": {0}},
 			CredentialTarget:     CredentialTarget(snapshot),
 		})
@@ -295,7 +295,7 @@ func TestAzureOnlyCredentialSelectsItsConfiguredDeploymentWithoutSecretAccess(t 
 			body = `{"model":"gpt-5.6-sol","input":"hello"}`
 		}
 		resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-			Body: []byte(body), Method: "POST", Path: path,
+			Body: []byte(body), Path: path,
 			AvailableCredentials: map[string][]int{"azure": {0}},
 			CredentialTarget:     CredentialTarget(snapshot),
 		})

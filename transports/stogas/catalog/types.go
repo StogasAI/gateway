@@ -51,8 +51,6 @@ const (
 	// CoreProviderGoogleCloudOpenAIResponses sends a Google Cloud deployment of OpenAI's GPT models
 	// to OpenAI's Responses API on Agent Platform.
 	CoreProviderGoogleCloudOpenAIResponses schemas.ModelProvider = "google-cloud-agent-platform-openai-responses"
-
-	canonicalAuthHeader = "authorization"
 )
 
 // UsesClaudeWire reports whether the provider serves the deployment over Anthropic's Messages API,

@@ -34,7 +34,7 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 				content = `"input":"hello"`
 			}
 			body := []byte(`{"model":"gpt-5.6-sol",` + content + `,"policy":{"routing":{"filter": "deployment.id == \"azure-gpt-5.6-sol\""}}}`)
-			resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config})
+			resolved, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: config})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +56,7 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 			}
 			permission := config.RequestPermission
 			config.RequestPermission = 0
-			if _, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config}); err == nil {
+			if _, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: config}); err == nil {
 				t.Fatal("denied request policy was accepted")
 			}
 			config.RequestPermission = permission
@@ -65,7 +65,7 @@ func TestRequestPoliciesAreConsumedForChatAndResponses(t *testing.T) {
 				`{"routing":{"filter": "\"�\" in request.model"}}`,
 			} {
 				body := []byte(`{"model":"gpt-5.6-sol",` + content + `,"policy":` + invalid + `}`)
-				if _, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config}); err == nil {
+				if _, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: config}); err == nil {
 					t.Fatal("malformed raw policy was accepted")
 				}
 			}
@@ -164,7 +164,6 @@ func resolvePolicyChat(t *testing.T, config *policy.Config, extra string) (*Reso
 	t.Helper()
 	return ResolveRequest(RequestInput{
 		Body:   policyChatBody(extra),
-		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Policy: config,
 	})
@@ -197,7 +196,7 @@ func TestRoutingFallbacksFollowCandidateOrderWithinTheirSlots(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var attempts []schemas.ModelProvider
 			resolved, err := ResolveRequest(RequestInput{
-				Body: policyChatBody(test.extra), Method: "POST", Path: "/v1/chat/completions", Policy: test.config,
+				Body: policyChatBody(test.extra), Path: "/v1/chat/completions", Policy: test.config,
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 				},
@@ -228,7 +227,6 @@ func TestRoutingPolicyIntersectsClientAndEveryCatalogNodeRestriction(t *testing.
 	base, err := ResolveRequest(RequestInput{
 		Body:                 policyChatBody(""),
 		AvailableCredentials: map[string][]int{"openai": {0}},
-		Method:               "POST",
 		Path:                 "/v1/chat/completions",
 	})
 	if err != nil {
@@ -283,7 +281,6 @@ func TestRoutingListsPrecedeServiceTierCompatibility(t *testing.T) {
 	config.Routing.Nodes = allowDeployments("provider:azure")
 	if _, err := ResolveRequest(RequestInput{
 		Body:   []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"hello"}],"service_tier":"flex"}`),
-		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Policy: config,
 	}); !errors.Is(err, onlyAtTier("standard or fast")) {
@@ -338,7 +335,6 @@ func TestServiceTierErrorNeedsAnotherTierThatServes(t *testing.T) {
 	} {
 		resolved, err := ResolveRequest(RequestInput{
 			Body:                 []byte(`{"model":"` + test.model + `","messages":[{"role":"user","content":"hello"}],"service_tier":"` + test.tier + `"}`),
-			Method:               "POST",
 			Path:                 "/v1/chat/completions",
 			Policy:               test.config,
 			AvailableCredentials: test.credentials,
@@ -434,7 +430,7 @@ func TestAFilterOfTheRequestAndTheModelServesEveryModelField(t *testing.T) {
 			`'provider:openai' in request.model && 'claude' in model.groupIds`:                            false,
 		} {
 			config := composedPolicy(t, `{"routing":{"filter":`+strconv.Quote(filter)+`,"sort":[{"by":"deployment.id"}]}}`)
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + field + `"messages":[{"role":"user","content":"hello"}]}`), Method: "POST", Path: "/v1/chat/completions", Policy: config})
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + field + `"messages":[{"role":"user","content":"hello"}]}`), Path: "/v1/chat/completions", Policy: config})
 			if served && err != nil || !served && !errors.Is(err, ErrModelUnavailable) && PublicError(err).Code != ErrModelUnavailable.Code {
 				t.Errorf("{%s} with %s: %v %v", field, filter, resolved, err)
 			}
@@ -468,7 +464,6 @@ func TestRoutingPolicyCanSelectACompatibleDeploymentVariant(t *testing.T) {
 
 	pinned, err := ResolveRequest(RequestInput{
 		Body:   []byte(`{"model":"deployment:azure-gpt-5.6-sol-us","messages":[{"role":"user","content":"hello"}]}`),
-		Method: "POST",
 		Path:   "/v1/chat/completions",
 		Policy: policyConfig(3),
 	})
@@ -489,7 +484,6 @@ func TestRoutingPolicyCanRefuseConvertedInterfaces(t *testing.T) {
 		config.Routing.Query = mustRouting(t, query, nil)
 		return ResolveRequest(RequestInput{
 			Body:   []byte(`{"model":"deployment:chutes-glm-5.2","input":"hello"}`),
-			Method: "POST",
 			Path:   "/v1/responses",
 			Policy: config,
 		})
@@ -539,7 +533,6 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 	resolution, err := ResolveRequest(RequestInput{
 		Body:                 policyChatBody(`,"max_completion_tokens":4096`),
 		AvailableCredentials: map[string][]int{"openai": {0}},
-		Method:               "POST",
 		Path:                 "/v1/chat/completions",
 	})
 	if err != nil {
@@ -648,9 +641,8 @@ func TestResolvedPolicyValuesExposeTypedRegisteredCatalogAndRequestData(t *testi
 		}
 	}
 	precisionResolution, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":"hello"}]}`),
-		Method: "POST",
-		Path:   "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:chutes-glm-5.2","messages":[{"role":"user","content":"hello"}]}`),
+		Path: "/v1/chat/completions",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -693,7 +685,7 @@ func TestPoliciesReadTheCompaniesThatReceiveARequest(t *testing.T) {
 			provider, _, _ := strings.Cut(test.deployment, "-claude")
 			resolution, err := ResolveRequest(RequestInput{
 				Body:                 []byte(`{"model":"deployment:` + test.deployment + `","input":"hello"` + test.tools + `}`),
-				AvailableCredentials: map[string][]int{provider: {0}}, Method: "POST", Path: "/v1/responses",
+				AvailableCredentials: map[string][]int{provider: {0}}, Path: "/v1/responses",
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -720,7 +712,7 @@ func TestOmittedModelUsesRestrictedAndSortedCandidates(t *testing.T) {
 	} {
 		t.Run(path, func(t *testing.T) {
 			resolve := func(config *policy.Config, extra string) (*ResolvedRequest, error) {
-				return ResolveRequest(RequestInput{Body: []byte(`{` + content + extra + `}`), Method: "POST", Path: path, Policy: config})
+				return ResolveRequest(RequestInput{Body: []byte(`{` + content + extra + `}`), Path: path, Policy: config})
 			}
 			config := policyConfig(3)
 			config.RequestPermission = 0
@@ -786,7 +778,7 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 	snap := testSnapshot(t)
 	previous := active.Swap(snap)
 	t.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/chat/completions"})
 	if err != nil {
 		t.Fatal(err)
 	}

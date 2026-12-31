@@ -57,7 +57,7 @@ func customerFileSearchState(t *testing.T, request string) *State {
 // serves, from parsing and resolving it or from checking it.
 func customerRequestError(t *testing.T, body []byte) error {
 	t.Helper()
-	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: body}); err != nil {
+	if _, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: body}); err != nil {
 		return err
 	}
 	_, err := customerRequestState(t, "responses", body)
@@ -378,7 +378,7 @@ func TestOpenAIFileSearchHold(t *testing.T) {
 				t.Fatalf("both searches held: %+v", state.Hold.Meters)
 			}
 			calls, _ := strconv.Atoi(test.calls)
-			estimate, _ := state.Resolution.EstimatedInputTokens()
+			estimate := state.Resolution.EstimatedInputTokens()
 			if findMeterEstimateQuantity(state.Hold.Meters, billing.MeterInputTokens, strconv.Itoa(estimate+calls*hostedCallContentTokens)) == nil {
 				t.Fatalf("input hold %+v, want %d plus %d calls of content", state.Hold.Meters, estimate, calls)
 			}

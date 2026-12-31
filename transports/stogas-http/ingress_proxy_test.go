@@ -22,9 +22,7 @@ func TestProxyIngressPreservesClientAddressThroughTLSAndHTTP2(t *testing.T) {
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 	}
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	gateway.server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.RemoteAddr)
 	})
@@ -89,9 +87,7 @@ func TestConnectionsCountForWhoeverPaid(t *testing.T) {
 				config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}, OnionRelayAddress: netip.MustParseAddr("192.0.2.9")},
 				secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 			}
-			if err := gateway.routes(); err != nil {
-				t.Fatal(err)
-			}
+			gateway.routes()
 			gateway.server.Handler = gateway.publicRequests(func(ctx *requestContext) {
 				if organization := ctx.request.Header.Get("Authorization"); organization != "" {
 					gateway.markPaid(ctx, organization)
@@ -233,9 +229,7 @@ func TestProxyIngressIsolatesStalledAndMalformedConnections(t *testing.T) {
 				config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 				secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 			}
-			if err := gateway.routes(); err != nil {
-				t.Fatal(err)
-			}
+			gateway.routes()
 			gateway.server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.WriteString(w, r.RemoteAddr)
 			})
@@ -301,9 +295,7 @@ func TestProxyIngressAndTLSShareAcceptanceDeadline(t *testing.T) {
 		config: stogas.Config{Confidential: stogas.ConfidentialConfig{Environment: "staging"}},
 		secure: &confidentialruntime.Runtime{Certs: testCertificateStore(t)},
 	}
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	listener := testListener(t)
 	shortenProxyTestDeadline(gateway.server, 250*time.Millisecond)
 	accepted := make(chan time.Time, 1)

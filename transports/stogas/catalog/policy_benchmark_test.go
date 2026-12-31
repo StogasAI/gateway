@@ -15,7 +15,7 @@ func BenchmarkRoutingCredentialAlternatives(b *testing.B) {
 	snap := testSnapshot(b)
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/chat/completions"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func BenchmarkRoutingManyDeployments(b *testing.B) {
 	snap := testSnapshot(b)
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/chat/completions"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func BenchmarkRoutingDistinctCredentialPolicies(b *testing.B) {
 	snap := testSnapshot(b)
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hi"}]}`), Path: "/v1/chat/completions"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func BenchmarkRoutingSingleBlend(b *testing.B) {
 	snap := testSnapshot(b)
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Body: policyChatBody(""), Path: "/v1/chat/completions"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func BenchmarkRoutingBlendedPrices(b *testing.B) {
 	snap := testSnapshot(b)
 	previous := active.Swap(snap)
 	b.Cleanup(func() { active.Store(previous) })
-	base, err := ResolveRequest(RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions"})
+	base, err := ResolveRequest(RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Body: policyChatBody(""), Path: "/v1/chat/completions"})
 	if err != nil {
 		b.Fatal(err)
 	}

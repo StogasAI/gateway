@@ -126,7 +126,7 @@ func TestProvidersAnswerForTheirOwnRules(t *testing.T) {
 // serves on OpenAI, because ours keep nothing there.
 func sentTo(t *testing.T, model, path, fields string) any {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(`{"model":"` + model + `",` + fields + `}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(`{"model":"` + model + `",` + fields + `}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

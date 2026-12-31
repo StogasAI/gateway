@@ -24,7 +24,7 @@ func TestImageOptionsReachOnlyOpenAIResponses(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
+				Path: "/v1/responses",
 				Body: []byte(`{"model":"` + item.model + `","input":"hi","max_output_tokens":16,"image":` + item.image + `}`),
 			})
 			var state *State

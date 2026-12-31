@@ -65,9 +65,8 @@ func TestRecordedSearchModelUsageBillsOneCallAndThePagesItRead(t *testing.T) {
 			t.Fatalf("%s: the recording counts %d prompt tokens, which holds no pages", name, reported.Usage.PromptTokens)
 		}
 		resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-			Method: "POST",
-			Path:   "/v1/chat/completions",
-			Body:   []byte(searchModelRequest(json.RawMessage(`{"role":"user","content":"hi"}`))),
+			Path: "/v1/chat/completions",
+			Body: []byte(searchModelRequest(json.RawMessage(`{"role":"user","content":"hi"}`))),
 		})
 		if err != nil {
 			t.Fatal(err)

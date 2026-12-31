@@ -871,9 +871,7 @@ func handlingGateway(t *testing.T, memory int64, handle func(*Server, *requestCo
 		memory: &requestMemoryAdmission{budget: budgetToStart(memory)}, requests: newRequestDrain(),
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	gateway.server.Handler = requestHandler(gateway.publicRequests(func(ctx *requestContext) { handle(gateway, ctx) }))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })

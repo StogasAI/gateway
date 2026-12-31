@@ -47,7 +47,7 @@ func agentState(t *testing.T, body string) *State {
 // agentCheck is agentState for a pair that reaches an account, with the error of the checks.
 func agentCheck(t *testing.T, account, body string) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +391,7 @@ func TestCiphertextChoosesItsDeployment(t *testing.T) {
 	}
 	resolve := func(model, item, document string) (*catalog.ResolvedRequest, error) {
 		return catalog.ResolveRequest(catalog.RequestInput{
-			Method: "POST", Path: "/v1/responses", AvailableCredentials: available, Policy: organizationPolicy(t, document),
+			Path: "/v1/responses", AvailableCredentials: available, Policy: organizationPolicy(t, document),
 			CredentialTarget: CredentialTarget(snapshot), CredentialAccount: CredentialAccount(snapshot),
 			Body: []byte(`{"model":"` + model + `","input":[{"role":"user","content":"hi"}` + item + `]}`),
 		})
@@ -441,7 +441,7 @@ func TestARedactionLeavesTheMessagesToAgents(t *testing.T) {
 	config := organizationPolicy(t, `{"redaction":{"presets":["email_address"],"action":"restore"},"rules":{"tokens":{"redaction":{"customPattern":"[A-Za-z0-9_=:-]{32,}","parts":["user","assistant","tool_results","response"]}}}}`)
 	request := func(body string) (*State, string) {
 		t.Helper()
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body), Policy: config})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body), Policy: config})
 		if err != nil {
 			t.Fatal(err)
 		}

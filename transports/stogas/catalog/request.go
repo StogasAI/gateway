@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,24 +24,15 @@ func ResolveRequest(input RequestInput) (*ResolvedRequest, error) {
 	input.clock = &processing.Clock{}
 	input.bodyBytes = len(input.Body)
 
-	route, ok, methodOK := routeForInput(input)
-	if !ok {
-		return nil, ErrRouteUnavailable
-	}
-	if !methodOK {
-		return nil, ErrUnsupportedMethod
-	}
-
-	switch route {
+	switch route, _ := RouteForPath(input.Path); route {
 	case RouteChat:
 		return resolveChatRequests(input, route)
 	case RouteResponses:
 		return resolveResponsesRequests(input, route)
 	case RouteMessages:
 		return resolveMessagesRequests(input)
-	default:
-		return nil, ErrUnsupportedRequest
 	}
+	return nil, ErrRouteUnavailable
 }
 
 // resolveMessagesRequests plans a Messages request in its Responses form, on the deployments whose
@@ -494,49 +484,19 @@ func resolveOpenAIRequest(
 		extraParams.SetExtraParams(filtered)
 	}
 	pricing := requestPricingContextForRaw(route, rawData)
-	inputTokenEstimate, err := estimateTokens(selection)
+	inputTokens, err := estimateTokens(selection)
 	if err != nil {
 		return nil, err
 	}
-	resolved := resolvedRequest(route, requestType, provider, *modelField, deployment, filtered, outputTokenLimit, inputTokenEstimate, pricing)
-	resolved.CredentialIndex = selection.credential
-	resolved.inputTokenEstimate = &inputTokenEstimate
-	return resolved, nil
-}
-
-func resolvedRequest(
-	route Route,
-	requestType schemas.RequestType,
-	provider schemas.ModelProvider,
-	model string,
-	deployment Deployment,
-	extraParams map[string]any,
-	outputTokenLimit int,
-	inputTokenLimit int,
-	pricing requestPricingContext,
-) *ResolvedRequest {
 	return &ResolvedRequest{
 		Route:            route,
 		RequestType:      requestType,
 		Provider:         provider,
-		Model:            model,
+		CredentialIndex:  selection.credential,
+		Model:            *modelField,
 		Deployment:       deployment,
-		inputTokenLimit:  inputTokenLimit,
+		inputTokens:      inputTokens,
 		outputTokenLimit: outputTokenLimit,
 		pricing:          pricing,
-	}
-}
-
-func routeForInput(input RequestInput) (Route, bool, bool) {
-	normalizedPath := strings.TrimSpace(input.Path)
-	normalizedMethod := strings.ToUpper(strings.TrimSpace(input.Method))
-	route, ok := routeByPath[normalizedPath]
-	if !ok {
-		return "", false, false
-	}
-	spec, ok := specForRoute(route)
-	if !ok {
-		return "", false, false
-	}
-	return route, true, strings.ToUpper(spec.Method) == normalizedMethod
+	}, nil
 }

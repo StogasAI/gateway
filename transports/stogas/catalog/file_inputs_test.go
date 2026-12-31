@@ -144,7 +144,7 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 			}
 			var checked []schemas.ModelProvider
 			resolved, err := ResolveRequest(RequestInput{
-				Body: []byte(`{"model":"` + model + `",` + messages + `}`), Method: "POST", Path: path, Policy: config,
+				Body: []byte(`{"model":"` + model + `",` + messages + `}`), Path: path, Policy: config,
 				CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 					checked = append(checked, provider)
 					return nil
@@ -175,8 +175,8 @@ func TestRoutingRefusesAnAttachmentThatNoCandidateCanRead(t *testing.T) {
 	config.Routing.Nodes = allowDeployments("azure-gpt-5.6-sol", "openai-gpt-5.6-sol")
 	checks := 0
 	_, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"file","file":{"file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
-		Method: "POST", Path: "/v1/chat/completions", Policy: config,
+		Body: []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"x"},{"type":"file","file":{"file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
+		Path: "/v1/chat/completions", Policy: config,
 		CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
 	})
 	public := PublicError(err)
@@ -221,8 +221,8 @@ func TestRoutingSendsProviderFileIDsOnlyThroughCustomerCredentials(t *testing.T)
 			config := policyConfig(1)
 			var checked []int
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"` + tc.model + `","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},{"type":"input_file","file_id":"file-abc"}]}]}`),
-				Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: tc.credentials,
+				Body: []byte(`{"model":"` + tc.model + `","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},{"type":"input_file","file_id":"file-abc"}]}]}`),
+				Path: "/v1/responses", Policy: config, AvailableCredentials: tc.credentials,
 				CredentialKind: func(provider schemas.ModelProvider, index int) string {
 					if tc.byok[string(provider)][index] {
 						return CredentialStored
@@ -267,8 +267,8 @@ func TestRoutingDeniesOnlyPairsThatReadTheAttachments(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"read this"},{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"read this"},{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjcK"}}]}]}`),
+				Path: "/v1/chat/completions", Policy: config,
 			})
 			if code := PublicError(err).Code; code != tc.code {
 				t.Fatalf("want %s: %v", tc.code, err)
@@ -339,8 +339,8 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 			}
 			azure, openai := configure(tc.azure), configure(tc.openai)
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
-				Method: "POST", Path: "/v1/responses", Policy: configure(nil),
+				Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
+				Path: "/v1/responses", Policy: configure(nil),
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 					if provider == schemas.Azure {
 						return RequestPolicy{Config: azure}, nil
@@ -411,8 +411,8 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 			}
 			azure, openai := configure(tc.azure), configure(tc.openai)
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
-				Method: "POST", Path: "/v1/responses", Policy: configure(nil),
+				Body: []byte(`{"model":"gpt-5.6-sol","input":[{"role":"user","content":[{"type":"input_text","text":"read this"},` + tc.part + `]}]}`),
+				Path: "/v1/responses", Policy: configure(nil),
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 					if provider == schemas.Azure {
 						return RequestPolicy{Config: azure}, nil
@@ -501,8 +501,8 @@ func TestGeminiReadsMediaAndURLsOnlyWhereItsDeploymentDoes(t *testing.T) {
 			config.Routing.Query = orderedQuery(t, "", gemini...)
 			config.Input = tc.input
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"gemini-3.8-flash","messages":[{"role":"user","content":[{"type":"text","text":"read this"},` + tc.part + `]}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Body: []byte(`{"model":"gemini-3.8-flash","messages":[{"role":"user","content":[{"type":"text","text":"read this"},` + tc.part + `]}]}`),
+				Path: "/v1/chat/completions", Policy: config,
 				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): {0}},
 			})
 			if tc.wantErr != "" {
@@ -552,7 +552,7 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 			config.Routing.Nodes = allowDeployments(gpt...)
 			config.Routing.Query = orderedQuery(t, "", gpt...)
 			config.Input = tc.input
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: config})
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Path: "/v1/responses", Policy: config})
 			if tc.wantErr != "" {
 				public := PublicError(err)
 				if public.StatusCode != 400 || public.Code != AttachmentUnsupported || public.Param != "input[2].output" || !strings.HasPrefix(public.Message, tc.wantErr) {
@@ -563,7 +563,7 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 			if err != nil || resolved.Deployment.ID != tc.want {
 				t.Fatalf("want %s: resolved=%v error=%v", tc.want, resolved, err)
 			}
-			if estimate, _ := resolved.EstimatedInputTokens(); estimate < ImageHoldTokens || estimate >= 2*ImageHoldTokens {
+			if estimate := resolved.EstimatedInputTokens(); estimate < ImageHoldTokens || estimate >= 2*ImageHoldTokens {
 				t.Fatalf("a request with one screenshot holds %d input tokens, want about %d", estimate, ImageHoldTokens)
 			}
 		})
@@ -608,7 +608,7 @@ func TestRoutingNamesAttachmentsThatNoDeploymentReadsTogether(t *testing.T) {
 		Body: []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"text","text":"x"},` +
 			`{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}},` +
 			`{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}`),
-		Method: "POST", Path: "/v1/chat/completions", Policy: config,
+		Path: "/v1/chat/completions", Policy: config,
 	})
 	public := PublicError(err)
 	const want = "messages[0].content[1], messages[0].content[2] are not supported together by any deployment that this request can use; send them in separate requests"
@@ -646,8 +646,8 @@ func TestRoutingReportsTheErrorOfAPairThatCouldReadTheAttachments(t *testing.T) 
 			config := policyConfig(2)
 			config.Routing.Nodes = allowDeployments(gpt...)
 			_, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Body: []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}]}]}`),
+				Path: "/v1/chat/completions", Policy: config,
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 					if provider == schemas.Azure {
 						return RequestPolicy{Config: config}, nil

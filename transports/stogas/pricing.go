@@ -29,28 +29,20 @@ const (
 
 func baseHoldEstimate(state *State) (HoldEstimate, error) {
 	resolution := state.Resolution
-	deployment := resolution.Deployment
-	inputTokenLimit := resolution.InputTokenLimit()
-	outputTokenLimit := resolution.HeldOutputTokens()
-	if deployment.ContextWindowTokens > 0 && inputTokenLimit > deployment.ContextWindowTokens {
-		inputTokenLimit = deployment.ContextWindowTokens
-	}
-	if inputTokenLimit < 0 {
-		inputTokenLimit = 0
-	}
+	inputTokens, outputTokens := resolution.EstimatedInputTokens(), resolution.HeldOutputTokens()
 	meters := []catalog.MeterEstimate{}
 	pricing := holdPricingForState(state)
-	if inputTokenLimit > 0 {
-		meters = appendInputTokenHoldCost(meters, pricing, inputTokenLimit, openAICacheWriteHoldMeters(state)...)
+	if inputTokens > 0 {
+		meters = appendInputTokenHoldCost(meters, pricing, inputTokens, openAICacheWriteHoldMeters(state)...)
 	}
-	meters = appendOutputTokenHoldCost(meters, pricing, outputTokenLimit)
+	meters = appendOutputTokenHoldCost(meters, pricing, outputTokens)
 	meters, estimatedUpstreamCostUSD, err := canonicalizeHoldMeters(meters, pricing)
 	if err != nil {
 		return HoldEstimate{}, err
 	}
 	return HoldEstimate{
 		EstimatedUpstreamCostUSD: estimatedUpstreamCostUSD,
-		ReservedTokens:           HeldTokens{Input: int64(inputTokenLimit), Output: int64(outputTokenLimit)},
+		ReservedTokens:           HeldTokens{Input: int64(inputTokens), Output: int64(outputTokens)},
 		ProductKey:               resolution.Deployment.ID,
 		ProviderKey:              string(resolution.Provider),
 		Meters:                   meters,
@@ -375,6 +367,26 @@ func heldInputCostUSD(meters []catalog.MeterEstimate) (string, error) {
 		total.Add(total, amount)
 	}
 	return total.String(), nil
+}
+
+// setHoldMeters makes the meters, priced at the hold's own tier, those that the request holds.
+func (s *State) setHoldMeters(meters []catalog.MeterEstimate, pricing catalog.Pricing) error {
+	meters, total, err := canonicalizeHoldMeters(meters, pricing)
+	if err != nil {
+		return err
+	}
+	s.Hold.Meters, s.Hold.EstimatedUpstreamCostUSD = meters, total
+	return nil
+}
+
+// holdMore adds meters to those that the request holds. What hosted tools and search models read is
+// input, which token limits count too.
+func (s *State) holdMore(added []catalog.MeterEstimate) error {
+	if len(added) == 0 {
+		return nil
+	}
+	s.Hold.ReservedTokens = s.Hold.ReservedTokens.plus(heldTokens(added))
+	return s.setHoldMeters(append(s.Hold.Meters, added...), holdPricingForState(s))
 }
 
 // canonicalizeHoldMeters prices a hold's tokens at the tier that its own input

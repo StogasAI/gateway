@@ -19,7 +19,7 @@ func TestARefusingCapLeavesOnlyItsOwnPairsOut(t *testing.T) {
 		for i := range credentials {
 			credentials[i] = i
 		}
-		return ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": credentials},
+		return ResolveRequest(RequestInput{Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": credentials},
 			Body: fmt.Appendf(nil, `{"model":"deployment:openai-gpt-5.6-sol","input":"hello","max_output_tokens":%d}`, limit),
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 				return RequestPolicy{Config: composedPolicy(t, documents[index])}, nil
@@ -84,7 +84,7 @@ func TestEachCredentialRunsUnderItsOwnCapsAndInstructions(t *testing.T) {
 	} {
 		t.Run(route, func(t *testing.T) {
 			body := []byte(`{"model":"deployment:openai-gpt-5.6-sol",` + test.body + `}`)
-			resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: route, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+			resolved, err := ResolveRequest(RequestInput{Body: body, Path: route, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					return RequestPolicy{Config: configs[index]}, nil
 				},

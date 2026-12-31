@@ -23,7 +23,7 @@ func listedRequest(path, fields string) RequestInput {
 	if fields != "" {
 		fields += ","
 	}
-	return RequestInput{Method: "POST", Path: path, Body: []byte("{" + fields + prompt + "}"),
+	return RequestInput{Path: path, Body: []byte("{" + fields + prompt + "}"),
 		AvailableCredentials: map[string][]int{"openai": {0, 1}, "anthropic": {0}, "azure": {0}}}
 }
 

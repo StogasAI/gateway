@@ -392,13 +392,12 @@ func TestMessagesTextDocumentsBecomeTextFiles(t *testing.T) {
 	}
 	hold := func(body string) int {
 		t.Helper()
-		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
+		resolved, err := ResolveRequest(RequestInput{Body: []byte(body), Path: "/v1/messages",
 			AvailableCredentials: map[string][]int{"azure": {0}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		estimate, _ := resolved.EstimatedInputTokens()
-		return estimate
+		return resolved.EstimatedInputTokens()
 	}
 	// Blocks of the two kinds differ in framing alone, by far less than 1%, where a count of the
 	// base64 form beside the text would add more than half again.
@@ -446,7 +445,7 @@ func TestMessagesNamesWhatWouldServe(t *testing.T) {
 			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
 	} {
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),
-			Method: "POST", Path: "/v1/messages", Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+test.routing+`}}`)})
+			Path: "/v1/messages", Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+test.routing+`}}`)})
 		if public := PublicError(err); public.Message != test.want {
 			t.Errorf("%s with %q: %+v, want %q", test.model, test.routing, public, test.want)
 		}

@@ -3,14 +3,13 @@ package stogashttp
 import (
 	"errors"
 	"mime"
+	"net/http"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
-	"net/http"
 )
 
 type apiCredential struct {
@@ -71,23 +70,27 @@ func authorizationToken(raw string) (string, bool) {
 	return "", false
 }
 
-func apiKeyToken(ctx *requestContext, route catalog.Route) (string, error) {
+// keyHeaders can each carry the key: OpenAI's and Anthropic's SDKs send Authorization, and Azure's,
+// Anthropic's and Google's the others.
+var keyHeaders = []string{"Authorization", "api-key", "x-api-key", "x-goog-api-key"}
+
+func apiKeyToken(ctx *requestContext) (string, error) {
 	var (
 		token            string
 		malformed        bool
 		headerValueCount int
 	)
-	for _, header := range catalog.AuthHeaderNames(route) {
+	for _, header := range keyHeaders {
 		for _, raw := range ctx.request.Header.Values(header) {
 			headerValueCount++
 			var (
 				next string
 				ok   bool
 			)
-			if strings.EqualFold(header, "Authorization") {
+			if header == "Authorization" {
 				next, ok = authorizationToken(raw)
 			} else {
-				next = strings.TrimSpace(string(raw))
+				next = strings.TrimSpace(raw)
 				ok = validCredentialValue(next)
 			}
 			if !ok {
@@ -125,18 +128,7 @@ func validCredentialValue(value string) bool {
 }
 
 func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
-	route, ok := catalog.RouteForPath(ctx.request.URL.Path)
-	if ctx.request.URL.Path == policyValidationPath || ctx.request.URL.Path == policySimulationPath || ctx.request.URL.Path == keyOptionsPath ||
-		ctx.request.URL.Path == byokCheckPath || isStoredByokPath(ctx.request.URL.Path) {
-		route, ok = catalog.RouteChat, true
-	}
-	if !ok {
-		s.writeError(ctx, http.StatusNotFound, map[string]any{
-			"error": map[string]any{"message": "Not found", "type": "invalid_request_error"},
-		})
-		return apiCredential{}, false
-	}
-	token, err := apiKeyToken(ctx, route)
+	token, err := apiKeyToken(ctx)
 	if errors.Is(err, errConflictingAPIKeyHeader) {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
 			"error": map[string]any{"message": "Conflicting API key headers", "type": "invalid_request_error"},
@@ -365,9 +357,7 @@ func validContentEncodingHeaders(values []string) bool {
 }
 
 func clearInferenceCredentials(ctx *requestContext) {
-	for _, route := range []catalog.Route{catalog.RouteChat, catalog.RouteResponses, catalog.RouteMessages} {
-		for _, header := range catalog.AuthHeaderNames(route) {
-			ctx.request.Header.Del(header)
-		}
+	for _, header := range keyHeaders {
+		ctx.request.Header.Del(header)
 	}
 }

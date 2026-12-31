@@ -49,7 +49,7 @@ func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, RedactionPolicy: redactionPolicy})
+			resolution, err := ResolveRequest(RequestInput{Path: path, Body: body, RedactionPolicy: redactionPolicy})
 			if test.want == "" {
 				if err != nil || resolution.StructuredPIIRedactionSummary().ItemsRedacted != test.items {
 					t.Errorf("%s, %s: %v", path, test.name, err)
@@ -110,7 +110,7 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				_, err = ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, Policy: test.config, RedactionPolicy: redactionPolicy})
+				_, err = ResolveRequest(RequestInput{Path: path, Body: body, Policy: test.config, RedactionPolicy: redactionPolicy})
 				var apiErr APIError
 				if !errors.As(err, &apiErr) || apiErr.StatusCode != test.want.StatusCode || apiErr.Code != test.want.Code {
 					t.Fatalf("got %v, want status=%d code=%s", err, test.want.StatusCode, test.want.Code)
@@ -135,7 +135,7 @@ func TestColdRedactionBuildFollowsCheapChecksAndFailsClosed(t *testing.T) {
 			if path == "/v1/responses" {
 				body = []byte(`{"model":"` + model + `","input":"hello"}`)
 			}
-			_, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: body, Policy: policyConfig(2), LoadRedactionPolicy: func() (*redaction.Policy, error) {
+			_, err := ResolveRequest(RequestInput{Path: path, Body: body, Policy: policyConfig(2), LoadRedactionPolicy: func() (*redaction.Policy, error) {
 				called++
 				return compilers[test.compiler]()
 			}})
@@ -165,7 +165,7 @@ func TestOmittedRedactionPreservesTextThroughProviderConversion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resolution, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: raw})
+			resolution, err := ResolveRequest(RequestInput{Path: path, Body: raw})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,7 +194,6 @@ func TestResolveRequestRedactsBeforeTokenHoldAndProviderConversion(t *testing.T)
 	for model, bridged := range map[string]bool{"provider:openai gpt-5.5": true, "route:openai-chat-completions gpt-5.5": false} {
 		resolution, err := ResolveRequest(RequestInput{
 			RedactionPolicy: testEmailRedactionPolicy(t),
-			Method:          "POST",
 			Path:            "/v1/chat/completions",
 			Body: []byte(`{
 				"model":"` + model + `",
@@ -223,8 +222,8 @@ func TestResolveRequestRedactsBeforeTokenHoldAndProviderConversion(t *testing.T)
 			resolution.Route,
 			resolution.Deployment.MaxInputTokens,
 		)
-		if resolution.InputTokenLimit() != expectedHold {
-			t.Fatalf("%s: input hold = %d, want redacted hold %d", model, resolution.InputTokenLimit(), expectedHold)
+		if resolution.EstimatedInputTokens() != expectedHold {
+			t.Fatalf("%s: input hold = %d, want redacted hold %d", model, resolution.EstimatedInputTokens(), expectedHold)
 		}
 
 		if err := resolution.Translate(); err != nil {
@@ -246,7 +245,6 @@ func TestResolveResponsesPreservesEncryptedReasoning(t *testing.T) {
 	loadTestCatalog(t)
 	resolution, err := ResolveRequest(RequestInput{
 		RedactionPolicy: testEmailRedactionPolicy(t),
-		Method:          "POST",
 		Path:            "/v1/responses",
 		Body: []byte(`{
 			"model":"provider:openai gpt-5.5",
@@ -259,7 +257,7 @@ func TestResolveResponsesPreservesEncryptedReasoning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if estimate, known := resolution.EstimatedInputTokens(); !known || estimate != resolution.InputTokenLimit() || estimate >= resolution.Deployment.ContextWindowTokens/2 {
+	if estimate := resolution.EstimatedInputTokens(); estimate == 0 || estimate >= resolution.Deployment.ContextWindowTokens/2 {
 		t.Fatal("opaque reasoning did not use the shared bounded input estimate")
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary.ItemsRedacted != 1 {
@@ -275,7 +273,6 @@ func TestResolveChatPreservesSignedReasoning(t *testing.T) {
 	loadTestCatalog(t)
 	resolution, err := ResolveRequest(RequestInput{
 		RedactionPolicy: testEmailRedactionPolicy(t),
-		Method:          "POST",
 		Path:            "/v1/chat/completions",
 		Body: []byte(`{
 			"model":"deployment:anthropic-claude-sonnet-4-6",
@@ -314,7 +311,6 @@ func TestResolveChatRedactsStopSequencesInRawRequest(t *testing.T) {
 	loadTestCatalog(t)
 	resolution, err := ResolveRequest(RequestInput{
 		RedactionPolicy: testEmailRedactionPolicy(t),
-		Method:          "POST",
 		Path:            "/v1/chat/completions",
 		Body: []byte(`{
 			"model":"deployment:anthropic-claude-sonnet-4-6",

@@ -81,9 +81,7 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 // can send. An encoded slash or space in the path is one of the name.
 func TestAModelIsFoundByAnyNameThatARequestCanSend(t *testing.T) {
 	server := &Server{}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	get := func(path string) (int, string) {
 		ctx := catalogRequest(t, path, nil)
 		server.server.Handler.ServeHTTP(ctx.writer, ctx.request)

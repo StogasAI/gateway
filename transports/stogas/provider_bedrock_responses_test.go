@@ -169,7 +169,7 @@ func runBedrockTurn(t *testing.T, account, client, reply string) bedrockTurn {
 	if gjson.Get(client, "messages").Exists() {
 		path = "/v1/chat/completions"
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(client)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(client)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ func TestRoutingQueryUsesFactsAvailableBeforeInputProcessing(t *testing.T) {
 			content = `"input":"hello 🌍 contact a@b.co","max_output_tokens":100`
 		}
 		body := []byte(`{"model":"gpt-5.6-sol",` + content + `}`)
-		input := RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Method: "POST", Path: path, Body: body, RedactionPolicy: testEmailRedactionPolicy(t)}
+		input := RequestInput{AvailableCredentials: map[string][]int{"openai": {0}}, Path: path, Body: body, RedactionPolicy: testEmailRedactionPolicy(t)}
 		base, err := ResolveRequest(input)
 		if err != nil {
 			t.Fatal(err)

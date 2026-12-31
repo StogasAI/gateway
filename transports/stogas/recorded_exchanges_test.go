@@ -389,7 +389,7 @@ func recordedState(t *testing.T, api string, request map[string]json.RawMessage)
 // stateUnder is recordedState under a saved policy.
 func stateUnder(t *testing.T, api string, request map[string]json.RawMessage, saved *policy.Config) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: api, Body: []byte(encodeJSON(t, request)), Policy: saved})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: api, Body: []byte(encodeJSON(t, request)), Policy: saved})
 	if err != nil {
 		return nil, err
 	}

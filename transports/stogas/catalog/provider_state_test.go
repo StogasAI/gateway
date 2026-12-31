@@ -94,8 +94,8 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 				kind = customer
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
-				Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials, CredentialKind: kind,
+				Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + tc.body + `}`),
+				Path: "/v1/responses", Policy: config, AvailableCredentials: credentials, CredentialKind: kind,
 				CredentialOptions: func(_ schemas.ModelProvider, index int, _ Deployment) []string {
 					if tc.zeroRetention && index == 0 {
 						return []string{"zero-data-retention"}
@@ -122,8 +122,8 @@ func TestRoutingSendsProviderStateOnlyThroughCustomerAccounts(t *testing.T) {
 				t.Fatalf("data handling %+v of a request that keeps its content", handling)
 			}
 			// The gateway never sees held content, so the hold takes the figure of a file of unknown length.
-			if unseen := resolved.InputTokenLimit() >= FileHoldTokens; unseen != (state.Held != "") || unseen == resolved.ShowsItsInput() {
-				t.Fatalf("input hold %d, held content %q, shows its input: %v", resolved.InputTokenLimit(), state.Held, resolved.ShowsItsInput())
+			if unseen := resolved.EstimatedInputTokens() >= FileHoldTokens; unseen != (state.Held != "") || unseen == resolved.ShowsItsInput() {
+				t.Fatalf("input hold %d, held content %q, shows its input: %v", resolved.EstimatedInputTokens(), state.Held, resolved.ShowsItsInput())
 			}
 		})
 	}
@@ -140,7 +140,7 @@ func TestRoutingRefusesProviderStateWhereNoDeploymentKeepsIt(t *testing.T) {
 			"store needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account. Omit store or set it to false."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ResolveRequest(RequestInput{Body: []byte(tc.body), Method: "POST", Path: tc.path, Policy: policyConfig(1)})
+			_, err := ResolveRequest(RequestInput{Body: []byte(tc.body), Path: tc.path, Policy: policyConfig(1)})
 			public := PublicError(err)
 			if public.StatusCode != 400 || public.Code != ProviderStateUnsupported || public.Message != tc.want {
 				t.Fatalf("want %q: %+v", tc.want, public)
@@ -188,8 +188,8 @@ func TestGeminiCodeExecutionKeepsNothing(t *testing.T) {
 	loadGeminiToolsCatalog(t)
 	for _, text := range []string{`{}`, `{"routing":{"filter":"!request.store"}}`} {
 		resolved, err := ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
-			Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, text),
+			Body: []byte(`{"model":"gemini-3.8-flash","input":"Compute 2^100","tools":[{"type":"code_interpreter","container":{"type":"auto"}}]}`),
+			Path: "/v1/responses", Policy: composedPolicy(t, text),
 			AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): {0}},
 			CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialManaged },
 		})
@@ -271,8 +271,8 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 				kind = func(schemas.ModelProvider, int) string { return CredentialStored }
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"` + model + `","input":"hi","tools":[` + tc.tools + `]` + tc.more + `}`),
-				Method: "POST", Path: "/v1/responses", Policy: config,
+				Body: []byte(`{"model":"` + model + `","input":"hi","tools":[` + tc.tools + `]` + tc.more + `}`),
+				Path: "/v1/responses", Policy: config,
 				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): credentials, "anthropic": {0}},
 				CredentialKind:       kind,
 			})
@@ -293,7 +293,7 @@ func TestGeminiSearchesStoresOnlyThroughCustomerAccounts(t *testing.T) {
 				t.Fatalf("provider state %+v, want a search of %s", state, tc.reads)
 			}
 			// The hold for what a search gives the model is that of the tool (geminiBuiltInToolHoldMeters).
-			if held := resolved.InputTokenLimit(); held >= FileHoldTokens || !resolved.ShowsItsInput() {
+			if held := resolved.EstimatedInputTokens(); held >= FileHoldTokens || !resolved.ShowsItsInput() {
 				t.Fatalf("the request alone holds %d input tokens", held)
 			}
 		})
@@ -352,8 +352,8 @@ func TestGeminiGoesOnFromWhatOneAccountOfOpenAIHolds(t *testing.T) {
 				kind = CredentialManaged
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{` + model + `"tools":[` + tools + `],"input":[{"role":"user","content":"Compute 2^100"},` + call + `,{"role":"user","content":"Why?"}]}`),
-				Method: "POST", Path: "/v1/responses", Policy: config,
+				Body: []byte(`{` + model + `"tools":[` + tools + `],"input":[{"role":"user","content":"Compute 2^100"},` + call + `,{"role":"user","content":"Why?"}]}`),
+				Path: "/v1/responses", Policy: config,
 				AvailableCredentials: map[string][]int{string(ProviderGoogleCloud): tc.google, "openai": tc.openai},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return kind },
 			})
@@ -451,7 +451,7 @@ func TestAContainerGoesToTheProviderThatMadeIt(t *testing.T) {
 				config = composedPolicy(t, tc.policy)
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body: []byte("{" + body + "}"), Method: "POST", Path: cmp.Or(tc.path, "/v1/responses"), Policy: config,
+				Body: []byte("{" + body + "}"), Path: cmp.Or(tc.path, "/v1/responses"), Policy: config,
 				AvailableCredentials: map[string][]int{"anthropic": tc.claude, "openai": tc.openai, "aws": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
 			})
@@ -507,7 +507,7 @@ func TestDataHandlingCountsContainersAndServersThatContentReaches(t *testing.T) 
 				body = `{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + test.body + `}`
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
+				Body: []byte(body), Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
 				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {
@@ -547,8 +547,8 @@ func TestInferenceDataHandlingLeavesOutHostedTools(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + test.body + `}`),
-				Method: "POST", Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
+				Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hi",` + test.body + `}`),
+				Path: "/v1/responses", Policy: composedPolicy(t, test.policy),
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
 				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {
@@ -626,7 +626,7 @@ func TestCalledDataHandlingCountsOnlyWhatTheReplyCalled(t *testing.T) {
 				body = `{"model":"` + model + `","max_output_tokens":64,"input":"hi",` + test.body + `}`
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: policyConfig(1),
+				Body: []byte(body), Path: "/v1/responses", Policy: policyConfig(1),
 				AvailableCredentials: map[string][]int{provider: {0}},
 				CredentialKind:       func(schemas.ModelProvider, int) string { return CredentialStored },
 				CredentialOptions: func(schemas.ModelProvider, int, Deployment) []string {

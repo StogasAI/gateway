@@ -364,7 +364,7 @@ func servedRequest(t *testing.T, path, body string) (sent string, lost []string,
 // offerCachedSearch adds OpenAI's search of cached pages, which the test catalog does not list, to a deployment.
 func offerCachedSearch(t *testing.T, deployment string) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi"}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

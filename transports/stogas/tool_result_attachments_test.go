@@ -57,11 +57,11 @@ func TestToolResultAttachmentsReachTheProvider(t *testing.T) {
 	recorded := providerCapture(t, "openai/tool-result-attachments")
 	t.Run("Responses at OpenAI", func(t *testing.T) {
 		body, _, _ := toolResultRequest(t, "responses", "provider:openai gpt-5.5")
-		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < catalog.FileHoldTokens || estimate >= catalog.FileHoldTokens+2000 {
+		if estimate := resolved.EstimatedInputTokens(); estimate < catalog.FileHoldTokens || estimate >= catalog.FileHoldTokens+2000 {
 			t.Fatalf("the hold is %d tokens, want about %d for the PDF and the small image", estimate, catalog.FileHoldTokens)
 		}
 		if files := resolved.InputFiles(); files.Count != 2 {
@@ -281,7 +281,7 @@ func TestAttachmentsChooseTheInterfaceThatReadsThem(t *testing.T) {
 	} {
 		for _, model := range []string{"openai-gpt-5.6-luna", "azure-gpt-5.6-sol"} {
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/chat/completions", Policy: extracting,
+				Path: "/v1/chat/completions", Policy: extracting,
 				Body: []byte(`{"model":"deployment:` + model + `","messages":[` + test.messages + `]` + test.rest + `}`),
 			})
 			switch {
@@ -363,7 +363,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "input[2].output[1] is audio/wav, which input.mediaTypes refuses",
 		`{"input":{"mediaTypes":{"allow":["text/plain","audio/wav"]}}}`: "",
 	} {
-		_, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "deployment:openai-gpt-6.3-astra"))})
+		_, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "deployment:openai-gpt-6.3-astra"))})
 		if want == "" && err != nil || want != "" && (err == nil || err.Error() != want) {
 			t.Errorf("under %s: %v, want %q", policy, err, want)
 		}
@@ -526,7 +526,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 	note := `{"type":"input_file","filename":"note.txt","file_data":"data:text/plain;base64,aGVsbG8="}`
 	redaction := organizationPolicy(t, `{"textExtraction":{"text":"always"},"redaction":{"customPattern":"hello"}}`)
 
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: redaction, Body: request(note)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: redaction, Body: request(note)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,12 +539,12 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 	}
 
 	_, _, image := toolResultRequest(t, "responses", "provider:openai gpt-5.5")
-	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: redaction, Body: request(`{"type":"input_image","image_url":"` + image + `"}`)}); err == nil || !strings.Contains(err.Error(), "input[2].output[0]") {
+	if _, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: redaction, Body: request(`{"type":"input_image","image_url":"` + image + `"}`)}); err == nil || !strings.Contains(err.Error(), "input[2].output[0]") {
 		t.Fatalf("an image in a tool output passed redaction: %v", err)
 	}
 	// Redaction reads the text parts of a tool output and leaves the image's bytes alone.
 	resolved, err = catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"redaction":{"customPattern":"hello"},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
+		Path: "/v1/responses", Policy: organizationPolicy(t, `{"redaction":{"customPattern":"hello"},"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
 		Body: request(`{"type":"input_text","text":"hello there"}`),
 	})
 	if err != nil {
@@ -554,7 +554,7 @@ func TestToolResultAttachmentsGetThePolicyChecksOfUserMessages(t *testing.T) {
 		t.Fatalf("text in a tool output passed redaction: %s", raw)
 	}
 	if _, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST", Path: "/v1/responses", Policy: organizationPolicy(t, `{"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
+		Path: "/v1/responses", Policy: organizationPolicy(t, `{"input":{"mediaTypes":{"allow":["text/plain"]}}}`),
 		Body: request(`{"type":"input_image","image_url":"` + image + `"}`),
 	}); err == nil || !strings.Contains(err.Error(), "input[2].output[0]") {
 		t.Fatalf("input.mediaTypes did not refuse an image in a tool output: %v", err)

@@ -378,9 +378,8 @@ func TestProviderUsageIsIndependentOfHeldTokenEstimates(t *testing.T) {
 
 func TestOpenAIExplicitCacheWriteUsageIsOnePromptPartition(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:openai gpt-5.6-luna","messages":[{"role":"user","content":[{"type":"text","text":"one","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"text","text":"two","prompt_cache_breakpoint":{"mode":"explicit"}}]}],"prompt_cache_options":{"mode":"explicit"},"max_completion_tokens":16}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:openai gpt-5.6-luna","messages":[{"role":"user","content":[{"type":"text","text":"one","prompt_cache_breakpoint":{"mode":"explicit"}},{"type":"text","text":"two","prompt_cache_breakpoint":{"mode":"explicit"}}]}],"prompt_cache_options":{"mode":"explicit"},"max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("resolve request: %v", err)
@@ -446,9 +445,8 @@ func TestRecordedCacheLifetimesSettleAtTheirPrices(t *testing.T) {
 				}
 				usage := reply.Usage
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST",
-					Path:   "/v1/responses",
-					Body:   []byte(`{"model":"` + model + `","input":"hi","prompt_cache_options":{"ttl":"12h"}}`),
+					Path: "/v1/responses",
+					Body: []byte(`{"model":"` + model + `","input":"hi","prompt_cache_options":{"ttl":"12h"}}`),
 				})
 				if err != nil {
 					t.Fatal(err)

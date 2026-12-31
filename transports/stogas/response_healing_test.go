@@ -223,7 +223,7 @@ func TestARepairedReplyStaysInvalidInTheRecord(t *testing.T) {
 func TestRequestPluginsAcceptOnlyResponseHealing(t *testing.T) {
 	resolve := func(plugins string) (*catalog.ResolvedRequest, error) {
 		return catalog.ResolveRequest(catalog.RequestInput{
-			Method: "POST", Path: "/v1/chat/completions",
+			Path: "/v1/chat/completions",
 			Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"plugins":` + plugins + `}`),
 		})
 	}

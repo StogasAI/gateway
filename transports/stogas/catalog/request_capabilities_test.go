@@ -50,7 +50,7 @@ func TestCatalogCapabilitiesFilterBeforeCredentialPreparation(t *testing.T) {
 					}
 					body, _ := json.Marshal(fields)
 					checks := 0
-					resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: config,
+					resolved, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: config,
 						CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 							checks++
 							if provider != schemas.Anthropic {
@@ -101,7 +101,7 @@ func TestToolChoiceNonePrefersADeploymentThatKeepsToIt(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				Body: []byte(`{"messages":[{"role":"user","content":"hello"}],"tool_choice":"` + tc.choice +
 					`","tools":[{"type":"function","function":{"name":"test","parameters":{"type":"object"}}}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Path: "/v1/chat/completions", Policy: config,
 				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { return nil },
 			})
 			if err != nil || resolved.Deployment.ID != tc.want || string(resolved.RawBody()["tool_choice"]) != strconv.Quote(tc.choice) {
@@ -134,8 +134,8 @@ func TestRoutingLeavesOutDeploymentsWithoutLogitBias(t *testing.T) {
 			}
 			checks := 0
 			resolved, err := ResolveRequest(RequestInput{
-				Body:   []byte(`{"model":"` + tc.model + `","messages":[{"role":"user","content":"hi"}]` + tc.fields + `}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Body: []byte(`{"model":"` + tc.model + `","messages":[{"role":"user","content":"hi"}]` + tc.fields + `}`),
+				Path: "/v1/chat/completions", Policy: config,
 				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error {
 					checks++
 					return nil
@@ -175,11 +175,11 @@ func TestJSONModeGoesToAModelThatHasIt(t *testing.T) {
 		config := policyConfig(1)
 		config.Routing.Nodes = allowDeployments(claude, gpt)
 		config.Routing.Query = orderedQuery(t, "", claude, gpt)
-		resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + test.fields + `}`), Method: "POST", Path: test.path, Policy: config})
+		resolved, err := ResolveRequest(RequestInput{Body: []byte(`{` + test.fields + `}`), Path: test.path, Policy: config})
 		if err != nil || resolved.Deployment.ID != test.want {
 			t.Errorf("%s: got %v, %v, want %s", test.name, resolved, err, test.want)
 		}
-		_, err = ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:` + claude + `",` + test.fields + `}`), Method: "POST", Path: test.path})
+		_, err = ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:` + claude + `",` + test.fields + `}`), Path: test.path})
 		if refusal := PublicError(err); (err != nil) != (test.want == gpt) ||
 			err != nil && (refusal.StatusCode != 400 || refusal.Message != "Deployment "+claude+" has no JSON mode. Use the type `json_schema` with a schema, or choose another model.") {
 			t.Errorf("%s on Claude alone: %v", test.name, err)

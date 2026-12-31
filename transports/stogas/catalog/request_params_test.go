@@ -270,7 +270,7 @@ func droppedFrom(t *testing.T, input RequestInput, route Route, deployment, body
 	if prompt := route.PromptFields()[0]; !strings.Contains(body, `"`+prompt+`":`) {
 		body += `,"` + prompt + `":[{"role":"user","content":"hi"}]`
 	}
-	input.Method, input.Path = "POST", map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
+	input.Path = map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
 	input.Body = requestBody("deployment:"+deployment, body)
 	resolved, err := ResolveRequest(input)
 	if err != nil {
@@ -316,7 +316,7 @@ func TestPoliciesDecideByTheParamsOfARequest(t *testing.T) {
 				if filter == "" && strings.HasPrefix(by, "Rule") {
 					continue
 				}
-				resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: composedPolicy(t, document),
+				resolved, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Policy: composedPolicy(t, document),
 					Body: requestBody("glm-5.2", settings+`"messages":[{"role":"user","content":"hi"}]`)})
 				switch {
 				case test.served == "" && (err == nil || !strings.HasPrefix(PublicError(err).Message, by)):

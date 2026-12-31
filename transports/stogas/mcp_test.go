@@ -111,7 +111,7 @@ func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 // heldInputTokens sums the input tokens of every hold meter, at any rate.
 func heldInputTokens(t *testing.T, body string) (int64, *State) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestRemoteMCPRequestsSendOnlyTheClientsCap(t *testing.T) {
 		`{"model":"provider:openai gpt-5.5","input":"hi","tool_choice":"none","tools":[` + mcpServerTool + `]}`:                                                             nil,
 		`{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never"}]}`: nil,
 	} {
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +253,7 @@ func TestRemoteMCPToolsReachTheProviderAsSent(t *testing.T) {
 	} {
 		for _, model := range []string{"deployment:openai-gpt-6-luna", "deployment:azure-gpt-5.6-sol"} {
 			body := `{"model":"` + model + `","input":"hi","tools":[` + tool + `]}`
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(body)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -788,7 +788,7 @@ func TestClaudeGetsNoToolListOfAnUndeclaredServer(t *testing.T) {
 		"a list":             {list("wiki", ""), 0},
 		"a list that failed": {list("wiki", `,"error":"timeout"`), 1},
 	} {
-		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses",
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses",
 			Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","max_output_tokens":100,"tool_choice":"none","tools":[` + wiki + `],"input":[{"role":"user","content":"hi"},` + test.input + `,{"role":"assistant","content":"OK"},{"role":"user","content":"again"}]}`)})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

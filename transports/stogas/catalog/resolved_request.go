@@ -92,15 +92,14 @@ type ResolvedRequest struct {
 	capped       []string
 	instructions string
 
-	chat               *openaiprovider.OpenAIChatRequest
-	inputTokenLimit    int
-	inputTokenEstimate *int
-	inputTextBytes     *int
-	inputFiles         inputfiles.Stats
-	outputTokenLimit   int
-	pricing            requestPricingContext
-	redactionSummary   *redaction.Summary
-	restored           *redaction.Restorer
+	chat             *openaiprovider.OpenAIChatRequest
+	inputTokens      int
+	inputTextBytes   *int
+	inputFiles       inputfiles.Stats
+	outputTokenLimit int
+	pricing          requestPricingContext
+	redactionSummary *redaction.Summary
+	restored         *redaction.Restorer
 	// classifiers are the classifiers that the pair's policy runs, and inputLanguage and
 	// inputHidden what they found in the input.
 	classifiers   []string
@@ -277,21 +276,14 @@ func (r *ResolvedRequest) Retries() int {
 	return r.retries
 }
 
-func (r *ResolvedRequest) InputTokenLimit() int {
+// EstimatedInputTokens is what the prompt holds, at most the deployment's input limit: an estimate
+// taken after redaction and before the request is prepared for its provider. Opaque reasoning
+// counts a token for each byte.
+func (r *ResolvedRequest) EstimatedInputTokens() int {
 	if r == nil {
 		return 0
 	}
-	return r.inputTokenLimit
-}
-
-// EstimatedInputTokens is the local buffered, context-capped estimate taken
-// after redaction, before provider preparation can change the reservation.
-// Opaque reasoning contributes a conservative byte-based estimate.
-func (r *ResolvedRequest) EstimatedInputTokens() (int, bool) {
-	if r == nil || r.inputTokenEstimate == nil {
-		return 0, false
-	}
-	return *r.inputTokenEstimate, true
+	return r.inputTokens
 }
 
 // InputTextBytes is decoded UTF-8 request text after redaction and before

@@ -121,7 +121,7 @@ func TestAzureTakesOnlyToolsThatItOffers(t *testing.T) {
 	}
 	for _, tc := range invalid {
 		t.Run("invalid "+tc.path+tc.body, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(tc.body), Method: "POST", Path: tc.path})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(tc.body), Path: tc.path})
 			if err != nil {
 				return
 			}
@@ -312,14 +312,14 @@ func TestAzureClaudeHoldCoversAnthropicCacheWriteAndToolOverhead(t *testing.T) {
 	if cacheWrite == nil {
 		t.Fatalf("Azure Claude hold omitted the one-hour cache-write rate: %#v", state.Hold.Meters)
 	}
-	if wantQuantity := state.Resolution.InputTokenLimit(); cacheWrite.Quantity != strconv.Itoa(wantQuantity) {
+	if wantQuantity := state.Resolution.EstimatedInputTokens(); cacheWrite.Quantity != strconv.Itoa(wantQuantity) {
 		t.Fatalf("Azure Claude hold took %s tokens at the cache write rate, want %d", cacheWrite.Quantity, wantQuantity)
 	}
 
 	state.Signals = &StandardSignals{
-		Prompt:       state.Resolution.InputTokenLimit(),
+		Prompt:       state.Resolution.EstimatedInputTokens(),
 		Completion:   state.Resolution.OutputTokenLimit(),
-		CacheWrite1h: state.Resolution.InputTokenLimit(),
+		CacheWrite1h: state.Resolution.EstimatedInputTokens(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -513,7 +513,7 @@ func resolveRecordedAzureRequest(t *testing.T, recorded providerExchange) (*cata
 	}
 	request["model"], _ = json.Marshal("deployment:" + deployment)
 	body, _ := json.Marshal(request)
-	return catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: body})
+	return catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: body})
 }
 
 // TestMistralAnswersInParts replays what Mistral's models on Azure answer. Large 4 and Medium 3.5 stream their
@@ -871,7 +871,7 @@ func TestAzureBinaryReasoningReachesTheOpenAIWire(t *testing.T) {
 
 func resolveAzureState(t *testing.T, path string, body string) *State {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(body), Method: "POST", Path: path})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(body), Path: path})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
 	}

@@ -30,11 +30,11 @@ func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
 					block = `{"type":"input_image","image_url":"` + source + `"}`
 					field = "input"
 				}
-				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route, Body: []byte(`{"model":"provider:openai gpt-5.5","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
+				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + route, Body: []byte(`{"model":"provider:openai gpt-5.5","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 				if err != nil {
 					t.Fatal(err)
 				}
-				if estimate, ok := resolved.EstimatedInputTokens(); !ok || estimate < catalog.ImageHoldTokens || estimate >= 2*catalog.ImageHoldTokens {
+				if estimate := resolved.EstimatedInputTokens(); estimate < catalog.ImageHoldTokens || estimate >= 2*catalog.ImageHoldTokens {
 					t.Fatalf("a request with one image holds %d input tokens, want about %d", estimate, catalog.ImageHoldTokens)
 				}
 				if text, _ := resolved.InputTextBytes(); text != 0 {
@@ -212,11 +212,14 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 					defer key.Clear()
 					// Independently generated with Node crypto for this organization and purpose.
 					const envelope = `{"version":1,"keyId":"58da98ce208b741d140475026e9bcf4411bd5683175e6ca5eb2c57466d7df174fd3e660ec36167fec58656ff1873586aa42f10fa5d1b5f2e644bdc7ad60304c4","salt":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","nonce":"BAQEBAQEBAQEBAQE","blob":"WoPpfV6xwUptMcR7dWq2MaPmYBbJ5fw7doe7aWZd2l6sZFuUI8U1DRQ"}`
-					document := []byte(`{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}`)
-					if _, missingErr := policy.OpenSource(document, "org-test", nil); missingErr == nil {
+					document, parseErr := policy.ParseSourceDocument([]byte(`{"textExtraction":{"text":"always"},"redaction":{"encrypted":` + envelope + `}}`))
+					if parseErr != nil {
+						t.Fatal(parseErr)
+					}
+					if _, missingErr := document.Open("org-test", nil); missingErr == nil {
 						t.Fatal("encrypted redaction accepted without key")
 					}
-					source, err = policy.OpenSource(document, "org-test", customerkey.Keys{"default": key})
+					source, err = document.Open("org-test", customerkey.Keys{"default": key})
 				} else {
 					source, err = policy.CompileSource([]byte(`{` + tc.processing + `,"input":{"asciiOnly":` + ascii + `}}`))
 				}
@@ -232,7 +235,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if route == "responses" {
 					block, field = `{"type":"input_file",`+file+`}`, "input"
 				}
-				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route, Policy: config, Body: []byte(`{"model":"provider:openai gpt-5.5","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
+				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + route, Policy: config, Body: []byte(`{"model":"provider:openai gpt-5.5","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 				if tc.reject {
 					if err == nil {
 						t.Fatal("inspection policy bypassed")
@@ -242,7 +245,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if estimate, _ := resolved.EstimatedInputTokens(); estimate >= catalog.FileHoldTokens || !resolved.ShowsItsInput() {
+				if estimate := resolved.EstimatedInputTokens(); estimate >= catalog.FileHoldTokens || !resolved.ShowsItsInput() {
 					t.Fatalf("extracted text holds %d input tokens, as a file would", estimate)
 				}
 				if resolved.InputFiles().InlineBytes != 5 || resolved.InputFiles().Opaque != "" {
@@ -271,7 +274,7 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 }
 
 func TestAProviderFileIDNeedsACustomersCredential(t *testing.T) {
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file-owned-by-someone-else"}]}]}`)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file-owned-by-someone-else"}]}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +315,7 @@ func TestProviderFileIDsWithPreparedBYOK(t *testing.T) {
 	_, prepared := customerOpenAICredential(t)
 	for kind, tokens := range map[string]int{"input_file": catalog.FileHoldTokens, "input_image": catalog.ImageHoldTokens} {
 		t.Run(kind, func(t *testing.T) {
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"` + kind + `","file_id":"file-customer-owned"}]}]}`)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","max_output_tokens":100,"input":[{"role":"user","content":[{"type":"` + kind + `","file_id":"file-customer-owned"}]}]}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -365,7 +368,7 @@ func TestAnthropicAttachmentLoopHoldAndProviderToolCaps(t *testing.T) {
 			} {
 				t.Run(model+"/"+tool+"/"+tc.name, func(t *testing.T) {
 					raw := `{"model":"` + model + `","max_output_tokens":100,"input":[{"role":"user","content":[` + reports + `]}],"tools":[{"type":"` + tool + `","max_uses":` + strconv.Itoa(tc.perTool) + `} ]` + tc.cap + tc.cache + `}`
-					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(raw)})
+					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(raw)})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -456,7 +459,7 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 					if route == "responses" {
 						block, field = `{"type":"input_file",`+file.fields+`}`, "input"
 					}
-					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route, Body: []byte(`{"model":"` + model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
+					resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + route, Body: []byte(`{"model":"` + model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 					// No OpenAI Chat deployment fetches a URL, so routing refuses one.
 					if model == "provider:openai gpt-5.5" && route == "chat/completions" && strings.HasPrefix(file.name, "URL") {
 						if catalog.PublicError(err).Code != catalog.AttachmentUnsupported {
@@ -547,7 +550,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 			if tc.route == "responses" {
 				block, field = `{"type":"input_file",`+file+`}`, "input"
 			}
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.route, Policy: config, Body: []byte(`{"model":"` + tc.model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.route, Policy: config, Body: []byte(`{"model":"` + tc.model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 			// The model has one deployment, so routing refuses a file that it cannot read.
 			if tc.refusal != "" {
 				if public := catalog.PublicError(err); public.Code != catalog.AttachmentUnsupported || public.Message != tc.refusal {
@@ -564,7 +567,7 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 			}
 			// The gateway reads a text file, as a file or as extracted text, and holds its tokens.
 			// Any other file holds the figure of a file of unknown length.
-			estimate, _ := resolved.EstimatedInputTokens()
+			estimate := resolved.EstimatedInputTokens()
 			if opaque := resolved.InputFiles().Opaque != ""; opaque != (tc.payload == binary) || opaque != (estimate >= catalog.FileHoldTokens) {
 				t.Fatalf("opaque %v, hold %d", opaque, estimate)
 			}
@@ -641,11 +644,11 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 			if tc.route == "responses" {
 				block, field = `{"type":"input_file",`+tc.file+`}`, "input"
 			}
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.route, Policy: config, Body: []byte(`{"model":"` + tc.model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.route, Policy: config, Body: []byte(`{"model":"` + tc.model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
-			estimate, _ := resolved.EstimatedInputTokens()
+			estimate := resolved.EstimatedInputTokens()
 			if opaque := resolved.InputFiles().Opaque != ""; opaque != tc.opaque || opaque != (estimate >= catalog.FileHoldTokens) {
 				t.Fatalf("opaque %v, hold %d", opaque, estimate)
 			}
@@ -717,7 +720,7 @@ func TestAutoTextExtractionFollowsTheDeployment(t *testing.T) {
 				block, field = `{"type":"input_file",`+file+`}`, "input"
 			}
 			body := []byte(`{"model":"` + tc.model + `","` + field + `":[{"role":"user","content":[` + block + `]}]}`)
-			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + tc.route, Policy: config, Body: body})
+			resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + tc.route, Policy: config, Body: body})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -773,7 +776,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/responses", Body: body})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: body})
 		if err != nil {
 			return err
 		}
@@ -793,7 +796,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("Chat Completions audio became %s, want %s", sent["input"], heard)
 	}
 	named := strings.Replace(chat, "astra", "astra route:openai-chat-completions", 1)
-	if _, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/chat/completions", Body: []byte(named)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
+	if _, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(named)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{

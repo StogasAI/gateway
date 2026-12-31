@@ -119,7 +119,7 @@ func TestForcedToolNeedsAModelThatTakesOne(t *testing.T) {
 			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"deployment:` + deployment + `",` + test.body + `}`), Method: "POST", Path: test.path})
+			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"deployment:` + deployment + `",` + test.body + `}`), Path: test.path})
 			if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != 400 || refusal.Param != "tool_choice" || refusal.Message != test.want {
 				t.Errorf("%+v, want %q", refusal, test.want)
 			}
@@ -164,7 +164,7 @@ func TestRoutingPassesOverGeminiForAForcedToolOfItsOwn(t *testing.T) {
 					want = gemini
 				}
 				config := organizationPolicy(t, `{"routing":{"nodes":{"allow":["deployment:`+gemini+`","deployment:`+gpt+`"]},"sort":[{"order":["deployment:`+gemini+`","deployment:`+gpt+`"]}]}}`)
-				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: credentials,
+				resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: config, AvailableCredentials: credentials,
 					Body: []byte(`{"input":"hi","tools":[` + test.tools + `],"tool_choice":` + test.choice + `}`),
 					CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment catalog.Deployment) error {
 						if deployment.ID != want {

@@ -50,7 +50,7 @@ func TestPoliciesReadWhatEachProviderGets(t *testing.T) {
 					compared++
 					under := func(routing string) (*catalog.ResolvedRequest, error) {
 						request["model"] = "deployment:" + deployment
-						return catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: api, Body: []byte(encodeJSON(t, request)),
+						return catalog.ResolveRequest(catalog.RequestInput{Path: api, Body: []byte(encodeJSON(t, request)),
 							Policy: organizationPolicy(t, `{"routing":`+routing+`}`)})
 					}
 					holds := func(condition string) (*catalog.ResolvedRequest, error) {

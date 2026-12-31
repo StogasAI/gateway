@@ -65,7 +65,7 @@ func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Opt
 		t.Fatal(err)
 	}
 	// A resolved request has the clock that the record takes the redaction's time from.
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: config, PolicyVersions: &versions,
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Policy: config, PolicyVersions: &versions,
 		Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)

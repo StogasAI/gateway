@@ -33,7 +33,7 @@ func testDeploymentForRoute(provider schemas.ModelProvider, deploymentID string,
 	case catalog.RouteMessages:
 		path, body = "/v1/messages", fmt.Sprintf(`{"model":"deployment:%s","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`, deploymentID)
 	}
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil || resolution.Provider != provider {
 		return catalog.Deployment{}, false
 	}
@@ -555,9 +555,8 @@ func TestCalculateUpstreamCostSelectsContextTierFromActualUsage(t *testing.T) {
 	longText := strings.Repeat("a", longPrompt)
 	body := []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"` + longText + `"}],"max_completion_tokens":16}`)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   body,
+		Path: "/v1/chat/completions",
+		Body: body,
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1038,9 +1037,8 @@ func TestNoUsageClientErrorHasNoFinalMeters(t *testing.T) {
 
 func TestCalculateUpstreamCostUsesActualOpenAIServiceTierWhenExplicitTierReturned(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1080,9 +1078,8 @@ func TestARequestFollowsTheDeploymentThatRan(t *testing.T) {
 		for _, attemptCount := range []int{1, 2} {
 			t.Run(fmt.Sprintf("%s after %d attempts", name, attemptCount), func(t *testing.T) {
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST",
-					Path:   "/v1/chat/completions",
-					Body:   []byte(`{"model":"deployment:` + test.chosen + `","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
+					Path: "/v1/chat/completions",
+					Body: []byte(`{"model":"deployment:` + test.chosen + `","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":16}`),
 				})
 				if err != nil {
 					t.Fatal(err)
@@ -1155,9 +1152,8 @@ func TestARequestFollowsTheDeploymentThatRan(t *testing.T) {
 
 func TestOpenAIFastHoldCoversActualPriorityServiceTier(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":128}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23-fast","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":128}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1168,7 +1164,7 @@ func TestOpenAIFastHoldCoversActualPriorityServiceTier(t *testing.T) {
 	}
 	state.ActualTier = catalog.TierFast
 	state.Signals = &StandardSignals{
-		Prompt:     resolution.InputTokenLimit(),
+		Prompt:     resolution.EstimatedInputTokens(),
 		Completion: resolution.OutputTokenLimit(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -1221,9 +1217,8 @@ func TestOpenAIDefaultAndAutoUseExplicitStandardTier(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   item.path,
-				Body:   []byte(item.body),
+				Path: item.path,
+				Body: []byte(item.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1283,7 +1278,7 @@ func TestOpenAIHoldPricesTokensAtTheTierOfItsInput(t *testing.T) {
 		},
 	} {
 		t.Run(item.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(item.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(item.body)})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
 			}
@@ -1325,9 +1320,8 @@ func TestOpenAICacheReadCalculateUpstreamCostStaysCoveredByNoCacheHold(t *testin
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   item.path,
-				Body:   []byte(item.body),
+				Path: item.path,
+				Body: []byte(item.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1340,12 +1334,12 @@ func TestOpenAICacheReadCalculateUpstreamCostStaysCoveredByNoCacheHold(t *testin
 				t.Fatalf("EstimateHold returned error: %v", err)
 			}
 
-			cachedTokens := resolution.InputTokenLimit() / 2
+			cachedTokens := resolution.EstimatedInputTokens() / 2
 			if cachedTokens == 0 {
 				t.Fatal("expected non-zero cached token quantity")
 			}
 			state.Signals = &StandardSignals{
-				Prompt:     resolution.InputTokenLimit(),
+				Prompt:     resolution.EstimatedInputTokens(),
 				Completion: resolution.OutputTokenLimit(),
 				Cached:     cachedTokens,
 			}
@@ -1529,9 +1523,8 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 					t.Fatal(err)
 				}
 				resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-					Method: "POST",
-					Path:   path,
-					Body:   body,
+					Path: path,
+					Body: body,
 				})
 				if err != nil {
 					t.Fatalf("%s/%s: resolve request: %v", deploymentID, interfaceName, err)
@@ -1553,7 +1546,7 @@ func TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory(t *testing.T) 
 					t.Fatalf("%s/%s: token hold is empty", deploymentID, interfaceName)
 				}
 
-				inputTokens := resolution.InputTokenLimit()
+				inputTokens := resolution.EstimatedInputTokens()
 				outputTokens := resolution.HeldOutputTokens()
 				// Token limits reserve every token that the hold prices, which includes what hosted
 				// tools and search models read.
@@ -1821,9 +1814,8 @@ func TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly(t *testing.T) 
 
 func TestCalculateUpstreamCostUsesSelectedDeploymentForUnknownActualTier(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"service_tier":"auto","max_completion_tokens":16}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"service_tier":"auto","max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1942,9 +1934,8 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   tt.path,
-				Body:   []byte(tt.body),
+				Path: tt.path,
+				Body: []byte(tt.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -1958,7 +1949,7 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 			}
 			state.ActualTier = tt.actualTier
 			state.Signals = &StandardSignals{
-				Prompt:     resolution.InputTokenLimit(),
+				Prompt:     resolution.EstimatedInputTokens(),
 				Completion: resolution.OutputTokenLimit(),
 			}
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -3288,9 +3279,8 @@ func compareMoneyStrings(left string, right string) int { return mustMoney(left)
 
 func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"low"},"max_completion_tokens":100}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"gpt-5-search-api","messages":[{"role":"user","content":"hi"}],"web_search_options":{"search_context_size":"low"},"max_completion_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3311,7 +3301,7 @@ func TestOpenAIProviderHoldAddsSearchMeters(t *testing.T) {
 	}
 	// No request shows how much the model reads, so its pages hold what a file of unknown length holds,
 	// and token limits reserve it.
-	held := resolution.InputTokenLimit() + catalog.FileHoldTokens
+	held := resolution.EstimatedInputTokens() + catalog.FileHoldTokens
 	if input := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens); input == nil || input.Quantity != strconv.Itoa(held) {
 		t.Fatalf("input hold = %#v, want %d input tokens", input, held)
 	}
@@ -3353,9 +3343,8 @@ func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(tt.body),
+				Path: "/v1/chat/completions",
+				Body: []byte(tt.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3371,7 +3360,7 @@ func TestOpenAIChatSearchModelHoldAndFinalMetersUseContextRate(t *testing.T) {
 				t.Fatalf("EstimateHold returned error: %v", err)
 			}
 			state.Signals = &StandardSignals{
-				Prompt:     resolution.InputTokenLimit(),
+				Prompt:     resolution.EstimatedInputTokens(),
 				Completion: resolution.OutputTokenLimit(),
 			}
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -3417,7 +3406,7 @@ func TestInputTextBytesIsUnpricedAndDistinguishesZeroFromUnknown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: body})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: body})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -3462,9 +3451,8 @@ func TestOpenAIPromptCacheHoldCoversAllPossibleWrites(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST",
-				Path:   "/v1/chat/completions",
-				Body:   []byte(tt.body),
+				Path: "/v1/chat/completions",
+				Body: []byte(tt.body),
 			})
 			if err != nil {
 				t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3480,13 +3468,13 @@ func TestOpenAIPromptCacheHoldCoversAllPossibleWrites(t *testing.T) {
 			if meter == nil {
 				t.Fatalf("missing %s hold meter: %#v", tt.meterKey, state.Hold.Meters)
 			}
-			expectedQuantity := big.NewInt(int64(resolution.InputTokenLimit())).String()
+			expectedQuantity := big.NewInt(int64(resolution.EstimatedInputTokens())).String()
 			if meter.Quantity != expectedQuantity {
 				t.Fatalf("hold quantity = %s, want %s", meter.Quantity, expectedQuantity)
 			}
-			signals := &StandardSignals{Prompt: resolution.InputTokenLimit()}
+			signals := &StandardSignals{Prompt: resolution.EstimatedInputTokens()}
 			if tt.meterKey == billing.MeterCacheWriteInputTokens {
-				signals.CacheWrite = resolution.InputTokenLimit()
+				signals.CacheWrite = resolution.EstimatedInputTokens()
 			}
 			state.Signals = signals
 			if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -3501,9 +3489,8 @@ func TestOpenAIPromptCacheHoldCoversAllPossibleWrites(t *testing.T) {
 
 func TestAnthropicProviderHoldReservesCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":100}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"5m"},"max_completion_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3516,7 +3503,7 @@ func TestAnthropicProviderHoldReservesCacheWrite(t *testing.T) {
 	for _, meter := range state.Hold.Meters {
 		if meter.MeterKey == billing.MeterCacheWrite5mInputTokens {
 			found = true
-			expectedQuantity := big.NewInt(int64(resolution.InputTokenLimit())).String()
+			expectedQuantity := big.NewInt(int64(resolution.EstimatedInputTokens())).String()
 			if meter.Quantity != expectedQuantity {
 				t.Fatalf("expected cache write hold quantity %s, got %s", expectedQuantity, meter.Quantity)
 			}
@@ -3535,9 +3522,8 @@ func TestAnthropicProviderHoldReservesCacheWrite(t *testing.T) {
 
 func TestAnthropicHoldCoversWorstCaseOneHourCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":100}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hello"}],"cache_control":{"type":"ephemeral","ttl":"1h"},"max_completion_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3547,9 +3533,9 @@ func TestAnthropicHoldCoversWorstCaseOneHourCacheWrite(t *testing.T) {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
 	state.Signals = &StandardSignals{
-		Prompt:       resolution.InputTokenLimit(),
+		Prompt:       resolution.EstimatedInputTokens(),
 		Completion:   resolution.OutputTokenLimit(),
-		CacheWrite1h: resolution.InputTokenLimit(),
+		CacheWrite1h: resolution.EstimatedInputTokens(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -3561,9 +3547,8 @@ func TestAnthropicHoldCoversWorstCaseOneHourCacheWrite(t *testing.T) {
 
 func TestAnthropicHoldCoversDefaultFiveMinuteCacheWrite(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":100}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral"}}]}],"max_output_tokens":100}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3579,9 +3564,9 @@ func TestAnthropicHoldCoversDefaultFiveMinuteCacheWrite(t *testing.T) {
 		t.Fatalf("did not expect 1h cache write hold without ttl 1h, got %#v", state.Hold.Meters)
 	}
 	state.Signals = &StandardSignals{
-		Prompt:       resolution.InputTokenLimit(),
+		Prompt:       resolution.EstimatedInputTokens(),
 		Completion:   resolution.OutputTokenLimit(),
-		CacheWrite5m: resolution.InputTokenLimit(),
+		CacheWrite5m: resolution.EstimatedInputTokens(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
 		t.Fatalf("CalculateUpstreamCost returned error: %v", err)
@@ -3610,7 +3595,7 @@ func TestOpenAIHoldPricesTheCacheWritesThatTheRequestCanMake(t *testing.T) {
 		{"12 hours that the catalog does not price", "/v1/responses", sol + `"input":"hi","prompt_cache_options":{"ttl":"12h"}}`, billing.MeterCacheWriteInputTokens},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: test.path, Body: []byte(test.body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: test.path, Body: []byte(test.body)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3632,7 +3617,7 @@ func TestOpenAIHoldPricesTheCacheWritesThatTheRequestCanMake(t *testing.T) {
 			if test.want == "" {
 				return
 			}
-			signals := &StandardSignals{Prompt: resolution.InputTokenLimit(), Completion: resolution.OutputTokenLimit()}
+			signals := &StandardSignals{Prompt: resolution.EstimatedInputTokens(), Completion: resolution.OutputTokenLimit()}
 			if test.want == billing.MeterCacheWrite12hInputTokens {
 				signals.CacheWrite12h = signals.Prompt
 			} else {
@@ -3651,9 +3636,8 @@ func TestOpenAIHoldPricesTheCacheWritesThatTheRequestCanMake(t *testing.T) {
 
 func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/chat/completions",
-		Body:   []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required","max_completion_tokens":16}`),
+		Path: "/v1/chat/completions",
+		Body: []byte(`{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup"}}],"tool_choice":"required","max_completion_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3665,7 +3649,7 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	if err := state.Adapter.EstimateHold(state); err != nil {
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
-	expectedInput := big.NewInt(int64(resolution.InputTokenLimit())).String()
+	expectedInput := big.NewInt(int64(resolution.EstimatedInputTokens())).String()
 	inputMeter := findMeterEstimate(state.Hold.Meters, billing.MeterInputTokens)
 	if inputMeter == nil || inputMeter.Quantity != expectedInput {
 		t.Fatalf("expected one compacted Anthropic input hold of %s, got %#v", expectedInput, state.Hold.Meters)
@@ -3679,7 +3663,7 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 	}
 
 	state.Signals = &StandardSignals{
-		Prompt:     resolution.InputTokenLimit(),
+		Prompt:     resolution.EstimatedInputTokens(),
 		Completion: resolution.OutputTokenLimit(),
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {
@@ -3692,9 +3676,8 @@ func TestAnthropicHoldCoversToolSystemPromptOverhead(t *testing.T) {
 
 func TestAnthropicHoldCoversCombinedFastUSCacheAndHostedToolPricing(t *testing.T) {
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: "POST",
-		Path:   "/v1/responses",
-		Body:   []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2,"max_output_tokens":16}`),
+		Path: "/v1/responses",
+		Body: []byte(`{"model":"provider:anthropic deployment:anthropic-claude-opus-5-fast-us","input":[{"role":"user","content":[{"type":"input_text","text":"hello","cache_control":{"type":"ephemeral","ttl":"1h"}}]}],"tools":[{"type":"web_search_20250305","name":"web_search"}],"max_tool_calls":2,"max_output_tokens":16}`),
 	})
 	if err != nil {
 		t.Fatalf("ResolveRequest returned error: %v", err)
@@ -3710,9 +3693,9 @@ func TestAnthropicHoldCoversCombinedFastUSCacheAndHostedToolPricing(t *testing.T
 		t.Fatalf("EstimateHold returned error: %v", err)
 	}
 	state.Signals = &StandardSignals{
-		Prompt:       resolution.InputTokenLimit(),
+		Prompt:       resolution.EstimatedInputTokens(),
 		Completion:   resolution.OutputTokenLimit(),
-		CacheWrite1h: resolution.InputTokenLimit(),
+		CacheWrite1h: resolution.EstimatedInputTokens(),
 		WebSearch:    2,
 	}
 	if err := state.Adapter.CalculateUpstreamCost(state); err != nil {

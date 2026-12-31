@@ -38,7 +38,7 @@ func TestPromptCachePrewarmNeverRunsAsAnOrdinaryRequest(t *testing.T) {
 				path, input = item.path, `"messages":[{"role":"user","content":"hi"}]`
 			}
 			resolved, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: path,
+				Path: path,
 				Body: []byte(`{"model":"` + item.model + `",` + input + `,"prompt_cache_options":` + item.options + `}`),
 			})
 			var state *State
@@ -108,7 +108,7 @@ func TestRecordedPrewarmsSettleTheirCacheWrites(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			recorded := exchange(t, exchanges, name)
 			resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-				Method: "POST", Path: "/v1/responses",
+				Path: "/v1/responses",
 				Body: []byte(`{"model":"provider:openai gpt-5.6-luna","input":"hi","prompt_cache_options":{"prewarm":true}}`),
 			})
 			if err != nil {

@@ -109,7 +109,7 @@ func TestEveryDeploymentTakesEveryOutputLimit(t *testing.T) {
 			// The deployment is reachable when a request at its maximum resolves: a request that
 			// the catalog cannot route for other reasons, such as an account option that every
 			// request must name, is not this test's subject.
-			atMaximum, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: request.path, Body: []byte(body(fmt.Sprint(maximum)))})
+			atMaximum, err := catalog.ResolveRequest(catalog.RequestInput{Path: request.path, Body: []byte(body(fmt.Sprint(maximum)))})
 			if err != nil {
 				continue
 			}

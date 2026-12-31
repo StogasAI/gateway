@@ -426,7 +426,7 @@ func (v *resolvedPolicyValues) resolveField(path string) (policy.Value, bool) {
 			return policy.Value{}, false
 		}
 	}
-	return typedPolicyValue(current, fieldType, path)
+	return typedPolicyValue(current, fieldType)
 }
 
 func policyChild(value reflect.Value, name string) (reflect.Value, bool) {
@@ -487,7 +487,7 @@ func policyFields(shape reflect.Type) map[string][]int {
 	return stored.(map[string][]int)
 }
 
-func typedPolicyValue(value reflect.Value, fieldType string, path string) (policy.Value, bool) {
+func typedPolicyValue(value reflect.Value, fieldType string) (policy.Value, bool) {
 	for value.IsValid() && (value.Kind() == reflect.Interface || value.Kind() == reflect.Pointer || value.Kind() == reflect.Func) {
 		if value.IsNil() {
 			return policy.Value{}, false

@@ -41,7 +41,7 @@ func BenchmarkAttachmentPreparation(b *testing.B) {
 							body[i] = 'A'
 						}
 						copy(body[len(prefix)+payload:], suffix)
-						resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: body})
+						resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: body})
 						if err != nil {
 							failures <- err
 							return

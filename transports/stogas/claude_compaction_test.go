@@ -199,7 +199,7 @@ func TestRedactionsReadCompactionSummaries(t *testing.T) {
 		"/v1/responses": `"max_output_tokens":64,"input":[{"role":"assistant","content":[{"type":"compaction","summary":"` + summary + `"}]},{"role":"user","content":"hi"}]`,
 		"/v1/messages":  `"max_tokens":64,"messages":[{"role":"assistant","content":[{"type":"compaction","content":"` + summary + `"}]},{"role":"user","content":"hi"}]`,
 	} {
-		sent, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: path, Policy: hidden,
+		sent, _, _ := providerBodyOf(t, catalog.RequestInput{Path: path, Policy: hidden,
 			Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5",` + claudeCompacts + `,` + body + `}`)})
 		if messages := string(sent["messages"]); strings.Contains(messages, "Nightjar") || !strings.Contains(messages, " is the code word.") {
 			t.Errorf("%s: Claude gets %s", path, messages)

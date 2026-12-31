@@ -23,9 +23,7 @@ func TestPrivateDrainRequiresActuatorAndExactGuest(t *testing.T) {
 	actuator, actuatorKey := clientCertificate(t, nil)
 	nodeID := ref.SNPNodeID([32]byte{9})
 	s := &Server{config: stogas.Config{DiagnosticsClientKey: observerKey, DrainClientKey: actuatorKey}, secure: &confidentialruntime.Runtime{}, sessionNodeID: nodeID, requests: newRequestDrain()}
-	if err := s.routes(); err != nil {
-		t.Fatal(err)
-	}
+	s.routes()
 	config := s.diagnosticsTLSConfig()
 	fixture := httptest.NewTLSServer(http.NotFoundHandler())
 	config.GetCertificate, config.Certificates = nil, fixture.TLS.Certificates

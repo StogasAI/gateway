@@ -30,7 +30,7 @@ func TestRoutingOrderPutsListedDeploymentsFirstWithinThePairSlots(t *testing.T) 
 			}
 			var checked []credentialCandidate
 			resolved, err := ResolveRequest(RequestInput{
-				Body: body, Method: "POST", Path: path, Policy: config,
+				Body: body, Path: path, Policy: config,
 				AvailableCredentials: map[string][]int{"openai": {4, 2}, "anthropic": {3}},
 				CheckCandidate: func(provider schemas.ModelProvider, index int, _ Deployment) error {
 					checked = append(checked, credentialCandidate{provider, index})
@@ -104,7 +104,7 @@ func TestTheFailureDecidesWhichPairFollows(t *testing.T) {
 		config.Routing.FallbackOrder = test.order
 		config.Routing.Nodes = allowDeployments(test.deployments...)
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Order: deployments(test.deployments...)}})
-		input := RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: test.credentials}
+		input := RequestInput{Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config, AvailableCredentials: test.credentials}
 		calls, resolved := callsAfter(t, input, test.causes...)
 		short := strings.NewReplacer("anthropic-claude-", "", "aws-claude-fable-5-1-anthropic-hosted", "fable-hosted", "aws-claude-fable-5-1", "fable-aws", "openai-gpt-5.6-", "", "fable-5-1", "fable", "opus-4-6", "opus")
 		if got := short.Replace(strings.Join(calls, " ")); got != test.want {
@@ -118,7 +118,7 @@ func TestTheFailureDecidesWhichPairFollows(t *testing.T) {
 	config := policyConfig(3)
 	config.Routing.Nodes = allowDeployments(fable, fableAWS)
 	config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "credential.kind == 'encrypted' ? 1 : 0"}, {Order: deployments(fable, fableAWS)}})
-	calls, _ := callsAfter(t, RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config, AvailableCredentials: two,
+	calls, _ := callsAfter(t, RequestInput{Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config, AvailableCredentials: two,
 		CredentialKind: func(_ schemas.ModelProvider, index int) string {
 			return map[bool]string{true: "encrypted", false: CredentialStored}[index == 2]
 		}}, account, account)
@@ -196,7 +196,7 @@ func TestAPolicysRefusalSetsBackThePairsUnderIt(t *testing.T) {
 			places[1].ID = fmt.Sprint(index)
 			own[index] = composeChain(t, places, test.organization, settings, routing(len(test.refusals)))
 		}
-		input := RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: own[1].Config, PolicyVersions: own[1].Versions,
+		input := RequestInput{Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: own[1].Config, PolicyVersions: own[1].Versions,
 			AvailableCredentials: map[string][]int{"anthropic": {0, 1}, "openai": {0}},
 			CredentialPolicy: func(provider schemas.ModelProvider, index int) (RequestPolicy, error) {
 				if provider == schemas.OpenAI {
@@ -234,7 +234,7 @@ func TestARuleSendsWhatItRefusesElsewhere(t *testing.T) {
 			`"rules":{"strict":{"when":"provider.id == 'anthropic'",`+rule+`}},"routing":{"fallbacks":1,"nodes":{"allow":`+nodes+`},"sort":[{"order":`+nodes+`}]}`)
 		for text, want := range map[string]string{"Hello": "anthropic-claude-opus-5-5", refused: "openai-gpt-5.6-sol"} {
 			var skipped []string
-			resolved, err := ResolveRequest(RequestInput{Body: fmt.Appendf(nil, `{"input":%q}`, text), Method: "POST", Path: "/v1/responses", Policy: value.Config, PolicyVersions: value.Versions,
+			resolved, err := ResolveRequest(RequestInput{Body: fmt.Appendf(nil, `{"input":%q}`, text), Path: "/v1/responses", Policy: value.Config, PolicyVersions: value.Versions,
 				AvailableCredentials: map[string][]int{"anthropic": {0, 1}, "openai": {0}},
 				PairSkipped: func(_ schemas.ModelProvider, _ int, deployment Deployment, err error) {
 					skipped = append(skipped, deployment.ID+" by "+PublicError(err).RefusedBy.Rule)
@@ -276,7 +276,7 @@ func TestAModelThatDeclinedTheRequestGetsNoOtherCall(t *testing.T) {
 			body = `{"input":"hello","model":"claude-haiku-5-5"` + test.models + `}`
 		}
 		var called []string
-		next, err := ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/responses", Policy: config,
+		next, err := ResolveRequest(RequestInput{Body: []byte(body), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"anthropic": {0}, "aws": {0}, "openai": {0}},
 			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
 				called = append(called, deployment.ID)
@@ -317,7 +317,7 @@ func TestATieCountsWhereAFailureReachesIt(t *testing.T) {
 		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "azure-gpt-5.6-sol", "azure-gpt-5.6-sol-eu", "anthropic-claude-sonnet-4-6")
 		// The listed deployments come first, and nothing orders the others.
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{Order: deployments([]string{"deployment:openai-gpt-5.6-sol", "deployment:azure-gpt-5.6-sol"}[:test.listed]...)}})
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}, "anthropic": {0}},
 		})
 		var public APIError
@@ -522,7 +522,7 @@ func TestPlanHandsOverEachRefusedPairAndKeepsThePreferredError(t *testing.T) {
 	for _, prefersLater := range []bool{false, true} {
 		var skipped []error
 		_, err := ResolveRequest(RequestInput{
-			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
 			CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 				return refusals[provider]
@@ -561,7 +561,7 @@ func TestPlanPassesOverAWaitingPairWhileAnotherRemains(t *testing.T) {
 		var checked []schemas.ModelProvider
 		var skipped []error
 		resolved, err := ResolveRequest(RequestInput{
-			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
 			PairWaits: func(provider schemas.ModelProvider, _ int, _ Deployment, _ CallWaits) (FailureCause, error) {
 				if slices.Contains(test.waits, provider) {
@@ -599,7 +599,7 @@ func TestAWaitingPairPassesOnTheCauseOfItsWait(t *testing.T) {
 		config.Routing.Query = orderedQuery(t, "", "openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6")
 		var checked []credentialCandidate
 		_, err := ResolveRequest(RequestInput{
-			Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+			Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "anthropic": {0}},
 			PairWaits: func(provider schemas.ModelProvider, index int, _ Deployment, _ CallWaits) (FailureCause, error) {
 				if provider == schemas.OpenAI && index == 0 {
@@ -636,8 +636,8 @@ func TestEachPairWaitsAsItsOwnPoliciesSay(t *testing.T) {
 	} {
 		var asked []CallWaits
 		resolved, err := ResolveRequest(RequestInput{
-			Body:   fmt.Appendf(nil, `{"input":"hello","model":"deployment:openai-gpt-5.6-sol","stream":%t}`, stream),
-			Method: "POST", Path: "/v1/responses", Policy: policyConfig(3),
+			Body: fmt.Appendf(nil, `{"input":"hello","model":"deployment:openai-gpt-5.6-sol","stream":%t}`, stream),
+			Path: "/v1/responses", Policy: policyConfig(3),
 			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 				config := policyConfig(3)
@@ -671,7 +671,7 @@ func TestRoutingOrderNeverWidensCatalogAuthorizationOrPinnedSelectors(t *testing
 		}
 		raw, _ := json.Marshal(body)
 		checks := 0
-		resolved, err := ResolveRequest(RequestInput{Body: raw, Method: "POST", Path: "/v1/responses", Policy: config,
+		resolved, err := ResolveRequest(RequestInput{Body: raw, Path: "/v1/responses", Policy: config,
 			CheckCandidate: func(provider schemas.ModelProvider, _ int, _ Deployment) error {
 				checks++
 				if provider != schemas.Anthropic {
@@ -697,7 +697,7 @@ func TestRandomSortTriesEachDeploymentOnceAndStopsOnTerminalCredentialErrors(t *
 		config.Routing.Nodes = allowDeployments("openai-gpt-5.6-sol", "anthropic-claude-sonnet-4-6", "azure-gpt-5.6-sol")
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "random()"}})
 		seen := map[string]bool{}
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"input":"hello"}`), Path: "/v1/responses", Policy: config,
 			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
 				if seen[deployment.ID] {
 					t.Fatal("random order returned to a deployment before trying the others")
@@ -730,7 +730,7 @@ func TestWeightedRandomSortSplitsFirstAttemptsByWeight(t *testing.T) {
 	first := map[string]int{}
 	for run := range runs {
 		var checked []string
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0}},
 			OrderSeed:            func(bool) uint64 { return uint64(run) },
 			CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
@@ -763,7 +763,7 @@ func TestTheAffinityChoosesTheSeedOfEveryDraw(t *testing.T) {
 		config.Routing.Query = mustRouting(t, "", []policy.Sort{{By: "random()"}})
 		var asked []bool
 		var drawn []uint64
-		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Method: "POST", Path: "/v1/responses", Policy: config,
+		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"gpt-5.6-sol","input":"hello"}`), Path: "/v1/responses", Policy: config,
 			AvailableCredentials: map[string][]int{"openai": {0, 1}, "azure": {0, 1}},
 			OrderSeed: func(conversation bool) uint64 {
 				asked = append(asked, conversation)
@@ -913,7 +913,6 @@ func TestPolicyCriteriaDecideEveryTriedTie(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				AvailableCredentials: test.credentials,
 				Body:                 []byte(test.body),
-				Method:               "POST",
 				Path:                 "/v1/responses",
 				Policy:               config,
 			})
@@ -965,7 +964,7 @@ func TestDatesNeverPreferAModelWithoutOne(t *testing.T) {
 		{`"filter":"!has(model.releaseDate)","sort":[{"by":"deployment.id"}]`, undated},
 		{`"filter":"model.id == '` + undated + `'","sort":[{"by":"model.releaseDate"},{"by":"deployment.id"}]`, undated},
 	} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hello"}`), AvailableCredentials: map[string][]int{"openai": {0}},
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"input":"hello"}`), AvailableCredentials: map[string][]int{"openai": {0}},
 			Policy: composedPolicies(t, policy.OrganizationScope, `{"routing":{"fallbacks":0,`+test.routing+`}}`)})
 		if err != nil || resolved.Deployment.ModelID != test.model {
 			t.Errorf("%s: want %s, got %+v, %v", test.routing, test.model, resolved, err)

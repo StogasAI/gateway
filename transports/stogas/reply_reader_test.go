@@ -74,7 +74,7 @@ func resolvedChatValidationState(t *testing.T, body string) *State {
 
 func resolvedValidationState(t *testing.T, path, body string) *State {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -327,7 +327,7 @@ func TestBedrockCompactsWithATrigger(t *testing.T) {
 			t.Fatalf("stream %t: Bedrock gets %s", stream, sent)
 		}
 		for _, other := range []struct{ account, deployment string }{{"acct-2", bedrockSol}, {"acct-1", bedrockSolMantle}, {"acct-1", bedrockSolUS}} {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(request(other.deployment, next))})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(request(other.deployment, next))})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -15,7 +15,6 @@ import (
 
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
 func TestMemoryShareLevelIsMaxMinFair(t *testing.T) {
@@ -260,7 +259,7 @@ func TestUploadsCountForTheirOrganization(t *testing.T) {
 		}
 		start := func(org string) upload {
 			ctx := newTestRequest(t)
-			testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+			testRequestURI(ctx, "/v1/chat/completions")
 			ctx.request.Method = http.MethodPost
 			ctx.credential = &apiCredential{Claims: &billing.APIKeyClaims{OrganizationID: org}}
 			reader, writer := io.Pipe()

@@ -18,7 +18,6 @@ func classifiedState(t *testing.T, path, classifiers, body string) *State {
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
 		Body:                 []byte(body),
-		Method:               "POST",
 		Path:                 path,
 		Policy:               config,
 	})

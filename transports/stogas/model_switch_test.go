@@ -283,7 +283,7 @@ func readerOf(deployment string) string {
 // switchState is recordedState with an account of the deployment's own provider.
 func switchState(t *testing.T, api string, request map[string]json.RawMessage) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: api, Body: []byte(encodeJSON(t, request))})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: api, Body: []byte(encodeJSON(t, request))})
 	if err != nil {
 		return nil, err
 	}

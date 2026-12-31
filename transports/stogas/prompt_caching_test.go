@@ -23,7 +23,6 @@ func underPromptCaching(t *testing.T, mode, provider, path, body string) (*State
 	config := organizationPolicy(t, `{"promptCaching":"`+mode+`"}`)
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{provider: {0}},
-		Method:               "POST",
 		Path:                 path,
 		Body:                 []byte(body),
 		Policy:               config,
@@ -260,7 +259,7 @@ func TestPolicyPromptCachingLeavesARequestWithItsOwnMarks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			config := organizationPolicy(t, `{"promptCaching":"12h"}`)
 			body := `{"model":"deployment:` + model + `","max_tokens":16,` + tc.body + `}`
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body), Policy: config})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/messages", Body: []byte(body), Policy: config})
 			if err != nil || resolution.Deployment.ID != model {
 				t.Fatalf("resolved %#v, %v", resolution, err)
 			}

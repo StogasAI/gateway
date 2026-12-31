@@ -53,7 +53,7 @@ func heldReplyStateFor(t *testing.T, route catalog.Route, body string, options .
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: mustCatalogPath(t, route), RedactionPolicy: policy, Body: []byte(body),
+		Path: inferencePaths[route], RedactionPolicy: policy, Body: []byte(body),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -371,7 +371,7 @@ func TestStreamRestoresIntoAJSONReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
+		Path: "/v1/chat/completions", RedactionPolicy: policy,
 		Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","stream":true,"response_format":{"type":"json_object"},"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
 	})
 	if err != nil {
@@ -412,7 +412,7 @@ func TestARepairedReplyRestoresValuesAsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost, Path: mustCatalogPath(t, catalog.RouteChat), RedactionPolicy: policy,
+		Path: "/v1/chat/completions", RedactionPolicy: policy,
 		Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","response_format":{"type":"json_object"},"plugins":[{"id":"response-healing"}],"messages":[{"role":"user","content":"Reply in JSON and call it \"draft\" for now"}]}`),
 	})
 	if err != nil {

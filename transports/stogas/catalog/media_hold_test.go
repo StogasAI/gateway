@@ -31,7 +31,7 @@ func addedHold(t *testing.T, path, model, parts string, change func(*RequestInpu
 		if path == "/v1/responses" {
 			body = `{"model":"` + model + `","input":[{"role":"user","content":[{"type":"input_text","text":"Describe."}` + parts + `]}]}`
 		}
-		input := RequestInput{Method: "POST", Path: path, Body: []byte(body)}
+		input := RequestInput{Path: path, Body: []byte(body)}
 		if change != nil {
 			change(&input)
 		}
@@ -39,7 +39,7 @@ func addedHold(t *testing.T, path, model, parts string, change func(*RequestInpu
 		if err != nil {
 			t.Fatalf("%.300s: %v", parts, err)
 		}
-		return resolved.InputTokenLimit(), resolved.Deployment.MaxInputTokens
+		return resolved.EstimatedInputTokens(), resolved.Deployment.MaxInputTokens
 	}
 	with, limit := held(parts)
 	without, _ := held("")
@@ -199,11 +199,11 @@ func TestToolResultMediaHoldsWhatAUserMessageHolds(t *testing.T) {
 	pdf := "data:application/pdf;base64," + strings.Repeat("AAAA", 1<<18)
 	held := func(t *testing.T, path, body string) int {
 		t.Helper()
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+		resolved, err := ResolveRequest(RequestInput{Path: path, Body: []byte(body)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resolved.InputTokenLimit()
+		return resolved.EstimatedInputTokens()
 	}
 	// OpenAI's Chat Completions takes only text in a tool message, so Claude serves that case.
 	chat := func(result string) string {
@@ -241,14 +241,14 @@ func TestAVideoHoldsWhatTheModelSeesOfIt(t *testing.T) {
 	}
 	held := func(output string) (int, int) {
 		t.Helper()
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","input":[` +
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.6-sol","input":[` +
 			`{"role":"user","content":[{"type":"input_video_reference","execution":"client","video_id":"clip"},{"type":"input_text","text":"What happens?"}]},` +
 			`{"type":"video_read_call","call_id":"call_1","execution":"client","video_id":"clip","start_seconds":0,"end_seconds":2,"modalities":["frames"]},` +
 			`{"type":"video_read_call_output","call_id":"call_1","execution":"client","status":"completed","output":` + output + `}]}`)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resolved.InputTokenLimit(), resolved.Deployment.MaxInputTokens
+		return resolved.EstimatedInputTokens(), resolved.Deployment.MaxInputTokens
 	}
 	frame := func(url string) string { return `{"timestamp_seconds":0,"image_url":"` + url + `"}` }
 	// Two seconds of the raw samples that OpenAI returns, each of which counts as one byte.

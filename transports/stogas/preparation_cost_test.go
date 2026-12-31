@@ -2,7 +2,6 @@ package stogas
 
 import (
 	"context"
-	"net/http"
 	"runtime"
 	"strconv"
 	"strings"
@@ -99,7 +98,7 @@ func longRequests() []longRequest {
 // prepare does what the gateway does with a request before it sends it.
 func prepare(t *testing.T, path, body string) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: "/v1/" + path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + path, Body: []byte(body)})
 	if err != nil {
 		t.Fatal(err)
 	}

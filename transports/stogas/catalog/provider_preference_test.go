@@ -108,7 +108,7 @@ func TestAllowFallbacksKeepsARequestAtItsProviders(t *testing.T) {
 		{"an order that only narrows", `{"allow_fallbacks":false,"order":["openai","azure"],"only":["azure"]}`, allowed, []string{azure}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := callsAfterFailures(t, RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: test.config,
+			got := callsAfterFailures(t, RequestInput{Path: "/v1/chat/completions", Policy: test.config,
 				Body:                 requestBody("gpt-5.6-sol", `"provider":`+test.provider+`,"messages":[{"role":"user","content":"hi"}]`),
 				AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0, 1}}}, AccountFailure)
 			if !slices.Equal(got, test.want) {
@@ -116,7 +116,7 @@ func TestAllowFallbacksKeepsARequestAtItsProviders(t *testing.T) {
 			}
 		})
 	}
-	_, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/chat/completions", Policy: allowed,
+	_, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Policy: allowed,
 		Body:                 requestBody("gpt-5.6-sol", `"provider":{"allow_fallbacks":false,"order":["openai"],"only":["azure"]},"messages":[{"role":"user","content":"hi"}]`),
 		AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0, 1}}})
 	if got := PublicError(err); got.Code != ErrProviderSelection.Code {

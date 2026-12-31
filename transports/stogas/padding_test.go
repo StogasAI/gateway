@@ -20,7 +20,6 @@ func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
 	resolved, err := catalog.ResolveRequest(catalog.RequestInput{
 		AvailableCredentials: map[string][]int{"openai": {0}},
 		Body:                 []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`),
-		Method:               "POST",
 		Path:                 "/v1/responses",
 		Policy:               config,
 	})

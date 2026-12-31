@@ -265,7 +265,7 @@ func TestPoliciesJudgeTheRequestThatADeploymentGets(t *testing.T) {
 		{"a tool that must stay", `{"routing":{"filter":"deployment.id == '` + bedrock + `'","dropParameters":{"deny":["tools"]}}}`, `{"type":"web_fetch"}`, "", "", "model_unavailable"},
 		{"a place where no deployment runs the tool", `{"routing":{"filter":"deployment.dataHandling.processingLocation == 'US'"}}`, `{"type":"web_fetch"}`, bedrock + "-us", "tools.web_fetch", ""},
 	} {
-		resolved, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"aws": {0}},
+		resolved, err := ResolveRequest(RequestInput{Path: "/v1/responses", AvailableCredentials: map[string][]int{"aws": {0}},
 			Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, test.policy),
 			Body:   []byte(`{"model":"claude-fable-5-1","input":"hi","tools":[` + test.tools + `]}`)})
 		if test.refused != "" {
@@ -290,7 +290,7 @@ func TestASearchOfCachedPagesIsAToolOfItsOwn(t *testing.T) {
 	loadTestCatalog(t)
 	const cached, live = `{"type":"web_search","external_web_access":false}`, `{"type":"web_search"}`
 	resolve := func(tool, document string) (*ResolvedRequest, error) {
-		return ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": {0}},
+		return ResolveRequest(RequestInput{Path: "/v1/responses", AvailableCredentials: map[string][]int{"openai": {0}},
 			Policy: composedPolicies(t, policy.OrganizationScope, byID, policy.KeyScope, document), Body: []byte(`{"model":"gpt-6-luna","input":"hi","tools":[` + tool + `]}`)})
 	}
 	missing, err := resolve(cached, `{}`)
@@ -373,7 +373,7 @@ func TestPoliciesReadHostedToolDataHandling(t *testing.T) {
 			body: `{"model":"deployment:anthropic-claude-fable-5-1","input":"hi","tools":[{"type":"web_search"}]}`, want: "anthropic-claude-fable-5-1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Method: "POST", Path: "/v1/responses",
+			resolved, err := ResolveRequest(RequestInput{Body: []byte(test.body), Path: "/v1/responses",
 				Policy: test.config, AvailableCredentials: anthropic})
 			got := ""
 			if err != nil {
@@ -793,7 +793,7 @@ func TestClaudeToolVersionsChooseTheHosting(t *testing.T) {
 	resolve := func(model, version string) (*ResolvedRequest, error) {
 		body := `{"model":"` + model + `","max_tokens":100,"messages":[{"role":"user","content":"hi"}],` +
 			`"tools":[{"type":"` + version + `","name":"web_fetch","allowed_callers":["direct"]}]}`
-		return ResolveRequest(RequestInput{Body: []byte(body), Method: "POST", Path: "/v1/messages",
+		return ResolveRequest(RequestInput{Body: []byte(body), Path: "/v1/messages",
 			AvailableCredentials: map[string][]int{"azure": {0}}})
 	}
 	if resolved, err := resolve("deployment:azure-claude-haiku-5-5-v2", "web_fetch_20250910"); err != nil || resolved.Deployment.Hosting != "microsoft" {

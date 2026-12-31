@@ -63,7 +63,7 @@ func TestCredentialEligibilityPrecedesPoliciesAndTheirOrder(t *testing.T) {
 				}
 				checks, transforms := 0, 0
 				resolved, err := ResolveRequest(RequestInput{
-					Body: []byte(`{` + model + content + test.extra + `}`), Method: "POST", Path: path,
+					Body: []byte(`{` + model + content + test.extra + `}`), Path: path,
 					Policy: config, AvailableCredentials: test.providers,
 					CredentialTarget: func(provider schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 						return "", test.azureTarget == "" || provider != schemas.Azure || deployment.ID == test.azureTarget
@@ -114,7 +114,7 @@ func TestReasoningCompatibilityFiltersBeforeCredentialPreparationAndRedaction(t 
 				}
 				checks, transforms := 0, 0
 				resolved, err := ResolveRequest(RequestInput{
-					Body: []byte(`{` + content + `,` + test.reasoning + `}`), Method: "POST", Path: path,
+					Body: []byte(`{` + content + `,` + test.reasoning + `}`), Path: path,
 					Policy: config, AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}},
 					CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
 					LoadRedactionPolicy: func() (*redaction.Policy, error) {
@@ -143,7 +143,6 @@ func TestReasoningAliasesUseTheSameEarlyCatalogConstraints(t *testing.T) {
 		{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[],"reasoning_effort":"invalid"}`)},
 		{Path: "/v1/responses", Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello","reasoning.effort":"invalid"}`)},
 	} {
-		input.Method = "POST"
 		input.CheckCandidate = func(schemas.ModelProvider, int, Deployment) error {
 			t.Fatal("incompatible reasoning alias reached credential preparation")
 			return nil
@@ -172,7 +171,7 @@ func TestConditionalPolicyRedactsOnlyTheSelectedBranch(t *testing.T) {
 			body["messages"] = []map[string]string{{"role": "user", "content": "OPENAI_PRIVATE and OTHER_PRIVATE"}}
 		}
 		raw, _ := json.Marshal(body)
-		resolved, err := ResolveRequest(RequestInput{Body: raw, Method: "POST", Path: path, Policy: config})
+		resolved, err := ResolveRequest(RequestInput{Body: raw, Path: path, Policy: config})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +256,7 @@ func TestConditionalRulesExcludeOnlyTheirCandidates(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			preferred := map[string]string{"azure": `"azure","openai"`, "openai": `"openai","azure"`}[test.order]
 			input := RequestInput{
-				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Method: "POST", Path: "/v1/chat/completions",
+				Body: policyChatBody(`,"provider":{"order":[` + preferred + `]}`), Path: "/v1/chat/completions",
 				Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret},
 				Policy:  compose(test.rules), AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
@@ -330,7 +329,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			input := RequestInput{
-				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Method: "POST", Path: "/v1/chat/completions",
+				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}`), Path: "/v1/chat/completions",
 				Arrival: policy.Arrival{Transport: policy.TransportHTTPS, KeyExchange: policy.KeyExchangeSecP384r1, Authentication: policy.AuthenticationSecret},
 				Policy:  compose(test.rule), PolicyVersions: &billing.PolicyVersions{{ID: "org"}}, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
@@ -453,7 +452,7 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 				t.Fatal(err)
 			}
 			resolved, err := ResolveRequest(RequestInput{
-				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Method: "POST", Path: "/v1/chat/completions",
+				Body: policyChatBody(`,"provider":{"order":["azure","openai"]}` + test.body), Path: "/v1/chat/completions",
 				Arrival: policy.Arrival{Transport: policy.TransportHTTPS}, Policy: config, PolicyVersions: &versions, AvailableCredentials: map[string][]int{"azure": {0}, "openai": {0}},
 				CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 					return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
@@ -489,7 +488,7 @@ func TestFallbackUsesTheDefaultOrderWithinAProvider(t *testing.T) {
 	loadTestCatalog(t)
 	var attempts []string
 	resolved, err := ResolveRequest(RequestInput{
-		Body: policyChatBody(`,"provider":{"order":["openai","azure"]}`), Method: "POST", Path: "/v1/chat/completions", Policy: policyConfig(2),
+		Body: policyChatBody(`,"provider":{"order":["openai","azure"]}`), Path: "/v1/chat/completions", Policy: policyConfig(2),
 		CheckCandidate: func(_ schemas.ModelProvider, _ int, deployment Deployment) error {
 			attempts = append(attempts, deployment.ID)
 			if len(attempts) == 1 {
@@ -516,7 +515,7 @@ func TestOnlyTheSelectedCredentialTransformsInput(t *testing.T) {
 				}
 				body, _ := json.Marshal(raw)
 				loads := 0
-				resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: policyConfig(2),
+				resolved, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: policyConfig(2),
 					CredentialTarget: func(_ schemas.ModelProvider, _ int, deployment Deployment) (string, bool) {
 						return "", deployment.ID == "openai-gpt-5.6-sol" || deployment.ID == "azure-gpt-5.6-sol"
 					},
@@ -551,7 +550,7 @@ func TestOnlyTheSelectedCredentialTransformsInput(t *testing.T) {
 				if strings.Contains(string(encoded), removed) || !strings.Contains(string(encoded), retained) {
 					t.Fatal("wrong selected dictionary")
 				}
-				if _, known := resolved.EstimatedInputTokens(); !known {
+				if resolved.EstimatedInputTokens() == 0 {
 					t.Fatal("missing selected estimate")
 				}
 				upstream, err := resolved.ToBifrost(schemas.NewBifrostContext(t.Context(), schemas.NoDeadline))
@@ -569,7 +568,7 @@ func TestCredentialFilteringRunsBeforeItsDictionaryAndCannotWeakenTheKey(t *test
 	base := policyConfig(2)
 	base.Routing.Nodes = allowDeployments("provider:openai", "provider:azure")
 	loads := 0
-	resolved, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Method: "POST", Path: "/v1/chat/completions", Policy: base, CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
+	resolved, err := ResolveRequest(RequestInput{Body: policyChatBody(""), Path: "/v1/chat/completions", Policy: base, CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 		config := policyConfig(2)
 		config.Routing.Nodes = allowDeployments("azure-gpt-5.6-sol")
 		if provider == schemas.OpenAI {
@@ -630,7 +629,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 			}
 			body, _ := json.Marshal(raw)
 			compilations, loads := 0, 0
-			resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: base,
+			resolved, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: base,
 				CompileRequestPolicy: func(raw []byte) (*policy.Request, error) { compilations++; return policy.CompileRequest(raw, "", nil) },
 				CredentialPolicy: func(provider schemas.ModelProvider, _ int) (RequestPolicy, error) {
 					return RequestPolicy{Config: selected, LoadRedactionPolicy: func() (*redaction.Policy, error) { loads++; return matcher, nil }}, nil
@@ -647,7 +646,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 				if strings.Contains(string(encoded), "SAVED_PRIVATE") || strings.Contains(string(encoded), "REQUEST_PRIVATE") || strings.Contains(string(encoded), `"policy"`) {
 					t.Fatalf("unredacted text or policy reached upstream: %s", encoded)
 				}
-				if _, known := candidate.EstimatedInputTokens(); !known {
+				if candidate.EstimatedInputTokens() == 0 {
 					t.Fatal("request redaction lost token estimation")
 				}
 			}
@@ -657,7 +656,7 @@ func TestRequestPolicyCompilesOnceAndCombinesRedactionBeforeScanning(t *testing.
 			}
 			delete(raw, "policy")
 			body, _ = json.Marshal(raw)
-			next, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, Policy: base, RedactionPolicy: matcher})
+			next, err := ResolveRequest(RequestInput{Body: body, Path: path, Policy: base, RedactionPolicy: matcher})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -695,7 +694,7 @@ func TestOrderedCredentialsChooseWithinOneDeployment(t *testing.T) {
 				attempts, transforms := []int{}, []int{}
 				failure := errors.New("unusable selected credential")
 				resolved, err := ResolveRequest(RequestInput{
-					Body: []byte(body), Method: "POST", Path: path,
+					Body: []byte(body), Path: path,
 					Policy:               policyConfig(test.limit),
 					AvailableCredentials: map[string][]int{"openai": test.indexes},
 					CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
@@ -751,8 +750,8 @@ func TestARootFailureStopsThePlanThatReachesItsPair(t *testing.T) {
 		var checked []int
 		prepared := 0
 		resolved, err := ResolveRequest(RequestInput{
-			Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
-			Method: "POST", Path: "/v1/chat/completions", Policy: policyConfig(test.limit),
+			Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
+			Path: "/v1/chat/completions", Policy: policyConfig(test.limit),
 			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CheckRoots: func(pairs []PlannedPair, plan bool) error {
 				failed := false
@@ -815,8 +814,8 @@ func TestPairsWithoutTheirRootsLeaveThePlan(t *testing.T) {
 			shared := policyConfig(1)
 			var planned []int
 			input := RequestInput{
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: shared,
+				Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
+				Path: "/v1/chat/completions", Policy: shared,
 				AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					if test.shared {
@@ -932,8 +931,8 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			config := compose(test.policy, "")
 			input := RequestInput{
-				Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
-				Method: "POST", Path: "/v1/chat/completions", Policy: config,
+				Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`),
+				Path: "/v1/chat/completions", Policy: config,
 				AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 				CredentialTarget: func(_ schemas.ModelProvider, index int, _ Deployment) (string, bool) {
 					return "", index != test.unservable
@@ -987,8 +986,8 @@ func TestCredentialOrderCannotChooseBetweenDeployments(t *testing.T) {
 	loadTestCatalog(t)
 	var attempts []string
 	resolved, err := ResolveRequest(RequestInput{
-		Body:   []byte(`{"model":"provider:azure gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"provider":{"order":["azure"]}}`),
-		Method: "POST", Path: "/v1/chat/completions", Policy: policyConfig(3),
+		Body: []byte(`{"model":"provider:azure gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"provider":{"order":["azure"]}}`),
+		Path: "/v1/chat/completions", Policy: policyConfig(3),
 		AvailableCredentials: map[string][]int{"azure": {1, 0}},
 		// Credential 1 runs only the US Data Zone, so it cannot move that
 		// deployment ahead of the cheaper Global one that credential 0 runs.
@@ -1065,7 +1064,7 @@ func TestPoliciesNearTheirOwnLimitsCombineWithARequestPolicy(t *testing.T) {
 			}
 			loads, checks := 0, 0
 			_, err = ResolveRequest(RequestInput{
-				Body: body, Method: "POST", Path: path,
+				Body: body, Path: path,
 				AvailableCredentials: map[string][]int{"openai": {0, 1}},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					loads++
@@ -1101,7 +1100,7 @@ func TestSharedPolicyGroupsPreserveInterleavedCredentialPreference(t *testing.T)
 					body = []byte(`{"model":"deployment:openai-gpt-5.6-sol","input":"hello"}`)
 				}
 				var attempts, transformed []int
-				resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: path, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
+				resolved, err := ResolveRequest(RequestInput{Body: body, Path: path, AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 					CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 						return RequestPolicy{Config: configs[index], LoadRedactionPolicy: func() (*redaction.Policy, error) {
 							transformed = append(transformed, index)
@@ -1139,8 +1138,8 @@ func TestInvalidEncryptedCandidateCannotFallBack(t *testing.T) {
 				public := APIError{Code: "invalid_encrypted_content", StatusCode: 400, Type: ErrorTypeInvalidRequest, Message: "Invalid encrypted content"}
 				failure = errors.Join(failure, public)
 				resolved, err := ResolveRequest(RequestInput{
-					Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"private"}]}`),
-					Method: "POST", Path: "/v1/chat/completions", Policy: policyConfig(2),
+					Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"private"}]}`),
+					Path: "/v1/chat/completions", Policy: policyConfig(2),
 					AvailableCredentials: map[string][]int{"openai": {0, 1}},
 					CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 						if phase == "policy" && index == 0 {
@@ -1186,8 +1185,8 @@ func TestLocalPairFailuresUseTheirSlots(t *testing.T) {
 	configs := []*policy.Config{strict, open, open}
 	input := func(reserve func(int, int) error) RequestInput {
 		return RequestInput{
-			Body:   []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"héllo"}]}`),
-			Method: "POST", Path: "/v1/chat/completions",
+			Body:                 []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"héllo"}]}`),
+			Path:                 "/v1/chat/completions",
 			AvailableCredentials: map[string][]int{"openai": {0, 1, 2}},
 			CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 				return RequestPolicy{Config: configs[index]}, nil
@@ -1264,7 +1263,7 @@ func TestPoliciesReadEachCredentialsKind(t *testing.T) {
 		{[]int{1, 0}, [][]string{nil, {"managed_budget"}}},
 	} {
 		request := input(budget, test.order...)
-		request.Body, request.Method, request.Path = []byte(`{"model":"deployment:chutes-kimi-k3","messages":[{"role":"user","content":"hi"}]}`), "POST", "/v1/chat/completions"
+		request.Body, request.Path = []byte(`{"model":"deployment:chutes-kimi-k3","messages":[{"role":"user","content":"hi"}]}`), "/v1/chat/completions"
 		resolved, err := ResolveRequest(request)
 		for pair, want := range test.limits {
 			if pair > 0 {
@@ -1343,7 +1342,7 @@ func TestInvalidRequestPolicyNamesTheSetting(t *testing.T) {
 		{`"strict"`, "policy", "Use an object"},
 	} {
 		body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":` + test.request + `}`)
-		_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})
+		_, err = ResolveRequest(RequestInput{Body: body, Path: "/v1/chat/completions", Policy: base})
 		var apiErr APIError
 		if !errors.As(err, &apiErr) || apiErr.StatusCode != 400 || apiErr.Param != test.param || apiErr.Message != "Invalid '"+test.param+"': "+test.message+"." {
 			t.Fatalf("%s: error %#v", test.request, err)
@@ -1351,7 +1350,7 @@ func TestInvalidRequestPolicyNamesTheSetting(t *testing.T) {
 	}
 	// Whether a key may send a policy is decided first, so its names tell nothing.
 	body := []byte(`{"model":"gpt-5.6-sol","messages":[{"role":"user","content":"hi"}],"policy":{"access":{"networks":{"allow":["10.0.0.0/8"]}},"routing":{"nodes":{"allow":["claude"]}}}}`)
-	_, err = ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: base})
+	_, err = ResolveRequest(RequestInput{Body: body, Path: "/v1/chat/completions", Policy: base})
 	var apiErr APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != 403 {
 		t.Fatalf("a policy that the key may not send: error %#v", err)

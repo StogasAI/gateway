@@ -102,7 +102,7 @@ func TestACallThatNothingEndedEndsWithTheRecord(t *testing.T) {
 // and work for the record alone, such as naming the language of a reply that broke off, keeps no client
 // waiting.
 func TestProcessingTimeOutsideCalls(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestProcessingTimeOutsideCalls(t *testing.T) {
 // A client that leaves during a call makes the response ready while the provider still answers, so that no
 // work after that moment counts, also not the work before the call twice.
 func TestProcessingTimeOfAStreamWhoseClientLeft(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}],"stream":true}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

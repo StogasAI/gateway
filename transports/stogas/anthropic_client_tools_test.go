@@ -60,7 +60,7 @@ func TestAnthropicClientToolsReachClaudeAsNamed(t *testing.T) {
 	}
 	for _, model := range []string{"anthropic-claude-sonnet-4-6", "anthropic-claude-haiku-4-5", "anthropic-claude-haiku-5-5", "anthropic-claude-opus-4-5", "anthropic-claude-opus-5", "azure-claude-opus-4-8-v1-anthropic-hosted"} {
 		t.Run(model, func(t *testing.T) {
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"input":"hi",` + forcedTools + `"model":"deployment:` + model + `"}`)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"input":"hi",` + forcedTools + `"model":"deployment:` + model + `"}`)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,7 +137,7 @@ func TestResponsesPolicyChecksAnthropicClientTools(t *testing.T) {
 			if body == "chat" {
 				path, body = "/v1/chat/completions", `{"model":"deployment:anthropic-claude-sonnet-4-6","messages":[{"role":"user","content":"hi"}],"tools":[`+anthropicBashTool+`]}`
 			}
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 			if err == nil {
 				state := NewState(resolution, "sk-test")
 				err = ValidateRequest(state)

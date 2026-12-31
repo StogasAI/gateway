@@ -42,7 +42,6 @@ func TestResolvedRequestKeepsPromptCaching(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				AvailableCredentials: map[string][]int{test.provider: {0}},
 				Body:                 []byte(`{"model":"deployment:` + test.model + `","input":"hello"}`),
-				Method:               "POST",
 				Path:                 "/v1/responses",
 				Policy:               config,
 			})

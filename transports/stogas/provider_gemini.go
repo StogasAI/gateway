@@ -67,19 +67,7 @@ func (a GeminiAdapter) EstimateHold(state *State) error {
 	if err := a.OpenAIAdapter.EstimateHold(state); err != nil {
 		return err
 	}
-	pricing := holdPricingForState(state)
-	added := geminiBuiltInToolHoldMeters(state, pricing)
-	if len(added) == 0 {
-		return nil
-	}
-	meters, total, err := canonicalizeHoldMeters(append(state.Hold.Meters, added...), pricing)
-	if err != nil {
-		return err
-	}
-	state.Hold.Meters = meters
-	state.Hold.EstimatedUpstreamCostUSD = total
-	state.Hold.ReservedTokens = state.Hold.ReservedTokens.plus(heldTokens(added))
-	return nil
+	return state.holdMore(geminiBuiltInToolHoldMeters(state, holdPricingForState(state)))
 }
 
 // CalculateUpstreamCost charges the tokens that Google reports, each search and Maps query, and once a

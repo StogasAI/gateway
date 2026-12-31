@@ -130,7 +130,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 				case "dense_matches":
 					seed = "person@corp.io "
 				}
-				seedTokens, err := tokenizer.Estimate(seed)
+				seedTokens, err := tokenizer.EstimateAtMost(seed, 0)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -184,7 +184,7 @@ func BenchmarkRequestThreeMillionContext(b *testing.B) {
 			for b.Loop() {
 				start := time.Now()
 				resolved, err := ResolveRequest(RequestInput{
-					Body: body, Method: "POST", Path: "/v1/chat/completions", Policy: config,
+					Body: body, Path: "/v1/chat/completions", Policy: config,
 					AvailableCredentials: map[string][]int{"openai": {0}}, RedactionPolicy: plan,
 				})
 				maximum = max(maximum, time.Since(start))
@@ -284,7 +284,7 @@ func BenchmarkRequestMessageShape(b *testing.B) {
 		b.Run(fmt.Sprintf("%d/resolve", count), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				resolved, err := ResolveRequest(RequestInput{Body: body, Method: "POST", Path: "/v1/chat/completions", RedactionPolicy: plan})
+				resolved, err := ResolveRequest(RequestInput{Body: body, Path: "/v1/chat/completions", RedactionPolicy: plan})
 				if count > maxRequestMessages && errors.Is(err, errRequestMessageLimit) && resolved == nil {
 					continue
 				}

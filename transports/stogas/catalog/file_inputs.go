@@ -81,13 +81,6 @@ func (a Attachment) fileType() string {
 	return inputfiles.FileMediaType(declared, a.URL+a.ID, a.Filename)
 }
 
-// AttachmentError reports why the selected deployment cannot read an attachment, or nil when it
-// can. Routing skips the deployments that cannot read a request's attachments with the same
-// checks, so the two agree.
-func AttachmentError(provider schemas.ModelProvider, deployment Deployment, attachment Attachment) error {
-	return attachmentError(provider, deployment, attachment, "the selected deployment")
-}
-
 // routingSubject names the deployments of a refusal that routing gives, when no candidate is left.
 const routingSubject = "any deployment that this request can use"
 

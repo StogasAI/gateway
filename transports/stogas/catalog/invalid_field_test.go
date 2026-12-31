@@ -39,14 +39,14 @@ func TestRequestNamesTheFieldOfTheWrongType(t *testing.T) {
 		if !strings.HasPrefix(test.fields, `"model"`) {
 			body = `{"model":"provider:openai gpt-5.6-sol",` + test.fields + `}`
 		}
-		_, err := ResolveRequest(RequestInput{Method: "POST", Path: test.path, Body: []byte(body), Policy: policyConfig(3)})
+		_, err := ResolveRequest(RequestInput{Path: test.path, Body: []byte(body), Policy: policyConfig(3)})
 		var refusal APIError
 		if want := "Invalid type for '" + test.param + "': " + test.problem + " instead."; !errors.As(err, &refusal) || refusal.Message != want || refusal.Param != test.param {
 			t.Errorf("%s %s: error = %#v, want %s", test.path, test.fields, err, want)
 		}
 	}
 
-	if _, err := ResolveRequest(RequestInput{Method: "POST", Path: responses, Body: []byte(`{"model":"gpt-5.6-sol","input":"hi"`), Policy: policyConfig(3)}); !errors.Is(err, ErrInvalidJSON) {
+	if _, err := ResolveRequest(RequestInput{Path: responses, Body: []byte(`{"model":"gpt-5.6-sol","input":"hi"`), Policy: policyConfig(3)}); !errors.Is(err, ErrInvalidJSON) {
 		t.Errorf("truncated body: error = %v, want invalid JSON", err)
 	}
 }

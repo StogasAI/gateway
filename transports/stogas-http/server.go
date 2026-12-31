@@ -66,7 +66,6 @@ var (
 	ErrConfidentialRuntimeSecretApplication  = errors.New("confidential runtime secret application failed")
 	ErrConfidentialSecretReleaseInstallation = errors.New("confidential secret release installation failed")
 	ErrGatewayRuntimeInitialization          = errors.New("gateway runtime initialization failed")
-	ErrRouteInitialization                   = errors.New("route initialization failed")
 )
 
 type Server struct {
@@ -194,16 +193,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		s.sessionNodeID = secure.NodeID()
 	}
 	memory.reclaim, memory.reclaimExports = s.reclaimIdleMemory, s.reclaimExports
-	if err := s.routes(); err != nil {
-		lists.close()
-		s.exports.Close()
-		s.screening.Close()
-		if secure != nil {
-			secure.Close()
-		}
-		runtime.Close()
-		return nil, fmt.Errorf("%w: %w", ErrRouteInitialization, err)
-	}
+	s.routes()
 	return s, nil
 }
 
@@ -218,43 +208,68 @@ func classifyConfidentialRuntimeInitializationError(err error) error {
 	return fmt.Errorf("%w: %w", stage, err)
 }
 
-func (s *Server) routes() error {
+// endpointOf returns the method that a path of the API takes and what answers it, or nothing for a
+// path that the API lacks.
+func endpointOf(path string) (method string, answer func(*Server, *requestContext)) {
+	switch path {
+	case "/v1/catalog":
+		return http.MethodGet, (*Server).catalog
+	case "/v1/models":
+		return http.MethodGet, (*Server).models
+	case policyValidationPath:
+		return http.MethodPost, (*Server).validatePolicy
+	case policySimulationPath:
+		return http.MethodPost, (*Server).simulatePolicy
+	case keyOptionsPath:
+		return http.MethodPost, (*Server).keyOptions
+	case byokCheckPath:
+		return http.MethodPost, (*Server).checkByok
+	case storedByokProbePath:
+		return http.MethodPost, (*Server).probeStoredByok
+	case storedByokCheckPath:
+		return http.MethodPost, (*Server).checkStoredByok
+	case storedByokAzureDeploymentsPath:
+		return http.MethodPost, (*Server).listStoredAzureDeployments
+	case storedByokReachPath:
+		return http.MethodPost, (*Server).reachStoredByok
+	}
+	switch {
+	case isInferencePath(path):
+		return http.MethodPost, (*Server).inference
+	case strings.HasPrefix(path, catalogPartsPath):
+		return http.MethodGet, (*Server).catalogPart
+	case isModelPath(path):
+		return http.MethodGet, (*Server).model
+	}
+	return "", nil
+}
+
+// readsBody reports whether the path takes a request with a body, which needs a credential.
+func readsBody(path string) bool {
+	method, _ := endpointOf(path)
+	return method == http.MethodPost
+}
+
+func (s *Server) dispatch(ctx *requestContext) {
+	method, answer := endpointOf(ctx.request.URL.Path)
+	switch requested := ctx.request.Method; {
+	case answer == nil:
+		s.notFound(ctx)
+	// A HEAD is a GET whose reply net/http sends without its body.
+	case requested != method && !(requested == http.MethodHead && method == http.MethodGet):
+		ctx.writer.Header().Set("Allow", method)
+		s.writeError(ctx, http.StatusMethodNotAllowed, map[string]any{"error": map[string]any{
+			"message": ctx.request.URL.EscapedPath() + " accepts only " + method + " requests.", "type": "invalid_request_error",
+		}})
+	default:
+		answer(s, ctx)
+	}
+}
+
+func (s *Server) routes() {
 	if s.turns == nil {
 		s.turns = ingress.NewTurns()
 	}
-	dispatch := func(ctx *requestContext) {
-		switch {
-		case ctx.request.Method == http.MethodGet && ctx.request.URL.Path == "/v1/catalog":
-			s.catalog(ctx)
-		case ctx.request.Method == http.MethodGet && strings.HasPrefix(ctx.request.URL.Path, catalogPartsPath):
-			s.catalogPart(ctx)
-		case ctx.request.Method == http.MethodGet && ctx.request.URL.Path == "/v1/models":
-			s.models(ctx)
-		case ctx.request.Method == http.MethodGet && isModelPath(ctx.request.URL.Path):
-			s.model(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == policyValidationPath:
-			s.validatePolicy(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == policySimulationPath:
-			s.simulatePolicy(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == keyOptionsPath:
-			s.keyOptions(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == byokCheckPath:
-			s.checkByok(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokProbePath:
-			s.probeStoredByok(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokCheckPath:
-			s.checkStoredByok(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokAzureDeploymentsPath:
-			s.listStoredAzureDeployments(ctx)
-		case ctx.request.Method == http.MethodPost && ctx.request.URL.Path == storedByokReachPath:
-			s.reachStoredByok(ctx)
-		case ctx.request.Method == http.MethodPost && isInferencePath(ctx.request.URL.Path):
-			s.inference(ctx)
-		default:
-			s.notFound(ctx)
-		}
-	}
-
 	s.httpErrors = newSecureHTTPLogWriter(os.Stderr)
 	connectionLogger := log.New(s.httpErrors, "", 0)
 	newServer := func(handler http.Handler, private bool, counters *connectionCounters) *http.Server {
@@ -300,7 +315,7 @@ func (s *Server) routes() error {
 			},
 		}
 	}
-	s.server = newServer(chain(dispatch, s.publicRequests, securityHeaders, s.admitLocation, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
+	s.server = newServer(chain(s.dispatch, s.publicRequests, securityHeaders, s.admitLocation, cors, s.sessionTransport, s.publicAdmission, s.requestBodyAdmission), false, &s.publicConnections)
 	checks := http.NewServeMux()
 	checks.Handle("GET /ready", requestHandler(s.readiness))
 	s.readinessServer = newServer(checks, true, &s.privateConnections)
@@ -308,7 +323,6 @@ func (s *Server) routes() error {
 	management.Handle("GET /diagnostics/v1", requestHandler(s.diagnostics))
 	management.Handle("POST /drain", requestHandler(s.drain))
 	s.diagnosticsServer = newServer(management, true, &s.diagnosticConnections)
-	return nil
 }
 
 func (s *Server) Start() error {

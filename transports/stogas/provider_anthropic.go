@@ -92,16 +92,9 @@ func estimateAnthropicWireHold(state *State) error {
 		}
 	}
 	pricing := effectivePricingForState(state)
-	state.Hold.Meters = appendOutputTokenHoldCost(tokenFreeMeters, pricing, outputTokens)
-	state.Hold.Meters = append(state.Hold.Meters, anthropicHoldMeters(req, inputTokens)...)
-	meters, total, err := canonicalizeHoldMeters(state.Hold.Meters, pricing)
-	if err != nil {
-		return err
-	}
-	state.Hold.Meters = meters
-	state.Hold.EstimatedUpstreamCostUSD = total
 	state.Hold.ReservedTokens = HeldTokens{Input: int64(inputTokens), Output: int64(outputTokens)}
-	return nil
+	meters := appendOutputTokenHoldCost(tokenFreeMeters, pricing, outputTokens)
+	return state.setHoldMeters(append(meters, anthropicHoldMeters(req, inputTokens)...), pricing)
 }
 
 func (a AnthropicAdapter) IngestChunk(state *State, chunk *schemas.BifrostStreamChunk) error {
@@ -262,7 +255,7 @@ func anthropicAdapterContextForDeployment(state *State, deployment catalog.Deplo
 	return anthropicAdapterContext{
 		Route:                 anthropicAdapterRoute(state.Resolution.Route),
 		Deployment:            anthropicAdapterDeployment{Model: deployment.Upstream.Model, MaxInputTokens: deployment.MaxInputTokens, MaxOutputTokens: deployment.MaxOutputTokens, Pricing: pricing},
-		InputTokenLimit:       state.Resolution.InputTokenLimit(),
+		InputTokenLimit:       state.Resolution.EstimatedInputTokens(),
 		OutputTokenLimit:      state.Resolution.OutputTokenLimit(),
 		ToolChoiceAllowsCalls: responsesHostedToolChoiceAllowsCalls(state.Resolution.RawBody()),
 		ToolTypes:             state.Resolution.CallableToolTypes(),

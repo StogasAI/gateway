@@ -54,7 +54,7 @@ func TestEachDeploymentReadsTheReasoningThatItReturns(t *testing.T) {
 		"azure-mistral-large-4-v1":             {PlainReasoning},
 		"azure-mistral-large-2512-v1":          nil,
 	} {
-		request, err := ResolveRequest(RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi"}`)})
+		request, err := ResolveRequest(RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"deployment:` + deployment + `","input":"hi"}`)})
 		if err != nil {
 			t.Errorf("%s: %v", deployment, err)
 			continue

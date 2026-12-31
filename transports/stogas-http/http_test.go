@@ -181,9 +181,8 @@ func testResolution() *catalog.ResolvedRequest {
 func mustResolvedRequest(t *testing.T, path, body string) *catalog.ResolvedRequest {
 	t.Helper()
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Method: http.MethodPost,
-		Path:   path,
-		Body:   []byte(body),
+		Path: path,
+		Body: []byte(body),
 	})
 	if err != nil {
 		t.Fatalf("resolve catalog request: %v", err)
@@ -228,22 +227,13 @@ func TestNewRequestContextUsesSharedInferenceLifetime(t *testing.T) {
 	}
 }
 
-func mustCatalogPath(t *testing.T, route catalog.Route) string {
-	t.Helper()
-	for _, path := range catalog.InferencePaths() {
-		if candidate, ok := catalog.RouteForPath(path); ok && candidate == route {
-			return path
-		}
-	}
-	t.Fatalf("missing catalog path for route %s", route)
-	return ""
+var inferencePaths = map[catalog.Route]string{
+	catalog.RouteChat: "/v1/chat/completions", catalog.RouteResponses: "/v1/responses", catalog.RouteMessages: "/v1/messages",
 }
 
 func TestPrivateReadinessProbeIsHealthyWhenConfidentialRuntimeIsDisabled(t *testing.T) {
 	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	ctx := newTestRequest(t)
 	ctx.request.Method = http.MethodGet
 	testRequestURI(ctx, "/ready")
@@ -263,9 +253,7 @@ func TestPrivateReadinessProbeFailsClosedForIncompleteConfidentialRuntime(t *tes
 		config: stogas.Config{MaxRequestBodyMiB: 1},
 		secure: &confidentialruntime.Runtime{},
 	}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	ctx := newTestRequest(t)
 	ctx.request.Method = http.MethodGet
 	testRequestURI(ctx, "/ready")
@@ -432,9 +420,7 @@ func TestPrivateDiagnosticsV1ExposeActionableReasons(t *testing.T) {
 		config: stogas.Config{MaxRequestBodyMiB: 1},
 		secure: &confidentialruntime.Runtime{},
 	}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	ctx := newTestRequest(t)
 	ctx.request.Method = http.MethodGet
 	testRequestURI(ctx, "/diagnostics/v1")
@@ -512,9 +498,7 @@ func TestReadinessSaysWhetherANodeTakesNewConnections(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, requests: newRequestDrain()}
 			test.setup(t, server)
-			if err := server.routes(); err != nil {
-				t.Fatal(err)
-			}
+			server.routes()
 			ctx := newTestRequest(t)
 			ctx.request.Method = http.MethodGet
 			testRequestURI(ctx, "/ready")
@@ -532,9 +516,7 @@ func TestReadinessSaysWhetherANodeTakesNewConnections(t *testing.T) {
 
 func TestReadinessRouteIsPrivateAndExclusive(t *testing.T) {
 	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 
 	public := newTestRequest(t)
 	public.request.Method = http.MethodGet
@@ -580,7 +562,7 @@ func TestRequestBodyAdmissionChecksHeadersBeforeReadingStream(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
 			ctx := newTestRequest(t)
-			testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+			testRequestURI(ctx, "/v1/chat/completions")
 			ctx.request.Method = http.MethodPost
 			ctx.request.Header.Set("Authorization", test.key)
 			ctx.request.Header.Set("Content-Type", test.contentType)
@@ -617,7 +599,7 @@ func TestRequestBodyAdmissionBoundsAndTransfersStreamLease(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
 			ctx := newTestRequest(t)
-			testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+			testRequestURI(ctx, "/v1/chat/completions")
 			ctx.request.Method = http.MethodPost
 			ctx.request.Header.Set("Authorization", "Bearer test-key")
 			ctx.request.Header.Set("Content-Type", "application/json")
@@ -652,7 +634,7 @@ func TestRequestBodyAdmissionBoundsAndTransfersStreamLease(t *testing.T) {
 func TestRequestBodyAdmissionRejectsDeclaredOversizeWithoutReading(t *testing.T) {
 	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}, memory: &requestMemoryAdmission{}}
 	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteResponses))
+	testRequestURI(ctx, "/v1/responses")
 	ctx.request.Method = http.MethodPost
 	ctx.request.Header.Set("Authorization", "Bearer test-key")
 	ctx.request.Header.Set("Content-Type", "application/json")
@@ -692,9 +674,7 @@ func TestARefusalDoesNotWaitForTheUpload(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				gateway := new(Server)
-				if err := gateway.routes(); err != nil {
-					t.Fatal(err)
-				}
+				gateway.routes()
 				gateway.server.Handler = requestHandler(gateway.publicRequests(gateway.requestBodyAdmission(gateway.notFound)))
 				listener := &pipeListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 				go func() { _ = gateway.server.Serve(listener) }()
@@ -932,7 +912,7 @@ func testProofService(t *testing.T) (*proofhttp.Service, reference.PublicKey, [6
 func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+	testRequestURI(ctx, "/v1/chat/completions")
 	ctx.request.Header.Set("Content-Type", "text/plain")
 	testRequestBody(ctx, "{}")
 
@@ -947,7 +927,7 @@ func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) 
 func TestRequireInferenceEnvelopeRejectsNonJSONContentType(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+	testRequestURI(ctx, "/v1/chat/completions")
 	ctx.request.Header.Set("Authorization", "Bearer test-key")
 	ctx.request.Header.Set("Content-Type", "text/plain")
 	testRequestBody(ctx, "{}")
@@ -963,7 +943,7 @@ func TestRequireInferenceEnvelopeRejectsNonJSONContentType(t *testing.T) {
 func TestRequireInferenceEnvelopeAcceptsJSONContentTypeWithParameters(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+	testRequestURI(ctx, "/v1/chat/completions")
 	ctx.request.Header.Set("Authorization", "Bearer test-key")
 	ctx.request.Header.Set("Content-Type", "application/json; charset=utf-8")
 	testRequestBody(ctx, "{}")
@@ -983,7 +963,7 @@ func TestRequireInferenceEnvelopeRejectsAmbiguousJSONContentTypeParameters(t *te
 		t.Run(name, func(t *testing.T) {
 			server := &Server{}
 			ctx := newTestRequest(t)
-			testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+			testRequestURI(ctx, "/v1/chat/completions")
 			ctx.request.Header.Set("Authorization", "Bearer test-key")
 			ctx.request.Header.Set("Content-Type", contentType)
 			testRequestBody(ctx, "{}")
@@ -1001,7 +981,7 @@ func TestRequireInferenceEnvelopeRejectsAmbiguousJSONContentTypeParameters(t *te
 func TestRequireInferenceEnvelopeRejectsEmptyBody(t *testing.T) {
 	server := &Server{}
 	ctx := newTestRequest(t)
-	testRequestURI(ctx, mustCatalogPath(t, catalog.RouteChat))
+	testRequestURI(ctx, "/v1/chat/completions")
 	ctx.request.Header.Set("Authorization", "Bearer test-key")
 	ctx.request.Header.Set("Content-Type", "application/json")
 
@@ -1067,50 +1047,58 @@ func publicErrorObject(t *testing.T, payload any) map[string]any {
 	return errorObject
 }
 
-func TestCorsAllowsAnyOrigin(t *testing.T) {
-	ctx := newTestRequest(t)
-	ctx.request.Method = http.MethodOptions
-	ctx.request.Header.Set("Origin", "https://example.com")
-	ctx.request.Header.Set("Access-Control-Request-Headers", "authorization,content-type,dnt,x-future-ai-sdk-feature")
-
-	called := false
-	cors(func(ctx *requestContext) { called = true })(ctx)
-
-	if called {
-		t.Fatal("preflight should not call next handler")
-	}
-	if testResponse(ctx).Code != http.StatusNoContent {
-		t.Fatalf("expected 204, got %d", testResponse(ctx).Code)
-	}
-	if got := string(ctx.writer.Header().Get("Access-Control-Allow-Origin")); got != "*" {
-		t.Fatalf("expected wildcard CORS origin, got %q", got)
-	}
-	allowedHeaders := string(ctx.writer.Header().Get("Access-Control-Allow-Headers"))
-	for _, expected := range []string{
-		"authorization",
-		"content-type",
-		"dnt",
-		"x-future-ai-sdk-feature",
-	} {
-		if !strings.Contains(strings.ToLower(allowedHeaders), expected) {
-			t.Fatalf("expected CORS headers to include %q, got %q", expected, allowedHeaders)
+// A page of any site may send any header, Authorization by its name, because the wildcard of the
+// Fetch standard leaves that one out.
+func TestABrowserMayCallFromAnyPage(t *testing.T) {
+	for method, called := range map[string]bool{http.MethodOptions: false, http.MethodPost: true} {
+		ctx := newTestRequest(t)
+		ctx.request.Method = method
+		passed := false
+		cors(func(ctx *requestContext) { passed = true })(ctx)
+		header := ctx.writer.Header()
+		if passed != called || header.Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatalf("%s: passed on %v, headers %v", method, passed, header)
 		}
-	}
-	if got := string(ctx.writer.Header().Get("Vary")); !strings.Contains(strings.ToLower(got), "access-control-request-headers") {
-		t.Fatalf("expected dynamic CORS response to vary by requested headers, got %q", got)
+		if !called && (testResponse(ctx).Code != http.StatusNoContent || header.Get("Access-Control-Allow-Headers") != "Authorization, *" ||
+			header.Get("Access-Control-Allow-Methods") != "GET, POST") {
+			t.Fatalf("preflight: status %d, headers %v", testResponse(ctx).Code, header)
+		}
+		if called && header.Get("Access-Control-Expose-Headers") != "*" {
+			t.Fatalf("a page cannot read the reply's headers: %v", header)
+		}
 	}
 }
 
-// A preflight that names no headers gets the fixed list, which must keep every Stogas header that
-// a request may carry when one of them is renamed.
-func TestCorsFallbackListsEveryStogasRequestHeader(t *testing.T) {
-	ctx := newTestRequest(t)
-	ctx.request.Method = http.MethodOptions
-	cors(func(*requestContext) {})(ctx)
-	allowed := strings.Split(string(ctx.writer.Header().Get("Access-Control-Allow-Headers")), ", ")
-	for _, name := range []string{acceptPoliciesHeader, dryRunHeader, stogasHeaderMetadata, stogasHeaderProofKey, stogas.MetadataHeader} {
-		if !slices.Contains(allowed, strings.ToLower(name)) {
-			t.Fatalf("fallback CORS headers %q lack %s", allowed, name)
+// A path answers the method that it takes, names it to any other, and reads no body before.
+func TestEachPathNamesItsMethod(t *testing.T) {
+	part := catalogPartsPath + strings.Repeat("0", 128)
+	for path, takes := range map[string]string{
+		"/v1/catalog": http.MethodGet, part: http.MethodGet, "/v1/models": http.MethodGet, "/v1/models/gpt-5.5": http.MethodGet,
+		"/v1/chat/completions": http.MethodPost, "/v1/responses": http.MethodPost, "/v1/messages": http.MethodPost,
+		"/v1/policies/validate": http.MethodPost, "/v1/policies/simulate": http.MethodPost, "/v1/key/options": http.MethodPost,
+		"/v1/byok/check": http.MethodPost, "/v1/byok/stored/probe": http.MethodPost, "/v1/byok/stored/check": http.MethodPost,
+		"/v1/byok/stored/azure-deployments": http.MethodPost, "/v1/byok/stored/reach": http.MethodPost,
+		"/": "", "/v1": "", "/v1/models/": "", "/v1/embeddings": "", "/v1/chat/completions/": "",
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodDelete} {
+			ctx := newTestRequest(t)
+			testRequestURI(ctx, path)
+			ctx.request.Method = method
+			(&Server{}).dispatch(ctx)
+			response := testResponse(ctx)
+			switch code, allow := response.Code, response.Header().Get("Allow"); {
+			case takes == "":
+				if code != http.StatusNotFound || allow != "" {
+					t.Errorf("%s %s: status %d, Allow %q", method, path, code, allow)
+				}
+			case method == takes || method == http.MethodHead && takes == http.MethodGet:
+				if code == http.StatusMethodNotAllowed || allow != "" {
+					t.Errorf("%s %s: status %d, Allow %q", method, path, code, allow)
+				}
+			case code != http.StatusMethodNotAllowed || allow != takes || !strings.Contains(response.Body.String(), path+" accepts only "+takes+" requests.") ||
+				!strings.Contains(response.Body.String(), `"method_not_allowed"`):
+				t.Errorf("%s %s: status %d, Allow %q, %s", method, path, code, allow, response.Body)
+			}
 		}
 	}
 }
@@ -1200,7 +1188,7 @@ func TestAPIKeyTokenAcceptsCatalogAuthAliases(t *testing.T) {
 				ctx.request.Header.Set(key, value)
 			}
 
-			got, err := apiKeyToken(ctx, catalog.RouteChat)
+			got, err := apiKeyToken(ctx)
 			if got != tt.want || !errors.Is(err, tt.wantErr) {
 				t.Fatalf("expected token=%q error=%v, got token=%q error=%v", tt.want, tt.wantErr, got, err)
 			}
@@ -1274,21 +1262,21 @@ func TestAPIKeyTokenRejectsConflictingRepeatedHeaderValues(t *testing.T) {
 	ctx := newTestRequest(t)
 	ctx.request.Header.Add("Authorization", "Bearer sk-sto-one")
 	ctx.request.Header.Add("Authorization", "Bearer sk-sto-two")
-	if token, err := apiKeyToken(ctx, catalog.RouteChat); token != "" || !errors.Is(err, errConflictingAPIKeyHeader) {
+	if token, err := apiKeyToken(ctx); token != "" || !errors.Is(err, errConflictingAPIKeyHeader) {
 		t.Fatalf("conflicting repeated authorization values returned token=%q error=%v", token, err)
 	}
 
 	ctx = newTestRequest(t)
 	ctx.request.Header.Add("Authorization", "Bearer sk-sto-same")
 	ctx.request.Header.Add("Authorization", "sk-sto-same")
-	if token, err := apiKeyToken(ctx, catalog.RouteChat); token != "sk-sto-same" || err != nil {
+	if token, err := apiKeyToken(ctx); token != "sk-sto-same" || err != nil {
 		t.Fatalf("the same key with and without the scheme returned token=%q error=%v", token, err)
 	}
 
 	ctx = newTestRequest(t)
 	ctx.request.Header.Add("Authorization", "Bearer sk-sto-one")
 	ctx.request.Header.Add("Authorization", "sk-sto-two")
-	if token, err := apiKeyToken(ctx, catalog.RouteChat); token != "" || !errors.Is(err, errConflictingAPIKeyHeader) {
+	if token, err := apiKeyToken(ctx); token != "" || !errors.Is(err, errConflictingAPIKeyHeader) {
 		t.Fatalf("different keys with and without the scheme returned token=%q error=%v", token, err)
 	}
 }
@@ -1308,7 +1296,7 @@ func TestAPIKeyTokenRejectsEmptyWhitespaceAndNonASCIICredentials(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := newTestRequest(t)
 			ctx.request.Header.Set("Authorization", value)
-			if token, err := apiKeyToken(ctx, catalog.RouteChat); token != "" || !errors.Is(err, errMalformedAPIKeyHeader) {
+			if token, err := apiKeyToken(ctx); token != "" || !errors.Is(err, errMalformedAPIKeyHeader) {
 				t.Fatalf("invalid credential returned token=%q error=%v", token, err)
 			}
 		})
@@ -1568,9 +1556,7 @@ func publicPayloadObject(t *testing.T, payload any) map[string]any {
 
 func TestServerConnectionPolicy(t *testing.T) {
 	server := &Server{config: stogas.Config{MaxRequestBodyMiB: 1}}
-	if err := server.routes(); err != nil {
-		t.Fatal(err)
-	}
+	server.routes()
 	if server.server.WriteTimeout != 0 || server.server.HTTP2.WriteByteTimeout <= 0 {
 		t.Fatal("quiet model time and blocked writes need separate deadlines")
 	}

@@ -54,7 +54,7 @@ func TestEveryRouteServesEachInterface(t *testing.T) {
 					}
 					request := requests[accepted]
 					body := fmt.Sprintf(`{"model":"route:%s deployment:%s",%s}`, routeID, deploymentID, request.body)
-					resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: request.path, Body: []byte(body)})
+					resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: request.path, Body: []byte(body)})
 					if err != nil {
 						refusal = err
 						continue

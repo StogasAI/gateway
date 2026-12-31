@@ -21,7 +21,7 @@ func customerState(t *testing.T, route, fields string) (*State, error) {
 func customerRequestState(t *testing.T, route string, body []byte) (*State, error) {
 	t.Helper()
 	_, customer := customerOpenAICredential(t)
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/" + route, Body: body})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/" + route, Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}

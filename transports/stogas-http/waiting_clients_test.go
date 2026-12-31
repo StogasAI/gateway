@@ -20,7 +20,6 @@ import (
 	"time"
 
 	stogas "github.com/maximhq/bifrost/transports/stogas"
-	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	confidentialruntime "github.com/maximhq/bifrost/transports/stogas/confidential/runtime"
 	proxyproto "github.com/pires/go-proxyproto"
@@ -210,9 +209,7 @@ func TestMemoryPressureEndsOnlyUnpaidResponsesWaitingOnClients(t *testing.T) {
 		memory: &requestMemoryAdmission{budget: budgetToStart(2*connectionRetainedBytes + 2*requestRetainedBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	gateway.server.Handler = gateway.publicConnections.handler(requestHandler(gateway.publicRequests(func(ctx *requestContext) {
 		status := http.StatusOK
 		switch ctx.request.URL.Path {
@@ -291,16 +288,14 @@ func TestMemoryPressureEndsTheSlowestUpload(t *testing.T) {
 		memory: &requestMemoryAdmission{budget: budgetToStart(2*connectionRetainedBytes + 3*requestRetainedBytes + 2*minimumRequestWeightBytes)},
 	}
 	gateway.memory.reclaim = gateway.reclaimIdleMemory
-	if err := gateway.routes(); err != nil {
-		t.Fatal(err)
-	}
+	gateway.routes()
 	gateway.server.Handler = gateway.publicConnections.handler(requestHandler(gateway.publicRequests(gateway.requestBodyAdmission(func(ctx *requestContext) {
 		gateway.writeResponse(ctx, http.StatusOK, ctx.body)
 	}))))
 	listener := testListener(t)
 	t.Cleanup(func() { _ = gateway.server.Close() })
 	go func() { _ = gateway.server.Serve(gateway.wrapListener(listener)) }()
-	path := mustCatalogPath(t, catalog.RouteChat)
+	path := "/v1/chat/completions"
 	stalled := dialStalledHTTP2(t, listener.Addr().String(), 65535)
 	fields := []hpack.HeaderField{{Name: "authorization", Value: "Bearer test-key"}, {Name: "content-type", Value: "application/json"}}
 	stalled.request(t, 1, "POST", path, false, fields...)
@@ -435,7 +430,7 @@ func stalledHTTP1Upload(t *testing.T, gateway *Server) net.Conn {
 			t.Errorf("upload left %d bytes charged", reserved)
 		}
 	})
-	if _, err := io.WriteString(client, "POST "+mustCatalogPath(t, catalog.RouteChat)+" HTTP/1.1\r\nHost: gateway.test\r\nAuthorization: Bearer test-key\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(client, "POST "+"/v1/chat/completions"+" HTTP/1.1\r\nHost: gateway.test\r\nAuthorization: Bearer test-key\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	synctest.Wait()

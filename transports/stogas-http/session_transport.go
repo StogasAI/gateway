@@ -14,6 +14,7 @@ import (
 
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
+	"golang.org/x/net/http/httpguts"
 )
 
 const sessionPath = "/v1/session"
@@ -229,25 +230,6 @@ func emptySessionBody(body io.Reader) bool {
 	return n == 0 && errors.Is(err, io.EOF)
 }
 
-// isCatalogReadPath reports whether a GET of the path reads the public catalog: the root, one part
-// by its SHA-512, the model list or one model. A session carries these so that a client that reaches
-// the gateway only through E2EE reads them from the verified gateway too.
-func isCatalogReadPath(path string) bool {
-	if path == "/v1/catalog" || path == "/v1/models" || isModelPath(path) {
-		return true
-	}
-	digest, ok := strings.CutPrefix(path, catalogPartsPath)
-	if !ok || len(digest) != 128 {
-		return false
-	}
-	for _, character := range []byte(digest) {
-		if (character < '0' || character > '9') && (character < 'a' || character > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 func parseSessionMetadata(encoded []byte) (sessionRequestMetadata, error) {
 	var metadata sessionRequestMetadata
 	if len(encoded) > serverReadBufferSize {
@@ -261,23 +243,20 @@ func parseSessionMetadata(encoded []byte) (sessionRequestMetadata, error) {
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return metadata, channel.ErrRecord
 	}
-	switch {
-	case metadata.Method == http.MethodPost && isGatewayRequestPath(metadata.Path):
-	case metadata.Method == http.MethodGet && isCatalogReadPath(metadata.Path):
+	// A session carries every request of the API, so a client that reaches the gateway only through one
+	// reads the catalog from the verified gateway too.
+	if metadata.Method != http.MethodDelete || metadata.Path != sessionPath {
 		// Only a model's name can hold characters that a path carries encoded.
 		path, err := url.PathUnescape(metadata.Path)
-		if err != nil {
+		if method, answer := endpointOf(path); err != nil || answer == nil || metadata.Method != method {
 			return metadata, channel.ErrRecord
 		}
 		metadata.Path = path
-	case metadata.Method == http.MethodDelete && metadata.Path == sessionPath:
-	default:
-		return metadata, channel.ErrRecord
 	}
 	seen := make(map[string]bool, len(metadata.Headers))
 	for name, value := range metadata.Headers {
 		name = strings.ToLower(name)
-		if seen[name] || !validHTTPFieldName(name) || !validSessionHeaderValue(value) {
+		if seen[name] || !httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(value) {
 			return metadata, channel.ErrRecord
 		}
 		seen[name] = true
@@ -287,15 +266,6 @@ func parseSessionMetadata(encoded []byte) (sessionRequestMetadata, error) {
 		}
 	}
 	return metadata, nil
-}
-
-func validSessionHeaderValue(value string) bool {
-	for _, character := range []byte(value) {
-		if character == 127 || (character < 32 && character != '\t') {
-			return false
-		}
-	}
-	return true
 }
 
 // sessionUpload acknowledges a request once all of it has come, and not before: nginx, as other

@@ -299,7 +299,7 @@ func TestRedactionKeepsClaudeSearchResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	search := strings.NewReplacer(`"title":"A"`, `"title":"Mail owner@corp.io"`, `"EqQBresult"`, `"cipher@corp.io"`).Replace(claudeSearchCall)
-	body, _, _ := providerBodyOf(t, catalog.RequestInput{Method: "POST", Path: "/v1/responses", RedactionPolicy: policy,
+	body, _, _ := providerBodyOf(t, catalog.RequestInput{Path: "/v1/responses", RedactionPolicy: policy,
 		Body: []byte(hostedCallConversation("deployment:anthropic-claude-sonnet-4-6", search))})
 	messages := string(body["messages"])
 	if !strings.Contains(messages, `"encrypted_content":"cipher@corp.io"`) || strings.Contains(messages, "owner@corp.io") {

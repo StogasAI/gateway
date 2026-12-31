@@ -204,7 +204,7 @@ func TestClaudeWebToolCodeCallersNeedCodeExecution(t *testing.T) {
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			body := strings.Replace(tool(item.fields), "%s", item.deployment, 1)
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/messages", Body: []byte(body)})
 			if err == nil {
 				state := testPair(resolution)
 				err = ValidateRequest(state)
@@ -269,7 +269,7 @@ func TestClaudeCodeExecutionHoldCoversItsToolTokens(t *testing.T) {
 	hold := func(fields string) int {
 		body := `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"hi"}],` +
 			`"tools":[{"name":"web_fetch","max_uses":1,"max_content_tokens":1000` + fields + `}]}`
-		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/messages", Body: []byte(body)})
+		resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/messages", Body: []byte(body)})
 		if err != nil {
 			t.Fatal(err)
 		}

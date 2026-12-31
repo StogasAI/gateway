@@ -22,7 +22,7 @@ func TestPDFBecomesTextWhereAPolicyNeedsItsText(t *testing.T) {
 	sent := func(document string) string {
 		t.Helper()
 		config := organizationPolicy(t, document)
-		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Policy: config, Body: body})
+		resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: config, Body: body})
 		if err != nil {
 			t.Fatal(err)
 		}

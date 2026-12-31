@@ -54,7 +54,7 @@ func boundCompaction(content string) string {
 // compactionState passes a request through the checks of a pair that reaches the test account.
 func compactionState(t *testing.T, path, body string) (*State, error) {
 	t.Helper()
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: path, Body: []byte(body)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 	if !ok || own != provider {
 		t.Fatalf("the account does not take back its own compaction: %.40q", own)
 	}
-	other, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(request)})
+	other, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(request)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestCompactionBindsToItsAccount(t *testing.T) {
 		t.Fatal("another account takes the compaction")
 	}
 	next := `{"model":"provider:openai gpt-5.6-luna","input":[{"type":"compaction","encrypted_content":"` + bound + `"},{"role":"user","content":"hi"}]}`
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Method: "POST", Path: "/v1/responses", Body: []byte(next)})
+	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(next)})
 	if err != nil {
 		t.Fatal(err)
 	}

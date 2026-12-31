@@ -70,7 +70,7 @@ func resolveAWSChatState(t *testing.T, body string) (*State, error) {
 // resolveAWSState is resolveAWSChatState for a request of either interface.
 func resolveAWSState(t *testing.T, path, body string) (*State, error) {
 	t.Helper()
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(body)})
+	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +531,7 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 			if sent := gjson.GetBytes(awsCustomerBody(t, path, body), "messages").Raw; !sameChatJSON(t, []byte(sent), []byte(want)) {
 				t.Errorf("%s sends %s, want %s", path, sent, want)
 			}
-			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Method: http.MethodPost, Path: path, Body: []byte(body)})
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body)})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -61,7 +61,6 @@ func TestInputClassification(t *testing.T) {
 			resolved, err := ResolveRequest(RequestInput{
 				AvailableCredentials: map[string][]int{"openai": {0}},
 				Body:                 []byte(test.body),
-				Method:               "POST",
 				Path:                 test.path,
 				Policy:               classificationPolicy(t, test.policy),
 			})
@@ -92,7 +91,6 @@ func TestInputClassificationTime(t *testing.T) {
 		resolved, err := ResolveRequest(RequestInput{
 			AvailableCredentials: map[string][]int{"openai": {0}},
 			Body:                 []byte(body),
-			Method:               "POST",
 			Path:                 "/v1/responses",
 			Policy:               classificationPolicy(t, test.policy),
 		})
