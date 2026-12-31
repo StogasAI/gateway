@@ -36,11 +36,6 @@ func setupDeadline(ctx context.Context) (time.Time, bool) {
 	return deadline, ok
 }
 
-// NativeALPN returns the private marker offered alongside normal HTTP ALPN.
-func NativeALPN(challenge [32]byte) string {
-	return NativeALPNPrefix + base64.RawURLEncoding.EncodeToString(challenge[:])
-}
-
 func parseNativeALPN(protocols []string) (challenge [32]byte, requested bool, err error) {
 	for _, protocol := range protocols {
 		if !strings.HasPrefix(protocol, "stogas-attest") {

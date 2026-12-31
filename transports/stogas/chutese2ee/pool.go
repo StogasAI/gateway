@@ -534,12 +534,10 @@ func (s *poolState) discover(target ModelTarget) ([]discoveredInstance, time.Tim
 		var response discoveryResponse
 		path := discoveryPathPrefix + url.PathEscape(chuteID)
 		requestedAt := time.Now()
-		status, latency, requestErr := s.api.requestJSON(
+		status, latency, requestErr := s.api.getJSON(
 			s.ctx,
 			transportTimeout,
-			http.MethodGet,
 			path,
-			nil,
 			maxDiscoveryBody,
 			&response,
 		)

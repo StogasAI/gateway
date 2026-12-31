@@ -381,29 +381,30 @@ func (s *Service) Diagnostics() DiagnosticsSnapshot {
 	}
 }
 
-func (s *Service) parseVerifiedAPIKey(rawAPIKey string) (*APIKeyClaims, string, string, error) {
+// parseVerifiedAPIKey returns the claims of a key and its hash.
+func (s *Service) parseVerifiedAPIKey(rawAPIKey string) (*APIKeyClaims, string, error) {
 	if s == nil || !hasSignedAPIKeyShape(rawAPIKey) {
-		return nil, "", "", errInvalidAPIKeyShape
+		return nil, "", errInvalidAPIKeyShape
 	}
 	apiKeyHash := hashAPIKey(rawAPIKey, s.apiKeyPepper)
 	cacheKey := "api:" + apiKeyHash
 	if claims, ok := s.apiKeys.get(cacheKey); ok {
-		return claims, apiKeyHash, cacheKey, nil
+		return claims, apiKeyHash, nil
 	}
 	claims, err := parseSignedAPIKey(rawAPIKey, s.apiKeyPepper)
 	if err != nil {
-		return nil, "", cacheKey, err
+		return nil, "", err
 	}
 	claims.admissionKey = cacheKey
 	s.apiKeys.put(cacheKey, claims)
-	return claims, apiKeyHash, cacheKey, nil
+	return claims, apiKeyHash, nil
 }
 
 func (s *Service) ParseAPIKey(rawAPIKey string) (*APIKeyClaims, error) {
 	if s == nil {
 		return nil, ErrInvalidAPIKey
 	}
-	claims, _, _, err := s.parseVerifiedAPIKey(rawAPIKey)
+	claims, _, err := s.parseVerifiedAPIKey(rawAPIKey)
 	if err != nil {
 		return nil, ErrInvalidAPIKey
 	}
@@ -488,7 +489,7 @@ func (s *Service) Authorize(ctx context.Context, request HoldRequest) (*Authoriz
 	apiKeyHash := ""
 	if request.Token == nil {
 		var err error
-		claims, apiKeyHash, _, err = s.parseVerifiedAPIKey(request.RawAPIKey)
+		claims, apiKeyHash, err = s.parseVerifiedAPIKey(request.RawAPIKey)
 		if err != nil {
 			return nil, ErrInvalidAPIKey
 		}

@@ -72,14 +72,6 @@ func (c *celCompiler) work() *policyWork {
 	return c.policy
 }
 
-func CompileCEL(source string) (*CELExpression, error) {
-	return compileCEL(source, true)
-}
-
-func compileCEL(source string, condition bool) (*CELExpression, error) {
-	return (&celCompiler{prepare: true}).compile(source, condition)
-}
-
 // compile checks an expression, and with prepare also builds its program. A condition must return a
 // boolean, and any other expression is a criterion of routing.sort.
 func (c *celCompiler) compile(source string, condition bool) (*CELExpression, error) {

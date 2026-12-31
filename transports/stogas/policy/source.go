@@ -316,17 +316,14 @@ func canonicalSourceFields(fields map[string]json.RawMessage) []byte {
 	return append(raw, '}', '\n')
 }
 
-// CompileSource prepares a saved, normalized source document. Financial fields
+// CompileSource prepares a saved policy as RoutingSource does. Financial fields
 // remain opaque here because PostgreSQL enforces every applicable live counter.
 func CompileSource(raw []byte) (*Source, error) {
 	document, err := ParseSourceDocument(raw)
 	if err != nil {
 		return nil, err
 	}
-	if document.Encrypted() {
-		return nil, configError("Only the matching key opens the encrypted values of this policy")
-	}
-	return document.compile(nil, &celCompiler{prepare: true})
+	return document.RoutingSource()
 }
 
 // RoutingSource prepares readable settings without opening ciphertext.

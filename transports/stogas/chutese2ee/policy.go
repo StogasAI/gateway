@@ -96,12 +96,10 @@ func (c *policyCache) read() (*policySnapshot, error) {
 	var records []json.RawMessage
 	err := retry.Read(ctx, false, 5*time.Second, func() error {
 		records = nil
-		status, latency, requestErr := c.api.requestJSON(
+		status, latency, requestErr := c.api.getJSON(
 			ctx,
 			transportTimeout,
-			http.MethodGet,
 			measurementsPath,
-			nil,
 			maxMeasurementBody,
 			&records,
 		)

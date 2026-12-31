@@ -118,15 +118,15 @@ func (r *sseStreamReader) sendError(ctx context.Context, first, rest []byte) boo
 		return false
 	}
 	whole, small := sseStreamEvent{data: slices.Concat(first, rest), last: true}, sseStreamEvent{data: slices.Clone(first), last: true}
-	var sent, capacityExceeded bool
+	send := func(event sseStreamEvent) bool { return r.sendUnreserved(ctx, event) }
 	if ctx.Err() != nil {
-		if sent, capacityExceeded = r.trySend(whole); capacityExceeded {
-			clear(whole.data)
-			return r.trySendUnreserved(small)
-		}
-	} else if sent, capacityExceeded = r.sendEvent(ctx, whole); capacityExceeded {
+		// The client may still read, but nothing waits for it.
+		send = r.trySendUnreserved
+	}
+	sent, capacityExceeded := r.sendReserved(whole, send)
+	if capacityExceeded {
 		clear(whole.data)
-		return r.sendUnreserved(ctx, small)
+		return send(small)
 	}
 	clear(small.data)
 	return sent
@@ -173,31 +173,15 @@ func (r *sseStreamReader) send(ctx context.Context, event []byte) (sent, capacit
 }
 
 func (r *sseStreamReader) sendEvent(ctx context.Context, event sseStreamEvent) (sent, capacityExceeded bool) {
-	select {
-	case <-r.closeCh:
+	if ctx.Err() != nil {
 		clear(event.data)
 		return false, false
-	case <-ctx.Done():
-		clear(event.data)
-		return false, false
-	default:
 	}
-	if !r.reserveEvent(&event) {
-		return false, true
-	}
-	select {
-	case r.eventCh <- event:
-		return true, false
-	case <-r.closeCh:
-		r.releaseEvent(event)
-		return false, false
-	case <-ctx.Done():
-		r.releaseEvent(event)
-		return false, false
-	}
+	return r.sendReserved(event, func(event sseStreamEvent) bool { return r.sendUnreserved(ctx, event) })
 }
 
-func (r *sseStreamReader) trySend(event sseStreamEvent) (sent, capacityExceeded bool) {
+// sendReserved sends an event once data admission has room for it.
+func (r *sseStreamReader) sendReserved(event sseStreamEvent, send func(sseStreamEvent) bool) (sent, capacityExceeded bool) {
 	select {
 	case <-r.closeCh:
 		clear(event.data)
@@ -207,16 +191,7 @@ func (r *sseStreamReader) trySend(event sseStreamEvent) (sent, capacityExceeded 
 	if !r.reserveEvent(&event) {
 		return false, true
 	}
-	select {
-	case r.eventCh <- event:
-		return true, false
-	case <-r.closeCh:
-		r.releaseEvent(event)
-		return false, false
-	default:
-		r.releaseEvent(event)
-		return false, false
-	}
+	return send(event), false
 }
 
 func (r *sseStreamReader) sendUnreserved(ctx context.Context, event sseStreamEvent) bool {
@@ -224,25 +199,21 @@ func (r *sseStreamReader) sendUnreserved(ctx context.Context, event sseStreamEve
 	case r.eventCh <- event:
 		return true
 	case <-r.closeCh:
-		clear(event.data)
-		return false
 	case <-ctx.Done():
-		clear(event.data)
-		return false
 	}
+	r.releaseEvent(event)
+	return false
 }
 
+// trySendUnreserved sends an event only if the consumer's queue has room for it now.
 func (r *sseStreamReader) trySendUnreserved(event sseStreamEvent) bool {
 	select {
 	case r.eventCh <- event:
 		return true
-	case <-r.closeCh:
-		clear(event.data)
-		return false
 	default:
-		clear(event.data)
-		return false
 	}
+	r.releaseEvent(event)
+	return false
 }
 
 func (r *sseStreamReader) reserveEvent(event *sseStreamEvent) bool {

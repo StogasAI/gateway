@@ -80,7 +80,7 @@ func TestAnExpressionRunsOnceForTheRecordsThatItReads(t *testing.T) {
 		{`'seed' in request.params`, nil, true},
 		{`request.maxOutputTokens == 8192`, []string{"account", "deployment", "model", "route"}, true},
 	} {
-		expression, err := CompileCEL(test.source)
+		expression, err := compileCEL(test.source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +120,7 @@ func TestPoliciesShareResultsOnlyWithinARequest(t *testing.T) {
 		budget, results := NewCELBudget(), NewCatalogResults()
 		var costs [2]uint64
 		for i, source := range test.sources {
-			expression, err := CompileCEL(source)
+			expression, err := compileCEL(source)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,7 +162,7 @@ func TestPartsThatReadOnlyTheRequestRunOnce(t *testing.T) {
 		budget, runs := NewCELBudget(), 0
 		var highest, total uint64
 		for _, source := range []string{test.source, other} {
-			expression, err := CompileCEL(source)
+			expression, err := compileCEL(source)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -201,7 +201,7 @@ func TestHeldResultsEqualNewEvaluations(t *testing.T) {
 		`int(request.interface) == 1 || provider.id == 'x'`, `int(request.interface) == 1 || provider.id == 'anthropic'`,
 		`int(model.id) == 1`,
 	} {
-		expression, err := CompileCEL(source)
+		expression, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +247,7 @@ func TestAModelAloneDecidesForNoCandidateWhatTheRequestDecides(t *testing.T) {
 		`model.id == 'claude' && (request.interface == 'responses' ? request.store : !request.store)`:     true,
 		`request.interface == 'responses' && model.id == 'claude' && provider.id in ['anthropic', 'aws']`: true,
 	} {
-		expression, err := CompileCEL(source)
+		expression, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,11 +348,11 @@ func TestCatalogResultsStayBounded(t *testing.T) {
 }
 
 func TestRequestsShareCatalogResultsConcurrently(t *testing.T) {
-	expression, err := CompileCEL(`model.id == 'claude' && has(request.time) || model.id == 'gpt'`)
+	expression, err := compileCEL(`model.id == 'claude' && has(request.time) || model.id == 'gpt'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, err := CompileCEL(`model.id in ['claude', 'gpt']`)
+	shared, err := compileCEL(`model.id in ['claude', 'gpt']`)
 	if err != nil {
 		t.Fatal(err)
 	}

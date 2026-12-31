@@ -49,52 +49,57 @@ func registryOf(keys customerkey.Keys) map[string]string {
 	return registry
 }
 
-func TestEncryptedPolicyWarmCacheRequiresKeyAndRefreshKeepsPlan(t *testing.T) {
+// A key's settings stay in the cache for every request, whether or not it sends the root of their
+// encrypted sections. A wrong root refuses the request, and only the right one opens the sections,
+// also after another request opened them.
+func TestWarmEncryptedPolicyOpensOnlyWithItsRoot(t *testing.T) {
 	raw, org, key := encryptedPolicyFixture(t)
 	s := &Service{}
-	sources, err := s.keyConfigs.acquireSources(raw, org, key)
+	sources, err := s.keyConfigs.acquireSources(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	config, err := policy.ComposeSources([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: sources[0].value}, {Scope: policy.KeyScope, Value: sources[2].value}})
+	chain := []policy.ScopedSource{{Scope: policy.OrganizationScope, Value: sources[0].value}, {Scope: policy.KeyScope, Value: sources[2].value}}
+	config, err := policy.ComposeSources(chain)
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := s.keyConfigs.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: policy.ChainDigest([]policy.ScopedSource{{Scope: policy.OrganizationScope, Value: sources[0].value}, {Scope: policy.KeyScope, Value: sources[2].value}}), sourceRefs: sources, CredentialsGeneration: 1}, time.Now())
+	snapshot := s.keyConfigs.put("api", &KeyConfigSnapshot{EncryptionKeys: registryOf(key), Config: config, Digest: policy.ChainDigest(chain), sourceRefs: sources, Claims: &APIKeyClaims{OrganizationID: org}, CredentialsGeneration: 1}, time.Now())
 	s.keyConfigs.releaseSources(sources)
-	plan, err := snapshot.RedactionPolicy()
-	if err != nil {
-		t.Fatal(err)
-	}
 	wrong, _ := customerkey.ParseKeys(map[string]string{"default": base64.RawURLEncoding.EncodeToString(make([]byte, 32))})
 	defer wrong.Clear()
-	for _, supplied := range []customerkey.Keys{nil, wrong, key} {
+	active, err := snapshot.Config.Activate(conditionalPolicyValues{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, supplied := range []customerkey.Keys{nil, key, wrong, nil, key} {
 		got, err := s.cachedOrFetchKeyConfig(context.Background(), "api", nil, nil, "", supplied, nil, false, waitHere)
-		if supplied.Identity() == key.Identity() {
-			if err != nil || got != snapshot {
-				t.Fatal("warm lookup fetched the database", err)
+		if supplied.Identity() == wrong.Identity() {
+			if !errors.Is(err, customerkey.ErrKey) {
+				t.Fatalf("request %d: a wrong root read the settings: %v", i, err)
+			}
+		} else if err != nil || got != snapshot {
+			t.Fatalf("request %d: a warm lookup asked the database: %v", i, err)
+		}
+		if _, err := snapshot.ActiveProcessing(active, supplied); supplied.Identity() == key.Identity() {
+			if err != nil {
+				t.Fatalf("request %d: the right root opened nothing: %v", i, err)
 			}
 		} else if !errors.Is(err, customerkey.ErrKey) {
-			t.Fatal("warm cache bypassed key", err)
+			t.Fatalf("request %d: the sections opened without their root: %v", i, err)
 		}
 	}
-	if _, err := s.keyConfigs.acquireSources(raw, org, wrong); !errors.Is(err, customerkey.ErrKey) {
-		t.Fatal("source cache bypassed key", err)
+	if s.keyConfigs.planStats.Builds != 1 {
+		t.Fatalf("the redaction was built %d times", s.keyConfigs.planStats.Builds)
 	}
-	if _, err := s.keyConfigs.acquireSources(raw, "other-org", key); !errors.Is(err, customerkey.ErrEnvelope) {
-		t.Fatal("source cache bypassed organization binding", err)
-	}
-	pinned := s.keyConfigs.pinForRefresh("api")
-	s.keyConfigs.remove("api")
-	replacement := s.keyConfigs.put("api", pinned, time.Now())
-	s.keyConfigs.releaseSources(pinned.sourceRefs)
-	next, err := replacement.RedactionPolicy()
-	if err != nil || plan != next {
-		t.Fatal("refresh rebuilt unchanged plan", err)
+	for _, encrypted := range active.ActiveEncryptedSections {
+		if _, err := s.keyConfigs.acquireEncryptedSections(encrypted, "other-org", key); !errors.Is(err, customerkey.ErrEnvelope) {
+			t.Fatalf("another organization opened the sections: %v", err)
+		}
 	}
 	s.keyConfigs.close()
 	if s.keyConfigs.bytes != 0 || len(s.keyConfigs.sources) != 0 {
-		t.Fatal("refresh leaked references")
+		t.Fatal("the closed cache keeps references")
 	}
 }
 
@@ -132,7 +137,7 @@ func TestConditionalEncryptedSectionRequiresOnlyItsActiveRoot(t *testing.T) {
 		t.Fatalf("conditional section not validated: %+v %v", checked, err)
 	}
 	cache := &keyConfigCache{}
-	refs, err := cache.acquireSources(raw, org, nil)
+	refs, err := cache.acquireSources(raw)
 	if err != nil {
 		t.Fatalf("inactive section required a root during fetch: %v", err)
 	}
@@ -204,7 +209,7 @@ func TestSuppressedEncryptedDefaultSectionNeedsNoRoot(t *testing.T) {
 			cache := &keyConfigCache{}
 			defer cache.close()
 			raw := []json.RawMessage{organization, json.RawMessage(`null`), json.RawMessage(test.key)}
-			refs, err := cache.acquireSources(raw, org, nil)
+			refs, err := cache.acquireSources(raw)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -359,9 +364,9 @@ func BenchmarkEncryptedPolicy(b *testing.B) {
 			}
 		}
 	})
-	b.Run("warm-key-check", func(b *testing.B) {
+	b.Run("warm-lookup", func(b *testing.B) {
 		s := &Service{}
-		sources, err := s.keyConfigs.acquireSources(raw, org, key)
+		sources, err := s.keyConfigs.acquireSources(raw)
 		if err != nil {
 			b.Fatal(err)
 		}

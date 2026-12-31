@@ -19,6 +19,11 @@ type timedValues struct {
 
 func (v timedValues) PolicyContext() *Context { return &Context{Time: v.time} }
 
+// compileCEL compiles a condition that belongs to no policy.
+func compileCEL(source string) (*CELExpression, error) {
+	return (&celCompiler{prepare: true}).compile(source, true)
+}
+
 func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 	input, _ := DecimalValue("1.000000000000000000000000000000000001")
 	output, _ := DecimalValue("2")
@@ -40,7 +45,7 @@ func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 		`has(deployment.pricing.input_tokens) && !has(deployment.reasoningMaxTokens)`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			program, err := CompileCEL(source)
+			program, err := compileCEL(source)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +59,7 @@ func TestCELConditionsUseTypedCatalogFactsAndExactPrices(t *testing.T) {
 
 func TestCELMissingFactsNeverWeakenConditions(t *testing.T) {
 	for _, source := range []string{`deployment.retirementDate == "2027-01-31"`, `!(deployment.retirementDate == "2027-01-31")`} {
-		program, err := CompileCEL(source)
+		program, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +87,7 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 		`request.time.getHours("Local") == 1`, `request.time.getHours(model.id) == 1`,
 		strings.Repeat(" ", MaxCELBytes+1),
 	} {
-		if _, err := CompileCEL(source); err == nil {
+		if _, err := compileCEL(source); err == nil {
 			t.Errorf("accepted %s", source)
 		}
 	}
@@ -94,7 +99,7 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 		`dyn(request).estimatedInputTokens > 10`,
 		`deployment.estimated_cost("per_1m_tokens", 10, 10) < decimal("1")`,
 	} {
-		if _, err := CompileCEL(source); err == nil {
+		if _, err := compileCEL(source); err == nil {
 			t.Errorf("accepted facts that arrive too late: %s", source)
 		}
 	}
@@ -102,7 +107,7 @@ func TestCELRejectsUnknownFieldsWrongTypesAndInvalidPriceConstants(t *testing.T)
 
 // A string that a field can never hold would make its comparison always or never match.
 func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
-	_, err := CompileCEL(`deployment.dataHandling.processingLocation == "EU"`)
+	_, err := compileCEL(`deployment.dataHandling.processingLocation == "EU"`)
 	if err == nil || !strings.Contains(err.Error(), "deployment.dataHandling.processingLocation cannot be 'EU'; use 'eu'") {
 		t.Fatalf("error = %v", err)
 	}
@@ -114,7 +119,7 @@ func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 		`'messages' in request.params`:                              "request.params cannot be 'messages'; use the name of a parameter, such as 'temperature' or 'max_output_tokens'",
 		`request.reasoningEffort == 'extreme'`:                      "request.reasoningEffort cannot be 'extreme'; use",
 	} {
-		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %s", source, err, want)
 		}
 	}
@@ -128,7 +133,7 @@ func TestCELRejectsStringsThatFieldsCannotHold(t *testing.T) {
 // One condition on the companies covers the provider's company, the hosting and each company
 // that a request is shared with.
 func TestCELReadsTheCompaniesThatReceiveARequest(t *testing.T) {
-	program, err := CompileCEL(`deployment.companies.all(company, company in ["amazon", "anthropic", "chutes", "google", "microsoft", "openai"])`)
+	program, err := compileCEL(`deployment.companies.all(company, company in ["amazon", "anthropic", "chutes", "google", "microsoft", "openai"])`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,12 +153,12 @@ func TestCELReadsTheCompaniesThatReceiveARequest(t *testing.T) {
 		}
 	}
 	for _, source := range []string{`deployment.hosting == provider.companyId`, `size(deployment.companies) == 1`, `"unknown" in deployment.companies`} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
 	for _, source := range []string{`deployment.hosting == "Microsoft"`, `"fire works" in deployment.companies`, `deployment.companies.exists(c, c == "aws")`} {
-		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), "cannot be") {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), "cannot be") {
 			t.Errorf("%s: error = %v", source, err)
 		}
 	}
@@ -165,12 +170,12 @@ func BenchmarkCELConditions(b *testing.B) {
 		b.Run(fmt.Sprintf("compile/%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := CompileCEL(source); err != nil {
+				if _, err := compileCEL(source); err != nil {
 					b.Fatal(err)
 				}
 			}
 		})
-		program, err := CompileCEL(source)
+		program, err := compileCEL(source)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -252,7 +257,7 @@ func TestWorkPastAnAllowanceCountsTowardTheRequest(t *testing.T) {
 func TestAMatchCostsItsWork(t *testing.T) {
 	long := testValues{"model.id": {Type: "string", String: strings.Repeat("a", 1<<20)}}
 	for _, source := range []string{`model.id.matches('(?:a?){1000}b')`, `matches(model.id, '(?:a?){1000}b')`, `model.id.matches('(a|aa|aaa)*z')`} {
-		program, err := CompileCEL(source)
+		program, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +277,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 		{`model.id.matches('^exec_')`, false, false}, {`model.id.matches('^a')`, true, false},
 		{`model.id.matches('^a+$')`, true, true}, {`matches(model.id, 'b')`, false, true},
 	} {
-		program, err := CompileCEL(test.source)
+		program, err := compileCEL(test.source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,7 +286,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 			t.Errorf("%s: known=%v matched=%v cost=%d err=%v", test.source, known, matched, cost, err)
 		}
 	}
-	program, err := CompileCEL(`model.id.matches('^gpt')`)
+	program, err := compileCEL(`model.id.matches('^gpt')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +299,7 @@ func TestAMatchCostsItsWork(t *testing.T) {
 func TestAStringFunctionCostsItsLength(t *testing.T) {
 	values := testValues{"model.id": {Type: "string", String: strings.Repeat("0", 50_000) + "5"}}
 	for _, source := range []string{`size(model.id) == 50001`, `model.id.size() == 50001`, `int(model.id) == 5`, `double(model.id) == 5.0`} {
-		program, err := CompileCEL(source)
+		program, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -313,7 +318,7 @@ func TestEveryListComparesWithAnEmptyOne(t *testing.T) {
 			continue
 		}
 		for operator, wantEmpty := range map[string]bool{" == []": true, " != []": false} {
-			expression, err := CompileCEL(path + operator)
+			expression, err := compileCEL(path + operator)
 			if err != nil {
 				t.Errorf("%s%s: %v", path, operator, err)
 				continue
@@ -354,7 +359,7 @@ func TestCELRejectsWhatItsCostRulesCannotMeasure(t *testing.T) {
 		`model.id.matches('(')`,
 		`model.id.matches('` + strings.Repeat(`[a-z]{1000}`, 5) + `')`,
 	} {
-		if _, err := CompileCEL(source); err == nil {
+		if _, err := compileCEL(source); err == nil {
 			t.Errorf("accepted %s", source)
 		}
 	}
@@ -367,14 +372,14 @@ func TestCELRejectsWhatItsCostRulesCannotMeasure(t *testing.T) {
 		`model.id.matches('^[a-z0-9_-]{1,64}$')`,
 		`model.id.matches('` + strings.Repeat(`[a-z]{1000}`, 4) + `')`,
 	} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("refused %s: %v", source, err)
 		}
 	}
 }
 
 func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
-	program, err := CompileCEL(`deployment.inputModalities.all(a, deployment.inputModalities.all(b, a == b))`)
+	program, err := compileCEL(`deployment.inputModalities.all(a, deployment.inputModalities.all(b, a == b))`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +388,7 @@ func TestCELProgramsAreConcurrentAndCostBounded(t *testing.T) {
 	if err == nil || cost <= MaxPolicyCELCost {
 		t.Fatalf("unbounded evaluation: cost=%d err=%v", cost, err)
 	}
-	program, err = CompileCEL(`model.id == "expected"`)
+	program, err = compileCEL(`model.id == "expected"`)
 	if err != nil {
 		t.Fatal(err)
 	}

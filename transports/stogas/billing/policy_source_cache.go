@@ -121,8 +121,10 @@ func (c *keyConfigCache) pinSourcesForClaims(claims *APIKeyClaims, previous *Key
 	return result
 }
 
-func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, organizationID string, pins policySourcePins, key customerkey.Keys) ([]*sharedPolicySource, error) {
-	if len(records) < 1 || len(records) > policy.MaxSources || organizationID == "" {
+// acquireSourceDelta returns the source of each record: what its text compiles to, or the pinned one
+// where the record brings only the revision that the cache holds.
+func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, pins policySourcePins) ([]*sharedPolicySource, error) {
+	if len(records) < 1 || len(records) > policy.MaxSources {
 		return nil, ErrGatewayUnavailable
 	}
 	result := make([]*sharedPolicySource, 0, len(records))
@@ -150,10 +152,6 @@ func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, organi
 				c.releaseSources(result)
 				return nil, ErrGatewayUnavailable
 			}
-			if !matchesEvery(key, source.value.RequiredEncryptionKeyIDs) {
-				c.releaseSources(result)
-				return nil, customerkey.ErrKey
-			}
 			c.mu.Lock()
 			source.refs++
 			c.mu.Unlock()
@@ -167,7 +165,7 @@ func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, organi
 		if err != nil {
 			return fail(err)
 		}
-		source, err := c.acquireSourceDocument(parsed, document, organizationID, key, true)
+		source, err := c.acquireSourceDocument(parsed, document)
 		if err != nil {
 			return fail(err)
 		}
@@ -176,41 +174,21 @@ func (c *keyConfigCache) acquireSourceDelta(records []policySourceRecord, organi
 	return result, nil
 }
 
-func (c *keyConfigCache) acquireSource(raw []byte, organizationID string, key customerkey.Keys) (*sharedPolicySource, error) {
-	document, err := policy.ParseSourceDocument(raw)
-	if err != nil {
-		return nil, err
-	}
-	return c.acquireSourceDocument(document, raw, organizationID, key, false)
-}
-
-func (c *keyConfigCache) acquireSourceDocument(document *policy.SourceDocument, raw []byte, organizationID string, key customerkey.Keys, routing bool) (*sharedPolicySource, error) {
-	cacheKey := document.Digest()
-	if document.Encrypted() {
-		if !routing && !matchesEvery(key, document.EncryptionKeyIDs()) {
-			return nil, customerkey.ErrKey
-		}
-		cacheKey = organizationID + ":" + cacheKey
-		if routing {
-			cacheKey = "routing:" + cacheKey
-		}
-	}
-	return c.acquireCompiled(cacheKey, document, raw, key, func() (*policy.Source, error) {
-		if routing {
-			return document.RoutingSource()
-		}
-		return document.Open(organizationID, key)
-	})
+// acquireSourceDocument compiles the readable settings of a saved policy. Its encrypted sections stay
+// closed, so it needs no key and equal documents share one source.
+func (c *keyConfigCache) acquireSourceDocument(document *policy.SourceDocument, raw []byte) (*sharedPolicySource, error) {
+	return c.acquireCompiled(document.Digest(), document, raw, document.RoutingSource)
 }
 
 // acquireEncryptedSections opens the encrypted sections of one policy or rule
-// that a request applies, and only those.
+// that a request applies, and only those. Each call checks the request's own
+// keys, also when an earlier request opened the same sections.
 func (c *keyConfigCache) acquireEncryptedSections(encrypted policy.EncryptedSections, organizationID string, key customerkey.Keys) (*sharedPolicySource, error) {
 	if !matchesEvery(key, encrypted.EncryptionKeyIDs()) {
 		return nil, customerkey.ErrKey
 	}
 	cacheKey := "sections:" + strconv.FormatUint(uint64(encrypted.Units), 10) + ":" + organizationID + ":" + encrypted.Document.Digest()
-	return c.acquireCompiled(cacheKey, encrypted.Document, nil, key, func() (*policy.Source, error) {
+	return c.acquireCompiled(cacheKey, encrypted.Document, nil, func() (*policy.Source, error) {
 		return encrypted.Document.OpenSections(organizationID, key, encrypted.Units)
 	})
 }
@@ -225,17 +203,13 @@ func matchesEvery(key customerkey.Keys, ids []string) bool {
 	return true
 }
 
-func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.SourceDocument, raw []byte, key customerkey.Keys, build func() (*policy.Source, error)) (*sharedPolicySource, error) {
+func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.SourceDocument, raw []byte, build func() (*policy.Source, error)) (*sharedPolicySource, error) {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
 		return nil, ErrGatewayUnavailable
 	}
 	if source := c.sources[cacheKey]; source != nil {
-		if !matchesEvery(key, source.value.RequiredEncryptionKeyIDs) {
-			c.mu.Unlock()
-			return nil, customerkey.ErrKey
-		}
 		source.refs++
 		c.mu.Unlock()
 		return source, nil
@@ -245,9 +219,6 @@ func (c *keyConfigCache) acquireCompiled(cacheKey string, document *policy.Sourc
 		c.mu.Lock()
 		if source := c.sources[cacheKey]; source != nil {
 			c.mu.Unlock()
-			if !matchesEvery(key, source.value.RequiredEncryptionKeyIDs) {
-				return nil, customerkey.ErrKey
-			}
 			return source.value, nil
 		}
 		c.mu.Unlock()

@@ -165,11 +165,7 @@ func (s *Source) lists(yield func(*Selectors) bool) {
 // expressions, without the further checks of a save, and with encrypted sections left closed. A
 // source that it refuses fails every request that the policy governs.
 func InspectStored(raw []byte) (*Inspection, error) {
-	document, err := ParseSourceDocument(raw)
-	if err != nil {
-		return nil, err
-	}
-	source, err := document.RoutingSource()
+	source, err := CompileSource(raw)
 	if err != nil {
 		return nil, err
 	}

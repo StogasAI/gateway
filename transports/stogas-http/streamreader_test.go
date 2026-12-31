@@ -151,14 +151,14 @@ func TestSSERejectedFramesAndLateDeliveryAreCleared(t *testing.T) {
 				_ = reader.Close()
 				sent, _ = reader.send(ctx, data)
 			case "full":
-				reader.trySend(sseStreamEvent{data: []byte("queued")})
-				sent, _ = reader.trySend(sseStreamEvent{data: data})
+				reader.trySendUnreserved(sseStreamEvent{data: []byte("queued")})
+				sent, _ = reader.sendReserved(sseStreamEvent{data: data}, reader.trySendUnreserved)
 			case "unreserved-cancelled":
-				reader.trySend(sseStreamEvent{data: []byte("queued")})
+				reader.trySendUnreserved(sseStreamEvent{data: []byte("queued")})
 				cancel()
 				sent = reader.sendUnreserved(ctx, sseStreamEvent{data: data})
 			case "unreserved-full":
-				reader.trySend(sseStreamEvent{data: []byte("queued")})
+				reader.trySendUnreserved(sseStreamEvent{data: []byte("queued")})
 				sent = reader.trySendUnreserved(sseStreamEvent{data: data})
 			case "unreserved-closed":
 				_ = reader.Close()

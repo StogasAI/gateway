@@ -24,18 +24,8 @@ func TestParseDashboardCredential(t *testing.T) {
 	publicKey := privateKey.public
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
 	keyID := mustUUIDV7(t)
-	userID := mustUUIDV7(t)
-	sessionID := mustUUIDV7(t)
-	token := signDashboardToken(t, privateKey, dashboardTokenClaims{
-		Audience:  inferenceTokenAudience,
-		ExpiresAt: now.Add(15 * time.Minute).Unix(),
-		IssuedAt:  now.Unix(),
-		Issuer:    inferenceTokenIssuer,
-		JWTID:     mustUUIDV7(t),
-		Scope:     inferenceTokenScope,
-		SessionID: sessionID,
-		Subject:   userID,
-	})
+	claims := dashboardTestClaims(t, now)
+	token := signDashboardToken(t, privateKey, claims)
 
 	credential, err := parseDashboardCredential(
 		dashboardCredentialPrefix+keyID+"."+token,
@@ -47,8 +37,8 @@ func TestParseDashboardCredential(t *testing.T) {
 		t.Fatalf("parseDashboardCredential returned error: %v", err)
 	}
 	if credential.KeyID != keyID ||
-		credential.ActorUserID != userID ||
-		credential.SessionID != sessionID {
+		credential.ActorUserID != claims.Subject ||
+		credential.SessionID != claims.SessionID {
 		t.Fatalf("unexpected credential: %#v", credential)
 	}
 }
@@ -58,16 +48,7 @@ func TestParseDashboardCredentialRejectsExpiredAndWrongSignature(t *testing.T) {
 	publicKey := privateKey.public
 	otherPublicKey := newInferenceTokenTestKey(t).public
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
-	token := signDashboardToken(t, privateKey, dashboardTokenClaims{
-		Audience:  inferenceTokenAudience,
-		ExpiresAt: now.Add(-time.Second).Unix(),
-		IssuedAt:  now.Add(-time.Minute).Unix(),
-		Issuer:    inferenceTokenIssuer,
-		JWTID:     mustUUIDV7(t),
-		Scope:     inferenceTokenScope,
-		SessionID: mustUUIDV7(t),
-		Subject:   mustUUIDV7(t),
-	})
+	token := signDashboardToken(t, privateKey, dashboardTestClaims(t, now.Add(-15*time.Minute-time.Second)))
 	raw := dashboardCredentialPrefix + mustUUIDV7(t) + "." + token
 
 	if _, err := parseDashboardCredential(raw, publicKey, nil, now); err == nil {
@@ -75,6 +56,37 @@ func TestParseDashboardCredentialRejectsExpiredAndWrongSignature(t *testing.T) {
 	}
 	if _, err := parseDashboardCredential(raw, otherPublicKey, nil, now.Add(-2*time.Second)); err == nil {
 		t.Fatal("credential with the wrong signing key was accepted")
+	}
+}
+
+func TestADashboardCredentialNamesItsKeyMemberAndSession(t *testing.T) {
+	control := newInferenceTokenTestKey(t)
+	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
+	keyID, claims := mustUUIDV7(t), dashboardTestClaims(t, now)
+	credential := func(keyID string, change func(*dashboardTokenClaims)) string {
+		changed := claims
+		change(&changed)
+		return dashboardCredentialPrefix + keyID + "." + signDashboardToken(t, control, changed)
+	}
+	same := func(*dashboardTokenClaims) {}
+	if _, err := parseTokenCredential(credential(keyID, same), control.public, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range map[string]string{
+		"no key":             credential("", same),
+		"a key that is none": credential(uuid.NewString(), same),
+		"an uppercase key":   credential(strings.ToUpper(keyID), same),
+		"only a key":         dashboardCredentialPrefix + keyID,
+		"another audience":   credential(keyID, func(c *dashboardTokenClaims) { c.Audience = workloadTokenAudience }),
+		"another scope":      credential(keyID, func(c *dashboardTokenClaims) { c.Scope = byokCheckGrantScope }),
+		"another issuer":     credential(keyID, func(c *dashboardTokenClaims) { c.Issuer = "https://example.com" }),
+		"a longer life":      credential(keyID, func(c *dashboardTokenClaims) { c.ExpiresAt += 1 }),
+		"no member":          credential(keyID, func(c *dashboardTokenClaims) { c.Subject = uuid.Nil.String() }),
+		"no session":         credential(keyID, func(c *dashboardTokenClaims) { c.SessionID = "" }),
+	} {
+		if _, err := parseTokenCredential(raw, control.public, nil, now); !errors.Is(err, ErrInvalidAPIKey) {
+			t.Errorf("a credential with %s: %v", name, err)
+		}
 	}
 }
 
@@ -219,17 +231,20 @@ func BenchmarkOpenToken(b *testing.B) {
 	}
 }
 
+// testTerms are the terms of a token as Control writes them.
+func testTerms(audience, scope string, issuedAt time.Time, lifetime time.Duration) tokenTerms {
+	return tokenTerms{
+		Audience: audience, ExpiresAt: issuedAt.Add(lifetime).Unix(), IssuedAt: issuedAt.Unix(),
+		Issuer: inferenceTokenIssuer, JWTID: uuid.NewString(), Scope: scope,
+	}
+}
+
 func dashboardTestClaims(t testing.TB, now time.Time) dashboardTokenClaims {
 	t.Helper()
 	return dashboardTokenClaims{
-		Audience:  inferenceTokenAudience,
-		ExpiresAt: now.Add(15 * time.Minute).Unix(),
-		IssuedAt:  now.Unix(),
-		Issuer:    inferenceTokenIssuer,
-		JWTID:     mustUUIDV7(t),
-		Scope:     inferenceTokenScope,
-		SessionID: mustUUIDV7(t),
-		Subject:   mustUUIDV7(t),
+		tokenTerms: testTerms(inferenceTokenAudience, inferenceTokenScope, now, 15*time.Minute),
+		SessionID:  mustUUIDV7(t),
+		Subject:    mustUUIDV7(t),
 	}
 }
 
@@ -292,23 +307,19 @@ func TestParseWorkloadCredential(t *testing.T) {
 	privateKey := newInferenceTokenTestKey(t)
 	now := time.Date(2026, time.July, 27, 12, 0, 0, 0, time.UTC)
 	keyID, identityID := mustUUIDV7(t), mustUUIDV7(t)
-	claims := func(change func(*workloadTokenClaims)) string {
+	signedBy := func(signer inferenceTokenTestKey, change func(*workloadTokenClaims)) string {
 		value := workloadTokenClaims{
-			Audience:       workloadTokenAudience,
-			ExpiresAt:      now.Add(time.Hour).Unix(),
-			IssuedAt:       now.Unix(),
+			tokenTerms:     testTerms(workloadTokenAudience, inferenceTokenScope, now, time.Hour),
 			Identity:       identityID,
 			IdentityIssuer: "https://token.actions.githubusercontent.com",
-			Issuer:         inferenceTokenIssuer,
-			JWTID:          mustUUIDV7(t),
-			Scope:          inferenceTokenScope,
 			Subject:        keyID,
 		}
 		if change != nil {
 			change(&value)
 		}
-		return workloadCredentialPrefix + signDashboardToken(t, privateKey, value)
+		return workloadCredentialPrefix + signDashboardToken(t, signer, value)
 	}
+	claims := func(change func(*workloadTokenClaims)) string { return signedBy(privateKey, change) }
 
 	credential, err := parseTokenCredential(claims(nil), privateKey.public, nil, now)
 	if err != nil {
@@ -329,6 +340,8 @@ func TestParseWorkloadCredential(t *testing.T) {
 		t.Fatalf("the longest workload credential has %d bytes", len(longest))
 	}
 
+	session := dashboardTestClaims(t, now)
+	session.Audience, session.Subject = workloadTokenAudience, keyID
 	refused := map[string]string{
 		"expired":            claims(func(c *workloadTokenClaims) { c.ExpiresAt = now.Unix() }),
 		"longer than a day":  claims(func(c *workloadTokenClaims) { c.ExpiresAt = now.Add(24*time.Hour + time.Second).Unix() }),
@@ -339,9 +352,9 @@ func TestParseWorkloadCredential(t *testing.T) {
 		"key not v7":         claims(func(c *workloadTokenClaims) { c.Subject = uuid.NewString() }),
 		// Policies can limit workloads by the issuer, so a token names it.
 		"no issuer":      claims(func(c *workloadTokenClaims) { c.IdentityIssuer = "" }),
-		"another signer": workloadCredentialPrefix + signDashboardToken(t, newInferenceTokenTestKey(t), workloadTokenClaims{Audience: workloadTokenAudience, ExpiresAt: now.Add(time.Hour).Unix(), IssuedAt: now.Unix(), Identity: identityID, IdentityIssuer: "https://gitlab.com", Issuer: inferenceTokenIssuer, JWTID: mustUUIDV7(t), Scope: inferenceTokenScope, Subject: keyID}),
+		"another signer": signedBy(newInferenceTokenTestKey(t), nil),
 		// A dashboard token's claims carry a session, which a workload's never do.
-		"dashboard claims": workloadCredentialPrefix + signDashboardToken(t, privateKey, dashboardTokenClaims{Audience: workloadTokenAudience, ExpiresAt: now.Add(time.Hour).Unix(), IssuedAt: now.Unix(), Issuer: inferenceTokenIssuer, JWTID: mustUUIDV7(t), Scope: inferenceTokenScope, SessionID: mustUUIDV7(t), Subject: keyID}),
+		"dashboard claims": workloadCredentialPrefix + signDashboardToken(t, privateKey, session),
 		// The dashboard prefix takes a key ID and a session token, never a workload's token.
 		"dashboard prefix": dashboardCredentialPrefix + keyID + "." + strings.TrimPrefix(claims(nil), workloadCredentialPrefix),
 	}

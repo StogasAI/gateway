@@ -16,15 +16,10 @@ import (
 func storedByokTestClaims(t *testing.T, now time.Time) storedByokGrantClaims {
 	t.Helper()
 	return storedByokGrantClaims{
-		Audience:     storedByokGrantAudience,
+		tokenTerms:   testTerms(storedByokGrantAudience, StoredByokProbe, now, time.Minute),
 		Byok:         mustUUIDV7(t),
-		ExpiresAt:    now.Add(time.Minute).Unix(),
-		IssuedAt:     now.Unix(),
-		Issuer:       inferenceTokenIssuer,
-		JWTID:        uuid.NewString(),
 		Organization: mustUUIDV7(t),
 		Provider:     "openai",
-		Scope:        StoredByokProbe,
 	}
 }
 

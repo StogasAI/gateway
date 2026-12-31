@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -95,12 +94,10 @@ func (d *imageDigests) read() error {
 		var response imageDigestPage
 		err := retry.Read(ctx, false, 5*time.Second, func() error {
 			response = imageDigestPage{}
-			status, latency, requestErr := d.api.requestJSON(
+			status, latency, requestErr := d.api.getJSON(
 				ctx,
 				transportTimeout,
-				http.MethodGet,
 				imageDigestsPath+"?page="+strconv.Itoa(page),
-				nil,
 				maxImageDigestBody,
 				&response,
 			)

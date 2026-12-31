@@ -30,24 +30,11 @@ var presets = []string{
 // is every part of a request, and a redaction that names no part reads those.
 var partNames = []string{"request", "system", "user", "assistant", "tool_results", "tools", "response"}
 
-func namedParts(name string) (redaction.Parts, bool) {
-	switch name {
-	case "request":
-		return redaction.RequestParts, true
-	case "system":
-		return redaction.PartsOf(redaction.PartSystem), true
-	case "user":
-		return redaction.PartsOf(redaction.PartUser), true
-	case "assistant":
-		return redaction.PartsOf(redaction.PartAssistant), true
-	case "tool_results":
-		return redaction.PartsOf(redaction.PartToolResults), true
-	case "tools":
-		return redaction.PartsOf(redaction.PartTools), true
-	case "response":
-		return redaction.PartsOf(redaction.PartResponse), true
-	}
-	return 0, false
+var namedParts = map[string]redaction.Parts{
+	"request": redaction.RequestParts, "system": redaction.PartsOf(redaction.PartSystem),
+	"user": redaction.PartsOf(redaction.PartUser), "assistant": redaction.PartsOf(redaction.PartAssistant),
+	"tool_results": redaction.PartsOf(redaction.PartToolResults), "tools": redaction.PartsOf(redaction.PartTools),
+	"response": redaction.PartsOf(redaction.PartResponse),
 }
 
 // actions names what a redaction does with a match. "replace" writes a placeholder, "restore" writes a
@@ -221,7 +208,7 @@ func partsOf(names []string) (parts redaction.Parts, err error) {
 		return 0, err
 	}
 	for index, name := range names {
-		named, _ := namedParts(name)
+		named := namedParts[name]
 		if named&redaction.RequestParts != 0 && name != "request" && slices.Contains(names, "request") {
 			return 0, setting.At(strconv.Itoa(index), `"request" already holds this part, so remove "%s" or "request"`, name)
 		}
@@ -237,7 +224,7 @@ func canonicalParts(parts redaction.Parts) (names []string) {
 		return nil
 	}
 	for _, name := range partNames {
-		if named, _ := namedParts(name); parts&named == named {
+		if named := namedParts[name]; parts&named == named {
 			names, parts = append(names, name), parts&^named
 		}
 	}

@@ -1,6 +1,7 @@
 package inputfiles
 
 import (
+	"slices"
 	"strconv"
 )
 
@@ -60,6 +61,8 @@ func (r *officeReader) presentation(main *officeXML, relationships map[string]of
 // placeholders whose types are left out.
 func (r *officeReader) slidePart(part *officeXML, blocks *officeBlocks, leaveOut ...string) error {
 	inText := false
+	// The depth of the shape that is being read.
+	shape := 0
 	return part.each(func(token xmlToken) error {
 		switch token.kind {
 		case xmlStart:
@@ -67,8 +70,14 @@ func (r *officeReader) slidePart(part *officeXML, blocks *officeBlocks, leaveOut
 			case "Fallback":
 				return part.skip()
 			case "sp":
+				shape = part.depth
+			case "ph":
 				// A shape names its placeholder before its text.
-				return r.slideShape(part, blocks, leaveOut)
+				if shape > 0 && slices.Contains(leaveOut, token.attr("type")) {
+					rest := shape
+					shape = 0
+					return part.leave(rest)
+				}
 			case "p":
 				blocks.startParagraph()
 			case "pPr":
@@ -90,6 +99,8 @@ func (r *officeReader) slidePart(part *officeXML, blocks *officeBlocks, leaveOut
 			}
 		case xmlEnd:
 			switch string(token.name) {
+			case "sp":
+				shape = 0
 			case "t":
 				inText = false
 			case "p":
@@ -104,58 +115,4 @@ func (r *officeReader) slidePart(part *officeXML, blocks *officeBlocks, leaveOut
 		}
 		return nil
 	})
-}
-
-// slideShape reads the shape that just started, unless its placeholder is one that is left out.
-func (r *officeReader) slideShape(part *officeXML, blocks *officeBlocks, leaveOut []string) error {
-	depth := part.depth
-	inText := false
-	for {
-		token, err := part.next()
-		if err != nil {
-			return err
-		}
-		switch token.kind {
-		case xmlStart:
-			switch string(token.name) {
-			case "ph":
-				kind := token.attr("type")
-				for _, left := range leaveOut {
-					if kind == left {
-						// Leave the placeholder, then the rest of the shape.
-						for part.depth >= depth {
-							if _, err := part.next(); err != nil {
-								return err
-							}
-						}
-						return nil
-					}
-				}
-			case "p":
-				blocks.startParagraph()
-			case "pPr":
-				if paragraph := blocks.paragraph(); paragraph != nil {
-					paragraph.level, _ = strconv.Atoi(token.attr("lvl"))
-				}
-			case "t":
-				inText = true
-			case "br":
-				blocks.text("\n")
-			}
-		case xmlText:
-			if inText {
-				blocks.bytes(token.text)
-			}
-		case xmlEnd:
-			switch string(token.name) {
-			case "t":
-				inText = false
-			case "p":
-				blocks.endParagraph()
-			}
-			if part.depth < depth {
-				return nil
-			}
-		}
-	}
 }

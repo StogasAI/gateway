@@ -42,7 +42,7 @@ func TestSavedCompaniesAreCatalogCompanies(t *testing.T) {
 		`deployment.companies.all(company, company in ["anthropic", "azure"])`,
 		`"google-cloud" in deployment.dataHandling.sharedWith`,
 	} {
-		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), "use a company that the catalog lists") {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), "use a company that the catalog lists") {
 			t.Errorf("%s: error = %v", source, err)
 		}
 	}
@@ -53,7 +53,7 @@ func TestSavedCompaniesAreCatalogCompanies(t *testing.T) {
 		`deployment.companies.all(company, company in ["anthropic", "microsoft"])`,
 		`deployment.dataHandling.sharedWith.size() == 0`,
 	} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
@@ -62,10 +62,10 @@ func TestSavedCompaniesAreCatalogCompanies(t *testing.T) {
 	saved := companies
 	CheckCompanies(nil)
 	defer func() { companies = saved }()
-	if _, err := CompileCEL(`deployment.hosting == "a-new-company"`); err != nil {
+	if _, err := compileCEL(`deployment.hosting == "a-new-company"`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CompileCEL(`deployment.hosting == "A New Company"`); err == nil {
+	if _, err := compileCEL(`deployment.hosting == "A New Company"`); err == nil {
 		t.Fatal("accepted a company ID of another form")
 	}
 }
@@ -75,7 +75,7 @@ func TestSavedCertificationsAreKnown(t *testing.T) {
 		`"soc-2" in deployment.dataHandling.certifications`,
 		`deployment.dataHandling.certifications.exists(c, c == "SOC2-TYPE2")`,
 	} {
-		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), "'soc2-type2'") {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), "'soc2-type2'") {
 			t.Errorf("%s: error = %v", source, err)
 		}
 	}
@@ -84,7 +84,7 @@ func TestSavedCertificationsAreKnown(t *testing.T) {
 		`["fedramp-high", "dod-il5"].all(c, c in deployment.dataHandling.certifications)`,
 		`deployment.dataHandling.certifications.size() > 0`,
 	} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
@@ -107,7 +107,7 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`deployment.upstream.inferenceGeo != "eu-west1"`:          "inferenceGeo cannot be 'eu-west1'",
 		`deployment.upstream.inferenceGeo == "aws-eu-west-1"`:     "inferenceGeo cannot be 'aws-eu-west-1'",
 	} {
-		if _, err := CompileCEL(source); err == nil || !strings.Contains(err.Error(), message) {
+		if _, err := compileCEL(source); err == nil || !strings.Contains(err.Error(), message) {
 			t.Errorf("%s: error = %v, want %q", source, err, message)
 		}
 	}
@@ -123,7 +123,7 @@ func TestSavedLocationsAreCatalogPlaces(t *testing.T) {
 		`deployment.upstream.inferenceGeo in ["global", "us", "eu", "jp", "au", "in", "ca"]`,
 		`deployment.upstream.inferenceGeo in ["eu-west-1", "ap-northeast-2", "us-east5", "europe-west1"]`,
 	} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
@@ -139,7 +139,7 @@ func TestGatewayChecksOnlyTheFormOfLocations(t *testing.T) {
 		`deployment.dataHandling.processingLocation in ["middle-east", "EU"]`,
 		`deployment.upstream.inferenceGeo == "eu-west-9"`,
 	} {
-		if _, err := CompileCEL(source); err != nil {
+		if _, err := compileCEL(source); err != nil {
 			t.Errorf("%s: %v", source, err)
 		}
 	}
@@ -149,7 +149,7 @@ func TestGatewayChecksOnlyTheFormOfLocations(t *testing.T) {
 		`deployment.dataHandling.storageLocation == "e_u"`,
 		`deployment.upstream.inferenceGeo == "EU"`,
 	} {
-		if _, err := CompileCEL(source); err == nil {
+		if _, err := compileCEL(source); err == nil {
 			t.Errorf("accepted %s", source)
 		}
 	}

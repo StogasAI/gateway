@@ -16,6 +16,11 @@ import (
 // budgetToStart is a budget of which requests that have not started yet may fill bytes.
 func budgetToStart(bytes int64) int64 { return (bytes + 14) / 15 * 16 }
 
+// reserve takes bytes of the whole budget.
+func (a *requestMemoryAdmission) reserve(class memoryReservationClass, bytes int64) bool {
+	return a.reserveWithin(class, bytes, a.budgetBytes())
+}
+
 func TestJSONStructureRejectionFitsAlreadyAdmittedScanMemory(t *testing.T) {
 	for _, escaped := range []bool{false, true} {
 		var input strings.Builder
@@ -262,7 +267,7 @@ func TestMemoryPressureReclaimsOnceAndRechecksTheSharedBudget(t *testing.T) {
 		if admission.reserved.Load() > 100 {
 			t.Fatal("reclamation overcommitted the budget")
 		}
-		if release && (admission.scratchReserved.Load() != 50 || admission.requestReserved.Load() != 50) {
+		if release && (admission.classReserved[scratchMemory].Load() != 50 || admission.classReserved[requestLifetimeMemory].Load() != 50) {
 			t.Fatal("reclamation changed an unrelated reservation class")
 		}
 	}
@@ -405,7 +410,7 @@ func TestRequestMemoryAdmissionUsesBoundedWeightedCapacity(t *testing.T) {
 	if got, want := admission.reserved.Load(), int64(32*1024*1024); got != want {
 		t.Fatalf("reserved bytes = %d, want %d", got, want)
 	}
-	if got, want := admission.requestReserved.Load(), admission.reserved.Load(); got != want {
+	if got, want := admission.classReserved[requestLifetimeMemory].Load(), admission.reserved.Load(); got != want {
 		t.Fatalf("request reservation = %d, want %d", got, want)
 	}
 	lease.release()
@@ -417,7 +422,7 @@ func TestRequestMemoryAdmissionUsesBoundedWeightedCapacity(t *testing.T) {
 	if lease, ok := admission.acquire(int(requestMemoryBudgetBytes / 2)); ok || lease != nil {
 		t.Fatal("expected an individually oversized weighted request to be rejected")
 	}
-	if got := admission.requestFailures.Load(); got != 1 {
+	if got := admission.classFailures[requestLifetimeMemory].Load(); got != 1 {
 		t.Fatalf("request reservation failures = %d, want 1", got)
 	}
 }
@@ -457,7 +462,7 @@ func TestRequestMemoryLeaseAccountsStreamPayloadOnce(t *testing.T) {
 	if got, want := admission.reserved.Load(), requestMemoryBudgetBytes-streamWeight; got != want {
 		t.Fatalf("stream lease release left %d bytes, want %d", got, want)
 	}
-	if got := admission.scratchFailures.Load(); got != 1 {
+	if got := admission.classFailures[scratchMemory].Load(); got != 1 {
 		t.Fatalf("stream reservation failures = %d, want 1", got)
 	}
 }

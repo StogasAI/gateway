@@ -67,21 +67,10 @@ func documentNumberEnd(text []byte, start int) (int, bool) {
 	count, digits, end := 0, 0, start
 	lower, upper, slashes := false, false, false
 	for position := start; ; position++ {
-		group, groupDigits, groupLower, groupUpper := position, 0, false, false
-		// A group that is longer than a number is read no further than that.
-		for ; position < len(text) && position-group <= len(compact) && isASCIIAlphanumeric(text[position]); position++ {
-			switch character := text[position]; {
-			case isASCIIDigit(character):
-				groupDigits++
-			case isASCIIUpper(character):
-				groupUpper = true
-			default:
-				groupLower = true
-			}
-		}
-		size := position - group
-		if groupDigits == 0 && (group == start || size > 1) || groupLower && (upper || groupUpper) || groupUpper && lower {
-			if group == start {
+		group := readNumberGroup(text, position, len(compact))
+		size := group.end - position
+		if group.digits == 0 && (position == start || size > 1) || group.lower && (upper || group.upper) || group.upper && lower {
+			if position == start {
 				return 0, false
 			}
 			break
@@ -89,9 +78,10 @@ func documentNumberEnd(text []byte, start int) (int, bool) {
 		if count+size > len(compact) {
 			return 0, false
 		}
-		copy(compact[count:], text[group:position])
-		count, digits, end = count+size, digits+groupDigits, position
-		lower, upper = lower || groupLower, upper || groupUpper
+		copy(compact[count:], text[position:group.end])
+		count, digits, end = count+size, digits+group.digits, group.end
+		lower, upper = lower || group.lower, upper || group.upper
+		position = group.end
 		if position+1 >= len(text) || !groupSeparator(text[position]) || !isASCIIAlphanumeric(text[position+1]) {
 			break
 		}
@@ -103,6 +93,29 @@ func documentNumberEnd(text []byte, start int) (int, bool) {
 		return 0, false
 	}
 	return end, true
+}
+
+// numberGroup is one group of letters and digits in a number.
+type numberGroup struct {
+	end, digits  int
+	lower, upper bool
+}
+
+// readNumberGroup reads the group that starts at start, and one longer than longest no further than
+// one character past that.
+func readNumberGroup(text []byte, start, longest int) numberGroup {
+	group := numberGroup{end: start}
+	for ; group.end < len(text) && group.end-start <= longest && isASCIIAlphanumeric(text[group.end]); group.end++ {
+		switch character := text[group.end]; {
+		case isASCIIDigit(character):
+			group.digits++
+		case isASCIIUpper(character):
+			group.upper = true
+		default:
+			group.lower = true
+		}
+	}
+	return group
 }
 
 // groupSeparator reports whether character separates two groups of a number.
@@ -168,20 +181,10 @@ func licensePlateEnd(text []byte, start int) (int, bool) {
 	count, digits, end := 0, 0, start
 	lower, upper := false, false
 	for position := start; ; position++ {
-		group, groupDigits, groupLower, groupUpper := position, 0, false, false
-		for ; position < len(text) && position-group <= longestLicensePlate && isASCIIAlphanumeric(text[position]); position++ {
-			switch character := text[position]; {
-			case isASCIIDigit(character):
-				groupDigits++
-			case isASCIIUpper(character):
-				groupUpper = true
-			default:
-				groupLower = true
-			}
-		}
-		size := position - group
-		if groupDigits == 0 && (groupLower || size > mostPlateLetters) || groupLower && (upper || groupUpper) || groupUpper && lower {
-			if group == start {
+		group := readNumberGroup(text, position, longestLicensePlate)
+		size := group.end - position
+		if group.digits == 0 && (group.lower || size > mostPlateLetters) || group.lower && (upper || group.upper) || group.upper && lower {
+			if position == start {
 				return 0, false
 			}
 			break
@@ -189,8 +192,9 @@ func licensePlateEnd(text []byte, start int) (int, bool) {
 		if count+size > longestLicensePlate {
 			return 0, false
 		}
-		count, digits, end = count+size, digits+groupDigits, position
-		lower, upper = lower || groupLower, upper || groupUpper
+		count, digits, end = count+size, digits+group.digits, group.end
+		lower, upper = lower || group.lower, upper || group.upper
+		position = group.end
 		if position+1 >= len(text) || text[position] != ' ' && text[position] != '-' || !isASCIIAlphanumeric(text[position+1]) {
 			break
 		}

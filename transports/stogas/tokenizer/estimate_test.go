@@ -27,7 +27,7 @@ func TestUniversalEstimateGolden(t *testing.T) {
 		{strings.Repeat("\u0300", 1024), 1510},
 		{strings.Repeat("a", 1<<20), 499444},
 	} {
-		got, err := Estimate(tc.text)
+		got, err := EstimateAtMost(tc.text, 0)
 		if err != nil || got != tc.want {
 			t.Fatalf("%q: got %d (%v), want %d", abbreviate(tc.text), got, err, tc.want)
 		}
@@ -86,7 +86,7 @@ func checkReferenceFloor(t *testing.T, text, reference string, tokens int) {
 	if text == "" {
 		return // Empty fields contribute zero; framing belongs to the request.
 	}
-	got, err := Estimate(text)
+	got, err := EstimateAtMost(text, 0)
 	if err != nil || got*2 < tokens {
 		t.Fatalf("%s %q: estimate %d (%v) below half of reference %d", reference, abbreviate(text), got, err, tokens)
 	}
@@ -116,7 +116,7 @@ func FuzzEstimateAtMost(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, text string, cap uint32) {
 		limit := int(cap & 0x7fffffff)
-		full, err := Estimate(text)
+		full, err := EstimateAtMost(text, 0)
 		capped, cappedErr := EstimateAtMost(text, limit)
 		if !utf8.ValidString(text) {
 			if err == nil || cappedErr == nil {

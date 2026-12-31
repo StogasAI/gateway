@@ -88,7 +88,7 @@ func BenchmarkCompiledPolicyCacheFootprint(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			source, err := cache.acquireSource(raw, "org", nil)
+			source, err := cache.acquireSource(raw)
 			if err != nil {
 				b.Fatal(err)
 			}

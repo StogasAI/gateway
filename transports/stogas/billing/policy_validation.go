@@ -40,7 +40,7 @@ func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, 
 	if token != nil {
 		keyID = &token.KeyID
 	} else {
-		signed, keyHash, _, err := s.parseVerifiedAPIKey(rawKey)
+		signed, keyHash, err := s.parseVerifiedAPIKey(rawKey)
 		if err != nil {
 			return nil, err
 		}
@@ -172,8 +172,7 @@ func (s *Service) checkPolicySource(source json.RawMessage, organizationID strin
 	if err != nil {
 		return nil, nil, err
 	}
-	// Without the key, so that no mistake of a readable setting can repeat an encrypted one.
-	readable, err := s.keyConfigs.acquireSourceDocument(document, source, organizationID, nil, true)
+	readable, err := s.keyConfigs.acquireSourceDocument(document, source)
 	if err != nil {
 		return nil, nil, err
 	}

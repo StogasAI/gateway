@@ -61,6 +61,7 @@ const (
 	exportMemory
 	downstreamDeliveryMemory
 	confidentialStateMemory
+	memoryReservationClasses
 )
 
 type requestMemoryAdmission struct {
@@ -75,12 +76,9 @@ type requestMemoryAdmission struct {
 
 	reserved     atomic.Int64
 	peakReserved atomic.Int64
-
-	requestReserved      atomic.Int64
-	scratchReserved      atomic.Int64
-	exportReserved       atomic.Int64
-	downstreamReserved   atomic.Int64
-	confidentialReserved atomic.Int64
+	// What each class holds, and how many of its reservations found no room.
+	classReserved [memoryReservationClasses]atomic.Int64
+	classFailures [memoryReservationClasses]atomic.Uint64
 	// What requests hold for their preparations and for their replies, as part of the classes above.
 	preparingReserved atomic.Int64
 	replyReserved     atomic.Int64
@@ -89,12 +87,7 @@ type requestMemoryAdmission struct {
 	// without answering. It is part of the classes above.
 	databaseWaitReserved atomic.Int64
 
-	requestFailures      atomic.Uint64
-	responseFailures     atomic.Uint64
-	scratchFailures      atomic.Uint64
-	exportFailures       atomic.Uint64
-	downstreamFailures   atomic.Uint64
-	confidentialFailures atomic.Uint64
+	responseFailures atomic.Uint64
 
 	// The requests, connections and encrypted sessions refused because the
 	// budget was full, and the latest of them in Unix nanoseconds.
@@ -243,10 +236,6 @@ func (l *requestMemoryLease) newRetainedLease(class memoryReservationClass) *req
 	return &requestMemoryLease{admission: l.admission, class: class, parent: l}
 }
 
-func (a *requestMemoryAdmission) reserve(class memoryReservationClass, bytes int64) bool {
-	return a.reserveWithin(class, bytes, a.budgetBytes())
-}
-
 func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, bytes, budget int64) bool {
 	if a == nil || bytes < 0 {
 		return false
@@ -266,11 +255,11 @@ func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, byt
 				reclaimed = true
 				continue
 			}
-			a.failureCounter(class).Add(1)
+			a.classFailures[class].Add(1)
 			return false
 		}
 		if a.reserved.CompareAndSwap(current, current+bytes) {
-			a.reservedCounter(class).Add(bytes)
+			a.classReserved[class].Add(bytes)
 			a.recordPeak(current + bytes)
 			return true
 		}
@@ -296,7 +285,7 @@ func (a *requestMemoryAdmission) release(class memoryReservationClass, bytes int
 	if a == nil || bytes <= 0 {
 		return
 	}
-	a.reservedCounter(class).Add(-bytes)
+	a.classReserved[class].Add(-bytes)
 	a.reserved.Add(-bytes)
 }
 
@@ -306,40 +295,6 @@ func (a *requestMemoryAdmission) recordPeak(value int64) {
 		if value <= peak || a.peakReserved.CompareAndSwap(peak, value) {
 			return
 		}
-	}
-}
-
-func (a *requestMemoryAdmission) reservedCounter(class memoryReservationClass) *atomic.Int64 {
-	switch class {
-	case requestLifetimeMemory:
-		return &a.requestReserved
-	case scratchMemory:
-		return &a.scratchReserved
-	case exportMemory:
-		return &a.exportReserved
-	case downstreamDeliveryMemory:
-		return &a.downstreamReserved
-	case confidentialStateMemory:
-		return &a.confidentialReserved
-	default:
-		panic("invalid memory reservation class")
-	}
-}
-
-func (a *requestMemoryAdmission) failureCounter(class memoryReservationClass) *atomic.Uint64 {
-	switch class {
-	case requestLifetimeMemory:
-		return &a.requestFailures
-	case scratchMemory:
-		return &a.scratchFailures
-	case exportMemory:
-		return &a.exportFailures
-	case downstreamDeliveryMemory:
-		return &a.downstreamFailures
-	case confidentialStateMemory:
-		return &a.confidentialFailures
-	default:
-		panic("invalid memory reservation class")
 	}
 }
 
@@ -626,8 +581,8 @@ func (l *requestMemoryLease) pin(class memoryReservationClass, bytes int64) bool
 		l.weight += uncovered
 	}
 	l.retained += bytes
-	l.admission.reservedCounter(l.class).Add(-bytes)
-	l.admission.reservedCounter(class).Add(bytes)
+	l.admission.classReserved[l.class].Add(-bytes)
+	l.admission.classReserved[class].Add(bytes)
 	return true
 }
 
@@ -640,8 +595,8 @@ func (l *requestMemoryLease) unpin(class memoryReservationClass, bytes int64) {
 		l.give(class, bytes)
 		l.settle()
 	} else {
-		l.admission.reservedCounter(class).Add(-bytes)
-		l.admission.reservedCounter(l.class).Add(bytes)
+		l.admission.classReserved[class].Add(-bytes)
+		l.admission.classReserved[l.class].Add(bytes)
 		if unpinned := l.weight - max(l.holding.weight(), l.retained); unpinned > 0 {
 			l.weight -= unpinned
 			l.give(l.class, unpinned)
@@ -775,22 +730,22 @@ func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 	out.CapacityRefusals = a.capacityRefusals.Load()
 	out.Share = a.shareDiagnostics()
 	out.ConfidentialHeadroomBytes = a.confidentialHeadroom
-	out.ConfidentialReservedBytes = a.confidentialReserved.Load()
-	out.ConfidentialReservationFailures = a.confidentialFailures.Load()
+	out.ConfidentialReservedBytes = a.classReserved[confidentialStateMemory].Load()
+	out.ConfidentialReservationFailures = a.classFailures[confidentialStateMemory].Load()
 	out.DatabaseWaitReservedBytes = a.databaseWaitReserved.Load()
-	out.DownstreamReservationFailures = a.downstreamFailures.Load()
-	out.DownstreamReservedBytes = a.downstreamReserved.Load()
-	out.ExportReservationFailures = a.exportFailures.Load()
-	out.ExportReservedBytes = a.exportReserved.Load()
+	out.DownstreamReservationFailures = a.classFailures[downstreamDeliveryMemory].Load()
+	out.DownstreamReservedBytes = a.classReserved[downstreamDeliveryMemory].Load()
+	out.ExportReservationFailures = a.classFailures[exportMemory].Load()
+	out.ExportReservedBytes = a.classReserved[exportMemory].Load()
 	out.PeakReservedBytes = a.peakReserved.Load()
 	out.PreparingReservedBytes = a.preparingReserved.Load()
 	out.ProviderResponseCapacityFailures = a.responseFailures.Load()
 	out.ReplyReservedBytes = a.replyReserved.Load()
-	out.RequestReservationFailures = a.requestFailures.Load()
-	out.RequestReservedBytes = a.requestReserved.Load()
+	out.RequestReservationFailures = a.classFailures[requestLifetimeMemory].Load()
+	out.RequestReservedBytes = a.classReserved[requestLifetimeMemory].Load()
 	out.ReservedBytes = a.reserved.Load()
 	out.Saturated = a.saturated()
-	out.ScratchReservationFailures = a.scratchFailures.Load()
-	out.ScratchReservedBytes = a.scratchReserved.Load()
+	out.ScratchReservationFailures = a.classFailures[scratchMemory].Load()
+	out.ScratchReservedBytes = a.classReserved[scratchMemory].Load()
 	return out
 }

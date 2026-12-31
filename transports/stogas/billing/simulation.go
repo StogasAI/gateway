@@ -35,7 +35,7 @@ func (s *Service) SimulationConfig(ctx context.Context, credential *TokenCredent
 	applied := draft != nil && row.replacePolicy(*draft)
 	var snapshot *KeyConfigSnapshot
 	var err error
-	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, policySourcePins{}, nil) }); refused != nil {
+	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, policySourcePins{}) }); refused != nil {
 		return nil, applied, refused
 	}
 	if snapshot != nil {

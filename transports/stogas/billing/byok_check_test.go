@@ -19,14 +19,9 @@ import (
 func byokCheckTestClaims(t *testing.T, now time.Time) byokCheckGrantClaims {
 	t.Helper()
 	return byokCheckGrantClaims{
-		Audience:     byokCheckGrantAudience,
+		tokenTerms:   testTerms(byokCheckGrantAudience, byokCheckGrantScope, now, 5*time.Minute),
 		Byok:         mustUUIDV7(t),
-		ExpiresAt:    now.Add(5 * time.Minute).Unix(),
-		IssuedAt:     now.Unix(),
-		Issuer:       inferenceTokenIssuer,
-		JWTID:        uuid.NewString(),
 		Organization: mustUUIDV7(t),
-		Scope:        byokCheckGrantScope,
 		Subject:      mustUUIDV7(t),
 	}
 }
@@ -90,11 +85,7 @@ func TestParseByokCheckGrant(t *testing.T) {
 		}
 	})
 	t.Run("dashboard credential", func(t *testing.T) {
-		token := signDashboardToken(t, key, dashboardTokenClaims{
-			Audience: inferenceTokenAudience, ExpiresAt: now.Add(time.Minute).Unix(), IssuedAt: now.Unix(),
-			Issuer: inferenceTokenIssuer, JWTID: uuid.NewString(), Scope: inferenceTokenScope,
-			SessionID: mustUUIDV7(t), Subject: mustUUIDV7(t),
-		})
+		token := signDashboardToken(t, key, dashboardTestClaims(t, now))
 		for _, raw := range []string{byokCheckGrantPrefix + token, dashboardCredentialPrefix + mustUUIDV7(t) + "." + token} {
 			if _, err := parseByokCheckGrant(raw, key.public, nil, now); err == nil {
 				t.Fatal("a dashboard credential worked as a check grant")

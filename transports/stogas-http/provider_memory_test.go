@@ -129,7 +129,7 @@ func TestProviderResponseAdmissionBeforeBufferingAndDecompression(t *testing.T) 
 					}
 					fasthttp.ReleaseRequest(request)
 					fasthttp.ReleaseResponse(response)
-					if admission.scratchReserved.Load() != 0 {
+					if admission.classReserved[scratchMemory].Load() != 0 {
 						t.Fatal("closed response retained decoder scratch")
 					}
 					if admission.peakReserved.Load() > limit {

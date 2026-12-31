@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 )
@@ -45,51 +44,23 @@ type ByokCheckGrant struct {
 }
 
 type byokCheckGrantClaims struct {
-	Audience     string `json:"aud"`
+	tokenTerms
 	Byok         string `json:"byok"`
-	ExpiresAt    int64  `json:"exp"`
-	IssuedAt     int64  `json:"iat"`
-	Issuer       string `json:"iss"`
-	JWTID        string `json:"jti"`
 	Organization string `json:"org"`
-	Scope        string `json:"scope"`
 	Subject      string `json:"sub"`
 }
 
-func IsByokCheckGrant(raw string) bool {
-	return strings.HasPrefix(raw, byokCheckGrantPrefix)
-}
-
 func parseByokCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*ByokCheckGrant, error) {
-	if !IsByokCheckGrant(raw) || publicKey == nil {
+	token, ok := strings.CutPrefix(raw, byokCheckGrantPrefix)
+	if !ok {
 		return nil, ErrByokCheckGrant
 	}
-	payload, err := publicKey.open(strings.TrimPrefix(raw, byokCheckGrantPrefix), turn, ErrByokCheckGrant)
+	claims, err := readToken[byokCheckGrantClaims](publicKey, token, turn, ErrByokCheckGrant)
 	if err != nil {
 		return nil, err
 	}
-	var claims byokCheckGrantClaims
-	if err := decodeStrictJSON(payload, &claims); err != nil {
-		return nil, ErrByokCheckGrant
-	}
-	subject, subjectErr := uuid.Parse(claims.Subject)
-	organization, organizationErr := uuid.Parse(claims.Organization)
-	byok, byokErr := uuid.Parse(claims.Byok)
-	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
-	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
-	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
-	now = now.UTC()
-	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != byokCheckGrantAudience ||
-		claims.Scope != byokCheckGrantScope ||
-		subjectErr != nil || subject == uuid.Nil || subject.String() != claims.Subject ||
-		organizationErr != nil || organization == uuid.Nil || organization.String() != claims.Organization ||
-		byokErr != nil || byok.Version() != 7 || byok.String() != claims.Byok ||
-		jwtIDErr != nil || jwtID == uuid.Nil ||
-		claims.ExpiresAt <= claims.IssuedAt ||
-		expiresAt.Sub(issuedAt) > byokCheckGrantMaxLifetime ||
-		!now.Before(expiresAt) ||
-		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
+	if !claims.hold(byokCheckGrantAudience, byokCheckGrantMaxLifetime, now) || claims.Scope != byokCheckGrantScope ||
+		!isUUID(claims.Subject) || !isUUID(claims.Organization) || !isUUIDv7(claims.Byok) {
 		return nil, ErrByokCheckGrant
 	}
 	return &ByokCheckGrant{ActorUserID: claims.Subject, OrganizationID: claims.Organization, ByokID: claims.Byok}, nil

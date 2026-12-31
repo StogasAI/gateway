@@ -364,12 +364,10 @@ func (a *attestor) verifyOnce(
 	var response evidenceResponse
 	err = retry.Read(ctx, false, 5*time.Second, func() error {
 		response = evidenceResponse{}
-		status, latency, requestErr := a.api.requestJSON(
+		status, latency, requestErr := a.api.getJSON(
 			ctx,
 			evidenceTimeout,
-			http.MethodGet,
 			path,
-			nil,
 			maxEvidenceBody,
 			&response,
 		)

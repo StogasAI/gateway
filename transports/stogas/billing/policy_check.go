@@ -3,8 +3,6 @@ package billing
 import (
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 const (
@@ -25,13 +23,8 @@ type PolicyCheckGrant struct {
 }
 
 type policyCheckGrantClaims struct {
-	Audience     string `json:"aud"`
-	ExpiresAt    int64  `json:"exp"`
-	IssuedAt     int64  `json:"iat"`
-	Issuer       string `json:"iss"`
-	JWTID        string `json:"jti"`
+	tokenTerms
 	Organization string `json:"org"`
-	Scope        string `json:"scope"`
 	Subject      string `json:"sub"`
 }
 
@@ -41,33 +34,15 @@ func IsPolicyCheckGrant(raw string) bool {
 
 func parsePolicyCheckGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*PolicyCheckGrant, error) {
 	token, ok := strings.CutPrefix(raw, policyCheckGrantPrefix)
-	if !ok || publicKey == nil {
+	if !ok {
 		return nil, ErrPolicyCheckGrant
 	}
-	payload, err := publicKey.open(token, turn, ErrPolicyCheckGrant)
+	claims, err := readToken[policyCheckGrantClaims](publicKey, token, turn, ErrPolicyCheckGrant)
 	if err != nil {
 		return nil, err
 	}
-	var claims policyCheckGrantClaims
-	if err := decodeStrictJSON(payload, &claims); err != nil {
-		return nil, ErrPolicyCheckGrant
-	}
-	subject, subjectErr := uuid.Parse(claims.Subject)
-	organization, organizationErr := uuid.Parse(claims.Organization)
-	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
-	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
-	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
-	now = now.UTC()
-	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != policyCheckGrantAudience ||
-		claims.Scope != policyCheckGrantScope ||
-		subjectErr != nil || subject == uuid.Nil || subject.String() != claims.Subject ||
-		organizationErr != nil || organization == uuid.Nil || organization.String() != claims.Organization ||
-		jwtIDErr != nil || jwtID == uuid.Nil ||
-		claims.ExpiresAt <= claims.IssuedAt ||
-		expiresAt.Sub(issuedAt) > policyCheckGrantMaxLifetime ||
-		!now.Before(expiresAt) ||
-		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
+	if !claims.hold(policyCheckGrantAudience, policyCheckGrantMaxLifetime, now) || claims.Scope != policyCheckGrantScope ||
+		!isUUID(claims.Subject) || !isUUID(claims.Organization) {
 		return nil, ErrPolicyCheckGrant
 	}
 	return &PolicyCheckGrant{ActorUserID: claims.Subject, OrganizationID: claims.Organization}, nil

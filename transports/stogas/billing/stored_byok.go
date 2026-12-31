@@ -4,8 +4,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 // Control asks a gateway to probe a secret with its provider before it stores the secret. Control
@@ -51,51 +49,25 @@ type StoredByokGrant struct {
 }
 
 type storedByokGrantClaims struct {
-	Audience     string `json:"aud"`
+	tokenTerms
 	Byok         string `json:"byok"`
-	ExpiresAt    int64  `json:"exp"`
-	IssuedAt     int64  `json:"iat"`
-	Issuer       string `json:"iss"`
-	JWTID        string `json:"jti"`
 	Organization string `json:"org"`
 	Provider     string `json:"provider"`
-	Scope        string `json:"scope"`
-}
-
-func IsStoredByokGrant(raw string) bool {
-	return strings.HasPrefix(raw, storedByokGrantPrefix)
 }
 
 func parseStoredByokGrant(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*StoredByokGrant, error) {
-	if !IsStoredByokGrant(raw) || publicKey == nil {
+	token, ok := strings.CutPrefix(raw, storedByokGrantPrefix)
+	if !ok {
 		return nil, ErrStoredByokGrant
 	}
-	payload, err := publicKey.open(strings.TrimPrefix(raw, storedByokGrantPrefix), turn, ErrStoredByokGrant)
+	claims, err := readToken[storedByokGrantClaims](publicKey, token, turn, ErrStoredByokGrant)
 	if err != nil {
 		return nil, err
 	}
-	var claims storedByokGrantClaims
-	if err := decodeStrictJSON(payload, &claims); err != nil {
-		return nil, ErrStoredByokGrant
-	}
-	organization, organizationErr := uuid.Parse(claims.Organization)
-	byok, byokErr := uuid.Parse(claims.Byok)
-	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
 	_, knownProvider := credentialProviders[claims.Provider]
-	allowed := slices.Contains([]string{StoredByokProbe, StoredByokCheck, StoredByokDeployments, StoredByokReach}, claims.Scope)
-	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
-	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
-	now = now.UTC()
-	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != storedByokGrantAudience ||
-		!allowed || !knownProvider ||
-		organizationErr != nil || organization == uuid.Nil || organization.String() != claims.Organization ||
-		byokErr != nil || byok.Version() != 7 || byok.String() != claims.Byok ||
-		jwtIDErr != nil || jwtID == uuid.Nil ||
-		claims.ExpiresAt <= claims.IssuedAt ||
-		expiresAt.Sub(issuedAt) > storedByokGrantMaxLifetime ||
-		!now.Before(expiresAt) ||
-		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
+	if !claims.hold(storedByokGrantAudience, storedByokGrantMaxLifetime, now) ||
+		!slices.Contains([]string{StoredByokProbe, StoredByokCheck, StoredByokDeployments, StoredByokReach}, claims.Scope) ||
+		!knownProvider || !isUUID(claims.Organization) || !isUUIDv7(claims.Byok) {
 		return nil, ErrStoredByokGrant
 	}
 	return &StoredByokGrant{OrganizationID: claims.Organization, ByokID: claims.Byok, Provider: claims.Provider, Scope: claims.Scope}, nil

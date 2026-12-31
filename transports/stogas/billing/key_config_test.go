@@ -379,7 +379,7 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 	var first *KeyConfigSnapshot
 	for i := range 1000 {
 		key, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": fmt.Sprintf("deployment.contextWindowTokens >= %d", i)}})
-		sources, err := cache.acquireSources([]json.RawMessage{parent, json.RawMessage("null"), key}, "org", nil)
+		sources, err := cache.acquireSources([]json.RawMessage{parent, json.RawMessage("null"), key})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,11 +422,11 @@ func TestOnDemandSourcesAndPIIMatchersShareAcrossDistinctKeys(t *testing.T) {
 func TestPlaintextSourcesShareAcrossOrganizationsWithoutSharingAuthority(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
-	first, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["SharedDictionary"]}]}}`), "first-org", nil)
+	first, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["SharedDictionary"]}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := cache.acquireSource([]byte(`{ "redaction": { "literals": [{ "values": ["SharedDictionary"] }] } }`), "second-org", nil)
+	second, err := cache.acquireSource([]byte(`{ "redaction": { "literals": [{ "values": ["SharedDictionary"] }] } }`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 	versions := &PolicyVersions{{Scope: policy.OrganizationScope, ID: "org", Revision: 7}, {Scope: policy.KeyScope, ID: "first", Revision: 1}}
 	sources, err := cache.acquireSources([]json.RawMessage{
 		json.RawMessage(`{"input":{"asciiOnly":true}}`), json.RawMessage(`null`), json.RawMessage(`{}`),
-	}, "org", nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 		t.Fatal("sibling hints include the wrong source identity")
 	}
 	cache.remove("first")
-	reused, err := cache.acquireSourceDelta([]policySourceRecord{{Scope: policy.OrganizationScope, ID: "org", Revision: 7}, {Scope: policy.KeyScope, ID: "second", Revision: 1, Source: json.RawMessage(`null`)}}, "org", pins, nil)
+	reused, err := cache.acquireSourceDelta([]policySourceRecord{{Scope: policy.OrganizationScope, ID: "org", Revision: 7}, {Scope: policy.KeyScope, ID: "second", Revision: 1, Source: json.RawMessage(`null`)}}, pins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,26 +492,26 @@ func TestSourceDeltaRequiresPinnedIdentityAndRevision(t *testing.T) {
 		{known: map[string]int{"organization:org": 2}},
 		{known: map[string]int{"organization:foreign": 2}},
 	} {
-		if sources, err := cache.acquireSourceDelta([]policySourceRecord{record}, "org", pins, nil); err == nil || sources != nil {
+		if sources, err := cache.acquireSourceDelta([]policySourceRecord{record}, pins); err == nil || sources != nil {
 			t.Fatal("unresolved cached source became an empty policy")
 		}
 	}
-	source, err := cache.acquireSource([]byte(`{"input":{"asciiOnly":true}}`), "org", nil)
+	source, err := cache.acquireSource([]byte(`{"input":{"asciiOnly":true}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	pins := policySourcePins{known: map[string]int{"organization:org": 1}, byID: map[string]*sharedPolicySource{"organization:org": source}}
-	if _, err := cache.acquireSourceDelta([]policySourceRecord{record}, "org", pins, nil); err == nil {
+	if _, err := cache.acquireSourceDelta([]policySourceRecord{record}, pins); err == nil {
 		t.Fatal("stale pinned revision accepted")
 	}
 	// A newly empty source must replace the old requirements, never reuse them.
 	record.Source = json.RawMessage(`null`)
-	refs, err := cache.acquireSourceDelta([]policySourceRecord{record}, "org", pins, nil)
+	refs, err := cache.acquireSourceDelta([]policySourceRecord{record}, pins)
 	if err != nil || len(refs) != 1 || refs[0].value.Config.Input != nil {
 		t.Fatalf("explicit empty source was not applied: %v", err)
 	}
 	cache.releaseSources(refs)
-	if _, err := cache.acquireSourceDelta([]policySourceRecord{record, record}, "org", pins, nil); err == nil {
+	if _, err := cache.acquireSourceDelta([]policySourceRecord{record, record}, pins); err == nil {
 		t.Fatal("duplicate source identity accepted")
 	}
 	cache.releaseSources([]*sharedPolicySource{source})
@@ -722,7 +722,7 @@ func TestFailedChainAnswersFromCacheAndSharesItsCompiledSources(t *testing.T) {
 		{Scope: policy.OrganizationScope, ID: "org", Revision: 3, Source: json.RawMessage(`{"input":{"asciiOnly":true}}`)},
 		{Scope: policy.KeyScope, ID: "first", Revision: 1, Source: json.RawMessage(`{"removedField":true}`)},
 	}}
-	failed, err := s.composeKeyConfig(row, policySourcePins{}, nil)
+	failed, err := s.composeKeyConfig(row, policySourcePins{})
 	// The caller did not write the policy, so the failure is not theirs.
 	if !errors.Is(err, ErrPolicyUnsupported) || errors.Is(err, policy.ErrInvalidConfig) || failed == nil || len(failed.sourceRefs) != 2 || failed.sourceRefs[0] == nil || failed.sourceRefs[1] != nil {
 		t.Fatalf("failed chain: %v", err)
@@ -769,7 +769,7 @@ func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 	errs := make(chan error, 32)
 	var workers sync.WaitGroup
 	for range 32 {
-		workers.Go(func() { s, err := cache.acquireSource(raw, "org", nil); refs <- s; errs <- err })
+		workers.Go(func() { s, err := cache.acquireSource(raw); refs <- s; errs <- err })
 	}
 	workers.Wait()
 	close(refs)
@@ -793,14 +793,14 @@ func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 	if cache.bytes != 0 || len(cache.sources) != 0 {
 		t.Fatal("pins leaked")
 	}
-	if _, err := cache.acquireSources([]json.RawMessage{raw, json.RawMessage("null"), json.RawMessage(`{"version":2}`)}, "org", nil); err == nil {
+	if _, err := cache.acquireSources([]json.RawMessage{raw, json.RawMessage("null"), json.RawMessage(`{"version":2}`)}); err == nil {
 		t.Fatal("invalid chain accepted")
 	}
 	if cache.bytes != 0 || len(cache.sources) != 0 {
 		t.Fatal("failed composition leaked parent")
 	}
 	cache.close()
-	if _, err := cache.acquireSource(raw, "org", nil); err == nil {
+	if _, err := cache.acquireSource(raw); err == nil {
 		t.Fatal("closed cache accepted a source")
 	}
 }
@@ -810,11 +810,11 @@ func TestConcurrentSourceMissesInternOnceAndCleanUpPins(t *testing.T) {
 func TestSourceSharingRedactionKeepsItsOtherSections(t *testing.T) {
 	var cache keyConfigCache
 	defer cache.close()
-	alone, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]}}`), "org", nil)
+	alone, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	others, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]},"classification":["language"],"promptCaching":"1h"}`), "org", nil)
+	others, err := cache.acquireSource([]byte(`{"redaction":{"presets":["email_address"]},"classification":["language"],"promptCaching":"1h"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -845,11 +845,15 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 	sealed := sealTestEnvelope(t, root, keys["exports"].ID(), org, "policy/export", export)
 	acquire := func(raw string) *sharedPolicySource {
 		t.Helper()
-		source, err := cache.acquireSource([]byte(raw), org, keys)
+		source, err := cache.acquireSource([]byte(raw))
 		if err != nil {
 			t.Fatalf("%s: %v", raw, err)
 		}
 		return source
+	}
+	document, err := policy.ParseSourceDocument([]byte(`{"export":{"encrypted":` + sealed + `}}`))
+	if err != nil {
+		t.Fatal(err)
 	}
 	matcher := func(config *policy.Config) *redaction.Policy {
 		t.Helper()
@@ -862,7 +866,10 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 	own := acquire(`{"redaction":{"presets":["email_address","phone_number"],"parts":["request","response"]}}`)
 	plain := acquire(`{"redaction":{"presets":["email_address"]},"export":` + export + `}`)
 	ruled := acquire(`{"rules":{"mail":{"export":` + export + `}}}`)
-	encrypted := acquire(`{"export":{"encrypted":` + sealed + `}}`)
+	encrypted, err := cache.acquireEncryptedSections(policy.EncryptedSections{Document: document, Units: document.EncryptedUnits()}, org, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The second policy's own redaction reads requests alone, so it is another one.
 	if len(cache.plans) != 2 {
 		t.Fatalf("%d matchers for two redactions", len(cache.plans))
@@ -896,11 +903,11 @@ func TestDestinationsShareTheMatcherOfEqualRedactions(t *testing.T) {
 
 func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T) {
 	var cache keyConfigCache
-	original, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil)
+	original, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := cache.acquireSource([]byte(`{"limits":{"spend":{"usd":"10"}},"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil)
+	changed, err := cache.acquireSource([]byte(`{"limits":{"spend":{"usd":"10"}},"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -912,7 +919,7 @@ func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T)
 		t.Fatal(err)
 	}
 	cache.close()
-	if _, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`), "org", nil); err == nil {
+	if _, err := cache.acquireSource([]byte(`{"redaction":{"literals":[{"values":["COMPANY_SECRET"]}]}}`)); err == nil {
 		t.Fatal("a closed cache accepted an existing pinned source")
 	}
 	cache.releaseSources([]*sharedPolicySource{original, changed})
@@ -924,9 +931,18 @@ func TestSourceRevisionSharesPIIAndKeepsInFlightSnapshotAfterClose(t *testing.T)
 	}
 }
 
+// acquireSource compiles one saved policy.
+func (c *keyConfigCache) acquireSource(raw []byte) (*sharedPolicySource, error) {
+	document, err := policy.ParseSourceDocument(raw)
+	if err != nil {
+		return nil, err
+	}
+	return c.acquireSourceDocument(document, raw)
+}
+
 // Pins cover the short interval between source lookup and installing a key
 // snapshot. The same byte budget covers pinned sources and cached key entries.
-func (c *keyConfigCache) acquireSources(raw []json.RawMessage, organizationID string, key customerkey.Keys) ([]*sharedPolicySource, error) {
+func (c *keyConfigCache) acquireSources(raw []json.RawMessage) ([]*sharedPolicySource, error) {
 	if len(raw) != 3 {
 		return nil, ErrGatewayUnavailable
 	}
@@ -935,7 +951,7 @@ func (c *keyConfigCache) acquireSources(raw []json.RawMessage, organizationID st
 		if bytes.Equal(bytes.TrimSpace(document), []byte("null")) && i == 1 {
 			continue
 		}
-		source, err := c.acquireSource(document, organizationID, key)
+		source, err := c.acquireSource(document)
 		if err != nil {
 			c.releaseSources(sources)
 			return nil, err

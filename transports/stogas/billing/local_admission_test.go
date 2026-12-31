@@ -21,7 +21,7 @@ func BenchmarkAPIKeyAdmission(b *testing.B) {
 	for _, name := range []string{"malformed", "invalid-mac", "cached-claims", "blocked-caller"} {
 		b.Run(name, func(b *testing.B) {
 			s := &Service{apiKeyPepper: secret}
-			claims, _, _, err := s.parseVerifiedAPIKey(key)
+			claims, _, err := s.parseVerifiedAPIKey(key)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -39,7 +39,7 @@ func BenchmarkAPIKeyAdmission(b *testing.B) {
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
 					if name == "cached-claims" {
-						if _, _, _, err := s.parseVerifiedAPIKey(input); err != nil {
+						if _, _, err := s.parseVerifiedAPIKey(input); err != nil {
 							b.Fatal(err)
 						}
 					} else if _, err := s.ParseAPIKey(input); err == nil {
@@ -382,16 +382,16 @@ func TestParseVerifiedAPIKeyCachesOnlyValidClaims(t *testing.T) {
 		apiKeyVersion)
 	service := &Service{apiKeyPepper: secret}
 	for attempt := range 2 {
-		if _, _, _, err := service.parseVerifiedAPIKey(rawKey); err != nil {
+		if _, _, err := service.parseVerifiedAPIKey(rawKey); err != nil {
 			t.Fatalf("valid key attempt %d failed: %v", attempt+1, err)
 		}
 	}
 	for attempt := range 2 {
-		if _, _, _, err := service.parseVerifiedAPIKey(rawKey + "invalid"); err == nil {
+		if _, _, err := service.parseVerifiedAPIKey(rawKey + "invalid"); err == nil {
 			t.Fatalf("invalid key attempt %d succeeded", attempt+1)
 		}
 	}
-	if _, _, _, err := service.parseVerifiedAPIKey(strings.Repeat("x", 1<<20)); err == nil {
+	if _, _, err := service.parseVerifiedAPIKey(strings.Repeat("x", 1<<20)); err == nil {
 		t.Fatal("oversized key succeeded")
 	}
 	cacheKey := "api:" + hashAPIKey(rawKey, secret)

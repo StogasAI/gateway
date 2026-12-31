@@ -13,13 +13,8 @@ import (
 func policyCheckTestClaims(t *testing.T, now time.Time) policyCheckGrantClaims {
 	t.Helper()
 	return policyCheckGrantClaims{
-		Audience:     policyCheckGrantAudience,
-		ExpiresAt:    now.Add(5 * time.Minute).Unix(),
-		IssuedAt:     now.Unix(),
-		Issuer:       inferenceTokenIssuer,
-		JWTID:        uuid.NewString(),
+		tokenTerms:   testTerms(policyCheckGrantAudience, policyCheckGrantScope, now, 5*time.Minute),
 		Organization: mustUUIDV7(t),
-		Scope:        policyCheckGrantScope,
 		Subject:      mustUUIDV7(t),
 	}
 }
@@ -85,11 +80,7 @@ func TestParsePolicyCheckGrant(t *testing.T) {
 	// a policy check's grant never checks a credential or makes a request.
 	t.Run("other tokens", func(t *testing.T) {
 		byok := signDashboardToken(t, key, byokCheckTestClaims(t, now))
-		dashboard := signDashboardToken(t, key, dashboardTokenClaims{
-			Audience: inferenceTokenAudience, ExpiresAt: now.Add(time.Minute).Unix(), IssuedAt: now.Unix(),
-			Issuer: inferenceTokenIssuer, JWTID: uuid.NewString(), Scope: inferenceTokenScope,
-			SessionID: mustUUIDV7(t), Subject: mustUUIDV7(t),
-		})
+		dashboard := signDashboardToken(t, key, dashboardTestClaims(t, now))
 		for _, raw := range []string{policyCheckGrantPrefix + byok, policyCheckGrantPrefix + dashboard, byokCheckGrantPrefix + byok} {
 			if _, err := parsePolicyCheckGrant(raw, key.public, nil, now); err == nil {
 				t.Fatalf("%.30s… worked as a policy check grant", raw)

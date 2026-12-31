@@ -1,24 +1,17 @@
 package billing
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"io"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 const (
 	dashboardCredentialPrefix = "stogas_dashboard_v1."
 	inferenceTokenAudience    = "stogas-inference"
-	inferenceTokenIssuer      = "https://control.stogas.ai"
 	inferenceTokenScope       = "inference"
 	inferenceTokenMaxLifetime = 15 * time.Minute
-	inferenceTokenClockSkew   = 30 * time.Second
 	workloadCredentialPrefix  = "stogas_workload_v1."
 	workloadTokenAudience     = "stogas-workload"
 	workloadTokenMaxLifetime  = 24 * time.Hour
@@ -108,138 +101,53 @@ func parseTokenCredential(raw string, publicKey *inferenceTokenKey, turn Turn, n
 }
 
 type dashboardTokenClaims struct {
-	Audience  string `json:"aud"`
-	ExpiresAt int64  `json:"exp"`
-	IssuedAt  int64  `json:"iat"`
-	Issuer    string `json:"iss"`
-	JWTID     string `json:"jti"`
-	Scope     string `json:"scope"`
+	tokenTerms
 	SessionID string `json:"sid"`
 	Subject   string `json:"sub"`
 }
 
-func parseDashboardCredential(
-	raw string,
-	publicKey *inferenceTokenKey,
-	turn Turn,
-	now time.Time,
-) (*TokenCredential, error) {
-	if !strings.HasPrefix(raw, dashboardCredentialPrefix) {
+func parseDashboardCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
+	named, ok := strings.CutPrefix(raw, dashboardCredentialPrefix)
+	keyID, token, found := strings.Cut(named, ".")
+	if !ok || !found || !isUUIDv7(keyID) {
 		return nil, ErrInvalidAPIKey
 	}
-	parts := strings.SplitN(strings.TrimPrefix(raw, dashboardCredentialPrefix), ".", 2)
-	if len(parts) != 2 {
-		return nil, ErrInvalidAPIKey
-	}
-	keyID, err := uuid.Parse(parts[0])
-	if err != nil || keyID == uuid.Nil || keyID.Version() != 7 {
-		return nil, ErrInvalidAPIKey
-	}
-	claims, err := verifyDashboardToken(parts[1], publicKey, turn, now.UTC())
+	claims, err := verifyDashboardToken(token, publicKey, turn, now)
 	if err != nil {
 		return nil, err
 	}
-	return &TokenCredential{
-		ActorUserID: claims.Subject,
-		KeyID:       keyID.String(),
-		SessionID:   claims.SessionID,
-	}, nil
+	return &TokenCredential{ActorUserID: claims.Subject, KeyID: keyID, SessionID: claims.SessionID}, nil
+}
+
+func verifyDashboardToken(token string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*dashboardTokenClaims, error) {
+	claims, err := readToken[dashboardTokenClaims](publicKey, token, turn, ErrInvalidAPIKey)
+	if err != nil {
+		return nil, err
+	}
+	if !claims.hold(inferenceTokenAudience, inferenceTokenMaxLifetime, now) || claims.Scope != inferenceTokenScope ||
+		!isUUID(claims.Subject) || !isUUID(claims.SessionID) {
+		return nil, ErrInvalidAPIKey
+	}
+	return &claims, nil
 }
 
 type workloadTokenClaims struct {
-	Audience       string `json:"aud"`
-	ExpiresAt      int64  `json:"exp"`
-	IssuedAt       int64  `json:"iat"`
+	tokenTerms
 	Identity       string `json:"identity"`
 	IdentityIssuer string `json:"identity_issuer"`
-	Issuer         string `json:"iss"`
-	JWTID          string `json:"jti"`
-	Scope          string `json:"scope"`
 	Subject        string `json:"sub"`
 }
 
 // parseWorkloadCredential reads the token that Control issued a workload for one key, after it
 // matched the workload's platform token with one of the key's workload identities.
 func parseWorkloadCredential(raw string, publicKey *inferenceTokenKey, turn Turn, now time.Time) (*TokenCredential, error) {
-	if !strings.HasPrefix(raw, workloadCredentialPrefix) {
-		return nil, ErrInvalidAPIKey
-	}
-	payload, err := publicKey.open(strings.TrimPrefix(raw, workloadCredentialPrefix), turn, ErrInvalidAPIKey)
+	claims, err := readToken[workloadTokenClaims](publicKey, strings.TrimPrefix(raw, workloadCredentialPrefix), turn, ErrInvalidAPIKey)
 	if err != nil {
 		return nil, err
 	}
-	var claims workloadTokenClaims
-	if err := decodeStrictJSON(payload, &claims); err != nil {
+	if !claims.hold(workloadTokenAudience, workloadTokenMaxLifetime, now) || claims.Scope != inferenceTokenScope ||
+		!isUUIDv7(claims.Subject) || !isUUIDv7(claims.Identity) || claims.IdentityIssuer == "" {
 		return nil, ErrInvalidAPIKey
 	}
-	now = now.UTC()
-	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
-	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
-	keyID, keyErr := uuid.Parse(claims.Subject)
-	identityID, identityErr := uuid.Parse(claims.Identity)
-	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
-	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != workloadTokenAudience ||
-		claims.Scope != inferenceTokenScope ||
-		keyErr != nil || keyID.Version() != 7 ||
-		identityErr != nil || identityID.Version() != 7 ||
-		claims.IdentityIssuer == "" ||
-		jwtIDErr != nil || jwtID == uuid.Nil ||
-		claims.ExpiresAt <= claims.IssuedAt ||
-		expiresAt.Sub(issuedAt) > workloadTokenMaxLifetime ||
-		!now.Before(expiresAt) ||
-		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
-		return nil, ErrInvalidAPIKey
-	}
-	return &TokenCredential{KeyID: keyID.String(), WorkloadIdentityID: identityID.String(), WorkloadIssuer: claims.IdentityIssuer}, nil
-}
-
-func verifyDashboardToken(
-	token string,
-	publicKey *inferenceTokenKey,
-	turn Turn,
-	now time.Time,
-) (*dashboardTokenClaims, error) {
-	payloadBytes, err := publicKey.open(token, turn, ErrInvalidAPIKey)
-	if err != nil {
-		return nil, err
-	}
-	var claims dashboardTokenClaims
-	if err := decodeStrictJSON(payloadBytes, &claims); err != nil {
-		return nil, ErrInvalidAPIKey
-	}
-	subject, subjectErr := uuid.Parse(claims.Subject)
-	sessionID, sessionErr := uuid.Parse(claims.SessionID)
-	jwtID, jwtIDErr := uuid.Parse(claims.JWTID)
-	issuedAt := time.Unix(claims.IssuedAt, 0).UTC()
-	expiresAt := time.Unix(claims.ExpiresAt, 0).UTC()
-	if claims.Issuer != inferenceTokenIssuer ||
-		claims.Audience != inferenceTokenAudience ||
-		claims.Scope != inferenceTokenScope ||
-		subjectErr != nil ||
-		subject == uuid.Nil ||
-		sessionErr != nil ||
-		sessionID == uuid.Nil ||
-		jwtIDErr != nil ||
-		jwtID == uuid.Nil ||
-		claims.ExpiresAt <= claims.IssuedAt ||
-		expiresAt.Sub(issuedAt) > inferenceTokenMaxLifetime ||
-		!now.Before(expiresAt) ||
-		issuedAt.After(now.Add(inferenceTokenClockSkew)) {
-		return nil, ErrInvalidAPIKey
-	}
-	return &claims, nil
-}
-
-func decodeStrictJSON(data []byte, target any) error {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return ErrInvalidAPIKey
-	}
-	return nil
+	return &TokenCredential{KeyID: claims.Subject, WorkloadIdentityID: claims.Identity, WorkloadIssuer: claims.IdentityIssuer}, nil
 }

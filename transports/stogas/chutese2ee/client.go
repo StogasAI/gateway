@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -93,7 +92,7 @@ func (c *apiClient) close() {
 	}
 }
 
-func (c *apiClient) requestJSON(ctx context.Context, timeout time.Duration, method, path string, requestBody io.Reader, maximum int64, output any) (int, time.Duration, error) {
+func (c *apiClient) getJSON(ctx context.Context, timeout time.Duration, path string, maximum int64, output any) (int, time.Duration, error) {
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -102,33 +101,22 @@ func (c *apiClient) requestJSON(ctx context.Context, timeout time.Duration, meth
 		return 0, time.Since(started), errors.New("invalid Chutes API path")
 	}
 	requestURL := c.baseURL.ResolveReference(reference)
-	request, err := http.NewRequestWithContext(ctx, method, requestURL.String(), requestBody)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
 	if err != nil {
 		return 0, time.Since(started), err
 	}
 	request.Header.Set("Authorization", "Bearer "+c.apiKey)
 	request.Header.Set("Accept", "application/json")
-	if requestBody != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
 	response, err := c.client.Do(request)
 	if err != nil {
 		return 0, time.Since(started), err
 	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maximum+1))
+	body, err := retry.Answer(response, "GET "+path, maximum)
+	if errors.Is(err, retry.ErrTooLarge) {
+		err = fmt.Errorf("%w: %w", ErrInvalidE2EEResponse, err)
+	}
 	if err != nil {
 		return response.StatusCode, time.Since(started), err
-	}
-	if int64(len(body)) > maximum {
-		return response.StatusCode, time.Since(started), fmt.Errorf("%w: it is larger than %d bytes", ErrInvalidE2EEResponse, maximum)
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return response.StatusCode, time.Since(started), &retry.StatusError{
-			Operation:  method + " " + path,
-			StatusCode: response.StatusCode,
-			RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now()),
-		}
 	}
 	if err := json.Unmarshal(body, output); err != nil {
 		return response.StatusCode, time.Since(started), fmt.Errorf("%w: %w", ErrInvalidE2EEResponse, err)

@@ -34,17 +34,14 @@ var estimateByteWeights = func() [256]int64 {
 
 var errInvalidEstimateText = errors.New("token estimate input is not valid UTF-8")
 
-// Estimate returns a provider-independent estimate for one text field. Empty
-// fields contribute zero; each nonempty field includes a 6.5897-token intercept.
+// EstimateAtMost returns a provider-independent estimate for one text field, or
+// limit where that is less; a nonpositive limit means no cap. Empty fields
+// contribute zero; each nonempty field includes a 6.5897-token intercept.
 // Message/tool framing and opaque provider reasoning are the caller's concern.
 // This empirical estimate is not an exact tokenizer or a provider usage bound.
-func Estimate(text string) (int, error) {
-	return EstimateAtMost(text, 0)
-}
-
-// EstimateAtMost returns min(Estimate(text), limit). A nonpositive limit means
-// no cap. Normalization can be skipped once the byte contribution reaches the
-// cap because both normalization-growth contributions are nonnegative.
+//
+// Normalization can be skipped once the byte contribution reaches the cap
+// because both normalization-growth contributions are nonnegative.
 func EstimateAtMost(text string, limit int) (int, error) {
 	if text == "" {
 		return 0, nil

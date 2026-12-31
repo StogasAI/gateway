@@ -78,7 +78,7 @@ func TestConditionsNameArrivalsAsAccessListsDo(t *testing.T) {
 		`request.headers['x-plan'] == 'free' || request.storedInput`:       "headers",
 		`request.keyExchange.startsWith('secp') && request.systemMessages`: "",
 	} {
-		_, err := CompileCEL(source)
+		_, err := compileCEL(source)
 		if message == "" && err != nil || message != "" && (err == nil || !strings.Contains(err.Error(), message)) {
 			t.Errorf("%s: %v, want %q", source, err, message)
 		}
@@ -131,7 +131,7 @@ func TestConditionsOnTheArrivalRunOnceForARequest(t *testing.T) {
 		`request.authentication == 'secret' && request.bodyBytes < 100`:                            true,
 		`request.clientWithin.exists(place, place == 'europe') && provider.id in ['openai','aws']`: false,
 	} {
-		condition, err := CompileCEL(source)
+		condition, err := compileCEL(source)
 		if err != nil {
 			t.Fatal(err)
 		}

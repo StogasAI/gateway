@@ -19,7 +19,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -194,7 +193,7 @@ type collateralDates struct {
 }
 
 type collateralEntry struct {
-	headers map[string][]string
+	headers http.Header
 	body    []byte
 	dates   collateralDates
 	// refreshAt is when the next use reads the entry again, and expiresAt when it is dropped
@@ -222,23 +221,8 @@ func newCollateralGetter() *collateralGetter {
 	return &collateralGetter{
 		ctx:    ctx,
 		cancel: cancel,
-		client: &http.Client{
-			Transport: &http.Transport{
-				ForceAttemptHTTP2:      true,
-				MaxIdleConns:           16,
-				MaxIdleConnsPerHost:    8,
-				IdleConnTimeout:        30 * time.Second,
-				TLSHandshakeTimeout:    10 * time.Second,
-				MaxResponseHeaderBytes: 64 << 10,
-				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
-				HTTP2:                  http2health.Config(),
-			},
-			Timeout: collateralHTTPTimeout,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				return errors.New("disallowed Intel collateral redirect")
-			},
-		},
-		cache: make(map[string]collateralEntry),
+		client: vendorClient(collateralHTTPTimeout, tls.VersionTLS12),
+		cache:  make(map[string]collateralEntry),
 	}
 }
 
@@ -260,7 +244,7 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 	entry, ok := g.cache[rawURL]
 	g.mu.RUnlock()
 	if ok && now.Before(entry.refreshAt) {
-		return cloneHeaders(entry.headers), slices.Clone(entry.body), nil
+		return entry.headers.Clone(), slices.Clone(entry.body), nil
 	}
 	resultChannel := g.flight.DoChan(rawURL, func() (any, error) {
 		now := time.Now()
@@ -325,7 +309,7 @@ func (g *collateralGetter) get(ctx context.Context, rawURL string) (map[string][
 			return nil, nil, result.Err
 		}
 		entry = result.Val.(collateralEntry)
-		return cloneHeaders(entry.headers), slices.Clone(entry.body), nil
+		return entry.headers.Clone(), slices.Clone(entry.body), nil
 	}
 }
 
@@ -335,8 +319,8 @@ func (g *collateralGetter) fetch(
 	ctx context.Context,
 	rawURL string,
 	accept func(http.Header, []byte) error,
-) (map[string][]string, []byte, error) {
-	var headers map[string][]string
+) (http.Header, []byte, error) {
+	var headers http.Header
 	var body []byte
 	err := retry.Read(ctx, false, 2*time.Second, func() (err error) {
 		status, started := 0, time.Now()
@@ -352,29 +336,15 @@ func (g *collateralGetter) fetch(
 			return err
 		}
 		status = response.StatusCode
-		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxCollateralSize+1))
-		closeErr := response.Body.Close()
-		switch {
-		case readErr != nil:
-			return readErr
-		case closeErr != nil:
-			return closeErr
-		case len(candidate) > maxCollateralSize:
-			return errors.New("oversized Intel collateral response")
-		case response.StatusCode == http.StatusOK:
-			if err := accept(response.Header, candidate); err != nil {
-				return err
-			}
-			headers = cloneHeaders(response.Header)
-			body = candidate
-			return nil
-		default:
-			return &retry.StatusError{
-				Operation:  "GET Intel collateral",
-				StatusCode: response.StatusCode,
-				RetryAfter: retryAfter(response),
-			}
+		answer, err := retry.Answer(response, "GET Intel collateral", maxCollateralSize)
+		if err == nil {
+			err = accept(response.Header, answer)
 		}
+		if err != nil {
+			return err
+		}
+		headers, body = response.Header, answer
+		return nil
 	})
 	return headers, body, err
 }
@@ -540,14 +510,6 @@ func checkRevocationList(body []byte, signer *x509.Certificate, now time.Time) (
 	return collateralDates{issued: list.ThisUpdate, nextUpdate: list.NextUpdate}, nil
 }
 
-func cloneHeaders(source map[string][]string) map[string][]string {
-	clone := make(map[string][]string, len(source))
-	for key, values := range source {
-		clone[key] = slices.Clone(values)
-	}
-	return clone
-}
-
 // The one TD attribute bit that a production TD sets, in the quote's little-endian order (Intel TDX
 // module ABI).
 const tdAttributeSEPTVEDisable = 1 << 28
@@ -588,8 +550,23 @@ func validateTDOwnerFields(body *tdxpb.TDQuoteBody) error {
 // its answer, or 0 when none arrived, how long it took and the error that failed it.
 type CallObserver func(status int, latency time.Duration, err error)
 
-// retryAfter is the wait that a vendor's reply asks for, or 0.
-func retryAfter(response *http.Response) time.Duration {
-	wait, _ := retry.After(response.Header.Get("Retry-After"), time.Now())
-	return wait
+// vendorClient calls a vendor's service over TLS of at least the version given, and follows no
+// redirect.
+func vendorClient(timeout time.Duration, minimumTLS uint16) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			ForceAttemptHTTP2:      true,
+			MaxIdleConns:           16,
+			MaxIdleConnsPerHost:    8,
+			IdleConnTimeout:        30 * time.Second,
+			TLSHandshakeTimeout:    10 * time.Second,
+			MaxResponseHeaderBytes: 64 << 10,
+			TLSClientConfig:        &tls.Config{MinVersion: minimumTLS},
+			HTTP2:                  http2health.Config(),
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errors.New("redirects are not permitted")
+		},
+	}
 }

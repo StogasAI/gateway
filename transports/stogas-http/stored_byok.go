@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -38,11 +39,30 @@ func isStoredByokPath(path string) bool {
 }
 
 func (s *Server) probeStoredByok(ctx *requestContext) {
+	useStoredByok(s, ctx, s.runtime.ProbeStoredByok)
+}
+
+func (s *Server) checkStoredByok(ctx *requestContext) {
+	useStoredByok(s, ctx, func(call context.Context, grant *billing.StoredByokGrant, _ struct{}) (*stogas.StoredByokCheck, error) {
+		return s.runtime.CheckStoredByok(call, grant)
+	})
+}
+
+func (s *Server) listStoredAzureDeployments(ctx *requestContext) {
+	useStoredByok(s, ctx, func(call context.Context, grant *billing.StoredByokGrant, _ struct{}) (*stogas.AzureDeploymentList, error) {
+		return s.runtime.ListStoredAzureDeployments(call, grant)
+	})
+}
+
+// useStoredByok answers a request with what the use of a credential that its grant allows gave.
+func useStoredByok[Request, Result any](
+	s *Server, ctx *requestContext, use func(context.Context, *billing.StoredByokGrant, Request) (Result, error),
+) {
 	credential, ok := s.requireInferenceEnvelope(ctx)
 	if !ok {
 		return
 	}
-	var request stogas.StoredByokProbeRequest
+	var request Request
 	if !s.decodeStoredByokRequest(ctx, storedByokMaxBody, &request) {
 		return
 	}
@@ -50,47 +70,7 @@ func (s *Server) probeStoredByok(ctx *requestContext) {
 		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
 		return
 	}
-	result, err := s.runtime.ProbeStoredByok(ctx.request.Context(), credential.Stored, request)
-	if err != nil {
-		s.writeBillingError(ctx, err)
-		return
-	}
-	s.writeJSON(ctx, http.StatusOK, result)
-}
-
-func (s *Server) checkStoredByok(ctx *requestContext) {
-	credential, ok := s.requireInferenceEnvelope(ctx)
-	if !ok {
-		return
-	}
-	if !s.decodeStoredByokRequest(ctx, storedByokMaxBody, &struct{}{}) {
-		return
-	}
-	if s.runtime == nil || credential.Stored == nil {
-		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
-		return
-	}
-	result, err := s.runtime.CheckStoredByok(ctx.request.Context(), credential.Stored)
-	if err != nil {
-		s.writeBillingError(ctx, err)
-		return
-	}
-	s.writeJSON(ctx, http.StatusOK, result)
-}
-
-func (s *Server) listStoredAzureDeployments(ctx *requestContext) {
-	credential, ok := s.requireInferenceEnvelope(ctx)
-	if !ok {
-		return
-	}
-	if !s.decodeStoredByokRequest(ctx, storedByokMaxBody, &struct{}{}) {
-		return
-	}
-	if s.runtime == nil || credential.Stored == nil {
-		s.writeBillingError(ctx, billing.ErrGatewayUnavailable)
-		return
-	}
-	result, err := s.runtime.ListStoredAzureDeployments(ctx.request.Context(), credential.Stored)
+	result, err := use(ctx.request.Context(), credential.Stored, request)
 	if err != nil {
 		s.writeBillingError(ctx, err)
 		return

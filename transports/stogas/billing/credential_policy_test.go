@@ -21,7 +21,7 @@ func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization 
 		{Scope: policy.OrganizationScope, ID: organization, Revision: 1, Source: organizationPolicy},
 		{Scope: policy.KeyScope, ID: "key", Revision: 1, Source: json.RawMessage(`null`)},
 	}
-	sources, err := cache.acquireSourceDelta(records, organization, policySourcePins{}, nil)
+	sources, err := cache.acquireSourceDelta(records, policySourcePins{})
 	if err != nil {
 		t.Fatal(err)
 	}

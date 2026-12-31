@@ -291,7 +291,6 @@ func (s *Service) cachedOrFetchKeyConfig(
 				hashedKey,
 				token,
 				expectedKeyID,
-				encryptionKeys,
 				claims,
 			)
 		})
@@ -308,18 +307,14 @@ func (s *Service) cachedOrFetchKeyConfig(
 	return snapshot, snapshot.checkEncryptionKeys(encryptionKeys)
 }
 
+// checkEncryptionKeys refuses a root that the organization registered under another label or not at
+// all. A saved policy needs no root here: planning names a missing one only for the pairs that the
+// request may try (RequiredRoots).
 func (s *PolicySnapshot) checkEncryptionKeys(key customerkey.Keys) error {
-	if s != nil && s.Config != nil {
-		if err := key.Validate(s.EncryptionKeys); err != nil {
-			return err
-		}
-		for _, id := range s.Config.RequiredEncryptionKeys {
-			if !key.Matches(id) {
-				return customerkey.ErrKey
-			}
-		}
+	if s == nil || s.Config == nil {
+		return nil
 	}
-	return nil
+	return key.Validate(s.EncryptionKeys)
 }
 
 func (s *Service) fetchKeyConfig(
@@ -328,7 +323,6 @@ func (s *Service) fetchKeyConfig(
 	hashedKey *string,
 	token *TokenCredential,
 	expectedKeyID string,
-	encryptionKeys customerkey.Keys,
 	claims *APIKeyClaims,
 ) (*KeyConfigSnapshot, error) {
 	if s.db == nil || s.keyConfigQuery == "" {
@@ -392,7 +386,7 @@ func (s *Service) fetchKeyConfig(
 	}
 	// Several requests may wait for these settings, so compiling them takes a place of its own.
 	var snapshot *KeyConfigSnapshot
-	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, pins, encryptionKeys) }); refused != nil {
+	if refused := s.shareCPU(row.Claims.OrganizationID, func() { snapshot, err = s.composeKeyConfig(row, pins) }); refused != nil {
 		return nil, refused
 	}
 	if snapshot == nil {
@@ -417,7 +411,7 @@ func unsupportedPolicy(err error) error {
 // caller releases the snapshot's source references. A policy that this release
 // does not support fails every request of the key until the policy changes, so
 // the error then comes with a snapshot that records it.
-func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encryptionKeys customerkey.Keys) (*KeyConfigSnapshot, error) {
+func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins) (*KeyConfigSnapshot, error) {
 	if len(row.Sources) < 2 || len(row.Sources) > policy.MaxSources || row.CredentialsGeneration == nil || *row.CredentialsGeneration < 1 {
 		return nil, ErrGatewayUnavailable
 	}
@@ -426,7 +420,7 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 		last.Scope != policy.KeyScope || last.ID != row.Claims.KeyID {
 		return nil, ErrGatewayUnavailable
 	}
-	sources, err := s.keyConfigs.acquireSourceDelta(row.Sources, row.Claims.OrganizationID, pins, encryptionKeys)
+	sources, err := s.keyConfigs.acquireSourceDelta(row.Sources, pins)
 	versions := make(PolicyVersions, len(row.Sources))
 	for i, record := range row.Sources {
 		versions[i] = record.PolicyVersion
@@ -463,7 +457,7 @@ func (s *Service) composeKeyConfig(row keyConfigRow, pins policySourcePins, encr
 	}
 	if err != nil {
 		s.keyConfigs.releaseSources(sources)
-		if errors.Is(err, customerkey.ErrKey) || errors.Is(err, ErrGatewayUnavailable) {
+		if errors.Is(err, ErrGatewayUnavailable) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
@@ -518,7 +512,7 @@ func (s *Service) confirmKeyConfig(apiKeyHash string, token *TokenCredential, sn
 		if existing, err := s.keyConfigs.current(key, false, time.Now()); existing != nil {
 			return existing, err
 		}
-		return s.fetchKeyConfig(context.Background(), key, hash, token, expectedKeyID, nil, snapshot.Claims)
+		return s.fetchKeyConfig(context.Background(), key, hash, token, expectedKeyID, snapshot.Claims)
 	})
 }
 

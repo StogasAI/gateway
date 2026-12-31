@@ -21,7 +21,7 @@ func testNames(ids map[string]string) *Names {
 }
 
 func TestExpressionsReadNamedConstantsByTheCatalogInUse(t *testing.T) {
-	expression, err := CompileCEL(`provider.id == "gcp" && model.id in ["claude-4.5-haiku"] && "gemini" in model.groupIds && "provider:gcp" in request.model && request.model.exists(term, term == "model:claude-4.5-haiku")`)
+	expression, err := compileCEL(`provider.id == "gcp" && model.id in ["claude-4.5-haiku"] && "gemini" in model.groupIds && "provider:gcp" in request.model && request.model.exists(term, term == "model:claude-4.5-haiku")`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestExpressionsSayHowToNameARecord(t *testing.T) {
 		`'gpt-6' in request.model`:                      "request.model cannot be 'gpt-6'; use one term with its kind, which is author, provider, route, model, group or deployment",
 		`request.model.exists(term, term == 'gpt-6')`:   "request.model cannot be 'gpt-6'",
 	} {
-		if _, err := CompileCEL(expression); err == nil || !strings.Contains(err.Error(), advice) {
+		if _, err := compileCEL(expression); err == nil || !strings.Contains(err.Error(), advice) {
 			t.Errorf("%s: %v, want %q", expression, err, advice)
 		}
 	}
@@ -88,7 +88,7 @@ func TestExpressionsSayHowToNameARecord(t *testing.T) {
 		// The name of a record ignores case, as in a list.
 		`model.id == 'GPT-5_5'`, `provider.id in ['Azure', 'AWS']`, `'Group:Claude' in request.model`,
 	} {
-		if _, err := CompileCEL(expression); err != nil {
+		if _, err := compileCEL(expression); err != nil {
 			t.Errorf("%s: %v", expression, err)
 		}
 	}

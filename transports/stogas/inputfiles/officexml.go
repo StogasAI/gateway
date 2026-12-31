@@ -306,15 +306,16 @@ func (x *officeXML) text() (string, error) {
 }
 
 // skip reads past the element that just started.
-func (x *officeXML) skip() error {
-	for depth := x.depth; ; {
+func (x *officeXML) skip() error { return x.leave(x.depth) }
+
+// leave reads past the element that started at a depth.
+func (x *officeXML) leave(depth int) error {
+	for x.depth >= depth {
 		if _, err := x.next(); err != nil {
 			return err
 		}
-		if x.depth < depth {
-			return nil
-		}
 	}
+	return nil
 }
 
 // each calls visit for every token of the part.

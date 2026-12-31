@@ -26,7 +26,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/sync/singleflight"
 
-	"github.com/maximhq/bifrost/transports/stogas/http2health"
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
@@ -179,28 +178,13 @@ type nrasJWKSet struct {
 func NewNVIDIA(serviceKey string, observe, observeKeys CallObserver) *NVIDIA {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &NVIDIA{
-		serviceKey:  serviceKey,
-		observe:     observe,
-		observeKeys: observeKeys,
-		ctx:         ctx,
-		cancel:      cancel,
-		now:         time.Now,
-		client: &http.Client{
-			Transport: &http.Transport{
-				ForceAttemptHTTP2:      true,
-				MaxIdleConns:           16,
-				MaxIdleConnsPerHost:    8,
-				IdleConnTimeout:        30 * time.Second,
-				TLSHandshakeTimeout:    10 * time.Second,
-				MaxResponseHeaderBytes: 64 << 10,
-				TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS13},
-				HTTP2:                  http2health.Config(),
-			},
-			Timeout: nrasTimeout,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				return errors.New("NVIDIA attestation redirects are not permitted")
-			},
-		},
+		serviceKey:   serviceKey,
+		observe:      observe,
+		observeKeys:  observeKeys,
+		ctx:          ctx,
+		cancel:       cancel,
+		now:          time.Now,
+		client:       vendorClient(nrasTimeout, tls.VersionTLS13),
 		origin:       nrasIssuer,
 		jwksEndpoint: nrasJWKSEndpoint,
 		keys:         make(map[string]*ecdsa.PublicKey),
@@ -658,30 +642,15 @@ func (v *NVIDIA) request(
 			return err
 		}
 		status = response.StatusCode
-		candidate, readErr := io.ReadAll(io.LimitReader(response.Body, maxVerifierBody+1))
-		closeErr := response.Body.Close()
-		switch {
-		case readErr != nil:
-			return readErr
-		case closeErr != nil:
-			return closeErr
-		case len(candidate) > maxVerifierBody:
-			return errors.New("NVIDIA response is too large")
-		case response.StatusCode == http.StatusOK:
-			if accept != nil {
-				if err := accept(candidate); err != nil {
-					return err
-				}
-			}
-			body = candidate
-			return nil
-		default:
-			return &retry.StatusError{
-				Operation:  method + " NVIDIA attestation",
-				StatusCode: response.StatusCode,
-				RetryAfter: retryAfter(response),
-			}
+		answer, err := retry.Answer(response, method+" NVIDIA attestation", maxVerifierBody)
+		if err == nil && accept != nil {
+			err = accept(answer)
 		}
+		if err != nil {
+			return err
+		}
+		body = answer
+		return nil
 	})
 	return body, err
 }

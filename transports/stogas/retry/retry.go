@@ -11,6 +11,7 @@ package retry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/rand/v2"
@@ -75,7 +76,7 @@ func Jitter(delay time.Duration) time.Duration {
 // readAttempts bounds the calls of one Read.
 const readAttempts = 3
 
-// StatusError is a reply to a read with a status outside 2xx.
+// StatusError is a reply to a read with another status than 200.
 type StatusError struct {
 	Operation  string
 	StatusCode int
@@ -88,6 +89,26 @@ func (e *StatusError) Error() string {
 		status = strconv.Itoa(e.StatusCode)
 	}
 	return e.Operation + " returned HTTP " + status
+}
+
+// ErrTooLarge is an answer that is longer than its reader allows.
+var ErrTooLarge = errors.New("the answer is too large")
+
+// Answer reads the body of a 200 answer of at most limit bytes and closes it. Another status is a
+// StatusError.
+func Answer(response *http.Response, operation string, limit int64) ([]byte, error) {
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	switch {
+	case err != nil:
+		return nil, err
+	case int64(len(body)) > limit:
+		return nil, fmt.Errorf("%s: %w", operation, ErrTooLarge)
+	case response.StatusCode != http.StatusOK:
+		wait, _ := After(response.Header.Get("Retry-After"), time.Now())
+		return nil, &StatusError{Operation: operation, StatusCode: response.StatusCode, RetryAfter: wait}
+	}
+	return body, nil
 }
 
 // ReadRetryable reports whether a read that failed with err may succeed if repeated: a transient

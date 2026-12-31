@@ -153,29 +153,15 @@ func exchange(ctx context.Context, client *http.Client, endpoint string, credent
 		return accesstoken.Token{}, ErrUnavailable
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Accept", "application/json")
-	response, err := client.Do(request)
-	if err != nil {
-		return accesstoken.Token{}, ErrUnavailable
-	}
-	defer response.Body.Close()
-	body, err := accesstoken.ReadBounded(response.Body)
-	if err != nil {
-		return accesstoken.Token{}, err
-	}
-	switch {
-	case response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
-		// Google answers an unknown, disabled or deleted key with invalid_grant.
-		return accesstoken.Token{}, ErrCredential
-	case response.StatusCode != http.StatusOK:
-		return accesstoken.Token{}, ErrUnavailable
-	}
 	var token struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int64  `json:"expires_in"`
 		TokenType   string `json:"token_type"`
 	}
-	if json.Unmarshal(body, &token) != nil || token.AccessToken == "" || !strings.EqualFold(token.TokenType, "Bearer") ||
+	if err := post(client, request, &token); err != nil {
+		return accesstoken.Token{}, err
+	}
+	if token.AccessToken == "" || !strings.EqualFold(token.TokenType, "Bearer") ||
 		token.ExpiresIn <= 0 || token.ExpiresIn > int64(12*time.Hour/time.Second) {
 		return accesstoken.Token{}, ErrUnavailable
 	}
@@ -247,10 +233,10 @@ func refused(err, step error) error {
 	return err
 }
 
-// post sends a federation request and reads its JSON answer. Google answers a
-// token that the pool does not accept with 400 or 401, and an identity that may
-// not act as the service account with 403 or 404, which only the customer can
-// change.
+// post sends a request for a token and reads its JSON answer. Google answers an
+// unknown, disabled or deleted key with 400, a token that the pool does not
+// accept with 400 or 401, and an identity that may not act as the service
+// account with 403 or 404, which only the customer can change.
 func post(client *http.Client, request *http.Request, answer any) error {
 	request.Header.Set("Accept", "application/json")
 	response, err := client.Do(request)

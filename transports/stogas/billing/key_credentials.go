@@ -734,7 +734,7 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	if err != nil {
 		return nil, unsupportedPolicy(err)
 	}
-	source, err := c.acquireSourceDocument(document, record.Source, s.Claims.OrganizationID, nil, true)
+	source, err := c.acquireSourceDocument(document, record.Source)
 	if err != nil {
 		return nil, unsupportedPolicy(err)
 	}

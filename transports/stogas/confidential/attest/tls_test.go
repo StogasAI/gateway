@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -151,12 +152,17 @@ func testTLSExchange(serverConfig, clientConfig *tls.Config, wrapClient func(net
 func testNativeClient() *tls.Config {
 	// These tests exercise server negotiation/callback order. Client evidence and
 	// CertificateVerify validation are covered by the verifier transport tests.
-	return &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}, NextProtos: []string{NativeALPN([32]byte{1}), "h2", "http/1.1"}}
+	return &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}, NextProtos: []string{nativeALPN([32]byte{1}), "h2", "http/1.1"}}
+}
+
+// nativeALPN is the marker that a client offers beside the ALPN names of HTTP.
+func nativeALPN(challenge [32]byte) string {
+	return NativeALPNPrefix + base64.RawURLEncoding.EncodeToString(challenge[:])
 }
 
 func TestNativeALPNRejectsMalformedAmbiguousAndUnsupportedOffers(t *testing.T) {
 	challenge := [32]byte{1, 2, 3}
-	marker := NativeALPN(challenge)
+	marker := nativeALPN(challenge)
 	if len(marker) != 60 {
 		t.Fatal(len(marker))
 	}
@@ -165,7 +171,7 @@ func TestNativeALPNRejectsMalformedAmbiguousAndUnsupportedOffers(t *testing.T) {
 		t.Fatal(parsed, requested, err)
 	}
 	for _, protocols := range [][]string{
-		{marker}, {marker, marker, "h2"}, {marker, NativeALPN([32]byte{2}), "h2"},
+		{marker}, {marker, marker, "h2"}, {marker, nativeALPN([32]byte{2}), "h2"},
 		{"stogas-attest-v2." + marker[len(NativeALPNPrefix):], "h2"},
 		{marker + "=", "h2"}, {marker[:len(marker)-1], "h2"},
 		{NativeALPNPrefix + strings.Repeat("/", 43), "h2"},

@@ -310,19 +310,9 @@ func pathKey(at []string) string {
 	return string(key)
 }
 
-// OpenSource compiles the complete plaintext policy inside the gateway. Source
-// identity remains the stored ciphertext digest, so freshness does not disclose
-// or depend on a plaintext digest outside protected memory.
-func OpenSource(raw []byte, organizationID string, key customerkey.Keys) (*Source, error) {
-	document, err := ParseSourceDocument(raw)
-	if err != nil {
-		return nil, err
-	}
-	return document.Open(organizationID, key)
-}
-
 // Open compiles the whole policy with every encrypted section decrypted, as a
-// request policy or a policy check needs it.
+// request policy needs it. The source keeps the digest of the document as it came,
+// so nothing outside protected memory depends on a digest of the plaintext.
 func (d *SourceDocument) Open(organizationID string, key customerkey.Keys) (*Source, error) {
 	if !d.Encrypted() {
 		return d.compile(nil, &celCompiler{prepare: true})
@@ -332,11 +322,11 @@ func (d *SourceDocument) Open(organizationID string, key customerkey.Keys) (*Sou
 	if err != nil {
 		return nil, err
 	}
-	source.Config.Processing, source.RequiredEncryptionKeyIDs, err = d.openSections(organizationID, key, processingUnits, d.readableProcessing)
+	source.Config.Processing, err = d.openSections(organizationID, key, processingUnits, d.readableProcessing)
 	if err != nil {
 		return nil, err
 	}
-	source.Digest = d.digest
+	source.Digest, source.RequiredEncryptionKeyIDs = d.digest, d.EncryptionKeyIDs()
 	return source, source.checkSections()
 }
 
@@ -344,22 +334,22 @@ func (d *SourceDocument) Open(organizationID string, key customerkey.Keys) (*Sou
 // them. Its configuration holds those sections alone: the policy's readable
 // sections already compose with its other settings.
 func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Keys, units Permission) (*Source, error) {
-	processing, ids, err := d.openSections(organizationID, key, units, nil)
+	processing, err := d.openSections(organizationID, key, units, nil)
 	if err != nil {
 		return nil, err
 	}
 	config := &Config{Routing: Routing{Fallbacks: DefaultFallbacks}, Processing: processing}
-	return &Source{Config: config, Digest: d.digest, RequiredEncryptionKeyIDs: ids}, nil
+	return &Source{Config: config, Digest: d.digest}, nil
 }
 
 // openSections decrypts each section in units with its own purpose and compiles
 // it with the readable ones, if any. Settings that fail to decrypt or
 // compile report no more than their section (HiddenMistake).
-func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, []string, error) {
+func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, error) {
 	sections := map[string]json.RawMessage{}
 	if len(readable) > 0 {
 		if err := jsonv2.Unmarshal(readable, &sections); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	var opened [][]byte
@@ -368,20 +358,18 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 			clear(plaintext)
 		}
 	}()
-	var ids []string
 	for _, section := range d.encrypted {
 		if section.unit&units == 0 {
 			continue
 		}
 		plaintext, err := section.open(organizationID, key, &opened)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		sections[section.name] = json.RawMessage(plaintext)
-		ids = section.keyIDs(ids)
 	}
-	if len(ids) == 0 {
-		return nil, nil, errors.New("no encrypted section applies")
+	if len(opened) == 0 {
+		return nil, errors.New("no encrypted section applies")
 	}
 	combined := canonicalSourceFields(sections)
 	defer clear(combined)
@@ -392,17 +380,17 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 	if issue, ok := errors.AsType[*setting.Issue](err); ok {
 		// A path starts with the name of its section, which is readable.
 		section, _, _ := strings.Cut(issue.Path, ".")
-		return nil, nil, HiddenMistake(section)
+		return nil, HiddenMistake(section)
 	}
 	if err != nil {
-		return nil, nil, HiddenMistake("")
+		return nil, HiddenMistake("")
 	}
 	if processing.Export != nil {
 		for i := range processing.Export.Destinations {
 			processing.Export.Destinations[i].Private = d.encrypts("export", "destinations", strconv.Itoa(i), "url")
 		}
 	}
-	return processing, ids, nil
+	return processing, nil
 }
 
 // encrypts reports whether a customer key encrypts the value at a place of a section, alone or with
