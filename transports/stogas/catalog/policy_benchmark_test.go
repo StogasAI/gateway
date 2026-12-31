@@ -270,7 +270,7 @@ func planFirstPair(input RequestInput, model []string, variants *requestVariants
 		plan.resolve = func(*requestVariants, routingSelection, RequestPolicy) (*ResolvedRequest, error) {
 			return &ResolvedRequest{}, nil
 		}
-		_, err = plan.take(nil, AccountFailure)
+		_, err = plan.first()
 	}
 	return err
 }

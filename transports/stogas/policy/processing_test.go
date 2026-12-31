@@ -273,6 +273,62 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 	}
 }
 
+// A refused request passes over the other pairs under the policy or the rule that refused it, so each one that can
+// refuse a request for what it says is located, and no other.
+func TestRequestChecksLocateWhatCanRefuseARequest(t *testing.T) {
+	fixture, _ := loadWebcryptoFixture(t)
+	envelope, err := json.Marshal(fixture.Envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypted := `{"encrypted":` + string(envelope) + `}`
+	const ascii, mail, service = `"input":{"asciiOnly":true}`, `"redaction":{"presets":["email_address"]`, `"screening":{"services":[{"url":"https://check.example/","checks":[`
+	rule := func(when, settings string) string {
+		return `"rules":{"r":{"when":"provider.id == '` + when + `'",` + settings + `}}`
+	}
+	for _, test := range []struct {
+		name, organization, key string
+		want                    []Origin
+	}{
+		{"settings that refuse nothing", `"textExtraction":{"text":"always"},"redaction":{}`, `"promptCaching":"5m","input":{"asciiOnly":false}`, nil},
+		{"ASCII input", ascii, "", []Origin{{}}},
+		{"ASCII input of a matched rule", "", rule("openai", ascii), []Origin{{Source: 1, Rule: "r"}}},
+		{"ASCII input of another rule", "", rule("azure", ascii), nil},
+		{"a default that a requirement replaces", `"rules":{"r":{"mode":"default",` + ascii + `}}`, `"input":{"asciiOnly":false}`, nil},
+		{"media types", "", `"input":{"mediaTypes":{"deny":["image/*"]}}`, []Origin{{Source: 1}}},
+		{"redaction of requests", mail + `}`, rule("openai", mail+`,"action":"refuse"}`), []Origin{{}, {Source: 1, Rule: "r"}}},
+		{"redaction of responses", mail + `,"parts":["response"]}`, "", []Origin{{}}},
+		{"redaction that only records", mail + `,"action":"record"}`, "", nil},
+		{"screening of requests", "", service + `"request","response"]}]}`, []Origin{{Source: 1}}},
+		{"screening of responses", "", service + `"response"]}]}`, nil},
+		{"encrypted sections", `"screening":` + encrypted, rule("openai", `"instructions":`+encrypted), []Origin{{}, {Source: 1, Rule: "r"}}},
+	} {
+		var sources []ScopedSource
+		for i, settings := range []string{test.organization, test.key} {
+			document, err := ParseSourceDocument([]byte("{" + settings + "}"))
+			if err != nil {
+				t.Fatalf("%s: %v", test.name, err)
+			}
+			source, err := document.RoutingSource()
+			if err != nil {
+				t.Fatalf("%s: %v", test.name, err)
+			}
+			sources = append(sources, ScopedSource{Scope: []Scope{OrganizationScope, KeyScope}[i], Value: source})
+		}
+		combined, err := ComposeSources(sources)
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		active, err := combined.Activate(ruleValues{"provider.id": {Type: "string", String: "openai"}})
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		if got := active.RequestChecks(); !slices.Equal(got, test.want) {
+			t.Errorf("%s: %+v, want %+v", test.name, got, test.want)
+		}
+	}
+}
+
 // The gateway keeps one value for the equal sections of several policies, which joins a
 // request once. The first of these policies stands for it, whether a rule holds its section or not.
 func TestSharedProcessingNamesTheFirstPolicy(t *testing.T) {

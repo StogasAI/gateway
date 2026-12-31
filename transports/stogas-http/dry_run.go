@@ -118,7 +118,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 			break
 		}
 		run.finishPreprocessing = s.beginWork(run.share, run.bodyBytes)
-		if resolution, err = run.plan.NextPair(err, catalog.AccountFailure); err != nil {
+		if resolution, err = run.plan.NextPair(err, catalog.PairFailure); err != nil {
 			resolution = nil
 		}
 	}

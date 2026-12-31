@@ -2,7 +2,6 @@ package catalog
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -136,7 +135,7 @@ func TestRoutingSimulationNamesWhatRemovedEachCandidate(t *testing.T) {
 			removed: []string{
 				"credential_target azure/azure-gpt-5.6-sol#0", "credential_target azure/azure-gpt-5.6-sol-apac#0",
 				"credential_target azure/azure-gpt-5.6-sol-eu#0", "credential_target azure/azure-gpt-5.6-sol-instant#0", "no_credential openai",
-			}, pairs: 6, reached: 3},
+			}, pairs: 6, reached: 4},
 		{name: "model access of one credential", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			access:  map[int]*policy.NodeLists{0: {Deny: selectors("gpt-5.6-sol")}, 1: {Allow: selectors("group:gpt")}},
 			removed: []string{"model_access openai/openai-gpt-5.6-sol#0"}, pairs: 1, reached: 1},
@@ -395,11 +394,11 @@ func TestRoutingSimulationLocatesOrderAndFallbacks(t *testing.T) {
 	if simulation.FallbackOrder != policy.FallbackOrderFailure || simulation.FallbackOrderOrigin != nil {
 		t.Fatalf("no policy sets a fallback order, and the simulation gives %q from %+v", simulation.FallbackOrder, simulation.FallbackOrderOrigin)
 	}
-	// A fixed order reaches one path: the first deployment's two credentials, or the first
-	// credential of the first two deployments.
+	// The next credential of a deployment follows also after a server error, but not where the balance does not cover
+	// the deployment. Another deployment always follows, with the other credential after a refused key.
 	for order, want := range map[string][]string{
-		policy.FallbackOrderCredentials: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-us#1"},
-		policy.FallbackOrderDeployments: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-instant#0"},
+		policy.FallbackOrderCredentials: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-us#1", "azure-gpt-5.6-sol-instant#0"},
+		policy.FallbackOrderDeployments: {"azure-gpt-5.6-sol-us#0", "azure-gpt-5.6-sol-instant#0", "azure-gpt-5.6-sol-instant#1"},
 	} {
 		key, err := policy.CompileSource([]byte(`{"routing":{"fallbackOrder":"` + order + `"}}`))
 		if err != nil {
@@ -594,8 +593,8 @@ func reachedPairs(simulation *RoutingSimulation) []string {
 }
 
 // checkRequestPaths sends a text request with the simulation's inputs once for each run of
-// failure causes, and fails each pair that it calls with the run's next cause. Together the runs
-// call every reached pair and no other, and the run whose every failure is the account's calls
+// failures, and fails each pair that it calls with the run's next one. Together the runs
+// call every reached pair and no other, and failures that say nothing about other pairs call
 // the pairs in routing order. A simulation that fails, fails every request with code.
 func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input RequestInput, route Route, model, settings, code string) {
 	t.Helper()
@@ -607,8 +606,10 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 	fields[prompts[route]] = json.RawMessage(`[{"role":"user","content":"hello"}]`)
 	input.Body, _ = json.Marshal(fields)
 	input.Method, input.Path = "POST", map[Route]string{RouteChat: "/v1/chat/completions", RouteResponses: "/v1/responses", RouteMessages: "/v1/messages"}[route]
-	called := map[string]bool{}
-	for run := range 1 << simulation.Fallbacks {
+	ordered, called := describePairs(simulation.Pairs), map[string]bool{}
+	byFailure := simulation.FallbackOrder == policy.FallbackOrderFailure || simulation.FallbackOrder == policy.FallbackOrderCredentials
+	var walk func(run []failure)
+	walk = func(run []failure) {
 		var path []string
 		input.CheckCandidate = func(_ schemas.ModelProvider, index int, deployment Deployment) error {
 			path = append(path, fmt.Sprintf("%s#%d", deployment.ID, index))
@@ -621,20 +622,29 @@ func checkRequestPaths(t *testing.T, simulation *RoutingSimulation, input Reques
 			}
 			return
 		}
-		for step := 0; err == nil && next != nil; step++ {
-			next, err = next.NextPair(nil, FailureCause(run>>step&1))
+		for _, failed := range run {
+			if err == nil {
+				next, err = next.NextPair(APIError{RefusedBy: failed.by}, failed.cause)
+			}
 		}
-		if !errors.Is(err, ErrModelUnavailable) || len(path) > 1+simulation.Fallbacks {
-			t.Fatalf("run %b: path %v, error %v", run, path, err)
+		if err != nil || len(path) != 1+len(run) {
+			t.Fatalf("run %v: path %v, error %v", run, path, err)
 		}
-		// Failures of the account follow the routing order, unless the policies fix deployments first.
-		if ordered := describePairs(simulation.Pairs); run == 0 && simulation.FallbackOrder != policy.FallbackOrderDeployments &&
-			!slices.Equal(path, ordered[:min(len(ordered), 1+simulation.Fallbacks)]) {
-			t.Fatalf("failures of the account call %v, routing order %v", path, ordered)
+		if byFailure && !slices.ContainsFunc(run, func(failed failure) bool { return failed.cause != PairFailure }) && !slices.Equal(path, ordered[:len(path)]) {
+			t.Fatalf("failures of single pairs call %v, routing order %v", path, ordered)
 		}
 		for _, pair := range path {
 			called[pair] = true
 		}
+		if next.HasNextPair() {
+			for _, way := range waysToFail(next.plan.last.choice.policy().refusers()) {
+				walk(append(slices.Clone(run), way))
+			}
+		}
+	}
+	walk(nil)
+	if simulation.Err != nil {
+		return
 	}
 	reached := reachedPairs(simulation)
 	if len(called) != len(reached) || slices.ContainsFunc(reached, func(pair string) bool { return !called[pair] }) {

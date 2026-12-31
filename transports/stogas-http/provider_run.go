@@ -353,26 +353,26 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 	}
 }
 
-// localCause is what a pair's failure before its provider call rules out. A refusal of the
-// pair's credential, hold or limits rules out the pair alone, and so do history that only
-// another provider account reads and the screening services of the pair's policies. The pair's
-// preparation fails for what the deployment takes, as does a call that never reached the provider.
+// localCause is what a pair's failure before its provider call says about the other pairs. One of the
+// pair's credential or hold, and history that only another provider account reads, are the
+// credential's. The pair's preparation fails for what the deployment takes, as does a call that never
+// reached the provider.
 func localCause(err error) catalog.FailureCause {
-	var refusal billingFailure
-	var screened screeningFailure
-	var otherAccount catalog.OtherAccountError
-	if errors.As(err, &refusal) || errors.As(err, &screened) || errors.As(err, &otherAccount) {
-		return catalog.AccountFailure
+	otherwise := catalog.DeploymentFailure
+	if errors.As(err, new(billingFailure)) || errors.As(err, new(catalog.OtherAccountError)) {
+		otherwise = catalog.CredentialFailure
 	}
-	return catalog.DeploymentFailure
+	return catalog.RefusalCause(err, otherwise)
 }
 
-// failureCause is what a failed provider call rules out: its account for a failure of the
-// account's key, access, credit or rate limit, its model where that declined the request, and
-// otherwise its deployment.
+// failureCause is what a failed provider call says about the other pairs: the provider refused the
+// credential or its account, or counted a limit or an access of the account for the model, or the
+// model declined the request. Any other failure is the deployment's.
 func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
-	switch {
-	case outcome.Of(failure).Account():
+	switch ended := outcome.Of(failure); {
+	case ended == outcome.AuthenticationError, ended == outcome.OverBudget:
+		return catalog.CredentialFailure
+	case ended.Account():
 		return catalog.AccountFailure
 	case failure.Error != nil && errors.Is(failure.Error.Error, stogas.ErrDeclined):
 		return catalog.ModelFailure

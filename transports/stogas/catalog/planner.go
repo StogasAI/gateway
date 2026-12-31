@@ -666,13 +666,14 @@ func (p *planner) calls(asks bool) (slots int, order string) {
 // request can reach.
 func newPlan(models []*planner, slots int, order string) (*requestPlan, error) {
 	first := models[0]
-	plan := &requestPlan{pairQueue: pairQueue{slots: slots, order: order}, input: first.input, variants: first.variants}
+	plan := &requestPlan{input: first.input, variants: first.variants}
 	plan.input.OrderSeed = nil // The order is drawn, and the seed reads the client's body.
 	pairs, candidates, credentials := make([][]orderedPair, len(models)), first.candidates.filtered, first.credentials
+	var choices []pairChoice
 	for i, p := range models {
-		pairs[i] = p.pairs(slots, order)
+		pairs[i] = p.pairs(slots)
 		for _, pair := range pairs[i] {
-			plan.choices = append(plan.choices, pair.pairChoice)
+			choices = append(choices, pair.pairChoice)
 		}
 		if i > 0 {
 			candidates = append(candidates, p.candidates.filtered...)
@@ -680,28 +681,29 @@ func newPlan(models []*planner, slots int, order string) (*requestPlan, error) {
 		}
 	}
 	plan.reports = reportOnlyRefused(candidates, credentials)
+	plan.pairQueue = newPairQueue(choices, slots, order)
 	reached := plan.reachable()
 	for i, p := range models {
 		if err := p.tied(pairs[i], reached); err != nil {
 			return nil, err
 		}
 	}
-	choices := slices.DeleteFunc(slices.Clone(plan.choices), func(choice pairChoice) bool { return !reached[choice] })
-	if err := first.checkRoots(choices); err != nil {
+	kept := slices.DeleteFunc(slices.Clone(choices), func(choice pairChoice) bool { return !reached[choice] })
+	if err := first.checkRoots(kept); err != nil {
 		return nil, err
 	}
 	if first.trace != nil {
 		first.trace.reached = reached // A simulation lists the pairs beyond too.
 		return plan, nil
 	}
-	plan.choices = choices
+	plan.pairQueue = newPairQueue(kept, slots, order)
 	return plan, nil
 }
 
 // pairs lists the pairs in routing order: the sort orders the deployments, and a deployment's credential list orders
-// its credentials, which the sort can also rank apart.
-func (p *planner) pairs(slots int, order string) (pairs []orderedPair) {
-	var nodes []nodeKey
+// its credentials, which the sort can also rank apart. A request of one call reaches the first deployment alone, and a
+// simulation shows the others too.
+func (p *planner) pairs(slots int) (pairs []orderedPair) {
 	for i, group := range p.ordered {
 		if p.preference.OneProvider && group[0].Provider != p.ordered[0][0].Provider {
 			continue
@@ -714,14 +716,7 @@ func (p *planner) pairs(slots int, order string) (pairs []orderedPair) {
 			}
 		}
 		slices.SortFunc(pairs[start:], func(a, b orderedPair) int { return a.place - b.place })
-		if key := (pairChoice{candidate: group[0]}).node(order); !slices.Contains(nodes, key) {
-			nodes = append(nodes, key)
-		}
-		// Once the pairs hold as many nodes of the order's level as the request has calls,
-		// every pair that a request can reach is among them: before each call, fewer of those
-		// nodes have failed or had a pair called than the pairs hold, and the first pair of one
-		// that has neither comes before every pair beyond. A simulation lists the pairs beyond.
-		if len(nodes) >= slots && p.trace == nil {
+		if slots == 1 && p.trace == nil {
 			break
 		}
 	}

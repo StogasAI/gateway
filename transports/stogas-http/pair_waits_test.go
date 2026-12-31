@@ -54,13 +54,11 @@ func TestAProvidersWaitHoldsItsPair(t *testing.T) {
 		answer  string // the refusal's code while the pair waits, or empty when it does not
 		cause   catalog.FailureCause
 	}{
-		{name: "a long rate limit", status: 429, headers: map[string]string{"retry-after": "30"}, mode: "stored", answer: "upstream_rate_limit_error"},
-		{name: "a long rate limit of our own account", status: 429, headers: map[string]string{"retry-after": "30"}, mode: "managed", answer: "upstream_rate_limit_error"},
-		{name: "a long overload", status: 529, headers: map[string]string{"retry-after": "30"}, mode: "encrypted", answer: "upstream_capacity_unavailable",
-			cause: catalog.DeploymentFailure},
-		{name: "a long unavailability", status: 503, headers: map[string]string{"retry-after": "30"}, mode: "stored", answer: "upstream_capacity_unavailable",
-			cause: catalog.DeploymentFailure},
-		{name: "a provider that refuses retries", status: 429, headers: map[string]string{"retry-after": "30", "x-should-retry": "false"}, mode: "stored", answer: "upstream_rate_limit_error"},
+		{name: "a long rate limit", status: 429, headers: map[string]string{"retry-after": "30"}, mode: "stored", answer: "upstream_rate_limit_error", cause: catalog.AccountFailure},
+		{name: "a long rate limit of our own account", status: 429, headers: map[string]string{"retry-after": "30"}, mode: "managed", answer: "upstream_rate_limit_error", cause: catalog.AccountFailure},
+		{name: "a long overload", status: 529, headers: map[string]string{"retry-after": "30"}, mode: "encrypted", answer: "upstream_capacity_unavailable", cause: catalog.DeploymentFailure},
+		{name: "a long unavailability", status: 503, headers: map[string]string{"retry-after": "30"}, mode: "stored", answer: "upstream_capacity_unavailable", cause: catalog.DeploymentFailure},
+		{name: "a provider that refuses retries", status: 429, headers: map[string]string{"retry-after": "30", "x-should-retry": "false"}, mode: "stored", answer: "upstream_rate_limit_error", cause: catalog.AccountFailure},
 		{name: "a wait that a retry covers", status: 429, headers: map[string]string{"retry-after": "8"}, mode: "stored"},
 		{name: "no wait", status: 503, mode: "stored"},
 		{name: "an exhausted quota", status: 429, code: "insufficient_quota", headers: map[string]string{"retry-after": "30"}, mode: "stored"},

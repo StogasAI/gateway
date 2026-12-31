@@ -104,6 +104,30 @@ func (c *Config) RequestCheck() (name string, first Origin, found bool) {
 	return "screening", first, found
 }
 
+// RequestChecks locates every policy and matched rule that can refuse a request while a pair prepares it:
+// with input.asciiOnly, input.mediaTypes, a redaction, a screening of requests, or an encrypted section,
+// whatever that holds. A redaction of the response refuses log probabilities.
+func (c *Config) RequestChecks() (places []Origin) {
+	if c == nil {
+		return nil
+	}
+	for i, entry := range c.sources {
+		input, allowed := entry.Value.Config.Input, c.allowedSettings(entry.Value)
+		if input != nil && (input.ASCIIOnly && allowed&permissionASCIIOnly != 0 || input.MediaTypes != nil && allowed&permissionMediaTypes != 0) {
+			places = append(places, c.origin(i))
+		}
+	}
+	for i, processing := range c.ProcessingSources {
+		if processing.Redaction.Changes(redaction.RequestParts|redaction.PartsOf(redaction.PartResponse)) || processing.Screening.Performs(screeningconfig.CheckRequest) {
+			places = append(places, c.processingOrigins[i])
+		}
+	}
+	for _, section := range c.ActiveEncryptedSections {
+		places = append(places, section.origin)
+	}
+	return places
+}
+
 // RedactionOrigin locates the first policy whose readable redaction changes or refuses text
 // in one of parts.
 func (c *Config) RedactionOrigin(parts redaction.Parts) (Origin, bool) {

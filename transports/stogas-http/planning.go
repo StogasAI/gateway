@@ -199,7 +199,7 @@ func (p *planning) checkCandidate(provider schemas.ModelProvider, index int, dep
 
 func (p *planning) pairWaits(provider schemas.ModelProvider, index int, deployment catalog.Deployment, waits catalog.CallWaits) (catalog.FailureCause, error) {
 	if p.run.client.dryRun {
-		return catalog.AccountFailure, nil // It lists every pair and calls none.
+		return catalog.PairFailure, nil // It lists every pair and calls none.
 	}
 	return p.run.server.pairWaits.refusal(pairWaitKey(p.run.keyConfig, provider, index, deployment.ID, waits))
 }

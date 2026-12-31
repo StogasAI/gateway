@@ -243,8 +243,7 @@ func (r *ResolvedRequest) ownBoundReasoning(content *string, format ReasoningFor
 }
 
 // OtherAccountError refuses history that only another provider account reads and that the request
-// cannot go without, such as a compaction. It rules out the pair alone: another credential of the
-// same deployment can reach the account that produced the history.
+// cannot go without, such as a compaction. Another credential can reach the account that produced it.
 type OtherAccountError struct{ APIError }
 
 func (e OtherAccountError) Unwrap() error { return e.APIError }

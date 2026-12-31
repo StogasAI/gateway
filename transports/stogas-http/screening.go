@@ -15,12 +15,6 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 )
 
-// screeningFailure is a pair that a screening service of its policies refused, or left without the
-// answer that they require.
-type screeningFailure struct{ catalog.APIError }
-
-func (f screeningFailure) Unwrap() error { return f.APIError }
-
 // screen asks the services of the pair's policies that check requests whether its provider may get
 // this one, for as long as the caller waits.
 func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
@@ -44,7 +38,7 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 		return ended
 	}
 	if refusal := (screening.Refusal{}); errors.As(err, &refusal) {
-		return screeningFailure{screeningAnswer(resolution, refusal, screeningconfig.CheckRequest)}
+		return screeningAnswer(resolution, refusal, screeningconfig.CheckRequest)
 	}
 	return err
 }

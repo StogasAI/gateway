@@ -232,7 +232,7 @@ func TestPoliciesReadTheModelThatAPairServes(t *testing.T) {
 				}
 				continue
 			}
-			if got := strings.Join(callsAfterFailures(t, input, AccountFailure), " "); got != want {
+			if got := strings.Join(callsAfterFailures(t, input, PairFailure), " "); got != want {
 				t.Errorf("%s with %s calls %s, want %s", path, document, got, want)
 			}
 		}

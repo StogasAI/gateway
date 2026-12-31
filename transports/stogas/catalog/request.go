@@ -271,7 +271,7 @@ func resolveChatRequests(input RequestInput, route Route) (*ResolvedRequest, err
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
-	return plan.take(nil, AccountFailure)
+	return plan.first()
 }
 
 // contradict reports whether a request sets one control under two of its names with different values. Agents that write
@@ -342,7 +342,7 @@ func resolveResponsesRequests(input RequestInput, route Route) (*ResolvedRequest
 		resolution.retainVariant(variant, candidatePolicy.Config, plan.input)
 		return resolution, nil
 	}
-	return plan.take(nil, AccountFailure)
+	return plan.first()
 }
 
 // ruledOut is a deployment that the request's own content rules out, with the error that says

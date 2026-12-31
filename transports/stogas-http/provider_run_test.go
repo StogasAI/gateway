@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,24 +62,24 @@ func TestFailureActionFor(t *testing.T) {
 	asks := func(retry string) map[string]string { return map[string]string{"X-Should-Retry": retry} }
 	failedResponse := &requestMemoryLease{}
 	failedResponse.responseFailed.Store(true)
+	const account, credential = catalog.AccountFailure, catalog.CredentialFailure
 	for _, test := range []struct {
 		name    string
 		failure *schemas.BifrostError
 		headers map[string]string
 		memory  *requestMemoryLease
 		want    failureAction
-		// account marks a failure of the provider account, after which the next pair in routing
-		// order follows. Every other failure sets the deployment's other pairs back.
-		account bool
+		// cause is the DeploymentFailure where a case names none.
+		cause catalog.FailureCause
 	}{
-		{name: "rate limit", failure: status(429), want: retryPair, account: true},
+		{name: "rate limit", failure: status(429), want: retryPair, cause: account},
 		{name: "conflict", failure: status(409), want: retryPair},
 		{name: "overload that a 429 refuses", failure: named(429, "overloaded_error"), want: retryPair},
 		{name: "never sent", failure: unsentFailure(outcome.ConnectionError), want: retryPair},
 		{name: "write timeout", failure: unsentFailure(outcome.Timeout), want: retryPair},
 		{name: "no instance of Chutes", failure: unsentFailure(outcome.ProviderUnavailable), want: retryPair},
 		// The provider would reject the same credential again.
-		{name: "rejected sign-in", failure: unsentFailure(outcome.AuthenticationError), want: nextPair, account: true},
+		{name: "rejected sign-in", failure: unsentFailure(outcome.AuthenticationError), want: nextPair, cause: credential},
 		{name: "failure of ours before the call", failure: unsentFailure(outcome.Unknown), want: nextPair},
 		// The provider may have run these, and another call follows.
 		{name: "server error", failure: status(500), want: retryPair},
@@ -93,16 +94,16 @@ func TestFailureActionFor(t *testing.T) {
 		// The provider answered these, so it ran the request.
 		{name: "answer that the gateway cannot read", failure: outcome.Raise(outcome.ErrInvalidAnswer), want: stopRun},
 		{name: "answer over the size limit", failure: outcome.Raise(outcome.ErrLargeAnswer), want: stopRun},
-		{name: "quota", failure: named(429, "insufficient_quota"), want: nextPair, account: true},
-		{name: "authentication", failure: status(401), want: nextPair, account: true},
-		{name: "permission", failure: status(403), want: nextPair, account: true},
+		{name: "quota", failure: named(429, "insufficient_quota"), want: nextPair, cause: credential},
+		{name: "authentication", failure: status(401), want: nextPair, cause: credential},
+		{name: "permission", failure: status(403), want: nextPair, cause: account},
 		{name: "deployment gone", failure: status(404), want: nextPair},
 		{name: "model retired", failure: status(410), want: nextPair},
 		{name: "invalid request", failure: status(400), want: nextPair},
 		{name: "refusal that no rule names", failure: named(418, "new_provider_error"), want: nextPair},
-		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(400, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: asks("false"), want: nextPair, account: true},
-		{name: "account spend limit", failure: anthropicRefusal(400, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair, account: true},
-		{name: "spend cap", failure: anthropicRefusal(429, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair, account: true},
+		{name: "workspace that refuses the deployment's inference geo", failure: anthropicRefusal(400, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']"), headers: asks("false"), want: nextPair, cause: account},
+		{name: "account spend limit", failure: anthropicRefusal(400, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC."), want: nextPair, cause: credential},
+		{name: "spend cap", failure: anthropicRefusal(429, "You have reached your API usage limits: your organization has crossed its monthly API usage threshold."), want: nextPair, cause: credential},
 		{name: "context length", failure: named(400, "context_length_exceeded"), want: nextPair},
 		{name: "prompt longer than the deployment's window", failure: anthropicRefusal(400, "prompt is too long: 215000 tokens > 200000 maximum"), want: nextPair},
 		{name: "body larger than the provider takes", failure: status(413), want: nextPair},
@@ -112,7 +113,7 @@ func TestFailureActionFor(t *testing.T) {
 		// gone and a model that needs allowlisting (capture google-cloud/generate-content-files).
 		{name: "URL whose page Google cannot find", failure: googleRefusal(404, "NOT_FOUND", "Cannot fetch content from the provided URL. The URL could not be found. Please double-check the URL for any errors."), want: nextPair},
 		{name: "URL whose site does not answer Google", failure: googleRefusal(400, "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond. Please try again later or use a different URL."), want: nextPair},
-		{name: "model that Google allows only on request", failure: googleRefusal(400, "FAILED_PRECONDITION", "The model needs an allowlist."), want: nextPair, account: true},
+		{name: "model that Google allows only on request", failure: googleRefusal(400, "FAILED_PRECONDITION", "The model needs an allowlist."), want: nextPair, cause: account},
 		{name: "server of Chutes that timed out", failure: named(400, "invalid_parameter_error"), want: nextPair},
 		{name: "server of Chutes that timed out, in its words", failure: providerAnswered(400, nil,
 			`{"error":{"message":"An error occurred in model serving, error message is: [grammar validation or compilation failed: sandbox grammar compile timed out]","code":"invalid_parameter_error"}}`), want: retryPair},
@@ -124,24 +125,42 @@ func TestFailureActionFor(t *testing.T) {
 		{name: "billed usage", failure: billed(status(503)), want: stopRun},
 		{name: "billed usage before a call that never reached its provider", failure: billed(unsentFailure(outcome.ConnectionError)), want: stopRun},
 		{name: "provider asks for a retry", failure: status(400), headers: asks("true"), want: retryPair},
-		{name: "provider refuses a retry", failure: status(429), headers: asks("false"), want: nextPair, account: true},
-		{name: "provider refuses a retry of a credential", failure: status(401), headers: asks("false"), want: nextPair, account: true},
+		{name: "provider refuses a retry", failure: status(429), headers: asks("false"), want: nextPair, cause: account},
+		{name: "provider refuses a retry of a credential", failure: status(401), headers: asks("false"), want: nextPair, cause: credential},
 		{name: "provider asks to retry billed usage", failure: billed(status(503)), headers: asks("true"), want: stopRun},
 		{name: "provider asks to retry our failure", failure: raised(outcome.Unknown), headers: asks("true"), want: stopRun},
 	} {
 		if got := failureActionFor(test.failure, answeredContext(test.headers), test.memory); got != test.want {
 			t.Errorf("%s: action = %d, want %d", test.name, got, test.want)
 		}
-		if got := failureCause(test.failure); (got == catalog.AccountFailure) != test.account {
-			t.Errorf("%s: cause = %d, want the account's: %v", test.name, got, test.account)
+		if got, want := failureCause(test.failure), cmp.Or(test.cause, catalog.DeploymentFailure); got != want {
+			t.Errorf("%s: cause = %d, want %d", test.name, got, want)
 		}
 	}
-	// Billing's refusal of a pair before its call rules out the pair alone, as does history of
-	// another provider account, and any other local failure the deployment.
-	if localCause(billingFailure{errors.New("credential spend limit")}) != catalog.AccountFailure ||
-		localCause(catalog.OtherAccountError{}) != catalog.AccountFailure ||
-		localCause(errors.New("the adapter cannot convert the request")) != catalog.DeploymentFailure {
-		t.Fatal("local failures have the wrong cause")
+}
+
+// A pair that the gateway refuses before its call tells other pairs to wait for what refused it: a policy, the balance
+// or the credential, and otherwise the deployment.
+func TestLocalFailuresBlameWhatRefusedThePair(t *testing.T) {
+	byKey := billing.RefusedBy{Policy: billing.PolicyName{Scope: policy.KeyScope, ID: "key"}}
+	spent := byKey
+	spent.Limit = "daily"
+	for name, test := range map[string]struct {
+		err  error
+		want catalog.FailureCause
+	}{
+		"a limit":                         {billingFailure{&billing.PolicyRefusal{RequestError: billing.ErrRateLimit, By: spent}}, catalog.PolicyFailure},
+		"a limit, in the client's words":  {publicCatalogError(&billing.PolicyRefusal{RequestError: billing.ErrRateLimit, By: spent}), catalog.PolicyFailure},
+		"what the request says":           {catalog.APIError{StatusCode: 400, RefusedBy: byKey}, catalog.PolicyFailure},
+		"the balance":                     {billingFailure{billing.ErrInsufficientBalance}, catalog.BalanceFailure},
+		"a deployment outside an account": {billingFailure{billing.ErrByokTarget}, catalog.PairFailure},
+		"a credential without access":     {billingFailure{billing.ErrByok}, catalog.CredentialFailure},
+		"history of another account":      {catalog.OtherAccountError{APIError: catalog.APIError{StatusCode: 400}}, catalog.CredentialFailure},
+		"a request that no adapter takes": {errors.New("the adapter cannot convert the request"), catalog.DeploymentFailure},
+	} {
+		if got := localCause(test.err); got != test.want {
+			t.Errorf("%s: cause = %d, want %d", name, got, test.want)
+		}
 	}
 }
 
@@ -227,7 +246,7 @@ func TestCiphertextFindsItsAccount(t *testing.T) {
 		if name == "messages of two accounts" {
 			continue // The first credential reads the first two.
 		}
-		if _, err := prepare(resolution); err == nil || catalog.PublicError(err).Param != test.path || localCause(err) != catalog.AccountFailure {
+		if _, err := prepare(resolution); err == nil || catalog.PublicError(err).Param != test.path || localCause(err) != catalog.CredentialFailure {
 			t.Errorf("%s: the pair's checks answer %v, want a refusal of %s", name, err, test.path)
 		}
 	}

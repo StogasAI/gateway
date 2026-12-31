@@ -277,6 +277,7 @@ func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 		{"/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"}]}`},
 	}
 	type outcome struct {
+		first          string
 		pairs, planned []string
 		slots          int
 		order          string
@@ -297,7 +298,7 @@ func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 			result.err = err.Error()
 			return result, err
 		}
-		result.pairs = append(result.pairs, fmt.Sprintf("%s#%d %s", resolved.Deployment.ID, first.index, resolved.Deployment.DataHandling.StorageLocation))
+		result.first = fmt.Sprintf("%s#%d %s", resolved.Deployment.ID, first.index, resolved.Deployment.DataHandling.StorageLocation)
 		for _, choice := range resolved.plan.choices {
 			result.pairs = append(result.pairs, describeChoice(choice))
 		}

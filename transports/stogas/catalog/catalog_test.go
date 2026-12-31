@@ -913,7 +913,7 @@ func TestOutputLimitAboveADeploymentsMaximumServesAsNoLimit(t *testing.T) {
 			if err != nil || resolution.Deployment.ID != "azure-gpt-5.6-sol" {
 				t.Fatalf("resolution=%v err=%v, want the Azure deployment that the policy puts first", resolution, err)
 			}
-			next, err := resolution.NextPair(nil, AccountFailure)
+			next, err := resolution.NextPair(nil, PairFailure)
 			if err != nil || next.Deployment.ID != "openai-gpt-5.6-sol" {
 				t.Fatalf("next=%v err=%v, want OpenAI", next, err)
 			}

@@ -99,11 +99,11 @@ type SimulatedCriterion struct {
 }
 
 // RoutingSimulation shows how routing treats a request. A request calls up to
-// 1 + Fallbacks of the reached pairs. FallbackOrder says which: "" or failure
-// for the next in routing order after a failure of the account and the next of
-// another deployment after any other failure, credentials for always the
-// former, and deployments, routes, providers, models or authors for the next of
-// another such node after any failure.
+// 1 + Fallbacks of the reached pairs. After a failure, those that would most
+// likely fail too wait until no other is left (FailureCause). FallbackOrder adds
+// the pairs of the failed one's deployment, route, provider, model or author
+// after every failure, and credentials lets a deployment's other credentials
+// follow after its own failures too.
 // Sort locates each criterion in the key's policy, which every pair shares,
 // even when routing fails; Order is the origin of the first criterion.
 // FallbacksOrigin and FallbackOrderOrigin locate the two in the first pair's policy.

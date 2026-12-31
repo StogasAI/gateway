@@ -91,7 +91,7 @@ func TestEachCredentialRunsUnderItsOwnCapsAndInstructions(t *testing.T) {
 				CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { return nil },
 			})
 			var pairs []*ResolvedRequest
-			for ; err == nil; resolved, err = resolved.NextPair(nil, AccountFailure) {
+			for ; err == nil; resolved, err = resolved.NextPair(nil, PairFailure) {
 				pairs = append(pairs, resolved)
 			}
 			got := make([]call, len(pairs))

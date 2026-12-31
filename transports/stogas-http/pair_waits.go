@@ -150,7 +150,7 @@ func (w *pairWaits) refusal(key pairKey) (catalog.FailureCause, error) {
 			w.waiting[key] = wait
 		}
 	}
-	return catalog.AccountFailure, nil
+	return catalog.PairFailure, nil
 }
 
 // remember records the bound pair's failed call for the requests after this one, unless the
