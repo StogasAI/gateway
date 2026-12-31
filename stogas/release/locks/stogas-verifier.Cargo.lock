@@ -3707,7 +3707,6 @@ dependencies = [
  "fiat-crypto",
  "getrandom 0.4.4",
  "ghash",
- "hbs-lms",
  "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",
@@ -3725,6 +3724,7 @@ dependencies = [
  "sha2 0.11.3",
  "slh-dsa",
  "stogas-alloc-probe",
+ "stogas-lms",
  "stogas-sev-snp",
  "stogas-sigstore",
  "stogas-sntrup",
@@ -3747,6 +3747,20 @@ dependencies = [
  "stogas",
  "stogas-core",
  "stogas-sigstore",
+ "zeroize",
+]
+
+[[package]]
+name = "stogas-lms"
+version = "0.1.0-alpha.18"
+dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "hbs-lms",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "shake",
  "zeroize",
 ]
 
