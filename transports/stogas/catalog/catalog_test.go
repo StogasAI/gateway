@@ -69,13 +69,24 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 		t.Fatalf("unexpected fallback identity: %#v", snap.identity)
 	}
 	var listed struct {
-		Parts     []Serving                             `json:"parts"`
+		Parts     []rootPart                            `json:"parts"`
 		Summaries map[string]map[string]json.RawMessage `json:"summaries"`
 	}
 	if err := json.Unmarshal(root, &listed); err != nil {
 		t.Fatal(err)
 	}
-	unserved := 0
+	unserved, deployments := 0, map[string]json.RawMessage{}
+	for _, part := range listed.Parts {
+		for _, list := range part.Deployments {
+			for id := range list.ids() {
+				if part.Serves() {
+					deployments[id] = nil
+				} else {
+					unserved++
+				}
+			}
+		}
+	}
 	for _, summaries := range listed.Summaries {
 		for id, summary := range summaries {
 			var fields struct {
@@ -107,7 +118,7 @@ func TestFallbackLoadsEveryRecordThatItsRootLists(t *testing.T) {
 		"models":      sameIDs(snap.graph.Models, deployed),
 		"providers":   sameIDs(snap.graph.Providers, listed.Summaries["providers"]),
 		"routes":      sameIDs(snap.graph.Routes, listed.Summaries["routes"]),
-		"deployments": sameIDs(snap.graph.Deployments, listed.Summaries["deployments"]),
+		"deployments": sameIDs(snap.graph.Deployments, deployments),
 	} {
 		if !same {
 			t.Errorf("the fallback's graph holds other %s than its root lists", kind)

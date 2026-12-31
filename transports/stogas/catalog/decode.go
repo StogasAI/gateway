@@ -28,26 +28,26 @@ type catalogRoot struct {
 	Locations map[string]locationNode `json:"locations"`
 	Companies map[string]company      `json:"companies"`
 	Summaries rootSummaries           `json:"summaries"`
-	Parts     []partFile              `json:"parts"`
+	Parts     []rootPart              `json:"parts"`
 	Chains    File                    `json:"chains"`
 	Periods   shown                   `json:"periods"`
 	Schedule  []rootState             `json:"schedule"`
 }
 
-// rootSummaries holds the authors and providers whole.
+// rootSummaries holds the authors and providers whole. The root lists the deployments beside their
+// parts.
 type rootSummaries struct {
-	Authors     map[string]compiledAuthor   `json:"authors"`
-	Groups      map[string]groupSummary     `json:"groups"`
-	Models      map[string]summary          `json:"models"`
-	Providers   map[string]compiledProvider `json:"providers"`
-	Routes      map[string]summary          `json:"routes"`
-	Deployments map[string]summary          `json:"deployments"`
+	Authors   map[string]compiledAuthor   `json:"authors"`
+	Groups    map[string]groupSummary     `json:"groups"`
+	Models    map[string]summary          `json:"models"`
+	Providers map[string]compiledProvider `json:"providers"`
+	Routes    map[string]summary          `json:"routes"`
 }
 
-// summary is what the gateway reads of a model, route or deployment in the root: the part that
-// holds it, which also says how Stogas serves it, the date that it retires, a model's aliases,
-// which still name it once it retires, and what links it to the others: a model's author and
-// groups, a route's provider, and a deployment's model and routes. The rest repeat the record.
+// summary is what the gateway reads of a model or route in the root: the part that holds it, which
+// also says how Stogas serves it, the date that it retires, a model's aliases, which still name it
+// once it retires, and what links it to the others: a model's author and groups, and a route's
+// provider. The rest repeat the record.
 type summary struct {
 	Interface   shown `json:"interface"`
 	Name        shown `json:"name"`
@@ -57,11 +57,23 @@ type summary struct {
 	Aliases        []string `json:"aliases"`
 	AuthorID       string   `json:"authorId"`
 	GroupIDs       []string `json:"groupIds"`
-	ModelID        string   `json:"modelId"`
 	Part           int      `json:"part"`
 	ProviderID     string   `json:"providerId"`
 	RetirementDate *string  `json:"retirementDate"`
-	RouteIDs       []string `json:"routeIds"`
+}
+
+// rootPart is a part as the root names it, with every deployment that it holds.
+type rootPart struct {
+	partFile
+	Deployments []deploymentList `json:"deployments"`
+}
+
+// deploymentList holds the IDs of the deployments of a part that share their routes and their
+// retirement date, by the model that each is of.
+type deploymentList struct {
+	Models         map[string][]string `json:"models"`
+	RetirementDate *string             `json:"retirementDate"`
+	RouteIDs       []string            `json:"routeIds"`
 }
 
 // groupSummary is what the gateway reads of a group: the groups that contain it. A model is in
@@ -104,12 +116,11 @@ type company struct {
 type rootState struct {
 	Start     string `json:"start"`
 	Summaries struct {
-		Authors     map[string]compiledAuthor   `json:"authors"`
-		Groups      shown                       `json:"groups"`
-		Models      shown                       `json:"models"`
-		Providers   map[string]compiledProvider `json:"providers"`
-		Routes      shown                       `json:"routes"`
-		Deployments shown                       `json:"deployments"`
+		Authors   map[string]compiledAuthor   `json:"authors"`
+		Groups    shown                       `json:"groups"`
+		Models    shown                       `json:"models"`
+		Providers map[string]compiledProvider `json:"providers"`
+		Routes    shown                       `json:"routes"`
 	} `json:"summaries"`
 }
 

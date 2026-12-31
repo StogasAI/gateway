@@ -206,11 +206,7 @@ func snapshotFromFiles(root []byte, files map[string][]byte, identity Identity, 
 	if err != nil {
 		return nil, err
 	}
-	served := newDocument(servedRoot(root, identity))
-	documents := fileDocuments(files)
-	for _, state := range base.states() {
-		state.identity, state.served, state.files = identity, served, documents
-	}
+	base.identity, base.served, base.files = identity, newDocument(servedRoot(root, identity)), fileDocuments(files)
 	return base, nil
 }
 

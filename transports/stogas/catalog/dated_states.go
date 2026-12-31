@@ -41,38 +41,20 @@ func snapshotFromCompiled(catalog compiledCatalog) (*snapshot, error) {
 	if err := validateUnsupported(catalog.Unsupported, base); err != nil {
 		return nil, err
 	}
-	before := base
-	for index, entry := range catalog.Schedule {
-		if entry.Start.IsZero() || (index > 0 && !entry.Start.After(catalog.Schedule[index-1].Start)) {
-			return nil, fmt.Errorf("catalog schedule entry %d does not start after the entry before it", index)
-		}
-		state, err := before.datedState(entry.Graph, checks)
-		if err != nil {
-			return nil, fmt.Errorf("catalog state from %s: %w", entry.Start.Format(time.RFC3339), err)
-		}
-		state.chains = overlay(before.chains, entry.Chains)
-		for id := range entry.Chains {
-			if !state.chains.hashed(id, base.graph.Deployments[id]) {
-				return nil, fmt.Errorf("deployment %s has an invalid chain hash on a route from %s", id, entry.Start.Format(time.RFC3339))
-			}
-		}
-		base.schedule = append(base.schedule, datedState{start: entry.Start, state: state})
-		before = state
+	schedule := catalog.Schedule
+	if err := base.validateSchedule(schedule, checks); err != nil {
+		return nil, err
+	}
+	for index, entry := range schedule {
+		base.schedule = append(base.schedule, datedState{start: entry.Start, state: sync.OnceValue(func() *snapshot {
+			return base.after(schedule[:index+1])
+		})})
 	}
 	base.index.retired = byNameKey(catalog.Retired)
 	base.index.unsupported = byNameKey(catalog.Unsupported)
 	base.index.ids[policy.BaseModelKind] = catalog.Models
 	base.index.paths = catalog.Paths
 	return base, nil
-}
-
-// states lists a base state and each dated state that follows it.
-func (base *snapshot) states() []*snapshot {
-	states := []*snapshot{base}
-	for _, entry := range base.schedule {
-		states = append(states, entry.state)
-	}
-	return states
 }
 
 // stateFromGraph validates the base catalog state and indexes it for requests.
@@ -103,32 +85,84 @@ func stateFromGraph(graph compiledGraph, places *location.Places, companies map[
 	return state, nil
 }
 
-// datedState returns the state that a schedule entry makes of the state before it. The entry keeps
-// every ID, alias and link, so the state shares the selectors of the one before, and the checks
-// across nodes that it passed still hold; only the nodes that the entry changes, and the
-// deployments that read them, need checking again.
-func (before *snapshot) datedState(entry compiledGraph, checks *valueChecks) (*snapshot, error) {
-	groupOptions(entry.Providers)
-	priceRoutes(entry.Deployments)
-	nameRoutes(entry.Routes)
-	graph, err := scheduledGraph(before.graph, entry)
-	if err != nil {
-		return nil, err
+// validateSchedule checks the dated states of a release, each against the state before it. An entry keeps every ID,
+// alias and link, so the checks across nodes that the base state passed still hold; only the nodes that the entry
+// changes, and the deployments that read them, need checking again.
+func (base *snapshot) validateSchedule(schedule []scheduleEntry, checks *valueChecks) error {
+	state := base.copied()
+	for index, entry := range schedule {
+		if entry.Start.IsZero() || (index > 0 && !entry.Start.After(schedule[index-1].Start)) {
+			return fmt.Errorf("catalog schedule entry %d does not start after the entry before it", index)
+		}
+		if err := state.change(entry, checks); err != nil {
+			return fmt.Errorf("catalog state from %s: %w", entry.Start.Format(time.RFC3339), err)
+		}
 	}
-	if err := validateScheduledNodes(graph, entry, checks); err != nil {
-		return nil, err
+	return nil
+}
+
+// change makes a state the one that follows it, after checking what the entry changes.
+func (s *snapshot) change(entry scheduleEntry, checks *valueChecks) error {
+	groupOptions(entry.Graph.Providers)
+	priceRoutes(entry.Graph.Deployments)
+	nameRoutes(entry.Graph.Routes)
+	if err := keepsLinks(s.graph, entry.Graph); err != nil {
+		return err
 	}
-	if err := validateLocations(entry, before.places); err != nil {
-		return nil, err
+	s.apply(entry)
+	if err := s.validateChanged(entry.Graph, checks); err != nil {
+		return err
 	}
-	if err := validateCompanies(entry, before.companies); err != nil {
-		return nil, err
+	if err := validateLocations(entry.Graph, s.places); err != nil {
+		return err
 	}
-	state := &snapshot{graph: graph, modelSelectors: before.modelSelectors, index: before.index, policyResults: sync.OnceValue(policy.NewCatalogResults), searchedModels: searchedModels(graph), places: before.places, companies: before.companies}
-	if err := validatePolicyVocabulary(state, entry, checks); err != nil {
-		return nil, err
+	if err := validateCompanies(entry.Graph, s.companies); err != nil {
+		return err
 	}
-	return state, nil
+	for id := range entry.Chains {
+		if !s.chains.hashed(id, s.graph.Deployments[id]) {
+			return fmt.Errorf("deployment %s has an invalid chain hash on a route", id)
+		}
+	}
+	return validatePolicyVocabulary(s, entry.Graph, checks)
+}
+
+// after returns the state that checked entries make of the base state. A release can hold hundreds of dated states of
+// a hundred thousand deployments, of which its gateway reaches few, so a state takes maps of its own only once a
+// request needs it.
+func (base *snapshot) after(entries []scheduleEntry) *snapshot {
+	state := base.copied()
+	for _, entry := range entries {
+		state.apply(entry)
+	}
+	state.searchedModels = searchedModels(state.graph)
+	return state
+}
+
+// copied returns a state of the same release and records, with maps of its own.
+func (s *snapshot) copied() *snapshot {
+	return &snapshot{
+		graph: compiledGraph{
+			Authors:     maps.Clone(s.graph.Authors),
+			Deployments: maps.Clone(s.graph.Deployments),
+			Models:      maps.Clone(s.graph.Models),
+			Providers:   maps.Clone(s.graph.Providers),
+			Routes:      maps.Clone(s.graph.Routes),
+		},
+		chains: maps.Clone(s.chains), policyResults: sync.OnceValue(policy.NewCatalogResults),
+		identity: s.identity, modelSelectors: s.modelSelectors, index: s.index,
+		served: s.served, files: s.files, places: s.places, companies: s.companies,
+	}
+}
+
+// apply puts what an entry changes in place of the state's own.
+func (s *snapshot) apply(entry scheduleEntry) {
+	maps.Copy(s.graph.Authors, entry.Graph.Authors)
+	maps.Copy(s.graph.Deployments, entry.Graph.Deployments)
+	maps.Copy(s.graph.Models, entry.Graph.Models)
+	maps.Copy(s.graph.Providers, entry.Graph.Providers)
+	maps.Copy(s.graph.Routes, entry.Graph.Routes)
+	maps.Copy(s.chains, entry.Chains)
 }
 
 // priceRoutes gives each route of each deployment the prices of every meter that the deployment
@@ -159,50 +193,43 @@ func nameRoutes(routes map[string]compiledRoute) {
 	}
 }
 
-// scheduledGraph returns a graph with an entry's nodes in place of its own. An entry changes facts
-// about nodes; it never adds one or changes an ID, alias or link.
-func scheduledGraph(before, entry compiledGraph) (compiledGraph, error) {
+// keepsLinks checks that an entry changes facts about nodes alone: it adds none and changes no ID, alias or link.
+func keepsLinks(before, entry compiledGraph) error {
 	for id, author := range entry.Authors {
 		if current, ok := before.Authors[id]; !ok || !slices.Equal(author.Aliases, current.Aliases) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds author %s or changes its names", id)
+			return fmt.Errorf("a dated state adds author %s or changes its names", id)
 		}
 	}
 	for id, provider := range entry.Providers {
 		if current, ok := before.Providers[id]; !ok || !slices.Equal(provider.Aliases, current.Aliases) ||
 			!sameOptionNames(provider, current) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds provider %s or changes its names", id)
+			return fmt.Errorf("a dated state adds provider %s or changes its names", id)
 		}
 	}
 	for id, model := range entry.Models {
 		current, ok := before.Models[id]
 		if !ok || !slices.Equal(model.Aliases, current.Aliases) ||
 			model.AuthorID != current.AuthorID || !slices.Equal(model.GroupIDs, current.GroupIDs) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds model %s or changes its names or links", id)
+			return fmt.Errorf("a dated state adds model %s or changes its names or links", id)
 		}
 	}
 	for id, route := range entry.Routes {
 		if current, ok := before.Routes[id]; !ok || route.ProviderID != current.ProviderID {
-			return compiledGraph{}, fmt.Errorf("a dated state adds route %s or changes its provider", id)
+			return fmt.Errorf("a dated state adds route %s or changes its provider", id)
 		}
 	}
 	for id, deployment := range entry.Deployments {
 		current, ok := before.Deployments[id]
 		if !ok || deployment.ModelID != current.ModelID || !sameKeys(deployment.Routes, current.Routes) {
-			return compiledGraph{}, fmt.Errorf("a dated state adds deployment %s or changes its links", id)
+			return fmt.Errorf("a dated state adds deployment %s or changes its links", id)
 		}
 	}
-	return compiledGraph{
-		Authors:     overlay(before.Authors, entry.Authors),
-		Deployments: overlay(before.Deployments, entry.Deployments),
-		Models:      overlay(before.Models, entry.Models),
-		Providers:   overlay(before.Providers, entry.Providers),
-		Routes:      overlay(before.Routes, entry.Routes),
-	}, nil
+	return nil
 }
 
-// validateScheduledNodes checks a dated state's changed nodes and each deployment that reads a
-// changed model or route.
-func validateScheduledNodes(graph, entry compiledGraph, checks *valueChecks) error {
+// validateChanged checks the nodes that an entry changed in a state, and each deployment that reads a changed model,
+// route or provider.
+func (s *snapshot) validateChanged(entry compiledGraph, checks *valueChecks) error {
 	for providerID, provider := range entry.Providers {
 		if err := validateAccountOptions(providerID, provider); err != nil {
 			return err
@@ -214,50 +241,32 @@ func validateScheduledNodes(graph, entry compiledGraph, checks *valueChecks) err
 		}
 	}
 	for routeID, route := range entry.Routes {
-		if err := validateCompiledRoute(graph, routeID, route); err != nil {
+		if err := validateCompiledRoute(s.graph, routeID, route); err != nil {
 			return err
 		}
 	}
-	changed := entry.Deployments
+	changed := make(map[string]*compiledDeployment, len(entry.Deployments))
+	maps.Copy(changed, entry.Deployments)
 	if len(entry.Providers)+len(entry.Models)+len(entry.Routes) > 0 {
-		changed = make(map[string]*compiledDeployment)
-		for deploymentID, deployment := range graph.Deployments {
-			_, listed := entry.Deployments[deploymentID]
-			_, modelChanged := entry.Models[deployment.ModelID]
-			providerChanged := false
-			for routeID := range deployment.Routes {
-				_, ok := entry.Providers[graph.Routes[routeID].ProviderID]
-				providerChanged = providerChanged || ok
-			}
-			if listed || modelChanged || providerChanged || hasAnyKey(deployment.Routes, entry.Routes) {
-				changed[deploymentID] = deployment
+		for modelID, routes := range s.index.deployments {
+			_, modelChanged := entry.Models[modelID]
+			for routeID, ids := range routes {
+				_, routeChanged := entry.Routes[routeID]
+				_, providerChanged := entry.Providers[s.graph.Routes[routeID].ProviderID]
+				if modelChanged || routeChanged || providerChanged {
+					for _, id := range ids {
+						changed[id] = s.graph.Deployments[id]
+					}
+				}
 			}
 		}
 	}
 	for deploymentID, deployment := range changed {
-		if err := validateCompiledDeployment(graph, checks, deploymentID, deployment); err != nil {
+		if err := validateCompiledDeployment(s.graph, checks, deploymentID, deployment); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func overlay[T any](base, entry map[string]T) map[string]T {
-	if len(entry) == 0 {
-		return base
-	}
-	merged := maps.Clone(base)
-	maps.Copy(merged, entry)
-	return merged
-}
-
-func hasAnyKey[A, B any](left map[string]A, right map[string]B) bool {
-	for key := range left {
-		if _, ok := right[key]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 func sameKeys[A, B any](left map[string]A, right map[string]B) bool {

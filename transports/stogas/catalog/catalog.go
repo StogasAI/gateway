@@ -37,14 +37,11 @@ func stateAt(at time.Time) *snapshot {
 
 // at returns the catalog state in effect at an instant.
 func (s *snapshot) at(instant time.Time) *snapshot {
-	state := s
-	for _, entry := range s.schedule {
-		if instant.Before(entry.start) {
-			break
-		}
-		state = entry.state
+	started := sort.Search(len(s.schedule), func(i int) bool { return s.schedule[i].start.After(instant) })
+	if started == 0 {
+		return s
 	}
-	return state
+	return s.schedule[started-1].state()
 }
 
 // deploymentAvailableAt says whether a deployment serves at now: until its retirement date has

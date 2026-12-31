@@ -62,6 +62,8 @@ func outputRate(deployment Deployment) string {
 	return deployment.Pricing[billing.MeterOutputTokens][billing.RatePerMillionTokens]
 }
 
+// Each state is made when a request first needs it, whatever states were made before it: a request that started before a
+// date can read its own state after another has read the next one.
 func TestChangesApplyFromTheirStartUntilALaterEntryChangesTheNodeAgain(t *testing.T) {
 	const sol, fast = "openai-gpt-5.6-sol", "openai-gpt-5.6-sol-fast"
 	snap, err := snapshotFromCatalogBytes(catalogWithSchedule(t, []map[string]any{
@@ -83,6 +85,7 @@ func TestChangesApplyFromTheirStartUntilALaterEntryChangesTheNodeAgain(t *testin
 		output, fastOutput   string
 		promoted, fastChange bool
 	}{
+		{at: time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), output: "20", fastOutput: "10", fastChange: true},
 		{at: time.Date(2026, 10, 31, 23, 59, 59, 0, time.UTC), output: "20", fastOutput: "40"},
 		{at: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), output: "10", promoted: true, fastOutput: "40"},
 		// A date that changes another deployment leaves the promotion in effect.
@@ -143,6 +146,28 @@ func TestRequestsUseTheCatalogStateInEffect(t *testing.T) {
 	}
 }
 
+func TestAModelTakesAToolSearchFromTheDateThatGivesItOne(t *testing.T) {
+	const model, id = "glm-5.1", "chutes-glm-5.1"
+	searching := catalogNode(t, "deployments", id)
+	for _, route := range searching["routes"].(map[string]any) {
+		route.(map[string]any)["capabilities"].(map[string]any)["toolSearch"] = true
+	}
+	previous := active.Load()
+	t.Cleanup(func() { active.Store(previous) })
+	for start, searches := range map[string]bool{"2000-01-01T00:00:00Z": true, "2130-01-01T00:00:00Z": false} {
+		snap, err := snapshotFromCatalogBytes(catalogWithSchedule(t, []map[string]any{
+			{"start": start, "graph": map[string]any{"deployments": map[string]any{id: searching}}},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		active.Store(snap)
+		if SearchesTools(schemas.OpenAI, model) != searches {
+			t.Fatalf("a model that takes a tool search from %s does not say so now: want %t", start, searches)
+		}
+	}
+}
+
 // A newly approved catalog takes its place while requests are being prepared. Each of them keeps the
 // catalog that it started with, and the requests that start afterwards read the new one.
 func TestARequestKeepsTheCatalogThatItStartedWith(t *testing.T) {
@@ -199,6 +224,11 @@ func TestSnapshotValidationRejectsInvalidSchedules(t *testing.T) {
 	unreasoning["reasoning"] = "unsupported"
 	unreasoning["reasoningEfforts"] = []any{}
 	unreasoning["reasoningDefault"] = nil
+	// Deployments of the route read PDFs, and those of the provider name its option on this route.
+	formatless := catalogNode(t, "routes", "openai-responses")
+	formatless["documentFormats"] = map[string]any{"mediaTypes": []any{}, "extensions": []any{}}
+	uncovering := catalogNode(t, "providers", "openai")
+	uncovering["accountOptions"].([]any)[0].(map[string]any)["routes"] = []any{"openai-chat-completions"}
 	unnamed := promotedDeployment(t, "openai-gpt-5.6-sol")
 	unnamed["weightPrecision"] = "fp99"
 	empty := map[string]any{}
@@ -244,6 +274,20 @@ func TestSnapshotValidationRejectsInvalidSchedules(t *testing.T) {
 				"gpt-5.6-sol": unreasoning,
 			}}}},
 			message: "enables model-unsupported reasoning",
+		},
+		{
+			name: "route that its unchanged deployments contradict",
+			schedule: []map[string]any{{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"routes": map[string]any{
+				"openai-responses": formatless,
+			}}}},
+			message: "reads a document format that its route does not",
+		},
+		{
+			name: "provider that its unchanged deployments contradict",
+			schedule: []map[string]any{{"start": "2026-11-01T00:00:00Z", "graph": map[string]any{"providers": map[string]any{
+				"openai": uncovering,
+			}}}},
+			message: "account options that do not cover route openai-responses",
 		},
 		{
 			name: "value outside the policy vocabulary",

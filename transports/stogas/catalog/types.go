@@ -273,15 +273,15 @@ type snapshot struct {
 	companies map[string]company
 }
 
+// datedState is a state of a release from start on, made when a request first needs it.
 type datedState struct {
 	start time.Time
-	state *snapshot
+	state func() *snapshot
 }
 
 type compiledGraph struct {
 	Authors map[string]compiledAuthor `json:"authors"`
-	// A dated state copies the map of each kind that it changes, and deployments are the most
-	// numerous and the most often changed, so their map holds pointers.
+	// A dated state copies each map, and deployments are the most numerous, so theirs holds pointers.
 	Deployments map[string]*compiledDeployment `json:"deployments"`
 	Models      map[string]compiledModel       `json:"models"`
 	Providers   map[string]compiledProvider    `json:"providers"`

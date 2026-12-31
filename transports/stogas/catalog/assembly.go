@@ -13,9 +13,8 @@ import (
 
 // assembly builds a release at an instant out of its root and the parts in effect then.
 type assembly struct {
-	root  catalogRoot
-	parts []partFile
-	at    time.Time
+	root catalogRoot
+	at   time.Time
 	// graph holds the records of the base state, starts the position of each dated state by when it starts, and changes
 	// the records that each one changes.
 	graph   compiledGraph
@@ -32,7 +31,7 @@ type assembly struct {
 // or route that has retired keeps the day that it retired, and every path that the root
 // summarizes keeps the day that it stops serving.
 func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time.Time) (compiledCatalog, error) {
-	a := assembly{parts: named.Parts, at: at, retired: make(map[string]string), unsupported: make(map[string]bool)}
+	a := assembly{at: at, retired: make(map[string]string), unsupported: make(map[string]bool)}
 	if err := decodeStrict(rootData, &a.root); err != nil {
 		return compiledCatalog{}, fmt.Errorf("decode catalog root: %w", err)
 	}
@@ -52,7 +51,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 		a.starts[entry.Start] = position
 	}
 	a.changes = make([]compiledGraph, len(a.root.Schedule))
-	for index, file := range a.parts {
+	for index, file := range a.root.Parts {
 		if !file.inEffect(at) {
 			continue
 		}
@@ -65,7 +64,7 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 		return compiledCatalog{}, err
 	}
 	a.dropRetired()
-	paths, err := servedPaths(a.root.Summaries, a.parts)
+	paths, err := servedPaths(a.root.Summaries, a.root.Parts)
 	if err != nil {
 		return compiledCatalog{}, err
 	}
@@ -92,20 +91,35 @@ func assemble(rootData []byte, named rootFiles, files map[string][]byte, at time
 // countRecords counts the records that the root places in each part. A part's date bounds the dates of its records, so
 // a part that leaves holds no record that still serves.
 func (a *assembly) countRecords() ([]int, error) {
-	records := make([]int, len(a.parts))
-	for _, kind := range []struct {
-		name      string
-		summaries map[string]summary
-	}{{"model", a.root.Summaries.Models}, {"route", a.root.Summaries.Routes}, {"deployment", a.root.Summaries.Deployments}} {
-		for id, summary := range kind.summaries {
-			if summary.Part < 0 || summary.Part >= len(a.parts) {
-				return nil, fmt.Errorf("%s %s names no part of the root", kind.name, id)
+	records := make([]int, len(a.root.Parts))
+	place := func(name string, part int, date *string, count int) error {
+		if part < 0 || part >= len(records) {
+			return fmt.Errorf("%s names no part of the root", name)
+		}
+		through := a.root.Parts[part].Through
+		if (date != nil && !validDate(*date)) || (through != nil && (date == nil || *date > *through)) {
+			return fmt.Errorf("%s retires after its part", name)
+		}
+		records[part] += count
+		return nil
+	}
+	for id, model := range a.root.Summaries.Models {
+		if err := place("model "+id, model.Part, model.RetirementDate, 1); err != nil {
+			return nil, err
+		}
+	}
+	for id, route := range a.root.Summaries.Routes {
+		if err := place("route "+id, route.Part, route.RetirementDate, 1); err != nil {
+			return nil, err
+		}
+	}
+	for index, part := range a.root.Parts {
+		for _, list := range part.Deployments {
+			for modelID, ids := range list.Models {
+				if err := place("a deployment of model "+modelID, index, list.RetirementDate, len(ids)); err != nil {
+					return nil, err
+				}
 			}
-			date, through := summary.RetirementDate, a.parts[summary.Part].Through
-			if (date != nil && !validDate(*date)) || (through != nil && (date == nil || *date > *through)) {
-				return nil, fmt.Errorf("%s %s retires after its part", kind.name, id)
-			}
-			records[summary.Part]++
 		}
 	}
 	return records, nil
@@ -128,13 +142,11 @@ func (a *assembly) readPart(index int, data []byte, records int) error {
 	if err != nil {
 		return err
 	}
-	if len(part.Graph.Models)+len(part.Graph.Routes)+len(part.Graph.Deployments) != records {
-		return fmt.Errorf("catalog part %d omits a record", index)
+	if err := a.listed(index, deployments); err != nil {
+		return err
 	}
-	for id, deployment := range deployments {
-		if !equalDates(deployment.RetirementDate, a.root.Summaries.Deployments[id].RetirementDate) {
-			return fmt.Errorf("deployment %s retires on another date than its summary", id)
-		}
+	if len(part.Graph.Models)+len(part.Graph.Routes)+len(part.Graph.Deployments) != records {
+		return fmt.Errorf("catalog part %d holds other records than the root places there", index)
 	}
 	maps.Copy(a.graph.Models, part.Graph.Models)
 	maps.Copy(a.graph.Routes, part.Graph.Routes)
@@ -144,21 +156,53 @@ func (a *assembly) readPart(index int, data []byte, records int) error {
 		if !ok {
 			return fmt.Errorf("catalog part %d changes records from %s, which the root does not list", index, entry.Start)
 		}
-		deployments, err := a.placed(index, &part.Facts, entry.Graph)
+		changes, err := a.placed(index, &part.Facts, entry.Graph)
 		if err != nil {
 			return err
+		}
+		for id := range changes {
+			if deployments[id] == nil {
+				return fmt.Errorf("catalog part %d changes deployment %s, which it does not hold", index, id)
+			}
 		}
 		changed := &a.changes[position]
 		changed.Models = merged(changed.Models, entry.Graph.Models)
 		changed.Routes = merged(changed.Routes, entry.Graph.Routes)
-		changed.Deployments = merged(changed.Deployments, deployments)
+		changed.Deployments = merged(changed.Deployments, changes)
 	}
 	return nil
 }
 
-// placed checks that each of a part's records, or of its changes, belongs to a summary that places it there, and that
-// Stogas serves each deployment in the ways that the part says. It puts each model in all of its groups and returns the
-// deployments with the facts that the part holds once for all of them.
+// listed checks that a part holds each deployment that the root lists beside it, with the model, routes and retirement
+// date that the root says.
+func (a *assembly) listed(index int, deployments map[string]*compiledDeployment) error {
+	for _, list := range a.root.Parts[index].Deployments {
+		for modelID, ids := range list.Models {
+			for _, id := range ids {
+				deployment := deployments[id]
+				if deployment == nil {
+					return fmt.Errorf("catalog part %d omits deployment %s", index, id)
+				}
+				if _, twice := a.graph.Deployments[id]; twice {
+					return fmt.Errorf("the root lists deployment %s twice", id)
+				}
+				routed := len(deployment.Routes) == len(list.RouteIDs)
+				for _, routeID := range list.RouteIDs {
+					_, served := deployment.Routes[routeID]
+					routed = routed && served
+				}
+				if deployment.ModelID != modelID || !routed || !equalDates(deployment.RetirementDate, list.RetirementDate) {
+					return fmt.Errorf("deployment %s differs from how the root lists it", id)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// placed checks that the root places each model and route of a part's records, or of its changes, in that part, and
+// that Stogas serves each deployment in the ways that the part says. It puts each model in all of its groups and
+// returns the deployments with the facts that the part holds once for all of them.
 func (a *assembly) placed(index int, facts *partFacts, records partGraph) (map[string]*compiledDeployment, error) {
 	summaries := a.root.Summaries
 	for _, kind := range []struct {
@@ -168,7 +212,6 @@ func (a *assembly) placed(index int, facts *partFacts, records partGraph) (map[s
 	}{
 		{"model", maps.Keys(records.Models), summaries.Models},
 		{"route", maps.Keys(records.Routes), summaries.Routes},
-		{"deployment", maps.Keys(records.Deployments), summaries.Deployments},
 	} {
 		for id := range kind.ids {
 			if summary, ok := kind.in[id]; !ok || summary.Part != index {
@@ -177,7 +220,7 @@ func (a *assembly) placed(index int, facts *partFacts, records partGraph) (map[s
 		}
 	}
 	for id, deployment := range records.Deployments {
-		if deployment.Serving != a.parts[index].Serving {
+		if deployment.Serving != a.root.Parts[index].Serving {
 			return nil, fmt.Errorf("deployment %s and its part differ on how Stogas serves it", id)
 		}
 	}
@@ -191,10 +234,15 @@ func (a *assembly) placed(index int, facts *partFacts, records partGraph) (map[s
 // last route, so one that another route serves goes on through that route. It drops the routes that retired, as do its
 // dated changes.
 func (a *assembly) dropRetired() {
-	for id, summary := range a.root.Summaries.Deployments {
-		if retiredAt(summary.RetirementDate, a.at) {
-			delete(a.graph.Deployments, id)
-			a.retired[recordKey("deployment", id)] = *summary.RetirementDate
+	for _, part := range a.root.Parts {
+		for _, list := range part.Deployments {
+			if !retiredAt(list.RetirementDate, a.at) {
+				continue
+			}
+			for id := range list.ids() {
+				delete(a.graph.Deployments, id)
+				a.retired[recordKey("deployment", id)] = *list.RetirementDate
+			}
 		}
 	}
 	routes := make(map[string]bool)
@@ -221,16 +269,25 @@ func (a *assembly) dropRetired() {
 // reads. A model serves through its paths, and a group through those of its models.
 func (a *assembly) withdrawNames(paths map[string][]servedPath) {
 	summaries := a.root.Summaries
-	unserved := func(key string, part int) {
-		if _, gone := a.retired[key]; !gone && !a.parts[part].Serves() {
+	unserved := func(key string) {
+		if _, gone := a.retired[key]; !gone {
 			a.unsupported[key] = true
 		}
 	}
-	for id, summary := range summaries.Deployments {
-		unserved(recordKey("deployment", id), summary.Part)
+	for _, part := range a.root.Parts {
+		if part.Serves() {
+			continue
+		}
+		for _, list := range part.Deployments {
+			for id := range list.ids() {
+				unserved(recordKey("deployment", id))
+			}
+		}
 	}
 	for id, summary := range summaries.Routes {
-		unserved(recordKey("route", id), summary.Part)
+		if !a.root.Parts[summary.Part].Serves() {
+			unserved(recordKey("route", id))
+		}
 	}
 	served := make(map[string][]servedPath)
 	for id, model := range summaries.Models {
@@ -332,7 +389,7 @@ func readChains(data []byte, starts map[string]int) (releaseChains, error) {
 // current or retired, so that a request learns the day on which what it names stopped serving,
 // whether that was before the release loaded or after. A model that no deployment uses has one
 // path, and the routes that none uses stand under no model.
-func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]servedPath, error) {
+func servedPaths(summaries rootSummaries, parts []rootPart) (map[string][]servedPath, error) {
 	models := make(map[string]compiledModel, len(summaries.Models))
 	for id, model := range summaries.Models {
 		models[id] = compiledModel{GroupIDs: model.GroupIDs}
@@ -342,28 +399,34 @@ func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]served
 	}
 	paths := make(map[string][]servedPath, len(summaries.Models))
 	reached := make(map[string]bool, len(summaries.Routes))
-	for deploymentID, deployment := range summaries.Deployments {
-		model, ok := summaries.Models[deployment.ModelID]
-		if !ok {
-			return nil, fmt.Errorf("deployment %s names model %s, which the root does not summarize", deploymentID, deployment.ModelID)
-		}
-		for _, routeID := range deployment.RouteIDs {
-			route, ok := summaries.Routes[routeID]
-			if !ok {
-				return nil, fmt.Errorf("deployment %s names route %s, which the root does not summarize", deploymentID, routeID)
+	for _, part := range parts {
+		for _, list := range part.Deployments {
+			for _, routeID := range list.RouteIDs {
+				route, ok := summaries.Routes[routeID]
+				if !ok {
+					return nil, fmt.Errorf("the root lists deployments on route %s, which it does not summarize", routeID)
+				}
+				reached[routeID] = true
+				date := list.RetirementDate
+				if route.RetirementDate != nil && (date == nil || *route.RetirementDate < *date) {
+					date = route.RetirementDate
+				}
+				for modelID, ids := range list.Models {
+					model, ok := summaries.Models[modelID]
+					if !ok {
+						return nil, fmt.Errorf("the root lists deployments of model %s, which it does not summarize", modelID)
+					}
+					for _, deploymentID := range ids {
+						paths[modelID] = append(paths[modelID], servedPath{
+							Groups: models[modelID].GroupIDs, Selection: policy.Selection{
+								policy.AuthorKind: model.AuthorID, policy.ProviderKind: route.ProviderID, policy.RouteKind: routeID,
+								policy.ModelKind: modelID, policy.DeploymentKind: deploymentID,
+							},
+							retirementDate: date, unsupported: !part.Serves(),
+						})
+					}
+				}
 			}
-			date := deployment.RetirementDate
-			if route.RetirementDate != nil && (date == nil || *route.RetirementDate < *date) {
-				date = route.RetirementDate
-			}
-			reached[routeID] = true
-			paths[deployment.ModelID] = append(paths[deployment.ModelID], servedPath{
-				Groups: models[deployment.ModelID].GroupIDs, Selection: policy.Selection{
-					policy.AuthorKind: model.AuthorID, policy.ProviderKind: route.ProviderID, policy.RouteKind: routeID,
-					policy.ModelKind: deployment.ModelID, policy.DeploymentKind: deploymentID,
-				},
-				retirementDate: date, unsupported: !parts[deployment.Part].Serves(),
-			})
 		}
 	}
 	for id, model := range summaries.Models {
@@ -379,6 +442,19 @@ func servedPaths(summaries rootSummaries, parts []partFile) (map[string][]served
 		}
 	}
 	return paths, nil
+}
+
+// ids yields the ID of each deployment of a list.
+func (l deploymentList) ids() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, ids := range l.Models {
+			for _, id := range ids {
+				if !yield(id) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // withdrawn says why no path of some serves at a time: the last day on which one of them retired

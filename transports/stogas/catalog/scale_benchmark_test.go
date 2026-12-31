@@ -20,55 +20,56 @@ import (
 func scaleRelease(tb testing.TB, count int) testRelease {
 	tb.Helper()
 	release := testCatalogRelease(tb)
-	summaries, hashes := release.root["summaries"].(map[string]any), release.chains["graph"].(map[string]any)
-	kinds := map[string]map[string]any{}
-	for _, kind := range []string{"models", "deployments"} {
-		kinds[kind] = summaries[kind].(map[string]any)
-	}
+	models, hashes := release.root["summaries"].(map[string]any)["models"].(map[string]any), release.chains["graph"].(map[string]any)
 	templates := slices.Clone(release.parts)
 	const copiesOfModel = 4
-	for copies := 0; len(kinds["deployments"]) < count; copies++ {
-		renamed := func(kind, id string) string {
-			n := copies
-			if kind == "models" {
-				n /= copiesOfModel
-			}
-			return fmt.Sprintf("%s-copy-%04d", id, n)
-		}
+	deployments := len(hashes)
+	for copies := 0; deployments < count; copies++ {
+		deploymentCopy := func(id string) string { return fmt.Sprintf("%s-copy-%04d", id, copies) }
+		modelCopy := func(id string) string { return fmt.Sprintf("%s-copy-%04d", id, copies/copiesOfModel) }
 		for index, template := range templates {
 			named := release.root["parts"].([]any)[index].(map[string]any)
 			if named["through"] != nil || named["stogasByok"] == false && named["stogasManaged"] == false {
 				continue
 			}
-			graph := map[string]any{}
-			for kind, listed := range kinds {
-				if kind == "models" && copies%copiesOfModel != 0 {
-					continue
-				}
-				records, _ := template["graph"].(map[string]any)[kind].(map[string]any)
-				held := map[string]any{}
+			held := template["graph"].(map[string]any)
+			graph := map[string]any{"models": map[string]any{}, "deployments": map[string]any{}}
+			if records, ok := held["models"].(map[string]any); ok && copies%copiesOfModel == 0 {
 				for id, record := range records {
-					record, summary := maps.Clone(record.(map[string]any)), maps.Clone(listed[id].(map[string]any))
-					for _, value := range []map[string]any{record, summary} {
-						if kind == "models" {
-							value["aliases"] = []any{}
-						} else {
-							value["modelId"] = renamed("models", value["modelId"].(string))
-						}
-					}
+					record, summary := maps.Clone(record.(map[string]any)), maps.Clone(models[id].(map[string]any))
+					record["aliases"], summary["aliases"] = []any{}, []any{}
 					summary["part"] = len(release.parts)
-					name := renamed(kind, id)
-					held[name], listed[name] = record, summary
-					if kind == "deployments" {
-						hashes[name] = hashes[id]
-					}
+					graph["models"].(map[string]any)[modelCopy(id)], models[modelCopy(id)] = record, summary
 				}
-				graph[kind] = held
 			}
+			if records, ok := held["deployments"].(map[string]any); ok {
+				for id, record := range records {
+					record := maps.Clone(record.(map[string]any))
+					record["modelId"] = modelCopy(record["modelId"].(string))
+					graph["deployments"].(map[string]any)[deploymentCopy(id)], hashes[deploymentCopy(id)] = record, hashes[id]
+					deployments++
+				}
+			}
+			var lists []any
+			for _, list := range named["deployments"].([]any) {
+				list := maps.Clone(list.(map[string]any))
+				copied := map[string]any{}
+				for modelID, ids := range list["models"].(map[string]any) {
+					named := []any{}
+					for _, id := range ids.([]any) {
+						named = append(named, deploymentCopy(id.(string)))
+					}
+					copied[modelCopy(modelID)] = named
+				}
+				list["models"] = copied
+				lists = append(lists, list)
+			}
+			copied := maps.Clone(named)
+			copied["deployments"] = lists
 			release.parts = append(release.parts, map[string]any{
 				"schema": template["schema"], "facts": template["facts"], "graph": graph, "schedule": []any{},
 			})
-			release.root["parts"] = append(release.root["parts"].([]any), maps.Clone(named))
+			release.root["parts"] = append(release.root["parts"].([]any), copied)
 		}
 	}
 	return release
@@ -88,7 +89,7 @@ func BenchmarkCatalogScaleDatedStates(b *testing.B) {
 	for _, states := range []int{0, 8, 32} {
 		b.Run(fmt.Sprint(states), func(b *testing.B) {
 			release := scaleRelease(b, 10000)
-			ids := slices.Sorted(maps.Keys(release.root["summaries"].(map[string]any)["deployments"].(map[string]any)))
+			ids := slices.Sorted(maps.Keys(release.chains["graph"].(map[string]any)))
 			ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.Contains(id, "-copy-") })
 			schedule := func(file map[string]any, entry map[string]any) {
 				file["schedule"] = append(file["schedule"].([]any), entry)
@@ -97,8 +98,7 @@ func BenchmarkCatalogScaleDatedStates(b *testing.B) {
 				id := ids[n]
 				start := time.Date(2130, time.January, 1+n, 0, 0, 0, 0, time.UTC).Format(time.RFC3339)
 				schedule(release.root, map[string]any{"start": start, "summaries": map[string]any{}})
-				part := release.parts[release.summary("deployments", id)["part"].(int)]
-				record := part["graph"].(map[string]any)["deployments"].(map[string]any)[id]
+				part, record := release.part("deployments", id), release.record("deployments", id)
 				schedule(part, map[string]any{"start": start, "graph": map[string]any{"deployments": map[string]any{id: record}}})
 				schedule(release.chains, map[string]any{"start": start, "graph": map[string]any{id: release.chains["graph"].(map[string]any)[id]}})
 			}

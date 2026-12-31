@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"iter"
 	"maps"
 	"os"
 	"reflect"
@@ -141,12 +142,70 @@ func testCatalogRelease(tb testing.TB) testRelease {
 	return release
 }
 
+// summary is the root's summary of a model or route.
 func (r testRelease) summary(kind, id string) map[string]any {
 	return r.root["summaries"].(map[string]any)[kind].(map[string]any)[id].(map[string]any)
 }
 
-// part is the part where the summary of a model, route or deployment places it.
+// lists yields each list of deployments of the root with the position of its part.
+func (r testRelease) lists() iter.Seq2[int, map[string]any] {
+	return func(yield func(int, map[string]any) bool) {
+		for position, part := range r.root["parts"].([]any) {
+			for _, list := range part.(map[string]any)["deployments"].([]any) {
+				if !yield(position, list.(map[string]any)) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// list is the list in which the root names a deployment, with the position of its part.
+func (r testRelease) list(id string) (int, map[string]any) {
+	for position, list := range r.lists() {
+		for _, ids := range list["models"].(map[string]any) {
+			if slices.Contains(ids.([]any), any(id)) {
+				return position, list
+			}
+		}
+	}
+	panic("the root lists no deployment " + id)
+}
+
+// unlist takes a deployment out of its list and returns a list of its own like it.
+func (r testRelease) unlist(id string) map[string]any {
+	_, list := r.list(id)
+	own := maps.Clone(list)
+	for modelID, ids := range list["models"].(map[string]any) {
+		if at := slices.Index(ids.([]any), any(id)); at >= 0 {
+			list["models"].(map[string]any)[modelID] = slices.Delete(ids.([]any), at, at+1)
+			own["models"] = map[string]any{modelID: []any{id}}
+		}
+	}
+	return own
+}
+
+// addList adds a list of deployments beside the part at a position.
+func (r testRelease) addList(position int, list map[string]any) {
+	part := r.root["parts"].([]any)[position].(map[string]any)
+	part["deployments"] = append(part["deployments"].([]any), list)
+}
+
+// setDate makes a deployment retire on a date, in its record and in the root.
+func (r testRelease) setDate(id, date string) {
+	r.record("deployments", id)["retirementDate"] = date
+	position, _ := r.list(id)
+	own := r.unlist(id)
+	own["retirementDate"] = date
+	r.addList(position, own)
+}
+
+// part is the part where the root places a model, route or deployment.
 func (r testRelease) part(kind, id string) map[string]any {
+	if kind == "deployments" {
+		position, _ := r.list(id)
+		return r.parts[position]
+	}
 	return r.parts[int(r.summary(kind, id)["part"].(float64))]
 }
 
@@ -463,10 +522,10 @@ func TestListedRecordsAreNeverUnknown(t *testing.T) {
 		}
 		type record struct {
 			Aliases, GroupIDs, ParentIDs []string
-			AuthorID, ModelID            string
-			RetirementDate               *string
+			AuthorID                     string
 		}
 		var listed struct {
+			Parts     []rootPart
 			Summaries map[string]map[string]record
 		}
 		if err := json.Unmarshal(root, &listed); err != nil {
@@ -481,14 +540,23 @@ func TestListedRecordsAreNeverUnknown(t *testing.T) {
 				within(listed.Summaries["groups"][id].ParentIDs)
 			}
 		}
-		for _, deployment := range listed.Summaries["deployments"] {
-			model := listed.Summaries["models"][deployment.ModelID]
-			offered["model:"+deployment.ModelID], offered["author:"+model.AuthorID] = true, true
-			within(model.GroupIDs)
-			if deployment.RetirementDate != nil {
-				dates[*deployment.RetirementDate] = true
+		deployments := make(map[string]record)
+		for _, part := range listed.Parts {
+			for _, list := range part.Deployments {
+				for modelID := range list.Models {
+					model := listed.Summaries["models"][modelID]
+					offered["model:"+modelID], offered["author:"+model.AuthorID] = true, true
+					within(model.GroupIDs)
+				}
+				for id := range list.ids() {
+					deployments[id] = record{}
+				}
+				if list.RetirementDate != nil {
+					dates[*list.RetirementDate] = true
+				}
 			}
 		}
+		listed.Summaries["deployments"] = deployments
 		retirements := slices.Sorted(maps.Keys(dates))
 		for _, day := range []string{retirements[0], retirements[len(retirements)/2], retirements[len(retirements)-1]} {
 			ends, err := time.Parse(time.DateOnly, day)
@@ -584,27 +652,31 @@ func TestUnservedSelectionNamesRetirementFirst(t *testing.T) {
 func TestDeploymentOutlivesOneOfItsRoutes(t *testing.T) {
 	release := testCatalogRelease(t)
 	const retiring, staying = "openai-chat-completions", "openai-responses"
-	deploymentID := ""
-	for id, raw := range release.root["summaries"].(map[string]any)["deployments"].(map[string]any) {
-		routes, _ := release.record("deployments", id)["routes"].(map[string]any)
-		if raw.(map[string]any)["retirementDate"] == nil && routes[retiring] != nil && routes[staying] != nil {
-			deploymentID = id
-			break
-		}
-	}
-	if deploymentID == "" {
-		t.Fatalf("no live deployment is served by both %s and %s", retiring, staying)
-	}
 	// The build dates the route, and each deployment that only the route serves.
 	date := "2127-06-01"
 	release.summary("routes", retiring)["retirementDate"] = date
 	release.record("routes", retiring)["retirementDate"] = date
-	for id, raw := range release.root["summaries"].(map[string]any)["deployments"].(map[string]any) {
-		routes, _ := release.record("deployments", id)["routes"].(map[string]any)
-		if _, only := routes[retiring]; only && len(routes) == 1 && raw.(map[string]any)["retirementDate"] == nil {
-			raw.(map[string]any)["retirementDate"] = date
-			release.record("deployments", id)["retirementDate"] = date
+	deploymentID := ""
+	for _, list := range release.lists() {
+		routes := list["routeIds"].([]any)
+		if list["retirementDate"] != nil || !slices.Contains(routes, any(retiring)) {
+			continue
 		}
+		for _, ids := range list["models"].(map[string]any) {
+			for _, id := range ids.([]any) {
+				if slices.Contains(routes, any(staying)) {
+					deploymentID = id.(string)
+				} else if len(routes) == 1 {
+					release.record("deployments", id.(string))["retirementDate"] = date
+				}
+			}
+		}
+		if len(routes) == 1 {
+			list["retirementDate"] = date
+		}
+	}
+	if deploymentID == "" {
+		t.Fatalf("no live deployment is served by both %s and %s", retiring, staying)
 	}
 	root, files := release.files(t)
 	after := time.Date(2127, time.June, 2, 12, 0, 0, 0, time.UTC)
@@ -752,25 +824,91 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		change  func(testRelease)
 		message string
 	}{
-		"a record in another part": {func(r testRelease) {
-			r.summary("deployments", "chutes-kimi-k3")["part"] = 1
+		"a model in another part": {func(r testRelease) {
+			for id := range r.parts[0]["graph"].(map[string]any)["models"].(map[string]any) {
+				r.summary("models", id)["part"] = 1
+				return
+			}
 		}, "places elsewhere"},
-		"a missing record": {func(r testRelease) {
+		"a missing model": {func(r testRelease) {
+			delete(r.records("models", "gpt-6-luna"), "gpt-6-luna")
+		}, "holds other records"},
+		"a missing deployment": {func(r testRelease) {
 			delete(r.records("deployments", deployment), deployment)
-		}, "omits a record"},
+		}, "omits deployment " + deployment},
+		"a deployment that the root lists beside another part": {func(r testRelease) {
+			position, _ := r.list(deployment)
+			r.addList((position+1)%2, r.unlist(deployment))
+		}, "omits deployment " + deployment},
+		"a deployment that the root does not list": {func(r testRelease) {
+			r.unlist(deployment)
+		}, "holds other records"},
+		"a deployment that the root lists twice beside its part": {func(r testRelease) {
+			position, _ := r.list(deployment)
+			own := r.unlist(deployment)
+			r.addList(position, own)
+			r.addList(position, own)
+		}, "holds other records"},
+		"a deployment that two parts hold": {func(r testRelease) {
+			// The other part holds the chutes deployment under the ID of the first.
+			first, _ := r.list("openai-gpt-5.6-sol")
+			position, _ := r.list("chutes-kimi-k3")
+			if first == position {
+				t.Fatal("one part holds both deployments")
+			}
+			own := r.unlist("chutes-kimi-k3")
+			records := r.parts[position]["graph"].(map[string]any)["deployments"].(map[string]any)
+			records["openai-gpt-5.6-sol"] = records["chutes-kimi-k3"]
+			delete(records, "chutes-kimi-k3")
+			own["models"] = map[string]any{"kimi-k3": []any{"openai-gpt-5.6-sol"}}
+			r.addList(position, own)
+		}, "lists deployment openai-gpt-5.6-sol twice"},
+		"a deployment of another model than the root says": {func(r testRelease) {
+			r.record("deployments", deployment)["modelId"] = "gpt-5.6-sol"
+		}, "differs from how the root lists it"},
+		"a deployment on other routes than the root says": {func(r testRelease) {
+			routes := r.record("deployments", deployment)["routes"].(map[string]any)
+			for id, route := range routes {
+				delete(routes, id)
+				routes["openai-responses"] = route
+				break
+			}
+		}, "differs from how the root lists it"},
+		"a deployment on more routes than the root says": {func(r testRelease) {
+			routes := r.record("deployments", deployment)["routes"].(map[string]any)
+			for _, route := range routes {
+				routes["openai-responses"] = route
+				break
+			}
+		}, "differs from how the root lists it"},
+		"deployments of a model that the root does not summarize": {func(r testRelease) {
+			own := r.unlist(unsupportedDeployment)
+			own["models"] = map[string]any{"unlisted": []any{unsupportedDeployment}}
+			r.addList(len(r.parts)-1, own)
+		}, "deployments of model unlisted, which it does not summarize"},
+		"deployments on a route that the root does not summarize": {func(r testRelease) {
+			own := r.unlist(unsupportedDeployment)
+			own["routeIds"] = []any{"unlisted"}
+			r.addList(len(r.parts)-1, own)
+		}, "deployments on route unlisted, which it does not summarize"},
 		"a summary without a part": {func(r testRelease) {
 			r.summary("models", "deepseek-v4-flash-0423")["part"] = len(r.parts)
 		}, "names no part"},
 		"a record that retires after its part": {func(r testRelease) {
-			r.summary("deployments", deployment)["retirementDate"] = "2128-03-12"
-			r.record("deployments", deployment)["retirementDate"] = "2128-03-12"
+			r.setDate(deployment, "2128-03-12")
+		}, "retires after its part"},
+		"deployments with an impossible date": {func(r testRelease) {
+			r.setDate(deployment, "2127-02-29")
 		}, "retires after its part"},
 		"a record that never retires in a dated part": {func(r testRelease) {
 			delete(r.summary("routes", "azure-responses"), "retirementDate")
 		}, "retires after its part"},
-		"a deployment whose date differs from its summary": {func(r testRelease) {
+		"a deployment with another date than the root says": {func(r testRelease) {
 			r.record("deployments", deployment)["retirementDate"] = "2128-03-10"
-		}, "another date than its summary"},
+		}, "differs from how the root lists it"},
+		"a deployment without the date that the root says": {func(r testRelease) {
+			delete(r.record("deployments", deployment), "retirementDate")
+		}, "differs from how the root lists it"},
 		"a deployment that Stogas serves in other ways than its part": {func(r testRelease) {
 			r.record("deployments", deployment)["stogasManaged"] = true
 		}, "differ on how Stogas serves it"},
@@ -783,7 +921,8 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		}, "but Stogas does not serve it"},
 		"a deployment served with Stogas's own account where the gateway holds none": {func(r testRelease) {
 			// Every record of the part says so, as a build would write it.
-			r.root["parts"].([]any)[int(r.summary("deployments", deployment)["part"].(float64))].(map[string]any)["stogasManaged"] = true
+			position, _ := r.list(deployment)
+			r.root["parts"].([]any)[position].(map[string]any)["stogasManaged"] = true
 			for _, record := range r.records("deployments", deployment) {
 				record.(map[string]any)["stogasManaged"] = true
 			}
@@ -843,6 +982,16 @@ func TestReleaseRefusesFilesThatDifferFromTheRoot(t *testing.T) {
 		"a change that the root does not list": {func(r testRelease) {
 			r.parts[0]["schedule"] = []any{map[string]any{"start": "2027-01-01T00:00:00Z", "graph": map[string]any{}}}
 		}, "does not list"},
+		"a change of a deployment that its part does not hold": {func(r testRelease) {
+			const start = "2130-01-01T00:00:00Z"
+			position, _ := r.list(deployment)
+			record := maps.Clone(r.record("deployments", deployment))
+			r.root["schedule"] = append(r.root["schedule"].([]any), map[string]any{"start": start, "summaries": map[string]any{}})
+			part := r.parts[position]
+			part["schedule"] = append(part["schedule"].([]any), map[string]any{
+				"start": start, "graph": map[string]any{"deployments": map[string]any{"unlisted": record}},
+			})
+		}, "changes deployment unlisted, which it does not hold"},
 		"another part schema": {func(r testRelease) {
 			r.parts[1]["schema"] = "stogas.catalog.part.v8"
 		}, "unsupported"},
