@@ -1,0 +1,19 @@
+diff --git a/arch/x86/coco/sev/core.c b/arch/x86/coco/sev/core.c
+--- a/arch/x86/coco/sev/core.c
++++ b/arch/x86/coco/sev/core.c
+@@ -2054,7 +2054,14 @@ void __init snp_secure_tsc_init(void)
+ 	/* Extract the GUEST TSC MHZ from BIT[17:0], rest is reserved space */
+ 	tsc_freq_mhz &= GENMASK_ULL(17, 0);
+ 
+-	snp_tsc_freq_khz = SNP_SCALE_TSC_FREQ(tsc_freq_mhz * 1000, secrets->tsc_factor);
++	/*
++	 * The firmware takes a host's TSC to run TSC_FACTOR below its nominal
++	 * frequency, as spread-spectrum clocking makes it, and speeds up the
++	 * guest's TSC to match. Hosts here have no such clocking, so the
++	 * guest's TSC really runs at GUEST_TSC_FREQ. Lowering that by
++	 * TSC_FACTOR would make the guest's clock run 0.2% fast.
++	 */
++	snp_tsc_freq_khz = tsc_freq_mhz * 1000;
+ 
+ 	x86_platform.calibrate_cpu = securetsc_get_tsc_khz;
+ 	x86_platform.calibrate_tsc = securetsc_get_tsc_khz;

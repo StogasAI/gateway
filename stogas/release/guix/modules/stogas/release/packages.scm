@@ -132,7 +132,8 @@
                              (version-major version) ".x/linux-" version
                              ".tar.xz"))
          (sha256 (base16-string->bytevector (pin "linux" "sha256")))
-         (patches (map patch-file '("linux-snp-ap-init.patch"
+         (patches (map patch-file '("linux-secure-tsc-frequency.patch"
+                                    "linux-snp-ap-init.patch"
                                     "linux-virtio-shadow-flags.patch")))
          (patch-flags '("-p1" "--fuzz=0"))))
       (arguments
