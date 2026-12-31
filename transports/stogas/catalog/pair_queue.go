@@ -49,7 +49,7 @@ func RefusalCause(err error, otherwise FailureCause) FailureCause {
 	switch {
 	case errors.Is(err, billing.ErrByokTarget):
 		return PairFailure
-	case errors.Is(err, billing.ErrInsufficientBalance):
+	case errors.Is(err, billing.ErrInsufficientBalance), errors.Is(err, billing.ErrBalanceHeld):
 		return BalanceFailure
 	case refuserOf(err) != billing.RefusedBy{}:
 		return PolicyFailure

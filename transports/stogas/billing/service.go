@@ -89,7 +89,7 @@ type authorizeRow struct {
 	UpstreamByokBinding     *string
 	ConfigCurrent           bool
 	// WaitMS is how long an admitted request waits to start, or how long a
-	// refusal lasts. A refusal without it never ends by waiting.
+	// refusal lasts: nil when it never ends, and neverFits.
 	WaitMS *int64
 	// RequestsPerSecond is the organization's platform rate, which results that
 	// checked it report.
@@ -509,7 +509,7 @@ func PairRefused(err error) bool {
 		return false
 	}
 	switch refusal {
-	case ErrInsufficientBalance, ErrByok, ErrByokRequired, ErrByokTarget, errByokNotAllowed:
+	case ErrInsufficientBalance, ErrBalanceHeld, ErrByok, ErrByokRequired, ErrByokTarget, errByokNotAllowed:
 		return true
 	}
 	// Other policy results are limits, except a disabled or expired scope that
@@ -778,11 +778,14 @@ func refusedBy(result string, id, limit, each *string) RefusedBy {
 
 func authorizationResultError(result string, waitMS *int64, by RefusedBy) error {
 	if refusal := databaseRefusals[result]; refusal != nil {
+		if refusal == ErrInsufficientBalance && waitMS != nil {
+			refusal = ErrBalanceHeld
+		}
 		var err error = refusal
 		if by != (RefusedBy{}) {
 			err = policyRefusal(refusal, by, waitMS)
 		}
-		if refusal.statusCode == 429 && waitMS != nil {
+		if waitMS != nil && *waitMS != neverFits {
 			// A reset can be up to 1,000 years away, past the longest Duration.
 			delay := time.Duration(math.MaxInt64)
 			if *waitMS < int64(delay/time.Millisecond) {

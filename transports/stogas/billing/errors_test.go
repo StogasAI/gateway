@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
@@ -86,17 +87,18 @@ func TestRefusalsNameTheirPolicyAndLimit(t *testing.T) {
 	}
 }
 
-// A coding agent shows its user only the message, so a wait that no client sits out by itself stands
-// there. In a bubble, time starts at midnight UTC on January 1, 2000.
-func TestLimitRefusalsSayWhenToRetry(t *testing.T) {
+// A coding agent shows its user only the message, so it says what a retry can expect, except a wait
+// that clients sit out by themselves. In a bubble, time starts at midnight UTC on January 1, 2000.
+func TestLimitRefusalsSayWhatARetryCanExpect(t *testing.T) {
 	const minute, day = int64(60_000), int64(86_400_000)
 	id, limit, wait := "01a2a036-6561-77c1-98e0-c7bf45db905e", "monthly", func(ms int64) *int64 { return &ms }
 	for name, refused := range map[string]struct {
 		wait  *int64
 		retry string
 	}{
-		"waiting does not help":              {nil, ""},
-		"running requests hold the rest":     {wait(0), ""},
+		"a limit that never resets":          {nil, ". It does not reset."},
+		"a request above the whole limit":    {wait(neverFits), ". This request alone could exceed the whole limit. Send a smaller one, or raise the limit."},
+		"running requests hold the rest":     {wait(0), ". Running requests hold the rest of it. Retry when they finish."},
 		"clients wait a minute themselves":   {wait(minute), ""},
 		"a reset at midnight":                {wait(31 * day), ". Retry after Feb 1, 2000, 00:00 UTC."},
 		"a clock behind PostgreSQL's":        {wait(31*day - 40), ". Retry after Feb 1, 2000, 00:00 UTC."},
@@ -106,7 +108,7 @@ func TestLimitRefusalsSayWhenToRetry(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				// Only a limit's refusal names a time.
+				// Only a limit's refusal says so.
 				for result, test := range map[string]struct {
 					by      RefusedBy
 					message string
@@ -115,12 +117,35 @@ func TestLimitRefusalsSayWhenToRetry(t *testing.T) {
 					"folder_token_limit":    {refusedBy("folder_token_limit", &id, &limit, nil), `Folder token limit "monthly" exceeded` + refused.retry},
 					"platform_rate_limited": {RefusedBy{}, ErrPlatformRateLimit.Message},
 				} {
+					err := authorizationResultError(result, refused.wait, test.by)
 					var public *RequestError
-					if err := authorizationResultError(result, refused.wait, test.by); !errors.As(err, &public) || public.Message != test.message {
+					if !errors.As(err, &public) || public.Message != test.message {
 						t.Fatalf("message = %q, want %q", public.Message, test.message)
+					}
+					// Whatever its status, a refusal has Retry-After when its wait ends.
+					var retry interface{ RetryAfter() time.Duration }
+					ends := refused.wait != nil && *refused.wait != neverFits
+					if errors.As(err, &retry) != ends || ends && retry.RetryAfter() < 0 {
+						t.Fatalf("%s has Retry-After: %t", result, !ends)
 					}
 				}
 			})
 		})
+	}
+}
+
+// Credit that running requests hold comes back, so that refusal asks for a retry instead of funds
+// alone. Another pair can cost less in both cases.
+func TestBalanceRefusalsSayWhetherRunningRequestsHoldTheRest(t *testing.T) {
+	held := int64(0)
+	for _, test := range []struct {
+		wait *int64
+		want *RequestError
+	}{{nil, ErrInsufficientBalance}, {&held, ErrBalanceHeld}} {
+		err := authorizationResultError("insufficient_balance", test.wait, RefusedBy{})
+		var retry interface{ RetryAfter() time.Duration }
+		if !errors.Is(err, test.want) || errors.As(err, &retry) != (test.wait != nil) || !PairRefused(err) {
+			t.Fatalf("refusal = %v, want %v", err, test.want)
+		}
 	}
 }

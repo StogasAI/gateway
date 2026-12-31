@@ -65,8 +65,7 @@ func (e *PolicyRefusal) Unwrap() error { return e.RequestError }
 // policyRefusal says who refused. Its message names the limit, which the error code cannot, as in
 // `Folder token limit "daily" for each member exceeded`: a scope can have several limits of one
 // kind. The policy's ID is for the request record alone, because a caller may not read which
-// policies its key has. The message also says when a retry can pass, if waitMS is longer than a
-// client waits by itself, because a coding agent shows its user nothing else.
+// policies its key has.
 func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRefusal {
 	if by.Limit != "" {
 		name := ` "` + by.Limit + `"`
@@ -74,13 +73,30 @@ func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRe
 			name += " for each " + by.Each
 		}
 		named := *refusal
-		named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded"
-		if waitMS != nil && *waitMS > time.Minute.Milliseconds() {
-			named.Message += ". Retry after " + minuteAfter(time.Now(), *waitMS) + "."
-		}
+		named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded" + retryAdvice(refusal, waitMS)
 		refusal = &named
 	}
 	return &PolicyRefusal{refusal, by}
+}
+
+// neverFits is PostgreSQL's wait for a request that alone needs more than the whole limit.
+const neverFits = -1
+
+// retryAdvice ends the message of a limit's refusal with what a retry can expect, because a coding
+// agent shows its user nothing else. Clients sit out a wait of up to a minute by themselves, and a
+// limit of concurrent requests already says what it waits for.
+func retryAdvice(refusal *RequestError, waitMS *int64) string {
+	switch {
+	case waitMS == nil:
+		return ". It does not reset."
+	case *waitMS == neverFits:
+		return ". This request alone could exceed the whole limit. Send a smaller one, or raise the limit."
+	case *waitMS == 0 && !strings.HasSuffix(refusal.Code, "_concurrency_limit"):
+		return ". Running requests hold the rest of it. Retry when they finish."
+	case *waitMS > time.Minute.Milliseconds():
+		return ". Retry after " + minuteAfter(time.Now(), *waitMS) + "."
+	}
+	return ""
 }
 
 // minuteAfter names the first whole minute at which a wait from now is over. PostgreSQL's clock
@@ -104,6 +120,8 @@ var (
 	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key", 401}
 	ErrAPIKeyOldSecret     = &RequestError{"key_secret_replaced", "This API key's secret was replaced. Copy the current secret from the dashboard.", 401}
 	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization to retry this request.", 402}
+	// ErrBalanceHeld is the same refusal while running requests hold what the balance lacks.
+	ErrBalanceHeld         = &RequestError{"insufficient_balance", "Insufficient credit. Running requests hold the rest of it. Retry when they finish, or add funds to your organization.", 402}
 	ErrRateLimit           = &RequestError{"rate_limit_exceeded", "Too many requests. Wait before retrying.", 429}
 	ErrPlatformRateLimit   = &RequestError{"platform_rate_limited", "The organization's requests exceed its platform request rate. Wait before retrying.", 429}
 	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "The API key's settings changed before this request could go to its next provider. Send it again.", 503}

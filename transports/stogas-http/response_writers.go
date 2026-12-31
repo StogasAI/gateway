@@ -243,10 +243,13 @@ func billingErrorResponse(err error) errorResponse {
 	if errors.As(err, &retry) {
 		response.retryAfter = spreadRetryAfter(retry.RetryAfter())
 	}
-	// SDKs retry a 429 within seconds unless told not to. openai-node honors
+	// SDKs retry a 429 within seconds unless told not to, and a 402, which a
+	// spend limit or the balance answers, only when told to. openai-node honors
 	// Retry-After only up to a minute and otherwise retries sooner, and
 	// Anthropic's SDKs honor any length, so a longer wait would be retried in
 	// vain or hold the caller. A per-minute window never waits longer.
-	response.final = apiErr.StatusCode == http.StatusTooManyRequests && (retry == nil || retry.RetryAfter() > time.Minute)
+	soon := retry != nil && retry.RetryAfter() <= time.Minute
+	response.final = apiErr.StatusCode == http.StatusTooManyRequests && !soon
+	response.retry = apiErr.StatusCode == http.StatusPaymentRequired && soon
 	return response
 }

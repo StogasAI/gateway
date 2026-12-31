@@ -14,35 +14,36 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-type retryableBillingTestError struct{ delay time.Duration }
-
-func (e retryableBillingTestError) Error() string             { return billing.ErrRateLimit.Error() }
-func (e retryableBillingTestError) Unwrap() error             { return billing.ErrRateLimit }
-func (e retryableBillingTestError) RetryAfter() time.Duration { return e.delay }
-
 func TestBillingRefusalsTellClientsWhenToRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name, retry string
 		err         error
 		want        []string
 	}{
-		{"short wait", "", retryableBillingTestError{25 * time.Millisecond}, []string{"1", "2"}},
-		{"one second", "", retryableBillingTestError{time.Second}, []string{"1", "2"}},
-		{"just over a second", "", retryableBillingTestError{time.Second + time.Nanosecond}, []string{"2", "3"}},
-		{"under a minute", "", retryableBillingTestError{59 * time.Second}, []string{"59", "60"}},
-		{"a minute", "", retryableBillingTestError{59*time.Second + time.Millisecond}, []string{"60"}},
-		{"over a minute", "false", retryableBillingTestError{90 * time.Second}, []string{"90"}},
+		{"short wait", "", waitRefusal{billing.ErrRateLimit, 25 * time.Millisecond}, []string{"1", "2"}},
+		{"one second", "", waitRefusal{billing.ErrRateLimit, time.Second}, []string{"1", "2"}},
+		{"just over a second", "", waitRefusal{billing.ErrRateLimit, time.Second + time.Nanosecond}, []string{"2", "3"}},
+		{"under a minute", "", waitRefusal{billing.ErrRateLimit, 59 * time.Second}, []string{"59", "60"}},
+		{"a minute", "", waitRefusal{billing.ErrRateLimit, 59*time.Second + time.Millisecond}, []string{"60"}},
+		{"over a minute", "false", waitRefusal{billing.ErrRateLimit, 90 * time.Second}, []string{"90"}},
 		{"no wait", "false", billing.ErrRateLimit, []string{""}},
+		// SDKs repeat a 402 only when they are told to.
+		{"payment, short wait", "true", waitRefusal{billing.ErrBalanceHeld, 0}, []string{"1", "2"}},
+		{"payment, a minute", "true", waitRefusal{billing.ErrBalanceHeld, time.Minute}, []string{"60"}},
+		{"payment, over a minute", "false", waitRefusal{billing.ErrBalanceHeld, time.Hour}, []string{"3600"}},
+		{"payment, no wait", "false", billing.ErrInsufficientBalance, []string{""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seen := map[string]bool{}
+			refusal, _ := errors.AsType[*billing.RequestError](tc.err)
+			kind := map[int]string{402: "billing_error", 429: "rate_limit_error"}[refusal.StatusCode()]
 			// Each wait of a spread is missed by all 64 draws with chance 2⁻⁶⁴.
 			for range 64 {
 				ctx := newTestRequest(t)
 				s := &Server{}
 				s.writeBillingError(ctx, fmt.Errorf("internal detail: %w", tc.err))
 				header := ctx.writer.Header()
-				if testResponse(ctx).Code != 429 || header.Get("X-Should-Retry") != tc.retry {
+				if testResponse(ctx).Code != refusal.StatusCode() || header.Get("X-Should-Retry") != tc.retry {
 					t.Fatalf("response = %d %s, X-Should-Retry = %q", testResponse(ctx).Code, testResponse(ctx).Body.Bytes(), header.Get("X-Should-Retry"))
 				}
 				seen[header.Get("Retry-After")] = true
@@ -52,7 +53,7 @@ func TestBillingRefusalsTellClientsWhenToRetry(t *testing.T) {
 				if err := json.Unmarshal(testResponse(ctx).Body.Bytes(), &body); err != nil {
 					t.Fatal(err)
 				}
-				if body.Error.Code != "rate_limit_exceeded" || body.Error.Type != "rate_limit_error" || body.Error.Message != billing.ErrRateLimit.Message {
+				if body.Error.Code != refusal.Code || body.Error.Type != kind || body.Error.Message != refusal.Message {
 					t.Fatalf("wrong public error: %s", testResponse(ctx).Body.Bytes())
 				}
 			}
