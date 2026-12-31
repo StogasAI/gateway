@@ -153,6 +153,7 @@ type processingBody struct {
 	Screening      *screeningconfig.Config `json:"screening"`
 	Instructions   *Instructions           `json:"instructions"`
 	PromptCaching  string                  `json:"promptCaching"`
+	Padding        string                  `json:"padding"`
 	Pacing         *struct {
 		IntervalMilliseconds *int `json:"intervalMilliseconds"`
 	} `json:"pacing"`
@@ -445,7 +446,7 @@ func compileProcessing(raw []byte) (*Processing, error) {
 	if err := setting.Decode(raw, &doc); err != nil {
 		return nil, err
 	}
-	result := &Processing{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, PromptCaching: doc.PromptCaching, Screening: doc.Screening, Instructions: doc.Instructions}
+	result := &Processing{Classification: doc.Classification, TextExtraction: doc.TextExtraction, Export: doc.Export, PromptCaching: doc.PromptCaching, Padding: doc.Padding, Screening: doc.Screening, Instructions: doc.Instructions}
 	// An empty pacing paces nothing, as an empty redaction redacts nothing, and replaces defaults.
 	if set := doc.Pacing; set != nil {
 		result.Pacing = &Pacing{}

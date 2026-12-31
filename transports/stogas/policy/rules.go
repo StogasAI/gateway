@@ -139,7 +139,7 @@ func compileRule(name string, document ruleDocument, processing map[[64]byte]*Pr
 	// One fallback count, one total wait and one reply apply to every candidate, so only a
 	// condition on the request may set them.
 	if rule.When != nil && rule.When.reads&^readsRequest != 0 && rule.Value.settings&requestWidePermissions != 0 {
-		return rule, setting.At("when", "A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing cannot read what differs by deployment: %s", factsOfDeployments())
+		return rule, setting.At("when", "A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing cannot read what differs by deployment: %s", factsOfDeployments())
 	}
 	if document.source.Encrypted() {
 		// Its condition and readable settings can be evaluated without the
@@ -288,9 +288,9 @@ type ReportOnlyRule struct {
 // themselves.
 const reportSettings = accessUnits | permissionNodes | permissionFilter | permissionDropParameters
 
-// One order, fallback count and order, total wait and pacing of the reply apply to every
-// candidate of a request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPacing
+// One order, fallback count and order, total wait, and padding and pacing of the reply apply to
+// every candidate of a request. Each call's output idle wait and retries come from its own pair.
+const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPadding | permissionPacing
 
 // settingsMask turns sections into the kinds of setting that combine. A processing
 // section is one kind, encrypted or not.

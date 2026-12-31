@@ -82,6 +82,7 @@ func TestSettingsNeedTheirPermissions(t *testing.T) {
 		permission Permission
 		config     string
 	}{
+		"padding":                   {permissionPadding, `{"padding":"off"}`},
 		"pacing":                    {permissionPacing, `{"pacing":{"intervalMilliseconds":100}}`},
 		"screening":                 {permissionScreening, `{"screening":{"services":[{"url":"https://check.example/"}]}}`},
 		"instructions":              {permissionInstructions, `{"instructions":{"text":"Be careful."}}`},

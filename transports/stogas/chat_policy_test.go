@@ -110,7 +110,7 @@ func TestSDKDefaultsAreAcceptedAcrossProvidersAndInterfaces(t *testing.T) {
 		{"Anthropic Responses", true, "deployment:anthropic-claude-sonnet-4-6"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// Every stream is padded, so every deployment takes a client's word on it.
+			// The gateway pads the stream itself, so every deployment takes a client's word on it.
 			for _, fields := range []string{"", `,"stream":true,"stream_options":{"include_obfuscation":true}`, `,"stream":true,"stream_options":{"include_obfuscation":false}`} {
 				var err error
 				if tc.responses {
@@ -2544,8 +2544,8 @@ func TestOpenAIAllowedToolsChoiceReachesProviderWireExactly(t *testing.T) {
 	}
 }
 
-// OpenAI pads the events of its streams to the gateway unless a request asks it not to, and the
-// gateway pads them on their way to the client. So the option changes nothing for either value.
+// OpenAI pads the events of its streams to the gateway unless a request asks it not to. A client's option
+// is about the stream that it gets itself, so OpenAI gets the same request for either value.
 func TestNoRequestTurnsOffOpenAIsStreamObfuscation(t *testing.T) {
 	for path, body := range map[string]string{
 		"/v1/chat/completions": `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stream":true`,

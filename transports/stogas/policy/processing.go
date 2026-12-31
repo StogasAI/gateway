@@ -403,6 +403,7 @@ type Processing struct {
 	Instructions *Instructions `json:"instructions,omitempty"`
 	// Pacing keeps a value without an interval, which replaces the defaults' pacing.
 	Pacing         *Pacing                 `json:"pacing,omitempty"`
+	Padding        string                  `json:"padding,omitempty"`
 	PromptCaching  string                  `json:"promptCaching,omitempty"`
 	Redaction      *redactionconfig.Config `json:"redaction,omitempty"`
 	Screening      *screeningconfig.Config `json:"screening,omitempty"`
@@ -411,7 +412,7 @@ type Processing struct {
 
 // processingUnits are the processing sections. A requirement of one replaces only the defaults of
 // the same section.
-const processingUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPacing | permissionScreening | permissionInstructions
+const processingUnits = permissionRedaction | textExtractionUnits | permissionExport | permissionPromptCaching | permissionClassification | permissionPadding | permissionPacing | permissionScreening | permissionInstructions
 
 func (p *Processing) units() Permission {
 	var units Permission
@@ -429,6 +430,9 @@ func (p *Processing) units() Permission {
 	}
 	if p != nil && p.Classification != nil {
 		units |= permissionClassification
+	}
+	if p != nil && p.Padding != "" {
+		units |= permissionPadding
 	}
 	if p != nil && p.Pacing != nil {
 		units |= permissionPacing
@@ -473,6 +477,9 @@ func (p *Processing) only(units Permission) *Processing {
 	if units&permissionClassification != 0 {
 		part.Classification = p.Classification
 	}
+	if units&permissionPadding != 0 {
+		part.Padding = p.Padding
+	}
 	if units&permissionPacing != 0 {
 		part.Pacing = p.Pacing
 	}
@@ -495,6 +502,7 @@ func (p *Processing) validate() error {
 		setting.Within("screening", p.Screening.Validate()),
 		setting.Within("instructions", p.Instructions.validate()),
 		setting.Choice("promptCaching", p.PromptCaching, promptCachingModes...),
+		setting.Choice("padding", p.Padding, paddingModes...),
 		setting.Within("export", p.Export.Validate()),
 	)
 }

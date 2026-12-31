@@ -550,7 +550,7 @@ func plainChain(t testing.TB) func([]ScopedSource) *Config {
 
 // requestWidePaths apply to a whole request, so a rule whose condition reads the candidate and a
 // credential's policy leave them out.
-var requestWidePaths = []string{"routing.fallbacks", "routing.fallbackOrder", "timeouts.totalSeconds", "pacing"}
+var requestWidePaths = []string{"routing.fallbacks", "routing.fallbackOrder", "timeouts.totalSeconds", "padding", "pacing"}
 
 // refusalPaths are what a report-only rule can hold.
 func refusalPath(path string) bool {

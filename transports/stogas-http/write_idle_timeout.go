@@ -104,10 +104,10 @@ func (w *responseWriter) send(data []byte) (int, error) {
 	return written, nil
 }
 
-// boundedResponse writes a reply whose reader skips this padding. An encrypted session pads its own
-// records.
+// boundedResponse writes a reply whose reader skips this padding, unless the request goes without. An
+// encrypted session pads its own records.
 func boundedResponse(ctx *requestContext, padding responsePadding) *responseWriter {
-	if ctx.encrypted != nil {
+	if ctx.encrypted != nil || ctx.unpadded {
 		padding = noPadding
 	}
 	return &responseWriter{writer: ctx.writer, control: http.NewResponseController(ctx.writer), deadline: ctx.deliveryDeadline, idle: downstreamWriteIdleTimeout, share: ctx.share, padding: padding, block: responseBlockBytes}
@@ -141,7 +141,8 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 		}
 		return
 	}
-	// The records of an encrypted session have blocks of their own, which are smaller.
+	// All writes of a paced stream have one size, also where nothing else is padded. The records of an
+	// encrypted session have blocks of their own, which are smaller.
 	writer.padding, writer.block = padEvents, pacedBlock(interval)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

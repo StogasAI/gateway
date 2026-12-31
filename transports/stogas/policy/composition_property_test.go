@@ -287,6 +287,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"output.maxReasoningEffort":     {"candidate", "restriction", "the lowest effort"},
 		"output.onExceed":               {"candidate", "restriction", "refuse when any policy sets it"},
 		"instructions":                  {"candidate", "step", "every text, the broadest policy's first"},
+		"padding":                       {"request", "step", "on when any policy sets it, then off"},
 		"pacing":                        {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},
 		"redaction":                     {"candidate", "step", "union of presets and expressions"},

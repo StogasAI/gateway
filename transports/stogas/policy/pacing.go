@@ -1,9 +1,9 @@
 package policy
 
 // Pacing sends each stream of a policy's requests at one steady rate, so an observer of the network
-// reads nothing from the times and sizes of its parts. Everything that the gateway sends is padded
-// without a setting; a rate delays tokens, so it is a choice. It changes no event, so receipts,
-// exports, token counts and charges are those of a stream without it.
+// reads nothing from the times and sizes of its parts. A rate delays tokens, so no stream has one
+// unless a policy sets it. It changes no event, so receipts, exports, token counts and charges are
+// those of a stream without it.
 type Pacing struct {
 	// IntervalMilliseconds is the time between two writes of a stream.
 	IntervalMilliseconds int `json:"intervalMilliseconds,omitzero"`

@@ -129,6 +129,7 @@ func planRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 		taken.messages, _ = input.messagesContext[messagesPlacesKey{}].(map[string]string)
 	}
 	dropNoOpCompatibilityFields(rawData, route)
+	input.obfuscation = takeObfuscation(rawData)
 	if err := dropClientMetadata(rawData); err != nil {
 		return nil, err
 	}

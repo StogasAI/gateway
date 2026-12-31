@@ -130,8 +130,12 @@ type ResolvedRequest struct {
 	policyTimeouts *policy.Timeouts
 	waits          CallWaits
 	pacing         policy.Pacing
-	promptCaching  string
-	plan           *requestPlan
+	// padding is the mode that the policies set, and obfuscation what the request says about the padding
+	// of its stream.
+	padding       string
+	obfuscation   *bool
+	promptCaching string
+	plan          *requestPlan
 	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
 	// it, and reportOnlyFailures those of them whose expression failed.
 	reportOnlyRefusals, reportOnlyFailures []reportOnlyRefusal
@@ -153,6 +157,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.activeLimits = append([]policy.LimitMatch(nil), config.ActiveLimits...)
 		r.policyTimeouts = config.Timeouts
 		r.pacing = config.Pacing()
+		r.padding = config.Padding()
 		r.retries = config.Routing.Retries
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
@@ -175,6 +180,7 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.Messages, r.messagesContext, r.AnthropicBeta = input.messages, input.messagesContext, input.AnthropicBeta
 	r.StandardOnly = input.standardOnly
 	r.ResponseHealing = input.responseHealing
+	r.obfuscation = input.obfuscation
 }
 
 // Interface is the interface that the client called, as policies and records name it.
@@ -245,6 +251,19 @@ func (r *ResolvedRequest) Pacing() policy.Pacing {
 		return policy.Pacing{}
 	}
 	return r.pacing
+}
+
+// PadsCall reports whether the gateway pads the body of a call to a provider.
+func (r *ResolvedRequest) PadsCall() bool { return r == nil || r.padding != policy.PaddingOff }
+
+// PadsReply reports whether the gateway pads the reply. What a request says about its own stream goes
+// before the policies, unless one of them sets padding on. A paced stream and an encrypted session are
+// padded in any case.
+func (r *ResolvedRequest) PadsReply() bool {
+	if r != nil && r.obfuscation != nil && r.padding != policy.PaddingOn {
+		return *r.obfuscation
+	}
+	return r.PadsCall()
 }
 
 func (r *ResolvedRequest) RequestTimeouts() *policy.Timeouts {

@@ -142,7 +142,7 @@ func (s ScopedSource) Fits() error {
 		return err
 	}
 	if scope == CredentialScope && source.requestWide() {
-		return configError("The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing")
+		return configError("The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing")
 	}
 	if !inLine && source.setsFallbackOrder() {
 		return configError("The policy of a %s cannot set routing.fallbackOrder", scope)

@@ -44,7 +44,8 @@ type requestContext struct {
 	dryRun           bool
 	startedAt        time.Time
 	deliveryDeadline time.Time
-	// pacing is how the request's policies pace its stream.
+	// unpadded marks a request whose reply is not padded, and pacing is how its policies pace its stream.
+	unpadded              bool
 	pacing                policy.Pacing
 	responseWait          *responseDeadline
 	stopClientObservation func()

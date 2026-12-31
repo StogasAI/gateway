@@ -139,6 +139,9 @@ func inspectProcessing(parts []*Processing, effective map[string]any) error {
 	if mode := combinePromptCaching(parts); mode != "" {
 		effective["promptCaching"] = mode
 	}
+	if mode := combinePadding(parts); mode != "" {
+		effective["padding"] = mode
+	}
 	if pacing := combinePacing(parts); pacing != nil {
 		effective["pacing"] = pacing
 	}
@@ -361,9 +364,11 @@ func (v *Inspector) setBy(compiled *Config) []map[string]any {
 			name("textExtraction."+string(family), winner)
 		}
 	}
-	// The strongest prompt caching mode wins, so it names the first policy that sets that mode.
+	// The strongest mode of prompt caching and of padding wins, so each names the first policy that sets it.
 	caching := combinePromptCaching(compiled.ProcessingSources)
 	first("promptCaching", permissionPromptCaching, func(c *Config) bool { return c.Processing.PromptCaching == caching })
+	padding := combinePadding(compiled.ProcessingSources)
+	first("padding", permissionPadding, func(c *Config) bool { return c.Processing.Padding == padding })
 	every("routing.nodes", permissionNodes)
 	routing := compiled.Routing
 	first("routing.fallbacks", permissionFallbacks, func(c *Config) bool { return c.Routing.Fallbacks == routing.Fallbacks })

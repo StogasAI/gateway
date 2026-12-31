@@ -795,7 +795,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 	if want := []string{
 		"access.authentication", "access.countries", "access.keyExchanges", "access.networks", "access.schedule", "access.transports",
 		"access.workloadIssuers", "classification", "export", "input.asciiOnly", "input.mediaTypes", "instructions",
-		"output.maxReasoningEffort", "output.maxTokens", "output.onExceed", "pacing", "promptCaching", "redaction",
+		"output.maxReasoningEffort", "output.maxTokens", "output.onExceed", "pacing", "padding", "promptCaching", "redaction",
 		"routing.dropParameters", "routing.fallbackAfterSeconds", "routing.fallbackOrder", "routing.fallbacks", "routing.filter",
 		"routing.missingEncryptionKeys", "routing.nodes", "routing.retries", "screening", "textExtraction.office", "textExtraction.pdf", "textExtraction.text",
 		"timeouts.outputIdleSeconds", "timeouts.totalSeconds",
@@ -815,8 +815,9 @@ func TestFallbacksAndTotalTimeoutCannotDependOnTheCandidate(t *testing.T) {
 		`{"rules":{"r":{"when":"request.store","routing":{"fallbacks":0}}}}`,
 		`{"rules":{"r":{"when":"request.maxOutputTokens > 8192","timeouts":{"totalSeconds":600}}}}`,
 		`{"rules":{"r":{"when":"request.reasoningEffort == 'max' && 'tools' in request.params","pacing":{"intervalMilliseconds":100}}}}`,
+		`{"rules":{"r":{"when":"model.id == 'gpt-5.5'","padding":"off"}}}`,
 	} {
-		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.r.when: A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing cannot read "+
+		if _, err := CompileSource([]byte(raw)); err == nil || err.Error() != "rules.r.when: A rule that sets routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing cannot read "+
 			"what differs by deployment: author, model, deployment, route, provider or credential fields, or request.maxOutputTokens, request.reasoningEffort or request.store" {
 			t.Fatalf("candidate-dependent fallbacks or total timeout accepted: %s: %v", raw, err)
 		}
@@ -872,7 +873,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"timeouts":{"totalSeconds":60}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","timeouts":{"totalSeconds":60}}}}`,
 	} {
-		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || err.Error() != "The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds or pacing" {
+		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || err.Error() != "The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing" {
 			t.Fatalf("credential request-wide setting accepted: %s: %v", raw, err)
 		}
 	}

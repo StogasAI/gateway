@@ -72,7 +72,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteResponses, gpt, `"reasoning":{"max_tokens":2000}`, "model reasoning_max_tokens"},
 		{RouteResponses, gpt, `"include":["reasoning.encrypted_content"]`, "include model"},
 		{RouteResponses, gpt, `"include":["message.output_text.logprobs"],"top_logprobs":2`, "include logprobs model top_logprobs"},
-		// The gateway pads every stream, whatever a request's stream_options say.
+		// The gateway pads a stream itself, so what stream_options say about it concerns no deployment.
 		{RouteResponses, gpt, `"stream":true,"stream_options":{"include_obfuscation":false},"store":true,"metadata":{"run":"1"},"user":"u-1","safety_identifier":"s-1","service_tier":"default"`,
 			"metadata model safety_identifier service_tier store stream user"},
 		{RouteResponses, gpt, `"tools":[{"type":"function","name":"look"}],"tool_choice":"required","parallel_tool_calls":false,"max_tool_calls":3`, "max_tool_calls model parallel_tool_calls tool_choice tools"},

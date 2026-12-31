@@ -59,7 +59,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	)
 	cancel := bifrostCtx.Cancel
 	ctx.deliveryDeadline = responseDeadline.Add(downstreamWriteIdleTimeout)
-	ctx.pacing = resolution.Pacing()
+	ctx.unpadded, ctx.pacing = !resolution.PadsReply(), resolution.Pacing()
 	requestID, err := inferenceRequestID(ctx)
 	if err != nil {
 		cancel()

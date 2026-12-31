@@ -56,7 +56,8 @@ const (
 	permissionInstructions
 	permissionOnExceed
 	permissionFallbackAfter
-	allPermissions     = permissionFallbackAfter | (permissionFallbackAfter - 1)
+	permissionPadding
+	allPermissions     = permissionPadding | (permissionPadding - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
 )
 
@@ -107,6 +108,7 @@ var permissionSections = map[string]Permission{
 	"screening":                     permissionScreening,
 	"instructions":                  permissionInstructions,
 	"promptCaching":                 permissionPromptCaching,
+	"padding":                       permissionPadding,
 	"pacing":                        permissionPacing,
 	"export":                        permissionExport,
 	// Encrypted values in any section. They hide a setting from the parent that lets it be set.

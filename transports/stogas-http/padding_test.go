@@ -531,6 +531,47 @@ func TestStreamsReachTheClientPaddedAndEndWithTheirLastEvent(t *testing.T) {
 	}
 }
 
+// A request without padding gets the same events and documents, and only those. Where it asks for a
+// steady pace, all writes keep one size, and an encrypted session pads its own records.
+func TestARequestMayGoWithoutPadding(t *testing.T) {
+	const event, end = "data: {\"a\":1}\n\n", "data: [DONE]\n\n"
+	stream := func(ctx *requestContext) *sentParts {
+		reader, sent := newSSEStreamReader(nil), &sentParts{ResponseWriter: httptest.NewRecorder()}
+		ctx.request, ctx.writer = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), sent
+		go func() {
+			reader.send(t.Context(), []byte(event))
+			reader.send(t.Context(), []byte(event))
+			reader.sendDone(t.Context())
+			reader.done()
+		}()
+		(&Server{}).writeStream(ctx, reader)
+		return sent
+	}
+	want := []string{strings.TrimSpace(event), strings.TrimSpace(event), strings.TrimSpace(end)}
+	if sent := slices.Concat(stream(&requestContext{unpadded: true}).parts...); string(sent) != event+event+end {
+		t.Errorf("a stream without padding is %q", sent)
+	}
+	if sent := slices.Concat(stream(&requestContext{}).parts...); len(sent)%responseBlockBytes != 0 || !slices.Equal(streamEvents(t, bytes.NewReader(sent)), want) {
+		t.Errorf("a padded stream is %q", sent)
+	}
+	if sent := slices.Concat(stream(&requestContext{encrypted: &channel.ServerRequest{}}).parts...); string(sent) != event+event+end {
+		t.Errorf("a stream in a session is %q", sent)
+	}
+	paced := &requestContext{unpadded: true}
+	paced.pacing.IntervalMilliseconds = 50
+	sent := stream(paced)
+	if sizes := slices.Compact(sent.lengths()); !slices.Equal(sizes, []int{pacedBlock(50 * time.Millisecond)}) || !slices.Equal(streamEvents(t, bytes.NewReader(slices.Concat(sent.parts...))), want) {
+		t.Errorf("a paced stream without padding has writes of %v", sent.lengths())
+	}
+	for _, unpadded := range []bool{false, true} {
+		recorder := httptest.NewRecorder()
+		(&Server{}).writeResponse(&requestContext{writer: &testResponseWriter{recorder}, unpadded: unpadded}, http.StatusOK, []byte(`{"id":"1"}`))
+		if body := recorder.Body.String(); strings.TrimRight(body, " ") != `{"id":"1"}` || (len(body) == responseBlockBytes) == unpadded {
+			t.Errorf("a reply without padding, %t, has %d bytes", unpadded, len(body))
+		}
+	}
+}
+
 // A paced stream keeps the end of the write that sent the first token for the request's record.
 func TestPacedStreamKeepsTheTimeOfItsFirstToken(t *testing.T) {
 	reader := newSSEStreamReader(nil)

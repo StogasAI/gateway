@@ -28,7 +28,8 @@ func pacedBlock(interval time.Duration) int {
 type responsePadding int
 
 const (
-	// Nothing: the reader skips no byte, the reply is public, or an encrypted session pads it.
+	// Nothing: the reader skips no byte, the reply is public, an encrypted session pads it, or its
+	// request goes without.
 	noPadding responsePadding = iota
 	// Spaces after a JSON document.
 	padJSON

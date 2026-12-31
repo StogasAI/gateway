@@ -30,6 +30,8 @@ type RequestInput struct {
 	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.
 	responseHealing bool
+	// obfuscation is what the request says about the padding of its stream (takeObfuscation).
+	obfuscation *bool
 	// AnthropicBeta holds the anthropic-beta values of a Messages request (Betas).
 	AnthropicBeta []string
 	// unvetted is what else the request holds that the gateway does not know.

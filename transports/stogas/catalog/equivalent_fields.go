@@ -32,14 +32,6 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 	dropRawFieldIf(rawData, "tools", rawJSONNullOrEmptyArray)
 	dropRawFieldIf(rawData, "parallel_tool_calls", rawJSONTrue)
 	dropToolControls(rawData)
-	// Every stream is padded whatever a client asks for: by the gateway on its way to the client, and
-	// by OpenAI on its way to the gateway, as long as no request turns that off.
-	if options := struct {
-		IncludeObfuscation *bool `json:"include_obfuscation"`
-	}{}; json.Unmarshal(rawData["stream_options"], &options) == nil && options.IncludeObfuscation != nil {
-		dropRawMember(rawData, "stream_options", "include_obfuscation")
-	}
-
 	switch route {
 	case RouteChat:
 		dropRawFieldIf(rawData, "response_format", rawJSONTextFormat)
@@ -63,6 +55,20 @@ func dropNoOpCompatibilityFields(rawData map[string]json.RawMessage, route Route
 		dropCodeImageOutputs(rawData)
 		keepImageCallIDs(rawData)
 	}
+}
+
+// takeObfuscation reads stream_options.include_obfuscation, OpenAI's name for the padding of a stream,
+// or gives nil where the request says nothing. The gateway pads the stream itself, so no provider gets
+// the field, and OpenAI goes on padding what it sends to the gateway.
+func takeObfuscation(rawData map[string]json.RawMessage) *bool {
+	var options struct {
+		IncludeObfuscation *bool `json:"include_obfuscation"`
+	}
+	if json.Unmarshal(rawData["stream_options"], &options) != nil || options.IncludeObfuscation == nil {
+		return nil
+	}
+	dropRawMember(rawData, "stream_options", "include_obfuscation")
+	return options.IncludeObfuscation
 }
 
 // dropClientMetadata accepts what Codex sends about itself on Responses

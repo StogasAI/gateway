@@ -135,7 +135,9 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if name, value := catalog.GeminiTierHeader(resolution.Deployment); name != "" {
 		editExtraHeaders(ctx, func(headers map[string][]string) { headers[name] = []string{value} })
 	}
-	body = padProviderBody(body)
+	if resolution.PadsCall() {
+		body = padProviderBody(body)
+	}
 	providerutils.SetPreparedRequestBody(ctx, body)
 	// Core sends these bytes, and reads only parameters such as the service tier beside them.
 	if chat := request.ChatRequest; chat != nil {

@@ -29,6 +29,31 @@ func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
 	return resolved
 }
 
+// Without blocks the rule is Padmé, so it gives the sizes that other implementations of Padmé test:
+// the reference in Go (dedis/purb), mls-rs, Borg and Sequoia PGP, whose largest overhead is at 129 bytes.
+func TestPaddedSizeFollowsPadme(t *testing.T) {
+	want := map[int]int{
+		0: 0, 1: 1, 9: 10, 10: 10, 67: 72, 74: 80, 129: 144,
+		100: 104, 1_000: 1_024, 10_000: 10_240, 20_000: 20_480, 50_000: 51_200, 100_000: 100_352, 1_000_000: 1_015_808, 5_000_000: 5_111_808,
+		10_000_000: 10_223_616, 20_000_000: 20_447_232, 100_000_000: 100_663_296, 1_000_000_000: 1_006_632_960,
+		441_181_141: 444_596_224, 942_823_001: 956_301_312, 1_017_891_638: 1_023_410_176, 1_045_008_200: 1_056_964_608, 2_068_479_553: 2_080_374_784,
+		2_096_246_256: 2_113_929_216, 2_523_113_277: 2_550_136_832, 3_011_885_937: 3_019_898_880, 3_212_797_841: 3_221_225_472, 3_886_482_937: 3_892_314_112,
+	}
+	for exponent := range 32 {
+		want[1<<exponent] = 1 << exponent
+	}
+	for size, padded := range want {
+		if got := PaddedSize(size, 1); got != padded {
+			t.Errorf("%d bytes become %d, want %d", size, got, padded)
+		}
+	}
+	for size := 2; size < 1<<20; size++ {
+		if added := PaddedSize(size, 1) - size; added < 0 || float64(added) > 0.1163*float64(size) {
+			t.Fatalf("%d bytes grow by %d", size, added)
+		}
+	}
+}
+
 // The sizes are those that a second implementation of the encrypted sessions gives.
 func TestPaddedSizeGrowsInBlocksAndThenInSteps(t *testing.T) {
 	for _, want := range []struct{ size, block, padded int }{
@@ -74,6 +99,54 @@ func TestEveryProviderBodyIsPaddedAndKeepsItsDocument(t *testing.T) {
 		_, ctx, _ := providerBody(t, path, body)
 		if sent := preparedProviderBody(t, ctx); len(sent) != 4_096 || !json.Valid(sent) || sent[len(sent)-1] != ' ' {
 			t.Errorf("%s reaches the provider with %d bytes: %s", path, len(sent), sent)
+		}
+	}
+}
+
+// The policies decide about padding, and a request decides about its own stream before a policy that
+// turns padding off, not before one that turns it on. No provider gets the request's field.
+func TestPoliciesAndTheRequestDecideAboutPadding(t *testing.T) {
+	const no, yes, nothing = `"stream_options":{"include_obfuscation":false}`, `"stream_options":{"include_obfuscation":true}`, ""
+	for _, tc := range []struct {
+		policy, options string
+		call, reply     bool
+	}{
+		{`{}`, nothing, true, true},
+		{`{}`, yes, true, true},
+		{`{}`, no, true, false},
+		{`{"padding":"off"}`, nothing, false, false},
+		{`{"padding":"off"}`, yes, false, true},
+		{`{"padding":"off"}`, no, false, false},
+		{`{"padding":"on"}`, nothing, true, true},
+		{`{"padding":"on"}`, yes, true, true},
+		{`{"padding":"on"}`, no, true, true},
+		{`{"rules":{"bots":{"when":"'stream' in request.params","padding":"off"}}}`, nothing, false, false},
+		{`{"rules":{"bots":{"when":"!('stream' in request.params)","padding":"off"}}}`, nothing, true, true},
+	} {
+		for path, body := range map[string]string{
+			"/v1/chat/completions": `{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}],"stream":true`,
+			"/v1/responses":        `{"model":"deployment:openai-gpt-5.6-sol","input":"hello","stream":true`,
+			"/v1/messages":         `{"model":"deployment:anthropic-claude-sonnet-4-6","max_tokens":16,"messages":[{"role":"user","content":"hello"}],"stream":true`,
+		} {
+			if tc.options != nothing {
+				// Anthropic's interface has no such field.
+				if path == "/v1/messages" {
+					continue
+				}
+				body += "," + tc.options
+			}
+			resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Body: []byte(body + "}"), Policy: organizationPolicy(t, tc.policy), AvailableCredentials: map[string][]int{"openai": {0}, "anthropic": {0}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, ctx, _ := attemptBody(t, resolution)
+			sent := preparedProviderBody(t, ctx)
+			if padded := bytes.HasSuffix(sent, []byte(" ")); padded != tc.call || padded != (len(sent) == providerRequestBlock) || !json.Valid(sent) || bytes.Contains(sent, []byte("obfuscation")) {
+				t.Errorf("%s under %s with %q reaches the provider with %d bytes: %.300s", path, tc.policy, tc.options, len(sent), sent)
+			}
+			if got := resolution.PadsReply(); got != tc.reply {
+				t.Errorf("%s under %s with %q pads the reply: %t", path, tc.policy, tc.options, got)
+			}
 		}
 	}
 }

@@ -1,7 +1,5 @@
 package policy
 
-import "slices"
-
 // Prompt caching modes, from the weakest to the strongest. A deployment that caches only the
 // prefixes that a request marks, as Claude does, caches nothing for a client that marks none,
 // which no client of OpenAI's interfaces does. Any mode but off has the gateway mark such a
@@ -25,11 +23,5 @@ func (c *Config) PromptCaching() string { return combinePromptCaching(c.processi
 
 // combinePromptCaching returns the strongest mode that the parts set, or "" where none sets one.
 func combinePromptCaching(parts []*Processing) string {
-	mode := ""
-	for _, part := range parts {
-		if part != nil && slices.Index(promptCachingModes, part.PromptCaching) > slices.Index(promptCachingModes, mode) {
-			mode = part.PromptCaching
-		}
-	}
-	return mode
+	return strongestMode(promptCachingModes, parts, func(part *Processing) string { return part.PromptCaching })
 }
