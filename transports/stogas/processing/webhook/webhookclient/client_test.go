@@ -198,15 +198,15 @@ func (c watchedConn) Close() error {
 	return c.Conn.Close()
 }
 
-// A receiver chooses how much the gateway has to verify and how often it has to read, so both have a
-// bound. Certificates of a usual size pass.
+// A receiver chooses how much the gateway has to verify, so that has a bound. Certificates of a usual size
+// pass.
 func TestHandshakesAreBounded(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	certificate := func(padding int) []byte {
-		template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "receiver", Organization: []string{strings.Repeat("x", padding)}},
+	certificate := func() []byte {
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "receiver", Organization: []string{strings.Repeat("x", 2<<10)}},
 			NotAfter: time.Now().Add(time.Hour), DNSNames: []string{"receiver.example"}, IsCA: true, BasicConstraintsValid: true}
 		der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
 		if err != nil {
@@ -215,13 +215,11 @@ func TestHandshakesAreBounded(t *testing.T) {
 		return der
 	}
 	for name, tc := range map[string]struct {
-		padding, chain int
-		piece          time.Duration
-		pieces, want   string
+		chain int
+		want  string
 	}{
-		"a usual chain":  {padding: 2 << 10, chain: 4},
-		"a long chain":   {padding: 2 << 10, chain: 40, want: "too long"},
-		"single letters": {padding: 1, chain: 1, pieces: "small", want: "too long"},
+		"a usual chain": {4, ""},
+		"a long chain":  {40, "too long"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -229,24 +227,13 @@ func TestHandshakesAreBounded(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			leaf := certificate(tc.padding)
+			leaf := certificate()
 			chain := [][]byte{leaf}
 			for len(chain) < tc.chain {
-				chain = append(chain, certificate(tc.padding))
+				chain = append(chain, certificate())
 			}
-			config := &tls.Config{Certificates: []tls.Certificate{{Certificate: chain, PrivateKey: key}}}
-			go func() {
-				for {
-					conn, err := listener.Accept()
-					if err != nil {
-						return
-					}
-					if tc.pieces != "" {
-						conn = letters{conn}
-					}
-					go http.Serve(&single{conn: tls.Server(conn, config)}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-				}
-			}()
+			go http.Serve(tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{{Certificate: chain, PrivateKey: key}}}),
+				http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 			root, err := x509.ParseCertificate(leaf)
 			if err != nil {
 				t.Fatal(err)
@@ -265,33 +252,6 @@ func TestHandshakesAreBounded(t *testing.T) {
 			}
 		})
 	}
-}
-
-// single accepts one connection.
-type single struct {
-	conn net.Conn
-	once sync.Once
-}
-
-func (s *single) Accept() (conn net.Conn, err error) {
-	err = io.EOF
-	s.once.Do(func() { conn, err = s.conn, nil })
-	return conn, err
-}
-func (s *single) Close() error   { return nil }
-func (s *single) Addr() net.Addr { return s.conn.LocalAddr() }
-
-// letters sends each byte in a segment of its own.
-type letters struct{ net.Conn }
-
-func (l letters) Write(data []byte) (int, error) {
-	for i := range data {
-		if _, err := l.Conn.Write(data[i : i+1]); err != nil {
-			return i, err
-		}
-		time.Sleep(100 * time.Microsecond)
-	}
-	return len(data), nil
 }
 
 // A receiver that answers no connection has at most 64 attempts of an organization at once. The calls

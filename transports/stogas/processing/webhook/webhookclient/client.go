@@ -32,9 +32,8 @@ const (
 	idleTimeout    = time.Minute
 	// A receiver chooses the work of its handshake. Go tries up to a hundred signatures to build a
 	// chain of the certificates that it sends, which take a processor a third of a second in 64 KiB.
-	// Usual chains have less than 8 KiB, which arrive in a few pieces.
-	handshakeBytes  = 64 << 10
-	handshakePieces = 256
+	// Usual chains have less than 8 KiB.
+	handshakeBytes = 64 << 10
 )
 
 var (
@@ -195,7 +194,7 @@ func (c *Client) connect(ctx context.Context, p *pool, organization, address str
 		return conn, err
 	}
 	host, _, _ := net.SplitHostPort(address)
-	beneath := &handshake{Conn: conn, bytes: handshakeBytes, pieces: handshakePieces}
+	beneath := &handshake{Conn: conn, bytes: handshakeBytes}
 	secured := tls.Client(beneath, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}, RootCAs: c.options.Roots})
 	err = c.Work(ctx, organization, 0, func(place Place) error {
 		beneath.place = place
@@ -216,15 +215,15 @@ func (c *Client) connect(ctx context.Context, p *pool, organization, address str
 // organization's place is another's while the gateway waits for that.
 type handshake struct {
 	net.Conn
-	place         Place // or nil once the handshake is over
-	bytes, pieces int
+	place Place // or nil once the handshake is over
+	bytes int
 }
 
 func (h *handshake) Read(data []byte) (n int, err error) {
 	if h.place == nil {
 		return h.Conn.Read(data)
 	}
-	if h.bytes == 0 || h.pieces == 0 {
+	if h.bytes == 0 {
 		return 0, errHandshake
 	}
 	data = data[:min(len(data), h.bytes)]
@@ -233,6 +232,5 @@ func (h *handshake) Read(data []byte) (n int, err error) {
 		return err
 	})
 	h.bytes -= n
-	h.pieces--
 	return n, err
 }

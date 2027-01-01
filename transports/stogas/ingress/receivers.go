@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/bits"
 	"net"
+	"sync/atomic"
 	"time"
 )
 
@@ -74,31 +75,45 @@ type receiver struct {
 	open         context.Context // ends when the connection closes
 	closed       context.CancelCauseFunc
 	ended        func()
-	// owes is the work on what the service has sent, and owed its bytes, that no turn has counted yet.
-	owes time.Duration
-	owed int64
+	// pieces is how often a read took all that had come, since the gateway last sent something. began is when
+	// the first of those ended, and emptied whether the last read was one.
+	pieces  atomic.Int64
+	began   time.Time
+	emptied bool
 }
 
-// uncounted is less than one packet. A service can send each byte of an answer on its own, and a turn for
-// each would be more work than the byte.
-const uncounted = 1 << 10
-
 func (r *receiver) Read(data []byte) (int, error) {
-	n, err := r.inflow.read(data, &r.owes, r.receive)
-	if n == 0 || r.owes < slice && r.owed < uncounted {
+	var work time.Duration
+	n, err := r.inflow.read(data, &work, r.receive)
+	if n == 0 {
 		return n, err
 	}
-	work, bytes := r.owes, r.owed
-	r.owes, r.owed = 0, 0
-	if bytes > 0 {
-		if err := r.turns.receive(r.open, r.organization, bytes); err != nil {
-			return 0, err
+	return n, r.turns.read(r.open, Caller{Client: r.organization}, receiverMessage, work)
+}
+
+// promptPieces is how many pieces of an answer the gateway reads as they come. Usual answers have fewer.
+const promptPieces = 16
+
+// receive reads what the service has sent, once the network has time for it. A service can send an answer a
+// byte at a time, and waking up for a byte costs the gateway more than the byte. So each later piece first waits
+// for an eighth of the time since the answer began. What is left of the answer then takes a few dozen reads, and
+// comes at most an eighth later.
+func (r *receiver) receive(data []byte) (int, error) {
+	if r.emptied && r.pieces.Load() >= promptPieces {
+		select {
+		case <-time.After(time.Since(r.began) / 8):
+		case <-r.open.Done():
+			return 0, net.ErrClosed
 		}
 	}
-	if err := r.turns.read(r.open, Caller{Client: r.organization}, receiverMessage, work); err != nil {
-		return 0, err
+	n, err := r.Conn.Read(data)
+	if r.emptied = n < len(data); r.emptied && r.pieces.Add(1) == 1 {
+		r.began = time.Now()
 	}
-	return n, nil
+	if n == 0 {
+		return n, err
+	}
+	return n, r.turns.receive(r.open, r.organization, int64(n))
 }
 
 // receive returns once the network has time for some bytes that a service of an organization has sent.
@@ -109,10 +124,10 @@ func (t *Turns) receive(ctx context.Context, organization Client, bytes int64) e
 	return t.take(ctx, own, client, Caller{Client: organization}, t.work(own, client, work, now), work, now)
 }
 
-func (r *receiver) receive(data []byte) (int, error) {
-	n, err := r.Conn.Read(data)
-	r.owed += int64(n)
-	return n, err
+// Write sends a question or a part of one, which what comes next answers.
+func (r *receiver) Write(data []byte) (int, error) {
+	r.pieces.Store(0)
+	return r.Conn.Write(data)
 }
 
 func (r *receiver) Close() error {

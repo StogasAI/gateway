@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -253,34 +254,84 @@ func TestAnOverloadWastesNothingOfTheNetwork(t *testing.T) {
 	})
 }
 
-// A service can send each byte on its own. The work on all of them counts, and a turn for each would be more.
-func TestAServiceThatSendsSingleBytesTakesFewTurns(t *testing.T) {
+// A service can send an answer a byte at a time. The gateway reads the first bytes as they come, and then those
+// that have come together, at most an eighth of the answer's time later. Each answer begins anew, and what has
+// come already waits for nothing.
+func TestAnAnswerInPiecesTakesFewReads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		turns := newTurns(processors)
-		near, far := sockets(t)
-		conn := turns.Receiver(near, "customer", func() {})
-		sent := records(10_000, 10_000)
-		go func() {
-			for piece := range slices.Chunk(sent, 1) {
-				_, _ = far.Write(piece)
+		service := &answering{}
+		conn := turns.Receiver(service, "customer", func() {})
+		for _, test := range []struct {
+			name  string
+			bytes int
+			every time.Duration // how long each byte takes to come
+			reads int           // at most, of 512 bytes
+			late  time.Duration
+		}{
+			{"everything at once", 64 << 10, 0, 128, 0},
+			{"a few pieces", promptPieces, time.Second, promptPieces, 0},
+			{"a byte every 10 ms", 500, 10 * time.Millisecond, 60, 5 * time.Second / 8},
+			{"a few pieces after it", promptPieces, time.Millisecond, promptPieces, 0},
+			{"a steady answer", 64 << 10, 10 * time.Microsecond, 250, 656 * time.Millisecond / 8},
+			{"a few pieces after that", promptPieces, time.Millisecond, promptPieces, 0},
+		} {
+			if _, err := conn.Write([]byte("question")); err != nil {
+				t.Fatal(err)
 			}
-		}()
-		got := make([]byte, len(sent))
-		if _, err := io.ReadFull(conn, got); err != nil || !bytes.Equal(got, sent) {
-			t.Fatalf("read something else: %v", err)
+			service.answer(bytes.Repeat([]byte(" "), test.bytes), test.every)
+			for left := test.bytes; left > 0; {
+				n, err := conn.Read(make([]byte, 512))
+				if err != nil {
+					t.Fatalf("%s: %v", test.name, err)
+				}
+				left -= n
+			}
+			if late := time.Since(service.at(test.bytes - 1)); service.reads > test.reads || late > test.late {
+				t.Errorf("%s: %d reads, and the end came %v late", test.name, service.reads, late)
+			}
 		}
-		reading, answers := turns.Diagnostics().Reading.Customers, turns.Diagnostics().Receivers.Answers
-		took, all := time.Duration(reading.WorkMicros)*time.Microsecond, time.Duration(len(sent))*messageWork
-		if took < all-slice || took > all+recordWork {
-			t.Errorf("counted %v of %v", took, all)
+
+		// A connection that closes ends the wait for more pieces.
+		service.answer(bytes.Repeat([]byte(" "), 1000), 10*time.Millisecond)
+		time.AfterFunc(4*time.Second+time.Millisecond, func() { _ = conn.Close() })
+		if _, err := io.Copy(io.Discard, conn); err == nil || time.Since(service.began) != 4*time.Second+time.Millisecond {
+			t.Errorf("a closed connection was read until %v after %v", err, time.Since(service.began))
 		}
-		if most := uint64(all/slice) + 1; reading.Completed > most || answers.Completed > most {
-			t.Errorf("took %d and %d turns instead of %d", reading.Completed, answers.Completed, most)
-		}
-		_ = conn.Close()
 		idleReceivers(t, turns)
 	})
 }
+
+// answering is a connection on which an answer comes byte by byte, or all at once.
+type answering struct {
+	net.Conn
+	sent        []byte
+	every       time.Duration
+	began       time.Time
+	read, reads int
+}
+
+func (a *answering) answer(sent []byte, every time.Duration) {
+	*a = answering{sent: sent, every: every, began: time.Now()}
+}
+
+// at is when a byte of the answer comes.
+func (a *answering) at(index int) time.Time { return a.began.Add(time.Duration(index) * a.every) }
+
+func (a *answering) Read(data []byte) (int, error) {
+	a.reads++
+	time.Sleep(time.Until(a.at(a.read)))
+	come := len(a.sent)
+	if a.every > 0 {
+		come = min(come, int(time.Since(a.began)/a.every)+1)
+	}
+	n := copy(data, a.sent[a.read:come])
+	a.read += n
+	return n, nil
+}
+
+func (a *answering) Write(data []byte) (int, error) { return len(data), nil }
+func (a *answering) Close() error                   { return nil }
 
 // records are TLS records that hold bytes together, each some.
 func records(bytes, each int) []byte {
@@ -307,16 +358,9 @@ func TestReceiversSendAsTheirTurnComes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				turns := newTurns(processors)
-				near, far := sockets(t)
-				ended := 0
-				conn := turns.Receiver(near, "customer", func() { ended++ })
-				go func() {
-					for sent := test.sent; len(sent) > 0; {
-						part := min(len(sent), 32<<10)
-						_, _ = far.Write(sent[:part])
-						sent = sent[part:]
-					}
-				}()
+				service, ended := &answering{}, 0
+				service.answer(test.sent, 0)
+				conn := turns.Receiver(service, "customer", func() { ended++ })
 				drainReceivers(turns, 0)
 				drain(turns, 0)
 				started := time.Now()
