@@ -129,17 +129,20 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 	keys, public := shared.Keys, shared.Public
 	node := testNode
 	for _, tc := range []struct {
-		name     string
-		response BootCertificateResponse
-		valid    bool
+		name       string
+		retryAfter string
+		response   BootCertificateResponse
+		valid      bool
 	}{
-		{"pending", BootCertificateResponse{Status: "pending", NodeID: node}, true},
-		{"ready", BootCertificateResponse{Status: "ready", NodeID: node, CertificatePEM: "public certificate; validated by installer"}, true},
-		{"wrong owner", BootCertificateResponse{Status: "ready", NodeID: "amber-anchor-02", CertificatePEM: "certificate"}, false},
-		{"missing", BootCertificateResponse{Status: "ready", NodeID: node}, false},
-		{"premature", BootCertificateResponse{Status: "pending", NodeID: node, CertificatePEM: "certificate"}, false},
-		{"unknown", BootCertificateResponse{Status: "other", NodeID: node}, false},
-		{"oversized", BootCertificateResponse{Status: "ready", NodeID: node, CertificatePEM: strings.Repeat("x", 32*1024+1)}, false},
+		{"pending", "5", BootCertificateResponse{Status: "pending", NodeID: node}, true},
+		{"ready", "5", BootCertificateResponse{Status: "ready", NodeID: node, CertificatePEM: "public certificate; validated by installer"}, true},
+		{"pending without a delay", "", BootCertificateResponse{Status: "pending", NodeID: node}, false},
+		{"ready without a delay", "", BootCertificateResponse{Status: "ready", NodeID: node, CertificatePEM: "certificate"}, false},
+		{"wrong owner", "5", BootCertificateResponse{Status: "ready", NodeID: "amber-anchor-02", CertificatePEM: "certificate"}, false},
+		{"missing", "5", BootCertificateResponse{Status: "ready", NodeID: node}, false},
+		{"premature", "5", BootCertificateResponse{Status: "pending", NodeID: node, CertificatePEM: "certificate"}, false},
+		{"unknown", "5", BootCertificateResponse{Status: "other", NodeID: node}, false},
+		{"oversized", "5", BootCertificateResponse{Status: "ready", NodeID: node, CertificatePEM: strings.Repeat("x", 32*1024+1)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -165,13 +168,16 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 					t.Error("renewal was not signed by this node")
 				}
 				w.Header().Set("Content-Type", "application/json")
+				if tc.retryAfter != "" {
+					w.Header().Set("Retry-After", tc.retryAfter)
+				}
 				json.NewEncoder(w).Encode(tc.response)
 			}))
 			defer server.Close()
 			client := Client{BaseURL: server.URL, AllowInsecureLocal: true}
-			_, err := client.RenewBootCertificate(context.Background(), node, []byte{1}, keys)
-			if (err == nil) != tc.valid {
-				t.Fatalf("valid=%v, error=%v", tc.valid, err)
+			response, err := client.RenewBootCertificate(context.Background(), node, []byte{1}, keys)
+			if (err == nil) != tc.valid || tc.valid && response.RetryAfter != 5*time.Second {
+				t.Fatalf("valid=%v, response=%+v, error=%v", tc.valid, response, err)
 			}
 		})
 	}

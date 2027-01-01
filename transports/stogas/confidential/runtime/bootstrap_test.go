@@ -182,10 +182,17 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 				case "/api/fleet/registration/complete":
 					_ = json.NewEncoder(w).Encode(map[string]string{"status": "complete", "node_id": nodeID})
 				case "/api/fleet/registration/certificate":
-					if csr, err := csrOf(r); err != nil || sha512.Sum512(csr.RawSubjectPublicKeyInfo) != material[identity.P256].SPKISHA512 {
-						t.Error("boot renewed the certificate that it had just registered with", err)
+					csr, err := csrOf(r)
+					if err != nil {
+						t.Error(err)
+						return
 					}
-					_ = json.NewEncoder(w).Encode(provision.BootCertificateResponse{Status: "ready", NodeID: nodeID, CertificatePEM: chains[identity.P256]})
+					kind := identity.P384
+					if sha512.Sum512(csr.RawSubjectPublicKeyInfo) == material[identity.P256].SPKISHA512 {
+						kind = identity.P256
+					}
+					w.Header().Set("Retry-After", "3600")
+					_ = json.NewEncoder(w).Encode(provision.BootCertificateResponse{Status: "ready", NodeID: nodeID, CertificatePEM: chains[kind]})
 				case "/api/fleet/registration":
 					body, _ := io.ReadAll(r.Body)
 					count := calls.Add(1)

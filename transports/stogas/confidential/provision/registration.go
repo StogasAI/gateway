@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -51,10 +52,13 @@ func (region Region) Valid() bool {
 	return region == RegionUSVA
 }
 
+// BootCertificateResponse holds the current certificate of a TLS key, which is an older one while
+// Control orders the next. RetryAfter is how long Control asks to wait before asking again.
 type BootCertificateResponse struct {
-	Status         string `json:"status"`
-	NodeID         string `json:"node_id"`
-	CertificatePEM string `json:"certificate_pem,omitempty"`
+	Status         string        `json:"status"`
+	NodeID         string        `json:"node_id"`
+	CertificatePEM string        `json:"certificate_pem,omitempty"`
+	RetryAfter     time.Duration `json:"-"`
 }
 
 // bootRequest is a registered boot's own request. Control reads the boot from its public file.
@@ -99,7 +103,8 @@ func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, key
 	return nil
 }
 
-// RenewBootCertificate carries a CSR for one of the boot's existing TLS keys.
+// RenewBootCertificate carries a CSR for one of the boot's existing TLS keys. Control answers with the
+// current certificate until a new one is due and issued.
 // The caller checks the returned chain, hostname, validity and key before installation.
 func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, csrDER []byte, keys *verifier.NodeKeys) (*BootCertificateResponse, error) {
 	authorization, err := newBootRequest(nodeID, keys, verifier.BootCertificateRenewal)
@@ -113,11 +118,15 @@ func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, csrDER 
 	ctx, cancel := context.WithTimeout(ctx, registrationAttemptTimeout)
 	defer cancel()
 	var response BootCertificateResponse
-	if _, err := c.postJSON(ctx, "/api/fleet/registration/certificate", request, &response); err != nil {
+	header, err := c.postJSON(ctx, "/api/fleet/registration/certificate", request, &response)
+	if err != nil {
 		return nil, err
 	}
 	if response.NodeID != nodeID {
 		return nil, errors.New("certificate returned another node")
+	}
+	if response.RetryAfter, err = retryAfter(header); err != nil {
+		return nil, err
 	}
 	switch response.Status {
 	case "pending":
@@ -181,11 +190,9 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 			response.CertificatePEM != "" || response.Region != "" {
 			return nil, errors.New("pending registration included completion material")
 		}
-		seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32)
-		if err != nil || seconds < 1 {
-			return nil, errors.New("pending registration omitted its retry delay")
+		if response.RetryAfter, err = retryAfter(header); err != nil {
+			return nil, err
 		}
-		response.RetryAfter = time.Duration(seconds) * time.Second
 	case "ready":
 		if absentJSON(response.Secrets) || absentJSON(response.Archive) {
 			return nil, errors.New("registration omitted its boot-bound completion")
@@ -207,6 +214,15 @@ func instanceUUID(value string) bool {
 // Keep canonical binary encoding at the call site without exposing the TLS key.
 func NewBootRegistration(instanceID string, document, csrDER []byte) BootRegistration {
 	return BootRegistration{InstanceID: instanceID, Boot: document, CSRDER: base64.RawURLEncoding.EncodeToString(csrDER)}
+}
+
+// retryAfter reads how long Control asks to wait.
+func retryAfter(header http.Header) (time.Duration, error) {
+	seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32)
+	if err != nil || seconds < 1 {
+		return 0, errors.New("control omitted its retry delay")
+	}
+	return time.Duration(seconds) * time.Second, nil
 }
 
 func absentJSON(value json.RawMessage) bool {

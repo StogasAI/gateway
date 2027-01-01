@@ -37,6 +37,8 @@ const (
 	maxStartupWait       = 30 * time.Second
 	// An authority needs seconds for a certificate. The wait doubles while an order is not done.
 	certificateOrderInterval = 5 * time.Second
+	// A Control that is away for minutes delays only a question that comes every few hours.
+	certificateRenewalPatience = time.Hour
 )
 
 var (
@@ -303,7 +305,7 @@ func (r *Runtime) run(ctx context.Context) {
 	timer := time.NewTimer(jitter(evidencePollInterval))
 	defer timer.Stop()
 	// A boot registers with one certificate and orders the other at once.
-	renewal, wait := time.NewTimer(0), certificateOrderInterval
+	renewal, backoff := time.NewTimer(0), certificateOrderInterval
 	defer renewal.Stop()
 	idle := time.NewTicker(sessionSweepInterval)
 	defer idle.Stop()
@@ -318,13 +320,14 @@ func (r *Runtime) run(ctx context.Context) {
 			_ = r.maintenance.completeRegistration(ctx)
 			timer.Reset(jitter(evidencePollInterval))
 		case <-renewal.C:
-			if r.maintenance.renewCertificates(ctx) {
-				renewal.Reset(jitter(evidencePollInterval))
-				wait = certificateOrderInterval
+			wait := r.maintenance.renewCertificates(ctx)
+			if wait > evidencePollInterval {
+				backoff = certificateOrderInterval
 			} else {
-				renewal.Reset(jitter(wait))
-				wait = min(2*wait, evidencePollInterval)
+				wait, backoff = max(wait, backoff), min(2*backoff, evidencePollInterval)
 			}
+			// Never earlier than Control says, when the answer would still be the same.
+			renewal.Reset(wait + time.Duration(rand.Int64N(int64(wait/10)+1)))
 		}
 	}
 }
@@ -352,7 +355,7 @@ func (r *Runtime) Diagnostics() *MaintenanceDiagnostics {
 	}
 	m := r.maintenance
 	m.mu.RLock()
-	result := &MaintenanceDiagnostics{Region: r.region, ConsecutiveFailures: m.failures, LastAttemptAt: timePointer(m.lastAttempt), LastSuccessAt: timePointer(m.lastSuccess), EvidenceReason: m.evidenceReason, CertificateRenewalFailed: m.renewalFailed, RefusedCatalogs: m.refusedCatalogs}
+	result := &MaintenanceDiagnostics{Region: r.region, ConsecutiveFailures: m.failures, LastAttemptAt: timePointer(m.lastAttempt), LastSuccessAt: timePointer(m.lastSuccess), EvidenceReason: m.evidenceReason, CertificateRenewalFailed: m.certificateRenewalFailed(m.evidence.now()), RefusedCatalogs: m.refusedCatalogs}
 	if result.EvidenceReason == "" {
 		result.EvidenceReason = m.validityReason(m.evidence.now())
 	}

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 
@@ -33,7 +34,7 @@ type bootMaintenance struct {
 	terminal             bool
 	lastAttempt          time.Time
 	lastSuccess          time.Time
-	renewalFailed        bool
+	renewalFailingSince  time.Time
 	failures             uint32
 	registrationComplete bool // owned by the maintenance loop
 }
@@ -149,46 +150,53 @@ func (m *bootMaintenance) completeRegistration(ctx context.Context) error {
 	return nil
 }
 
-// renewCertificates orders each certificate that is missing or due, and reports whether none is
-// left to order. Renewal is maintenance, never a serving lease: a pending or failed one keeps the
-// installed certificate until its actual expiry, and runtime secrets do not change.
-func (m *bootMaintenance) renewCertificates(ctx context.Context) bool {
-	done := true
-	var failed error
-	for _, kind := range identity.Kinds {
-		current, err := m.renewCertificate(ctx, kind)
-		done, failed = done && current, errors.Join(failed, err)
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.renewalFailed = failed != nil
-	return done
-}
-
-func (m *bootMaintenance) renewCertificate(ctx context.Context, kind identity.Kind) (current bool, err error) {
-	if certificate := m.certs.State(kind); !certificate.NotBefore.IsZero() {
-		due := certificate.NotBefore.Add(certificate.ExpiresAt.Sub(certificate.NotBefore) * 2 / 3)
-		if earlier := certificate.ExpiresAt.Add(-30 * 24 * time.Hour); earlier.After(certificate.NotBefore) && earlier.Before(due) {
-			due = earlier
-		}
-		if m.evidence.now().Before(due) {
-			return true, nil
-		}
-	}
+// renewCertificates asks Control for the certificate of each TLS key and installs it. Control alone
+// decides when a new one is due, because the authority can ask for it at any time, such as before it
+// revokes a certificate. Renewal is maintenance, never a serving lease: a pending or failed one keeps
+// the installed certificate until its actual expiry, and runtime secrets do not change.
+//
+// The result is how long Control asks to wait, and zero after a failure or while the boot drains.
+func (m *bootMaintenance) renewCertificates(ctx context.Context) time.Duration {
 	m.mu.RLock()
 	nodeID, terminal := m.identity.NodeID, m.terminal
 	m.mu.RUnlock()
 	if terminal {
-		return true, nil
+		return 0
 	}
+	wait := time.Duration(math.MaxInt64)
+	var failed error
+	for _, kind := range identity.Kinds {
+		next, err := m.renewCertificate(ctx, nodeID, kind)
+		wait, failed = min(wait, next), errors.Join(failed, err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if failed == nil {
+		m.renewalFailingSince = time.Time{}
+	} else if m.renewalFailingSince.IsZero() {
+		m.renewalFailingSince = m.evidence.now()
+	}
+	return wait
+}
+
+func (m *bootMaintenance) renewCertificate(ctx context.Context, nodeID string, kind identity.Kind) (time.Duration, error) {
 	csr, err := m.certs.CreateCSR(kind, m.hostname)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	response, err := m.client.RenewBootCertificate(ctx, nodeID, csr, m.keys)
-	if err != nil || response.Status == "pending" {
-		return false, err
+	if err != nil {
+		return 0, err
 	}
-	err = m.certs.InstallBootChain([]byte(response.CertificatePEM), m.hostname)
-	return err == nil, err
+	if response.Status == "ready" {
+		if err := m.certs.InstallBootChain([]byte(response.CertificatePEM), m.hostname); err != nil {
+			return 0, err
+		}
+	}
+	return response.RetryAfter, nil
+}
+
+// certificateRenewalFailed reports a failure only once it has lasted longer than an outage usually does.
+func (m *bootMaintenance) certificateRenewalFailed(now time.Time) bool {
+	return !m.renewalFailingSince.IsZero() && now.Sub(m.renewalFailingSince) >= certificateRenewalPatience
 }
