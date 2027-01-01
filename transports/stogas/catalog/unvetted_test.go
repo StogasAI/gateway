@@ -534,6 +534,44 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 	}
 }
 
+// A list of media types covers all that can hold a file: an inline skill, which is a ZIP archive, and a part of the
+// conversation that the gateway does not know, which can hold a file of any type. An unknown tool is none.
+func TestAListOfMediaTypesRefusesWhatItCannotCheck(t *testing.T) {
+	loadTestCatalog(t)
+	for list, passes := range map[string]struct{ skill, unknown bool }{
+		`{"allow":["image/png"]}`:       {},
+		`{"allow":[]}`:                  {},
+		`{"deny":["application/zip"]}`:  {},
+		`{"allow":["application/zip"]}`: {skill: true},
+		`{"deny":["image/svg+xml"]}`:    {skill: true},
+		`{"deny":[]}`:                   {skill: true, unknown: true},
+	} {
+		config := composedPolicy(t, `{"input":{"mediaTypes":`+list+`}}`)
+		refused := func(path, provider, deployment, body, want string) {
+			t.Helper()
+			resolved, err := ResolveRequest(RequestInput{Path: path, Body: requestBody("deployment:"+deployment, body), Policy: config, AvailableCredentials: map[string][]int{provider: {0}}})
+			if refusal := PublicError(err); (err != nil) != (want != "") || want != "" && (refusal.Message != want || refusal.StatusCode != 400 || refusal.RefusedBy.Policy.Scope != "organization") {
+				t.Errorf("%s %s under %s: %+v, want %q", path, body, list, refusal, want)
+			} else if err == nil && len(resolved.DroppedFields()) > 0 {
+				t.Errorf("%s %s under %s goes without %v", path, body, list, resolved.DroppedFields())
+			}
+		}
+		want := ""
+		if !passes.skill {
+			want = "tools[0].environment.skills[1] is application/zip, which input.mediaTypes refuses"
+		}
+		refused("/v1/responses", "openai", "openai-gpt-5.6-sol", `"input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"skill_reference","skill_id":"skill_1"},`+
+			`{"type":"inline","name":"s","description":"d","source":{"type":"base64","media_type":"application/zip","data":"UEsDBBQAAAA="}}]}}]`, want)
+		for _, request := range unvettedRequests {
+			want = ""
+			if request.tool == "" && !passes.unknown {
+				want = request.place + " has the unknown value '" + request.word + "', which input.mediaTypes cannot check"
+			}
+			refused(request.path, request.provider, request.deployment, request.body, want)
+		}
+	}
+}
+
 // TestANewFieldOfAToolCanChooseTheDeployment: OpenAI gets a field that Azure would not, so a policy that lets nothing go
 // chooses OpenAI, and one that names the parameters that may go decides for unknown fields alone.
 func TestANewFieldOfAToolCanChooseTheDeployment(t *testing.T) {

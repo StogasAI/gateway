@@ -113,8 +113,7 @@ func Process(fields map[string]json.RawMessage, responses bool, options Options)
 
 // Describe returns a copy of a validated request whose inline files are replaced by their declared
 // media type and the size and SHA-512 of their decoded bytes: its attachments, and on Responses the
-// archive of each inline skill of a hosted shell and each document that Claude fetched. URLs,
-// provider file IDs and other values are borrowed.
+// archive of each inline skill of a hosted shell. URLs, provider file IDs and other values are borrowed.
 func Describe(fields map[string]json.RawMessage, responses bool) (map[string]json.RawMessage, error) {
 	described := maps.Clone(fields)
 	err := VisitParts(described, responses, func(part Part) (json.RawMessage, error) {
@@ -164,21 +163,6 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 	if responses {
 		if err := describeSkillArchives(described); err != nil {
 			return nil, err
-		}
-		// A document that Claude fetched in an earlier turn, which no provider gets as an attachment.
-		if input := described["input"]; bytes.Contains(input, []byte("web_fetch_call")) && bytes.Contains(input, []byte(`"base64"`)) {
-			input, err = each(object(func(item map[string]json.RawMessage, path string) (json.RawMessage, error) {
-				if stringField(item, "type") != "web_fetch_call" {
-					return nil, nil
-				}
-				return describeCall(item, path)
-			}))(input, "input")
-			if err != nil {
-				return nil, err
-			}
-			if input != nil {
-				described["input"] = input
-			}
 		}
 	}
 	return described, nil
@@ -293,9 +277,10 @@ type Part struct {
 	// Path names it in errors, as messages[0].content[1], input[2].output[0] or tools[1].input_image_mask.
 	Path   string
 	Fields map[string]json.RawMessage
-	// ToolResult says that a tool returned it, Instructions that it stands in a system or a developer message, and Video
-	// that it is a frame or the audio of a video that the model read.
-	ToolResult, Instructions, Video bool
+	// ToolResult says that a tool returned it, Instructions that it stands in a system or a developer message, Video
+	// that it is a frame or the audio of a video that the model read, and Fetched that Claude fetched it, so that only
+	// Claude gets it.
+	ToolResult, Instructions, Video, Fetched bool
 }
 
 // videoSampleRate is the rate of the raw samples that OpenAI returns from a video, which it takes back as they were
@@ -333,7 +318,7 @@ func (v visitor) message(message map[string]json.RawMessage, path string) (json.
 
 // item reads an item of a Responses input. An MCP server's call to Claude holds images as a tool's result does. The
 // frames and the audio of a video that the model read are parts whose types their places say, and a read that failed
-// has a text in their place.
+// has a text in their place. What Claude fetched is a file in a form of its own.
 func (v visitor) item(item map[string]json.RawMessage, path string) (json.RawMessage, error) {
 	switch stringField(item, "type") {
 	case "", "message":
@@ -346,8 +331,56 @@ func (v visitor) item(item map[string]json.RawMessage, path string) (json.RawMes
 		return editMembers(item, path, member{"output", object(func(output map[string]json.RawMessage, path string) (json.RawMessage, error) {
 			return editMembers(output, path, member{"frames", each(v.part(Part{Video: true}, "input_image"))}, member{"audio", v.part(Part{Video: true}, "input_audio")})
 		})})
+	case "web_fetch_call":
+		return editMembers(item, path, member{"web_fetch_document", object(v.fetched)})
 	}
 	return nil, nil
+}
+
+// fetched shows visit a document that Claude fetched in an earlier turn as the file that it is, and writes the file or
+// the text that visit returns in the document's own form. Only the client says what Claude fetched, so every source that
+// Anthropic takes counts, also a URL and a file ID, which no fetch returns. A page is text, which is no attachment.
+func (v visitor) fetched(document map[string]json.RawMessage, path string) (json.RawMessage, error) {
+	source, err := rawjson.Object(document["source"])
+	if err != nil {
+		return nil, nil
+	}
+	file := map[string]json.RawMessage{"type": json.RawMessage(`"input_file"`)}
+	for member, name := range map[string]string{"data": "file_data", "media_type": "file_type", "url": "file_url", "file_id": "file_id"} {
+		if value := source[member]; value != nil {
+			file[name] = value
+		}
+	}
+	if kind := stringField(source, "type"); kind == "text" || len(file) == 1 {
+		return nil, nil
+	}
+	replacement, err := v(Part{Path: path, Fields: file, Fetched: true})
+	if replacement == nil || err != nil {
+		return nil, err
+	}
+	if file, err = rawjson.Object(replacement); err != nil {
+		return nil, err
+	}
+	switch text := file["text"]; {
+	case text != nil:
+		source = map[string]json.RawMessage{"type": json.RawMessage(`"text"`), "media_type": json.RawMessage(`"text/plain"`), "data": text}
+	case bytes.HasPrefix(file["file_data"], []byte(`"data:`)):
+		mediaType, payload, err := ParseInline(stringField(file, "file_data"), "")
+		if err != nil {
+			return nil, err
+		}
+		for member, value := range map[string]string{"media_type": mediaType, "data": payload} {
+			if source[member], err = sonic.Marshal(value); err != nil {
+				return nil, err
+			}
+		}
+	default:
+		source["data"] = file["file_data"]
+	}
+	if document["source"], err = rawjson.Encode(source); err != nil {
+		return nil, err
+	}
+	return rawjson.Encode(document)
 }
 
 func (v visitor) tool(tool map[string]json.RawMessage, path string) (json.RawMessage, error) {

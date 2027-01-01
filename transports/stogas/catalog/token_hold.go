@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
@@ -64,6 +65,8 @@ const (
 
 type inputHoldStats struct {
 	TextFields []string
+	// FileNames are the names of files, which a model can read beside what withMediaHold counts.
+	FileNames []string
 	// OpaqueBytes are the bytes of provider ciphertext that the provider reads as text: encrypted
 	// reasoning and Claude's encrypted search results.
 	OpaqueBytes int
@@ -112,7 +115,7 @@ func estimateInputContent(stats inputHoldStats, limit int) (int, error) {
 // the text files that stay files, and the configuration updates that stay in the input.
 func requestTokenEstimator(rawData map[string]json.RawMessage, beside inputHoldStats, route Route, selections []routingSelection) func(Deployment) (int, error) {
 	stats := requestInputHoldStats(rawData, route)
-	stats.TextFields = append(stats.TextFields, beside.TextFields...)
+	stats.TextFields = slices.Concat(stats.TextFields, stats.FileNames, beside.TextFields)
 	stats.Messages += beside.Messages
 	maxInput := 0
 	for _, selection := range selections {
@@ -196,6 +199,7 @@ func requestInputHoldStats(rawData map[string]json.RawMessage, route Route) inpu
 	collectResponsesInput(rawData["input"], &stats)
 	appendToolDefinitions(rawData["tools"], &stats)
 	stats.ToolPromptTokens += skillPromptTokens(rawData[containerField])
+	appendCompactJSONText(rawData["web_search_options"], &stats)
 	appendCompactJSONText(rawData["response_format"], &stats)
 	appendCompactJSONText(rawData["context_management"], &stats)
 	appendCompactJSONText(rawData["task_budget"], &stats)
@@ -323,10 +327,12 @@ func collectMessageObject(raw json.RawMessage, stats *inputHoldStats) {
 		case "reasoning_details":
 			collectReasoningDetails(value, stats)
 		case "output":
-			// The frames and the audio of a video count as images and audio (withMediaHold).
-			if itemType != "video_read_call_output" || rawjson.Kind(value) != '{' {
-				collectTextLike(value, stats)
+			// A screenshot, and the frames and the audio of a video, count as images and audio (withMediaHold).
+			if itemType != "computer_call_output" && itemType != "video_read_call_output" || rawjson.Kind(value) != '{' {
+				collectOutput(value, stats)
 			}
+		case "web_fetch_document":
+			collectFetched(value, stats)
 		case "action":
 			if itemType == "web_search_call" {
 				collectSearchAction(value, stats)
@@ -378,30 +384,73 @@ func collectContent(raw json.RawMessage, stats *inputHoldStats) {
 	if blocks, err := rawjson.Array(raw); err == nil {
 		for _, block := range blocks {
 			stats.ContentBlocks++
-			if object, err := rawjson.Object(block); err == nil {
-				switch rawStringValue(object["type"]) {
-				case "thinking":
-					collectReasoningObject(object, "signature", stats)
-					continue
-				case "redacted_thinking":
-					collectReasoningObject(object, "data", stats)
-					continue
-				case EncryptedPart:
-					collectReasoningObject(object, "encrypted_content", stats)
-					continue
-				case string(schemas.ResponsesInputMessageContentBlockTypeToolAddition):
-					// A tool that a system message defines reaches the model as one of the request's own does.
-					appendToolDefinitions(definedTool(object), stats)
-					continue
-				}
-				collectTextObject(object, stats)
+			object, err := rawjson.Object(block)
+			if err != nil {
+				collectTextLike(block, stats)
 				continue
 			}
-			collectTextLike(block, stats)
+			switch rawStringValue(object["type"]) {
+			case "thinking":
+				collectReasoningObject(object, "signature", stats)
+			case "redacted_thinking":
+				collectReasoningObject(object, "data", stats)
+			case EncryptedPart:
+				collectReasoningObject(object, "encrypted_content", stats)
+			case string(schemas.ResponsesInputMessageContentBlockTypeToolAddition):
+				// A tool that a system message defines reaches the model as one of the request's own does.
+				appendToolDefinitions(definedTool(object), stats)
+			default:
+				collectPart(object, stats)
+			}
 		}
 		return
 	}
 	collectTextLike(raw, stats)
+}
+
+// collectOutput counts the output of a tool: a text or a list of parts.
+func collectOutput(raw json.RawMessage, stats *inputHoldStats) {
+	parts, err := rawjson.Array(raw)
+	if err != nil {
+		collectTextLike(raw, stats)
+		return
+	}
+	for _, raw := range parts {
+		if part, err := rawjson.Object(raw); err == nil {
+			collectPart(part, stats)
+		} else {
+			collectTextLike(raw, stats)
+		}
+	}
+}
+
+// collectPart counts a part of a message or of a tool's output. An attachment holds no text but its name:
+// withMediaHold covers what the model reads of an image, of audio and of a file, and the text of a text file that
+// stays a file comes from file processing. Anywhere else an object that calls itself an attachment is text.
+func collectPart(part map[string]json.RawMessage, stats *inputHoldStats) {
+	switch rawStringValue(part["type"]) {
+	case "image_url", "input_image", "input_audio":
+		return
+	case "file":
+		part, _ = rawObjectValue(part["file"])
+	case "input_file":
+	default:
+		collectTextObject(part, stats)
+		return
+	}
+	if name := rawStringValue(part["filename"]); name != "" {
+		stats.FileNames = append(stats.FileNames, name)
+	}
+}
+
+// collectFetched counts a document that Claude fetched: the text of a page, and the name of any other document, which
+// is an attachment.
+func collectFetched(raw json.RawMessage, stats *inputHoldStats) {
+	document, _ := rawObjectValue(raw)
+	if source, _ := rawObjectValue(document["source"]); rawStringValue(source["type"]) != "text" {
+		delete(document, "source")
+	}
+	collectTextObject(document, stats)
 }
 
 func collectReasoningDetails(raw json.RawMessage, stats *inputHoldStats) {
@@ -460,13 +509,6 @@ func collectTextLike(raw json.RawMessage, stats *inputHoldStats) {
 }
 
 func collectTextObject(object map[string]json.RawMessage, stats *inputHoldStats) {
-	// An attachment holds no text: withMediaHold covers what the model reads of an image and of
-	// audio, the text of a text file that stays a file comes from file processing, and any other
-	// file holds the deployment's whole input.
-	switch rawStringValue(object["type"]) {
-	case "image_url", "input_image", "computer_screenshot", "file", "input_file", "input_audio":
-		return
-	}
 	for childKey, child := range object {
 		if childKey != "authorization_token" && childKey != "metadata" {
 			collectTextLike(child, stats)

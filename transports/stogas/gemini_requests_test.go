@@ -653,8 +653,8 @@ func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 		return int(tokens)
 	}
 	image := held(`,{"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgo="}`)
-	// The framing of a part is the same for both.
-	video := image - catalog.ImageHoldTokens + catalog.FileHoldTokens
+	// The framing of a part is the same for both, and a name is text.
+	video, name := image-catalog.ImageHoldTokens+catalog.FileHoldTokens, 10
 	if text := held(""); image < text+catalog.ImageHoldTokens || image >= text+2*catalog.ImageHoldTokens {
 		t.Fatalf("an image holds %d tokens, and the text %d", image, text)
 	}
@@ -663,9 +663,9 @@ func TestGeminiHoldsWhatAFileIs(t *testing.T) {
 		want int
 	}{
 		"an image in a file":             {`{"type":"input_file","file_data":"data:image/png;base64,iVBORw0KGgo="}`, image},
-		"an image by its name":           {`{"type":"input_file","filename":"a.png","file_data":"iVBORw0KGgo="}`, image},
+		"an image by its name":           {`{"type":"input_file","filename":"a.png","file_data":"iVBORw0KGgo="}`, image + name},
 		"a video in a file":              {`{"type":"input_file","file_data":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
-		"a video by its name":            {`{"type":"input_file","filename":"a.mp4","file_data":"AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
+		"a video by its name":            {`{"type":"input_file","filename":"a.mp4","file_data":"AAAAEGZ0eXBtcDQyAAAAAA=="}`, video + name},
 		"a video part":                   {`{"type":"input_video","video_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},
 		"a linked video":                 {`{"type":"input_video","video_url":"https://www.youtube.com/watch?v=a"}`, video},
 		"a video that an image declares": {`{"type":"input_image","image_url":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}`, video},

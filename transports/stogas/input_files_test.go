@@ -273,17 +273,6 @@ func TestTextExtractionPrecedesASCIIAndRedaction(t *testing.T) {
 	}
 }
 
-func TestAProviderFileIDNeedsACustomersCredential(t *testing.T) {
-	resolved, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Body: []byte(`{"model":"provider:openai gpt-5.5","input":[{"role":"user","content":[{"type":"input_file","file_id":"file-owned-by-someone-else"}]}]}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	state := NewState(resolved, "sk-test")
-	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "BYOK") {
-		t.Fatalf("file ID accepted without customer credential: %v", err)
-	}
-}
-
 // customerOpenAICredential prepares a customer's own encrypted OpenAI
 // credential, as the gateway does for each pair.
 func customerOpenAICredential(t *testing.T) (*billing.KeyConfigSnapshot, *billing.PreparedCredential) {

@@ -15,6 +15,7 @@ import (
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"golang.org/x/net/idna"
 )
@@ -93,8 +94,8 @@ type requestFacts struct {
 	// read it count.
 	standardTextTokens func() int
 	// archive is the path of the request's first inline skill, such as
-	// tools[0].environment.skills[1]: a zip archive that the model reads in the container and no
-	// input check can.
+	// tools[0].environment.skills[1]: a ZIP archive that the model reads in the container and that no
+	// check of text can read.
 	archive string
 }
 
@@ -240,6 +241,9 @@ func (t *requestTools) addUnknownTool(tool map[string]json.RawMessage) {
 	}
 	t.facts.clientTools = append(t.facts.clientTools, cmp.Or(rawStringValue(tool["name"]), rawStringValue(tool["type"])))
 }
+
+// skillArchive is the type of an inline skill's archive, the one that OpenAI takes.
+var skillArchive = inputfiles.MediaType{Class: "application", Value: "application/zip"}
 
 // inlineSkill is the path of the first inline skill of a hosted shell among tools, or "".
 func inlineSkill(tools []map[string]json.RawMessage) string {

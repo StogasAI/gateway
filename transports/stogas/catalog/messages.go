@@ -474,56 +474,79 @@ type (
 	messagesPlacesKey struct{}
 )
 
-// messagesFiles returns the path of each image and document of a Messages request, in their order.
-func messagesFiles(messages []anthropicprovider.AnthropicMessage) []string {
-	var sent []string
-	var visit func(path string, blocks []anthropicprovider.AnthropicContentBlock)
-	visit = func(path string, blocks []anthropicprovider.AnthropicContentBlock) {
+// messagesFiles returns the paths of the images and the documents of a Messages request in their order, by the ID of
+// the call of Claude's own that returned them, or by "" for those that the client sent.
+func messagesFiles(messages []anthropicprovider.AnthropicMessage) map[string][]string {
+	sent := map[string][]string{}
+	var visit func(path, call string, blocks []anthropicprovider.AnthropicContentBlock)
+	visit = func(path, call string, blocks []anthropicprovider.AnthropicContentBlock) {
 		for index, block := range blocks {
-			at := path + ".content." + strconv.Itoa(index)
+			at, answered, content := path+".content."+strconv.Itoa(index), "", []anthropicprovider.AnthropicContentBlock(nil)
+			if block.ToolUseID != nil {
+				answered = *block.ToolUseID
+			}
+			if block.Content != nil {
+				content = block.Content.ContentBlocks
+			}
 			switch block.Type {
 			case anthropicprovider.AnthropicContentBlockTypeImage, anthropicprovider.AnthropicContentBlockTypeDocument:
-				sent = append(sent, at)
+				sent[call] = append(sent[call], at)
 			case anthropicprovider.AnthropicContentBlockTypeToolResult:
-				if block.Content != nil {
-					visit(at, block.Content.ContentBlocks)
-				}
+				visit(at, "", content)
+			case anthropicprovider.AnthropicContentBlockTypeMCPToolResult:
+				visit(at, answered, content)
+			case anthropicprovider.AnthropicContentBlockTypeWebFetchToolResult:
+				// It holds one document, in an object of its own.
+				sent[answered] = append(sent[answered], at+".content.content")
 			}
 		}
 	}
 	for index, message := range messages {
-		visit("messages."+strconv.Itoa(index), message.Content.ContentBlocks)
+		visit("messages."+strconv.Itoa(index), "", message.Content.ContentBlocks)
 	}
 	return sent
 }
 
 // messagesPlaces maps the path of each image and document in the Responses form of a Messages request to its
-// path in the request (messagesFiles), which an error names. Both hold them in one order.
-func messagesPlaces(sent []string, items []schemas.ResponsesMessage) map[string]string {
+// path in the request (messagesFiles), which an error names. Both hold those of a call, and those of the client, in
+// one order. The result of a call of Claude's own stands in the item of the call.
+func messagesPlaces(sent map[string][]string, items []schemas.ResponsesMessage) map[string]string {
+	places := map[string]string{}
 	if len(sent) == 0 {
-		return map[string]string{}
+		return places
 	}
-	var converted []string
-	list := func(path string, blocks []schemas.ResponsesMessageContentBlock) {
+	place := func(call, path string) {
+		if paths := sent[call]; len(paths) > 0 {
+			places[path], sent[call] = paths[0], paths[1:]
+		}
+	}
+	list := func(call, path string, blocks []schemas.ResponsesMessageContentBlock) {
 		for index, block := range blocks {
 			switch block.Type {
 			case schemas.ResponsesInputMessageContentBlockTypeImage, schemas.ResponsesInputMessageContentBlockTypeFile:
-				converted = append(converted, path+"["+strconv.Itoa(index)+"]")
+				place(call, path+"["+strconv.Itoa(index)+"]")
 			}
 		}
 	}
 	for index, item := range items {
 		at := "input[" + strconv.Itoa(index) + "]"
 		if item.Content != nil {
-			list(at+".content", item.Content.ContentBlocks)
+			list("", at+".content", item.Content.ContentBlocks)
 		}
-		if call := item.ResponsesToolMessage; call != nil && call.Output != nil {
-			list(at+".output", call.Output.ResponsesFunctionToolCallOutputBlocks)
+		call := item.ResponsesToolMessage
+		if call == nil {
+			continue
 		}
-	}
-	places := make(map[string]string, len(sent))
-	for index := range min(len(sent), len(converted)) {
-		places[converted[index]] = sent[index]
+		own := ""
+		if kind := item.Type; item.ID != nil && kind != nil && (*kind == schemas.ResponsesMessageTypeMCPCall || *kind == schemas.ResponsesMessageTypeWebFetchCall) {
+			own = *item.ID
+		}
+		if call.Output != nil {
+			list(own, at+".output", call.Output.ResponsesFunctionToolCallOutputBlocks)
+		}
+		if fetch := call.ResponsesWebFetchCall; fetch != nil && fetch.Document != nil {
+			place(own, at+".web_fetch_document")
+		}
 	}
 	return places
 }

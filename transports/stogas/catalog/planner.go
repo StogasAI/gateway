@@ -402,7 +402,8 @@ func (d *plannedDeployment) cannotRead(value RequestPolicy) *leftPair {
 }
 
 // cannotCheck leaves out a pair whose policy reads all of a request that holds something no check can read: content that
-// the provider holds, the archive of an inline skill, or what the gateway does not know.
+// the provider holds, the archive of an inline skill, or what the gateway does not know. A list of media types checks
+// the archive by its type, and refuses an unknown part of the conversation, which can hold a file of any type.
 func (d *plannedDeployment) cannotCheck(value RequestPolicy) *leftPair {
 	if check := value.Config.InputCheck(); check != "" {
 		by := value.refusedBy(value.Config.InputCheckOrigin())
@@ -413,9 +414,19 @@ func (d *plannedDeployment) cannotCheck(value RequestPolicy) *leftPair {
 			return d.refused(refusalBy(attachmentRefusal(archive, " is an inline skill, whose archive "+check+" cannot check"), by))
 		}
 	}
-	if d.input.unvetted.native != nil {
-		if check, origin, found := value.Config.RequestCheck(); check != "" {
-			return d.refused(refusalBy(ItemError(d.input.unvetted.uncheckable(check)), value.refusedBy(origin, found)))
+	if value.Config.MediaTypes() != nil && d.variants.facts.archive != "" {
+		if err := value.mediaTypeRefusal(d.variants.facts.archive, skillArchive, nil); err != nil {
+			return d.refused(err)
+		}
+	}
+	if unknown := d.input.unvetted; unknown.native != nil {
+		check, origin, found := value.Config.RequestCheck()
+		if check == "" && unknown.content && value.Config.MediaTypes().Refuses("", "") {
+			check = "input.mediaTypes"
+			origin, found = value.Config.MediaTypesOrigin("", "")
+		}
+		if check != "" {
+			return d.refused(refusalBy(ItemError(unknown.uncheckable(check)), value.refusedBy(origin, found)))
 		}
 	}
 	return nil
