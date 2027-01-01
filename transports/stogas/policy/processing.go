@@ -326,19 +326,27 @@ func (p *Processing) checkPatterns() error {
 		return nil
 	}
 	for place, selected := range p.redactions() {
-		var placeholders []string
+		var placeholder, excepted []string
 		if selected.Placeholder != "" {
-			placeholders = []string{selected.Placeholder}
+			placeholder = []string{selected.Placeholder}
 		}
-		err := setting.Within("customPattern", redaction.ValidateCustomPatterns(redactionconfig.CustomPatterns(selected.CustomPatterns), nil, placeholders))
-		if excepted := selected.Exceptions; err == nil && excepted != nil {
-			err = setting.Within("exceptions.customPattern", redaction.ValidateCustomPatterns(nil, redactionconfig.CustomPatterns(excepted.CustomPatterns), nil))
+		if selected.Exceptions != nil {
+			excepted = selected.Exceptions.CustomPatterns
 		}
-		if err != nil {
+		if err := checkPatterns(selected.CustomPatterns, placeholder, excepted); err != nil {
 			return setting.Within(place, err)
 		}
 	}
 	return nil
+}
+
+// checkPatterns compiles the custom pattern of a redaction, which its placeholder must not match, and that of its
+// exceptions.
+func checkPatterns(own, placeholder, excepted []string) error {
+	if err := redaction.ValidateCustomPatterns(redactionconfig.CustomPatterns(own), nil, placeholder); err != nil {
+		return setting.Within("customPattern", err)
+	}
+	return setting.Within("exceptions.customPattern", redaction.ValidateCustomPatterns(nil, redactionconfig.CustomPatterns(excepted), nil))
 }
 
 // checkSections bounds a policy with its rules when it compiles.

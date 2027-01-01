@@ -80,6 +80,8 @@ func TestPolicyCheckNamesThePolicyAndItsSetting(t *testing.T) {
 		{"an encrypted name that no setting has", policyOf(`{"redaction":` + sealed(org, "policy/redaction", `{"presets":["email_address"],"`+private+`":1}`) + `}`), "0.config.redaction: " + hidden},
 		{"an encrypted text without a value", policyOf(`{"redaction":{"literals":` + sealed(org, "policy/redaction/literals", `[{"values":[""]}]`) + `}}`), "0.config.redaction: " + hidden},
 		{"an encrypted pattern", policyOf(`{"redaction":{"presets":["email_address"],"customPattern":` + sealed(org, "policy/redaction/customPattern", `"`+private+`("`) + `}}`), "0.config.redaction: " + hidden},
+		{"a readable pattern beside an encrypted value", policyOf(`{"redaction":{"customPattern":"(","literals":` + sealed(org, "policy/redaction/literals", `[{"values":["a"]}]`) + `}}`), "0.config.redaction.customPattern: This regular expression does not work in RE2: missing closing )"},
+		{"a readable service beside an encrypted one", policyOf(`{"screening":{"services":[` + sealed(org, "policy/screening/services", `{"url":"https://check.example/"}`) + `,{"url":"https://b.example/","timeoutSeconds":31}]}}`), "0.config.screening.services.1.timeoutSeconds: Use a whole number from 1 to 30"},
 		{"an encrypted section of a rule", organized + `{"scope":"key","config":{"rules":{"night":{"when":"provider.id == 'openai'","screening":` + sealed(org, "policy/screening", `{"services":[{"url":"`+private+`"}]}`) + `}}}}]`, "1.config.rules.night.screening: " + hidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {

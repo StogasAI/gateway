@@ -289,6 +289,92 @@ func TestSealedInstructionsOpen(t *testing.T) {
 	}
 }
 
+// A mistake in a readable value keeps its place and its advice beside an encrypted one, and a pattern shows it when the
+// policy is saved. Where an encrypted value of the same object can take part in it, the error names the section alone.
+func TestMistakesBesideEncryptedValues(t *testing.T) {
+	root := make([]byte, 32)
+	rand.Read(root)
+	keys := sealTestKeys(t, map[string][]byte{"root": root})
+	seal := func(place, plaintext string) string { return sealTest(t, root, "org", "policy/"+place, plaintext) }
+	const (
+		hidden = "An encrypted value does not hold what its setting takes"
+		syntax = "This regular expression does not work in RE2: missing closing )"
+	)
+	literals := seal("redaction/literals", `[{"values":["Project Falcon"]}]`)
+	service := seal("screening/services", `{"url":"https://check.example"}`)
+	destination := `{"url":` + seal("export/destinations/url", `"https://logs.example.com"`) + `}`
+	for name, test := range map[string]struct{ policy, saved, opened string }{
+		"a pattern": {
+			policy: `{"redaction":{"literals":` + literals + `,"customPattern":"("}}`,
+			saved:  "redaction.customPattern: " + syntax,
+		},
+		"a pattern that matches its placeholder": {
+			policy: `{"redaction":{"literals":` + literals + `,"customPattern":"PROJECT_\\w+","placeholder":"PROJECT_CODE"}}`,
+			saved:  "redaction.customPattern: This also matches placeholders such as <PROJECT_CODE>. Make it more specific",
+		},
+		"the pattern of an exception": {
+			policy: `{"redaction":{"literals":` + literals + `,"exceptions":{"customPattern":".*"}}}`,
+			saved:  "redaction.exceptions.customPattern: This also matches empty text. Make it match at least one character",
+		},
+		"the pattern of a destination": {
+			policy: `{"export":{"destinations":[` + destination + `,{"url":"https://b.example","redaction":{"customPattern":"("}}]}}`,
+			saved:  "export.destinations.1.redaction.customPattern: " + syntax,
+		},
+		"a pattern of a rule": {
+			policy: `{"rules":{"night":{"redaction":{"literals":` + literals + `,"customPattern":"("}}}}`,
+			saved:  "rules.night.redaction.customPattern: " + syntax,
+		},
+		"a setting of another service": {
+			policy: `{"screening":{"services":[` + service + `,{"url":"https://b.example","onFailure":"alow"}]}}`,
+			opened: `screening.services.1.onFailure: Use "refuse" | "allow"`,
+		},
+		"an unknown setting of another destination": {
+			policy: `{"export":{"destinations":[` + destination + `,{"url":"https://b.example","contnet":false}]}}`,
+			opened: `export.destinations.1.contnet: Unknown setting "contnet". Did you mean "content"?`,
+		},
+		"a part": {
+			policy: `{"redaction":{"literals":` + literals + `,"parts":["request","user"]}}`,
+			opened: `redaction.parts.1: "request" already includes "user". Remove one of them`,
+		},
+		"a setting that an encrypted one of its object explains": {
+			policy: `{"screening":{"services":[{"url":"https://b.example","checks":` + seal("screening/services/checks", `["request"]`) + `,"streams":"parts"}]}}`,
+			opened: "screening: " + hidden,
+		},
+		"a pattern that matches an encrypted placeholder": {
+			policy: `{"redaction":{"customPattern":"PROJECT_\\w+","placeholder":` + seal("redaction/placeholder", `"PROJECT_CODE"`) + `}}`,
+			opened: "redaction: " + hidden,
+		},
+		"an encrypted pattern": {
+			policy: `{"redaction":{"presets":["email_address"],"customPattern":` + seal("redaction/customPattern", `"("`) + `}}`,
+			opened: "redaction: " + hidden,
+		},
+		"an encrypted destination": {
+			policy: `{"export":{"destinations":[` + seal("export/destinations", `{"url":"https://b.example","contnet":false}`) + `]}}`,
+			opened: "export: " + hidden,
+		},
+		"no mistake": {
+			policy: `{"redaction":{"literals":` + literals + `,"customPattern":"EMP-[0-9]{6}","placeholder":"EMPLOYEE_ID","exceptions":{"customPattern":"EMP-0+"}}}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			document, err := ParseSourceDocument([]byte(test.policy))
+			if test.saved != "" {
+				if !errors.Is(err, ErrInvalidConfig) || err.Error() != test.saved {
+					t.Fatalf("saved: %v\nwant %s", err, test.saved)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("saved: %v", err)
+			}
+			_, err = document.Open("org", keys)
+			if test.opened == "" && err != nil || test.opened != "" && (!errors.Is(err, ErrInvalidConfig) || err.Error() != test.opened) {
+				t.Fatalf("opened: %v\nwant %s", err, test.opened)
+			}
+		})
+	}
+}
+
 // Sealed values count by their plaintext against the policy's size limit.
 func TestSealedValuesCountTheirPlaintext(t *testing.T) {
 	root := make([]byte, 32)

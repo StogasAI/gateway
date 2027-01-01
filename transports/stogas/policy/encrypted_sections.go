@@ -154,6 +154,9 @@ func (d *SourceDocument) parseProcessing(envelopes map[sectionIdentity]encrypted
 			if len(parsed.sealed) == 0 {
 				continue
 			}
+			if err := parsed.checkPatterns(); err != nil {
+				return err
+			}
 			if envelopes != nil {
 				envelopes[identity] = parsed
 			}
@@ -225,13 +228,52 @@ func (p *encryptedSection) find(raw jsontext.Value, at []string, place string) e
 	return nil
 }
 
+// checkPatterns compiles the custom patterns that stand readable in the section. Their mistakes would otherwise show only
+// when a request opens the section, and then as one of an encrypted value.
+func (p encryptedSection) checkPatterns() error {
+	type redaction struct {
+		CustomPattern any `json:"customPattern"`
+		Placeholder   any `json:"placeholder"`
+		Exceptions    struct {
+			CustomPattern any `json:"customPattern"`
+		} `json:"exceptions"`
+	}
+	var section struct {
+		redaction
+		Destinations []struct {
+			Redaction redaction `json:"redaction"`
+		} `json:"destinations"`
+	}
+	if jsonv2.Unmarshal(p.skeleton, &section) != nil {
+		return nil // Opening the section names another mistake.
+	}
+	check := func(place string, found redaction) error {
+		readable := func(value any) []string {
+			if text, ok := value.(string); ok {
+				return []string{text}
+			}
+			return nil
+		}
+		return setting.Within(place, checkPatterns(readable(found.CustomPattern), readable(found.Placeholder), readable(found.Exceptions.CustomPattern)))
+	}
+	if p.name == "redaction" {
+		return check(p.name, section.redaction)
+	}
+	for i, destination := range section.Destinations {
+		if err := check(p.path([]string{"destinations", strconv.Itoa(i), "redaction"}), destination.Redaction); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // path is the place of a value of the section in its policy.
 func (p *encryptedSection) path(at []string) string {
 	return strings.Join(append([]string{p.name}, at...), ".")
 }
 
 // HiddenMistake is what a section gets whose encrypted values do not hold what their settings take. It says no more,
-// because it could repeat a value to whoever reads the logs of an application.
+// because the message could repeat a value to whoever reads the logs of an application.
 func HiddenMistake(section string) error {
 	return setting.At(section, "An encrypted value does not hold what its setting takes")
 }
@@ -343,8 +385,8 @@ func (d *SourceDocument) OpenSections(organizationID string, key customerkey.Key
 }
 
 // openSections decrypts each section in units with its own purpose and compiles
-// it with the readable ones, if any. Settings that fail to decrypt or
-// compile report no more than their section (HiddenMistake).
+// it with the readable ones, if any. A mistake that an encrypted value takes part
+// in reports no more than its section (HiddenMistake).
 func (d *SourceDocument) openSections(organizationID string, key customerkey.Keys, units Permission, readable json.RawMessage) (*Processing, error) {
 	sections := map[string]json.RawMessage{}
 	if len(readable) > 0 {
@@ -378,6 +420,9 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 		err = processing.checkPatterns()
 	}
 	if issue, ok := errors.AsType[*setting.Issue](err); ok {
+		if !d.hides(issue.Path) {
+			return nil, err
+		}
 		// A path starts with the name of its section, which is readable.
 		section, _, _ := strings.Cut(issue.Path, ".")
 		return nil, HiddenMistake(section)
@@ -391,6 +436,22 @@ func (d *SourceDocument) openSections(organizationID string, key customerkey.Key
 		}
 	}
 	return processing, nil
+}
+
+// hides reports whether an encrypted value takes part in a mistake at path: one of the object that holds the setting, or
+// one that holds that object. A message about a setting can depend on the others of its object.
+func (d *SourceDocument) hides(path string) bool {
+	end := strings.LastIndexByte(path, '.')
+	if end < 0 {
+		return true // The section as a whole holds the mistake.
+	}
+	object := path[:end+1]
+	return slices.ContainsFunc(d.encrypted, func(p encryptedSection) bool {
+		return slices.ContainsFunc(p.sealed, func(value sealedValue) bool {
+			sealed := p.path(value.at) + "."
+			return strings.HasPrefix(sealed, object) || strings.HasPrefix(object, sealed)
+		})
+	})
 }
 
 // encrypts reports whether a customer key encrypts the value at a place of a section, alone or with
