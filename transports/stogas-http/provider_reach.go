@@ -107,7 +107,9 @@ type providerCallPeak struct {
 }
 
 type providerCallDiagnostics struct {
+	// Connections is the most that one provider can have, and Open what all have now.
 	Connections        int    `json:"connections"`
+	Open               int    `json:"open"`
 	RecentPeak         int    `json:"recentPeak"`
 	RecentPeakProvider string `json:"recentPeakProvider,omitempty"`
 }
@@ -151,12 +153,14 @@ func (p *providerCalls) diagnostics(now time.Time) providerCallDiagnostics {
 	if p.previous.calls > peak.calls {
 		peak = p.previous
 	}
+	open := 0
 	for provider, calls := range p.running {
+		open += calls
 		if calls > peak.calls {
 			peak = providerCallPeak{provider: provider, calls: calls}
 		}
 	}
 	return providerCallDiagnostics{
-		Connections: stogas.ProviderConnections, RecentPeak: peak.calls, RecentPeakProvider: string(peak.provider),
+		Connections: stogas.ProviderConnections, Open: open, RecentPeak: peak.calls, RecentPeakProvider: string(peak.provider),
 	}
 }

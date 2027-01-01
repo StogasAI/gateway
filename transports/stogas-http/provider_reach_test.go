@@ -110,10 +110,13 @@ func TestProviderCallsReportRecentPeakPerProvider(t *testing.T) {
 	}
 	long := calls.begin(schemas.Anthropic, start)
 	ends = append(ends, calls.begin(schemas.Anthropic, start))
+	if got := calls.diagnostics(start).Open; got != 5 {
+		t.Fatalf("calls of both providers = %d, want 5", got)
+	}
 	for _, end := range ends {
 		end()
 	}
-	want := providerCallDiagnostics{Connections: stogas.ProviderConnections, RecentPeak: 3, RecentPeakProvider: string(schemas.OpenAI)}
+	want := providerCallDiagnostics{Connections: stogas.ProviderConnections, Open: 1, RecentPeak: 3, RecentPeakProvider: string(schemas.OpenAI)}
 	if got := calls.diagnostics(start); got != want {
 		t.Fatalf("after a burst = %+v, want %+v", got, want)
 	}
@@ -122,7 +125,7 @@ func TestProviderCallsReportRecentPeakPerProvider(t *testing.T) {
 		t.Fatalf("a minute later = %+v, want %+v", got, want)
 	}
 	// After that only the call that still runs counts.
-	want = providerCallDiagnostics{Connections: stogas.ProviderConnections, RecentPeak: 1, RecentPeakProvider: string(schemas.Anthropic)}
+	want = providerCallDiagnostics{Connections: stogas.ProviderConnections, Open: 1, RecentPeak: 1, RecentPeakProvider: string(schemas.Anthropic)}
 	if got := calls.diagnostics(start.Add(2 * time.Minute)); got != want {
 		t.Fatalf("two minutes later = %+v, want %+v", got, want)
 	}
