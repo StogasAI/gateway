@@ -36,6 +36,9 @@ const (
 	// slice is how much whoever comes first gets at once, so that somebody who comes before them does
 	// not wait for longer. It is also how much work a connection does before it is counted.
 	slice = 25 * time.Microsecond
+	// mostOwed is the most time that a queue owes (see claim). The next turn waits until all of it has come
+	// back, which would take more than a second for what the network's queues save.
+	mostOwed = 2 * trafficSlice
 
 	// byteTime is how long a byte for a stranger takes on the network. Together they get 48 Mbit/s of
 	// each gateway, so two gateways leave half of what our smallest load balancer sends to customers.
@@ -93,11 +96,12 @@ func (b *budget) until() time.Duration {
 }
 
 // spend takes time for the queue from its first budget that has some, and from those that hold the
-// time of that one too. It reports whether there was any. A budget may owe some time already.
+// time of that one too. It reports whether there was any. With owes it also takes some that
+// has yet to come back.
 func (q *queue) spend(work time.Duration, now time.Time, owes bool) bool {
 	for i, budget := range q.budgets {
 		budget.refill(now)
-		if budget.left < 0 && !(owes && budget.left > -budget.most) {
+		if budget.left < 0 && !(owes && budget.left > -min(budget.most, mostOwed)) {
 			continue
 		}
 		budget.left -= work
@@ -172,8 +176,8 @@ func (t *Turns) take(ctx context.Context, own *queue, client clientStep, from Ca
 }
 
 // claim takes some of the time that a queue shares, or returns the turn to wait for. Whoever comes before
-// all that wait there does not wait for the time to come back. The queue then owes it, up to as much as it
-// can save, and those that wait get theirs later. Its caller holds mu.
+// all that wait there does not wait for the time to come back. The queue then owes it, up to mostOwed, and
+// those that wait get theirs later. Its caller holds mu.
 func (t *Turns) claim(own *queue, client clientStep, order time.Time, among [2]int64, work time.Duration, now time.Time) *ticket {
 	first := own.first()
 	ahead := first != nil && order.Before(first.client.order)

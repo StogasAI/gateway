@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,6 +57,88 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		stop()
 		both.Wait()
 		idleReceivers(t, turns)
+	})
+}
+
+// While organizations ask for more than there is, one that asks for little waits only for a moment, and one
+// that takes no more than the lighter ones leave not for long. That holds while they send steadily, and also
+// once many of them have come at once.
+func TestALightOrganizationWaitsOnlyForAMoment(t *testing.T) {
+	// A queue that owes the most has paid after this long, because half of the network's time comes back to it.
+	const moment = 2 * (mostOwed + 2*trafficSlice)
+	t.Run("many that come at once", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			turns := newTurns(processors)
+			drainReceivers(turns, 0)
+			ctx, stop := context.WithCancel(t.Context())
+			var others sync.WaitGroup
+			for _, step := range []Step{Question, Export} {
+				others.Go(func() { _ = turns.Send(ctx, "heavy", step, 1e9, false) })
+				synctest.Wait()
+				for i := range 1000 {
+					others.Go(func() { _ = turns.Send(ctx, strconv.Itoa(i), step, 10_000, false) })
+				}
+			}
+			synctest.Wait()
+			for _, step := range []Step{Question, Export} {
+				started := time.Now()
+				if err := turns.Send(t.Context(), "light", step, 1000, false); err != nil || time.Since(started) > moment {
+					t.Errorf("step %d of a light one ended with %v after %v", step, err, time.Since(started))
+				}
+			}
+			stop()
+			others.Wait()
+			idleReceivers(t, turns)
+		})
+	})
+	t.Run("a steady overload", func(t *testing.T) {
+		const duration = 10 * time.Second
+		synctest.Test(t, func(t *testing.T) {
+			turns := newTurns(processors)
+			ctx, stop := context.WithTimeout(t.Context(), duration)
+			defer stop()
+			var all sync.WaitGroup
+			var mu sync.Mutex
+			longest := make(map[string]time.Duration)
+			// Each sends questions of some bytes. The light and the moderate ones leave little of 3 MB a second, for
+			// which one with long questions and the heavy one come.
+			for organization, sends := range map[string]struct {
+				every time.Duration
+				bytes int64
+			}{
+				"light":    {time.Second / 20, 700},
+				"a":        {time.Second / 110, 4000},
+				"b":        {time.Second / 110, 4000},
+				"c":        {time.Second / 110, 4000},
+				"d":        {time.Second / 110, 4000},
+				"e":        {time.Second / 110, 4000},
+				"moderate": {time.Second / 50, 13_000},
+				"long":     {time.Second, 2e6},
+				"heavy":    {time.Second / 10, 8e6},
+			} {
+				all.Go(func() {
+					for ctx.Err() == nil {
+						all.Go(func() {
+							started := time.Now()
+							_ = turns.Send(ctx, organization, Question, sends.bytes, true)
+							mu.Lock()
+							defer mu.Unlock()
+							longest[organization] = max(longest[organization], time.Since(started))
+						})
+						time.Sleep(sends.every)
+					}
+				})
+			}
+			// Exports take their half meanwhile.
+			for range 10 {
+				all.Go(func() { _ = turns.Send(ctx, "heavy", Export, 1e9, false) })
+			}
+			all.Wait()
+			if longest["light"] > moment || longest["moderate"] > 4*moment || longest["heavy"] < maxWait {
+				t.Errorf("the longest waits were %v", longest)
+			}
+			idleReceivers(t, turns)
+		})
 	})
 }
 
