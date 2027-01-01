@@ -6,3 +6,8 @@ package clock
 func Synchronized() bool {
 	return false
 }
+
+// CorrectionPPM requires the Linux kernel's NTP state.
+func CorrectionPPM() *float64 {
+	return nil
+}

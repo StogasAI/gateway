@@ -32,6 +32,7 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/clock"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proofhttp"
@@ -456,6 +457,9 @@ func TestPrivateDiagnosticsV1ExposeActionableReasons(t *testing.T) {
 		t.Fatalf("process cost diagnostics are incomplete: %#v", payload.Node.Process)
 	}
 	process := payload.Node.Process
+	if (process.ClockCorrectionPPM == nil) != (clock.CorrectionPPM() == nil) {
+		t.Fatalf("clock diagnostics are incomplete: %#v", process)
+	}
 	if process.GCPercent == nil || process.HeapLiveBytes == nil || process.HeapGoalBytes == nil || *process.HeapGoalBytes < *process.HeapLiveBytes {
 		t.Fatalf("GC tuning diagnostics are incomplete: %#v", process)
 	}

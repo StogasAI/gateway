@@ -15,6 +15,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/azureauth"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/chutese2ee"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/clock"
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
@@ -61,6 +62,7 @@ type serverListenerDiagnostics struct {
 }
 
 type processDiagnostics struct {
+	ClockCorrectionPPM        *float64 `json:"clockCorrectionPpm,omitempty"`
 	CPUTimeMicros             *uint64  `json:"cpuTimeMicros,omitempty"`
 	AllocatedBytes            uint64   `json:"allocatedBytes"`
 	Allocations               uint64   `json:"allocations"`
@@ -207,6 +209,7 @@ func currentProcessDiagnostics(startedAt time.Time) processDiagnostics {
 		goManagedBytes = 0
 	}
 	result := processDiagnostics{
+		ClockCorrectionPPM:       clock.CorrectionPPM(),
 		CPUTimeMicros:            processCPUTimeMicros(),
 		AllocatedBytes:           memory.TotalAlloc,
 		Allocations:              memory.Mallocs,
