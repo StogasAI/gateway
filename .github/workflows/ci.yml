@@ -26,14 +26,15 @@ concurrency:
 # and minutes with it and coverage, which brought two packages to their time limit. They send
 # every request field, limit, cap, effort, tool and recorded exchange through the deployments, price
 # every meter of each, cut a text or a reply at every place, or work until a budget runs out.
-# Nine upstream core tests do not run at all. Three check upstream's whole repository: they read
+# Ten upstream core tests do not run at all. Three check upstream's whole repository: they read
 # modules and a schema that this fork leaves out, or compare this transport's code with a list of
 # upstream's. One expects a part's name back from a form in which Go 1.27.5 no longer reads one,
 # for a provider that this gateway leaves out. Two wait for core's idle timer, which this gateway
 # never lets run out: on a busy runner, core can take the end that the timer causes for the end of
 # the stream. Three run core's engine, which this gateway does not link: one lists models from a
 # server that uses up most of the time that the test allows for a page, and two measure waits that
-# a busy machine changes.
+# a busy machine changes. One calls agents, which this gateway does not link either, and expects a
+# refused connection where a busy machine resets a kept one.
 env:
   TIMING_TESTS: '^(TestPreparingARequestCostsWhatItsSizeDoes|TestPreparingARequestTakesTheTimeOfItsSize|TestSettlementBatchesRequestsThatFinishDuringACall)$'
   DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues|TestAnExportThatKeepsValuesSaysWhatTheyWere|TestEveryRequestFieldReachesEachProvider|TestAnUnknownFieldReachesNoProvider|TestARefusalNamesTheWrongValue|TestEveryTextIsHeldAndRead|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestRecordedRepliesReachTheOtherInterfaces|TestEveryRecordedReplyGoesOnWithEveryModel|TestTheNameOfAModelDecidesNothingThatTheCatalogStates|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly|TestEveryActiveCatalogDeploymentCacheEconomics|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces|TestContentThatCannotBeRedactedStaysInTheGateway|TestCapsHoldOnEveryDeployment|TestEachBuiltInToolRunsOrIsNamed|TestAsyncToolsRunOnEveryModelThatCallsFunctions|TestCodexRunsOnEveryModelThatCallsFunctions|TestGraphicsStayWithinBounds)$'
