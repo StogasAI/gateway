@@ -307,7 +307,7 @@ func ResponsesToolList(tools []map[string]json.RawMessage) []NamespacedTool {
 // tool_search_output loads, and those that a system message of a Messages request defines. The model
 // calls them as it calls the request's own tools, and the request need not declare them.
 func ResponsesLoadedTools(input json.RawMessage) []map[string]json.RawMessage {
-	if !bytes.Contains(input, []byte("tool_search_output")) && !bytes.Contains(input, []byte("tool_definition")) {
+	if !rawjson.Holds(input, "tool_search_output", "tool_definition") {
 		return nil
 	}
 	items, err := rawjson.Array(input)

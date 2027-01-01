@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -142,7 +141,7 @@ func claudeBlocksFromOpenRouter(raw json.RawMessage, input []schemas.ResponsesMe
 // only up to a part with a signature, which a stream sends last.
 func joinStreamedReasoningDetails(rawData map[string]json.RawMessage) error {
 	raw := rawData["messages"]
-	if !bytes.Contains(raw, []byte("reasoning_details")) {
+	if !rawjson.Holds(raw, "reasoning_details") {
 		return nil
 	}
 	messages, err := rawjson.Array(raw)

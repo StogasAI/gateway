@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -196,7 +195,7 @@ func keepImageCallIDs(rawData map[string]json.RawMessage) {
 // edit changed an item.
 func editInputItems(rawData map[string]json.RawMessage, itemType string, edit func(item map[string]json.RawMessage) bool) {
 	input := rawData["input"]
-	if !bytes.Contains(input, []byte(itemType)) {
+	if !rawjson.Holds(input, itemType) {
 		return
 	}
 	items, err := rawjson.Array(input)

@@ -150,23 +150,46 @@ func Plain(source []byte) []byte {
 	return append(plain, source[copied:]...)
 }
 
+// Holds reports whether one of the texts is a name or a string of its own, at any depth of JSON that spells them
+// plainly.
+func Holds(source []byte, texts ...string) bool {
+	return find(source, 0, texts...) > 0
+}
+
 // Members returns the value of each member with a name, at any depth of JSON that spells its names
 // plainly.
 func Members(source []byte, name string) []json.RawMessage {
 	var values []json.RawMessage
-	quoted := []byte(`"` + name + `"`)
 	for at := 0; ; {
-		found := bytes.Index(source[at:], quoted)
-		if found < 0 {
+		if at = find(source, at, name); at == 0 {
 			return values
 		}
-		start := at + found
-		at = skipSpace(source, start+len(quoted))
-		if at == len(source) || source[at] != ':' || escaped(source, start) {
+		if at = skipSpace(source, at); at == len(source) || source[at] != ':' {
 			continue
 		}
 		if value, _, err := next(source, at+1); err == nil {
 			values = append(values, value)
+		}
+	}
+}
+
+// find returns where the next string that is one of the texts ends, from a place on, or 0. It goes from quote to quote
+// and looks for all of them at once. bytes.Index needs a pass for each, and a slow one, because it leaves its fast
+// search at the many quotes that open a body.
+func find(source []byte, at int, texts ...string) int {
+	for {
+		quote := bytes.IndexByte(source[at:], '"')
+		if quote < 0 {
+			return 0
+		}
+		at += quote + 1
+		if at > 1 && source[at-2] == '\\' {
+			continue // A text has a backslash before each of its quotes, and no string starts behind one.
+		}
+		for _, text := range texts {
+			if end := at + len(text); end < len(source) && source[end] == '"' && string(source[at:end]) == text {
+				return end + 1
+			}
 		}
 	}
 }

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -43,7 +42,7 @@ const claudeMCPCallID = "mcptoolu_"
 // readWaitingCalls reads a Responses input once, in order.
 func readWaitingCalls(input json.RawMessage) waitingCalls {
 	calls := waitingCalls{runs: map[string]HostedTool{}, lost: map[string]bool{}}
-	if !slices.ContainsFunc([]string{"mcp_", "web_", "code_interpreter_call", "tool_search_call"}, func(text string) bool { return bytes.Contains(input, []byte(text)) }) {
+	if !rawjson.Holds(input, "web_search_call", "web_fetch_call", "code_interpreter_call", "tool_search_call", "mcp_call", "mcp_approval_response") {
 		return calls
 	}
 	lose := func() {

@@ -574,7 +574,12 @@ func unreadAttachment(attachment Attachment, reasons []attachmentReason) error {
 // candidates that cannot read them. A part that fails its checks on any deployment, such as one with two sources, is left
 // to those checks.
 func requestAttachments(raw map[string]json.RawMessage, route Route) (attachments []Attachment) {
-	if !slices.ContainsFunc([]string{"messages", "input", "tools"}, func(field string) bool { return attachmentNamed(raw[field]) }) {
+	// A request with text only names none of them, and none of its messages is read.
+	named := func(field string) bool {
+		return rawjson.Holds(raw[field], "image_url", "input_image", "computer_screenshot", "input_audio", "file", "input_file",
+			"input_video_reference", "video_read_call_output", "input_image_mask", "web_fetch_document")
+	}
+	if !named("messages") && !named("input") && !named("tools") {
 		return nil
 	}
 	_ = inputfiles.VisitParts(raw, route == RouteResponses, func(part inputfiles.Part) (json.RawMessage, error) {
@@ -584,18 +589,6 @@ func requestAttachments(raw map[string]json.RawMessage, route Route) (attachment
 		return nil, nil
 	})
 	return attachments
-}
-
-// attachmentNamed reports whether messages or tools name an attachment's type or member, so that a
-// request with text only reads no message.
-func attachmentNamed(raw []byte) bool {
-	for _, name := range []string{`"image_url"`, `"input_image"`, `"computer_screenshot"`, `"input_audio"`, `"file"`, `"input_file"`,
-		`"input_video_reference"`, `"video_read_call_output"`, `"input_image_mask"`, `"web_fetch_document"`} {
-		if bytes.Contains(raw, []byte(name)) {
-			return true
-		}
-	}
-	return false
 }
 
 // readAttachment reads a content part as its checks do. It reports false for a part that is not

@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -272,7 +271,7 @@ func networkAllowed(tool map[string]json.RawMessage, path string) string {
 // replayedContainer is the path of the container that the input's first call of OpenAI's code interpreter
 // or of a hosted shell names, or "". A run of Claude's goes to OpenAI as a note (callAsText).
 func replayedContainer(input json.RawMessage) string {
-	if !bytes.Contains(input, []byte("container_id")) {
+	if !rawjson.Holds(input, "container_id") {
 		return ""
 	}
 	items, _ := rawjson.Array(input)
@@ -295,7 +294,7 @@ func replayedContainer(input json.RawMessage) string {
 // replayedImageCall is the path of the input's first image generation call that names an image by
 // its ID, or "". Planning has reduced each such call to its type and ID (keepImageCallIDs).
 func replayedImageCall(input json.RawMessage) string {
-	if !bytes.Contains(input, []byte("image_generation_call")) {
+	if !rawjson.Holds(input, "image_generation_call") {
 		return ""
 	}
 	items, _ := rawjson.Array(input)

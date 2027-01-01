@@ -200,7 +200,7 @@ func (r *ResolvedRequest) ClientError(err error) error {
 // passed their checks.
 func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate, settingItems, error) {
 	raw := rawData["input"]
-	if !bytes.Contains(raw, []byte(additionalToolsItem)) && !bytes.Contains(raw, []byte(configurationUpdateItem)) {
+	if !rawjson.Holds(raw, additionalToolsItem, configurationUpdateItem) {
 		return nil, settingItems{}, nil
 	}
 	items, err := rawjson.Array(raw)

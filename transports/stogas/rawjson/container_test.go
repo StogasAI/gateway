@@ -51,6 +51,20 @@ func TestMembersAreFoundAtAnyDepth(t *testing.T) {
 	}
 }
 
+// A whole string counts, whether it is a name or a value, and nothing that a text only quotes.
+func TestHoldsFindsWholeStrings(t *testing.T) {
+	for source, want := range map[string]bool{
+		`"file"`: true, `{"file":1}`: true, `[{"type":"input_image"}]`: true, "{\n\t\"type\" : \"file\"\n}": true,
+		`["C:\\","file"]`: true, `{"a \"name\"":["","file"]}`: true,
+		``: false, `"`: false, `""`: false, `"file`: false, `file`: false, `["files","a file","File","input_image_mask"]`: false,
+		`["a \"file\" in a text"]`: false, `["\\\"file\\\""]`: false,
+	} {
+		if Holds([]byte(source), "input_image", "file") != want {
+			t.Errorf("%s: holds = %v", source, !want)
+		}
+	}
+}
+
 func TestValuesCountsWhatEachContainerHolds(t *testing.T) {
 	for source, want := range map[string][2]int{
 		``: {}, ` `: {}, `null`: {1, 0}, ` -2.5e+3 `: {1, 0}, `[]`: {1, 0}, `{}`: {1, 1},

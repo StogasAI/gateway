@@ -1,12 +1,12 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
 
 	"github.com/bytedance/sonic"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 	"github.com/tidwall/gjson"
 )
 
@@ -84,7 +84,7 @@ func (u *hostedToolUse) addFeature(feature string) {
 
 // holdsResultStatus reports a result of one of Claude's async tools in the Responses form of a Messages request.
 func holdsResultStatus(input json.RawMessage) bool {
-	if !bytes.Contains(input, []byte(`"result_status"`)) {
+	if !rawjson.Holds(input, "result_status") {
 		return false
 	}
 	type item struct {

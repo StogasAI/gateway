@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -403,8 +402,7 @@ func readBuiltInTools(route Route, raw map[string]json.RawMessage, input Request
 // videoIn is the path of the first part of an input that only a model with OpenAI's video_read tool reads: a video, or
 // a call or a result of the tool.
 func videoIn(input json.RawMessage) string {
-	if !bytes.Contains(input, []byte(`"input_video_reference"`)) && !bytes.Contains(input, []byte(`"video_read_call`)) &&
-		!bytes.Contains(input, []byte(`"video_metadata_call`)) {
+	if !rawjson.Holds(input, "input_video_reference", "video_read_call", "video_read_call_output", "video_metadata_call", "video_metadata_call_output") {
 		return ""
 	}
 	for index, entry := range rawjson.Items(input) {

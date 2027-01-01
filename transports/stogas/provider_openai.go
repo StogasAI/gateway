@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"slices"
@@ -339,7 +338,7 @@ func openAIResponsesCallOutputHoldMeters(req openAIAdapterContext) []billing.Met
 // imageCallsSentBack counts the input's image generation calls, each of which names an image by its
 // ID.
 func imageCallsSentBack(input json.RawMessage) int {
-	if !bytes.Contains(input, []byte("image_generation_call")) {
+	if !rawjson.Holds(input, "image_generation_call") {
 		return 0
 	}
 	items, _ := rawjson.Array(input)

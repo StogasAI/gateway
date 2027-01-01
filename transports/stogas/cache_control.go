@@ -1,7 +1,6 @@
 package stogas
 
 import (
-	"bytes"
 	"encoding/json"
 
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
@@ -39,7 +38,7 @@ func contentCacheControls(route catalog.Route, raw map[string]json.RawMessage) [
 // cacheControlHolders returns the objects of a list that name a mark, on themselves or deeper, so
 // that a list without one costs only the search of its text.
 func cacheControlHolders(raw json.RawMessage) []map[string]json.RawMessage {
-	named := func(raw json.RawMessage) bool { return bytes.Contains(raw, []byte("cache_control")) }
+	named := func(raw json.RawMessage) bool { return rawjson.Holds(raw, "cache_control") }
 	if !named(raw) {
 		return nil
 	}

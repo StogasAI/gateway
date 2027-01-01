@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"slices"
 
@@ -78,7 +77,7 @@ func hasToolGrammar(tools []byte) bool {
 // anyTool reports whether has holds for one of a request's tools or of those in a namespace. Without word in them, it
 // holds for none.
 func anyTool(tools []byte, word string, has func(map[string]json.RawMessage) bool) bool {
-	if !bytes.Contains(tools, []byte(word)) {
+	if !rawjson.Holds(tools, word) {
 		return false
 	}
 	for _, entry := range rawjson.Items(tools) {

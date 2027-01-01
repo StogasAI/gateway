@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -302,7 +301,7 @@ func (t *builtInTools) without(group toolGroup, fields map[string]json.RawMessag
 // withoutToolChanges takes out of an input the blocks of system messages that offer or withdraw a removed tool, because
 // Claude refuses a reference to a tool that the request does not declare (capture anthropic/tool-changes).
 func withoutToolChanges(input json.RawMessage, removed []leftOut) json.RawMessage {
-	if !bytes.Contains(input, []byte("tool_reference")) && !bytes.Contains(input, []byte("mcp_toolset_reference")) {
+	if !rawjson.Holds(input, "tool_reference", "mcp_tool_reference", "mcp_toolset_reference") {
 		return input
 	}
 	gone := map[toolName]bool{}

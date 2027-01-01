@@ -3,6 +3,7 @@ package inputfiles
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
@@ -21,7 +22,10 @@ func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 	if responses {
 		field, video, document = "input", "input_video", "input_file"
 	}
-	if body := fields[field]; !bytes.Contains(body, []byte(`"`+video+`"`)) && !holds(body, "file_data", "http") && !holds(body, "file_url", "data:") {
+	starts := func(name, prefix string) bool {
+		return slices.ContainsFunc(rawjson.Members(fields[field], name), func(value json.RawMessage) bool { return bytes.HasPrefix(value, []byte(`"`+prefix)) })
+	}
+	if !rawjson.Holds(fields[field], video) && !starts("file_data", "http") && !starts("file_url", "data:") {
 		return nil
 	}
 	return VisitParts(fields, responses, func(part Part) (json.RawMessage, error) {
@@ -66,22 +70,6 @@ func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 		}
 		return rawjson.Encode(block)
 	})
-}
-
-// holds reports whether a member of the name holds a text that starts with prefix, somewhere in the JSON text.
-func holds(text []byte, name, prefix string) bool {
-	const space = " \t\r\n"
-	for {
-		_, after, found := bytes.Cut(text, []byte(`"`+name+`"`))
-		if !found {
-			return false
-		}
-		value, member := bytes.CutPrefix(bytes.TrimLeft(after, space), []byte(":"))
-		if member && bytes.HasPrefix(bytes.TrimLeft(value, space), []byte(`"`+prefix)) {
-			return true
-		}
-		text = after
-	}
 }
 
 // isWebURL reports whether a text is a URL that a provider fetches without the rights of any account.

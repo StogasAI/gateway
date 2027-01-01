@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"slices"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
 // BindProgram returns a program (HostedToolPrograms) that the deployment ran with its fingerprint, the state that OpenAI
@@ -73,8 +73,8 @@ func programItem(item *schemas.ResponsesMessage) bool {
 func (r *ResolvedRequest) readableProgramItem(item schemas.ResponsesMessage, programs map[string]bool) (schemas.ResponsesMessage, bool, bool) {
 	call, lacks := item.ResponsesToolMessage, r.lackedToolFields()
 	switch {
-	case lacks.programs && bytes.Contains(item.ToolSearchOutputTools, []byte(`"allowed_callers"`)),
-		lacks.async && bytes.Contains(item.ToolSearchOutputTools, []byte(`"async"`)):
+	case lacks.programs && rawjson.Holds(item.ToolSearchOutputTools, "allowed_callers"),
+		lacks.async && rawjson.Holds(item.ToolSearchOutputTools, "async"):
 		var loaded []schemas.ResponsesTool
 		if sonic.Unmarshal(item.ToolSearchOutputTools, &loaded) != nil {
 			break

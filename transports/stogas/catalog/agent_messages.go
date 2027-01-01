@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"bytes"
 	"encoding/json"
 	"iter"
 	"net/http"
@@ -44,7 +43,7 @@ type accountCiphertext struct {
 // accountCiphertexts yields those of an input in order.
 func accountCiphertexts(rawInput json.RawMessage) iter.Seq[accountCiphertext] {
 	return func(yield func(accountCiphertext) bool) {
-		if !bytes.Contains(rawInput, []byte(schemas.ResponsesMessageTypeCompaction)) && !bytes.Contains(rawInput, []byte(schemas.ResponsesMessageTypeAgentMessage)) {
+		if !rawjson.Holds(rawInput, string(schemas.ResponsesMessageTypeCompaction), string(schemas.ResponsesMessageTypeAgentMessage)) {
 			return
 		}
 		items, _ := rawjson.Array(rawInput)
@@ -143,7 +142,7 @@ func (r *ResolvedRequest) readableAgentMessage(item schemas.ResponsesMessage) (s
 
 // EncryptedParameters names the parameters of a function that its schema asks to have encrypted.
 func EncryptedParameters(tool map[string]json.RawMessage) []string {
-	if !bytes.Contains(tool["parameters"], []byte(`"encrypted"`)) {
+	if !rawjson.Holds(tool["parameters"], "encrypted") {
 		return nil
 	}
 	schema, _ := rawjson.Object(tool["parameters"])

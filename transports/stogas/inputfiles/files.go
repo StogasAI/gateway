@@ -171,7 +171,7 @@ func Describe(fields map[string]json.RawMessage, responses bool) (map[string]jso
 // AsWritten returns the parts of a Responses request that core has no type for, which it carries in as_written, to what
 // the client wrote.
 func AsWritten(fields map[string]json.RawMessage) error {
-	if !bytes.Contains(fields["input"], []byte(`"as_written"`)) {
+	if !rawjson.Holds(fields["input"], "as_written") {
 		return nil
 	}
 	return VisitParts(fields, true, func(part Part) (json.RawMessage, error) {
@@ -205,7 +205,7 @@ func DescribeInline(data, declared string) (json.RawMessage, error) {
 // description, and re-encodes the tools when it replaced one.
 func describeSkillArchives(fields map[string]json.RawMessage) error {
 	raw := fields["tools"]
-	if !bytes.Contains(raw, []byte("inline")) {
+	if !rawjson.Holds(raw, "inline") {
 		return nil
 	}
 	tools, err := rawjson.Array(raw)
@@ -301,7 +301,7 @@ func VisitParts(fields map[string]json.RawMessage, responses bool, visit func(Pa
 	if !responses {
 		return replace("messages", each(object(v.message)))
 	}
-	if bytes.Contains(fields["tools"], []byte("input_image_mask")) {
+	if rawjson.Holds(fields["tools"], "input_image_mask") {
 		if err := replace("tools", each(object(v.tool))); err != nil {
 			return err
 		}
