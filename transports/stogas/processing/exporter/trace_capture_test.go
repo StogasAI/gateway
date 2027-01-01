@@ -21,7 +21,8 @@ import (
 type recordedReply struct {
 	Name    string `json:"name"`
 	Request struct {
-		Path string `json:"path"`
+		Path string          `json:"path"`
+		Body json.RawMessage `json:"body"`
 	} `json:"request"`
 	Response struct {
 		Status int               `json:"status"`
