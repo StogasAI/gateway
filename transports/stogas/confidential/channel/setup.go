@@ -93,7 +93,7 @@ func (s *ServerSetup) Accept(ctx context.Context, caller ingress.Caller, reserve
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	evidence, err := quote.Evidence(s.bootSHA512, false)
+	evidence, err := quote.Evidence(s.bootSHA512)
 	if err != nil {
 		return nil, nil, err
 	}

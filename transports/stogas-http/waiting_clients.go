@@ -133,6 +133,9 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 // An organization that has paid for a request before is known as a customer at
 // once. Any other one is only when its first request settles, because a hold for
 // a request that then fails is free.
+//
+// An encrypted answer begins now. Before the hold its first record would wait for
+// the network among what strangers get, and hold up the request of a new client.
 func (s *Server) markHeld(ctx *requestContext, organization string) {
 	conn := ingressConn(ctx.request.Context())
 	if ctx.response != nil && !ctx.response.paid.Swap(true) {
@@ -140,6 +143,9 @@ func (s *Server) markHeld(ctx *requestContext, organization string) {
 	}
 	if conn != nil && conn.Knows(organization) {
 		s.markCustomer(ctx, organization)
+	}
+	if answer, encrypted := ctx.writer.(*sessionResponse); encrypted {
+		_ = answer.acknowledge() // a client that has left ends the request by itself
 	}
 }
 

@@ -102,38 +102,23 @@ func TestAHandshakeHasAPlaceOnlyWhileItWorks(t *testing.T) {
 		name                       string
 		serverCurves, clientCurves []tls.CurveID
 		maxVersion                 uint16
-		pause                      bool
-		// How many times, at least, the client or the hardware sends what the gateway then works on.
-		// A message that comes in several packets takes a place for each.
+		// How many times, at least, the client sends what the gateway then works on. A message that
+		// comes in several packets takes a place for each.
 		steps uint64
 	}{
 		{name: "TLS 1.3", steps: 2},
 		{name: "a hello without a usable key", steps: 3,
 			serverCurves: []tls.CurveID{tls.CurveP384}, clientCurves: []tls.CurveID{tls.X25519MLKEM768, tls.CurveP384}},
 		{name: "TLS 1.2", maxVersion: tls.VersionTLS12, steps: 2},
-		{name: "a quote", pause: true, steps: 3},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				turns := newTurns(processors)
 				near, far := sockets(t)
 				config := &tls.Config{CurvePreferences: test.serverCurves}
-				config.GetCertificate = func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				config.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 					if running := turns.Diagnostics().KeyExchanges.Running; running != 1 {
 						t.Errorf("signs with %d places", running)
-					}
-					if test.pause {
-						resume := Pause(hello.Context())
-						if running := turns.Diagnostics().KeyExchanges.Running; running != 0 {
-							t.Errorf("waits for the quote with %d places", running)
-						}
-						time.Sleep(time.Second)
-						if err := resume(); err != nil {
-							return nil, err
-						}
-					}
-					if running := turns.Diagnostics().KeyExchanges.Running; running != 1 {
-						t.Errorf("goes on with %d places", running)
 					}
 					return certificate, nil
 				}
@@ -332,7 +317,7 @@ func TestAnUnfinishedHelloNeedsNoPlace(t *testing.T) {
 // A handshake that finds no place in time ends, at each step at which it needs one.
 func TestAHandshakeEndsWithoutAPlace(t *testing.T) {
 	certificate := testCertificate(t)
-	for _, step := range []string{"hello", "quote", "finished"} {
+	for _, step := range []string{"hello", "finished"} {
 		t.Run(step, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				turns := newTurns(processors)
@@ -343,13 +328,7 @@ func TestAHandshakeEndsWithoutAPlace(t *testing.T) {
 					}
 				}
 				near, far := sockets(t)
-				config := &tls.Config{GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-					resume := Pause(hello.Context())
-					if step == "quote" {
-						occupy()
-					}
-					return certificate, resume()
-				}}
+				config := &tls.Config{Certificates: []tls.Certificate{*certificate}}
 				if step == "hello" {
 					occupy()
 				}
@@ -479,12 +458,6 @@ func TestClosingAConnectionEndsItsWaits(t *testing.T) {
 				idle(t, turns)
 			})
 		})
-	}
-}
-
-func TestWhatIsNoHandshakeDoesNotPause(t *testing.T) {
-	if err := Pause(t.Context())(); err != nil {
-		t.Fatal(err)
 	}
 }
 

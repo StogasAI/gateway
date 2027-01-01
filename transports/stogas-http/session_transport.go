@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/channel"
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 	"golang.org/x/net/http/httpguts"
@@ -44,6 +45,10 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 	return func(ctx *requestContext) {
 		if ctx.request.URL.Path != sessionPath {
 			next(ctx)
+			return
+		}
+		if ctx.request.Method == http.MethodGet && ctx.request.URL.RawQuery == "" {
+			s.proveConnection(ctx)
 			return
 		}
 		if ctx.request.Method != http.MethodPost || ctx.request.URL.RawQuery != "" ||
@@ -158,7 +163,7 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			for name, value := range metadata.Headers {
 				inner.Header.Set(name, value)
 			}
-			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(&sessionUpload{incoming, writer}), -1, nil
+			inner.Body, inner.ContentLength, inner.TransferEncoding = io.NopCloser(incoming), -1, nil
 			ctx.encrypted = incoming.State
 			ctx.request = inner
 			next(ctx)
@@ -167,6 +172,41 @@ func (s *Server) sessionTransport(next requestHandler) requestHandler {
 			panic(http.ErrAbortHandler)
 		}
 	}
+}
+
+// proveConnection answers a client that asks for the proof of the very connection that it asks on. It
+// sends nothing else there before it has verified that, neither credentials nor content.
+func (s *Server) proveConnection(ctx *requestContext) {
+	if s.connections == nil {
+		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if !s.admissionReady() {
+		s.rejectAdmission(ctx)
+		return
+	}
+	ctx.deliveryDeadline = time.Now().Add(sessionSetupBudget)
+	start := s.sessionStarts.begin(ctx.request.Context(), http.NewResponseController(ctx.writer))
+	defer start.done()
+	proving, cancel := context.WithDeadline(start.ctx, ctx.deliveryDeadline)
+	defer cancel()
+	evidence, release, err := s.connections.Prove(proving, ctx.request.TLS)
+	switch {
+	case errors.Is(err, attest.ErrConnection):
+		ctx.writer.WriteHeader(http.StatusBadRequest)
+		return
+	case err != nil:
+		ctx.writer.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	defer release()
+	// The client may send its next request as soon as it has read the proof, so this comes first.
+	if conn := ingressConn(ctx.request.Context()); conn != nil {
+		conn.attested.Store(true)
+	}
+	ctx.writer.Header().Set("Content-Type", sessionContentType)
+	ctx.writer.Header().Set("Cache-Control", "no-store")
+	_, _ = boundedResponse(ctx, noPadding).Write(evidence)
 }
 
 func (s *Server) openSession(ctx *requestContext, start *sessionStart, caller ingress.Caller, input io.Reader, helloBytes int, deadline time.Time) {
@@ -269,32 +309,14 @@ func parseSessionMetadata(encoded []byte) (sessionRequestMetadata, error) {
 	return metadata, nil
 }
 
-// sessionUpload acknowledges a request once all of it has come, and not before: nginx, as other
-// proxies, sends no more of a request once its answer has begun.
-type sessionUpload struct {
-	io.Reader
-	answer *sessionResponse
-}
-
-func (u *sessionUpload) Read(data []byte) (int, error) {
-	n, err := u.Reader.Read(data)
-	if err == io.EOF && !u.answer.acknowledged {
-		if failed := u.answer.acknowledge(); failed != nil {
-			return n, failed
-		}
-	}
-	return n, err
-}
-
 type sessionResponse struct {
-	outer        http.ResponseWriter
-	stream       *channel.Outgoing
-	header       http.Header
-	status       int
-	acknowledged bool // a record has gone out
-	started      bool // the metadata has too
-	refused      bool
-	err          error
+	outer   http.ResponseWriter
+	stream  *channel.Outgoing
+	header  http.Header
+	status  int
+	started bool // the metadata has gone out
+	refused bool
+	err     error
 }
 
 func newSessionResponse(outer http.ResponseWriter, request *channel.ServerRequest) *sessionResponse {
@@ -319,18 +341,16 @@ func (w *sessionResponse) accept() error {
 	return w.flushRecord(func() error { return nil })
 }
 
-// acknowledge authenticates the answer without committing its inner status, which can take as long
-// as the model does.
-func (w *sessionResponse) acknowledge() error {
-	w.acknowledged = true
-	return w.flushRecord(w.stream.Keepalive)
-}
+// acknowledge sends the first record of the answer, with which the client can open its next turn. It
+// commits no inner status, which can take as long as the model does. All of the request has come by
+// then: nginx, as other proxies, sends no more of one whose answer has begun.
+func (w *sessionResponse) acknowledge() error { return w.flushRecord(w.stream.Keepalive) }
 
 func (w *sessionResponse) start() error {
 	if w.err != nil || w.started {
 		return w.err
 	}
-	w.acknowledged, w.started = true, true
+	w.started = true
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}

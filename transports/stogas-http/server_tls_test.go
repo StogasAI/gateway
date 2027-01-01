@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -626,6 +627,8 @@ func testCertificateChainPEM(t *testing.T, key identity.TLSKey, notAfter time.Ti
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
+		// A chain of a public authority holds about this much more.
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 999}, Value: make([]byte, 3300)}},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.Private.PublicKey, key.Private)
 	if err != nil {

@@ -52,21 +52,21 @@ type Resources struct {
 }
 
 type Runtime struct {
-	Certs        *identity.CertificateStore
-	Proofs       *proofhttp.Service
-	Secrets      *secretstore.Store
-	Sessions     *channel.Store
-	NativeIssuer attest.NativeCertificateIssuer
-	maintenance  *bootMaintenance
-	region       provision.Region
-	batcher      *attest.Batcher
-	material     *identity.Material
-	keys         *verifier.NodeKeys
-	cancel       context.CancelFunc
-	done         chan struct{}
-	shutdown     chan struct{}
-	drainOnce    sync.Once
-	closeOnce    sync.Once
+	Certs       *identity.CertificateStore
+	Proofs      *proofhttp.Service
+	Secrets     *secretstore.Store
+	Sessions    *channel.Store
+	Connections *attest.ConnectionProver
+	maintenance *bootMaintenance
+	region      provision.Region
+	batcher     *attest.Batcher
+	material    *identity.Material
+	keys        *verifier.NodeKeys
+	cancel      context.CancelFunc
+	done        chan struct{}
+	shutdown    chan struct{}
+	drainOnce   sync.Once
+	closeOnce   sync.Once
 }
 
 type MaintenanceDiagnostics struct {
@@ -222,7 +222,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		return nil, err
 	}
 	cleanupBatcher := func() { _ = batcher.Close(context.Background()) }
-	issuer, err := attest.NewNativeIssuer(environment, hostname, bootSHA512, batcher)
+	connections, err := attest.NewConnectionProver(environment, bootSHA512, batcher)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err
@@ -242,7 +242,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 	// same maintenance loop recovers it without a new quote or registration.
 	_ = maintenance.maintain(ctx)
 	runtimeContext, cancel := context.WithCancel(ctx)
-	r := &Runtime{Certs: certs, Proofs: proofs, Secrets: secrets, Sessions: sessions, NativeIssuer: issuer, maintenance: maintenance, region: completion.region, batcher: batcher, material: material, keys: keys, cancel: cancel, done: make(chan struct{}), shutdown: make(chan struct{})}
+	r := &Runtime{Certs: certs, Proofs: proofs, Secrets: secrets, Sessions: sessions, Connections: connections, maintenance: maintenance, region: completion.region, batcher: batcher, material: material, keys: keys, cancel: cancel, done: make(chan struct{}), shutdown: make(chan struct{})}
 	installed = true
 	go r.run(runtimeContext)
 	return r, nil

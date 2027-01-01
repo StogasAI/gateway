@@ -3,6 +3,7 @@ package stogashttp
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -11,7 +12,6 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -307,7 +307,11 @@ func TestFloodGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &Server{memory: memory, requests: newRequestDrain(), sessions: sessions, sessionNodeID: nodeID, turns: turns}
+	connections, err := attest.NewConnectionProver(attest.Production, floodBoot, batcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{memory: memory, requests: newRequestDrain(), sessions: sessions, sessionNodeID: nodeID, connections: connections, turns: turns}
 	server.peers.read = func(context.Context) (map[string]billing.Peer, error) { return known, nil }
 	memory.reclaim = server.reclaimIdleMemory
 	server.routes()
@@ -348,13 +352,6 @@ func TestFloodGateway(t *testing.T) {
 	key := certificateKey(t, certificates)
 	config := server.ordinaryTLSConfig()
 	config.GetCertificate = certificates.Certificate
-	issuer, err := attest.NewNativeIssuer(attest.Production, "api-staging.stogas.ai", floodBoot, batcher)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if config, err = attest.ConfigureTLS(config, server.admissionReady, issuer); err != nil {
-		t.Fatal(err)
-	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatal(err)
@@ -512,12 +509,6 @@ func floodTLS(groups ...tls.CurveID) *tls.Config {
 	return &tls.Config{InsecureSkipVerify: true, ServerName: "api-staging.stogas.ai", MinVersion: tls.VersionTLS13, CurvePreferences: groups, NextProtos: []string{"h2"}}
 }
 
-func floodAttestedTLS() *tls.Config {
-	config := floodTLS(tls.SecP384r1MLKEM1024)
-	config.NextProtos = []string{attest.NativeALPNPrefix + base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, 31)...)), "h2"}
-	return config
-}
-
 // connect opens an HTTP/2 connection for a client at the address.
 func (g floodGateway) connect(ctx context.Context, client netip.Addr, config *tls.Config) (*floodConnection, error) {
 	raw, err := g.dial(ctx, client)
@@ -545,13 +536,18 @@ type floodConnection struct {
 func (c *floodConnection) close() { _ = c.raw.Close() }
 
 // post sends a request and returns its response, whose body the caller closes. The owner's sessions
-// are those of floodNode, unless the request names another one.
+// are those of floodNode, unless the request names another one. Without a body, a request for a session
+// asks for the proof of the connection.
 func (c *floodConnection) post(ctx context.Context, path, organization string, body []byte, node ...string) (*http.Response, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api-staging.stogas.ai"+path, bytes.NewReader(body))
+	method := http.MethodPost
+	if path == sessionPath && body == nil {
+		method = http.MethodGet
+	}
+	request, err := http.NewRequestWithContext(ctx, method, "https://api-staging.stogas.ai"+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	if path == sessionPath {
+	if path == sessionPath && body != nil {
 		request.Header.Set("Content-Type", sessionContentType)
 		if len(body) >= 6 && body[5] == 3 {
 			request.Header.Set(sessionNodeHeader, append(node, floodNode)[0])
@@ -581,6 +577,20 @@ func (c *floodConnection) ask(ctx context.Context, organization string, body []b
 		err = fmt.Errorf("status %d with %d bytes", response.StatusCode, len(answer))
 	}
 	return err
+}
+
+// prove checks that the connection ends in the gateway's boot, as a client of attested TLS does before
+// it sends anything else.
+func (c *floodConnection) prove(ctx context.Context) error {
+	response, err := c.post(ctx, sessionPath, "", nil)
+	if err != nil {
+		return err
+	}
+	evidence, err := readConnectionProof(response)
+	if err != nil {
+		return err
+	}
+	return provesConnection(evidence, response.TLS, floodBoot)
 }
 
 // floodSession is the client of an encrypted session.
@@ -734,6 +744,9 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 		return func(conn *floodConnection) error { return conn.ask(ctx, organization, nil) }
 	}
 	request := func(ctx context.Context) func(*floodConnection) error { return requestOf(ctx, "customer") }
+	attested := func(ctx context.Context) func(*floodConnection) error {
+		return func(conn *floodConnection) error { return cmp.Or(conn.prove(ctx), conn.ask(ctx, "customer", nil)) }
+	}
 	session := func(ctx context.Context) func(*floodConnection) error {
 		return func(conn *floodConnection) error {
 			session, err := conn.openSession(ctx, c.t)
@@ -774,7 +787,7 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodTLS(), request(ctx))
 		},
 		"attested": func(ctx context.Context) error {
-			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodAttestedTLS(), request(ctx))
+			return reconnect(ctx, c.owner, floodAddress(floodCustomers, 1), floodTLS(tls.SecP384r1MLKEM1024), attested(ctx))
 		},
 		"session": func(ctx context.Context) error { return session(ctx)(c.encrypted) },
 		// The machines of a large customer, behind the one address of its office, many at once.
@@ -784,6 +797,9 @@ func (c *floodClients) measure(attacked time.Time, duration time.Duration) map[s
 		// Clients that the gateway does not know.
 		"new connection": func(ctx context.Context) error {
 			return reconnect(ctx, c.owner, newcomer(), floodTLS(), request(ctx))
+		},
+		"new attested": func(ctx context.Context) error {
+			return reconnect(ctx, c.owner, newcomer(), floodTLS(tls.SecP384r1MLKEM1024), attested(ctx))
 		},
 		"new upload": func(ctx context.Context) error {
 			return reconnect(ctx, c.owner, newcomer(), floodTLS(), func(conn *floodConnection) error {
@@ -918,7 +934,27 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 		}
 		return f.handshake(floodTLS(tls.SecP384r1MLKEM1024))
 	},
-	"attested": func(f *flooder) func(int) error { return f.handshake(floodAttestedTLS()) },
+	// A connection with its proof, or with the setup of an encrypted session. Both take from what
+	// handshakes and from what unpaid answers may send.
+	"attested": func(f *flooder) func(int) error {
+		return f.arrive(func(ctx context.Context, conn *floodConnection) error {
+			if err := conn.prove(ctx); err != nil {
+				return err
+			}
+			conn.rest()
+			return nil
+		})
+	},
+	"encrypted": func(f *flooder) func(int) error {
+		hello := channeltest.NewSetup(ref.MLKEM1024X448SNTRUP1277).Hello
+		return f.arrive(func(ctx context.Context, conn *floodConnection) error {
+			if err := conn.send(ctx, sessionPath, hello, http.StatusOK); err != nil {
+				return err
+			}
+			conn.rest()
+			return nil
+		})
+	},
 	// A connection that never starts its handshake.
 	"silent": func(f *flooder) func(int) error {
 		return func(index int) error {
@@ -965,24 +1001,9 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 	// For each new connection with a request for the owner, the other gateway opens one too. The owner
 	// refuses the request, because it has no such session.
 	"relay": func(f *flooder) func(int) error {
-		return func(index int) error {
-			ctx, cancel := context.WithTimeout(f.t.Context(), sessionSetupBudget)
-			defer cancel()
-			conn, err := f.target.connect(ctx, f.address(index), floodTLS(tls.X25519MLKEM768))
-			if err != nil {
-				return err
-			}
-			defer conn.close()
-			response, err := conn.post(ctx, sessionPath, "", floodStart)
-			if err != nil {
-				return err
-			}
-			defer response.Body.Close()
-			if response.StatusCode != http.StatusBadRequest {
-				return fmt.Errorf("relay status %d", response.StatusCode)
-			}
-			return nil
-		}
+		return f.arrive(func(ctx context.Context, conn *floodConnection) error {
+			return conn.send(ctx, sessionPath, floodStart, http.StatusBadRequest)
+		})
 	},
 	// Anyone can ask for the session of a gateway that does not exist, by another name each time, or
 	// have each connection ask all gateways of a fleet.
@@ -991,6 +1012,11 @@ var floodAttacks = map[string]func(*flooder) func(index int) error{
 	},
 	"relay to many": func(f *flooder) func(int) error {
 		return f.astray(func(index, connections int) string { return floodFleetNode(index / connections) })
+	},
+	// Anyone can ask for the proof of an open connection over and over.
+	"proof": func(f *flooder) func(int) error {
+		connections := f.connections()
+		return func(index int) error { return f.discard(connections[index%len(connections)], sessionPath, "", nil) }
 	},
 	// Anyone can send a request that holds nothing, and download the catalog.
 	"request": func(f *flooder) func(int) error {
@@ -1522,6 +1548,41 @@ func (f *flooder) discard(held *floodHeld[*floodConnection], path, credential st
 		_, err = io.Copy(io.Discard, response.Body)
 		return err
 	})
+}
+
+// arrive opens a connection each time and uses it.
+func (f *flooder) arrive(use func(context.Context, *floodConnection) error) func(int) error {
+	return func(index int) error {
+		ctx, cancel := context.WithTimeout(f.t.Context(), sessionSetupBudget)
+		defer cancel()
+		conn, err := f.target.connect(ctx, f.address(index), floodTLS(tls.X25519MLKEM768))
+		if err != nil {
+			return err
+		}
+		defer conn.close()
+		return use(ctx, conn)
+	}
+}
+
+// send expects an answer with the status.
+func (c *floodConnection) send(ctx context.Context, path string, body []byte, status int) error {
+	response, err := c.post(ctx, path, "", body)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != status {
+		return fmt.Errorf("status %d", response.StatusCode)
+	}
+	_, err = io.Copy(io.Discard, response.Body)
+	return err
+}
+
+// rest keeps the connection for as long as the gateway lets it.
+func (c *floodConnection) rest() {
+	for c.CanTakeNewRequest() {
+		time.Sleep(time.Second)
+	}
 }
 
 // astray sends requests for sessions of the gateways that node names.

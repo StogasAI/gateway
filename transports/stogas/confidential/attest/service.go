@@ -44,10 +44,9 @@ func (q *ChannelQuote) Close() {
 }
 
 // Evidence encodes this quote for one channel: the report, the digest of the boot that it is from,
-// the boot key's signatures and the proof. Certificate selects the value of the native TLS
-// extension; an encrypted setup carries the bare payload.
-func (q *ChannelQuote) Evidence(bootSHA512 [64]byte, certificate bool) ([]byte, error) {
-	return verifier.SessionEvidence(q.Report, bootSHA512, q.BootSignature, q.Proof, certificate)
+// the boot key's signatures and the proof.
+func (q *ChannelQuote) Evidence(bootSHA512 [64]byte) ([]byte, error) {
+	return verifier.SessionEvidence(q.Report, bootSHA512, q.BootSignature, q.Proof)
 }
 
 type quoteJob struct {

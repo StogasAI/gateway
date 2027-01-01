@@ -85,7 +85,7 @@ func newSessionHTTPFixtureWithReporter(t *testing.T, next requestHandler, http2 
 	return f
 }
 
-// newSessionGateway is a gateway that opens encrypted sessions.
+// newSessionGateway is a gateway that opens encrypted sessions and proves connections.
 func newSessionGateway(t *testing.T, nodeID string, reporter *sessionTestAttester) *Server {
 	t.Helper()
 	memory := newRequestMemoryAdmission()
@@ -107,7 +107,11 @@ func newSessionGateway(t *testing.T, nodeID string, reporter *sessionTestAtteste
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	server := &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: nodeID, turns: turns}
+	connections, err := attest.NewConnectionProver(attest.Production, sessionFixtureBoot, batcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{memory: memory, requests: newRequestDrain(), sessions: store, sessionNodeID: nodeID, connections: connections, turns: turns}
 	memory.reclaim = server.reclaimIdleMemory
 	return server
 }

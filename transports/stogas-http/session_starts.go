@@ -13,11 +13,12 @@ import (
 const maxSessionStarts = 2048
 
 // sessionStarts are the encrypted requests of senders that the gateway does not
-// know yet. Each holds memory while it waits for its client, for its key
-// exchange, or for the one that another request of its session makes, so a flood
-// could take all memory. Beyond maxSessionStarts, each new one ends another: of a
-// few chosen at random, the one that has waited longest. A customer's takes a few
-// milliseconds, so a flood ends its own.
+// know yet, and the requests for the proof of a connection. Each holds memory
+// while it waits for its client, for the hardware, for its key exchange, or for
+// the one that another request of its session makes, so a flood could take all
+// memory. Beyond maxSessionStarts, each new one ends another: of a few chosen at
+// random, the one that has waited longest. A customer's takes a few milliseconds,
+// so a flood ends its own.
 type sessionStarts struct {
 	mu      sync.Mutex
 	waiting []*sessionStart

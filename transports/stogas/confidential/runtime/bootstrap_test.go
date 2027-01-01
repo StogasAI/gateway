@@ -230,7 +230,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if calls.Load() != 3 || reporter.calls != 1 || runtime.NodeID() != nodeID {
 				t.Fatal("boot repeated hardware work or changed identity")
 			}
-			if !runtime.Secrets.Ready() || runtime.Sessions == nil || runtime.NativeIssuer == nil || runtime.Proofs == nil {
+			if !runtime.Secrets.Ready() || runtime.Sessions == nil || runtime.Connections == nil || runtime.Proofs == nil {
 				t.Fatal("incomplete boot runtime")
 			}
 			if runtime.Readiness().Ready {

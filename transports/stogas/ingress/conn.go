@@ -36,9 +36,9 @@ const (
 )
 
 // Conn is a client's TLS connection with the gateway. It has a place for a key exchange while the
-// gateway works on its handshake, and none while that waits for the client, for the socket or for
-// the hardware. The gateway looks at what the client sends, and begins each of its requests, only
-// once it is the client's turn.
+// gateway works on its handshake, and none while that waits for the client or for the socket. The
+// gateway looks at what the client sends, and begins each of its requests, only once it is the
+// client's turn.
 type Conn struct {
 	*tls.Conn
 	// Ended is called once the connection takes no place any more, neither here nor at the load
@@ -107,7 +107,7 @@ func (c *Conn) Start(ctx context.Context, address netip.Addr) error {
 		return err
 	}
 	w := c.NetConn().(*wire)
-	w.handshake = context.WithValue(ctx, handshakeKey{}, w)
+	w.handshake = ctx
 	defer func() {
 		w.free()
 		w.handshake = nil
@@ -345,19 +345,6 @@ type wire struct {
 	// sent is whether a write went through, cut whether one was cut off, after which the client could
 	// make nothing of another, and over whether the connection has ended.
 	sent, cut, over atomic.Bool
-}
-
-type handshakeKey struct{}
-
-// Pause frees the place of the handshake that ctx belongs to, if any, for as long as the handshake
-// waits for something else than a processor. It returns what takes a place again.
-func Pause(ctx context.Context) (resume func() error) {
-	w, _ := ctx.Value(handshakeKey{}).(*wire)
-	if w == nil {
-		return func() error { return nil }
-	}
-	w.free()
-	return w.take
 }
 
 func (w *wire) Read(data []byte) (int, error) {

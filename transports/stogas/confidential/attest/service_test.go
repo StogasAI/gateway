@@ -134,7 +134,7 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	if ref.VerifyBatchSignature(public, reportData, quote.BootSignature[:]) == nil {
 		t.Fatal("the signature covers other report data")
 	}
-	evidence, err := quote.Evidence(testBoot, false)
+	evidence, err := quote.Evidence(testBoot)
 	if err != nil {
 		t.Fatal(err)
 	}

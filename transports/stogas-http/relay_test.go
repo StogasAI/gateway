@@ -377,19 +377,21 @@ func TestAnotherGatewayPassesEachPartOnAtOnce(t *testing.T) {
 }
 
 // nginx, as other proxies, passes no more of an upload on once its answer has begun, so a client gets
-// nothing before. After that it learns at once that the request has arrived, however long the model
-// takes, and its status can still be any.
-func TestAnAnswerBeginsOnceTheUploadHasEnded(t *testing.T) {
+// nothing before. What a new client then gets before its hold waits among all that strangers get. So the
+// answer begins with the hold, however long the model takes, and its status can still be any.
+func TestAnAnswerBeginsWithTheHold(t *testing.T) {
 	body := bytes.Repeat([]byte("encrypted upload"), 40_000)
 	for _, http2 := range []bool{false, true} {
 		for asked := range 2 {
 			t.Run(fmt.Sprintf("HTTP2=%t, relayed=%t", http2, asked == 1), func(t *testing.T) {
 				t.Parallel()
-				respond := make(chan struct{}, 2)
-				fleet := newRelayFleet(t, func(_ *relayGateway, ctx *requestContext) {
+				hold, respond := make(chan struct{}, 2), make(chan struct{}, 2)
+				fleet := newRelayFleet(t, func(gateway *relayGateway, ctx *requestContext) {
 					if came, err := io.ReadAll(ctx.request.Body); err != nil || !bytes.Equal(came, body) {
 						t.Errorf("the owner reads %d bytes of %d: %v", len(came), len(body), err)
 					}
+					<-hold
+					gateway.markHeld(ctx, "customer")
 					<-respond
 					ctx.writer.Header().Set("Retry-After", "7")
 					ctx.writer.WriteHeader(http.StatusTooManyRequests)
@@ -401,18 +403,20 @@ func TestAnAnswerBeginsOnceTheUploadHasEnded(t *testing.T) {
 				for range 2 {
 					wire, reply := session.request(relayedMetadata, body)
 					output, answer := session.upload(t, client)
-					if _, err := output.Write(wire[:len(wire)-1]); err != nil {
-						t.Fatal(err)
+					for _, part := range [][]byte{wire[:len(wire)-1], wire[len(wire)-1:]} {
+						if _, err := output.Write(part); err != nil {
+							t.Fatal(err)
+						}
+						if len(part) == 1 {
+							_ = output.Close()
+						}
+						select {
+						case <-answer:
+							t.Fatalf("the answer began before the hold, after %d bytes", len(part))
+						case <-time.After(100 * time.Millisecond):
+						}
 					}
-					select {
-					case <-answer:
-						t.Fatal("the answer began before the upload had ended")
-					case <-time.After(100 * time.Millisecond):
-					}
-					if _, err := output.Write(wire[len(wire)-1:]); err != nil {
-						t.Fatal(err)
-					}
-					_ = output.Close()
+					hold <- struct{}{}
 					response := <-answer
 					if response == nil {
 						t.Fatal("the request got no answer")
@@ -450,7 +454,7 @@ func TestAClientHasOneConnectionToEachOwner(t *testing.T) {
 	}, "first", "second", "other")
 	first, second, other := fleet.gateways[0], fleet.gateways[1], fleet.gateways[2]
 	client := other.client(source, true)
-	if response, err := client.Get(relayURL + sessionPath); err != nil || response.StatusCode != http.StatusBadRequest {
+	if response, err := client.Get(relayURL + sessionPath); err != nil || response.StatusCode != http.StatusOK {
 		t.Fatal(response, err) // which has opened the client's own connection
 	}
 	sessions := []*relayedSession{first.open(source), second.open(source)}
@@ -977,9 +981,14 @@ func TestARelayCountsWhereItWaits(t *testing.T) {
 	for _, http2 := range []bool{false, true} {
 		session, client := owner.open("192.0.2.10:1"), other.client("192.0.2.10:1", http2)
 		wire, _ := session.request(relayedMetadata, nil)
-		response := session.send(t, client, bytes.NewReader(wire))
+		output, answer := session.upload(t, client)
+		if _, err := output.Write(wire); err != nil {
+			t.Fatal(err)
+		}
+		_ = output.Close()
 		eventually(t, "only the owner counts a connection", func() bool { return unpaid(owner) == 1 && unpaid(other) == 0 })
 		work <- struct{}{}
+		response := <-answer
 		waits := 0
 		eventually(t, "the other gateway waits for the client, and counts it", func() bool {
 			if waits++; unpaid(other) != 1 {

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -45,8 +46,9 @@ const (
 	readinessIdleTimeout    = time.Minute
 	// Longer than OkHttp's five minutes, the most that a common client keeps an
 	// idle connection, so that clients close first and never send a request into
-	// a closing one. Someone who reads an answer before the next turn also pays
-	// no new attested handshake. Memory pressure closes idle sockets sooner.
+	// a closing one. Someone who reads an answer before the next turn also waits
+	// for no new connection and its proof. Memory pressure closes idle sockets
+	// sooner.
 	serverIdleTimeout = 6 * time.Minute
 	// A quiet model does not write to the client and does not use this timeout.
 	// It applies only while a socket write cannot make progress.
@@ -80,6 +82,7 @@ type Server struct {
 	proofs                *proofhttp.Service
 	sessions              *channel.Store
 	sessionNodeID         string
+	connections           *attest.ConnectionProver
 	secure                *confidentialruntime.Runtime
 	requests              *requestDrain
 	admission             requestAdmissionCounters
@@ -191,6 +194,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		s.proofs = secure.Proofs
 		s.sessions = secure.Sessions
 		s.sessionNodeID = secure.NodeID()
+		s.connections = secure.Connections
 	}
 	memory.reclaim, memory.reclaimExports = s.reclaimIdleMemory, s.reclaimExports
 	s.routes()
@@ -295,14 +299,8 @@ func (s *Server) routes() {
 		}
 		return &http.Server{
 			Handler: counters.handler(handler), ConnState: observe,
-			ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
-				deadline := time.Now().Add(sessionSetupBudget)
-				if secured, ok := conn.(*ingressTLSConn); ok {
-					deadline = secured.deadline
-				}
-				return attest.WithSetupDeadline(withHTTPConnection(ctx, conn), deadline)
-			},
-			Protocols: protocols, ReadHeaderTimeout: readinessReadTimeout,
+			ConnContext: withHTTPConnection,
+			Protocols:   protocols, ReadHeaderTimeout: readinessReadTimeout,
 			ReadTimeout: readTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: headerBytes,
 			ErrorLog: connectionLogger,
 			HTTP2: &http.HTTP2Config{
@@ -453,14 +451,16 @@ type ingressTLSConn struct {
 	server   *Server
 	socket   net.Conn
 	deadline time.Time
-	// Set by the handshake, before the connection's first request. relayed is a
-	// connection that another gateway has opened for a client.
-	attested, relayed bool
-	relaying          sync.Once
-	owners            *relays
-	mu                sync.Mutex
-	closed            bool
-	release           func()
+	// relayed is a connection that another gateway has opened for a client, as the
+	// handshake finds out, before the connection's first request.
+	relayed bool
+	// attested is whether the client has the proof of the connection.
+	attested atomic.Bool
+	relaying sync.Once
+	owners   *relays
+	mu       sync.Mutex
+	closed   bool
+	release  func()
 }
 
 func (c *ingressTLSConn) HandshakeContext(ctx context.Context) error {
@@ -472,11 +472,7 @@ func (c *ingressTLSConn) HandshakeContext(ctx context.Context) error {
 	// handshake-only context prevents that from renewing the setup allowance.
 	ctx, cancel := context.WithDeadline(ctx, c.deadline)
 	defer cancel()
-	if err := c.Start(ctx, client); err != nil {
-		return err
-	}
-	c.attested = attest.PresentsEvidence(c.Conn.ConnectionState())
-	return nil
+	return c.Start(ctx, client)
 }
 
 // hold keeps the memory until the socket closes, or returns it at once if the
@@ -602,15 +598,7 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 }
 
 func (s *Server) confidentialTLSConfig() *tls.Config {
-	config := s.ordinaryTLSConfig()
-	if s.secure != nil && s.secure.NativeIssuer != nil {
-		configured, err := attest.ConfigureTLS(config, s.admissionReady, s.secure.NativeIssuer)
-		if err != nil {
-			panic(err) // All inputs are constructed locally above.
-		}
-		config = configured
-	}
-	return strongestKeyExchange(config)
+	return strongestKeyExchange(s.ordinaryTLSConfig())
 }
 
 // strongestKeyExchange makes a server use SecP384r1MLKEM1024 with every client that supports
@@ -629,7 +617,6 @@ func (s *Server) confidentialTLSConfig() *tls.Config {
 func strongestKeyExchange(config *tls.Config) *tls.Config {
 	only := func(version uint16, groups ...tls.CurveID) *tls.Config {
 		narrowed := config.Clone()
-		narrowed.GetConfigForClient = nil
 		narrowed.MinVersion = version
 		narrowed.CurvePreferences = groups
 		return narrowed
@@ -638,11 +625,6 @@ func strongestKeyExchange(config *tls.Config) *tls.Config {
 	weakest := only(config.MinVersion, tls.X25519, tls.CurveP256)
 	selected := config.Clone()
 	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-		if config.GetConfigForClient != nil {
-			if specific, err := config.GetConfigForClient(hello); specific != nil || err != nil {
-				return specific, err
-			}
-		}
 		offers := func(group tls.CurveID) bool { return slices.Contains(hello.SupportedCurves, group) }
 		// TLS 1.2 has none of the post-quantum groups.
 		if slices.Contains(hello.SupportedVersions, tls.VersionTLS13) {

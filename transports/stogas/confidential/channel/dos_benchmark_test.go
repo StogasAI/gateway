@@ -12,7 +12,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +19,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -61,11 +59,8 @@ func (*dosWire) SetReadDeadline(time.Time) error  { return nil }
 func (*dosWire) SetWriteDeadline(time.Time) error { return nil }
 
 type dosSetup struct {
-	tlsConfig *tls.Config
-	client    *tls.Config
-	hello     []byte
-	e2ee      *ServerSetup
-	issued    atomic.Uint64
+	e2ee        *ServerSetup
+	connections *attest.ConnectionProver
 }
 
 func newDoSSetup(t testing.TB) *dosSetup {
@@ -80,57 +75,25 @@ func newDoSSetup(t testing.TB) *dosSetup {
 			t.Error(err)
 		}
 	})
-	issuer, err := attest.NewNativeIssuer(attest.Production, "gateway.test", testBoot, batcher)
+	connections, err := attest.NewConnectionProver(attest.Production, testBoot, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe := &dosSetup{}
-	probe.tlsConfig, err = attest.ConfigureTLS(&tls.Config{}, func() bool { return true }, func(ctx context.Context, challenge [32]byte) (*tls.Certificate, error) {
-		certificate, err := issuer(ctx, challenge)
-		if err == nil {
-			probe.issued.Add(1)
-		}
-		return certificate, err
-	})
+	e2ee, err := NewServerSetup(attest.Production, testBoot, time.Minute, batcher, ingress.NewTurns())
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe.client = &tls.Config{InsecureSkipVerify: true, ServerName: "gateway.test", MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}, NextProtos: []string{attest.NativeALPNPrefix + base64.RawURLEncoding.EncodeToString(append([]byte{1}, make([]byte, 31)...)), "h2"}}
-	// Capture one genuine ClientHello. Replaying it then abandoning the handshake
-	// measures server work without charging repeated client key generation.
-	wire := &dosWire{Reader: bytes.NewReader(nil), capture: true}
-	if err := tls.Client(wire, probe.client).Handshake(); err == nil || wire.output.Len() == 0 {
-		t.Fatal("ClientHello capture failed", err)
-	}
-	probe.hello = slices.Clone(wire.output.Bytes())
-	probe.e2ee, err = NewServerSetup(attest.Production, testBoot, time.Minute, batcher, ingress.NewTurns())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return probe
-}
-
-func (p *dosSetup) abandonedTLS() error {
-	wire := &dosWire{Reader: bytes.NewReader(p.hello)}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	err := tls.Server(wire, p.tlsConfig).HandshakeContext(ctx)
-	if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("expected abandoned TLS handshake: %w", err)
-	}
-	if wire.written < 4096 {
-		return errors.New("server did not send its attested ML-DSA certificate flight")
-	}
-	return nil
+	return &dosSetup{e2ee: e2ee, connections: connections}
 }
 
 func BenchmarkAdmission(b *testing.B) {
-	// Match the replayed ClientHello/abandoned server-flight method below,
-	// using ordinary TLS with a pre-existing certificate and no attestation.
+	// Replaying one genuine ClientHello and abandoning the handshake measures the
+	// server's work without charging repeated client key generation. Attested TLS
+	// begins with the same handshake, over SecP384r1MLKEM1024.
 	for _, profile := range []struct {
 		curve tls.CurveID
 		ecdsa bool
-	}{{tls.X25519, false}, {tls.X25519MLKEM768, false}, {tls.X25519, true}, {tls.X25519MLKEM768, true}} {
+	}{{tls.X25519, false}, {tls.X25519MLKEM768, false}, {tls.X25519, true}, {tls.X25519MLKEM768, true}, {tls.SecP384r1MLKEM1024, true}} {
 		b.Run(fmt.Sprintf("ordinary_tls_abandoned/%s/ecdsa=%t", profile.curve, profile.ecdsa), func(b *testing.B) {
 			fixture := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 			defer fixture.Close()
@@ -176,21 +139,29 @@ func BenchmarkAdmission(b *testing.B) {
 			b.ReportMetric(float64(len(hello)), "request-B/op")
 		})
 	}
-	b.Run("native_tls_abandoned_software_only", func(b *testing.B) {
+	b.Run("tls_proof_software_only", func(b *testing.B) {
 		probe := newDoSSetup(b)
-		b.ReportAllocs()
-		b.ResetTimer()
-		cpu := dosCPUSeconds()
-		for range b.N {
-			if err := probe.abandonedTLS(); err != nil {
-				b.Fatal(err)
+		fixture := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			cpu := dosCPUSeconds()
+			for range b.N {
+				evidence, release, err := probe.connections.Prove(context.Background(), request.TLS)
+				if err != nil {
+					b.Error(err)
+					return
+				}
+				b.ReportMetric(float64(len(evidence)), "response-B/op")
+				release()
 			}
+			b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
+		}))
+		defer fixture.Close()
+		response, err := fixture.Client().Get(fixture.URL)
+		if err != nil {
+			b.Fatal(err)
 		}
-		if probe.issued.Load() != uint64(b.N) {
-			b.Fatal("an attempt bypassed fresh certificate generation")
-		}
-		b.ReportMetric((dosCPUSeconds()-cpu)*1e9/float64(b.N), "cpu-ns/op")
-		b.ReportMetric(float64(len(probe.hello)), "request-B/op")
+		response.Body.Close()
 	})
 	for _, exchange := range channeltest.KeyExchanges {
 		hello := channeltest.NewSetup(exchange).Hello

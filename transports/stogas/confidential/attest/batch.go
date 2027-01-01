@@ -1,6 +1,7 @@
 package attest
 
 import (
+	"crypto/tls"
 	"errors"
 
 	verifier "github.com/StogasAI/stogas/go"
@@ -20,10 +21,17 @@ const (
 // neither network handlers nor the quote service accept arbitrary report data.
 type Leaf struct{ hash [64]byte }
 
-// NativeTLSLeaf binds the boot, the client's challenge and a fresh certificate key, by the
-// SHA-512 hashes of the boot document and the key.
-func NativeTLSLeaf(environment Environment, bootSHA512 [64]byte, challenge [32]byte, signerSPKISHA512 [64]byte) (Leaf, error) {
-	hash, err := verifier.TLSLeaf(byte(environment), bootSHA512, challenge, signerSPKISHA512)
+// TLSConnectionLeaf binds the boot and what one connection exports, which only its two ends know. It
+// reads that from the connection, so the gateway signs no bytes that somebody sends.
+func TLSConnectionLeaf(environment Environment, bootSHA512 [64]byte, connection *tls.ConnectionState) (Leaf, error) {
+	if connection == nil || connection.Version != tls.VersionTLS13 {
+		return Leaf{}, ErrConnection
+	}
+	exported, err := connection.ExportKeyingMaterial(verifier.TLSExporterLabel, nil, 64)
+	if err != nil {
+		return Leaf{}, err
+	}
+	hash, err := verifier.TLSLeaf(byte(environment), bootSHA512, [64]byte(exported))
 	return Leaf{hash}, err
 }
 
