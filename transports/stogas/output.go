@@ -1,6 +1,7 @@
 package stogas
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -75,6 +76,11 @@ type OutputTimes struct {
 	// any hosted tools. Both come after all of the gateway's work, retries, the provider's time and any
 	// backpressure before them.
 	FirstTokenAt, FirstAnswerAt time.Time
+	// RedactedAt is when the redactions of a reply let go of the output that the client gets next, and zero in a
+	// stream without any. firstTokenArrivedAt is when the first step or answer arrived from the provider, and
+	// firstTokenRedactedAt when the redactions let go of it.
+	RedactedAt                                time.Time
+	firstTokenArrivedAt, firstTokenRedactedAt time.Time
 	// ProviderOutputObserved says that the client had output of the last provider call.
 	ProviderOutputObserved bool
 	// unsent is the output of the chunks that gave the client no event yet (ObserveStreamOutput).
@@ -85,6 +91,24 @@ type OutputTimes struct {
 // the model, which ObserveStreamOutput times.
 func (t *OutputTimes) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
 	return t.FirstTokenAt.IsZero() && max(t.unsent, streamOutput(chunk)) >= stepOutput
+}
+
+// Beginnings are the two moments of a stream that its client waits for: the first step or answer of the model, and its
+// first answer.
+type Beginnings struct{ reached outputKind }
+
+// In reports whether what the client gets for a chunk holds one of the two for the first time.
+func (b *Beginnings) In(state *State, client []*schemas.BifrostStreamChunk) bool {
+	before := b.reached
+	for _, chunk := range client {
+		kind := streamOutput(chunk)
+		if event := chunk.BifrostResponsesStreamResponse; event != nil && state.Resolution.Messages {
+			// A Messages client gets Claude's own event alone.
+			kind = claudeEventOutput(event.ExtraFields.RawResponse)
+		}
+		b.reached = max(b.reached, kind)
+	}
+	return b.reached > before && b.reached >= stepOutput
 }
 
 // ObserveStreamOutput notes the output of a chunk once the client has its events. Output of a
@@ -98,7 +122,7 @@ func (t *OutputTimes) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, del
 	// One reading keeps the first token at or before the first answer.
 	now := time.Now()
 	if t.unsent >= stepOutput && t.FirstTokenAt.IsZero() {
-		t.FirstTokenAt = now
+		t.FirstTokenAt, t.firstTokenRedactedAt = now, t.RedactedAt
 	}
 	if t.unsent == answerOutput && t.FirstAnswerAt.IsZero() {
 		t.FirstAnswerAt = now
@@ -153,6 +177,19 @@ func (t *OutputTimes) outputArrived(kind outputKind) {
 	if t.FirstOutputAt.IsZero() {
 		t.FirstOutputAt = t.LastOutputAt
 	}
+	if kind >= stepOutput && t.firstTokenArrivedAt.IsZero() {
+		t.firstTokenArrivedAt = t.LastOutputAt
+	}
+}
+
+// firstTokenHolds are how long the redactions of a reply held the first token of a stream, and what came after them,
+// which is the services that check it.
+func (t *OutputTimes) firstTokenHolds() (redactions, services time.Duration) {
+	if t.FirstTokenAt.IsZero() || t.firstTokenArrivedAt.IsZero() {
+		return 0, 0
+	}
+	redacted := cmp.Or(t.firstTokenRedactedAt, t.firstTokenArrivedAt)
+	return redacted.Sub(t.firstTokenArrivedAt), t.FirstTokenAt.Sub(redacted)
 }
 
 // streamOutput is the output of one chunk of a provider's stream.

@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -233,6 +235,9 @@ func (b *bodyPreparation) redactionError(err error) error {
 
 // redact replaces what the pair's redactions match in the request, its identifiers and its labels.
 func (b *bodyPreparation) redact() error {
+	if b.redaction.ExportsKeep() {
+		b.unredacted = maps.Clone(b.fields)
+	}
 	err := b.redactor.RedactRequestFields(b.fields, b.surface, b.expand)
 	if err == nil {
 		err = b.redactor.RedactIdentifiers(b.fields)
@@ -246,16 +251,42 @@ func (b *bodyPreparation) redact() error {
 // addInstructions puts the policies' instructions in front of the system prompt, which no redaction changes, and admits
 // the body in its final size.
 func (b *bodyPreparation) addInstructions() error {
-	if b.instructions != "" {
-		if err := addInstructions(b.fields, b.request.route, b.selection.deployment.bridges(b.request.route), b.instructions); err != nil {
+	for _, fields := range []map[string]json.RawMessage{b.fields, b.unredacted} {
+		if b.instructions == "" || fields == nil {
+			continue
+		}
+		if err := addInstructions(fields, b.request.route, b.selection.deployment.bridges(b.request.route), b.instructions); err != nil {
 			return err
 		}
 	}
-	b.restored = b.redactor.Restorer()
+	b.restored, b.unredacted = b.redactor.Restorer(), changedFields(b.unredacted, b.fields)
 	if b.request.reserveBody == nil {
 		return nil
 	}
-	return b.request.reserve(fieldsBytes(b.fields), b.restored.Bytes())
+	return b.request.reserve(fieldsBytes(b.fields), b.restored.Bytes()+fieldsBytes(b.unredacted))
+}
+
+// changedFields returns what has to change in one version of a request's fields to make the other, with nil for a field
+// that the other has not, or nil when they are the same or there is no other.
+func changedFields(other, one map[string]json.RawMessage) map[string]json.RawMessage {
+	if other == nil {
+		return nil
+	}
+	changed := map[string]json.RawMessage{}
+	for name, value := range other {
+		if !bytes.Equal(value, one[name]) {
+			changed[name] = value
+		}
+	}
+	for name := range one {
+		if _, kept := other[name]; !kept {
+			changed[name] = nil
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	return changed
 }
 
 // classify records what the redactions and the classifiers of the policy found, and the time that they took.
@@ -299,6 +330,8 @@ type requestBodyVariant struct {
 	screenings *screeningconfig.Config
 	refusers   refusers
 	fields     map[string]json.RawMessage
+	// unredacted are the fields that an export keeps otherwise (ResolvedRequest.ExportBody).
+	unredacted map[string]json.RawMessage
 	chat       *openaiprovider.OpenAIChatRequest
 	responses  *openaiprovider.OpenAIResponsesRequest
 	estimate   func(routingSelection) (int, error)

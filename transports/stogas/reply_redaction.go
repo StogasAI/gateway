@@ -165,10 +165,13 @@ func (r *ReplyRedaction) Event(event *schemas.BifrostResponsesStreamResponse, en
 	return r.event("", event, encoded)
 }
 
+// Refuses reports whether a redaction can refuse the reply, so that the client gets nothing of it before its end.
+func (r *ReplyRedaction) Refuses() bool { return r != nil && r.refuses }
+
 // Check reads an event of a stream that waits for a redaction that can refuse the reply, before the
 // client gets anything of it. The pieces of texts that the event holds are checked when they end.
 func (r *ReplyRedaction) Check(event *schemas.BifrostResponsesStreamResponse, encoded []byte) error {
-	if r == nil || !r.refuses {
+	if !r.Refuses() {
 		return nil
 	}
 	_, err := r.event("check ", event, encoded)

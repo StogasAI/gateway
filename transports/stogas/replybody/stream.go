@@ -285,17 +285,64 @@ func (s *Stream) part(index []byte) *part {
 // came before it, and unfinished names the texts that later pieces could have continued, by their paths as gjson
 // writes them.
 func (s *Stream) End() (reply json.RawMessage, unfinished []string) {
-	name := "choices"
-	switch s.format {
-	case redaction.ReplyResponses:
-		name = "output"
-	case redaction.ReplyMessages:
-		name = "content"
+	if s.failure == nil {
+		reply, _ = s.SoFar()
+		return reply, nil
 	}
+	started := s.started()
+	switch {
+	case !started && s.format == redaction.ReplyMessages:
+		s.set(s.member(&s.reply, "type"), []byte(`"error"`))
+	case started && s.format == redaction.ReplyResponses:
+		s.set(s.member(&s.reply, "status"), []byte(`"failed"`))
+	}
+	s.set(s.member(&s.reply, "error"), s.failure)
+	return s.write(started), s.unfinished()
+}
+
+// SoFar returns the reply that the events have made until now, or nil without any, with the texts that later
+// events can continue as End names them. More events can follow it.
+func (s *Stream) SoFar() (reply json.RawMessage, unfinished []string) {
+	started := s.started()
+	if !started && len(s.parts) == 0 {
+		return nil, nil
+	}
+	return s.write(started), s.unfinished()
+}
+
+// started reports whether the reply holds more than its parts and its error. One of Chat Completions then says what
+// it is.
+func (s *Stream) started() bool {
 	started := s.reply.raw != nil || s.reply.kind != 0
 	if started && s.format == redaction.ReplyChat {
 		s.set(s.member(&s.reply, "object"), []byte(`"chat.completion"`))
 	}
+	return started
+}
+
+// partsName is the name of the reply's parts in it.
+func (s *Stream) partsName() string {
+	switch s.format {
+	case redaction.ReplyResponses:
+		return "output"
+	case redaction.ReplyMessages:
+		return "content"
+	}
+	return "choices"
+}
+
+// unfinished names the texts of the parts that have not ended.
+func (s *Stream) unfinished() (paths []string) {
+	for at, index := range sortedIndexes(s.parts) {
+		if current := s.parts[index]; !current.ended {
+			paths = current.texts(paths, s.partsName()+"."+strconv.Itoa(at))
+		}
+	}
+	return paths
+}
+
+// write writes the reply with its parts in it, which leave it again, because each counts on its own.
+func (s *Stream) write(started bool) json.RawMessage {
 	if len(s.parts) > 0 || started && s.format != redaction.ReplyResponses {
 		parts := value{kind: '[', elements: map[string]*value{}}
 		for index, current := range s.parts {
@@ -304,26 +351,12 @@ func (s *Stream) End() (reply json.RawMessage, unfinished []string) {
 			}
 			parts.elements[index] = &current.value
 		}
-		*s.member(&s.reply, name) = parts
+		stated := s.member(&s.reply, s.partsName())
+		before := *stated
+		*stated = parts
+		defer func() { *stated = before }()
 	}
-	if s.failure != nil {
-		for at, index := range sortedIndexes(s.parts) {
-			if current := s.parts[index]; !current.ended {
-				unfinished = current.texts(unfinished, name+"."+strconv.Itoa(at))
-			}
-		}
-		switch {
-		case !started && s.format == redaction.ReplyMessages:
-			s.set(s.member(&s.reply, "type"), []byte(`"error"`))
-		case started && s.format == redaction.ReplyResponses:
-			s.set(s.member(&s.reply, "status"), []byte(`"failed"`))
-		}
-		s.set(s.member(&s.reply, "error"), s.failure)
-	}
-	if s.reply.raw == nil && s.reply.kind == 0 {
-		return nil, nil
-	}
-	return s.reply.append(make([]byte, 0, s.size)), unfinished
+	return s.reply.append(make([]byte, 0, s.size))
 }
 
 // Failed returns a whole reply that the client did not get with the error of what it got instead, as End returns

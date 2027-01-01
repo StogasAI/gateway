@@ -14,8 +14,9 @@ import (
 )
 
 // Input copies the processed request before its pooled storage is released,
-// with each inline attachment replaced by its description. The transport has
-// already removed policy and encryption credentials.
+// with each inline attachment replaced by its description, and admits the values
+// that go back into its reply. The transport has already removed policy and
+// encryption credentials.
 func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 	if !c.Active() {
 		return
@@ -30,7 +31,7 @@ func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 		c.end(failedWrite)
 		return
 	}
-	size := 2
+	size := 2 + c.redaction.Values.Bytes()
 	for key, value := range body {
 		size += len(key)*6 + len(value) + 4
 	}
@@ -147,19 +148,20 @@ func (c *Capture) redact(pause func() error) error {
 	if reader < 0 {
 		return nil
 	}
-	policy, request, err := c.redaction.Policy, c.redaction.Kept, error(nil)
+	policy, request, values, err := c.redaction.Policy, c.redaction.Kept, c.redaction.Values, error(nil)
+	// A delivery that waits for its receiver keeps neither the values nor a matcher.
+	c.redaction.Values = nil
 	if own := c.destinations[reader].Redaction; own != nil {
 		var matcher *redaction.Policy
 		if matcher, err = own.Matcher(); err == nil {
 			policy, err = redaction.CombinePolicies([]*redaction.Policy{policy, matcher})
 		}
 		request = true
-		// A delivery that waits for its receiver keeps no matcher.
 		for i := range c.destinations {
 			c.destinations[i].Redaction = nil
 		}
 	}
-	if err == nil && !policy.Enabled() {
+	if err == nil && !policy.Enabled() && values == nil {
 		return nil
 	}
 	captured := [...][]byte{c.request, c.response}
@@ -187,7 +189,7 @@ func (c *Capture) redact(pause func() error) error {
 	if err == nil {
 		exchange := redaction.Exchange{
 			Request: c.request, Response: c.response, Unfinished: c.unfinished,
-			Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput,
+			Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput, Values: values,
 		}
 		err = exchange.Redact(policy, request, reserve, func() error { stopped = pause(); return stopped })
 		c.request, c.response = exchange.Request, exchange.Response

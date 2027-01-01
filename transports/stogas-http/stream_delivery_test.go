@@ -1,12 +1,18 @@
 package stogashttp
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	stogas "github.com/maximhq/bifrost/transports/stogas"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 // The last event of a Responses stream repeats the whole reply, so it can be the first that finds the
@@ -73,5 +79,47 @@ func TestTheLastEventOfAStreamCanFindNoMemory(t *testing.T) {
 				t.Errorf("the request left %d bytes reserved", held-others)
 			}
 		})
+	}
+}
+
+// A provider can send the JSON of an event in several lines, which core joins with their line breaks. Its client gets one
+// line of data for each event, because a second one would end the event early for its reader.
+func TestAnEventWithLineBreaksStaysOneLine(t *testing.T) {
+	catalogtest.UseFallback(t)
+	for name, test := range checkedStreams {
+		recorded := readExchange(t, test.capture, test.exchange)
+		body := test.body
+		if body == "" {
+			body = recordedRequest(t, recorded, test.deployment)
+		}
+		for _, lineEnd := range []string{"\n", "\r\n"} {
+			broken := recorded
+			broken.Response.Events = nil
+			for _, event := range recorded.Response.Events {
+				var lines bytes.Buffer
+				if err := json.Indent(&lines, event, "", " "); err != nil {
+					t.Fatal(err)
+				}
+				broken.Response.Events = append(broken.Response.Events, bytes.ReplaceAll(lines.Bytes(), []byte("\n"), []byte(lineEnd)))
+			}
+			t.Run(fmt.Sprintf("%s %q", name, lineEnd), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					got, _ := replayStream(t, preparedState(t, test.path, body), recordedChunks(t, broken, test.path), time.Minute)
+					events := 0
+					for line := range strings.Lines(got) {
+						data, isData := strings.CutPrefix(line, "data: ")
+						switch {
+						case isData && (json.Valid([]byte(data)) || data == "[DONE]\n"):
+							events++
+						case isData || line != "\n" && !strings.HasPrefix(line, "event: ") && !strings.HasPrefix(line, ":"):
+							t.Fatalf("the client got the line %.200q", line)
+						}
+					}
+					if events < 2 {
+						t.Errorf("the client got %d events", events)
+					}
+				})
+			})
+		}
 	}
 }

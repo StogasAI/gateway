@@ -90,8 +90,9 @@ type Facts struct {
 // its response. The content is borrowed until the questions end.
 type Message struct {
 	facts []byte
-	// check is what the services judge.
+	// check is what the services judge, and part says that more of it follows.
 	check string
+	part  bool
 	// content writes the members that follow the facts, whose files descriptions replace unless files
 	// is set.
 	content func(files bool) ([][]byte, error)
@@ -125,8 +126,25 @@ func AboutResponse(facts Facts, request *Request, response []byte) (*Message, er
 			asked = request.text
 			response, err = inputfiles.DescribeReply(response)
 		}
-		return [][]byte{[]byte(`,"request":`), asked, []byte(`,"response":`), response}, err
+		return [][]byte{[]byte(`,"complete":true,"request":`), asked, []byte(`,"response":`), response}, err
 	})
+}
+
+// AboutPart returns the message for a check of a stream that still arrives, with the response so far. It
+// leaves out the request, which would travel again with every part of a response that is often far shorter.
+func AboutPart(facts Facts, response []byte) (*Message, error) {
+	message, err := newMessage(facts, screeningconfig.CheckResponse, func(files bool) ([][]byte, error) {
+		response, err := response, error(nil)
+		if !files {
+			response, err = inputfiles.DescribeReply(response)
+		}
+		return [][]byte{[]byte(`,"complete":false,"response":`), response}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	message.part = true
+	return message, nil
 }
 
 func newMessage(facts Facts, check string, content func(files bool) ([][]byte, error)) (*Message, error) {
@@ -256,8 +274,9 @@ func (a answer) verdict(q question) error {
 }
 
 // Run asks the services of one request: about the request for each pair that it may go to, and about
-// the response of the pair that served it. It keeps every answer, so that a fallback asks a service
-// again only when the service would get something else.
+// the response of the pair that served it, one question to each service at a time. It keeps the answers
+// about whole messages, so that a fallback asks a service again only when the service would get something
+// else. A part of a stream is asked about once.
 type Run struct {
 	answers           map[questionKey]answer
 	asked, unanswered uint32
@@ -282,8 +301,9 @@ type question struct {
 	payload payload
 	key     questionKey
 	header  http.Header
-	// again lets a service that gave no answer be asked once more.
-	again bool
+	// again lets a service that gave no answer be asked once more, and part says that the question is about
+	// a part of a stream.
+	again, part bool
 }
 
 // Prepare readies the questions to the services that make the message's check, which hashes and signs
@@ -300,8 +320,9 @@ func (r *Run) Prepare(services []screeningconfig.Service, message *Message, paus
 			return nil, err
 		}
 		q := question{
-			service: service, payload: payload, key: questionKey{service.Identity(message.check), payload.hash},
-			again: message.check == screeningconfig.CheckResponse,
+			service: service, payload: payload, key: questionKey{service.Identity(message.check), payload.hash}, part: message.part,
+			// The next question about a stream covers a part that nobody answered for.
+			again: message.check == screeningconfig.CheckResponse && !message.part,
 		}
 		known, asked := r.answers[q.key]
 		if !asked {
@@ -382,7 +403,9 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 		if got.err != nil {
 			return got.err
 		}
-		r.answers[got.key] = got.answer
+		if !got.part {
+			r.answers[got.key] = got.answer
+		}
 		if !got.decided {
 			r.unanswered++
 		}
@@ -394,8 +417,8 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 }
 
 // ask gets a service's answer within its time. A caller whose request fails sends it again, so a
-// question about a request is asked once. The provider has run it and is paid by the time of a question
-// about the response, so a service that gives no answer to that one is asked a second time.
+// question about a request is asked once. The provider has run it and is paid by the time of the question
+// about the whole response, so a service that gives no answer to that one is asked a second time.
 func (q question) ask(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, q.service.Timeout())
 	defer cancel()

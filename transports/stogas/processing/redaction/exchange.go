@@ -17,19 +17,24 @@ type Exchange struct {
 	Format ReplyShape
 	// JSONOutput marks a reply whose text is a JSON document, because its request asked for JSON output.
 	JSONOutput bool
-	// Unfinished are the places, as gjson writes them, of the texts in Response that a failure may have cut
-	// off.
+	// Values are those of the request that exports keep (Restorer.ForExports), or nil where Request is as
+	// the provider got it. They go back into the reply.
+	Values *Restorer
+	// Unfinished are the places, as gjson writes them, of the texts in Response that have not ended, because the
+	// reply failed or still arrives.
 	Unfinished []string
+	// Cut is set by Redact when it left out the end of such a text.
+	Cut bool
 }
 
-// Redact replaces what a policy that ForExports made matches in the reply, and with request set in the
-// request too, whose text its own redaction has read before. An error counts as every part, because it
-// can quote any. A text that a failure cut off ends where later text could still have changed it, because
-// it can end inside a value. reserve admits the bytes that the work needs beside the exchange, and pause
+// Redact replaces what a policy that ForExports or ForServices made matches in the reply, and with request
+// set in the request too. An error counts as every part, because it can quote any. A text that has not
+// ended ends where later text could still change it, because it can end inside a value. reserve admits the bytes that the work needs beside the exchange, and pause
 // runs between its steps. A failure leaves some of the exchange as it was, so nothing of it may leave the
 // gateway.
 func (x *Exchange) Redact(policy *Policy, request bool, reserve func(bytes int) error, pause func() error) (err error) {
-	if !policy.Enabled() {
+	values := x.Values.restores()
+	if !policy.Enabled() && values == nil {
 		return nil
 	}
 	w := &exchangeWalk{Exchange: x, policy: policy, reserve: reserve}
@@ -57,8 +62,9 @@ func (x *Exchange) Redact(policy *Policy, request bool, reserve func(bytes int) 
 			return err
 		}
 	}
-	if policy.ReadsResponse() {
+	if policy.ReadsResponse() || values != nil {
 		view := w.newView(PartResponse)
+		view.values = values
 		for _, path := range x.Unfinished {
 			if err := pause(); err != nil {
 				return err
@@ -94,7 +100,7 @@ type exchangeView struct {
 func (w *exchangeWalk) newView(part Part) *exchangeView {
 	reply, reserved := part == PartResponse, 0
 	return &exchangeView{
-		Redactor: &Redactor{policy: w.policy, part: part, reply: reply, exports: true, jsonOutput: reply && w.JSONOutput},
+		Redactor: &Redactor{policy: w.policy, part: part, reply: reply, exports: true, restorer: w.Values, jsonOutput: reply && w.JSONOutput},
 		grow: func(total int) error {
 			more := total - reserved
 			if more <= 0 {
@@ -203,6 +209,7 @@ func (w *exchangeWalk) cut(view *exchangeView, path string) error {
 	if err != nil {
 		return err
 	}
+	w.Cut = w.Cut || final < text.Len()
 	changed, err := text.Take(final, view.grow)
 	if err != nil || changed == source {
 		return err

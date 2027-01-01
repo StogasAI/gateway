@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -52,8 +53,8 @@ type ResolvedRequest struct {
 	// credential target keeps data at rest (RequestInput.CredentialTarget).
 	Deployment   Deployment
 	ExportConfig *exportconfig.Config
-	// Redaction is what the policies redact, and RedactionKept says that the request still holds a match
-	// of it (redaction.Redactor.Kept).
+	// Redaction is what the policies redact, and RedactionKept says that the request, as an export keeps it
+	// (ExportBody), still holds a match of it (redaction.Redactor.Kept).
 	Redaction     *redaction.Policy
 	RedactionKept bool
 	// ScreeningConfig names the services that must allow the request before the pair's provider gets
@@ -100,6 +101,9 @@ type ResolvedRequest struct {
 	pricing          requestPricingContext
 	redactionSummary *redaction.Summary
 	restored         *redaction.Restorer
+	// unredacted are the fields of the request that its export keeps otherwise than its provider gets them, with nil
+	// for one that the export leaves out (ExportBody).
+	unredacted map[string]json.RawMessage
 	// classifiers are the classifiers that the pair's policy runs, and inputLanguage and
 	// inputHidden what they found in the input.
 	classifiers   []string
@@ -169,7 +173,8 @@ func (r *ResolvedRequest) retainVariant(variant *requestBodyVariant, config *pol
 	r.inputTextBytes = &textBytes
 	r.inputFiles = variant.files
 	r.redactionSummary = variant.summary
-	r.Redaction, r.restored, r.RedactionKept = variant.redaction, variant.restored, variant.kept
+	r.Redaction, r.restored, r.unredacted = variant.redaction, variant.restored, variant.unredacted
+	r.RedactionKept = variant.kept || variant.unredacted != nil
 	r.instructions = variant.instructions
 	r.inputLanguage, r.inputHidden = variant.language, variant.hidden
 	r.clock = input.clock
@@ -377,6 +382,31 @@ func (r *ResolvedRequest) RawBody() map[string]json.RawMessage {
 	return r.pricing.RawBody
 }
 
+// ExportBody returns the fields of the request as its export keeps them: as the provider gets them, but with the
+// text that a redaction replaced and lets exports keep (redaction.Options.ExportsKeep).
+func (r *ResolvedRequest) ExportBody() map[string]json.RawMessage {
+	body := r.RawBody()
+	if r == nil || r.unredacted == nil {
+		return body
+	}
+	body = maps.Clone(body)
+	for name, value := range r.unredacted {
+		if body[name] = value; value == nil {
+			delete(body, name)
+		}
+	}
+	return body
+}
+
+// ExportValues are the values that the request's redactions restore, for an export whose request holds text that one
+// of them replaced, or nil.
+func (r *ResolvedRequest) ExportValues() *redaction.Restorer {
+	if r == nil || r.unredacted == nil {
+		return nil
+	}
+	return r.restored.ForExports()
+}
+
 // ReleaseInput drops the request's input once its provider body is final. What reads the reply and
 // settles the request keeps copies of the other fields, which no longer refer to the client's body.
 // The plan keeps that body for the pairs that may follow (ReleasePlan).
@@ -384,7 +414,7 @@ func (r *ResolvedRequest) ReleaseInput() {
 	if r == nil {
 		return
 	}
-	r.chat, r.responses, r.ownSettings, r.params = nil, nil, nil, nil
+	r.chat, r.responses, r.ownSettings, r.params, r.unredacted = nil, nil, nil, nil, nil
 	r.pricing, r.updates = r.pricing.withoutInput(), r.updates.withoutItems()
 	// Only a reply of Claude's holds the results of calls that the input left waiting. The first
 	// call reads them and lets go of the input.

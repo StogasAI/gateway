@@ -8,6 +8,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/processing"
 	"github.com/maximhq/bifrost/transports/stogas/processing/classification"
+	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 )
 
 // replyClassification reads the output text for the classifiers of the pair's policy as it
@@ -142,6 +143,7 @@ func (s *State) classifyResponsesStream(event *schemas.BifrostResponsesStreamRes
 func (s *State) processingMetrics() processing.Metrics {
 	metrics := s.ProcessingMetrics
 	clock := s.Resolution.ProcessingClock()
+	redactionHold, screeningHold := s.firstTokenHolds()
 	if took := clock.Took(processing.TextExtraction); took > 0 || metrics.TextExtraction != nil {
 		metrics.TextExtraction = &processing.TextExtractionMetrics{DurationUS: processing.Microseconds(took)}
 		if extracted := s.ProcessingMetrics.TextExtraction; extracted != nil {
@@ -155,11 +157,15 @@ func (s *State) processingMetrics() processing.Metrics {
 		}
 		redaction.DurationUS = processing.Microseconds(clock.Took(processing.Redaction))
 		redaction.ResponseDurationUS = processing.Microseconds(clock.Took(processing.ResponseRedaction))
+		redaction.FirstTokenDelayUS = processing.Microseconds(redactionHold)
 		metrics.Redaction = &redaction
 	}
 	if metrics.Screening = s.screening.Metrics(); metrics.Screening != nil {
 		metrics.Screening.DurationUS = processing.Microseconds(clock.Took(processing.Screening))
 		metrics.Screening.ResponseDurationUS = processing.Microseconds(clock.Took(processing.ResponseScreening))
+		if s.Resolution.ScreeningConfig.Performs(screeningconfig.CheckResponse) {
+			metrics.Screening.FirstTokenDelayUS = processing.Microseconds(screeningHold)
+		}
 	}
 	metrics.Pacing = s.pacing
 	classifiers := s.Resolution.Classifiers()

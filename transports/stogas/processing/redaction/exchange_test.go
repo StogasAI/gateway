@@ -47,6 +47,62 @@ func TestExportsReplaceWhatEveryRedactionHides(t *testing.T) {
 	}
 }
 
+// An export keeps a value where every redaction that finds it there lets it: the client's request as it was, and the
+// reply with the values back that its client gets. Any other value stays the placeholder that the provider got, with
+// its number. The names of messages, identifiers and labels follow the same rule.
+func TestExportsKeepWhatEveryRedactionLetsThem(t *testing.T) {
+	t.Parallel()
+	const request = `{"model":"m","user":"a@corp.io","messages":[{"role":"system","content":"Answer b@corp.io"},` +
+		`{"role":"user","name":"a@corp.io","content":"I am a@corp.io, +44 20 7123 4567. Ask b@corp.io"}],"labels":{"team":"a@corp.io","line":"blue"}}`
+	const reply = `{"choices":[{"index":0,"message":{"role":"assistant","content":"<EMAIL_ADDRESS_1>, <EMAIL_ADDRESS_2>, <PHONE_NUMBER_1>, c@corp.io"}}]}`
+	hidden := strings.NewReplacer(`"user":"a@corp.io",`, "", `"team":"a@corp.io",`, "", `"name":"a@corp.io"`, `"name":"EMAIL_ADDRESS_2"`,
+		"a@corp.io", "<EMAIL_ADDRESS_2>", "b@corp.io", "<EMAIL_ADDRESS_1>")
+	phones := []Pattern{PatternPhoneNumber}
+	for name, test := range map[string]struct {
+		options        []Options
+		request, reply string
+	}{
+		"kept and restored": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}}, request,
+			strings.NewReplacer("<EMAIL_ADDRESS_1>", "b@corp.io", "<EMAIL_ADDRESS_2>", "a@corp.io").Replace(reply)},
+		"kept and replaced in both": {[]Options{{Patterns: emails, Parts: everyPart, ExportsKeep: true}}, request, reply},
+		"one kept beside one hidden": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}, {Patterns: phones, Action: ActionRestore}},
+			strings.Replace(request, "+44 20 7123 4567", "<PHONE_NUMBER_1>", 1),
+			strings.NewReplacer("<EMAIL_ADDRESS_1>", "b@corp.io", "<EMAIL_ADDRESS_2>", "a@corp.io").Replace(reply)},
+		"two that find the same values": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}, {Patterns: emails, Action: ActionRestore}},
+			hidden.Replace(request), reply},
+		"a part of a hidden value": {[]Options{{CustomPatterns: []CustomPattern{{Expression: "7123"}}, ExportsKeep: true}, {Patterns: phones}},
+			strings.Replace(request, "+44 20 7123 4567", "<PHONE_NUMBER>", 1), reply},
+		// The provider got b@corp.io as one placeholder without a number, so the first number is the other address.
+		"a hidden part of a kept value": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}, {CustomPatterns: []CustomPattern{{Expression: "b@"}}}},
+			strings.ReplaceAll(request, "b@corp.io", "<CUSTOM_PII>corp.io"), strings.Replace(reply, "<EMAIL_ADDRESS_1>", "a@corp.io", 1)},
+		// The one that hides reads only the system prompt, so the user's text keeps the value, and the reply, which
+		// could repeat either, does not get it back.
+		"a hidden value of another part": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}, {Patterns: emails, Action: ActionRestore, Parts: PartsOf(PartSystem)}},
+			strings.Replace(request, "Answer b@corp.io", "Answer <EMAIL_ADDRESS_1>", 1), strings.Replace(reply, "<EMAIL_ADDRESS_2>", "a@corp.io", 1)},
+		"a response that hides what comes back": {[]Options{{Patterns: emails, Action: ActionRestore, ExportsKeep: true}, {Patterns: emails, Parts: PartsOf(PartResponse)}}, request,
+			strings.NewReplacer("<EMAIL_ADDRESS_1>", "<EMAIL_ADDRESS>", "<EMAIL_ADDRESS_2>", "<EMAIL_ADDRESS>", "c@corp.io", "<EMAIL_ADDRESS>").Replace(reply)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			policy := partsPolicy(t, test.options...)
+			if !policy.ExportsKeep() {
+				t.Fatal("no export keeps a value")
+			}
+			_, redactor, err := redactFields(t, policy, SurfaceChat, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			x := Exchange{Request: []byte(request), Response: []byte(reply), Format: ReplyChat, Values: redactor.Restorer().ForExports()}
+			if x = redactExchange(t, x, true, test.options...); string(x.Request) != test.request {
+				t.Errorf("request  %s\nwant     %s", x.Request, test.request)
+			}
+			if string(x.Response) != test.reply {
+				t.Errorf("reply  %s\nwant   %s", x.Response, test.reply)
+			}
+		})
+	}
+}
+
 // Its own redaction has read a request before the provider got it, so an export reads it again only for the
 // matches that had to stay there: in signed reasoning, in the settings of a hosted tool, and in encrypted
 // values, which only their provider can read and an export keeps.

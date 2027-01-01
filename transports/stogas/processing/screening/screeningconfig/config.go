@@ -37,6 +37,16 @@ const (
 	ContentNone = "none"
 )
 
+// When the client gets a stream whose response a service checks.
+const (
+	// StreamsWhole gives the client a stream once it is complete and allowed, so that it never gets
+	// anything of one that is refused. It is the default.
+	StreamsWhole = "whole"
+	// StreamsParts asks about the response so far while it arrives, and gives the client each part of it
+	// that was allowed.
+	StreamsParts = "parts"
+)
+
 // What follows when a service gives no answer.
 const (
 	FailureRefuse = "refuse"
@@ -67,6 +77,7 @@ type Service struct {
 	SigningSecret         string            `json:"signingSecret,omitempty"`
 	PreviousSigningSecret string            `json:"previousSigningSecret,omitempty"`
 	Checks                []string          `json:"checks,omitempty"`
+	Streams               string            `json:"streams,omitempty"`
 	Content               string            `json:"content,omitempty"`
 	TimeoutSeconds        *int              `json:"timeoutSeconds,omitempty"`
 	OnFailure             string            `json:"onFailure,omitempty"`
@@ -99,12 +110,20 @@ func (c *Config) Performs(check string) bool {
 	return c != nil && slices.ContainsFunc(c.Services, func(service Service) bool { return service.Performs(check) })
 }
 
-// Identity names a check of a service by all of the service's other settings. Two services that
-// differ in any of them make checks of their own, each with its own answer, so that no policy can
-// weaken another's by naming its URL again.
+// StreamsInParts reports whether the client gets a stream in the parts that its services have allowed. One
+// service that checks streams whole holds all of it.
+func (c *Config) StreamsInParts() bool {
+	return c.Performs(CheckResponse) && !slices.ContainsFunc(c.Services, func(service Service) bool {
+		return service.Performs(CheckResponse) && service.Streams != StreamsParts
+	})
+}
+
+// Identity names a check of a service by all of the service's other settings that change what it is asked or
+// what its answer means. Two services that differ in any of them make checks of their own, each with its own
+// answer, so that no policy can weaken another's by naming its URL again.
 func (s Service) Identity(check string) [64]byte {
 	seconds := int(s.Timeout() / time.Second)
-	s.Headers, s.TimeoutSeconds, s.Checks = webhook.CanonicalHeaders(s.Headers), &seconds, []string{check}
+	s.Headers, s.TimeoutSeconds, s.Checks, s.Streams = webhook.CanonicalHeaders(s.Headers), &seconds, []string{check}, ""
 	if s.Content == "" {
 		s.Content = ContentAll
 	}
@@ -137,21 +156,27 @@ func (s Service) validate() error {
 	err := cmp.Or(
 		webhook.Validate(s.URL, s.Headers, s.SigningSecret, s.PreviousSigningSecret),
 		setting.Within("checks", setting.OneOf(CheckRequest, CheckResponse).CheckSome(s.Checks)),
+		setting.Choice("streams", s.Streams, StreamsWhole, StreamsParts),
 		setting.Choice("content", s.Content, ContentAll, ContentText, ContentNone),
 		setting.Range("timeoutSeconds", s.TimeoutSeconds, 1, MaxTimeoutSeconds),
 		setting.Choice("onFailure", s.OnFailure, FailureRefuse, FailureAllow),
 	)
+	switch checks := s.Performs(CheckResponse); {
+	case err != nil:
+		return err
 	// What the record states is the same before and after the reply, so there is nothing to check.
-	if err == nil && s.Content == ContentNone && s.Performs(CheckResponse) {
+	case checks && s.Content == ContentNone:
 		return setting.At("content", "Use %s. A service that checks responses needs their content", setting.Values([]string{ContentAll, ContentText}))
+	case !checks && s.Streams != "":
+		return setting.At("streams", `This service does not check responses. Add "response" to "checks", or remove this`)
 	}
-	return err
+	return nil
 }
 
 // Combine returns the services of every configuration. All of them must allow what they check, so a
 // policy can add a service or a check and never take away another policy's. A service that several
-// policies name with the same settings is one, which makes the checks of each. The union has no bound
-// of its own: MaxServices bounds each policy.
+// policies name with the same settings is one, which makes the checks of each, and checks streams whole
+// when one of them says so. The union has no bound of its own: MaxServices bounds each policy.
 func Combine(configs ...*Config) *Config {
 	result := &Config{Services: []Service{}}
 	places := map[[64]byte]int{}
@@ -167,7 +192,11 @@ func Combine(configs ...*Config) *Config {
 				result.Services = append(result.Services, service)
 				continue
 			}
-			if one := &result.Services[place]; one.Performs(CheckRequest) != service.Performs(CheckRequest) || one.Performs(CheckResponse) != service.Performs(CheckResponse) {
+			one := &result.Services[place]
+			if service.Performs(CheckResponse) && (service.Streams != StreamsParts || !one.Performs(CheckResponse)) {
+				one.Streams = service.Streams
+			}
+			if one.Performs(CheckRequest) != service.Performs(CheckRequest) || one.Performs(CheckResponse) != service.Performs(CheckResponse) {
 				one.Checks = []string{CheckRequest, CheckResponse}
 			}
 		}

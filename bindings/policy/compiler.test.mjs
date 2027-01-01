@@ -23,7 +23,7 @@ test('an error names the setting of a policy apart from what to write there', ()
 	const issue = {
 		path: 'rules.night.when',
 		message:
-			"Write a condition such as provider.id == 'openai', because this returns string, not boolean"
+			"This returns a string, but a condition must be true or false, such as provider.id == 'openai'"
 	};
 	assert.deepEqual(inspectPolicy({ source }).error, {
 		status: 400,

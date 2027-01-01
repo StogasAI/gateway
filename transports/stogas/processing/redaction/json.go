@@ -144,7 +144,7 @@ func (r *Redactor) RedactRequestFields(raw map[string]json.RawMessage, surface S
 		field string
 		value json.RawMessage
 	}
-	if surface == SurfaceResponses && r.policy.at(partUnknown, ActionRestore) != nil {
+	if surface == SurfaceResponses && !r.exports && r.policy.Restores() {
 		r.startNumbers(raw["input"])
 	}
 	baseItems, baseInput := r.items, r.input
@@ -728,7 +728,7 @@ func shownText(markup string) []byte {
 // dropLogProbs takes the log probabilities of a text away when a redaction replaces values in it,
 // because their tokens spell the text as it was.
 func (r *Redactor) dropLogProbs(source []byte, value jsonSpan, replacements *[]jsonReplacement) {
-	if r.policy.at(r.part, ActionReplace) == nil && r.policy.at(r.part, ActionRestore) == nil {
+	if !r.policy.replaces(r.part) {
 		return
 	}
 	none := ""

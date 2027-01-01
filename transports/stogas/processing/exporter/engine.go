@@ -203,6 +203,8 @@ type Redaction struct {
 	// Kept says that the request still holds a match of it (redaction.Redactor.Kept).
 	Policy *redaction.Policy
 	Kept   bool
+	// Values go back into the reply where exports keep what a redaction replaced in the request, or nil.
+	Values *redaction.Restorer
 	// Format and JSONOutput are those of the reply (redaction.Exchange).
 	Format     redaction.ReplyShape
 	JSONOutput bool
@@ -468,6 +470,8 @@ func (c *Capture) Hold() *Held {
 		return nil
 	}
 	h := &Held{Capture{engine: c.engine, organization: c.organization, destinations: c.destinations, due: c.due, content: c.content, trace: c.trace, redaction: c.redaction, response: c.response, failed: c.failed}}
+	// The response is the error that refused the request before a provider got it.
+	h.capture.redaction.Values = nil
 	c.destinations, c.response = nil, nil
 	c.Discard()
 	size := len(h.capture.response)

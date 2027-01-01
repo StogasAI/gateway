@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"slices"
@@ -132,6 +133,8 @@ func (r *sseStreamReader) sendError(ctx context.Context, first, rest []byte) boo
 	return sent
 }
 
+// frameSSEEvent writes an event whose data is JSON. A provider can send its JSON in several lines, which break only
+// between two tokens. Such a break would end the event's line here, so a space takes its place.
 func frameSSEEvent(eventType string, data []byte) []byte {
 	var event []byte
 	if eventType == "" {
@@ -143,9 +146,19 @@ func frameSSEEvent(eventType string, data []byte) []byte {
 		event = append(event, eventType...)
 		event = append(event, "\ndata: "...)
 	}
+	start := len(event)
 	event = append(event, data...)
-	event = append(event, '\n', '\n')
-	return event
+	for _, lineEnd := range []byte("\r\n") {
+		for rest := event[start:]; ; {
+			at := bytes.IndexByte(rest, lineEnd)
+			if at < 0 {
+				break
+			}
+			rest[at] = ' '
+			rest = rest[at+1:]
+		}
+	}
+	return append(event, '\n', '\n')
 }
 
 func frameSSEComment(comment string) []byte {

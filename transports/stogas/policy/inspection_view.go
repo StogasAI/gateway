@@ -121,8 +121,8 @@ func queryFilterSource(query *Query) string {
 }
 
 // inspectProcessing adds what the processing sections of a request's policies combine to. Redactions
-// combine by the parts they read, what a match does, its placeholder and the values they leave, so the
-// view lists one redaction for each.
+// combine by the parts they read, what a match does, what exports get of it, its placeholder and the
+// values they leave, so the view lists one redaction for each.
 func inspectProcessing(parts []*Processing, effective map[string]any) error {
 	if extraction := combineTextExtraction(parts); extraction != nil {
 		effective["textExtraction"] = extraction
@@ -164,10 +164,10 @@ func inspectProcessing(parts []*Processing, effective map[string]any) error {
 		if err != nil {
 			return err
 		}
-		key := strings.Join(own.Parts, ",") + "/" + own.Action + "/" + own.Placeholder + "/" + string(exceptions)
+		key := strings.Join([]string{strings.Join(own.Parts, ","), own.Action, own.Exports, own.Placeholder, string(exceptions)}, "/")
 		combined, found := unions[key]
 		if !found {
-			combined = union{&redactionconfig.Config{Parts: own.Parts, Action: own.Action, Placeholder: own.Placeholder, Exceptions: own.Exceptions}, map[string]bool{}, map[string]bool{}}
+			combined = union{&redactionconfig.Config{Parts: own.Parts, Action: own.Action, Exports: own.Exports, Placeholder: own.Placeholder, Exceptions: own.Exceptions}, map[string]bool{}, map[string]bool{}}
 			unions[key] = combined
 		}
 		for _, preset := range own.Presets {

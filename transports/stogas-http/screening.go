@@ -29,7 +29,9 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.client.request.Context(), r.client.responseWait.remaining())
 		defer cancel()
-		err = r.ask(ctx, screeningconfig.CheckRequest, questions)
+		asked := time.Now()
+		err = r.ask(ctx, questions)
+		r.state.Screened(screeningconfig.CheckRequest, asked)
 	}
 	if err == nil {
 		return nil
@@ -61,8 +63,8 @@ func screeningAnswer(resolution *catalog.ResolvedRequest, refusal screening.Refu
 	return public
 }
 
-// ask waits for the answers of a check, and holds the memory that its questions take meanwhile.
-func (r *providerRun) ask(ctx context.Context, check string, questions screening.Questions) error {
+// ask waits for the answers to questions, and holds the memory that they take meanwhile.
+func (r *providerRun) ask(ctx context.Context, questions screening.Questions) error {
 	if len(questions) == 0 {
 		return nil
 	}
@@ -71,7 +73,7 @@ func (r *providerRun) ask(ctx context.Context, check string, questions screening
 		return err
 	}
 	defer func() { _ = r.client.memory.update(func(h *requestHolding) { h.screened -= bytes }) }()
-	return r.state.Screen(ctx, r.server.screening, check, questions)
+	return r.state.Screen(ctx, r.server.screening, questions)
 }
 
 // keepScreened copies the request for the services that check its response, which get both. The pair
@@ -88,7 +90,8 @@ func (r *providerRun) keepScreened(pair *providerPair, resolution *catalog.Resol
 	})
 }
 
-// reserveScreened charges the request for bytes that the check of its response takes.
+// reserveScreened charges the request for bytes that the check of its response takes, or takes the charge back for a
+// negative number.
 func (r *providerRun) reserveScreened(bytes int) error {
 	return r.client.memory.update(func(h *requestHolding) { h.screened += heldByteCost * int64(bytes) })
 }
@@ -103,18 +106,41 @@ func (r *providerRun) dropScreened() {
 	}
 }
 
-// screenResponse asks the services of the pair that check responses whether the client may get its
-// provider's (stogas.State.PrepareResponseScreening).
-func (r *providerRun) screenResponse(ctx context.Context, reply []byte) error {
+// screenResponse asks the services of the pair that check responses whether the client may get its provider's.
+func (r *providerRun) screenResponse(ctx context.Context, check *stogas.ResponseScreening, reply []byte) error {
 	defer r.dropScreened()
 	var questions screening.Questions
 	if err := r.work(func() (err error) {
-		questions, err = r.state.PrepareResponseScreening(r.pair.screened, reply, r.reserveScreened, r.share.pause)
+		defer r.state.Screened(screeningconfig.CheckResponse, time.Now())
+		questions, err = check.Prepare(reply, r.reserveScreened, r.share.pause)
 		return err
 	}); err != nil {
 		return err
 	}
-	return r.ask(ctx, screeningconfig.CheckResponse, questions)
+	defer r.state.Screened(screeningconfig.CheckResponse, time.Now())
+	return r.ask(ctx, questions)
+}
+
+// screenPart asks the same about the part of a stream that has come until now. held is what the request was charged
+// for reply. The provider goes on meanwhile, so the time counts as its own.
+func (r *providerRun) screenPart(ctx context.Context, check *stogas.ResponseScreening, reply []byte, unfinished []string, held int) error {
+	defer func() { _ = r.reserveScreened(-held) }()
+	defer clear(reply)
+	reserve := func(bytes int) error {
+		err := r.reserveScreened(bytes)
+		if err == nil {
+			held += bytes
+		}
+		return err
+	}
+	var questions screening.Questions
+	if err := r.work(func() (err error) {
+		questions, err = check.PreparePart(reply, unfinished, reserve, r.share.pause)
+		return err
+	}); err != nil {
+		return err
+	}
+	return r.ask(ctx, questions)
 }
 
 // responseScreeningFailure is what the client gets instead of a response that its services refused or
@@ -139,8 +165,8 @@ func (s *Server) allowsReply(ctx *requestContext, run *providerRun, reply []byte
 	ctx.responseWait.endOutput()
 	asking, cancel := context.WithCancel(ctx.request.Context())
 	defer cancel()
-	answered := make(chan error, 1)
-	go func() { answered <- run.screenResponse(asking, reply) }()
+	answered, check := make(chan error, 1), run.state.NewResponseScreening(run.pair.screened)
+	go func() { answered <- run.screenResponse(asking, check, reply) }()
 	var keepalive <-chan time.Time
 	if _, encrypted := ctx.writer.(*sessionResponse); encrypted {
 		ticker := time.NewTicker(responseKeepaliveInterval)

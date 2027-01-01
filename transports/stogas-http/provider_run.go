@@ -174,7 +174,7 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	// A request without a hold costs nothing, so its export never copies it.
 	if state.Authorization != nil && state.Export.Active() {
 		if ended := r.work(func() error {
-			state.Export.Input(resolution.RawBody(), resolution.Route == catalog.RouteResponses)
+			state.Export.Input(resolution.ExportBody(), resolution.Route == catalog.RouteResponses)
 			return nil
 		}); ended != nil && err == nil {
 			return ended

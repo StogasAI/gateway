@@ -81,6 +81,64 @@ func TestContentLeavesRedacted(t *testing.T) {
 	}
 }
 
+// Where exports keep what a redaction restores, its values go back into the reply of a record, whole or from a
+// stream, and a destination's own redaction reads them there. Until the record is made, they count for its memory.
+func TestARecordGetsTheValuesBackThatItsRequestKept(t *testing.T) {
+	server, got := receiver(t, func(int) int { return 200 })
+	e := New(context.Background(), testOptions(1<<20))
+	defer e.Close()
+	const phone = "+44 20 7123 4567"
+	request := json.RawMessage(`[{"role":"user","content":"I am on ` + phone + `"}]`)
+	policy, err := redaction.CompilePolicy(redaction.Options{Patterns: replacePhones.Patterns, Action: redaction.ActionRestore, ExportsKeep: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := redaction.NewWithPolicy(policy)
+	if err := provider.RedactRequestFields(map[string]json.RawMessage{"messages": request}, redaction.SurfaceChat, nil); err != nil {
+		t.Fatal(err)
+	}
+	kept := Redaction{Policy: policy.ForExports(), Kept: true, Values: provider.Restorer().ForExports(), Format: redaction.ReplyChat}
+	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
+		{URL: server.URL + "/kept"},
+		{URL: server.URL + "/hidden", Redaction: &redactionconfig.Detectors{Presets: []string{"phone_number"}}},
+		{URL: server.URL + "/v1/traces", Format: exportconfig.FormatOTLPGenAI141},
+	}}
+	for _, streamed := range []bool{false, true} {
+		c := e.Start(config, "organization", "req_trace", "", Trace{Model: "gpt-5.6-sol"}).Redacted(kept)
+		before := e.Diagnostics().ReservedBytes
+		c.Input(map[string]json.RawMessage{"messages": request}, false)
+		if held := e.Diagnostics().ReservedBytes - before; held < int64(len(request)+kept.Values.Bytes()) {
+			t.Errorf("a record with %d bytes of values holds %d bytes", kept.Values.Bytes(), held)
+		}
+		if streamed {
+			c.Event([]byte(`{"choices":[{"index":0,"delta":{"role":"assistant","content":"Dial <PHONE_"}}]}`))
+			c.Event([]byte(`{"choices":[{"index":0,"finish_reason":"stop","delta":{"content":"NUMBER_1>, not <PHONE_NUMBER_2>."}}]}`))
+		} else {
+			c.Response([]byte(`{"choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"Dial <PHONE_NUMBER_1>, not <PHONE_NUMBER_2>."}}]}`))
+		}
+		c.Finish("req_trace", "success", traceEvent())
+		await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
+	}
+	for _, sent := range got() {
+		want := phone
+		switch sent.path {
+		case "/v1/traces":
+			trace := decodeTrace(t, sent.body)
+			expectMessages(t, trace, "gen_ai.input.messages", `[{"role":"user","parts":[{"type":"text","content":"I am on `+phone+`"}]}]`)
+			expectMessages(t, trace, "gen_ai.output.messages", `[{"role":"assistant","finish_reason":"stop","parts":[{"type":"text","content":"Dial `+phone+`, not <PHONE_NUMBER_2>."}]}]`)
+			continue
+		case "/hidden":
+			want = "<PHONE_NUMBER>"
+		}
+		if body := string(sent.body); !strings.Contains(body, `"I am on `+want+`"`) || !strings.Contains(body, `"Dial `+want+`, not <PHONE_NUMBER_2>."`) {
+			t.Errorf("%s got %s", sent.path, body)
+		}
+	}
+	if d := e.Diagnostics(); d.Delivered != 6 || d.ReservedBytes != 0 {
+		t.Errorf("diagnostics: %+v", d)
+	}
+}
+
 // Content that its redaction cannot read, because that takes too much work, stays in the gateway. The record
 // goes without it and says so to a destination that takes content. Without such a destination, nothing reads
 // the content at all.

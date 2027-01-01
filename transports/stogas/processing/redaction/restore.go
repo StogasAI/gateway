@@ -2,6 +2,7 @@ package redaction
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"hash/fnv"
 	"strconv"
@@ -40,6 +41,31 @@ type Restorer struct {
 	escapes bool
 	// bytes is the memory that the values take.
 	bytes int
+	// exports makes this what puts values back in an export (ForExports).
+	exports bool
+}
+
+// ForExports returns what an export needs of the values: the numbers of all, and the values that exports
+// keep, which alone go back into its reply. It shares them with r, which must not change any more.
+func (r *Restorer) ForExports() *Restorer {
+	if r == nil {
+		return nil
+	}
+	exported := *r
+	exported.exports = true
+	return &exported
+}
+
+// restores returns r when it has a value for the reply of an export.
+func (r *Restorer) restores() *Restorer {
+	if r != nil {
+		for _, value := range r.values {
+			if value.kept {
+				return r
+			}
+		}
+	}
+	return nil
 }
 
 // Bytes is the memory that the values take.
@@ -58,6 +84,8 @@ type restoredValue struct {
 type restorable struct {
 	value string
 	bare  bool
+	// kept says that exports keep the value, which every detector that found it allows.
+	kept bool
 }
 
 const (
@@ -107,8 +135,18 @@ func (r *Redactor) numberApart(ciphertext []byte) {
 }
 
 // numbered returns the numbered placeholder of a value, giving the value the next number of its
-// placeholder when the request has not held it before.
-func (r *Redactor) numbered(base string, value []byte) (string, error) {
+// placeholder when the request has not held it before. An export repeats the numbers of its request, and
+// gives a value without one the placeholder alone. kept says that exports may keep the value.
+func (r *Redactor) numbered(base string, value []byte, kept bool) (string, error) {
+	if r.exports {
+		if r.restorer != nil {
+			base = cmp.Or(r.restorer.placeholders[restoredValue{base, string(value)}], base)
+		}
+		if r.bare {
+			base = base[1 : len(base)-1]
+		}
+		return base, nil
+	}
 	if r.restorer == nil {
 		r.restorer = &Restorer{
 			placeholders: map[restoredValue]string{}, values: map[string]restorable{}, counts: map[string]uint32{}, bare: map[string]bool{},
@@ -128,20 +166,20 @@ func (r *Redactor) numbered(base string, value []byte) (string, error) {
 			restorer.counts[base]++
 			numbered = base[:len(base)-1] + "_" + strconv.FormatUint(uint64(r.numbersAfter+restorer.counts[base]), 10) + ">"
 		}
-		kept := string(value)
-		restorer.placeholders[restoredValue{base, kept}] = numbered
-		restorer.values[numbered[1:len(numbered)-1]] = restorable{value: kept}
+		text := string(value)
+		restorer.placeholders[restoredValue{base, text}] = numbered
+		restorer.values[numbered[1:len(numbered)-1]] = restorable{value: text, kept: kept}
 		restorer.escapes = restorer.escapes || len(encodeJSONString(value)) > len(`""`)+len(value)
+	}
+	name := numbered[1 : len(numbered)-1]
+	if held := restorer.values[name]; held.kept && !kept || r.bare && !held.bare {
+		held.kept, held.bare = held.kept && kept, held.bare || r.bare
+		restorer.values[name] = held
 	}
 	if !r.bare {
 		return numbered, nil
 	}
-	name := numbered[1 : len(numbered)-1]
-	if kept := restorer.values[name]; !kept.bare {
-		kept.bare = true
-		restorer.values[name] = kept
-		restorer.bare[base] = true
-	}
+	restorer.bare[base] = true
 	return name, nil
 }
 
@@ -268,6 +306,9 @@ func (v *Restorer) read(text []byte, start int, inJSON bool) (end int, value str
 		end++
 	}
 	known, found := v.values[string(text[name:end])]
+	if v.exports && !known.kept {
+		known, found = restorable{}, false
+	}
 	if bare {
 		ended := end == len(text)
 		return end, known.value, known.bare && (ended || !isIdentifierByte(text[end])), ended && v.startsBare(text[name:end])

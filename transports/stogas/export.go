@@ -11,7 +11,7 @@ import (
 func (s *State) ExportRedaction() exporter.Redaction {
 	resolution := s.Resolution
 	return exporter.Redaction{
-		Policy: resolution.Redaction.ForExports(), Kept: resolution.RedactionKept,
+		Policy: resolution.Redaction.ForExports(), Kept: resolution.RedactionKept, Values: resolution.ExportValues(),
 		Format: replyFormat(resolution), JSONOutput: s.reply.structuredOutput().json,
 	}
 }

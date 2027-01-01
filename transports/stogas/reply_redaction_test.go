@@ -56,21 +56,28 @@ func redactionPolicyOf(t testing.TB, options ...redaction.Options) *redaction.Po
 func replyRedactionOf(t testing.TB, requestText string, options ...redaction.Options) *ReplyRedaction {
 	t.Helper()
 	policy := redactionPolicyOf(t, options...)
-	request := redaction.NewWithPolicy(policy)
-	messages, err := json.Marshal([]any{map[string]string{"role": "user", "content": requestText}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := request.RedactRequestFields(map[string]json.RawMessage{"messages": messages}, redaction.SurfaceChat, nil); err != nil {
-		t.Fatal(err)
-	}
+	values := restoredValues(t, policy, requestText)
 	// A resolved request has the clock that the record takes the redaction's time from.
 	resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"hi"}]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	state := testState(&State{Resolution: resolution})
-	return newReplyRedaction(state, func() *redaction.Redactor { return redaction.NewReply(policy, request.Restorer()) }, nil)
+	return newReplyRedaction(state, func() *redaction.Redactor { return redaction.NewReply(policy, values) }, nil)
+}
+
+// restoredValues are the values that the reply to a request with the text gets back.
+func restoredValues(t testing.TB, policy *redaction.Policy, requestText string) *redaction.Restorer {
+	t.Helper()
+	messages, err := json.Marshal([]any{map[string]string{"role": "user", "content": requestText}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := redaction.NewWithPolicy(policy)
+	if err := request.RedactRequestFields(map[string]json.RawMessage{"messages": messages}, redaction.SurfaceChat, nil); err != nil {
+		t.Fatal(err)
+	}
+	return request.Restorer()
 }
 
 // streamReply gives the chunks of a stream to its redaction one after the other, and returns how many
@@ -896,6 +903,9 @@ func everyDetector(action redaction.Action, parts redaction.Parts) redaction.Opt
 	}
 }
 
+// scriptedRequest holds the values behind the placeholders of a scripted reply.
+const scriptedRequest = `I am a@corp.io, or ana@contoso.com. Call it "draft" and ask Müller about EMP-004417.`
+
 // scriptedTexts are the free texts and the JSON of a scripted reply.
 func scriptedTexts() (prose, document string) {
 	prose = "Call +44 20 7123 4567 or <EMAIL_ADDRESS_1>. <EMAIL_ADDRESS_2> calls it <CUSTOM_PII_1>, a < b, <EMAIL_ADDRESS_9>, case 4417.\n" +
@@ -911,7 +921,6 @@ func scriptedTexts() (prose, document string) {
 // of redactions, and wherever the stream cuts the text. Both count the same matches.
 func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 	t.Parallel()
-	const request = `I am a@corp.io, or ana@contoso.com. Call it "draft" and ask Müller about EMP-004417.`
 	prose, document := scriptedTexts()
 	for policyName, policy := range scriptedPolicies {
 		t.Run(policyName, func(t *testing.T) {
@@ -923,7 +932,7 @@ func TestAStreamSaysWhatTheWholeReplySays(t *testing.T) {
 				}
 				for name, script := range scriptedReplies(t, prose, document, content) {
 					start := func() *ReplyRedaction {
-						reply := replyRedactionOf(t, request, policy.options...)
+						reply := replyRedactionOf(t, scriptedRequest, policy.options...)
 						reply.state.Resolution.Messages, reply.jsonOutput = script.messages, jsonOutput
 						if name == "responses" {
 							// The route decides the shape of a whole reply.
@@ -1031,63 +1040,89 @@ func (s scriptedReply) joined(t testing.TB, format redaction.ReplyShape, size in
 // which nobody sends back.
 func TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues(t *testing.T) {
 	t.Parallel()
-	formats := map[string]redaction.ReplyShape{"chat": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
-	prose, document := scriptedTexts()
-	for policyName, policy := range scriptedPolicies {
-		t.Run(policyName, func(t *testing.T) {
+	for name, policy := range scriptedPolicies {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			exports := redactionPolicyOf(t, policy.options...).ForExports()
-			for _, jsonOutput := range []bool{false, true} {
-				content := prose
-				if jsonOutput {
-					content = document
-				}
-				for name, script := range scriptedReplies(t, prose, document, content) {
-					want, format := script.wholeReply(t), formats[name]
-					// This request holds no value that its client could get back.
-					if client := replyRedactionOf(t, "hello", policy.options...); client != nil {
-						client.state.Resolution.Messages, client.jsonOutput = script.messages, jsonOutput
-						if name == "responses" {
-							client.state.Resolution.Route = catalog.RouteResponses
-						}
-						var err error
-						if want, err = client.Response(want); err != nil {
-							t.Fatal(err)
-						}
-					}
-					if script.messages {
-						thinking, _ := sjson.SetBytes(want, "content.0.thinking", gjson.GetBytes(want, "content.3.content").String())
-						want = thinking
-					}
-					redact := func(label string, reply []byte) []byte {
-						t.Helper()
-						exchange := redaction.Exchange{Response: reply, Format: format, JSONOutput: jsonOutput}
-						if err := exchange.Redact(exports, false, func(int) error { return nil }, func() error { return nil }); err != nil {
-							t.Fatalf("%s: %v", label, err)
-						}
-						return exchange.Response
-					}
-					label := fmt.Sprintf("%s, JSON output %t", name, jsonOutput)
-					if got := redact(label, script.wholeReply(t)); !sameJSON(t, got, want) {
-						t.Fatalf("%s: the whole reply\n  got %s\n want %s", label, got, want)
-					}
-					for _, size := range []int{1, 7, 64, 1 << 20} {
-						label, got := fmt.Sprintf("%s, pieces of %d", label, size), map[string]string{}
-						reply := gjson.ParseBytes(redact(label, script.joined(t, format, size)))
-						for _, text := range script.texts {
-							got[text.path] = reply.Get(text.path).String()
-						}
-						for index, item := range reply.Get("output").Array() {
-							got[fmt.Sprintf("output.%d", index)] = item.Raw
-						}
-						got["response"] = reply.Raw
-						if script.compare(t, label, got, want); t.Failed() {
-							return
-						}
-					}
+			// This request holds no value that its client could get back.
+			exportSaysWhatTheClientGets(t, redactionPolicyOf(t, policy.options...).ForExports(), nil, "hello", policy.options)
+		})
+	}
+}
+
+// An export that keeps what the redactions replaced holds what the provider wrote, with the values back that the
+// client gets, which is what the client of a request gets whose redactions only restore.
+func TestAnExportThatKeepsValuesSaysWhatTheyWere(t *testing.T) {
+	t.Parallel()
+	for name, policy := range scriptedPolicies {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var keeping, restoring []redaction.Options
+			for _, options := range policy.options {
+				options.ExportsKeep = options.Action == redaction.ActionReplace || options.Action == redaction.ActionRestore
+				if keeping = append(keeping, options); options.Action == redaction.ActionRestore {
+					restoring = append(restoring, options)
 				}
 			}
+			kept := redactionPolicyOf(t, keeping...)
+			exportSaysWhatTheClientGets(t, kept.ForExports(), restoredValues(t, kept, scriptedRequest).ForExports(), scriptedRequest, restoring)
 		})
+	}
+}
+
+// exportSaysWhatTheClientGets compares the exports of the scripted replies, under a policy and with the values that it
+// puts back, with what the client of a request with the text gets under the options.
+func exportSaysWhatTheClientGets(t *testing.T, exports *redaction.Policy, values *redaction.Restorer, request string, options []redaction.Options) {
+	t.Helper()
+	formats := map[string]redaction.ReplyShape{"chat": redaction.ReplyChat, "responses": redaction.ReplyResponses, "messages": redaction.ReplyMessages}
+	prose, document := scriptedTexts()
+	for _, jsonOutput := range []bool{false, true} {
+		content := prose
+		if jsonOutput {
+			content = document
+		}
+		for name, script := range scriptedReplies(t, prose, document, content) {
+			want, format := script.wholeReply(t), formats[name]
+			if client := replyRedactionOf(t, request, options...); client != nil {
+				client.state.Resolution.Messages, client.jsonOutput = script.messages, jsonOutput
+				if name == "responses" {
+					client.state.Resolution.Route = catalog.RouteResponses
+				}
+				var err error
+				if want, err = client.Response(want); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if script.messages {
+				thinking, _ := sjson.SetBytes(want, "content.0.thinking", gjson.GetBytes(want, "content.3.content").String())
+				want = thinking
+			}
+			redact := func(label string, reply []byte) []byte {
+				t.Helper()
+				exchange := redaction.Exchange{Response: reply, Format: format, JSONOutput: jsonOutput, Values: values}
+				if err := exchange.Redact(exports, false, func(int) error { return nil }, func() error { return nil }); err != nil {
+					t.Fatalf("%s: %v", label, err)
+				}
+				return exchange.Response
+			}
+			label := fmt.Sprintf("%s, JSON output %t", name, jsonOutput)
+			if got := redact(label, script.wholeReply(t)); !sameJSON(t, got, want) {
+				t.Fatalf("%s: the whole reply\n  got %s\n want %s", label, got, want)
+			}
+			for _, size := range []int{1, 7, 64, 1 << 20} {
+				label, got := fmt.Sprintf("%s, pieces of %d", label, size), map[string]string{}
+				reply := gjson.ParseBytes(redact(label, script.joined(t, format, size)))
+				for _, text := range script.texts {
+					got[text.path] = reply.Get(text.path).String()
+				}
+				for index, item := range reply.Get("output").Array() {
+					got[fmt.Sprintf("output.%d", index)] = item.Raw
+				}
+				got["response"] = reply.Raw
+				if script.compare(t, label, got, want); t.Failed() {
+					return
+				}
+			}
+		}
 	}
 }
 

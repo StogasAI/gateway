@@ -2,8 +2,10 @@ package catalog
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"strings"
@@ -184,6 +186,84 @@ func TestOmittedRedactionPreservesTextThroughProviderConversion(t *testing.T) {
 				t.Fatalf("provider input was changed: %s", provider)
 			}
 		})
+	}
+}
+
+// Where a redaction lets exports keep what it replaces, an export holds the request that the provider would get without
+// the redaction: with the client's texts, identifiers and labels, the text of its files and the instructions of the
+// policy, and without the parameters that the deployment does not take. The provider gets the placeholders as ever.
+func TestAnExportKeepsTheRequestThatARedactionChanges(t *testing.T) {
+	loadTestCatalog(t)
+	file := base64.StdEncoding.EncodeToString([]byte("The owner is ana@corp.io."))
+	const instructions = `"instructions":{"text":"Write to legal@corp.io first."},`
+	for name, test := range map[string]struct{ path, body string }{
+		"Chat Completions": {"/v1/chat/completions", `{"model":"deployment:openai-gpt-5.6-sol","user":"ana@corp.io","safety_identifier":"u-1","labels":{"owner":"ana@corp.io","team":"search"},
+			"stop":["ana@corp.io"],"messages":[{"role":"system","content":"You help li@corp.io."},{"role":"user","name":"ana@corp.io","content":"I am ana@corp.io."}],
+			"tools":[{"type":"function","function":{"name":"lookup","description":"Asks tools@corp.io","parameters":{"type":"object"}}}]}`},
+		"Claude Code's system prompt": {"/v1/chat/completions", `{"model":"deployment:anthropic-claude-haiku-5-5","messages":[
+			{"role":"system","content":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1;"},{"type":"text","text":"You help li@corp.io."}]},{"role":"user","content":"I am ana@corp.io."}]}`},
+		"no system prompt": {"/v1/chat/completions", `{"model":"deployment:anthropic-claude-haiku-5-5","messages":[{"role":"user","content":"I am ana@corp.io."}]}`},
+		"Responses": {"/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","prompt_cache_key":"ana@corp.io","instructions":"You help li@corp.io.","input":"I am ana@corp.io.",
+			"text":{"verbosity":"low","format":{"type":"json_schema","name":"n","schema":{"type":"object","description":"for ana@corp.io"}}}}`},
+		"a parameter that the deployment does not take": {"/v1/responses", `{"model":"deployment:anthropic-claude-haiku-5-5","input":"I am ana@corp.io.",
+			"text":{"verbosity":"low","format":{"type":"json_schema","name":"n","schema":{"type":"object","description":"for ana@corp.io"}}}}`},
+		"a file": {"/v1/responses", `{"model":"deployment:openai-gpt-5.6-sol","input":[{"role":"user","content":[
+			{"type":"input_file","filename":"owner.txt","file_data":"data:text/plain;base64,` + file + `"},{"type":"input_text","text":"Who is it?"}]}]}`},
+		"Messages": {"/v1/messages", `{"model":"deployment:anthropic-claude-haiku-5-5","max_tokens":100,"system":"You help li@corp.io.","metadata":{"user_id":"ana@corp.io"},
+			"messages":[{"role":"user","content":"I am ana@corp.io."}]}`},
+		"nothing to replace": {"/v1/chat/completions", `{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"hello"}]}`},
+	} {
+		for _, own := range []string{"", instructions} {
+			t.Run(fmt.Sprintf("%s, instructions %t", name, own != ""), func(t *testing.T) {
+				// beside is the memory that the last request reserved beside its body.
+				var beside int
+				resolve := func(redaction string) *ResolvedRequest {
+					t.Helper()
+					resolution, err := ResolveRequest(RequestInput{
+						Path: test.path, Body: []byte(test.body), ReserveBody: func(_, more int) error { beside = more; return nil },
+						Policy: composedPolicy(t, `{`+own+redaction+`"textExtraction":{"text":"always"}}`),
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					resolution.KeepCarriedPreferences()
+					return resolution
+				}
+				encoded := func(fields map[string]json.RawMessage) string {
+					t.Helper()
+					raw, err := json.Marshal(fields)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return string(raw)
+				}
+				plain := resolve("")
+				for _, action := range []string{"replace", "restore"} {
+					hidden := resolve(`"redaction":{"presets":["email_address"],"action":"` + action + `"},`)
+					kept := resolve(`"redaction":{"presets":["email_address"],"action":"` + action + `","exports":"keep"},`)
+					if got, want := encoded(kept.RawBody()), encoded(hidden.RawBody()); got != want || strings.Contains(strings.ReplaceAll(got, "legal@corp.io", ""), "@corp.io") {
+						t.Errorf("%s: the provider gets %s, want %s", action, got, want)
+					}
+					if got, want := encoded(hidden.ExportBody()), encoded(hidden.RawBody()); got != want || hidden.ExportValues() != nil || hidden.RedactionKept {
+						t.Errorf("%s: an export that hides what the provider did not get holds %s, want %s", action, got, want)
+					}
+					if got, want := encoded(kept.ExportBody()), encoded(plain.RawBody()); got != want {
+						t.Errorf("%s: the export keeps %s\nwant %s", action, got, want)
+					}
+					if needed := len(encoded(kept.unredacted)); beside < needed && kept.unredacted != nil {
+						t.Errorf("%s: %d bytes are reserved for the %d that an export keeps", action, beside, needed)
+					}
+					changed := encoded(kept.RawBody()) != encoded(plain.RawBody())
+					if kept.RedactionKept != changed || (kept.ExportValues() != nil) != (changed && action == "restore") {
+						t.Errorf("%s: kept %t with the values %v, want %t", action, kept.RedactionKept, kept.ExportValues(), changed)
+					}
+					// The input goes once the provider's body is final, and with it what the export kept.
+					if kept.ReleaseInput(); kept.unredacted != nil || kept.ExportValues() != nil {
+						t.Errorf("%s: the released request still holds %v", action, kept.unredacted)
+					}
+				}
+			})
+		}
 	}
 }
 

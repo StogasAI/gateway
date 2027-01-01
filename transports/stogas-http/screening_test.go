@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -52,22 +54,34 @@ func inMemory(t *testing.T, handle http.HandlerFunc) webhookclient.Options {
 	}}}
 }
 
-// question is what a service of a test was asked.
+// question is what a service of a test was asked, and after what time of the request.
 type question struct {
 	Type     string          `json:"type"`
+	Complete bool            `json:"complete"`
 	Request  json.RawMessage `json:"request"`
 	Response json.RawMessage `json:"response"`
+	after    time.Duration
 }
 
 // checkedReply is a request in a synctest bubble whose reply a service checks. left ends its client's connection, and
-// expired its lifetime in the gateway.
+// expired its lifetime in the gateway. every is the time between two of the provider's events, a second when it is zero.
 type checkedReply struct {
+	every         time.Duration
 	server        *Server
 	state         *stogas.State
 	client        *requestContext
 	call          *schemas.BifrostContext
 	left, expired context.CancelFunc
-	asked         []question
+	// lock guards asked, because a question can end while the next one starts.
+	lock  sync.Mutex
+	asked []question
+}
+
+// question is the latest question that the service got.
+func (c *checkedReply) question() question {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.asked[len(c.asked)-1]
 }
 
 // checkReply prepares a request whose response the service of its policy checks, which answers as answer says.
@@ -80,7 +94,10 @@ func checkReply(t *testing.T, state *stogas.State, service screeningconfig.Servi
 		if err := json.Unmarshal(body, &asked); err != nil {
 			t.Errorf("a service got %q: %v", body, err)
 		}
+		asked.after = time.Since(state.StartedAt)
+		c.lock.Lock()
 		c.asked = append(c.asked, asked)
+		c.lock.Unlock()
 		answer(w, r)
 	}))
 	t.Cleanup(screening.Close)
@@ -106,8 +123,8 @@ func (c *checkedReply) prepare(t *testing.T, budget int64) {
 	t.Cleanup(func() { c.left(); c.expired(); c.client.responseWait.stop() })
 }
 
-// stream has the provider send one event a second to the client of a stream. It returns what the client has got so far,
-// and what is closed when the stream has ended for the client and for the gateway.
+// stream has the provider send its events to the client of a stream. It returns what the client has got so far, and
+// what is closed when the stream has ended for the client and for the gateway.
 func (c *checkedReply) stream(t *testing.T, events [][]*schemas.BifrostStreamChunk) (sent func() string, ended, finished <-chan struct{}) {
 	t.Helper()
 	startCall(c.client.responseWait, time.Minute)
@@ -121,7 +138,7 @@ func (c *checkedReply) stream(t *testing.T, events [][]*schemas.BifrostStreamChu
 	go func() {
 		defer close(stream)
 		for _, chunks := range events {
-			time.Sleep(time.Second)
+			time.Sleep(cmp.Or(c.every, time.Second))
 			for _, chunk := range chunks {
 				select {
 				case stream <- chunk:
@@ -233,7 +250,7 @@ func TestServicesCheckTheWholeReplyOfAStream(t *testing.T) {
 					<-ended
 					<-finished
 					c.requireFreed(t)
-					if len(c.asked) != 1 || c.asked[0].Type != "response.screening" {
+					if len(c.asked) != 1 || c.asked[0].Type != "response.screening" || !c.asked[0].Complete {
 						t.Fatalf("the service was asked %+v", c.asked)
 					}
 					var request, reply map[string]json.RawMessage
@@ -320,8 +337,8 @@ func TestServicesCheckAWholeReply(t *testing.T) {
 					c := checkReply(t, preparedState(t, test.path, test.body), screeningconfig.Service{}, says(answer))
 					got := c.whole(t, reply(t))
 					c.requireFreed(t)
-					if len(c.asked) != 1 || plain(c.asked[0].Response) != unchecked {
-						t.Fatalf("the service was asked %s, want the reply %s", c.asked, unchecked)
+					if len(c.asked) != 1 || !c.asked[0].Complete || plain(c.asked[0].Response) != unchecked {
+						t.Fatalf("the service was asked %+v, want the reply %s", c.asked, unchecked)
 					}
 					if got.Header().Get("X-Should-Retry") != "false" {
 						t.Error("SDKs send a request again that was paid for")

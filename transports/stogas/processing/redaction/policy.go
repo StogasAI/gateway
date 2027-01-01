@@ -105,8 +105,14 @@ const (
 	ActionRefuse
 	// ActionRecord counts a match and leaves the text as it is.
 	ActionRecord
+	// actionRestoreKept is ActionRestore with Options.ExportsKeep, and the most lenient way to change a
+	// match: where another detector finds the same text, no export gets the value.
+	actionRestoreKept
 	actionCount
 )
+
+// restoring are the actions whose matches the response gets back, the stricter first.
+var restoring = [...]Action{ActionRestore, actionRestoreKept}
 
 // Options explicitly selects built-in detectors and custom expressions.
 // An empty pattern list disables all built-in detection.
@@ -124,6 +130,9 @@ type Options struct {
 	Parts Parts
 	// Action is what a match does.
 	Action Action
+	// ExportsKeep leaves the matches as they are in what an export keeps (Policy.ForExports). It goes
+	// with replacing and restoring.
+	ExportsKeep bool
 	// Settings names the settings behind these options, which a refusal gives back
 	// (RefusedError.Settings).
 	Settings [64]byte
@@ -155,6 +164,8 @@ type Policy struct {
 	parts  Parts
 	action Action
 	cells  *policyCells
+	// exportsKeep is Options.ExportsKeep.
+	exportsKeep bool
 	// settings are those of a policy that CompilePolicy made, and members the policies that a
 	// combination of them holds.
 	settings [64]byte
@@ -231,26 +242,52 @@ func (p *Policy) ChangesResponse() bool {
 	return p.at(PartResponse, ActionReplace) != nil || p.at(PartResponse, ActionRefuse) != nil
 }
 
+// replaces reports whether a redaction puts placeholders in a part.
+func (p *Policy) replaces(part Part) bool {
+	return p.at(part, ActionReplace) != nil || slices.ContainsFunc(restoring[:], func(action Action) bool { return p.at(part, action) != nil })
+}
+
 // Restores reports whether the policy replaces any request text with
 // placeholders that the response gets its values back for.
 func (p *Policy) Restores() bool {
-	return p.at(partUnknown, ActionRestore) != nil
+	return slices.ContainsFunc(restoring[:], func(action Action) bool { return p.at(partUnknown, action) != nil })
 }
 
-// ForExports returns the policy that redacts what an export keeps (Exchange), or nil when a redaction
-// at most records matches. It replaces every other match for good: an export holds no value that the
+// ForServices returns the policy that redacts what a customer's service reads (Exchange), or nil when a
+// redaction at most records matches. It replaces every other match: a service gets no value that the
 // request's provider or client did not get, and a value that the client gets back stays a placeholder.
+func (p *Policy) ForServices() *Policy {
+	return p.outside(func(*Policy) bool { return true })
+}
+
+// ForExports returns the policy that redacts what an export keeps. It is ForServices without the
+// redactions whose values exports keep.
 func (p *Policy) ForExports() *Policy {
+	return p.outside(func(member *Policy) bool { return !member.exportsKeep })
+}
+
+// ExportsKeep reports whether exports keep values that a redaction of a request replaces.
+func (p *Policy) ExportsKeep() bool {
+	return p.Enabled() && slices.ContainsFunc(p.each(), func(member *Policy) bool { return member.exportsKeep && member.parts&RequestParts != 0 })
+}
+
+// outside returns the policy that replaces what the members that hide finds, for a reader that is neither
+// the request's provider nor its client. A restoring one keeps its action, so that its placeholders keep
+// their numbers.
+func (p *Policy) outside(hide func(member *Policy) bool) *Policy {
 	if !p.Enabled() {
 		return nil
 	}
 	var members []*Policy
 	for _, member := range p.each() {
-		if member.action != ActionRecord {
-			replacing := *member
-			replacing.action = ActionReplace
-			members = append(members, &replacing)
+		if member.action == ActionRecord || !hide(member) {
+			continue
 		}
+		replacing := *member
+		if member.action != ActionRestore && member.action != actionRestoreKept {
+			replacing.action = ActionReplace
+		}
+		members = append(members, &replacing)
 	}
 	if members == nil {
 		return nil
@@ -394,9 +431,12 @@ func CompilePolicy(options Options) (*Policy, error) {
 	if action == ActionRestore && parts.has(PartResponse) {
 		return nil, setting.At("", "A redaction that restores values cannot read the response")
 	}
+	if action == ActionRestore && options.ExportsKeep {
+		action = actionRestoreKept
+	}
 	return &Policy{
 		entities: enabled, custom: custom, minimumBytes: minimumBytes, literals: matchers, parts: parts, action: action,
-		exceptions: exceptions, settings: options.Settings,
+		exportsKeep: options.ExportsKeep, exceptions: exceptions, settings: options.Settings,
 	}, nil
 }
 

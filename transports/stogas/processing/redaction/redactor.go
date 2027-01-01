@@ -117,8 +117,8 @@ type match struct {
 	end      int
 	entity   Entity
 	priority uint8
-	// restore marks a match that only restoring detectors found.
-	restore bool
+	// action is ActionReplace, or one of restoring for a match that no stricter detector found.
+	action Action
 	// detector is what found the match in the scanned policy: 0 for a built-in detector, or the
 	// position of a custom pattern, from 1 on, or of a list of terms after the patterns.
 	detector uint16
@@ -489,7 +489,7 @@ func growth(matches []match) int {
 	bytes := 0
 	for _, found := range matches {
 		bytes += len(found.placeholder()) - (found.end - found.start)
-		if found.restore {
+		if found.action != ActionReplace {
 			bytes += number
 		}
 	}
@@ -505,12 +505,13 @@ func matchesOfName(name []byte, matches []match) []match {
 	const number = len("_100000")
 	length := utf8.RuneCount(name)
 	whole := matches[0]
-	whole.start, whole.end, whole.restore = 0, len(name), true
+	whole.start, whole.end = 0, len(name)
 	for _, found := range matches {
 		length += len(found.placeholder()) - len("<>") - utf8.RuneCount(name[found.start:found.end])
-		if found.restore {
+		if found.action != ActionReplace {
 			length += number
-		} else if whole.restore {
+		}
+		if found.action < whole.action {
 			whole.become(found)
 		}
 	}
@@ -550,11 +551,16 @@ func (r *Redactor) find(source []byte) ([]match, error) {
 	if err != nil {
 		return nil, err
 	}
-	restorable, err := r.scan(r.policy.at(r.part, ActionRestore), text)
-	if err != nil {
-		return nil, err
+	for _, action := range restoring {
+		restorable, err := r.scan(r.policy.at(r.part, action), text)
+		if err != nil {
+			return nil, err
+		}
+		for i := range restorable {
+			restorable[i].action = action
+		}
+		matches = joinMatches(matches, restorable)
 	}
-	matches = mergeRestorable(matches, restorable)
 	recorded, err := r.scan(r.policy.at(r.part, ActionRecord), text)
 	if err != nil {
 		return nil, err
@@ -577,9 +583,9 @@ func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]by
 		}
 		r.items++
 		name := found.placeholder()
-		if found.restore {
+		if found.action != ActionReplace {
 			var err error
-			if name, err = r.numbered(name, text[from:to]); err != nil {
+			if name, err = r.numbered(name, text[from:to], found.action == actionRestoreKept); err != nil {
 				return nil, err
 			}
 		} else if r.bare {
@@ -720,20 +726,18 @@ func (r *Redactor) detect(policy *Policy, source *scanText) ([]match, error) {
 	return found.all, nil
 }
 
-// mergeRestorable joins the matches that restoring detectors found into those that replacing
-// detectors found. A value that a replacing detector reaches is replaced for good, so a
-// restoring match that overlaps one joins it, and only the rest get their values back.
-func mergeRestorable(replaced, restorable []match) []match {
-	if len(restorable) == 0 {
-		return replaced
+// joinMatches joins the matches of a more lenient action into those of stricter ones. A value that a
+// replacing detector reaches is replaced for good, so a restoring match that overlaps one joins it, and
+// only the rest get their values back. In the same way, exports keep a value only where every detector
+// that reaches it lets them.
+func joinMatches(stricter, lenient []match) []match {
+	if len(lenient) == 0 {
+		return stricter
 	}
-	for i := range restorable {
-		restorable[i].restore = true
+	if len(stricter) == 0 {
+		return lenient
 	}
-	if len(replaced) == 0 {
-		return restorable
-	}
-	all := append(replaced, restorable...)
+	all := append(stricter, lenient...)
 	slices.SortStableFunc(all, func(a, b match) int { return cmp.Compare(a.start, b.start) })
 	out := all[:0]
 	for _, candidate := range all {
@@ -743,7 +747,7 @@ func mergeRestorable(replaced, restorable []match) []match {
 		}
 		current := &out[len(out)-1]
 		current.end = max(current.end, candidate.end)
-		if current.restore && !candidate.restore {
+		if candidate.action < current.action {
 			current.become(candidate)
 		}
 	}

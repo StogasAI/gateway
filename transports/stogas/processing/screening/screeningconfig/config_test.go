@@ -2,16 +2,18 @@ package screeningconfig
 
 import (
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 )
 
 // A service that differs in any setting makes checks of its own, so each setting takes part in their
-// identity, and settings that mean the same are one. The other checks of a service take no part.
+// identity, and settings that mean the same are one. The other checks of a service take no part, and neither does
+// when the client gets a stream, because the service is asked the same about the whole of it.
 func TestIdentityNamesEverySetting(t *testing.T) {
 	service := Service{URL: "https://check.example/"}
-	both := Service{URL: service.URL, Checks: []string{CheckResponse, CheckRequest}}
+	both := Service{URL: service.URL, Checks: []string{CheckResponse, CheckRequest}, Streams: StreamsParts}
 	changed := map[string]Service{
 		"URL":                   {URL: "https://other.example/"},
 		"Headers":               {URL: service.URL, Headers: map[string]string{"X-Key": "a"}},
@@ -25,9 +27,9 @@ func TestIdentityNamesEverySetting(t *testing.T) {
 		name := field.Name
 		other, ok := changed[name]
 		switch {
-		case name == "Checks":
+		case name == "Checks" || name == "Streams":
 			if both.Identity(CheckRequest) != service.Identity(CheckRequest) || both.Identity(CheckResponse) == service.Identity(CheckRequest) {
-				t.Error("another check of the service takes part in the identity of one")
+				t.Errorf("%s takes part in the identity of a check", name)
 			}
 		case !ok:
 			t.Errorf("no case changes %s", name)
@@ -95,5 +97,54 @@ func TestCombineJoinsTheChecksOfAService(t *testing.T) {
 	// The configurations stay as they were, because later requests combine them again.
 	if requests.Checks != nil || len(responses.Checks) != 1 || (*Config)(nil).Performs(CheckRequest) {
 		t.Error("combining changed a configuration")
+	}
+}
+
+// A stream goes out in parts only when every policy that has it checked says so, in whatever order they apply. A policy
+// whose services check no response has no say.
+func TestEveryCheckOfAStreamDecidesWhetherItGoesOutInParts(t *testing.T) {
+	const url, other = "https://check.example/", "https://other.example/"
+	requests := Service{URL: url}
+	unsaid := Service{URL: url, Checks: []string{CheckResponse}}
+	whole := Service{URL: url, Checks: []string{CheckRequest, CheckResponse}, Streams: StreamsWhole}
+	parts := Service{URL: url, Checks: []string{CheckResponse}, Streams: StreamsParts}
+	another := Service{URL: other, Checks: []string{CheckResponse}, Streams: StreamsParts}
+	for name, tc := range map[string]struct {
+		services []Service
+		parts    bool
+	}{
+		"no service":                      {nil, false},
+		"a check of requests":             {[]Service{requests}, false},
+		"one that says nothing":           {[]Service{unsaid}, false},
+		"whole":                           {[]Service{whole}, false},
+		"parts":                           {[]Service{parts}, true},
+		"parts twice":                     {[]Service{parts, parts}, true},
+		"parts beside one that is silent": {[]Service{parts, unsaid}, false},
+		"parts beside whole":              {[]Service{parts, whole}, false},
+		"parts beside requests":           {[]Service{parts, requests}, true},
+		"two services in parts":           {[]Service{parts, another}, true},
+		"one of two whole":                {[]Service{whole, another}, false},
+		"all of them":                     {[]Service{requests, parts, unsaid, another}, false},
+	} {
+		for _, order := range []bool{false, true} {
+			services := slices.Clone(tc.services)
+			if order {
+				slices.Reverse(services)
+			}
+			var configs []*Config
+			for _, service := range services {
+				configs = append(configs, &Config{Services: []Service{service}})
+			}
+			combined := Combine(configs...)
+			if combined.StreamsInParts() != tc.parts {
+				t.Errorf("%s: %+v goes out in parts: %t", name, combined.Services, !tc.parts)
+			}
+			if err := combined.Validate(); err != nil {
+				t.Errorf("%s: %+v: %v", name, combined.Services, err)
+			}
+		}
+	}
+	if (*Config)(nil).StreamsInParts() {
+		t.Error("no configuration checks a stream in parts")
 	}
 }

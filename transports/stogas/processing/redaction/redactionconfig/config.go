@@ -49,7 +49,12 @@ type Source struct {
 	Detectors
 	Parts  []string `json:"parts,omitempty"`
 	Action string   `json:"action,omitempty"`
+	// Exports says what exports get of the values that the redaction replaces.
+	Exports string `json:"exports,omitempty"`
 }
+
+// exportsKeep is the value of Source.Exports with which exports get the original values.
+const exportsKeep = "keep"
 
 // Detectors are what a redaction finds, as a policy writes them. The records of an export destination have
 // no parts or action: their detectors read all that a record holds, and replace what they find.
@@ -81,14 +86,15 @@ type LiteralGroup struct {
 }
 
 // Config is a redaction in one spelling, so that equal ones share a matcher: its presets are sorted, its
-// literals normal, and its parts and its action empty for the defaults, which are the whole request and
-// replacing a match.
+// literals normal, and its parts, its action and its exports empty for the defaults, which are the whole
+// request, replacing a match, and replacing it in exports too.
 type Config struct {
 	CustomPatterns []string            `json:"customPatterns,omitempty"`
 	Presets        []string            `json:"presets"`
 	Literals       []redaction.Literal `json:"literals,omitempty"`
 	Parts          []string            `json:"parts,omitempty"`
 	Action         string              `json:"action,omitempty"`
+	Exports        string              `json:"exports,omitempty"`
 	Placeholder    string              `json:"placeholder,omitempty"`
 	Exceptions     *Excepted           `json:"exceptions,omitempty"`
 
@@ -145,8 +151,19 @@ func (s *Source) Config() (*Config, error) {
 			return nil, err
 		}
 	}
+	if s.Exports != "" {
+		if err := setting.Choice("exports", s.Exports, "replace", exportsKeep); err != nil {
+			return nil, err
+		}
+		if config.Action == "refuse" || config.Action == "record" {
+			return nil, setting.At("exports", `Remove this. It works only with the actions "replace" and "restore"`)
+		}
+		if s.Exports == exportsKeep {
+			config.Exports = exportsKeep
+		}
+	}
 	switch {
-	case (s.Parts != nil || s.Action != "" || s.Exceptions != nil) && config.empty():
+	case (s.Parts != nil || s.Action != "" || s.Exports != "" || s.Exceptions != nil) && config.empty():
 		return nil, errNoDetector
 	case s.Placeholder != nil && len(config.CustomPatterns)+len(config.Literals) == 0:
 		return nil, setting.At("placeholder", `Add "customPattern" or "literals", whose matches get this placeholder`)
@@ -265,7 +282,10 @@ func (c *Config) Digest() [64]byte {
 
 // Compile builds the matcher of the redaction.
 func (c *Config) Compile() (*redaction.Policy, error) {
-	options := redaction.Options{Parts: c.parts(), Action: actions[c.Action], Literals: c.Literals, Placeholder: c.Placeholder, Settings: c.Digest()}
+	options := redaction.Options{
+		Parts: c.parts(), Action: actions[c.Action], ExportsKeep: c.Exports == exportsKeep,
+		Literals: c.Literals, Placeholder: c.Placeholder, Settings: c.Digest(),
+	}
 	for _, preset := range c.Presets {
 		options.Patterns = append(options.Patterns, redaction.Pattern(preset))
 	}

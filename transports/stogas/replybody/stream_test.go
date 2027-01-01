@@ -195,6 +195,74 @@ func TestAStreamMakesAReplyOfTheSameFormAsAWholeOne(t *testing.T) {
 	}
 }
 
+// A stream can be read after any of its events, which gives what a stream that ended there would, with the texts that
+// can still go on. Reading changes nothing of what later events make of it, and never lowers what it counts.
+func TestAStreamIsReadBeforeItEnds(t *testing.T) {
+	read := 0
+	for _, reply := range recordedReplies(t) {
+		if reply.events == nil {
+			continue
+		}
+		watched, alone, counted, most := NewStream(reply.format, true), NewStream(reply.format, true), 0, 0
+		if body, unfinished := watched.SoFar(); body != nil || unfinished != nil {
+			t.Fatalf("%s: a stream without an event is %s, %v", reply.name, body, unfinished)
+		}
+		// A long stream is read as often as a short one.
+		every := len(reply.events)/40 + 1
+		for index, event := range reply.events {
+			grown, err := watched.Add(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected, _ := alone.Add(event)
+			counted, most = counted+grown, most+expected
+			if index%every != 0 {
+				continue
+			}
+			read++
+			body, unfinished := watched.SoFar()
+			want, _ := join(t, reply.name, reply.format, true, reply.events[:index+1]...)
+			same(t, fmt.Sprintf("%s after event %d", reply.name, index), body, string(want))
+			for _, path := range unfinished {
+				if gjson.GetBytes(body, path).Type != gjson.String {
+					t.Errorf("%s: no text at %s", reply.name, path)
+				}
+			}
+		}
+		body, _ := watched.End()
+		if counted < most || counted < len(body) {
+			t.Errorf("%s: %d bytes counted for a stream of %d that was read, and %d for one that was not", reply.name, counted, len(body), most)
+		}
+		want, _ := alone.End()
+		same(t, reply.name, body, string(want))
+	}
+	if read < 1_000 {
+		t.Fatalf("read only %d replies", read)
+	}
+	// What can go on is what has not ended, whether or not the reply failed.
+	stream := NewStream(redaction.ReplyMessages, true)
+	for _, step := range []struct{ event, unfinished string }{
+		{`{"type":"message_start","message":{"id":"msg_1","content":[]}}`, ""},
+		{`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`, ""},
+		{`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`, "content.0.text"},
+		{`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t_1","name":"dial","input":{}}}`, "content.0.text"},
+		{`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"to\":"}}`, "content.0.text content.1.input"},
+		{`{"type":"content_block_stop","index":0}`, "content.1.input"},
+		// Nothing can follow a complete input.
+		{`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"1}"}}`, ""},
+		{`{"type":"content_block_stop","index":1}`, ""},
+	} {
+		if _, err := stream.Add([]byte(step.event)); err != nil {
+			t.Fatal(err)
+		}
+		if _, unfinished := stream.SoFar(); strings.Join(unfinished, " ") != step.unfinished {
+			t.Errorf("after %s, %q can go on, want %q", step.event, unfinished, step.unfinished)
+		}
+	}
+	body, _ := stream.End()
+	same(t, "a tool's input that ended", body, `{"id":"msg_1","content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t_1","name":"dial","input":{"to":1}}]}`)
+}
+
 // A Responses stream repeats the reply three times: in the pieces of its texts, in the items that ended and in the
 // event that ends it. Each of them alone makes the same reply.
 func TestEveryPartOfAResponsesStreamMakesTheSameReply(t *testing.T) {

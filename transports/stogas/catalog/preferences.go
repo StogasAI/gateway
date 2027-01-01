@@ -589,14 +589,17 @@ func (l lackedToolFields) leaveOut(tools []schemas.ResponsesTool) []schemas.Resp
 	return kept
 }
 
-// leaveOut removes a parameter from the request's body, under each of its names, and from the typed request.
+// leaveOut removes a parameter from the request's body, under each of its names, from the typed request and from what
+// an export keeps of it.
 func (r *ResolvedRequest) leaveOut(name string, chat func(*schemas.ChatParameters), responses func(*schemas.ResponsesParameters)) {
-	raw := r.pricing.RawBody
 	for _, field := range policy.ParamFields(name) {
-		delete(raw, field)
 		r.dropExtraParam(field)
-		if object, member, nested := strings.Cut(field, "."); nested {
-			dropRawMember(raw, object, member)
+		object, member, nested := strings.Cut(field, ".")
+		for _, raw := range []map[string]json.RawMessage{r.pricing.RawBody, r.unredacted} {
+			delete(raw, field)
+			if nested {
+				dropRawMember(raw, object, member)
+			}
 		}
 	}
 	r.clearParameters(chat, responses)

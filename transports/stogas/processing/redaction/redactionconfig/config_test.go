@@ -29,7 +29,7 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 	}{
 		{"presets", []string{
 			`{"presets":["phone_number","email_address"]}`,
-			`{"presets":["email_address","phone_number"],"parts":["request"],"action":"replace"}`,
+			`{"presets":["email_address","phone_number"],"parts":["request"],"action":"replace","exports":"replace"}`,
 			`{"presets":["email_address","phone_number"],"parts":["tools","user","system","tool_results","assistant"]}`,
 		}, `{"presets":["email_address","phone_number"]}`},
 		{"parts", []string{
@@ -49,6 +49,10 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 			`{"customPattern":"x+","placeholder":"EMPLOYEE_ID"}`,
 			`{"placeholder":"EMPLOYEE_ID","customPattern":"x+","action":"replace"}`,
 		}, `{"customPatterns":["x+"],"presets":[],"placeholder":"EMPLOYEE_ID"}`},
+		{"exports", []string{
+			`{"presets":["email_address"],"exports":"keep"}`,
+			`{"exports":"keep","presets":["email_address"],"action":"replace"}`,
+		}, `{"presets":["email_address"],"exports":"keep"}`},
 		{"nothing", []string{`{}`}, `{"presets":[]}`},
 	} {
 		var digest [64]byte
@@ -72,6 +76,8 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 		`{"presets":["email_address"]}`,
 		`{"presets":["email_address"],"action":"refuse"}`,
 		`{"presets":["email_address"],"action":"restore"}`,
+		`{"presets":["email_address"],"exports":"keep"}`,
+		`{"presets":["email_address"],"action":"restore","exports":"keep"}`,
 		`{"presets":["email_address"],"parts":["response"]}`,
 		`{"presets":["email_address"],"customPattern":"x+"}`,
 		`{"presets":["email_address"],"customPattern":"x+","placeholder":"EMPLOYEE_ID"}`,
@@ -105,6 +111,7 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 			`"bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`
 		part   = `parts.0: Use "request" | "system" | "user" | "assistant" | "tool_results" | "tools" | "response"`
 		unused = `placeholder: Add "customPattern" or "literals", whose matches get this placeholder`
+		kept   = `exports: Remove this. It works only with the actions "replace" and "restore"`
 		fuzzy  = `literals.0.values.1: "fuzzy" needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`
 	)
 	values := func(count int) string { return `["` + strings.Repeat(`x","`, count-1) + `x"]` }
@@ -127,13 +134,17 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 		`{"presets":["email_address"],"parts":["request","user"]}`:                               `parts.1: "request" already includes "user". Remove one of them`,
 		`{"presets":["email_address"],"action":"hide"}`:                                          `action: Use "replace" | "restore" | "refuse" | "record"`,
 		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:        `parts: Remove "response". "restore" works only on requests`,
+		`{"presets":["email_address"],"exports":"original"}`:                                     `exports: Use "replace" | "keep"`,
+		`{"presets":["email_address"],"action":"refuse","exports":"keep"}`:                       kept,
+		`{"presets":["email_address"],"action":"record","exports":"replace"}`:                    kept,
 		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                    unused,
 		`{"customPattern":"x+","placeholder":"employee"}`:                                        `placeholder: Use up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
-		`{"action":"refuse"}`:                                                                          none,
-		`{"parts":["user"]}`:                                                                           none,
-		`{"exceptions":{"customPattern":"x+"}}`:                                                        none,
-		`{"presets":["email_address"],"exceptions":{}}`:                                                `exceptions: Add at least one of "customPattern" | "literals"`,
-		`{"presets":["email_address"],"exceptions":{"literals":[]}}`:                                   `exceptions.literals` + some,
+		`{"action":"refuse"}`:                                        none,
+		`{"parts":["user"]}`:                                         none,
+		`{"exports":"keep"}`:                                         none,
+		`{"exceptions":{"customPattern":"x+"}}`:                      none,
+		`{"presets":["email_address"],"exceptions":{}}`:              `exceptions: Add at least one of "customPattern" | "literals"`,
+		`{"presets":["email_address"],"exceptions":{"literals":[]}}`: `exceptions.literals` + some,
 		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`:                   `exceptions.literals.0.values.0: Write a visible character`,
 		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[]}],"customPattern":"x+"}}`: `exceptions.literals.0.values` + some,
 	} {
