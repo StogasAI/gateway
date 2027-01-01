@@ -11578,6 +11578,13 @@ func convertContentBlockToAnthropicWithCaps(caps schemas.ModelCaps, block schema
 			return refusalBlock(block.ResponsesOutputMessageContentRefusal.Refusal)
 		}
 	case schemas.ResponsesInputMessageContentBlockTypeImage:
+		if block.FileID != nil && *block.FileID != "" {
+			return &AnthropicContentBlock{
+				Type:         AnthropicContentBlockTypeImage,
+				CacheControl: block.CacheControl,
+				Source:       &AnthropicBlockSource{SourceObj: &AnthropicSource{Type: "file", FileID: block.FileID}},
+			}
+		}
 		if block.ResponsesInputMessageContentBlockImage != nil && block.ResponsesInputMessageContentBlockImage.ImageURL != nil {
 			// Convert using the same logic as ConvertToAnthropicImageBlock
 			chatBlock := schemas.ChatContentBlock{
@@ -11672,6 +11679,13 @@ func convertBifrostContentBlocksToAnthropic(caps schemas.ModelCaps, blocks []sch
 }
 
 func (block AnthropicContentBlock) toBifrostResponsesImageBlock() schemas.ResponsesMessageContentBlock {
+	if block.Source != nil && block.Source.SourceObj != nil && block.Source.SourceObj.FileID != nil {
+		return schemas.ResponsesMessageContentBlock{
+			Type:         schemas.ResponsesInputMessageContentBlockTypeImage,
+			FileID:       block.Source.SourceObj.FileID,
+			CacheControl: block.CacheControl,
+		}
+	}
 	return schemas.ResponsesMessageContentBlock{
 		Type: schemas.ResponsesInputMessageContentBlockTypeImage,
 		ResponsesInputMessageContentBlockImage: &schemas.ResponsesInputMessageContentBlockImage{

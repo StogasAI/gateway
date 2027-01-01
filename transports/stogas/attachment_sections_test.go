@@ -99,6 +99,7 @@ func TestEveryFileMeetsEverySection(t *testing.T) {
 	messagesFiles := map[string]sentFile{
 		"image":      source("image", "image/png", png, false),
 		"image link": {part: `{"type":"image","source":{"type":"url","url":"` + link + `"}}`, content: link, class: "image"},
+		"image ID":   {part: `{"type":"image","source":{"type":"file","file_id":"` + id + `"}}`, content: id, class: "image"},
 		"text":       {part: `{"type":"document","source":{"type":"text","media_type":"text/plain","data":"Crane"}}`, content: text, mediaType: "text/plain", class: "text", extracted: true},
 	}
 	for name, file := range documents {

@@ -1,0 +1,408 @@
+{
+	"shows": "Anthropic's API reads a PDF and an image that its Files API holds by their IDs, in a message and in a tool result, and counts them as it counts the same files inline. It refuses an image in a document block and a PDF in an image block, and answers 404 for a file that the workspace does not hold. Its token counting takes no file by its ID.",
+	"recorded": "2027-01-01",
+	"exchanges": [
+		{
+			"name": "count inline files",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "base64",
+										"media_type": "application/pdf",
+										"data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAzMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCA1NiA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDIwIDUwIFRkIChUaGUgc2VjcmV0IHdvcmQgaXMgSEFSQk9SLikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzNDcgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo0MTcKJSVFT0YK"
+									}
+								},
+								{
+									"type": "image",
+									"source": {
+										"type": "base64",
+										"media_type": "image/png",
+										"data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAATElEQVR4nO3PMQ0AAAgDsPk3PTzwEZrUQNPcJiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIPAmICAgICAgICAgICAgICAgsDep3PDi754zaAAAAABJRU5ErkJggg=="
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"input_tokens": 1165
+				}
+			}
+		},
+		{
+			"name": "count files by their IDs",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages/count_tokens",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "file",
+										"file_id": "file_015mZCmYcVi9ZYxGnC5oqPMm"
+									}
+								},
+								{
+									"type": "image",
+									"source": {
+										"type": "file",
+										"file_id": "file_013C7VKrvqP9igbk9cDrW6my"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "File sources are not supported in the token counting endpoint."
+					},
+					"request_id": "req_011Ciazbd7syuVyLMCJmzMuz"
+				}
+			}
+		},
+		{
+			"name": "files by their IDs in a message",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "file",
+										"file_id": "file_015mZCmYcVi9ZYxGnC5oqPMm"
+									}
+								},
+								{
+									"type": "image",
+									"source": {
+										"type": "file",
+										"file_id": "file_013C7VKrvqP9igbk9cDrW6my"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiazbdXwJT9DmWeahN17V",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "text",
+							"text": "HARBOR red"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1165,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 8,
+						"output_tokens_details": {
+							"thinking_tokens": 0
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		},
+		{
+			"name": "an image as a document",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "document",
+									"source": {
+										"type": "file",
+										"file_id": "file_013C7VKrvqP9igbk9cDrW6my"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.source: Unsupported document file format: image/png. Only PDF and plaintext documents are supported.",
+						"details": {
+							"error_code": "media_processing_failed",
+							"paths": [
+								"messages.0.content.0"
+							]
+						}
+					},
+					"request_id": "req_011CiazbgNb5gyUFhy5p4FnB"
+				}
+			}
+		},
+		{
+			"name": "a PDF as an image",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": {
+										"type": "file",
+										"file_id": "file_015mZCmYcVi9ZYxGnC5oqPMm"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "invalid_request_error",
+						"message": "messages.0.content.0.source: PDF files cannot be used in image blocks. Use a document block instead.",
+						"details": {
+							"error_code": "media_processing_failed",
+							"paths": [
+								"messages.0.content.0"
+							]
+						}
+					},
+					"request_id": "req_011Ciazbh13gQ1AQkZtonkbh"
+				}
+			}
+		},
+		{
+			"name": "an image that the workspace does not hold",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"messages": [
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "image",
+									"source": {
+										"type": "file",
+										"file_id": "file_011CNha8iCJcU1wXNR6q4V8w"
+									}
+								},
+								{
+									"type": "text",
+									"text": "Reply with the secret word in the file and the color of the image, as two words."
+								}
+							]
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 404,
+				"body": {
+					"type": "error",
+					"error": {
+						"type": "not_found_error",
+						"message": "File `file_011CNha8iCJcU1wXNR6q4V8w` not found."
+					},
+					"request_id": "req_011Ciazbhhxi3Wz5iZh9GtUu"
+				}
+			}
+		},
+		{
+			"name": "files by their IDs in a tool result",
+			"provider": "anthropic",
+			"request": {
+				"path": "/v1/messages",
+				"body": {
+					"model": "claude-haiku-5-5",
+					"max_tokens": 2000,
+					"tools": [
+						{
+							"name": "get_evidence",
+							"description": "Returns a file and an image.",
+							"input_schema": {
+								"type": "object",
+								"properties": {},
+								"additionalProperties": false
+							}
+						}
+					],
+					"messages": [
+						{
+							"role": "user",
+							"content": "Call get_evidence, then reply with the secret word in its file and the color of its image, as two words."
+						},
+						{
+							"role": "assistant",
+							"content": [
+								{
+									"type": "tool_use",
+									"id": "toolu_evidence",
+									"name": "get_evidence",
+									"input": {}
+								}
+							]
+						},
+						{
+							"role": "user",
+							"content": [
+								{
+									"type": "tool_result",
+									"tool_use_id": "toolu_evidence",
+									"content": [
+										{
+											"type": "text",
+											"text": "The file and the image follow."
+										},
+										{
+											"type": "document",
+											"source": {
+												"type": "file",
+												"file_id": "file_015mZCmYcVi9ZYxGnC5oqPMm"
+											}
+										},
+										{
+											"type": "image",
+											"source": {
+												"type": "file",
+												"file_id": "file_013C7VKrvqP9igbk9cDrW6my"
+											}
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"model": "claude-haiku-5-5",
+					"id": "msg_011CiazbicXawtMVtkNqwsPq",
+					"type": "message",
+					"role": "assistant",
+					"content": [
+						{
+							"type": "thinking",
+							"thinking": "",
+							"signature": "CAQS6AUKEAgkGAI4AUIIdGhpbmtpbmcSDHOH/Vap+/1tQiEuXxoMkB0qIU3dVIFcox47IjCjGgVw0DiBVf1iVsO0Z1o58WdvN/AfZ4LxYe7zAJ08zVY08n4qhlGSRZKuJpATmeIqhQWO4T420Rmr5vsARosRALBN1hoXXWAgS1rQfYd1AjpN4rUf8jqPx9SSkrYQcNDm85ki1FJYj2u2PRvO9VNQ43Yju37jP+zpCs8sKuZY62l6DwxhwKhotPsh6LtDTrS6cBiHFZgwSa0PUs4pC/NI4a27NisA12up6fbVqaBD6m5SZk5V+K4lXaWB7g2ldtXyjAoKQ7GLYO7JBbyIlXdDufbHPXrnhLdhfb72c4aaVIkTbSG79OwPhicOdg7gQsvvXU1MrFtT3WaL4zuaUMCvRj1RP9ZwsJf1yidBKeMHC7YAYpN/0wFOMmXoUwUDXoiCU7fP84TB5ea3T4A21FJbhcPLEPoSsQ2V3afWOMNSRkkQvKY41nx1OnjF65oAP+biMm5zeJxIq0wbEKxHEHQMtK8SPf0OXVpMZBaB5Z7oa5Clny5R+RvQMWSU/Ph+iGZfrCHc1TKISUhlMYtimefK3Pk/BX+D+XPNd5sMHd9/aWCNFW8tTMUU6AAfNMebS/0ngr2S5ugrzYXHgK4CGy+0rhrzKq/OoDvrrxTTPToLaEjRAp+oSm8XzMNk8rgPrPcDcEj40h/I74FKaUlFBY6+kLArf3i3mHXPtdvEQIYMcfZuVuW3P2uE7RtRnD51+aZiE4I2xh6LFI/ckN/YqxLoqEpPI4zwxBrqK1ghQc38mLfpq629ScFztyHSGIzvSJ+zzJvZR1l7wJ5BOzQTkUYIFNUfPSdSh4tbm3lTzdLTbDJTEwX5w5elTos6Fdx8MofF0k6+a35HrZhzlhHDdPJQ+8X0LQ3tO1spSvrL4W/6z8NxkDYgj033QY4LWWtgZ4hkLQn7QbuE8tFb4IJFidNZmnVDjyGQDuAYAQ=="
+						},
+						{
+							"type": "text",
+							"text": "HARBOR red"
+						}
+					],
+					"container": null,
+					"stop_reason": "end_turn",
+					"stop_sequence": null,
+					"stop_details": null,
+					"usage": {
+						"input_tokens": 1589,
+						"cache_creation_input_tokens": 0,
+						"cache_read_input_tokens": 0,
+						"cache_creation": {
+							"ephemeral_5m_input_tokens": 0,
+							"ephemeral_1h_input_tokens": 0
+						},
+						"output_tokens": 53,
+						"output_tokens_details": {
+							"thinking_tokens": 45
+						},
+						"service_tier": "standard",
+						"inference_geo": "global",
+						"speed": "standard"
+					},
+					"diagnostics": null
+				}
+			}
+		}
+	]
+}

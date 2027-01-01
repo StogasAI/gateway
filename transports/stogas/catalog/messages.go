@@ -38,6 +38,7 @@ var (
 		"source": taggedShape{tag: "type", needs: messagesSourceNeeds, shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
 			"url":    {"type": stringValue, "url": stringValue},
+			"file":   {"type": stringValue, "file_id": stringValue},
 		}}}
 	messagesDocument = fields{"type": stringValue, "title": stringValue, "context": stringValue, "cache_control": cacheControl,
 		"citations": fields{"enabled": boolValue},

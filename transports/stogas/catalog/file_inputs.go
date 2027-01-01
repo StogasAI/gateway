@@ -122,7 +122,7 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	switch attachment.Kind {
 	case "image_url", "input_image", "computer_screenshot":
 		modality = "image"
-		if attachment.Kind != "image_url" && attachment.ID != "" && !inGoogle && (claude || bridged) {
+		if attachment.Kind != "image_url" && attachment.ID != "" && !inGoogle && bridged {
 			return attachmentRefusal(attachment.Path, " image file IDs are not supported by "+subject)
 		}
 	case "input_audio":
