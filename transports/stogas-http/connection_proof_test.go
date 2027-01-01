@@ -275,7 +275,8 @@ func TestAGatewayThatCannotProveAConnectionSaysSo(t *testing.T) {
 // A batch ends in one report, however many clients wait for it, and none of them gets what another has.
 func TestClientsShareAReportAndNoProof(t *testing.T) {
 	gateway := newRelayFleet(t, func(*relayGateway, *requestContext) {}, "owner").gateways[0]
-	reporter := &sessionTestAttester{delay: 50 * time.Millisecond}
+	blocked := make(chan struct{})
+	reporter := &sessionTestAttester{block: blocked}
 	gateway.connections = newSessionGateway(t, "owner", reporter).connections
 	const clients = 40
 	type result struct {
@@ -303,6 +304,16 @@ func TestClientsShareAReportAndNoProof(t *testing.T) {
 			results <- result{evidence, response.TLS, err}
 		}()
 	}
+	// The first report ends once every client has asked, however slowly they connect.
+	asked := func() int {
+		gateway.sessionStarts.mu.Lock()
+		defer gateway.sessionStarts.mu.Unlock()
+		return len(gateway.sessionStarts.waiting)
+	}
+	for asked() < clients && ctx.Err() == nil {
+		time.Sleep(time.Millisecond)
+	}
+	close(blocked)
 	var all []result
 	for range clients {
 		r := <-results
