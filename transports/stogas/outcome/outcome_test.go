@@ -101,6 +101,8 @@ func TestOf(t *testing.T) {
 		"OpenAI's limited content":                {400, "invalid_prompt", invalid, "Invalid prompt: we've limited access to this content for safety reasons.", ContentFilter},
 		"OpenAI's repetitive prompt":              {400, "invalid_prompt", invalid, "Sorry! We've encountered an issue with repetitive patterns in your prompt.", InvalidRequest},
 		"OpenAI's missing container":              {404, "", invalid, "Container with id 'cntr_0' not found.", InvalidRequest},
+		"Anthropic's missing file":                {404, "", "not_found_error", "File `file_0` not found.", InvalidRequest},
+		"Anthropic's missing model":               {404, "", "not_found_error", "model: claude-haiku-0", ModelUnavailable},
 		"Google's page that it cannot fetch":      {400, "", "FAILED_PRECONDITION", "Cannot fetch content from the provided URL. The website is unavailable or did not respond.", InvalidRequest},
 		"Azure's full region":                     {429, "429", "", "The system is currently experiencing high demand and cannot process your request. Your request exceeds the maximum usage size allowed during peak load.", ProviderOverloaded},
 		"Chutes' full infrastructure":             {429, "", "", "Infrastructure is at maximum capacity, try again later", ProviderOverloaded},

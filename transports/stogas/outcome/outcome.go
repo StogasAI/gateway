@@ -331,6 +331,7 @@ var sayings = []struct {
 	// object that Cloud Storage lacks. Their 404 would read as a model that the provider does not serve,
 	// and the 403 for a file of the Gemini Developer API as an account that may not use the model.
 	{"container with id ", " not found", InvalidRequest},
+	{"file `", "` not found", InvalidRequest}, // Anthropic
 	{"vector store with id ", " not found", InvalidRequest},
 	{"datastore ", " not found", InvalidRequest},
 	{"cannot fetch content from the provided url", "", InvalidRequest},
