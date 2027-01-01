@@ -196,7 +196,7 @@ func TestTheCombinedViewShowsLimitsAsTheyCountTheChain(t *testing.T) {
 		{"a folder's limits and its own key", []source{at(OrganizationScope, "org", empty), at(FolderScope, top, limits), at(KeyScope, elsewhere, empty)}, []string{
 			`keys {"each":"key","tokens":10,"when":"provider.id == 'openai'"}`, `services {"usd":"1"}`, `team {"usd":"2"}`, `total {"usd":"3"}`}},
 	} {
-		inspection, err := InspectSources(test.sources, nil)
+		inspection, err := inspectSources(test.sources, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}

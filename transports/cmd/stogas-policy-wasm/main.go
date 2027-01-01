@@ -144,7 +144,7 @@ func inspectRequest(raw []byte) (*policy.Inspection, error) {
 		if request.Source != nil || request.Item != nil {
 			return nil, errors.New("invalid combined inspection request")
 		}
-		inspector, received = policy.NewInspector(request.Edit, true), 0
+		inspector, received = policy.NewInspector(request.Edit), 0
 		return nil, nil
 	case "append":
 		if inspector == nil || request.Item == nil || request.Source != nil || request.Edit != nil {

@@ -51,7 +51,7 @@ func TestCELCompilationBudgetSharesRepeatedExpressionsAndBoundsDistinctWork(t *t
 	}
 	// The node limit bounds each policy. Policies near it combine, since a
 	// chain has no total that another policy's edit could pass.
-	inspector := NewInspector(nil, false)
+	inspector := NewInspector(nil)
 	var sources []ScopedSource
 	for i, scope := range []Scope{OrganizationScope, RoleScope, RoleScope, KeyScope} {
 		raw := makeSource(3, i, false)
@@ -1214,7 +1214,7 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 	org := `{"rules":{"ascii":{"exclude":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"promptCaching":"off"}}}`
 	folder := `{"rules":{"fallback":{"mode":"default","input":{"asciiOnly":false}}}}`
 	inspect := func(key string) []any {
-		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
+		inspection, err := inspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
 			{Scope: FolderScope, ID: excludedFolder, Config: json.RawMessage(folder)}, {Scope: KeyScope, ID: key, Config: json.RawMessage(`{}`)}}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -1242,7 +1242,7 @@ func TestInspectionMarksSkippedRulesWithoutTheirLists(t *testing.T) {
 func TestInspectionLeavesOutRulesForOtherKeys(t *testing.T) {
 	org := `{"rules":{"team":{"include":["key:` + excludedKey + `","key:` + otherKey + `"],"input":{"asciiOnly":true}},"kept":{"promptCaching":"off"}}}`
 	inspect := func(key string) []map[string]any {
-		inspection, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
+		inspection, err := inspectSources([]InspectionSource{{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(org)},
 			{Scope: KeyScope, ID: key, Config: json.RawMessage(`{}`)}}, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -1271,7 +1271,7 @@ func TestChangingARulesListsNeedsTheRuleSectionsPermission(t *testing.T) {
 			return `{"rules":{"ascii":{"` + field + `":[` + keys + `],"input":{"asciiOnly":true}}}}`
 		}
 		inspect := func(delegation, proposal, previous string) error {
-			_, err := InspectSources([]InspectionSource{
+			_, err := inspectSources([]InspectionSource{
 				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"folders":` + delegation + `}}`)},
 				{Scope: FolderScope, ID: excludedFolder, Config: json.RawMessage(proposal)},
 				{Scope: KeyScope, Config: json.RawMessage(`{}`)},

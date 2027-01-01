@@ -61,7 +61,7 @@ func TestCountriesTakeRegions(t *testing.T) {
 func TestEffectivePolicyNamesRegionsThatCountriesFill(t *testing.T) {
 	inspect := func(org, key string) *Inspection {
 		t.Helper()
-		result, err := InspectSources([]InspectionSource{
+		result, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(org)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 		}, nil)

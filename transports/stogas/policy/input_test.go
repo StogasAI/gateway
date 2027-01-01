@@ -125,7 +125,7 @@ func TestMediaTypesRefuseWhatTheyCannotCheck(t *testing.T) {
 func TestInspectionShowsCombinedMediaTypesAndEveryPolicyThatSetsThem(t *testing.T) {
 	org := InspectionSource{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"input":{"mediaTypes":{"deny":["audio/*"]}}}`)}
 	key := InspectionSource{Scope: KeyScope, ID: "key", Config: json.RawMessage(`{"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/*"]}}}`)}
-	result, err := InspectSources([]InspectionSource{org, key}, nil)
+	result, err := inspectSources([]InspectionSource{org, key}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

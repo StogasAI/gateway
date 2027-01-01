@@ -224,7 +224,7 @@ func combineRequirements(t *testing.T, scopes []Scope, documents []map[string]an
 	for index, document := range documents {
 		entries[index] = InspectionSource{Scope: scopes[index], ID: fmt.Sprint("policy-", index), Config: json.RawMessage(encode(document))}
 	}
-	inspection, err := InspectSources(entries, nil)
+	inspection, err := inspectSources(entries, nil)
 	if err != nil {
 		return nil, true
 	}

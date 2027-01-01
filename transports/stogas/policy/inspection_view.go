@@ -272,17 +272,13 @@ func (v *Inspector) ruleConfig(index int, rule Rule) map[string]json.RawMessage 
 	return config
 }
 
-// encryptedSections shows the encrypted sections that no one here can check. A null config is one
-// that the host restores as it was saved.
+// encryptedSections shows the encrypted sections that no one here can check. The host restores each in
+// place of its null config.
 func (v *Inspector) encryptedSections() []map[string]any {
 	var sections []map[string]any
 	for i, entry := range v.entries {
 		for _, section := range v.documents[i].encrypted {
-			var config json.RawMessage
-			if section.skeleton != nil {
-				config = json.RawMessage(section.skeleton)
-			}
-			sections = append(sections, map[string]any{"policy": inspectionReference(entry), "section": section.name, "config": config})
+			sections = append(sections, map[string]any{"policy": inspectionReference(entry), "section": section.name, "config": nil})
 		}
 	}
 	return sections

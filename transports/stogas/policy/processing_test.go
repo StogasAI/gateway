@@ -146,7 +146,7 @@ func TestTextExtractionRequiresItsOwnRequestPermission(t *testing.T) {
 // The strongest mode wins, so the combined policy names the first policy that sets it, not every
 // policy that sets a mode.
 func TestInspectionNamesThePolicyWhoseTextExtractionModeWins(t *testing.T) {
-	result, err := InspectSources([]InspectionSource{
+	result, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"text":"auto"}}`)},
 		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"textExtraction":{"text":"always"}}`)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(`{"textExtraction":{"text":"always"}}`)},
@@ -171,7 +171,7 @@ func TestInspectionNamesThePolicyWhoseTextExtractionModeWins(t *testing.T) {
 // gives one of its modes.
 func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 	const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-	result, err := InspectSources([]InspectionSource{
+	result, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"office":"always","` + xlsx + `":"off"}}`)},
 		{Scope: RoleScope, ID: "role", Config: json.RawMessage(`{"textExtraction":{"office":"auto"}}`)},
 	}, nil)
@@ -209,7 +209,7 @@ func TestInspectionCombinesMediaTypesWithTheirFamilies(t *testing.T) {
 // for another of its media types, replaces them as one.
 func TestInspectionNamesAReplacedMediaTypeByItsFamily(t *testing.T) {
 	key := `{"rules":{"d":{"mode":"default","textExtraction":{"text":"auto","text/csv":"always","office":"auto"}}}}`
-	inspection, err := InspectSources([]InspectionSource{
+	inspection, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"application/json":"off"}}`)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})

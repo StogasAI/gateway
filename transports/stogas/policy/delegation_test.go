@@ -26,21 +26,21 @@ func TestDelegationChecksSectionsAndExactResourceIDs(t *testing.T) {
 				entries = append(entries, InspectionSource{Scope: KeyScope, Config: json.RawMessage(`{}`)})
 			}
 			edit := &InspectionEdit{Scope: scope, ID: id, Previous: json.RawMessage(`{}`)}
-			if _, err := InspectSources(entries, edit); err != nil {
+			if _, err := inspectSources(entries, edit); err != nil {
 				t.Fatalf("allowed filter: %v", err)
 			}
 			entries[1].Config = json.RawMessage(`{"routing":{"filter":"provider.id == 'openai'"},"input":{"asciiOnly":true}}`)
-			if _, err := InspectSources(entries, edit); !errors.Is(err, ErrPolicyEditForbidden) {
+			if _, err := inspectSources(entries, edit); !errors.Is(err, ErrPolicyEditForbidden) {
 				t.Fatalf("disallowed input setting: %v", err)
 			}
 			entries[1].Config = json.RawMessage(`{}`)
-			if _, err := InspectSources(entries, edit); err != nil {
+			if _, err := inspectSources(entries, edit); err != nil {
 				t.Fatalf("clear under restriction: %v", err)
 			}
 			entries[1].ID = other
 			edit.ID = other
 			entries[1].Config = json.RawMessage(`{"routing":{"filter":"provider.id == 'openai'"}}`)
-			if _, err := InspectSources(entries, edit); !errors.Is(err, ErrPolicyEditForbidden) {
+			if _, err := inspectSources(entries, edit); !errors.Is(err, ErrPolicyEditForbidden) {
 				t.Fatalf("one resource's entry leaked to another ID: %v", err)
 			}
 		})
@@ -63,7 +63,7 @@ func TestAFolderGovernsTheFoldersInsideIt(t *testing.T) {
 	}
 	const rule = `"delegation":{"folders":false,"folder:` + inner + `":{"allow":["routing.filter"]}}`
 	edit := &InspectionEdit{Scope: FolderScope, ID: inner, Previous: json.RawMessage(`{}`)}
-	result, err := InspectSources(chain(`{`+rule+`}`, filter), edit)
+	result, err := inspectSources(chain(`{`+rule+`}`, filter), edit)
 	if err != nil {
 		t.Fatalf("permitted section: %v", err)
 	}
@@ -71,16 +71,16 @@ func TestAFolderGovernsTheFoldersInsideIt(t *testing.T) {
 	if got, _ := json.Marshal(result.Effective["delegation"].(map[string]any)["folders"]); string(got) != `{"allow":["routing.filter"]}` {
 		t.Fatalf("folders = %s", got)
 	}
-	if _, err := InspectSources(chain(`{`+rule+`}`, ascii), edit); !errors.Is(err, ErrPolicyEditForbidden) {
+	if _, err := inspectSources(chain(`{`+rule+`}`, ascii), edit); !errors.Is(err, ErrPolicyEditForbidden) {
 		t.Fatalf("withheld section: %v", err)
 	}
 	// The entry applies to no part of the outer folder's own policy.
 	own := &InspectionEdit{Scope: FolderScope, ID: outer, Previous: json.RawMessage(`{}`)}
-	if _, err := InspectSources(chain(`{"input":{"asciiOnly":true},`+rule+`}`, `{}`), own); err != nil {
+	if _, err := inspectSources(chain(`{"input":{"asciiOnly":true},`+rule+`}`, `{}`), own); err != nil {
 		t.Fatalf("the outer folder's own edit: %v", err)
 	}
 	// A folder inside another holds folders too, so it delegates them as the outer one does.
-	if _, err := InspectSources(chain(`{}`, `{"delegation":{"folders":false}}`), nil); err != nil {
+	if _, err := inspectSources(chain(`{}`, `{"delegation":{"folders":false}}`), nil); err != nil {
 		t.Fatalf("an inner folder's delegation of folders: %v", err)
 	}
 	// The outer folder limits what the inner folder's policy gives requests.
@@ -108,7 +108,7 @@ func TestAFolderGovernsTheFoldersInsideIt(t *testing.T) {
 func TestDelegationPermitsTextExtractionByFamily(t *testing.T) {
 	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
 	inspect := func(sections, key string) error {
-		_, err := InspectSources([]InspectionSource{
+		_, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":` + sections + `}}`)},
 			{Scope: KeyScope, Config: json.RawMessage(key)},
 		}, edit)
@@ -149,7 +149,7 @@ func TestDelegationPermitsTextExtractionByFamily(t *testing.T) {
 func TestAPermissionTakesAllowAndDenyLists(t *testing.T) {
 	edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
 	inspect := func(key string) error {
-		_, err := InspectSources([]InspectionSource{
+		_, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":{"deny":["export"]}}}`)},
 			{Scope: KeyScope, Config: json.RawMessage(key)},
 		}, edit)
@@ -349,7 +349,7 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 			}
 			entry.ID, entry.Config = id, json.RawMessage(config)
 		}
-		_, err := InspectSources(entries, &InspectionEdit{Scope: edited, ID: id, Previous: json.RawMessage(`{}`)})
+		_, err := inspectSources(entries, &InspectionEdit{Scope: edited, ID: id, Previous: json.RawMessage(`{}`)})
 		return err
 	}
 	const withheld = `{"delegation":{"resources":{"deny":["export"]}}}`
@@ -388,7 +388,7 @@ func TestDelegationResourcesCoverEveryResourceBelow(t *testing.T) {
 	}
 	// The combined delegation says once what holds for every kind, and names a kind only to narrow it.
 	combined := func(organization, folderPolicy string) string {
-		inspection, err := InspectSources([]InspectionSource{
+		inspection, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(organization)},
 			{Scope: FolderScope, ID: folder, Config: json.RawMessage(folderPolicy)},
 			{Scope: KeyScope, ID: keyID, Config: json.RawMessage(`{}`)},
@@ -453,7 +453,7 @@ func TestAnEncryptedSectionNeedsItsPermissionAndEncrypted(t *testing.T) {
 		for _, child := range []map[string]any{encrypted, {"rules": map[string]any{"private": encrypted}}} {
 			config, _ := json.Marshal(child)
 			entries := []InspectionSource{{Scope: OrganizationScope, Config: parent}, {Scope: KeyScope, Config: config}}
-			_, err := InspectSources(entries, &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)})
+			_, err := inspectSources(entries, &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)})
 			if allowed && err != nil || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {
 				t.Fatalf("saved %s with %v: %v", config, permission, err)
 			}
@@ -481,7 +481,7 @@ func TestPoliciesKeepSectionsTheirParentsNoLongerPermit(t *testing.T) {
 	folder := json.RawMessage(`{"delegation":{"keys":{"allow":["routing.filter","timeouts.totalSeconds"]}}}`)
 	previous := `{"input":{"asciiOnly":true},"routing":{"filter":"provider.id != 'a'"},"rules":{"chat":{"when":"request.interface == 'chat_completions'","timeouts":{"totalSeconds":60}}}}`
 	inspect := func(proposal string, previous json.RawMessage) (*Inspection, error) {
-		return InspectSources([]InspectionSource{
+		return inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: org},
 			{Scope: FolderScope, ID: "folder", Config: folder},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(proposal)},
@@ -535,7 +535,7 @@ func TestEffectiveDelegationReadsEveryRoleInTheChain(t *testing.T) {
 			entries = append(entries, InspectionSource{Scope: RoleScope, ID: id, Config: json.RawMessage(`{}`)})
 		}
 		entries = append(entries, InspectionSource{Scope: KeyScope, Config: json.RawMessage(`{}`)})
-		inspection, err := InspectSources(entries, nil)
+		inspection, err := inspectSources(entries, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -550,7 +550,7 @@ func TestEffectiveDelegationReadsEveryRoleInTheChain(t *testing.T) {
 func TestPermissionsAreWrittenAsTheShorterList(t *testing.T) {
 	combined := func(organization, folder string) string {
 		t.Helper()
-		inspection, err := InspectSources([]InspectionSource{
+		inspection, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(organization)},
 			{Scope: FolderScope, Config: json.RawMessage(folder)},
 			{Scope: KeyScope, Config: json.RawMessage(`{}`)},

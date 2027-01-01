@@ -266,7 +266,7 @@ func TestAccessSettingsAreDelegatedApart(t *testing.T) {
 		`{"access":{"authentication":{"deny":["secret"]}}}`:                                                  false,
 		`{"access":{"workloadIssuers":{"allow":["https://token.actions.githubusercontent.com"]}}}`:           false,
 	} {
-		_, err := InspectSources([]InspectionSource{{Scope: OrganizationScope, Config: parent}, {Scope: KeyScope, Config: json.RawMessage(key)}}, edit)
+		_, err := inspectSources([]InspectionSource{{Scope: OrganizationScope, Config: parent}, {Scope: KeyScope, Config: json.RawMessage(key)}}, edit)
 		if allowed != (err == nil) || !allowed && !errors.Is(err, ErrPolicyEditForbidden) {
 			t.Errorf("%s: %v", key, err)
 		}

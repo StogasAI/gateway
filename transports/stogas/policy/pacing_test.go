@@ -100,7 +100,7 @@ func TestSettingsNeedTheirPermissions(t *testing.T) {
 		section, _, _ := strings.Cut(name, ".")
 		edit := &InspectionEdit{Scope: KeyScope, Previous: json.RawMessage(`{}`)}
 		for delegated, allowed := range map[string]bool{"timeouts": false, "redaction": false, section: true, name: true} {
-			_, err := InspectSources([]InspectionSource{
+			_, err := inspectSources([]InspectionSource{
 				{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"delegation":{"keys":{"allow":["` + delegated + `"]}}}`)},
 				{Scope: KeyScope, Config: json.RawMessage(setting.config)},
 			}, edit)

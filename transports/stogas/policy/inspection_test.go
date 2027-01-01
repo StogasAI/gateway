@@ -16,6 +16,17 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction/redactionconfig"
 )
 
+// inspectSources composes stored sources as the policy compiler's host does, one at a time.
+func inspectSources(entries []InspectionSource, edit *InspectionEdit) (*Inspection, error) {
+	inspector := NewInspector(edit)
+	for _, entry := range entries {
+		if err := inspector.Add(entry); err != nil {
+			return nil, err
+		}
+	}
+	return inspector.Finish()
+}
+
 func TestInspectionAtSavedResourceScopes(t *testing.T) {
 	root := InspectionSource{Scope: OrganizationScope, ID: "org", Config: json.RawMessage(`{"input":{"asciiOnly":true}}`)}
 	for _, scope := range []Scope{OrganizationScope, FolderScope, RoleScope, MemberScope, CredentialScope} {
@@ -24,7 +35,7 @@ func TestInspectionAtSavedResourceScopes(t *testing.T) {
 			if scope != OrganizationScope {
 				entries = append(entries, InspectionSource{Scope: scope, ID: "resource", Config: json.RawMessage(`{"limits":{"total":{"tokens":50}}}`)})
 			}
-			result, err := InspectSources(entries, nil)
+			result, err := inspectSources(entries, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,7 +51,7 @@ func TestInspectionAtSavedResourceScopes(t *testing.T) {
 		})
 	}
 	for _, entries := range [][]InspectionSource{nil, {{Scope: MemberScope, Config: root.Config}}} {
-		if _, err := InspectSources(entries, nil); err == nil {
+		if _, err := inspectSources(entries, nil); err == nil {
 			t.Fatal("accepted sources without an organization")
 		}
 	}
@@ -61,7 +72,7 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 		{Scope: KeyScope, Config: json.RawMessage(`{}`)},
 	}
 	before, _ := json.Marshal(entries)
-	result, err := InspectSources(entries, nil)
+	result, err := inspectSources(entries, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,14 +80,9 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 	if len(opaque) != 2 || opaque[0]["policy"].(map[string]any)["id"] != "first" || opaque[1]["policy"].(map[string]any)["id"] != "second" {
 		t.Fatalf("opaque identities changed: %v", opaque)
 	}
-	var want any
-	saved, _ := json.Marshal(map[string]any{"encrypted": envelope})
-	_ = json.Unmarshal(saved, &want)
 	for _, item := range opaque {
-		var got any
-		config, _ := item["config"].(json.RawMessage)
-		if item["section"] != "redaction" || json.Unmarshal(config, &got) != nil || !reflect.DeepEqual(got, want) {
-			t.Fatal("inspection changed an encrypted section or lost its name")
+		if config, named := item["config"]; item["section"] != "redaction" || !named || config != nil {
+			t.Fatalf("the view has an encrypted section as %v", item)
 		}
 	}
 	if redactions := result.Effective["redactions"].([]*redactionconfig.Config); len(redactions) != 1 || !slices.Equal(redactions[0].Presets, []string{"email_address"}) {
@@ -93,7 +99,7 @@ func TestInspectionPreservesOpaqueSourcesWithoutChargingTheirEncodingToCompiledS
 func TestEncryptedSectionsNearTheSourceBoundCombine(t *testing.T) {
 	for _, conditional := range []bool{false, true} {
 		t.Run(fmt.Sprintf("conditional=%v", conditional), func(t *testing.T) {
-			inspector := NewInspector(nil, true)
+			inspector := NewInspector(nil)
 			var sources []ScopedSource
 			for index := range 3 {
 				envelope := customerkey.Envelope{Version: 1, KeyID: strings.Repeat("a", 128),
@@ -169,13 +175,13 @@ func TestInspectionUsesExecutionPatternValidationAndTypedEditErrors(t *testing.T
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"delegation":{"keys":false}}`)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(`{"input":{"asciiOnly":true}}`)},
 	}
-	_, err := InspectSources(entries, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(`{}`)})
+	_, err := inspectSources(entries, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(`{}`)})
 	if !errors.Is(err, ErrPolicyEditForbidden) {
 		t.Fatalf("blocked child edit must keep its typed error: %v", err)
 	}
 	previous := entries[1].Config
 	entries[1].Config = json.RawMessage(`{}`)
-	if _, err := InspectSources(entries, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: previous}); err != nil {
+	if _, err := inspectSources(entries, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: previous}); err != nil {
 		t.Fatalf("a parent denial must still allow clearing a policy: %v", err)
 	}
 }
@@ -191,7 +197,7 @@ func TestInspectStoredChecksExpressionsAsAGatewayDoes(t *testing.T) {
 		"division by zero":            `{"routing":{"filter":"deployment.contextWindowTokens / 0 > 1"}}`,
 	} {
 		entries := []InspectionSource{{Scope: OrganizationScope, Config: json.RawMessage(config)}}
-		if _, err := InspectSources(entries, nil); err != nil {
+		if _, err := inspectSources(entries, nil); err != nil {
 			t.Fatalf("%s: composition for display checks the expression: %v", name, err)
 		}
 		if _, err := InspectStored(json.RawMessage(config)); err == nil {
@@ -220,14 +226,14 @@ func TestInspectionChecksTheEditedPolicyAsASaveDoes(t *testing.T) {
 			{Scope: OrganizationScope, Config: json.RawMessage(`{}`)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(config)},
 		}
-		if _, err := InspectSources(entries, edit); err == nil {
+		if _, err := inspectSources(entries, edit); err == nil {
 			t.Errorf("%s: the preview accepts what a save refuses", name)
 		}
 	}
 }
 
 func TestInspectionSharesEqualProcessingAcrossDifferentSources(t *testing.T) {
-	inspector := NewInspector(nil, false)
+	inspector := NewInspector(nil)
 	for _, entry := range []InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"redaction":{"literals":[{"values":["alice"]}]},"routing":{"filter": "provider.id != \"first\""}}`)},
 		{Scope: KeyScope, Config: json.RawMessage(`{"redaction":{"literals":[{"values":["alice"]}]},"routing":{"filter": "provider.id != \"second\""}}`)},
@@ -268,7 +274,7 @@ func BenchmarkInspectionSharedPolicies(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		if _, err := InspectSources(entries, nil); err != nil {
+		if _, err := inspectSources(entries, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -277,7 +283,7 @@ func BenchmarkInspectionSharedPolicies(b *testing.B) {
 // Three policies near the size of one source combine: the combined view and
 // the runtime have no total that another policy's size could pass.
 func TestSourcesNearTheSizeBoundCombine(t *testing.T) {
-	inspector := NewInspector(nil, false)
+	inspector := NewInspector(nil)
 	var sources []ScopedSource
 	for index, scope := range []Scope{OrganizationScope, RoleScope, KeyScope} {
 		ids := make([]string, 14_500)
@@ -311,7 +317,7 @@ func TestInspectionSharesDictionaryBudgetAcrossDistinctSources(t *testing.T) {
 	for i := range values {
 		values[i] = fmt.Sprintf("customer-%04d-%s", i, strings.Repeat("x", 40))
 	}
-	inspector := NewInspector(nil, false)
+	inspector := NewInspector(nil)
 	for i := range MaxSources {
 		scope := RoleScope
 		if i == 0 {
@@ -355,7 +361,7 @@ func BenchmarkInspectionOpaqueRules(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		inspector := NewInspector(nil, true)
+		inspector := NewInspector(nil)
 		for _, entry := range entries {
 			if err := inspector.Add(entry); err != nil {
 				b.Fatal(err)
@@ -404,7 +410,7 @@ func TestInspectionShowsWhichPolicySetsEachSortCriterion(t *testing.T) {
 		},
 		{`{}`, `{"routing":{"sort":[]}}`, nil, nil},
 	} {
-		inspection, err := InspectSources([]InspectionSource{
+		inspection, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(test.org)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(test.key)},
 		}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(test.key)})
@@ -433,7 +439,7 @@ func TestInspectionNamesThePoliciesThatRequireTheSameSettings(t *testing.T) {
 	key := `{"routing":{"fallbacks":2,"retries":3,"sort":[{"by":"provider.id"}]},"timeouts":{"outputIdleSeconds":30},"rules":{"prefs":{"mode":"default","timeouts":{"totalSeconds":60}}}}`
 	inspect := func(edit *InspectionEdit) []InspectionNote {
 		t.Helper()
-		inspection, err := InspectSources([]InspectionSource{
+		inspection, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(org)},
 			{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
@@ -461,7 +467,7 @@ func TestInspectionNamesThePoliciesThatRequireTheSameSettings(t *testing.T) {
 func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	org := `{"textExtraction":{"text":"off"},"timeouts":{"totalSeconds":900},"rules":{"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`
 	key := `{"routing":{"retries":1},"rules":{"prefs":{"mode":"default","redaction":{"presets":["credit_card_number"]},"textExtraction":{"text":"always"},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30},"routing":{"retries":2,"sort":[{"by":"provider.id"}]}}}}`
-	inspection, err := InspectSources([]InspectionSource{
+	inspection, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})
@@ -497,7 +503,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 	// A setting that one policy requires on every request is not repeated for
 	// a rule that requires it on some.
 	org = `{"timeouts":{"outputIdleSeconds":120},"rules":{"openai":{"when":"provider.id == 'openai'","timeouts":{"outputIdleSeconds":60}}}}`
-	inspection, err = InspectSources([]InspectionSource{
+	inspection, err = inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})
@@ -515,7 +521,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 		{`{"routing":{"sort":[{"by":"model.id"}]}}`},
 		{preferred},
 	} {
-		inspection, err = InspectSources([]InspectionSource{
+		inspection, err = inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(test.org)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(preferred)},
 		}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(preferred)})
@@ -536,7 +542,7 @@ func TestInspectionShowsWhichRequirementsReplaceDefaults(t *testing.T) {
 
 func TestInspectionListsADefaultOrderingOnce(t *testing.T) {
 	inspect := func(key string) map[string]any {
-		inspection, err := InspectSources([]InspectionSource{
+		inspection, err := inspectSources([]InspectionSource{
 			{Scope: OrganizationScope, Config: json.RawMessage(`{}`)},
 			{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 		}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})
@@ -588,7 +594,7 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 	org.WriteString(`},"textExtraction":{"text":"off"}}`)
 	key.WriteString(`}}`)
 	folder := `{"rules":{"strict":{"textExtraction":{"text":"off"}}}}`
-	inspection, err := InspectSources([]InspectionSource{
+	inspection, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org.String())},
 		{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key.String())},
@@ -621,7 +627,7 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 	// request, and the first requirement is named with how many others agree.
 	key = strings.Builder{}
 	key.WriteString(`{"rules":{"d":{"mode":"default","textExtraction":{"text":"always"}}}}`)
-	inspection, err = InspectSources([]InspectionSource{
+	inspection, err = inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(`{"textExtraction":{"text":"off"}}`)},
 		{Scope: FolderScope, ID: "folder", Config: json.RawMessage(folder)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key.String())},
@@ -646,7 +652,7 @@ func TestInspectionBoundsReplacedDefaults(t *testing.T) {
 func TestInspectionNamesWhoSetsEachSetting(t *testing.T) {
 	org := `{"routing":{"retries":1,"filter":"provider.id != 'x'","fallbacks":2,"fallbackAfterSeconds":10},"timeouts":{"totalSeconds":900},"input":{"asciiOnly":true}}`
 	key := `{"routing":{"retries":2,"filter":"model.id != 'y'","fallbacks":1,"fallbackAfterSeconds":20},"timeouts":{"totalSeconds":60,"outputIdleSeconds":30}}`
-	inspection, err := InspectSources([]InspectionSource{
+	inspection, err := inspectSources([]InspectionSource{
 		{Scope: OrganizationScope, Config: json.RawMessage(org)},
 		{Scope: KeyScope, ID: "key", Config: json.RawMessage(key)},
 	}, &InspectionEdit{Scope: KeyScope, ID: "key", Previous: json.RawMessage(key)})
@@ -804,7 +810,7 @@ func TestReplacedDefaultsAgreeWithActivation(t *testing.T) {
 			entries = append(entries, InspectionSource{Scope: scope, ID: id, Config: raw})
 			sources = append(sources, ScopedSource{Scope: scope, Value: source})
 		}
-		inspection, err := InspectSources(entries, nil)
+		inspection, err := inspectSources(entries, nil)
 		if err != nil {
 			t.Fatalf("trial %d: %v", trial, err)
 		}

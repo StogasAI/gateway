@@ -177,20 +177,19 @@ func InspectStored(raw []byte) (*Inspection, error) {
 // lets constrained hosts inspect large opaque policies without copying an
 // entire organization's ciphertext into one intermediate JSON document.
 type Inspector struct {
-	entries        []InspectionSource
-	documents      []*SourceDocument
-	sources        []ScopedSource
-	processing     map[[64]byte]*Processing
-	envelopes      map[sectionIdentity]encryptedSection
-	seen           map[[64]byte]int
-	edit           *InspectionEdit
-	omitCiphertext bool
+	entries    []InspectionSource
+	documents  []*SourceDocument
+	sources    []ScopedSource
+	processing map[[64]byte]*Processing
+	envelopes  map[sectionIdentity]encryptedSection
+	seen       map[[64]byte]int
+	edit       *InspectionEdit
 }
 
-// omitCiphertext lets bindings retain input envelopes in their host instead of
-// copying them through the combined result. Source digests still cover them.
-func NewInspector(edit *InspectionEdit, omitCiphertext bool) *Inspector {
-	return &Inspector{edit: edit, omitCiphertext: omitCiphertext, seen: make(map[[64]byte]int), processing: make(map[[64]byte]*Processing), envelopes: make(map[sectionIdentity]encryptedSection)}
+// NewInspector begins a combined view. The view names each encrypted section without its ciphertext, which
+// the host keeps and restores. Source digests still cover it.
+func NewInspector(edit *InspectionEdit) *Inspector {
+	return &Inspector{edit: edit, seen: make(map[[64]byte]int), processing: make(map[[64]byte]*Processing), envelopes: make(map[sectionIdentity]encryptedSection)}
 }
 
 func (v *Inspector) Add(entry InspectionSource) error {
@@ -221,21 +220,15 @@ func (v *Inspector) Add(entry InspectionSource) error {
 				delete(document.fields, name)
 			}
 		}
-		if v.omitCiphertext {
-			// The host restores each encrypted section as it was saved.
-			for i := range document.encrypted {
-				document.encrypted[i].skeleton, document.encrypted[i].sealed = nil, nil
-			}
+		for i := range document.encrypted {
+			document.encrypted[i].skeleton, document.encrypted[i].sealed = nil, nil
 		}
 		for _, rule := range document.rules {
 			rule.source.canonical, rule.source.fields = nil, nil
 			if rule.source.Encrypted() {
-				// The rule's settings show its encrypted sections as saved.
 				for i, section := range rule.source.encrypted {
 					rule.source.encrypted[i].skeleton, rule.source.encrypted[i].sealed = nil, nil
-					if v.omitCiphertext {
-						rule.fields[section.name] = json.RawMessage(`{"encrypted":{}}`)
-					}
+					rule.fields[section.name] = json.RawMessage(`{"encrypted":{}}`)
 				}
 			}
 		}
@@ -248,19 +241,6 @@ func (v *Inspector) Add(entry InspectionSource) error {
 	v.documents = append(v.documents, document)
 	v.sources = append(v.sources, ScopedSource{Scope: entry.Scope, ID: entry.ID, Value: source})
 	return nil
-}
-
-// InspectSources composes stored sources for display. Validate each edited
-// source with InspectSource before saving; unchanged expressions do not need
-// execution programs to produce the combined view.
-func InspectSources(entries []InspectionSource, edit *InspectionEdit) (*Inspection, error) {
-	inspector := NewInspector(edit, false)
-	for _, entry := range entries {
-		if err := inspector.Add(entry); err != nil {
-			return nil, err
-		}
-	}
-	return inspector.Finish()
 }
 
 // Finish composes the added sources and shows what they combine to.

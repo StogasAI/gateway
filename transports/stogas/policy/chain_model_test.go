@@ -808,7 +808,7 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 	for index, policy := range saved {
 		entries[index] = InspectionSource{Scope: policy.scope, ID: policy.id, Config: json.RawMessage(encode(policy.document()))}
 	}
-	inspection, err := InspectSources(entries, nil)
+	inspection, err := inspectSources(entries, nil)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, describeChain(saved))
 	}
