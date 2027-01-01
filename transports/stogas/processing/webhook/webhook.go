@@ -91,7 +91,7 @@ func validateHeaders(headers map[string]string) error {
 		case again:
 			return setting.At(name, `This header is already here as "%s". Header names ignore case`, previous)
 		case reserved[key]:
-			return setting.At(name, `Remove "%s", which is set automatically`, name)
+			return setting.At(name, `"%s" is already set automatically`, name)
 		}
 		seen[key] = name
 		size += len(name) + len(value)
