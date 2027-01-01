@@ -385,6 +385,29 @@ func TestAnAnswerInPiecesTakesFewReads(t *testing.T) {
 	})
 }
 
+// Go lets each goroutine that allocates during a garbage collection scan at least 64 KB of the heap first. Thousands
+// of answers in pieces allocated a timer for each piece, so every collection held up all other requests until its end.
+func TestAPieceOfAnAnswerAllocatesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := newTurns(processors)
+		service := &answering{}
+		conn, piece := turns.Receiver(service, "customer", func() {}), make([]byte, 512)
+		service.answer(bytes.Repeat([]byte(" "), 10_000), 10*time.Millisecond)
+		read := func() {
+			if _, err := conn.Read(piece); err != nil {
+				t.Error(err)
+			}
+		}
+		for range promptPieces + 1 {
+			read()
+		}
+		if allocations := testing.AllocsPerRun(20, read); allocations > 0 {
+			t.Errorf("a piece of an answer makes %v allocations", allocations)
+		}
+		idleReceivers(t, turns)
+	})
+}
+
 // answering is a connection on which an answer comes byte by byte, or all at once.
 type answering struct {
 	net.Conn

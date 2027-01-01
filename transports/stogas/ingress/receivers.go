@@ -76,10 +76,11 @@ type receiver struct {
 	closed       context.CancelCauseFunc
 	ended        func()
 	// pieces is how often a read took all that had come, since the gateway last sent something. began is when
-	// the first of those ended, and emptied whether the last read was one.
+	// the first of those ended, emptied whether the last read was one, and later what waits before the next.
 	pieces  atomic.Int64
 	began   time.Time
 	emptied bool
+	later   *time.Timer
 }
 
 func (r *receiver) Read(data []byte) (int, error) {
@@ -97,11 +98,18 @@ const promptPieces = 16
 // receive reads what the service has sent, once the network has time for it. A service can send an answer a
 // byte at a time, and waking up for a byte costs the gateway more than the byte. So each later piece first waits
 // for an eighth of the time since the answer began. What is left of the answer then takes a few dozen reads, and
-// comes at most an eighth later.
+// comes at most an eighth later. All waits of a connection share a timer, because a goroutine that allocates during
+// a garbage collection has to take part in it, and with thousands of them nothing else would run until its end.
 func (r *receiver) receive(data []byte) (int, error) {
 	if r.emptied && r.pieces.Load() >= promptPieces {
+		wait := time.Since(r.began) / 8
+		if r.later == nil {
+			r.later = time.NewTimer(wait)
+		} else {
+			r.later.Reset(wait)
+		}
 		select {
-		case <-time.After(time.Since(r.began) / 8):
+		case <-r.later.C:
 		case <-r.open.Done():
 			return 0, net.ErrClosed
 		}
