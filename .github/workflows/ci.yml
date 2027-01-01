@@ -18,11 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 # Tests that time their own work run alone after the others and without the race detector,
-# which makes CPU-bound code about ten times slower. An Azure discovery at its limits must finish
-# within the gateway's own deadline, settlement calls start a settlement interval apart unless a
-# full call waits, and upstream core tests tell an immediate end from a wait by elapsed time. The
-# preparation cost test and one upstream core test count the allocations of the whole process, to
-# which goroutines that other tests leave running add.
+# which makes CPU-bound code about ten times slower. Settlement calls start a settlement interval
+# apart unless a full call waits, and upstream core tests tell an immediate end from a wait by
+# elapsed time. The preparation cost test and one upstream core test count the allocations of the
+# whole process, to which goroutines that other tests leave running add.
 # Tests that put much data through code of one goroutine take seconds without the race detector
 # and minutes with it and coverage, which brought two packages to their time limit. They send
 # every request field, limit, cap, effort, tool and recorded exchange through the deployments, price
@@ -36,7 +35,7 @@ concurrency:
 # server that uses up most of the time that the test allows for a page, and two measure waits that
 # a busy machine changes.
 env:
-  TIMING_TESTS: '^(TestAzureDiscoveryAtItsLimits|TestPreparingARequestCostsWhatItsSizeDoes|TestPreparingARequestTakesTheTimeOfItsSize|TestSettlementBatchesRequestsThatFinishDuringACall)$'
+  TIMING_TESTS: '^(TestPreparingARequestCostsWhatItsSizeDoes|TestPreparingARequestTakesTheTimeOfItsSize|TestSettlementBatchesRequestsThatFinishDuringACall)$'
   DATA_TESTS: '^(TestReplyTextGivesWhatTheWholeTextGives|TestReplyTextHoldsBackTheLongestMatches|TestCustomWorkBudgetStopsAdversarialScans|TestRepeatedStartsStayLinear|TestWorkBudget|TestWorkBudgetGrowsWithTheText|TestPrivateKeysWithoutAnEndHideNoneAfterThem|TestJoinedTestTextsAreFinalNoEarlierThanTheirMatches|TestReplyTextGoesOutAsItArrives|TestLiteralResourceBoundsAndAdversarialSeeds|TestTermsMatchWhatAReaderSees|TestTermFormsAreStable|TestManyKeysWithOnePlaceholder|TestAStreamSaysWhatTheWholeReplySays|TestAnExportSaysWhatTheClientGetsWithoutTheRequestsValues|TestAnExportThatKeepsValuesSaysWhatTheyWere|TestEveryRequestFieldReachesEachProvider|TestEveryTextIsHeldAndRead|TestEveryDeploymentTakesEveryOutputLimit|TestRecordedExchangesPassThrough|TestRecordedRepliesReachTheOtherInterfaces|TestEveryRecordedReplyGoesOnWithEveryModel|TestTheNameOfAModelDecidesNothingThatTheCatalogStates|TestEveryAdvertisedReasoningEffortReachesProviderWireFormat|TestAllowedToolsReachEachModelAsItTakesThem|TestEachAttemptGetsWhatItsModelWouldGetAlone|TestEveryActiveCatalogDeploymentHoldCoversEveryTokenCategory|TestEveryActiveCatalogDeploymentPricesEveryTokenMeterExactly|TestEveryActiveCatalogDeploymentCacheEconomics|TestToolListsChargeThePolicyAllowance|TestReportOnlyRulesInWorstCases|TestWorkLimitRefusalsNameThePolicyToSimplify|TestRedactionLimitsRejectBothRequestSurfaces|TestContentThatCannotBeRedactedStaysInTheGateway|TestCapsHoldOnEveryDeployment|TestEachBuiltInToolRunsOrIsNamed|TestAsyncToolsRunOnEveryModelThatCallsFunctions|TestCodexRunsOnEveryModelThatCallsFunctions|TestGraphicsStayWithinBounds)$'
   CORE_TIMING_TESTS: '^(TestAzureListModelsSpeechVoicesTiming|TestOverheadAccumulatesAcrossAgentLoopTurns|TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool|TestChatStreamWaitForUsageAcceptsUsageOnTheFinishFrame|TestChatStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout|TestTextCompletionStreamWaitForUsageTerminatesOnUsageFrameNotIdleTimeout)$'
   CORE_SKIPPED_TESTS: '^(TestBedrockPassthroughStreamStalledUpstreamHitsTheIdleTimeout|TestEveryLoopBoundJSONMutationIsReviewed|TestFallbackAttemptCarriesItsOwnQueueWaitAndUpstream|TestFasthttpVersionIsConsistentAcrossModules|TestListAllModelsIncludesEveryPageOfASlowLargeProvider|TestPassthroughStreamIdleTimeoutClosesStalledStream|TestRelayBodyOverrideSchemasMatchValidator|TestStreamAttemptWindowCoversGenerationAndQueueWait|TestTypesafeMultipartBodyPartNames)$'
