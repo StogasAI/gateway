@@ -16,9 +16,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
-// The largest reply holds a boot's public file of at most 128 KiB and its sealed secrets of at most
-// 98 KiB.
-const maxResponseBytes = 256 * 1024
+// The largest reply holds a boot's public file of at most 128 KiB, its sealed secrets of at most
+// 98 KiB, its certificate of at most 32 KiB and a few settings.
+const maxResponseBytes = 288 * 1024
 
 // defaultClient closes a connection to Control that stops answering, so a
 // retried registration does not wait on it. Cloudflare's edge ends the

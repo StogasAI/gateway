@@ -12,8 +12,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 )
 
-// A request to use a sealed secret holds only the fields of its use, as one JSON object. Control
-// sends no other, so anything else is a mistake that the gateway refuses before it opens a secret.
+// A request to use a secret holds only the fields of its use, as one JSON object. Control sends no
+// other, so anything else is a mistake that the gateway refuses before it uses a secret, and no
+// answer repeats one.
 func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 	const (
 		target = `"target":{"endpoint":"https://stogas-east.openai.azure.com","storageLocation":"US"}`
@@ -26,17 +27,18 @@ func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 		name, path, body string
 		valid            bool
 	}{
-		{"a probe", storedByokProbePath, `{"secret":"v1.a.b"}`, true},
-		{"an Azure probe", storedByokProbePath, `{"secret":"v1.a.b",` + target + "}\n", true},
-		{"an unknown field", storedByokProbePath, `{"secret":"v1.a.b","provider":"openai"}`, false},
-		{"a check's start in a probe", storedByokProbePath, `{"secret":"v1.a.b","startedAt":"2026-11-03T12:00:00.123Z"}`, false},
-		{"an account in a probe", storedByokProbePath, `{"secret":"v1.a.b","azureAccountId":"/subscriptions/00000000-0000-4000-8000-000000000003"}`, false},
-		{"an unknown field of the target", storedByokProbePath, `{"secret":"v1.a.b","target":{"endpoint":"https://stogas-east.openai.azure.com","accountId":"a"}}`, false},
-		{"a second value", storedByokProbePath, `{"secret":"v1.a.b"} {}`, false},
-		{"trailing text", storedByokProbePath, `{"secret":"v1.a.b"}x`, false},
-		{"an array", storedByokProbePath, `[{"secret":"v1.a.b"}]`, false},
+		{"a probe", storedByokProbePath, `{"secret":"sk-new"}`, true},
+		{"a probe of a saved secret", storedByokProbePath, `{"encryptedSecret":"v1.a.b"}`, true},
+		{"an Azure probe", storedByokProbePath, `{"secret":"sk-new",` + target + "}\n", true},
+		{"an unknown field", storedByokProbePath, `{"secret":"sk-new","provider":"openai"}`, false},
+		{"a check's start in a probe", storedByokProbePath, `{"secret":"sk-new","startedAt":"2026-11-03T12:00:00.123Z"}`, false},
+		{"an account in a probe", storedByokProbePath, `{"secret":"sk-new","azureAccountId":"/subscriptions/00000000-0000-4000-8000-000000000003"}`, false},
+		{"an unknown field of the target", storedByokProbePath, `{"secret":"sk-new","target":{"endpoint":"https://stogas-east.openai.azure.com","accountId":"a"}}`, false},
+		{"a second value", storedByokProbePath, `{"secret":"sk-new"} {}`, false},
+		{"trailing text", storedByokProbePath, `{"secret":"sk-new"}x`, false},
+		{"an array", storedByokProbePath, `[{"secret":"sk-new"}]`, false},
 		{"no body", storedByokProbePath, ``, false},
-		{"a query", storedByokProbePath + "?debug=1", `{"secret":"v1.a.b"}`, false},
+		{"a query", storedByokProbePath + "?debug=1", `{"secret":"sk-new"}`, false},
 		{"over 16 KiB", storedByokProbePath, `{"secret":"` + strings.Repeat("a", storedByokMaxBody) + `"}`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -53,7 +55,7 @@ func TestStoredByokRequestsTakeOnlyTheirFields(t *testing.T) {
 			if test.valid {
 				want, code = http.StatusServiceUnavailable, `"gateway_unavailable"`
 			}
-			if response.Code != want || !strings.Contains(response.Body.String(), code) {
+			if response.Code != want || !strings.Contains(response.Body.String(), code) || strings.Contains(response.Body.String(), "sk-new") {
 				t.Fatalf("status %d: %s", response.Code, response.Body.String())
 			}
 		})
@@ -244,7 +246,7 @@ func TestReachTakesOnlyTheFactsOfItsProvider(t *testing.T) {
 		{"a target for OpenAI", "openai", `{` + aws + `}`, http.StatusBadRequest},
 		{"Azure", "azure", `{"target":{"endpoint":"https://stogas-east.openai.azure.com","storageLocation":"US"}}`, http.StatusBadRequest},
 		{"model access without a list", "openai", `{"modelAccess":{}}`, http.StatusBadRequest},
-		{"an unknown field", "openai", `{"secret":"v1.a.b"}`, http.StatusBadRequest},
+		{"an unknown field", "openai", `{"secret":"sk-new"}`, http.StatusBadRequest},
 		{"no body", "openai", ``, http.StatusBadRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {

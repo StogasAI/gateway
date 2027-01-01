@@ -263,7 +263,7 @@ type Service struct {
 	apiKeyPepper            string
 	apiKeyPepperFingerprint string
 	inferenceTokenKey       *inferenceTokenKey
-	byok                    *byokDecryptor
+	byok                    *byokCipher
 	cpu                     func(organization string, do func()) error
 }
 
@@ -300,11 +300,11 @@ func NewService(
 	inferenceTokenKey string,
 	nodeID string,
 ) (*Service, error) {
-	tokenKey, err := parseInferenceTokenKey(inferenceTokenKey)
+	tokenKey, err := newInferenceTokenKey(inferenceTokenKey, apiKeyPepper)
 	if err != nil {
 		return nil, err
 	}
-	byok, err := newByokDecryptor(byokEncryptionSecret)
+	byok, err := newByokCipher(byokEncryptionSecret)
 	if err != nil {
 		return nil, err
 	}

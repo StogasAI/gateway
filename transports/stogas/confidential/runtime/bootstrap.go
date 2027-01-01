@@ -113,10 +113,10 @@ func hexDigest(value string) ([64]byte, error) {
 }
 
 // installBootCompletion never interprets Control's ready reply as attestation.
-// It verifies the boot's public file locally, authenticates the sealed payload,
-// validates the Web PKI chain/key, and then installs one immutable secret set.
+// It verifies the boot's public file locally, validates the Web PKI chain/key,
+// authenticates the sealed secrets, and then installs one immutable set of values.
 func installBootCompletion(boot *preparedBoot, response *provision.RegistrationResponse, snapshot *verifier.EvidenceSnapshot, now time.Time, keys *verifier.NodeKeys, certs *identity.CertificateStore, secrets *secretstore.Store, hostname string) (*bootCompletion, error) {
-	if boot == nil || response == nil || response.Status != "ready" || response.NodeID != boot.identity.NodeID || len(response.Provisioning) == 0 {
+	if boot == nil || response == nil || response.Status != "ready" || response.NodeID != boot.identity.NodeID || len(response.Secrets) == 0 {
 		return nil, errors.New("registration is not complete for this boot")
 	}
 	checked, err := snapshot.VerifyLoggedBootAt(response.Archive, now)
@@ -126,26 +126,17 @@ func installBootCompletion(boot *preparedBoot, response *provision.RegistrationR
 	if checked.NodeID != boot.identity.NodeID || checked.BootSHA512 != boot.identity.BootSHA512 {
 		return nil, errors.New("logged boot identity differs")
 	}
+	if err := certs.InstallBootChain([]byte(response.CertificatePEM), hostname); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCertificateInstruction, err)
+	}
 	// Opening erases the provisioning key; all later Control calls return public data.
-	plaintext, err := keys.OpenProvisioning(sha512.Sum512(boot.document), response.Provisioning)
+	plaintext, err := keys.OpenProvisioning(sha512.Sum512(boot.document), response.Secrets)
 	if err != nil {
 		return nil, err
 	}
 	defer clear(plaintext)
-	opened, err := provision.ParseBootSecrets(plaintext)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		for i := range opened.Secrets {
-			opened.Secrets[i].Plaintext = ""
-		}
-	}()
-	if err := certs.InstallBootChain([]byte(opened.CertificatePEM), hostname); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCertificateInstruction, err)
-	}
-	if err := secrets.InstallBoot(opened.Secrets); err != nil {
+	if err := secrets.InstallBoot(response.Settings, plaintext); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSecretReleaseInstallation, err)
 	}
-	return &bootCompletion{identity: checked, region: opened.Region}, nil
+	return &bootCompletion{identity: checked, region: response.Region}, nil
 }

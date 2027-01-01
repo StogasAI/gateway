@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hkdf"
 	"crypto/hmac"
 	"crypto/mldsa"
 	"crypto/sha512"
@@ -21,8 +22,9 @@ import (
 )
 
 // A token that Control signs is a JWT with ML-DSA-87 (RFC 9964). An ES384 signature over the same
-// bytes follows it, and then an HS512 MAC over all of that (both RFC 7518), whose key only Control
-// and its gateways hold. A gateway requires the three, so a forgery must break all of them.
+// bytes follows it, and then an HS512 MAC over all of that (both RFC 7518), whose key derives from
+// the pepper of API keys, which only Control and its gateways hold. A gateway requires the three, so
+// a forgery must break all of them.
 const (
 	inferenceTokenAlgorithm = "ML-DSA-87"
 	inferenceTokenIssuer    = "https://control.stogas.ai"
@@ -30,6 +32,8 @@ const (
 	// An uncompressed P-384 point, and an ES384 signature: r and s, 48 bytes each.
 	p384PointSize     = 97
 	p384SignatureSize = 96
+	// inferenceTokenMAC is what the MAC's key is for, in HKDF's info.
+	inferenceTokenMAC = "stogas:inference-token:hmac-sha512"
 	// rememberedTokens is how many genuine tokens a gateway remembers at least, in about 5 MB.
 	rememberedTokens = 16_384
 )
@@ -108,20 +112,23 @@ func readSignedToken(raw string) (token signedToken, ok bool) {
 		len(token.mldsa) == mldsa.MLDSA87SignatureSize && len(token.ecdsa) == p384SignatureSize
 }
 
-// parseInferenceTokenKey reads the ML-DSA-87 public key, the uncompressed P-384 point and the MAC's
-// key.
-func parseInferenceTokenKey(raw string) (*inferenceTokenKey, error) {
+// newInferenceTokenKey reads Control's public keys, the ML-DSA-87 key and the uncompressed P-384
+// point, and derives the MAC's key as Control does.
+func newInferenceTokenKey(publicKeys, apiKeyPepper string) (*inferenceTokenKey, error) {
 	invalid := errors.New("invalid inference-token key")
-	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(raw))
-	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize+sha512.Size {
+	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(publicKeys))
+	if err != nil || len(decoded) != mldsa.MLDSA87PublicKeySize+p384PointSize || apiKeyPepper == "" {
 		return nil, invalid
 	}
-	point, mac := decoded[mldsa.MLDSA87PublicKeySize:][:p384PointSize], decoded[mldsa.MLDSA87PublicKeySize+p384PointSize:]
 	mldsaKey, err := mldsa.NewPublicKey(mldsa.MLDSA87(), decoded[:mldsa.MLDSA87PublicKeySize])
 	if err != nil {
 		return nil, invalid
 	}
-	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), point)
+	ecdsaKey, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), decoded[mldsa.MLDSA87PublicKeySize:])
+	if err != nil {
+		return nil, invalid
+	}
+	mac, err := hkdf.Key(sha512.New, []byte(apiKeyPepper), nil, inferenceTokenMAC, sha512.Size)
 	if err != nil {
 		return nil, invalid
 	}

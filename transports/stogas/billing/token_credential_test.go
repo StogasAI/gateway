@@ -395,15 +395,13 @@ func newInferenceTokenTestKey(t testing.TB) inferenceTokenTestKey {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mac := make([]byte, sha512.Size)
-	rand.Read(mac)
-	public, err := parseInferenceTokenKey(
-		base64.RawURLEncoding.EncodeToString(slices.Concat(mldsaKey.PublicKey().Bytes(), point, mac)),
+	public, err := newInferenceTokenKey(
+		base64.RawURLEncoding.EncodeToString(slices.Concat(mldsaKey.PublicKey().Bytes(), point)), rand.Text(),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, mac: mac, public: public}
+	return inferenceTokenTestKey{mldsa: mldsaKey, ecdsa: ecdsaKey, mac: public.mac, public: public}
 }
 
 // signDashboardToken signs claims as Control signs every token it gives the gateway.

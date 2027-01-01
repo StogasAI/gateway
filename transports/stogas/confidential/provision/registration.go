@@ -27,14 +27,28 @@ type BootRegistration struct {
 }
 
 // Archive is the boot's public file, which its clients read: the boot with Stogas's signature and
-// its log entry. Provisioning is Control's sealed envelope; the node keys check its binding when
-// opening it. RetryAfter is how long Control asks a pending boot to wait before asking again.
+// its log entry. Settings are the boot's startup values that are public. Secrets are the others,
+// sealed by whoever keeps them once they verified Archive themselves, so Control cannot read them;
+// the node keys check what they are bound to when opening them. RetryAfter is how long Control asks
+// a pending boot to wait before asking again.
 type RegistrationResponse struct {
-	Status       string          `json:"status"`
-	NodeID       string          `json:"node_id"`
-	Archive      json.RawMessage `json:"archive,omitempty"`
-	Provisioning json.RawMessage `json:"provisioning,omitempty"`
-	RetryAfter   time.Duration   `json:"-"`
+	Status         string            `json:"status"`
+	NodeID         string            `json:"node_id"`
+	Archive        json.RawMessage   `json:"archive,omitempty"`
+	CertificatePEM string            `json:"certificate_pem,omitempty"`
+	Region         Region            `json:"region,omitempty"`
+	Settings       map[string]string `json:"settings,omitempty"`
+	Secrets        json.RawMessage   `json:"secrets,omitempty"`
+	RetryAfter     time.Duration     `json:"-"`
+}
+
+// Region is an operator-declared placement, not a hardware-attested location.
+type Region string
+
+const RegionUSVA Region = "US-VA"
+
+func (region Region) Valid() bool {
+	return region == RegionUSVA
 }
 
 type BootCertificateResponse struct {
@@ -137,8 +151,8 @@ func (c Client) RegistrationChallenge(ctx context.Context, instanceID string) (*
 }
 
 // RegisterBoot sends the same boot unchanged on every retry. Ready still requires
-// offline verification of the archive and the decrypted certificate before the
-// runtime can open public admission. No provider credentials are sent. The
+// offline verification of the archive and the certificate before the runtime can
+// open public admission. No provider credentials are sent. The
 // expected node is empty only until a boot that could not appraise itself
 // learns it from the first reply that names one.
 func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expectedNodeID string) (*RegistrationResponse, error) {
@@ -163,7 +177,8 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 	}
 	switch response.Status {
 	case "pending":
-		if response.Provisioning != nil || len(response.Archive) != 0 {
+		if response.Secrets != nil || response.Settings != nil || len(response.Archive) != 0 ||
+			response.CertificatePEM != "" || response.Region != "" {
 			return nil, errors.New("pending registration included completion material")
 		}
 		seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32)
@@ -172,8 +187,11 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 		}
 		response.RetryAfter = time.Duration(seconds) * time.Second
 	case "ready":
-		if absentJSON(response.Provisioning) || absentJSON(response.Archive) {
+		if absentJSON(response.Secrets) || absentJSON(response.Archive) {
 			return nil, errors.New("registration omitted its boot-bound completion")
+		}
+		if response.CertificatePEM == "" || !response.Region.Valid() || len(response.Settings) == 0 {
+			return nil, errors.New("registration omitted its startup values")
 		}
 	default:
 		return nil, errors.New("invalid registration status")

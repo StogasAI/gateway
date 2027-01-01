@@ -6,13 +6,13 @@ import (
 	"time"
 )
 
-// Control asks a gateway to probe a secret with its provider before it stores the secret. Control
-// sends the secret sealed as it would store it, and nothing is recorded. Control also asks a gateway to check a
-// stored credential, which the gateway reads from the database and records the check on. All run
-// here, so they reach the provider from the fleet's addresses, which a provider account's IP
-// allowlist can admit, as requests do. Which deployments a credential reaches is asked here too,
-// because routing decides it. Control's grant names the organization, credential and provider, and
-// the one use that it allows.
+// Control asks a gateway to probe a secret with its provider before it stores the secret. The gateway
+// seals a secret that the provider accepts, and Control stores only that: no one but a gateway opens
+// it again. Nothing is recorded. Control also asks a gateway to check a stored credential, which the
+// gateway reads from the database and records the check on. All run here, so they reach the provider
+// from the fleet's addresses, which a provider account's IP allowlist can admit, as requests do.
+// Which deployments a credential reaches is asked here too, because routing decides it. Control's
+// grant names the organization, credential and provider, and the one use that it allows.
 const (
 	storedByokGrantPrefix   = "stogas_stored_byok_v1."
 	storedByokGrantAudience = "stogas-stored-byok"
@@ -33,7 +33,7 @@ const (
 var (
 	ErrStoredByokGrant   = &RequestError{"invalid_grant", "The grant is invalid or expired.", 401}
 	ErrStoredByokRequest = &RequestError{"invalid_request", "Send only what this use of the credential needs.", 400}
-	// Control sealed the secret with a key that this gateway does not hold, or for another credential.
+	// The secret was sealed with a key that this gateway does not hold, or for another credential.
 	ErrStoredByokSecret = &RequestError{"secret_unreadable", "The gateway cannot open this credential's secret.", 500}
 	// The secret cannot serve the target that Control stores beside it, which Control derives from
 	// the secret as gateways do, so the two read the secret differently.
@@ -81,7 +81,19 @@ func (s *Service) ParseStoredByokGrant(raw string) (*StoredByokGrant, error) {
 	return parseStoredByokGrant(raw, s.inferenceTokenKey, time.Now())
 }
 
-// OpenStoredByok opens the secret that Control sealed for the grant's credential, as requests open
+// SealStoredByok seals the secret for the grant's credential, as the credential stores it.
+func (s *Service) SealStoredByok(grant *StoredByokGrant, secret string) (string, error) {
+	if s == nil || s.byok == nil || grant == nil {
+		return "", ErrGatewayUnavailable
+	}
+	envelope, err := s.byok.encrypt(secret, grant.ByokID, grant.OrganizationID, grant.Provider)
+	if err != nil || len(envelope) > storedByokMaxEnvelope {
+		return "", ErrStoredByokRequest
+	}
+	return envelope, nil
+}
+
+// OpenStoredByok opens the secret that a gateway sealed for the grant's credential, as requests open
 // stored credentials.
 func (s *Service) OpenStoredByok(grant *StoredByokGrant, envelope string) (string, error) {
 	if s == nil || s.byok == nil || grant == nil {

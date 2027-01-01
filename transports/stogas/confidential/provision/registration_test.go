@@ -65,6 +65,15 @@ func registrationFixture(t *testing.T) (BootRegistration, string) {
 	return NewBootRegistration("7700d119-e111-4c67-bfeb-17e127c38100", boottest.Shared(t).Document, []byte("test CSR; server performs possession verification")), testNode
 }
 
+// readyReply is complete. What it holds is verified once the boot installs it.
+func readyReply(node string) RegistrationResponse {
+	return RegistrationResponse{
+		Status: "ready", NodeID: node, Archive: json.RawMessage(`{"test":"verified separately"}`),
+		CertificatePEM: "chain", Region: RegionUSVA, Settings: map[string]string{"DATABASE_SCHEMA": "public"},
+		Secrets: json.RawMessage(`{"sealed":"opened by the node keys"}`),
+	}
+}
+
 func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
 	request, node := registrationFixture(t)
 	calls := 0
@@ -91,7 +100,7 @@ func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
 			json.NewEncoder(w).Encode(RegistrationResponse{Status: "pending", NodeID: node})
 			return
 		}
-		json.NewEncoder(w).Encode(RegistrationResponse{Status: "ready", NodeID: node, Archive: json.RawMessage(`{"test":"verified separately"}`), Provisioning: json.RawMessage(`{"sealed":"opened by the node keys"}`)})
+		json.NewEncoder(w).Encode(readyReply(node))
 	}))
 	defer server.Close()
 	client := Client{BaseURL: server.URL, AllowInsecureLocal: true, AccessClientID: "public-test-id", AccessClientSecret: "public-test-secret"}
@@ -176,7 +185,6 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 
 func TestRegistrationRejectsInconsistentCompletionAndUntrustedNames(t *testing.T) {
 	request, node := registrationFixture(t)
-	sealed := json.RawMessage(`{"sealed":true}`)
 	for _, retryAfter := range []string{"", "0", "-1", "soon", "Wed, 21 Oct 2026 07:28:00 GMT", "4294967296"} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if retryAfter != "" {
@@ -190,17 +198,30 @@ func TestRegistrationRejectsInconsistentCompletionAndUntrustedNames(t *testing.T
 		}
 		server.Close()
 	}
+	ready := func(change func(*RegistrationResponse)) RegistrationResponse {
+		response := readyReply(node)
+		change(&response)
+		return response
+	}
 	for name, response := range map[string]RegistrationResponse{
-		"different node":     {Status: "pending", NodeID: node + "a"},
-		"unknown status":     {Status: "approved", NodeID: node},
-		"unnamed status":     {Status: "approved"},
-		"unnamed archive":    {Status: "pending", Archive: json.RawMessage(`{}`)},
-		"ready unnamed":      {Status: "ready", Archive: json.RawMessage(`{}`), Provisioning: sealed},
-		"pending archive":    {Status: "pending", NodeID: node, Archive: json.RawMessage(`{}`)},
-		"pending secrets":    {Status: "pending", NodeID: node, Provisioning: sealed},
-		"ready no archive":   {Status: "ready", NodeID: node, Provisioning: sealed},
-		"ready null archive": {Status: "ready", NodeID: node, Archive: json.RawMessage(`null`), Provisioning: sealed},
-		"ready no secrets":   {Status: "ready", NodeID: node, Archive: json.RawMessage(`{}`)},
+		"different node":       {Status: "pending", NodeID: node + "a"},
+		"unknown status":       {Status: "approved", NodeID: node},
+		"unnamed status":       {Status: "approved"},
+		"unnamed archive":      {Status: "pending", Archive: json.RawMessage(`{}`)},
+		"pending archive":      {Status: "pending", NodeID: node, Archive: json.RawMessage(`{}`)},
+		"pending certificate":  {Status: "pending", NodeID: node, CertificatePEM: "chain"},
+		"pending region":       {Status: "pending", NodeID: node, Region: RegionUSVA},
+		"pending settings":     {Status: "pending", NodeID: node, Settings: map[string]string{"DATABASE_SCHEMA": "public"}},
+		"pending secrets":      {Status: "pending", NodeID: node, Secrets: json.RawMessage(`{}`)},
+		"ready unnamed":        ready(func(r *RegistrationResponse) { r.NodeID = "" }),
+		"ready no archive":     ready(func(r *RegistrationResponse) { r.Archive = nil }),
+		"ready null archive":   ready(func(r *RegistrationResponse) { r.Archive = json.RawMessage(`null`) }),
+		"ready no certificate": ready(func(r *RegistrationResponse) { r.CertificatePEM = "" }),
+		"ready no region":      ready(func(r *RegistrationResponse) { r.Region = "" }),
+		"ready another region": ready(func(r *RegistrationResponse) { r.Region = "unregistered-region" }),
+		"ready no settings":    ready(func(r *RegistrationResponse) { r.Settings = nil }),
+		"ready no secrets":     ready(func(r *RegistrationResponse) { r.Secrets = nil }),
+		"ready null secrets":   ready(func(r *RegistrationResponse) { r.Secrets = json.RawMessage(`null`) }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

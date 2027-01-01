@@ -21,14 +21,15 @@ import (
 // credential, and lists the deployments of a stored Azure credential's resource, so every call to a
 // provider comes from the fleet's addresses. It also asks which deployments a credential reaches, so
 // that routing's rule has no copy. Control sends the grant that it signed for the one use as the API
-// key, and the secret sealed as it would store it, or what the credential's owner states about it, or
-// for the other uses an empty object.
+// key, and a new secret as its owner entered it, or what the credential's owner states about it, or
+// for the other uses an empty object. No log or error may repeat what such a request holds.
 const (
 	storedByokProbePath            = "/v1/byok/stored/probe"
 	storedByokCheckPath            = "/v1/byok/stored/check"
 	storedByokAzureDeploymentsPath = "/v1/byok/stored/azure-deployments"
 	storedByokReachPath            = "/v1/byok/stored/reach"
-	// A sealed secret of 8 KiB and its target fit with room to spare.
+	// A secret of the largest size that Control takes, escaped as JSON, and its target fit with room
+	// to spare.
 	storedByokMaxBody = 16 << 10
 	// Control bounds a credential's model access to 150,000 characters.
 	storedByokReachMaxBody = 256 << 10

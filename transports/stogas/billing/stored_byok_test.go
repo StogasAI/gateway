@@ -1,8 +1,6 @@
 package billing
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -119,37 +117,69 @@ func TestParseStoredByokGrant(t *testing.T) {
 	})
 }
 
-// sealStoredTestSecret seals plaintext as Control stores a credential's secret.
+// sealStoredTestSecret seals whatever plaintext as a gateway seals a credential's secret, also one
+// that a gateway refuses to seal.
 func sealStoredTestSecret(t *testing.T, masterSecret, byokID, organizationID, provider, plaintext string) string {
 	t.Helper()
-	key, err := deriveByokKey(masterSecret, byokHKDFSalt, byokHKDFInfo)
+	byok, err := newByokCipher(masterSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		t.Fatal(err)
-	}
-	nonce := make([]byte, aead.NonceSize())
-	aad := strings.Join([]string{byokAADPrefix, byokID, organizationID, provider}, "\x00")
+	nonce := make([]byte, byok.aead.NonceSize())
 	return strings.Join([]string{
 		byokCiphertextVersion,
 		base64.RawURLEncoding.EncodeToString(nonce),
-		base64.RawURLEncoding.EncodeToString(aead.Seal(nil, nonce, []byte(plaintext), []byte(aad))),
+		base64.RawURLEncoding.EncodeToString(byok.aead.Seal(nil, nonce, []byte(plaintext), byokContext(byokID, organizationID, provider))),
 	}, ".")
+}
+
+func TestSealStoredByokSealsForTheGrantsCredential(t *testing.T) {
+	byok, err := newByokCipher("test-master-secret-0123456789-abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{byok: byok}
+	grant := &StoredByokGrant{OrganizationID: mustUUIDV7(t), ByokID: mustUUIDV7(t), Provider: "openai", Scope: StoredByokProbe}
+	envelope, err := service.SealStoredByok(grant, "sk-new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secret, err := service.OpenStoredByok(grant, envelope); err != nil || secret != "sk-new" {
+		t.Fatalf("secret = %q, %v", secret, err)
+	}
+	other := *grant
+	other.ByokID = mustUUIDV7(t)
+	if _, err := service.OpenStoredByok(&other, envelope); !errors.Is(err, ErrStoredByokSecret) {
+		t.Fatalf("another credential: %v", err)
+	}
+	// What a gateway seals, the database holds and every gateway opens, so the largest envelope counts.
+	overhead := len(envelope) - base64.RawURLEncoding.EncodedLen(len("sk-new")+byok.aead.Overhead())
+	largest := base64.RawURLEncoding.DecodedLen(storedByokMaxEnvelope-overhead) - byok.aead.Overhead()
+	if envelope, err := service.SealStoredByok(grant, strings.Repeat("s", largest)); err != nil || len(envelope) > storedByokMaxEnvelope {
+		t.Fatalf("the largest secret: %d characters, %v", len(envelope), err)
+	}
+	for name, secret := range map[string]string{"empty": "", "blank": " ", "one byte too large": strings.Repeat("s", largest+1)} {
+		if envelope, err := service.SealStoredByok(grant, secret); envelope != "" || !errors.Is(err, ErrStoredByokRequest) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, unavailable := range map[string]*Service{"no service": nil, "no cipher": {}} {
+		if _, err := unavailable.SealStoredByok(grant, "sk-new"); !errors.Is(err, ErrGatewayUnavailable) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if _, err := service.SealStoredByok(nil, "sk-new"); !errors.Is(err, ErrGatewayUnavailable) {
+		t.Fatalf("no grant: %v", err)
+	}
 }
 
 func TestOpenStoredByokOpensOnlyTheGrantsCredential(t *testing.T) {
 	const master = "test-master-secret-0123456789-abcdef"
-	decryptor, err := newByokDecryptor(master)
+	byok, err := newByokCipher(master)
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &Service{byok: decryptor}
+	service := &Service{byok: byok}
 	grant := &StoredByokGrant{OrganizationID: mustUUIDV7(t), ByokID: mustUUIDV7(t), Provider: "openai", Scope: StoredByokProbe}
 	sealed := sealStoredTestSecret(t, master, grant.ByokID, grant.OrganizationID, grant.Provider, "sk-stored")
 	if secret, err := service.OpenStoredByok(grant, sealed); err != nil || secret != "sk-stored" {
@@ -171,13 +201,13 @@ func TestOpenStoredByokOpensOnlyTheGrantsCredential(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	// The largest secret that Control seals still opens.
+	// The largest secret that Control takes still opens.
 	largest := strings.Repeat("s", 6_000)
 	if secret, err := service.OpenStoredByok(grant, sealStoredTestSecret(t, master, grant.ByokID, grant.OrganizationID, grant.Provider, largest)); err != nil || secret != largest {
 		t.Fatalf("a 6,000-byte secret: %v", err)
 	}
 
-	for name, unavailable := range map[string]*Service{"no service": nil, "no decryptor": {}} {
+	for name, unavailable := range map[string]*Service{"no service": nil, "no cipher": {}} {
 		if _, err := unavailable.OpenStoredByok(grant, sealed); !errors.Is(err, ErrGatewayUnavailable) {
 			t.Fatalf("%s: %v", name, err)
 		}

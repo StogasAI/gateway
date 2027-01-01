@@ -106,16 +106,24 @@ func TestControlReadyCannotReplaceVerificationOfTheLoggedBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	boot := &preparedBoot{document: document, identity: checked}
-	_, keys := bootFixtureKeys(t, fixture)
+	material, keys := bootFixtureKeys(t, fixture)
+	roots, chains := bootFixtureCertificates(t, material)
+	_, otherChains := bootFixtureCertificates(t, material)
+	certs, err := identity.NewBootCertificateStore(material, roots)
+	if err != nil {
+		t.Fatal(err)
+	}
 	secrets := secretstore.NewStore()
 	sealed := json.RawMessage(`{"sealed":true}`)
 	for _, response := range []*provision.RegistrationResponse{
 		{Status: "pending", NodeID: checked.NodeID},
-		{Status: "ready", NodeID: "other", Provisioning: sealed},
-		{Status: "ready", NodeID: checked.NodeID, Archive: []byte(`{}`), Provisioning: sealed},
-		{Status: "ready", NodeID: checked.NodeID, Archive: fixture.Archive, Provisioning: sealed},
+		{Status: "ready", NodeID: "other", Secrets: sealed},
+		{Status: "ready", NodeID: checked.NodeID, Archive: []byte(`{}`), Secrets: sealed},
+		// Another CA's certificate for the key, and a payload that the boot's key does not open.
+		{Status: "ready", NodeID: checked.NodeID, Archive: fixture.Archive, CertificatePEM: otherChains[identity.P384], Secrets: sealed},
+		{Status: "ready", NodeID: checked.NodeID, Archive: fixture.Archive, CertificatePEM: chains[identity.P384], Secrets: sealed},
 	} {
-		if _, err := installBootCompletion(boot, response, snapshot, e.now(), keys, nil, secrets, "api-staging.stogas.ai"); err == nil {
+		if _, err := installBootCompletion(boot, response, snapshot, e.now(), keys, certs, secrets, "api-staging.stogas.ai"); err == nil {
 			t.Fatal("Control ready bypassed guest completion checks")
 		}
 		if secrets.Ready() {
@@ -124,8 +132,8 @@ func TestControlReadyCannotReplaceVerificationOfTheLoggedBoot(t *testing.T) {
 	}
 	// An unappraised boot keeps the node that Control names; its logged boot must agree.
 	unappraised := &preparedBoot{document: document, identity: verifier.BootIdentity{NodeID: "other", BootSHA512: checked.BootSHA512}}
-	response := &provision.RegistrationResponse{Status: "ready", NodeID: "other", Archive: fixture.Archive, Provisioning: sealed}
-	if _, err := installBootCompletion(unappraised, response, snapshot, e.now(), keys, nil, secrets, "api-staging.stogas.ai"); err == nil || secrets.Ready() {
+	response := &provision.RegistrationResponse{Status: "ready", NodeID: "other", Archive: fixture.Archive, CertificatePEM: chains[identity.P384], Secrets: sealed}
+	if _, err := installBootCompletion(unappraised, response, snapshot, e.now(), keys, certs, secrets, "api-staging.stogas.ai"); err == nil || secrets.Ready() {
 		t.Fatal("Control named the node of an unappraised boot")
 	}
 }
@@ -153,15 +161,12 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			reporter := &bootReporter{report: report}
 			digest := sha512.Sum512(fixture.Boot.document(t))
 			roots, chains := bootFixtureCertificates(t, material)
-			values := []provision.BootSecretValue{}
-			for _, name := range []string{"CHUTES_API_KEY", "API_KEY_PEPPER", "BYOK_ENCRYPTION_SECRET", "DATABASE_SCHEMA", "DATABASE_URL", "INFERENCE_TOKEN_KEY"} {
-				values = append(values, provision.BootSecretValue{Name: name, Plaintext: "fixture"})
-			}
-			plain, err := json.Marshal(provision.BootSecrets{CertificatePEM: chains[identity.P384], Region: provision.RegionUSVA, Secrets: values})
+			settings := map[string]string{"DATABASE_SCHEMA": "public", "INFERENCE_TOKEN_KEY": "public keys"}
+			plain, err := json.Marshal(map[string]string{"API_KEY_PEPPER": "pepper", "BYOK_ENCRYPTION_SECRET": "key", "CHUTES_API_KEY": "cpk", "DATABASE_URL": "postgres://"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The SDK's independent Go client seals as Control does.
+			// The SDK's independent Go client seals as whoever keeps the secrets does.
 			encapsulated, ciphertext := ref.SealBootSecrets(mustBase64(t, fixture.Boot.ReportData.ProvisioningPublicKey), digest, plain, ref.SystemRandom)
 			sealed, err := json.Marshal(map[string]string{"schema": "stogas.boot-provisioning.v1", "boot_sha512": hex.EncodeToString(digest[:]), "encapsulated_key": base64.RawURLEncoding.EncodeToString(encapsulated), "ciphertext": base64.RawURLEncoding.EncodeToString(ciphertext)})
 			if err != nil {
@@ -198,7 +203,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 						_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "pending", NodeID: nodeID})
 						return
 					}
-					_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "ready", NodeID: nodeID, Archive: fixture.Archive, Provisioning: sealed})
+					_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "ready", NodeID: nodeID, Archive: fixture.Archive, CertificatePEM: chains[identity.P384], Region: provision.RegionUSVA, Settings: settings, Secrets: sealed})
 				default:
 					t.Error("unexpected Control maintenance request", r.URL.Path)
 					http.NotFound(w, r)
@@ -232,6 +237,11 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			}
 			if !runtime.Secrets.Ready() || runtime.Sessions == nil || runtime.Connections == nil || runtime.Proofs == nil {
 				t.Fatal("incomplete boot runtime")
+			}
+			for name, want := range map[string]string{"DATABASE_SCHEMA": "public", "API_KEY_PEPPER": "pepper"} {
+				if value, ok := runtime.Secrets.Get(name); !ok || string(value.Value) != want {
+					t.Fatalf("%s is %q", name, value.Value)
+				}
 			}
 			if runtime.Readiness().Ready {
 				t.Fatal("catalog delivery failure opened admission")

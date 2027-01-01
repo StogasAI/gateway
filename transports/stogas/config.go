@@ -208,7 +208,7 @@ func rejectUnsupportedConfidentialHostOverrides() error {
 		"OPENAI_API_KEY",
 	} {
 		if strings.TrimSpace(os.Getenv(name)) != "" {
-			return fmt.Errorf("%s is not supported in staging/prod confidential guests; runtime secrets are released by Control after attestation", name)
+			return fmt.Errorf("%s is not supported in staging/prod confidential guests; runtime secrets are released after attestation", name)
 		}
 	}
 	return nil

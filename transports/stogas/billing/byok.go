@@ -3,14 +3,13 @@ package billing
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
 	"crypto/sha512"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
-
-	"golang.org/x/crypto/hkdf"
 )
 
 const (
@@ -21,15 +20,17 @@ const (
 	byokMinimumSecretSize = 32
 )
 
-type byokDecryptor struct {
+// byokCipher seals the secrets of stored credentials and opens them. Only gateways hold its key, so
+// Control stores what it can never read again.
+type byokCipher struct {
 	aead cipher.AEAD
 }
 
-func newByokDecryptor(masterSecret string) (*byokDecryptor, error) {
-	if len([]byte(masterSecret)) < byokMinimumSecretSize {
+func newByokCipher(masterSecret string) (*byokCipher, error) {
+	if len(masterSecret) < byokMinimumSecretSize {
 		return nil, fmt.Errorf("BYOK encryption secret must contain at least %d bytes", byokMinimumSecretSize)
 	}
-	key, err := deriveByokKey(masterSecret, byokHKDFSalt, byokHKDFInfo)
+	key, err := hkdf.Key(sha512.New, []byte(masterSecret), []byte(byokHKDFSalt), byokHKDFInfo, 32)
 	if err != nil {
 		return nil, fmt.Errorf("derive BYOK encryption key: %w", err)
 	}
@@ -42,50 +43,45 @@ func newByokDecryptor(masterSecret string) (*byokDecryptor, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initialize BYOK authenticated encryption: %w", err)
 	}
-	return &byokDecryptor{aead: aead}, nil
+	return &byokCipher{aead: aead}, nil
 }
 
-func deriveByokKey(masterSecret string, salt string, info string) ([]byte, error) {
-	key := make([]byte, 32)
-	reader := hkdf.New(sha512.New, []byte(masterSecret), []byte(salt), []byte(info))
-	if _, err := io.ReadFull(reader, key); err != nil {
-		clear(key)
-		return nil, err
+// byokContext is what a secret is sealed to, so that it opens as no other credential's.
+func byokContext(byokID, organizationID, provider string) []byte {
+	return []byte(strings.Join([]string{byokAADPrefix, byokID, organizationID, provider}, "\x00"))
+}
+
+func (c *byokCipher) encrypt(secret, byokID, organizationID, provider string) (string, error) {
+	if c == nil || c.aead == nil {
+		return "", errors.New("BYOK cipher is unavailable")
 	}
-	return key, nil
+	if strings.TrimSpace(secret) == "" {
+		return "", errors.New("BYOK key is empty")
+	}
+	nonce := make([]byte, c.aead.NonceSize())
+	rand.Read(nonce)
+	sealed := c.aead.Seal(nil, nonce, []byte(secret), byokContext(byokID, organizationID, provider))
+	encode := base64.RawURLEncoding.EncodeToString
+	return byokCiphertextVersion + "." + encode(nonce) + "." + encode(sealed), nil
 }
 
-func (d *byokDecryptor) decrypt(
-	ciphertext string,
-	byokID string,
-	organizationID string,
-	provider string,
-) (string, error) {
-	if d == nil || d.aead == nil {
-		return "", errors.New("BYOK decryptor is unavailable")
+func (c *byokCipher) decrypt(ciphertext, byokID, organizationID, provider string) (string, error) {
+	if c == nil || c.aead == nil {
+		return "", errors.New("BYOK cipher is unavailable")
 	}
 	parts := strings.Split(ciphertext, ".")
 	if len(parts) != 3 || parts[0] != byokCiphertextVersion {
 		return "", errors.New("unsupported BYOK ciphertext")
 	}
 	nonce, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil || len(nonce) != d.aead.NonceSize() {
+	if err != nil || len(nonce) != c.aead.NonceSize() {
 		return "", errors.New("invalid BYOK ciphertext nonce")
 	}
 	encrypted, err := base64.RawURLEncoding.DecodeString(parts[2])
-	if err != nil || len(encrypted) < d.aead.Overhead() {
+	if err != nil || len(encrypted) < c.aead.Overhead() {
 		return "", errors.New("invalid BYOK ciphertext body")
 	}
-	aad := strings.Join(
-		[]string{
-			byokAADPrefix,
-			byokID,
-			organizationID,
-			provider,
-		},
-		"\x00",
-	)
-	plaintext, err := d.aead.Open(nil, nonce, encrypted, []byte(aad))
+	plaintext, err := c.aead.Open(nil, nonce, encrypted, byokContext(byokID, organizationID, provider))
 	if err != nil {
 		return "", errors.New("BYOK ciphertext authentication failed")
 	}

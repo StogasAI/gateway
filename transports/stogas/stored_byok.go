@@ -19,18 +19,21 @@ const (
 	storedByokUnavailable = "unavailable"
 )
 
-// StoredByokProbe is how a probe of a secret ended. Message is nil when nothing is wrong.
+// StoredByokProbe is how a probe of a secret ended. Message is nil when nothing is wrong. An accepted
+// secret comes back sealed, which is what Control stores.
 type StoredByokProbe struct {
-	Outcome string  `json:"outcome"`
-	Message *string `json:"message"`
+	Outcome         string  `json:"outcome"`
+	Message         *string `json:"message"`
+	EncryptedSecret string  `json:"encryptedSecret,omitempty"`
 }
 
-// StoredByokProbeRequest probes a secret that Control has not saved: the secret, sealed as Control
-// would store it, and for an AWS, Azure or Google Cloud credential the target that Control would
-// store beside it.
+// StoredByokProbeRequest probes a secret before Control stores it with what it says: a new secret as
+// its owner entered it, or the stored one of a credential that gets other Regions, and for an AWS,
+// Azure or Google Cloud credential the target that Control would store beside it.
 type StoredByokProbeRequest struct {
-	Secret string               `json:"secret"`
-	Target *billing.CloudTarget `json:"target,omitempty"`
+	Secret          string               `json:"secret"`
+	EncryptedSecret string               `json:"encryptedSecret"`
+	Target          *billing.CloudTarget `json:"target,omitempty"`
 }
 
 // ParseStoredByokGrant verifies a grant that Control signed for one use of a stored credential.
@@ -41,13 +44,19 @@ func (r *Runtime) ParseStoredByokGrant(raw string) (*billing.StoredByokGrant, er
 	return r.billing.ParseStoredByokGrant(raw)
 }
 
-// storedByokOpener opens the secret that Control sealed for a grant's credential.
+// storedByokOpener opens the secret that a gateway sealed for a grant's credential.
 type storedByokOpener interface {
 	OpenStoredByok(*billing.StoredByokGrant, string) (string, error)
 }
 
-// ProbeStoredByok checks a secret that Control has not saved, so that Control saves only a secret
-// that its provider accepts, and records nothing.
+// storedByokCipher also seals one.
+type storedByokCipher interface {
+	storedByokOpener
+	SealStoredByok(*billing.StoredByokGrant, string) (string, error)
+}
+
+// ProbeStoredByok checks a secret that Control has not saved and seals it, so that Control saves only
+// a secret that its provider accepts and cannot read it afterwards. It records nothing.
 func (r *Runtime) ProbeStoredByok(ctx context.Context, grant *billing.StoredByokGrant, request StoredByokProbeRequest) (*StoredByokProbe, error) {
 	if r == nil || r.billing == nil || r.byokChecks == nil {
 		return nil, billing.ErrGatewayUnavailable
@@ -55,15 +64,21 @@ func (r *Runtime) ProbeStoredByok(ctx context.Context, grant *billing.StoredByok
 	return probeStoredByok(ctx, r.billing, r.byokChecks, grant, request)
 }
 
-func probeStoredByok(ctx context.Context, opener storedByokOpener, checker *byokChecker, grant *billing.StoredByokGrant, request StoredByokProbeRequest) (*StoredByokProbe, error) {
+func probeStoredByok(ctx context.Context, cipher storedByokCipher, checker *byokChecker, grant *billing.StoredByokGrant, request StoredByokProbeRequest) (*StoredByokProbe, error) {
 	if grant == nil || grant.Scope != billing.StoredByokProbe {
 		return nil, billing.ErrStoredByokGrant
 	}
 	cloud := grant.Provider == "azure" || grant.Provider == string(catalog.ProviderAWS) || grant.Provider == string(catalog.ProviderGoogleCloud)
-	if request.Secret == "" || cloud != (request.Target != nil) {
+	secret, sealed := request.Secret, request.EncryptedSecret
+	if (secret == "") == (sealed == "") || cloud != (request.Target != nil) {
 		return nil, billing.ErrStoredByokRequest
 	}
-	secret, err := opener.OpenStoredByok(grant, request.Secret)
+	var err error
+	if sealed == "" {
+		sealed, err = cipher.SealStoredByok(grant, secret)
+	} else {
+		secret, err = cipher.OpenStoredByok(grant, sealed)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +90,11 @@ func probeStoredByok(ctx context.Context, opener storedByokOpener, checker *byok
 	if err != nil {
 		return nil, err
 	}
-	return &StoredByokProbe{Outcome: storedByokOutcome(failure), Message: optionalMessage(failure.message)}, nil
+	probe := &StoredByokProbe{Outcome: storedByokOutcome(failure), Message: optionalMessage(failure.message)}
+	if probe.Outcome == storedByokAccepted {
+		probe.EncryptedSecret = sealed
+	}
+	return probe, nil
 }
 
 // StoredByokCheck is when a check of a stored credential that Control asked for was recorded. Control

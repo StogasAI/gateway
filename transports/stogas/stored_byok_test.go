@@ -15,11 +15,15 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/googleauth"
 )
 
-// fakeStoredOpener opens the envelope "sealed" as secret, as the gateway opens what Control sealed
-// for a grant's credential, and refuses any other envelope.
+// fakeStoredOpener opens the envelope "sealed" as secret, as the gateway opens a stored credential,
+// and refuses any other envelope. It seals a secret as "sealed " and the secret.
 type fakeStoredOpener struct {
 	secret string
 	opened int
+}
+
+func (o *fakeStoredOpener) SealStoredByok(_ *billing.StoredByokGrant, secret string) (string, error) {
+	return "sealed " + secret, nil
 }
 
 func (o *fakeStoredOpener) OpenStoredByok(_ *billing.StoredByokGrant, envelope string) (string, error) {
@@ -50,7 +54,7 @@ func encodeJSON(t *testing.T, value any) string {
 	return string(encoded)
 }
 
-func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
+func TestProbeStoredByokSealsOnlyASecretThatItsProviderAccepts(t *testing.T) {
 	status := http.StatusOK
 	server, seen := byokCheckTestServer(t, &status)
 	checker := newTestByokChecker(server, nil, time.Now())
@@ -58,22 +62,31 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 	grant := storedTestGrant("openai", billing.StoredByokProbe)
 	opener := &fakeStoredOpener{secret: "sk-stored"}
 
-	for code, want := range map[int]string{
-		http.StatusOK:                 `{"outcome":"accepted","message":null}`,
-		http.StatusUnauthorized:       `{"outcome":"rejected","message":"` + byokRejected("openai") + `"}`,
-		http.StatusServiceUnavailable: `{"outcome":"unavailable","message":"` + byokUnavailable("openai") + `"}`,
+	// A new secret comes back sealed, and a saved one, which is probed for other Regions, as it is.
+	for name, c := range map[string]struct {
+		request          StoredByokProbeRequest
+		sealed, provider string
+	}{
+		"a new secret":   {StoredByokProbeRequest{Secret: "sk-new"}, "sealed sk-new", "Bearer sk-new"},
+		"a saved secret": {StoredByokProbeRequest{EncryptedSecret: "sealed"}, "sealed", "Bearer sk-stored"},
 	} {
-		status = code
-		got, err := probeStoredByok(ctx, opener, checker, grant, StoredByokProbeRequest{Secret: "sealed"})
-		if err != nil {
-			t.Fatal(err)
+		for code, want := range map[int]string{
+			http.StatusOK:                 `{"outcome":"accepted","message":null,"encryptedSecret":"` + c.sealed + `"}`,
+			http.StatusUnauthorized:       `{"outcome":"rejected","message":"` + byokRejected("openai") + `"}`,
+			http.StatusServiceUnavailable: `{"outcome":"unavailable","message":"` + byokUnavailable("openai") + `"}`,
+		} {
+			status = code
+			got, err := probeStoredByok(ctx, opener, checker, grant, c.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if encoded := encodeJSON(t, got); encoded != want {
+				t.Fatalf("%s, status %d: %s, want %s", name, code, encoded, want)
+			}
+			if r := seen()[len(seen())-1]; r.path != "/v1/models" || r.header.Get("Authorization") != c.provider {
+				t.Fatalf("%s: the provider got %+v", name, r)
+			}
 		}
-		if encoded := encodeJSON(t, got); encoded != want {
-			t.Fatalf("status %d: %s, want %s", code, encoded, want)
-		}
-	}
-	if r := seen()[len(seen())-1]; r.path != "/v1/models" || r.header.Get("Authorization") != "Bearer sk-stored" {
-		t.Fatalf("the provider got %+v", r)
 	}
 
 	// The gateway refuses a request that does not fit its grant before it opens the secret.
@@ -85,14 +98,15 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		request StoredByokProbeRequest
 		want    error
 	}{
-		"no grant":                    {nil, StoredByokProbeRequest{Secret: "sealed"}, billing.ErrStoredByokGrant},
-		"a check grant":               {storedTestGrant("openai", billing.StoredByokCheck), StoredByokProbeRequest{Secret: "sealed"}, billing.ErrStoredByokGrant},
+		"no grant":                    {nil, StoredByokProbeRequest{Secret: "sk-new"}, billing.ErrStoredByokGrant},
+		"a check grant":               {storedTestGrant("openai", billing.StoredByokCheck), StoredByokProbeRequest{Secret: "sk-new"}, billing.ErrStoredByokGrant},
 		"no secret":                   {grant, StoredByokProbeRequest{}, billing.ErrStoredByokRequest},
-		"Azure without a target":      {azure, StoredByokProbeRequest{Secret: "sealed"}, billing.ErrStoredByokRequest},
-		"another credential's secret": {grant, StoredByokProbeRequest{Secret: "other"}, billing.ErrStoredByokSecret},
-		"AWS without a target":        {storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed"}, billing.ErrStoredByokRequest},
+		"two secrets":                 {grant, StoredByokProbeRequest{Secret: "sk-new", EncryptedSecret: "sealed"}, billing.ErrStoredByokRequest},
+		"Azure without a target":      {azure, StoredByokProbeRequest{Secret: "sk-new"}, billing.ErrStoredByokRequest},
+		"another credential's secret": {grant, StoredByokProbeRequest{EncryptedSecret: "other"}, billing.ErrStoredByokSecret},
+		"AWS without a target":        {storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sk-new"}, billing.ErrStoredByokRequest},
 		"a target for OpenAI": {grant, StoredByokProbeRequest{
-			Secret: "sealed", Target: &billing.CloudTarget{Hosting: []string{"amazon"}},
+			Secret: "sk-new", Target: &billing.CloudTarget{Hosting: []string{"amazon"}},
 		}, billing.ErrStoredByokRequest},
 	} {
 		if _, err := probeStoredByok(ctx, opener, checker, c.grant, c.request); !errors.Is(err, c.want) {
@@ -106,8 +120,7 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 	// The probe holds a cloud secret to the target that Control would store beside it, as requests
 	// do, and reaches the target's own host.
 	awsTarget := &billing.CloudTarget{Hosting: []string{"amazon"}, Regions: []string{"eu-west-1"}}
-	opener.secret = awsIAMSecret(t, "")
-	got, err := probeStoredByok(ctx, opener, checker, storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: awsTarget})
+	got, err := probeStoredByok(ctx, opener, checker, storedTestGrant("aws", billing.StoredByokProbe), StoredByokProbeRequest{Secret: awsIAMSecret(t, ""), Target: awsTarget})
 	if err != nil || got.Outcome != storedByokAccepted || seen()[len(seen())-1].host != "sts.eu-west-1.amazonaws.com" {
 		t.Fatalf("AWS: %+v, %v", got, err)
 	}
@@ -117,8 +130,7 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		return nil
 	})
 	googleTarget := &billing.CloudTarget{Hosting: []string{"anthropic", "google"}}
-	opener.secret = googleSecret(t, testWorkspaceID)
-	got, err = probeStoredByok(ctx, opener, checker, storedTestGrant("google-cloud", billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: googleTarget})
+	got, err = probeStoredByok(ctx, opener, checker, storedTestGrant("google-cloud", billing.StoredByokProbe), StoredByokProbeRequest{Secret: googleSecret(t, testWorkspaceID), Target: googleTarget})
 	if err != nil || got.Outcome != storedByokAccepted || len(signIns) != 1 {
 		t.Fatalf("Google Cloud: %+v, %v", got, err)
 	}
@@ -133,8 +145,7 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		"Google without Claude":             {"google-cloud", googleSecret(t, ""), googleTarget},
 		"AWS without a workspace":           {"aws", awsIAMSecret(t, ""), &billing.CloudTarget{Hosting: []string{"amazon", "anthropic"}}},
 	} {
-		opener.secret = c.secret
-		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(c.provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: c.target})
+		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(c.provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: c.secret, Target: c.target})
 		if got != nil || !errors.Is(err, billing.ErrStoredByokTarget) {
 			t.Fatalf("%s: %+v, %v", name, got, err)
 		}
@@ -158,9 +169,8 @@ func TestProbeStoredByokChecksTheSealedSecret(t *testing.T) {
 		"google-cloud": {notRSA, "The secret is not a valid Google Cloud credential", googleTarget},
 		"openai":       {"sk stored", "The secret is not a valid OpenAI API key", nil},
 	} {
-		opener.secret = test.secret
-		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: "sealed", Target: test.target})
-		if err != nil || got.Outcome != storedByokRejected || got.Message == nil || *got.Message != test.want {
+		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: test.secret, Target: test.target})
+		if err != nil || got.Outcome != storedByokRejected || got.Message == nil || *got.Message != test.want || got.EncryptedSecret != "" {
 			t.Fatalf("an invalid %s secret: %+v, %v", provider, got, err)
 		}
 	}
@@ -216,10 +226,10 @@ func TestProbeStoredByokReadsTheAzureResource(t *testing.T) {
 		status int
 		want   string
 	}{
-		{storedTestApp, &fakeAzureSignIn{}, 200, `{"outcome":"accepted","message":null}`},
-		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 200, `{"outcome":"accepted","message":null}`},
-		{storedTestApp, &fakeAzureSignIn{}, 403, `{"outcome":"accepted","message":null}`},
-		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 404, `{"outcome":"accepted","message":"` + azureModelsUnlisted + `"}`},
+		{storedTestApp, &fakeAzureSignIn{}, 200, `{"outcome":"accepted","message":null,"encryptedSecret":"sealed"}`},
+		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 200, `{"outcome":"accepted","message":null,"encryptedSecret":"sealed"}`},
+		{storedTestApp, &fakeAzureSignIn{}, 403, `{"outcome":"accepted","message":null,"encryptedSecret":"sealed"}`},
+		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 404, `{"outcome":"accepted","message":"` + azureModelsUnlisted + `","encryptedSecret":"sealed"}`},
 		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 401, `{"outcome":"rejected","message":"` + azureKeyRejected + `"}`},
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrCredential}, 200, `{"outcome":"rejected","message":"` + azureAppRejected + `"}`},
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrUnavailable}, 200, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
@@ -232,7 +242,7 @@ func TestProbeStoredByokReadsTheAzureResource(t *testing.T) {
 		if test.signIn != nil {
 			checker.azure = test.signIn
 		}
-		got, err := probeStoredByok(context.Background(), &fakeStoredOpener{secret: test.secret}, checker, grant, StoredByokProbeRequest{Secret: "sealed", Target: target})
+		got, err := probeStoredByok(context.Background(), &fakeStoredOpener{secret: test.secret}, checker, grant, StoredByokProbeRequest{EncryptedSecret: "sealed", Target: target})
 		if err != nil || encodeJSON(t, got) != test.want {
 			t.Fatalf("status %d: %s, %v, want %s", test.status, encodeJSON(t, got), err, test.want)
 		}

@@ -300,11 +300,11 @@ func TestCredentialBindingsRejectMalformedSnapshotsDuringDecode(t *testing.T) {
 }
 
 func TestPrepareCredentialDecryptsLocallyAndBindsTheSnapshot(t *testing.T) {
-	decryptor, err := newByokDecryptor("test-master-secret-0123456789-abcdef")
+	byok, err := newByokCipher("test-master-secret-0123456789-abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &Service{byok: decryptor}
+	service := &Service{byok: byok}
 	const id = "0198f4cc-6c25-7000-8000-000000000001"
 	snapshot := &KeyConfigSnapshot{
 		Claims: &APIKeyClaims{OrganizationID: "org-test"},
