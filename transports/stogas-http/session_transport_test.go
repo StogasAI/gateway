@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
@@ -52,7 +53,8 @@ func (a *sessionTestAttester) Quote(_ context.Context, data [64]byte) ([]byte, e
 	return attest.EncodeEnvelope(attest.Envelope{Provider: attest.ProviderSEVGuest, Report: base64.RawURLEncoding.EncodeToString(report)})
 }
 
-const sessionFixtureBoot = `{"fixture":"HTTP adapter only"}`
+// The digest of a synthetic boot.
+var sessionFixtureBoot = sha512.Sum512([]byte("HTTP adapter only"))
 
 type sessionHTTPFixture struct {
 	server   *Server
@@ -95,9 +97,8 @@ func newSessionGateway(t *testing.T, nodeID string, reporter *sessionTestAtteste
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
-	boot := attest.BootEvidence{Document: []byte(sessionFixtureBoot), Inclusion: []byte(`{}`)}
 	turns := ingress.NewTurns()
-	setup, err := channel.NewServerSetup(attest.Production, boot, time.Minute, batcher, turns)
+	setup, err := channel.NewServerSetup(attest.Production, sessionFixtureBoot, time.Minute, batcher, turns)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +125,7 @@ func openTestSession(t *testing.T, client *http.Client, url string) (session *ch
 	if err != nil || response.StatusCode != http.StatusOK {
 		t.Fatalf("setup status %d: %v", response.StatusCode, err)
 	}
-	return channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), response.ProtoMajor
+	return channeltest.NewClient(channeltest.Complete(t, setup, wire, sessionFixtureBoot)), response.ProtoMajor
 }
 
 // sendSession sends a message of an encrypted session, for its owner if it names one.
@@ -832,7 +833,7 @@ func TestAFloodOfSessionsKeepsNobodyOut(t *testing.T) {
 	if err != nil || response.StatusCode != http.StatusOK {
 		t.Fatalf("the flood kept a new client out: %d %v", response.StatusCode, err)
 	}
-	f.client, f.sequence = channeltest.NewClient(channeltest.Complete(t, setup, wire, []byte(sessionFixtureBoot))), 0
+	f.client, f.sequence = channeltest.NewClient(channeltest.Complete(t, setup, wire, sessionFixtureBoot)), 0
 	send()
 	sessions, memory := f.server.sessions.Diagnostics(), f.server.memory.diagnostics()
 	if sessions.Rejected != 0 || memory.CapacityRefusals != 0 || sessions.Evicted < room || sessions.Open-sessions.Unpaid != 2 || f.server.clientSockets.idle.closed != 0 {
@@ -850,7 +851,7 @@ func TestSessionSetupAdmissionTracksRetainedCapacityBeforeHardwareWork(t *testin
 		}
 		defer batcher.Close(context.Background())
 		turns := ingress.NewTurns()
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher, turns)
+		setup, err := channel.NewServerSetup(attest.Production, sessionFixtureBoot, time.Minute, batcher, turns)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -937,7 +938,7 @@ func TestSessionHTTPSetupDeadlineIncludesUploadAndStalledQuote(t *testing.T) {
 		}
 		defer func() { close(blocked); _ = batcher.Close(context.Background()) }()
 		turns := ingress.NewTurns()
-		setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}, time.Minute, batcher, turns)
+		setup, err := channel.NewServerSetup(attest.Production, sessionFixtureBoot, time.Minute, batcher, turns)
 		if err != nil {
 			t.Fatal(err)
 		}

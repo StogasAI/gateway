@@ -125,7 +125,7 @@ func VerifyDigests(public reference.PublicKey, object proof.Object, boot [64]byt
 		return false
 	}
 	digest := sha512.Sum512(canonical)
-	return public.VerifyLasting(append(signed, digest[:]...), signature) == nil
+	return public.Verify(append(signed, digest[:]...), signature) == nil
 }
 
 func commitment(side, salt string, digest []byte) []byte {

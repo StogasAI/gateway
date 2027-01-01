@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/StogasAI/stogas/go/reference"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 )
 
@@ -46,7 +45,7 @@ func TestControlDeliveryRefusesRedirectsAndMalformedCompletions(t *testing.T) {
 		"unknown field":  `{"status":"pending","node_id":"` + node + `","unrecognized":true}`,
 		"trailing value": `{"status":"pending","node_id":"` + node + `"} {}`,
 		"truncated":      `{"status":"pending"`,
-		"oversized":      strings.Repeat(" ", DefaultMaxResponseBytes+1),
+		"oversized":      strings.Repeat(" ", maxResponseBytes+1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
@@ -92,7 +91,7 @@ func TestRegistrationChallengeAndExactBootRetry(t *testing.T) {
 			json.NewEncoder(w).Encode(RegistrationResponse{Status: "pending", NodeID: node})
 			return
 		}
-		json.NewEncoder(w).Encode(RegistrationResponse{Status: "ready", NodeID: node, Inclusion: json.RawMessage(`{"test":"verified separately"}`), Provisioning: json.RawMessage(`{"sealed":"opened by the node keys"}`)})
+		json.NewEncoder(w).Encode(RegistrationResponse{Status: "ready", NodeID: node, Archive: json.RawMessage(`{"test":"verified separately"}`), Provisioning: json.RawMessage(`{"sealed":"opened by the node keys"}`)})
 	}))
 	defer server.Close()
 	client := Client{BaseURL: server.URL, AllowInsecureLocal: true, AccessClientID: "public-test-id", AccessClientSecret: "public-test-secret"}
@@ -118,9 +117,8 @@ func verifyBootRequest(public reference.PublicKey, domain, node string, issued i
 
 func TestCertificateRenewalCompletion(t *testing.T) {
 	shared := boottest.Shared(t)
-	keys, document, public := shared.Keys, shared.Document, shared.Public
+	keys, public := shared.Keys, shared.Public
 	node := testNode
-	boot := attest.BootEvidence{Document: document, Inclusion: []byte(`{"fixture":"inclusion"}`)}
 	for _, tc := range []struct {
 		name     string
 		response BootCertificateResponse
@@ -143,15 +141,15 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 					NodeID    string          `json:"node_id"`
 					Issued    int64           `json:"issued_at_ms"`
 					Signature json.RawMessage `json:"signature"`
-					Boot      json.RawMessage `json:"boot"`
-					Inclusion json.RawMessage `json:"inclusion"`
 					CSR       string          `json:"csr_der"`
 				}
-				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				body := json.NewDecoder(r.Body)
+				body.DisallowUnknownFields()
+				if err := body.Decode(&request); err != nil {
 					t.Error(err)
 				}
-				if !bytes.Equal(bytes.TrimSpace(request.Boot), bytes.TrimSpace(document)) || !bytes.Equal(request.Inclusion, boot.Inclusion) || request.CSR != "AQ" {
-					t.Error("renewal omitted or changed its boot, proof or CSR")
+				if request.CSR != "AQ" {
+					t.Error("renewal omitted or changed its CSR")
 				}
 				if request.NodeID != node || time.Since(time.UnixMilli(request.Issued)).Abs() > time.Minute ||
 					!verifyBootRequest(public, "stogas.certificate-renewal.v1\x00", node, request.Issued, request.Signature) {
@@ -162,16 +160,16 @@ func TestCertificateRenewalCompletion(t *testing.T) {
 			}))
 			defer server.Close()
 			client := Client{BaseURL: server.URL, AllowInsecureLocal: true}
-			_, err := client.RenewBootCertificate(context.Background(), node, boot, []byte{1}, keys)
+			_, err := client.RenewBootCertificate(context.Background(), node, []byte{1}, keys)
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v, error=%v", tc.valid, err)
 			}
 		})
 	}
-	if _, err := (Client{}).RenewBootCertificate(context.Background(), "", attest.BootEvidence{}, []byte{1}, keys); err == nil {
+	if _, err := (Client{}).RenewBootCertificate(context.Background(), "", []byte{1}, keys); err == nil {
 		t.Fatal("accepted absent node identity")
 	}
-	if _, err := (Client{}).RenewBootCertificate(context.Background(), node, attest.BootEvidence{}, []byte{1}, nil); err == nil {
+	if _, err := (Client{}).RenewBootCertificate(context.Background(), node, []byte{1}, nil); err == nil {
 		t.Fatal("renewed without node key")
 	}
 }
@@ -193,16 +191,16 @@ func TestRegistrationRejectsInconsistentCompletionAndUntrustedNames(t *testing.T
 		server.Close()
 	}
 	for name, response := range map[string]RegistrationResponse{
-		"different node":   {Status: "pending", NodeID: node + "a"},
-		"unknown status":   {Status: "approved", NodeID: node},
-		"unnamed status":   {Status: "approved"},
-		"unnamed proof":    {Status: "pending", Inclusion: json.RawMessage(`{}`)},
-		"ready unnamed":    {Status: "ready", Inclusion: json.RawMessage(`{}`), Provisioning: sealed},
-		"pending proof":    {Status: "pending", NodeID: node, Inclusion: json.RawMessage(`{}`)},
-		"pending secrets":  {Status: "pending", NodeID: node, Provisioning: sealed},
-		"ready no proof":   {Status: "ready", NodeID: node, Provisioning: sealed},
-		"ready null proof": {Status: "ready", NodeID: node, Inclusion: json.RawMessage(`null`), Provisioning: sealed},
-		"ready no secrets": {Status: "ready", NodeID: node, Inclusion: json.RawMessage(`{}`)},
+		"different node":     {Status: "pending", NodeID: node + "a"},
+		"unknown status":     {Status: "approved", NodeID: node},
+		"unnamed status":     {Status: "approved"},
+		"unnamed archive":    {Status: "pending", Archive: json.RawMessage(`{}`)},
+		"ready unnamed":      {Status: "ready", Archive: json.RawMessage(`{}`), Provisioning: sealed},
+		"pending archive":    {Status: "pending", NodeID: node, Archive: json.RawMessage(`{}`)},
+		"pending secrets":    {Status: "pending", NodeID: node, Provisioning: sealed},
+		"ready no archive":   {Status: "ready", NodeID: node, Provisioning: sealed},
+		"ready null archive": {Status: "ready", NodeID: node, Archive: json.RawMessage(`null`), Provisioning: sealed},
+		"ready no secrets":   {Status: "ready", NodeID: node, Archive: json.RawMessage(`{}`)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -295,11 +293,10 @@ func TestRegistrationChallengeRejectsExpiredAndNoncanonicalValues(t *testing.T) 
 	}
 }
 
-func TestRegistrationAcknowledgementBindsPurposeAndExactBoot(t *testing.T) {
+func TestRegistrationAcknowledgementBindsPurposeAndNode(t *testing.T) {
 	shared := boottest.Shared(t)
-	keys, document, public := shared.Keys, shared.Document, shared.Public
+	keys, public := shared.Keys, shared.Public
 	node := testNode
-	boot := attest.BootEvidence{Document: document, Inclusion: []byte(`{"fixture":"inclusion"}`)}
 	for _, status := range []string{"complete", "pending", "wrong-node"} {
 		t.Run(status, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -307,14 +304,13 @@ func TestRegistrationAcknowledgementBindsPurposeAndExactBoot(t *testing.T) {
 					t.Error("wrong completion endpoint")
 				}
 				var request bootRequest
-				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				body := json.NewDecoder(r.Body)
+				body.DisallowUnknownFields()
+				if err := body.Decode(&request); err != nil {
 					t.Error(err)
 					return
 				}
-				if request.NodeID != node || !bytes.Equal(bytes.TrimSpace(request.Boot), bytes.TrimSpace(document)) || !bytes.Equal(request.Inclusion, boot.Inclusion) {
-					t.Error("completion changed boot evidence")
-				}
-				if !verifyBootRequest(public, "stogas.registration-complete.v1\x00", node, request.IssuedAtMS, request.Signature) {
+				if request.NodeID != node || !verifyBootRequest(public, "stogas.registration-complete.v1\x00", node, request.IssuedAtMS, request.Signature) {
 					t.Error("invalid completion signature")
 				}
 				responseNode := node
@@ -324,7 +320,7 @@ func TestRegistrationAcknowledgementBindsPurposeAndExactBoot(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]string{"status": status, "node_id": responseNode})
 			}))
 			defer server.Close()
-			err := (Client{BaseURL: server.URL, AllowInsecureLocal: true}).CompleteBootRegistration(t.Context(), node, boot, keys)
+			err := (Client{BaseURL: server.URL, AllowInsecureLocal: true}).CompleteBootRegistration(t.Context(), node, keys)
 			if (err == nil) != (status == "complete") {
 				t.Fatalf("completion result: %v", err)
 			}

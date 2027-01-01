@@ -10,7 +10,6 @@ import (
 
 	verifier "github.com/StogasAI/stogas/go"
 	"github.com/google/uuid"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 )
 
 const registrationAttemptTimeout = 30 * time.Second
@@ -27,12 +26,13 @@ type BootRegistration struct {
 	CSRDER     string          `json:"csr_der"`
 }
 
-// Provisioning is Control's sealed envelope; the node keys check its binding when opening it.
-// RetryAfter is how long Control asks a pending boot to wait before asking again.
+// Archive is the boot's public file, which its clients read: the boot with Stogas's signature and
+// its log entry. Provisioning is Control's sealed envelope; the node keys check its binding when
+// opening it. RetryAfter is how long Control asks a pending boot to wait before asking again.
 type RegistrationResponse struct {
 	Status       string          `json:"status"`
 	NodeID       string          `json:"node_id"`
-	Inclusion    json.RawMessage `json:"inclusion,omitempty"`
+	Archive      json.RawMessage `json:"archive,omitempty"`
 	Provisioning json.RawMessage `json:"provisioning,omitempty"`
 	RetryAfter   time.Duration   `json:"-"`
 }
@@ -43,16 +43,15 @@ type BootCertificateResponse struct {
 	CertificatePEM string `json:"certificate_pem,omitempty"`
 }
 
+// bootRequest is a registered boot's own request. Control reads the boot from its public file.
 type bootRequest struct {
 	NodeID     string          `json:"node_id"`
 	IssuedAtMS int64           `json:"issued_at_ms"`
 	Signature  json.RawMessage `json:"signature"`
-	Boot       json.RawMessage `json:"boot"`
-	Inclusion  json.RawMessage `json:"inclusion"`
 }
 
 // The node ID comes from this boot's own verified identity.
-func newBootRequest(nodeID string, boot attest.BootEvidence, keys *verifier.NodeKeys, purpose verifier.BootRequestPurpose) (bootRequest, error) {
+func newBootRequest(nodeID string, keys *verifier.NodeKeys, purpose verifier.BootRequestPurpose) (bootRequest, error) {
 	if keys == nil || nodeID == "" {
 		return bootRequest{}, errors.New("boot request requires the node identity and key")
 	}
@@ -61,13 +60,13 @@ func newBootRequest(nodeID string, boot attest.BootEvidence, keys *verifier.Node
 	if err != nil {
 		return bootRequest{}, errors.New("boot request signing failed")
 	}
-	return bootRequest{nodeID, issued.UnixMilli(), signature, boot.Document, boot.Inclusion}, nil
+	return bootRequest{nodeID, issued.UnixMilli(), signature}, nil
 }
 
 // CompleteBootRegistration acknowledges locally verified installation. Exact retries
 // let the authority discard its temporary recovery payload without another secret release.
-func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, boot attest.BootEvidence, keys *verifier.NodeKeys) error {
-	request, err := newBootRequest(nodeID, boot, keys, verifier.BootRegistrationComplete)
+func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, keys *verifier.NodeKeys) error {
+	request, err := newBootRequest(nodeID, keys, verifier.BootRegistrationComplete)
 	if err != nil {
 		return err
 	}
@@ -77,7 +76,7 @@ func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, boo
 		Status string `json:"status"`
 		NodeID string `json:"node_id"`
 	}
-	if _, err := c.registrationClient().postJSON(ctx, "/api/fleet/registration/complete", request, &response); err != nil {
+	if _, err := c.postJSON(ctx, "/api/fleet/registration/complete", request, &response); err != nil {
 		return err
 	}
 	if response.Status != "complete" || response.NodeID != nodeID {
@@ -86,10 +85,10 @@ func (c Client) CompleteBootRegistration(ctx context.Context, nodeID string, boo
 	return nil
 }
 
-// RenewBootCertificate carries the exact logged boot and a CSR for one of its existing TLS keys.
+// RenewBootCertificate carries a CSR for one of the boot's existing TLS keys.
 // The caller checks the returned chain, hostname, validity and key before installation.
-func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, boot attest.BootEvidence, csrDER []byte, keys *verifier.NodeKeys) (*BootCertificateResponse, error) {
-	authorization, err := newBootRequest(nodeID, boot, keys, verifier.BootCertificateRenewal)
+func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, csrDER []byte, keys *verifier.NodeKeys) (*BootCertificateResponse, error) {
+	authorization, err := newBootRequest(nodeID, keys, verifier.BootCertificateRenewal)
 	if err != nil {
 		return nil, err
 	}
@@ -99,10 +98,6 @@ func (c Client) RenewBootCertificate(ctx context.Context, nodeID string, boot at
 	}{authorization, base64.RawURLEncoding.EncodeToString(csrDER)}
 	ctx, cancel := context.WithTimeout(ctx, registrationAttemptTimeout)
 	defer cancel()
-	c = c.registrationClient()
-	if c.MaxResponseBytes > 40*1024 {
-		c.MaxResponseBytes = 40 * 1024
-	}
 	var response BootCertificateResponse
 	if _, err := c.postJSON(ctx, "/api/fleet/registration/certificate", request, &response); err != nil {
 		return nil, err
@@ -131,7 +126,6 @@ func (c Client) RegistrationChallenge(ctx context.Context, instanceID string) (*
 	}
 	ctx, cancel := context.WithTimeout(ctx, registrationAttemptTimeout)
 	defer cancel()
-	c = c.registrationClient()
 	var response RegistrationChallenge
 	if _, err := c.postJSON(ctx, "/api/fleet/registration/challenge", map[string]string{"instance_id": instanceID}, &response); err != nil {
 		return nil, err
@@ -143,7 +137,7 @@ func (c Client) RegistrationChallenge(ctx context.Context, instanceID string) (*
 }
 
 // RegisterBoot sends the same boot unchanged on every retry. Ready still requires
-// offline verification of inclusion and the decrypted certificate before the
+// offline verification of the archive and the decrypted certificate before the
 // runtime can open public admission. No provider credentials are sent. The
 // expected node is empty only until a boot that could not appraise itself
 // learns it from the first reply that names one.
@@ -156,7 +150,6 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 	}
 	ctx, cancel := context.WithTimeout(ctx, registrationAttemptTimeout)
 	defer cancel()
-	c = c.registrationClient()
 	var response RegistrationResponse
 	header, err := c.postJSON(ctx, "/api/fleet/registration", request, &response)
 	if err != nil {
@@ -170,7 +163,7 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 	}
 	switch response.Status {
 	case "pending":
-		if response.Provisioning != nil || len(response.Inclusion) != 0 {
+		if response.Provisioning != nil || len(response.Archive) != 0 {
 			return nil, errors.New("pending registration included completion material")
 		}
 		seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 32)
@@ -179,21 +172,13 @@ func (c Client) RegisterBoot(ctx context.Context, request BootRegistration, expe
 		}
 		response.RetryAfter = time.Duration(seconds) * time.Second
 	case "ready":
-		if absentJSON(response.Provisioning) || absentJSON(response.Inclusion) {
+		if absentJSON(response.Provisioning) || absentJSON(response.Archive) {
 			return nil, errors.New("registration omitted its boot-bound completion")
 		}
 	default:
 		return nil, errors.New("invalid registration status")
 	}
 	return &response, nil
-}
-
-func (c Client) registrationClient() Client {
-	// At most 60 KiB of boot/proof and 88 KiB of encoded provisioning plus framing.
-	if c.MaxResponseBytes <= 0 || c.MaxResponseBytes > 160*1024 {
-		c.MaxResponseBytes = 160 * 1024
-	}
-	return c
 }
 
 func instanceUUID(value string) bool {

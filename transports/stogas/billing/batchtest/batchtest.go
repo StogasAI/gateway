@@ -92,7 +92,7 @@ func Verify(public reference.PublicKey, boot [64]byte, line []byte, rows ...[]by
 	message = binary.BigEndian.AppendUint64(message, uint64(sealed.UnixMilli()))
 	message = binary.BigEndian.AppendUint32(message, batch.LeafCount)
 	message = append(message, root[:]...)
-	if err := public.VerifyLasting(message, batch.Signature); err != nil {
+	if err := public.Verify(message, batch.Signature); err != nil {
 		return batch, fmt.Errorf("the batch signature fails: %w", err)
 	}
 	for _, row := range rows {

@@ -134,13 +134,13 @@ func TestBatchCarriesTheBootKeySignature(t *testing.T) {
 	if ref.VerifyBatchSignature(public, reportData, quote.BootSignature[:]) == nil {
 		t.Fatal("the signature covers other report data")
 	}
-	evidence, err := quote.Evidence(testBoot(), false)
+	evidence, err := quote.Evidence(testBoot, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	parsed, err := ref.ParseSessionEvidence(evidence)
-	if err != nil || !bytes.Equal(parsed.BootSignature, quote.BootSignature[:]) {
-		t.Fatal("session evidence lost the boot signature", err)
+	if err != nil || parsed.BootSHA512 != testBoot || !bytes.Equal(parsed.BootSignature, quote.BootSignature[:]) {
+		t.Fatal("session evidence lost the boot or its signature", err)
 	}
 }
 

@@ -138,7 +138,8 @@ func serveClientFixture(path string) error {
 		return err
 	}
 	defer keys.Close()
-	server.proofs, err = proofhttp.New(sha512.Sum512(document), nodeID, keys)
+	bootSHA512 := sha512.Sum512(document)
+	server.proofs, err = proofhttp.New(bootSHA512, nodeID, keys)
 	if err != nil {
 		return err
 	}
@@ -149,7 +150,7 @@ func serveClientFixture(path string) error {
 		return err
 	}
 	defer batcher.Close(context.Background())
-	setup, err := channel.NewServerSetup(attest.Production, attest.BootEvidence{Document: document, Inclusion: []byte(`{}`)}, time.Minute, batcher, server.turns)
+	setup, err := channel.NewServerSetup(attest.Production, bootSHA512, time.Minute, batcher, server.turns)
 	if err != nil {
 		return err
 	}

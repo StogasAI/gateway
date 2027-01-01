@@ -201,7 +201,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 	}
 	err = retryStartup(ctx, "logged_boot_verification", func() (time.Duration, error) {
 		return 0, evidence.refresh(ctx, func(snapshot *verifier.EvidenceSnapshot, _ evidenceSummary) error {
-			_, e := snapshot.VerifyLoggedBootAt(boot.document, response.Inclusion, evidence.now())
+			_, e := snapshot.VerifyLoggedBootAt(response.Archive, evidence.now())
 			return e
 		})
 	})
@@ -212,8 +212,8 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 	if err != nil {
 		return nil, err
 	}
-	logged, checked := completion.boot, completion.identity
-	proofs, err := proofhttp.New(sha512.Sum512(logged.Document), checked.NodeID, keys)
+	bootSHA512 := sha512.Sum512(boot.document)
+	proofs, err := proofhttp.New(bootSHA512, completion.identity.NodeID, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -222,12 +222,12 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		return nil, err
 	}
 	cleanupBatcher := func() { _ = batcher.Close(context.Background()) }
-	issuer, err := attest.NewNativeIssuer(environment, hostname, logged, batcher)
+	issuer, err := attest.NewNativeIssuer(environment, hostname, bootSHA512, batcher)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err
 	}
-	setup, err := channel.NewServerSetup(environment, logged, sessionIdleTimeout, batcher, resources.Turns)
+	setup, err := channel.NewServerSetup(environment, bootSHA512, sessionIdleTimeout, batcher, resources.Turns)
 	if err != nil {
 		cleanupBatcher()
 		return nil, err
@@ -237,7 +237,7 @@ func startBoot(ctx context.Context, config stogas.ConfidentialConfig, resources 
 		cleanupBatcher()
 		return nil, err
 	}
-	maintenance := &bootMaintenance{evidence: evidence, boot: logged, certs: certs, client: client, hostname: hostname, keys: keys, identity: checked, evidenceExpires: evidence.summary.expires()}
+	maintenance := &bootMaintenance{evidence: evidence, archive: response.Archive, certs: certs, client: client, hostname: hostname, keys: keys, identity: completion.identity, evidenceExpires: evidence.summary.expires()}
 	// A catalog delivery outage leaves this registered VM alive but unready; the
 	// same maintenance loop recovers it without a new quote or registration.
 	_ = maintenance.maintain(ctx)

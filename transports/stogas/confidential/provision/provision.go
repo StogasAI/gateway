@@ -16,7 +16,9 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/retry"
 )
 
-const DefaultMaxResponseBytes = 160 * 1024
+// The largest reply holds a boot's public file of at most 128 KiB and its sealed secrets of at most
+// 98 KiB.
+const maxResponseBytes = 256 * 1024
 
 // defaultClient closes a connection to Control that stops answering, so a
 // retried registration does not wait on it. Cloudflare's edge ends the
@@ -34,7 +36,6 @@ type Client struct {
 	AccessClientID     string
 	AccessClientSecret string
 	HTTPClient         *http.Client
-	MaxResponseBytes   int64
 	AllowInsecureLocal bool
 }
 
@@ -115,16 +116,12 @@ func (c Client) postJSON(ctx context.Context, path string, body any, out any) (h
 	}
 	defer resp.Body.Close()
 
-	limit := c.MaxResponseBytes
-	if limit <= 0 {
-		limit = DefaultMaxResponseBytes
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(raw)) > limit {
-		return nil, fmt.Errorf("control response exceeded %d bytes", limit)
+	if len(raw) > maxResponseBytes {
+		return nil, fmt.Errorf("control response exceeded %d bytes", maxResponseBytes)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		controlErr := parseControlError(raw)

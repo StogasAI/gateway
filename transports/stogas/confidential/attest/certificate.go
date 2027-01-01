@@ -20,25 +20,14 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/ingress"
 )
 
-// rustls bounds a certificate handshake to 64 KiB. Leave room for DER/TLS
-// framing rather than allowing a valid evidence object that cannot be sent.
-const MaxNativeCertificateBytes = 64*1024 - 13
-
 var cmwExtensionOID = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 1, 35}
 
-// NewNativeIssuer captures already-verified boot evidence once. Each invocation
+// NewNativeIssuer takes the digest of the boot that the runtime has verified. Each invocation
 // creates a fresh signer; the batcher only sees its locally computed SPKI digest.
-func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence, batcher *Batcher) (NativeCertificateIssuer, error) {
+func NewNativeIssuer(environment Environment, hostname string, bootSHA512 [64]byte, batcher *Batcher) (NativeCertificateIssuer, error) {
 	if environment != Production && environment != Staging || hostname == "" || len(hostname) > 253 || batcher == nil {
 		return nil, errors.New("invalid native certificate issuer configuration")
 	}
-	// Validate the largest supported proof before retaining boot bytes. It must
-	// fit even when this VM is busy and a handshake joins a full batch.
-	if err := boot.CheckSize(); err != nil {
-		return nil, err
-	}
-	boot = BootEvidence{Document: append([]byte(nil), boot.Document...), Inclusion: append([]byte(nil), boot.Inclusion...)}
-	bootHash := sha512.Sum512(boot.Document)
 	return func(ctx context.Context, challenge [32]byte) (*tls.Certificate, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -51,7 +40,7 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		if err != nil {
 			return nil, err
 		}
-		leaf, err := NativeTLSLeaf(environment, bootHash, challenge, sha512.Sum512(spki))
+		leaf, err := NativeTLSLeaf(environment, bootSHA512, challenge, sha512.Sum512(spki))
 		if err != nil {
 			return nil, err
 		}
@@ -64,7 +53,7 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		if err := resume(); err != nil {
 			return nil, err
 		}
-		evidence, err := quote.Evidence(boot, true)
+		evidence, err := quote.Evidence(bootSHA512, true)
 		if err != nil {
 			return nil, err
 		}
@@ -87,9 +76,6 @@ func NewNativeIssuer(environment Environment, hostname string, boot BootEvidence
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
-		}
-		if len(der) > MaxNativeCertificateBytes {
-			return nil, errors.New("native certificate exceeds TLS transport limit")
 		}
 		return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, SupportedSignatureAlgorithms: []tls.SignatureScheme{tls.MLDSA87}}, nil
 	}, nil

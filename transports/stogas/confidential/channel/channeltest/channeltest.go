@@ -3,7 +3,6 @@
 package channeltest
 
 import (
-	"crypto/sha512"
 	"encoding/binary"
 	"io"
 	"slices"
@@ -22,14 +21,14 @@ func NewSetup(exchange ref.Exchange) *ref.Setup {
 	return ref.NewSetup(exchange, 1, ref.SystemRandom)
 }
 
-// Complete checks a reply up to its evidence.
-func Complete(t testing.TB, setup *ref.Setup, reply, boot []byte) *ref.Session {
+// Complete checks a reply up to its evidence, for the boot of this digest.
+func Complete(t testing.TB, setup *ref.Setup, reply []byte, bootSHA512 [64]byte) *ref.Session {
 	t.Helper()
 	size := ref.Exchange(setup.Hello[4]).SetupPrefixBytes() + 32
 	if len(reply) < size {
 		t.Fatalf("a setup reply of %d bytes", len(reply))
 	}
-	session, err := setup.Complete(reply[:size], sha512.Sum512(boot))
+	session, err := setup.Complete(reply[:size], bootSHA512)
 	if err != nil {
 		t.Fatal(err)
 	}

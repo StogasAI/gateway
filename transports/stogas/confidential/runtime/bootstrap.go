@@ -23,7 +23,6 @@ type preparedBoot struct {
 }
 
 type bootCompletion struct {
-	boot     attest.BootEvidence
 	identity verifier.BootIdentity
 	region   provision.Region
 }
@@ -114,13 +113,13 @@ func hexDigest(value string) ([64]byte, error) {
 }
 
 // installBootCompletion never interprets Control's ready reply as attestation.
-// It verifies the exact logged document locally, authenticates the sealed payload,
+// It verifies the boot's public file locally, authenticates the sealed payload,
 // validates the Web PKI chain/key, and then installs one immutable secret set.
 func installBootCompletion(boot *preparedBoot, response *provision.RegistrationResponse, snapshot *verifier.EvidenceSnapshot, now time.Time, keys *verifier.NodeKeys, certs *identity.CertificateStore, secrets *secretstore.Store, hostname string) (*bootCompletion, error) {
 	if boot == nil || response == nil || response.Status != "ready" || response.NodeID != boot.identity.NodeID || len(response.Provisioning) == 0 {
 		return nil, errors.New("registration is not complete for this boot")
 	}
-	checked, err := snapshot.VerifyLoggedBootAt(boot.document, response.Inclusion, now)
+	checked, err := snapshot.VerifyLoggedBootAt(response.Archive, now)
 	if err != nil {
 		return nil, err
 	}
@@ -148,9 +147,5 @@ func installBootCompletion(boot *preparedBoot, response *provision.RegistrationR
 	if err := secrets.InstallBoot(opened.Secrets); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSecretReleaseInstallation, err)
 	}
-	return &bootCompletion{
-		boot:     attest.BootEvidence{Document: append([]byte(nil), boot.document...), Inclusion: append([]byte(nil), response.Inclusion...)},
-		identity: checked,
-		region:   opened.Region,
-	}, nil
+	return &bootCompletion{identity: checked, region: opened.Region}, nil
 }

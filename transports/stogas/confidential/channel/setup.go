@@ -2,11 +2,8 @@ package channel
 
 import (
 	"context"
-	"crypto/sha512"
-	"encoding/binary"
 	"errors"
 	"math"
-	"slices"
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
@@ -37,28 +34,23 @@ func ClientSetupBytes(prefix [6]byte) (int, bool) {
 	return verifier.ChannelClientSetupBytes(prefix[4]), true
 }
 
-// ServerSetup retains verified immutable boot evidence, not session secrets.
+// ServerSetup answers the setups of the gateway's one verified boot. It retains no session secrets.
 // Aggregate setup memory and deadline admission surround Accept at the listener.
 type ServerSetup struct {
 	environment attest.Environment
-	boot        attest.BootEvidence
-	bootHash    [64]byte
+	bootSHA512  [64]byte
 	idleSeconds uint32
 	batcher     *attest.Batcher
 	turns       *ingress.Turns
 }
 
-// NewServerSetup takes the idle time after which a session ends, in whole seconds.
-func NewServerSetup(environment attest.Environment, boot attest.BootEvidence, idle time.Duration, batcher *attest.Batcher, turns *ingress.Turns) (*ServerSetup, error) {
+// NewServerSetup takes the digest of the boot that the runtime has verified, and the idle time after
+// which a session ends, in whole seconds.
+func NewServerSetup(environment attest.Environment, bootSHA512 [64]byte, idle time.Duration, batcher *attest.Batcher, turns *ingress.Turns) (*ServerSetup, error) {
 	if environment != attest.Production && environment != attest.Staging || batcher == nil || turns == nil || idle < time.Second || idle%time.Second != 0 || idle/time.Second > math.MaxUint32 {
 		return nil, errors.New("invalid encrypted session setup configuration")
 	}
-	// A busy batch must fit the same evidence bound as native certificates.
-	if err := boot.CheckSize(); err != nil {
-		return nil, err
-	}
-	boot = attest.BootEvidence{Document: slices.Clone(boot.Document), Inclusion: slices.Clone(boot.Inclusion)}
-	return &ServerSetup{environment: environment, boot: boot, bootHash: sha512.Sum512(boot.Document), idleSeconds: uint32(idle / time.Second), batcher: batcher, turns: turns}, nil
+	return &ServerSetup{environment: environment, bootSHA512: bootSHA512, idleSeconds: uint32(idle / time.Second), batcher: batcher, turns: turns}, nil
 }
 
 // Accept creates the exchange locally, then quotes that exact exchange through
@@ -75,7 +67,7 @@ func (s *ServerSetup) Accept(ctx context.Context, caller ingress.Caller, reserve
 	var err error
 	if waited := s.turns.Run(ctx, caller, ingress.Setup, func() {
 		if err = reserve(); err == nil {
-			prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootHash, hello)
+			prepared, err = verifier.PrepareChannelSetup(byte(s.environment), s.idleSeconds, s.bootSHA512, hello)
 		}
 	}); waited != nil {
 		return nil, nil, waited
@@ -89,7 +81,7 @@ func (s *ServerSetup) Accept(ctx context.Context, caller ingress.Caller, reserve
 			prepared.Session.Close()
 		}
 	}()
-	leaf, err := attest.E2EESessionLeaf(s.environment, s.bootHash, prepared.Transcript)
+	leaf, err := attest.E2EESessionLeaf(s.environment, s.bootSHA512, prepared.Transcript)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -101,14 +93,12 @@ func (s *ServerSetup) Accept(ctx context.Context, caller ingress.Caller, reserve
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	evidence, err := quote.Evidence(s.boot, false)
+	evidence, err := quote.Evidence(s.bootSHA512, false)
 	if err != nil {
 		return nil, nil, err
 	}
-	response := make([]byte, 0, len(prepared.ResponsePrefix)+4+len(evidence))
-	response = append(response, prepared.ResponsePrefix...)
-	response = binary.BigEndian.AppendUint32(response, uint32(len(evidence)))
-	response = append(response, evidence...)
+	// The evidence is the rest of the response, so nothing else names its length.
+	response := append(prepared.ResponsePrefix, evidence...)
 	owned = false
 	// The core accepted the hello, so its header names a key exchange of this release.
 	return &ServerSession{core: prepared.Session, id: prepared.ID, keyExchange: hello[4]}, response, nil

@@ -37,7 +37,7 @@ func openStoredSession(t *testing.T, store *Store) *channeltest.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := channeltest.NewClient(channeltest.Complete(t, setup, response, store.setup.boot.Document))
+	client := channeltest.NewClient(channeltest.Complete(t, setup, response, store.setup.bootSHA512))
 	if client.ID != id {
 		t.Fatal("the store and its client disagree on the session")
 	}

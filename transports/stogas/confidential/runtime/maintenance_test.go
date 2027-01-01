@@ -20,7 +20,6 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/identity"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
@@ -118,7 +117,7 @@ func TestMaintenanceKeyChangeKeepsAdmissionUntilTheOldKeyIsOmitted(t *testing.T)
 	fixture := evidenceFixture(t)
 	server, delivery, _ := sampleOrigin(t, fixture.Evidence)
 	evidence := fixtureEvidence(t, fixture, server.URL)
-	m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: fixture.Boot.document(t), Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, evidence.now())}
+	m := &bootMaintenance{evidence: evidence, archive: fixture.Archive, certs: maintenanceCertificate(t, evidence.now())}
 	if err := evidence.refresh(t.Context(), m.appraise); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +166,7 @@ func TestMaintenanceEvidenceExpiryClosesAdmissionUntilANewerCopyArrives(t *testi
 	evidence := fixtureEvidence(t, fixture, server.URL)
 	now := time.UnixMilli(fixture.Expiring.Now)
 	evidence.now = func() time.Time { return now }
-	m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: fixture.Boot.document(t), Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, now)}
+	m := &bootMaintenance{evidence: evidence, archive: fixture.Archive, certs: maintenanceCertificate(t, now)}
 	if err := evidence.refresh(t.Context(), m.appraise); err != nil {
 		t.Fatal(err)
 	}
@@ -213,8 +212,7 @@ func TestMaintenanceLocalExpiryClockPolicyRecoveryAndDrain(t *testing.T) {
 	fixture := evidenceFixture(t)
 	evidence := fixtureEvidence(t, fixture)
 	snapshot, summary := fixtureSnapshot(t, evidence, fixture.Evidence)
-	document := fixture.Boot.document(t)
-	m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: document, Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, evidence.now())}
+	m := &bootMaintenance{evidence: evidence, archive: fixture.Archive, certs: maintenanceCertificate(t, evidence.now())}
 	if m.readiness().Ready {
 		t.Fatal("unappraised node became ready")
 	}
@@ -238,11 +236,11 @@ func TestMaintenanceLocalExpiryClockPolicyRecoveryAndDrain(t *testing.T) {
 		t.Fatal("an unsynchronized clock kept admission open")
 	}
 	evidence.synchronized = func() bool { return true }
-	m.boot.Inclusion = []byte(`{}`)
+	m.archive = []byte(`{}`)
 	if err := m.appraise(snapshot, summary); err == nil || m.readiness().Ready {
 		t.Fatal("rejected boot did not close admission")
 	}
-	m.boot.Inclusion = fixture.Inclusion
+	m.archive = fixture.Archive
 	if err := m.appraise(snapshot, summary); err != nil {
 		t.Fatal(err)
 	}
@@ -260,8 +258,7 @@ func TestMaintenanceAdmissionReadsRaceSafelyWithAppraisalAndDrain(t *testing.T) 
 	fixture := evidenceFixture(t)
 	evidence := fixtureEvidence(t, fixture)
 	snapshot, summary := fixtureSnapshot(t, evidence, fixture.Evidence)
-	document := fixture.Boot.document(t)
-	m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: document, Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, evidence.now())}
+	m := &bootMaintenance{evidence: evidence, archive: fixture.Archive, certs: maintenanceCertificate(t, evidence.now())}
 	var group sync.WaitGroup
 	for range 4 {
 		group.Go(func() {
@@ -382,11 +379,10 @@ func TestRegistrationAcknowledgementRetriesWithoutChangingLocalAdmission(t *test
 	fixture := evidenceFixture(t)
 	evidence := fixtureEvidence(t, fixture)
 	snapshot, summary := fixtureSnapshot(t, evidence, fixture.Evidence)
-	document := fixture.Boot.document(t)
 	keys := boottest.Shared(t).Keys
 	for _, terminal := range []bool{false, true} {
 		t.Run(map[bool]string{false: "retry recovers", true: "drain cancels retry"}[terminal], func(t *testing.T) {
-			m := &bootMaintenance{evidence: evidence, boot: attest.BootEvidence{Document: document, Inclusion: fixture.Inclusion}, certs: maintenanceCertificate(t, evidence.now()), keys: keys}
+			m := &bootMaintenance{evidence: evidence, archive: fixture.Archive, certs: maintenanceCertificate(t, evidence.now()), keys: keys}
 			if err := m.appraise(snapshot, summary); err != nil {
 				t.Fatal(err)
 			}

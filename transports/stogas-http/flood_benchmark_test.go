@@ -272,7 +272,7 @@ const floodNode = "owner"
 
 func floodFleetNode(index int) string { return fmt.Sprint(floodNode, "-", index%floodFleet) }
 
-var floodBoot = attest.BootEvidence{Document: make([]byte, 8<<10), Inclusion: make([]byte, 11<<10)}
+var floodBoot = sha512.Sum512([]byte("flood"))
 
 func TestFloodGateway(t *testing.T) {
 	probe := floodRole(t)
@@ -603,7 +603,7 @@ func (c *floodConnection) openSession(ctx context.Context, t *testing.T) (*flood
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("setup status %d", response.StatusCode)
 	}
-	return &floodSession{Client: channeltest.NewClient(channeltest.Complete(t, setup, reply, floodBoot.Document))}, nil
+	return &floodSession{Client: channeltest.NewClient(channeltest.Complete(t, setup, reply, floodBoot))}, nil
 }
 
 // ask sends a request in the session. One that follows a reply opens the session's next turn.

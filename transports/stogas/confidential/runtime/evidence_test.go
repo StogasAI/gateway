@@ -36,8 +36,9 @@ type bootEvidenceFixture struct {
 	WithoutCollateral json.RawMessage `json:"without_collateral"`
 	CollateralAdded   json.RawMessage `json:"collateral_added"`
 	Boot              fixtureBoot     `json:"boot"`
-	Inclusion         json.RawMessage `json:"inclusion"`
-	Now               int64           `json:"verified_at_ms"`
+	// Archive is the boot's public file.
+	Archive json.RawMessage `json:"archive"`
+	Now     int64           `json:"verified_at_ms"`
 }
 
 // fixtureBoot is a real logged boot whose report commits the fixture's seeded keys.
@@ -47,7 +48,7 @@ type fixtureBoot struct {
 	Report           string `json:"report"`
 	ReportData       struct {
 		Environment           string           `json:"environment"`
-		HPKEPublicKey         string           `json:"hpke_public_key"`
+		ProvisioningPublicKey string           `json:"provisioning_public_key"`
 		RegistrationChallenge string           `json:"registration_challenge"`
 		Schema                string           `json:"schema"`
 		SigningPublicKey      ref.PublicKey    `json:"signing_public_key"`
@@ -96,9 +97,8 @@ func fixtureEvidence(t *testing.T, fixture bootEvidenceFixture, origins ...strin
 
 func fixtureAppraisal(t *testing.T, fixture bootEvidenceFixture) func(*verifier.EvidenceSnapshot, evidenceSummary) error {
 	t.Helper()
-	document := fixture.Boot.document(t)
 	return func(snapshot *verifier.EvidenceSnapshot, summary evidenceSummary) error {
-		identity, err := snapshot.VerifyLoggedBootAt(document, fixture.Inclusion, time.UnixMilli(fixture.Now))
+		identity, err := snapshot.VerifyLoggedBootAt(fixture.Archive, time.UnixMilli(fixture.Now))
 		if err != nil {
 			return err
 		}
@@ -190,12 +190,11 @@ func TestEvidenceBadDeliveryPreservesSnapshotWithoutExtendingValidity(t *testing
 	if err := appraise(snapshot, e.summary); err != nil {
 		t.Fatal(err)
 	}
-	document := fixture.Boot.document(t)
-	identity, err := snapshot.VerifyLoggedBootAt(document, fixture.Inclusion, time.UnixMilli(fixture.Now))
+	identity, err := snapshot.VerifyLoggedBootAt(fixture.Archive, time.UnixMilli(fixture.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = snapshot.VerifyLoggedBootAt(document, fixture.Inclusion, time.UnixMilli(identity.ValidUntilUnixMS+1))
+	_, err = snapshot.VerifyLoggedBootAt(fixture.Archive, time.UnixMilli(identity.ValidUntilUnixMS+1))
 	if err == nil {
 		t.Fatal("retained snapshot extended collateral validity")
 	}

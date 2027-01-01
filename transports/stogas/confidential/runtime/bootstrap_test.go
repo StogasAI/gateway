@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha512"
 	"crypto/x509"
@@ -93,7 +92,7 @@ func TestBootPreparationUsesOneQuoteAndAppraisesBeforeRegistration(t *testing.T)
 	}
 }
 
-func TestControlReadyCannotReplaceBootInclusionVerification(t *testing.T) {
+func TestControlReadyCannotReplaceVerificationOfTheLoggedBoot(t *testing.T) {
 	fixture := evidenceFixture(t)
 	e := fixtureEvidence(t, fixture)
 	snapshot, err := e.verifier.RefreshAt(fixture.Evidence, e.now())
@@ -102,7 +101,7 @@ func TestControlReadyCannotReplaceBootInclusionVerification(t *testing.T) {
 	}
 	defer snapshot.Close()
 	document := fixture.Boot.document(t)
-	checked, err := snapshot.VerifyLoggedBootAt(document, fixture.Inclusion, e.now())
+	checked, err := snapshot.VerifyLoggedBootAt(fixture.Archive, e.now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,8 +112,8 @@ func TestControlReadyCannotReplaceBootInclusionVerification(t *testing.T) {
 	for _, response := range []*provision.RegistrationResponse{
 		{Status: "pending", NodeID: checked.NodeID},
 		{Status: "ready", NodeID: "other", Provisioning: sealed},
-		{Status: "ready", NodeID: checked.NodeID, Inclusion: []byte(`{}`), Provisioning: sealed},
-		{Status: "ready", NodeID: checked.NodeID, Inclusion: fixture.Inclusion, Provisioning: sealed},
+		{Status: "ready", NodeID: checked.NodeID, Archive: []byte(`{}`), Provisioning: sealed},
+		{Status: "ready", NodeID: checked.NodeID, Archive: fixture.Archive, Provisioning: sealed},
 	} {
 		if _, err := installBootCompletion(boot, response, snapshot, e.now(), keys, nil, secrets, "api-staging.stogas.ai"); err == nil {
 			t.Fatal("Control ready bypassed guest completion checks")
@@ -125,7 +124,7 @@ func TestControlReadyCannotReplaceBootInclusionVerification(t *testing.T) {
 	}
 	// An unappraised boot keeps the node that Control names; its logged boot must agree.
 	unappraised := &preparedBoot{document: document, identity: verifier.BootIdentity{NodeID: "other", BootSHA512: checked.BootSHA512}}
-	response := &provision.RegistrationResponse{Status: "ready", NodeID: "other", Inclusion: fixture.Inclusion, Provisioning: sealed}
+	response := &provision.RegistrationResponse{Status: "ready", NodeID: "other", Archive: fixture.Archive, Provisioning: sealed}
 	if _, err := installBootCompletion(unappraised, response, snapshot, e.now(), keys, nil, secrets, "api-staging.stogas.ai"); err == nil || secrets.Ready() {
 		t.Fatal("Control named the node of an unappraised boot")
 	}
@@ -162,22 +161,9 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Control's sealing format, built independently with Go's MLKEM1024-P384 HPKE.
-			recipient, err := hpke.MLKEM1024P384().NewPublicKey(mustBase64(t, fixture.Boot.ReportData.HPKEPublicKey))
-			if err != nil {
-				t.Fatal(err)
-			}
-			enc, sender, err := hpke.NewSender(recipient, hpke.HKDFSHA512(), hpke.AES256GCM(), []byte("stogas.secret-release.v1"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			digestHex := hex.EncodeToString(digest[:])
-			aad := []byte("{\"boot_sha512\":\"" + digestHex + "\",\"schema\":\"stogas.boot-provisioning.v1\"}\n")
-			ciphertext, err := sender.Seal(aad, plain)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sealed, err := json.Marshal(map[string]string{"schema": "stogas.boot-provisioning.v1", "boot_sha512": digestHex, "encapsulated_key": base64.RawURLEncoding.EncodeToString(enc), "ciphertext": base64.RawURLEncoding.EncodeToString(ciphertext)})
+			// The SDK's independent Go client seals as Control does.
+			encapsulated, ciphertext := ref.SealBootSecrets(mustBase64(t, fixture.Boot.ReportData.ProvisioningPublicKey), digest, plain, ref.SystemRandom)
+			sealed, err := json.Marshal(map[string]string{"schema": "stogas.boot-provisioning.v1", "boot_sha512": hex.EncodeToString(digest[:]), "encapsulated_key": base64.RawURLEncoding.EncodeToString(encapsulated), "ciphertext": base64.RawURLEncoding.EncodeToString(ciphertext)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -212,7 +198,7 @@ func TestBootRuntimeRetainsIdentityAcrossPolicyRejectionAndPendingRegistration(t
 						_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "pending", NodeID: nodeID})
 						return
 					}
-					_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "ready", NodeID: nodeID, Inclusion: fixture.Inclusion, Provisioning: sealed})
+					_ = json.NewEncoder(w).Encode(provision.RegistrationResponse{Status: "ready", NodeID: nodeID, Archive: fixture.Archive, Provisioning: sealed})
 				default:
 					t.Error("unexpected Control maintenance request", r.URL.Path)
 					http.NotFound(w, r)

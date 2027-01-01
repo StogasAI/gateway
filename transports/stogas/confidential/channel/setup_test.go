@@ -37,6 +37,9 @@ func (s *setupReporter) Quote(_ context.Context, data [64]byte) ([]byte, error) 
 	return attest.EncodeEnvelope(attest.Envelope{Provider: attest.ProviderSEVGuest, Report: base64.RawURLEncoding.EncodeToString(report)})
 }
 
+// The digest of a synthetic boot; this package checks binding, not hardware appraisal.
+var testBoot = sha512.Sum512([]byte("synthetic boot"))
+
 // reserved is the reservation of a session whose memory the test does not count.
 func reserved() error { return nil }
 
@@ -51,7 +54,7 @@ func newSetup(t *testing.T, reporter *setupReporter) *ServerSetup {
 			t.Error(err)
 		}
 	})
-	setup, err := NewServerSetup(attest.Production, attest.BootEvidence{Document: []byte(`{"fixture":"synthetic boot record"}`), Inclusion: []byte(`{"fixture":"synthetic inclusion"}`)}, time.Minute, batcher, ingress.NewTurns())
+	setup, err := NewServerSetup(attest.Production, testBoot, time.Minute, batcher, ingress.NewTurns())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +80,13 @@ func TestSetupEstablishesReusableUniqueSession(t *testing.T) {
 				if !bytes.Equal(response[:6], []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || binary.BigEndian.Uint32(response[38:42]) != 60 {
 					t.Fatal("wrong setup metadata")
 				}
-				completed := channeltest.Complete(t, setup, response, server.boot.Document)
-				// The quoted evidence must commit this exact transcript and boot.
-				evidence, err := ref.ParseSessionEvidence(response[exchange.SetupPrefixBytes()+32+4:])
-				if err != nil || !bytes.Equal(evidence.Document, server.boot.Document) {
+				completed := channeltest.Complete(t, setup, response, testBoot)
+				// The evidence is the rest of the reply, and commits this exact transcript and boot.
+				evidence, err := ref.ParseSessionEvidence(response[exchange.SetupPrefixBytes()+32:])
+				if err != nil || evidence.BootSHA512 != testBoot {
 					t.Fatal("setup evidence differs", err)
 				}
-				leaf := ref.E2EELeaf(byte(attest.Production), sha512.Sum512(server.boot.Document), completed.Transcript)
+				leaf := ref.E2EELeaf(byte(attest.Production), testBoot, completed.Transcript)
 				if err := ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90])); err != nil {
 					t.Fatal(err)
 				}
@@ -174,9 +177,7 @@ func TestSetupAcceptsEachKeyExchangeByItsHeader(t *testing.T) {
 			t.Fatal(err)
 		}
 		session.Close()
-		prefix := exchange.SetupPrefixBytes()
-		evidence := int(binary.BigEndian.Uint32(response[prefix+32:]))
-		if session.keyExchange != byte(exchange) || !bytes.Equal(response[:6], []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) || len(response) != prefix+32+4+evidence {
+		if session.keyExchange != byte(exchange) || !bytes.Equal(response[:6], []byte{'S', 'T', 'G', 'S', byte(exchange), 2}) {
 			t.Fatalf("setup header %x got a reply of %d bytes", hello[:6], len(response))
 		}
 		// A hello of one key exchange under another's header fails before any quote.
@@ -236,13 +237,12 @@ func TestSetupConfigurationTakesWholeSecondsOfIdleTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = batcher.Close(context.Background()) })
-	boot := attest.BootEvidence{Document: []byte(`{}`), Inclusion: []byte(`{}`)}
 	for _, invalid := range []time.Duration{0, time.Second - 1, 1500 * time.Millisecond, (1 << 32) * time.Second} {
-		if _, err := NewServerSetup(attest.Production, boot, invalid, batcher, ingress.NewTurns()); err == nil {
+		if _, err := NewServerSetup(attest.Production, testBoot, invalid, batcher, ingress.NewTurns()); err == nil {
 			t.Fatalf("accepted an idle time of %v", invalid)
 		}
 	}
-	if _, err := NewServerSetup(attest.Production, boot, (1<<32-1)*time.Second, batcher, ingress.NewTurns()); err != nil {
+	if _, err := NewServerSetup(attest.Production, testBoot, (1<<32-1)*time.Second, batcher, ingress.NewTurns()); err != nil {
 		t.Fatal(err)
 	}
 }

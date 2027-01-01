@@ -80,8 +80,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 			t.Error(err)
 		}
 	})
-	boot := attest.BootEvidence{Document: []byte(`{"benchmark":"software only"}`), Inclusion: []byte(`{}`)}
-	issuer, err := attest.NewNativeIssuer(attest.Production, "gateway.test", boot, batcher)
+	issuer, err := attest.NewNativeIssuer(attest.Production, "gateway.test", testBoot, batcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +103,7 @@ func newDoSSetup(t testing.TB) *dosSetup {
 		t.Fatal("ClientHello capture failed", err)
 	}
 	probe.hello = slices.Clone(wire.output.Bytes())
-	probe.e2ee, err = NewServerSetup(attest.Production, boot, time.Minute, batcher, ingress.NewTurns())
+	probe.e2ee, err = NewServerSetup(attest.Production, testBoot, time.Minute, batcher, ingress.NewTurns())
 	if err != nil {
 		t.Fatal(err)
 	}

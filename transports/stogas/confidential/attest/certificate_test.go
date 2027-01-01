@@ -18,34 +18,17 @@ import (
 	ref "github.com/StogasAI/stogas/go/reference"
 )
 
-// A synthetic boot; this package checks binding and size, not hardware appraisal.
-func testBoot() BootEvidence {
-	return BootEvidence{Document: []byte(`{"boot":"native"}`), Inclusion: []byte(`{}`)}
-}
+// The digest of a synthetic boot; this package checks binding and size, not hardware appraisal.
+var testBoot = sha512.Sum512([]byte(`{"boot":"native"}`))
 
-// maximumBoot fills the evidence bound beside a full batch's longest proof.
-func maximumBoot(t *testing.T) BootEvidence {
-	t.Helper()
-	_, proofs, err := verifier.QuoteBatch(make([][64]byte, MaxBatchLeaves))
-	if err != nil {
-		t.Fatal(err)
-	}
-	platform := 1 + len("sev_snp")
-	document := MaxSessionEvidenceBytes - platform - 4 - snpReportSize - verifier.QuoteSignatureBytes - 2 - len(proofs[0]) - 4 - 4 - 1
-	return BootEvidence{Document: make([]byte, document), Inclusion: []byte{1}}
-}
-
-func TestNativeIssuerBindsActualTLSKeyAndCopiedBootEvidence(t *testing.T) {
-	boot := testBoot()
-	document := string(boot.Document)
+func TestNativeIssuerBindsActualTLSKeyAndBoot(t *testing.T) {
 	resources := &testReservations{limit: 1}
 	b := newTestBatcher(t, quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), resources)
 	defer b.Close(context.Background())
-	issuer, err := NewNativeIssuer(Production, "gateway.test", boot, b)
+	issuer, err := NewNativeIssuer(Production, "gateway.test", testBoot, b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	boot.Document[0] ^= 1 // constructor retains its own immutable boot snapshot
 	server, err := ConfigureTLS(&tls.Config{}, func() bool { return true }, issuer)
 	if err != nil {
 		t.Fatal(err)
@@ -72,10 +55,10 @@ func TestNativeIssuerBindsActualTLSKeyAndCopiedBootEvidence(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if string(evidence.Document) != document {
-				return errors.New("boot evidence changed")
+			if evidence.BootSHA512 != testBoot {
+				return errors.New("the certificate names another boot")
 			}
-			leaf := ref.TLSLeaf(byte(Production), sha512.Sum512(evidence.Document), [32]byte{1}, sha512.Sum512(certificate.RawSubjectPublicKeyInfo))
+			leaf := ref.TLSLeaf(byte(Production), testBoot, [32]byte{1}, sha512.Sum512(certificate.RawSubjectPublicKeyInfo))
 			return ref.VerifyBatchProof(leaf, evidence.Proof, [64]byte(evidence.Report[0x50:0x90]))
 		}
 		return errors.New("missing attestation")
@@ -99,36 +82,19 @@ func TestNativeIssuerBindsActualTLSKeyAndCopiedBootEvidence(t *testing.T) {
 	}
 }
 
-func TestNativeEvidenceSizeFitsTheLargestProof(t *testing.T) {
-	boot := maximumBoot(t)
-	if err := boot.CheckSize(); err != nil {
-		t.Fatal("rejected maximum evidence", err)
-	}
-	for _, changed := range []BootEvidence{
-		{Document: append(boot.Document, 0), Inclusion: boot.Inclusion},
-		{Inclusion: boot.Inclusion},
-		{Document: boot.Document},
-	} {
-		if changed.CheckSize() == nil {
-			t.Fatal("accepted oversized or incomplete evidence")
-		}
-	}
-}
-
-func TestLargestNativeCertificateFitsTLS(t *testing.T) {
-	// The issuer preflights a full batch path; a single handshake actually uses
-	// less proof space. Both must fit with the largest accepted DNS name.
-	boot := maximumBoot(t)
+// An SDK reads a certificate of at most 24 KiB. A handshake of a full batch carries the longest proof,
+// beside the longest DNS name here.
+func TestLargestNativeCertificateFitsTheClientsBound(t *testing.T) {
 	b := newTestBatcher(t, quoteFunc(func(_ context.Context, data [64]byte) ([]byte, error) { return testReport(data), nil }), &testReservations{limit: 1})
 	defer b.Close(context.Background())
 	hostname := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
-	issuer, err := NewNativeIssuer(Production, hostname, boot, b)
+	issuer, err := NewNativeIssuer(Production, hostname, testBoot, b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	certificate, err := issuer(context.Background(), [32]byte{1})
 	if err != nil {
-		t.Fatal("maximum native certificate cannot be sent", err)
+		t.Fatal(err)
 	}
 	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
 	if err != nil {
@@ -138,14 +104,14 @@ func TestLargestNativeCertificateFitsTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	extension, err := verifier.SessionEvidence(make([]byte, snpReportSize), new([verifier.QuoteSignatureBytes]byte), proofs[0], boot.Document, boot.Inclusion, true)
+	extension, err := verifier.SessionEvidence(make([]byte, snpReportSize), testBoot, new([verifier.QuoteSignatureBytes]byte), proofs[0], true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	leaf.ExtraExtensions = []pkix.Extension{{Id: cmwExtensionOID, Value: extension}}
 	certificate.Certificate[0], err = x509.CreateCertificate(rand.Reader, leaf, leaf, leaf.PublicKey, certificate.PrivateKey)
-	if err != nil || len(certificate.Certificate[0]) > MaxNativeCertificateBytes {
-		t.Fatal("full batch proof exceeded the TLS certificate limit", err)
+	if err != nil || len(certificate.Certificate[0]) > 24*1024 {
+		t.Fatalf("the longest proof makes a certificate of %d bytes: %v", len(certificate.Certificate[0]), err)
 	}
 	// Exercise the actual wire parser too, rather than only comparing constants.
 	config, err := ConfigureTLS(&tls.Config{}, func() bool { return true }, func(context.Context, [32]byte) (*tls.Certificate, error) { return certificate, nil })
@@ -174,7 +140,7 @@ func TestNativeTLSStillRequiresCertificatePrivateKeyPossession(t *testing.T) {
 // BenchmarkNativeTLSSigner measures one handshake's fresh signer: key generation,
 // the certificate signature and CertificateVerify, excluding X.509 and the quote.
 func BenchmarkNativeTLSSigner(b *testing.B) {
-	certificate, transcript := make([]byte, 60*1024), make([]byte, 130)
+	certificate, transcript := make([]byte, 16*1024), make([]byte, 130)
 	for b.Loop() {
 		key, err := newTLSSigner()
 		if err != nil {

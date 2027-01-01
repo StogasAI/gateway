@@ -7,7 +7,6 @@ import (
 	"time"
 
 	verifier "github.com/StogasAI/stogas/go"
-	"github.com/maximhq/bifrost/transports/stogas/confidential/attest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/identity"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/provision"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/readiness"
@@ -18,7 +17,7 @@ import (
 // A drain ends registration and renewal, while the gateway serves the connections that it has.
 type bootMaintenance struct {
 	evidence *currentEvidence
-	boot     attest.BootEvidence
+	archive  []byte // the boot's public file
 	certs    *identity.CertificateStore
 	client   provision.Client
 	hostname string
@@ -40,7 +39,7 @@ type bootMaintenance struct {
 }
 
 func (m *bootMaintenance) appraise(snapshot *verifier.EvidenceSnapshot, summary evidenceSummary) error {
-	checked, err := snapshot.VerifyLoggedBootAt(m.boot.Document, m.boot.Inclusion, m.evidence.now())
+	checked, err := snapshot.VerifyLoggedBootAt(m.archive, m.evidence.now())
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err != nil {
@@ -143,7 +142,7 @@ func (m *bootMaintenance) completeRegistration(ctx context.Context) error {
 	if terminal {
 		return nil
 	}
-	if err := m.client.CompleteBootRegistration(ctx, nodeID, m.boot, m.keys); err != nil {
+	if err := m.client.CompleteBootRegistration(ctx, nodeID, m.keys); err != nil {
 		return err
 	}
 	m.registrationComplete = true
@@ -186,7 +185,7 @@ func (m *bootMaintenance) renewCertificate(ctx context.Context, kind identity.Ki
 	if err != nil {
 		return false, err
 	}
-	response, err := m.client.RenewBootCertificate(ctx, nodeID, m.boot, csr, m.keys)
+	response, err := m.client.RenewBootCertificate(ctx, nodeID, csr, m.keys)
 	if err != nil || response.Status == "pending" {
 		return false, err
 	}

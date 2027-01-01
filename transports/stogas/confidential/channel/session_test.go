@@ -17,8 +17,8 @@ import (
 // independent client derives the root that the Rust core keeps.
 func testServerSession(t testing.TB, exchange ref.Exchange) (*ServerSession, *channeltest.Client) {
 	t.Helper()
-	setup, boot := channeltest.NewSetup(exchange), []byte("gateway channel test")
-	prepared, err := verifier.PrepareChannelSetup(1, 600, sha512.Sum512(boot), setup.Hello)
+	setup, boot := channeltest.NewSetup(exchange), sha512.Sum512([]byte("gateway channel test"))
+	prepared, err := verifier.PrepareChannelSetup(1, 600, boot, setup.Hello)
 	if err != nil {
 		t.Fatal(err)
 	}
