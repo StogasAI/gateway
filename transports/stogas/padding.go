@@ -38,14 +38,12 @@ func padProviderBody(body []byte) []byte {
 	return append(body, bytes.Repeat([]byte{' '}, size-len(body))...)
 }
 
-// SetFirstTokenWrite records when the write that sent a paced stream's first token ended. Any
-// other stream writes each event as it comes and passes the zero time.
-func (s *State) SetFirstTokenWrite(at time.Time) {
-	if at.IsZero() || s.FirstTokenAt.IsZero() {
-		return
+// clientGot is when the client got the first token and the first answer of its stream, and how long pacing held
+// that token, or nil for a stream without a pace. Any other stream sends each event as it comes.
+func (s *State) clientGot() (token, answer time.Time, pacing *processing.PacingMetrics) {
+	if s.Paced == nil || s.FirstTokenAt.IsZero() {
+		return s.FirstTokenAt, s.FirstAnswerAt, nil
 	}
-	s.pacing = &processing.PacingMetrics{FirstTokenDelayUS: processing.Microseconds(at.Sub(s.FirstTokenAt))}
-	if s.FinalEvent != nil {
-		s.FinalEvent.Processing.Pacing = s.pacing
-	}
+	token, answer = s.Paced(s.FirstTokenAt, s.FirstAnswerAt)
+	return token, answer, &processing.PacingMetrics{FirstTokenDelayUS: processing.Microseconds(token.Sub(s.FirstTokenAt))}
 }

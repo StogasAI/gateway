@@ -836,7 +836,7 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 		name               string
 		chunk              *schemas.BifrostStreamChunk
 		delivered          bool // whether the client gets an event of the chunk
-		first              bool // whether its events give the client the first token
+		first              bool // whether its events give the client the first token, which is the first answer here
 		observed, measured bool // afterwards
 	}{
 		{"nothing", nil, true, false, false, false},
@@ -848,8 +848,8 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 		{"the event that gives the text", created, true, true, true, true},
 		{"more text", text, true, false, true, true},
 	} {
-		if got := state.FirstTokenIn(step.chunk); got != step.first {
-			t.Fatalf("%s: gives the first token = %v, want %v", step.name, got, step.first)
+		if token, answer := state.Begins(step.chunk); token != step.first || answer != step.first {
+			t.Fatalf("%s: gives the first token = %v and the first answer = %v, want %v", step.name, token, answer, step.first)
 		}
 		state.ObserveStreamOutput(step.chunk, step.delivered)
 		if state.ProviderOutputObserved != step.observed || state.FirstTokenAt.IsZero() == step.measured || state.FirstAnswerAt.IsZero() == step.measured {
@@ -866,8 +866,8 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 		Type: schemas.ResponsesStreamResponseTypeReasoningSummaryTextDelta, Delta: new("Adding"),
 	}}
 	thinking := testState(&State{})
-	if !thinking.FirstTokenIn(summary) {
-		t.Fatal("readable reasoning does not give the first token")
+	if token, answer := thinking.Begins(summary); !token || answer {
+		t.Fatalf("readable reasoning gives the first token = %v and the first answer = %v", token, answer)
 	}
 	thinking.ObserveStreamOutput(summary, true)
 	read := thinking.FirstTokenAt
@@ -878,6 +878,9 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 	thinking.ObserveStreamOutput(summary, true)
 	if !thinking.FirstAnswerAt.IsZero() {
 		t.Fatal("more reasoning gave the first answer")
+	}
+	if token, answer := thinking.Begins(text); token || !answer {
+		t.Fatalf("text after reasoning gives the first token = %v and the first answer = %v", token, answer)
 	}
 	thinking.ObserveStreamOutput(text, true)
 	if thinking.FirstTokenAt != read || thinking.FirstAnswerAt.Sub(read) < 5*time.Millisecond {
@@ -894,18 +897,29 @@ func TestOutputStartsTheClockOnce(t *testing.T) {
 
 	// Output that arrives from the provider is no output that the client has.
 	arriving := testState(&State{})
-	for _, chunk := range []*schemas.BifrostStreamChunk{created, sealed, text} {
-		arriving.outputArrived(streamOutput(chunk))
-		if chunk == created && !arriving.FirstOutputAt.IsZero() {
-			t.Fatal("the response's start counts as output")
+	for _, step := range []struct {
+		name                  string
+		chunk                 *schemas.BifrostStreamChunk
+		output, token, answer bool // which of them have arrived afterwards
+	}{
+		{"the response's start", created, false, false, false}, {"encrypted reasoning", sealed, true, false, false},
+		{"readable reasoning", summary, true, true, false}, {"text", text, true, true, true},
+	} {
+		arriving.outputArrived(streamOutput(step.chunk))
+		if output, token, answer := !arriving.FirstOutputAt.IsZero(), !arriving.tokenArrivedAt.IsZero(), !arriving.answerArrivedAt.IsZero(); output != step.output || token != step.token || answer != step.answer {
+			t.Fatalf("after %s, output has arrived = %v, a token = %v and an answer = %v", step.name, output, token, answer)
 		}
+		time.Sleep(time.Millisecond)
+	}
+	if !arriving.FirstOutputAt.Before(arriving.tokenArrivedAt) || !arriving.tokenArrivedAt.Before(arriving.answerArrivedAt) {
+		t.Fatalf("the first output arrived at %v, the first token at %v and the first answer at %v", arriving.FirstOutputAt, arriving.tokenArrivedAt, arriving.answerArrivedAt)
 	}
 	if arriving.FirstOutputAt.IsZero() || arriving.LastOutputAt.Before(arriving.FirstOutputAt) || arriving.ProviderOutputObserved || !arriving.FirstTokenAt.IsZero() {
 		t.Fatalf("arriving output: first %v, last %v, observed %v, first token %v", arriving.FirstOutputAt, arriving.LastOutputAt, arriving.ProviderOutputObserved, arriving.FirstTokenAt)
 	}
-	first := arriving.FirstOutputAt
+	first := [3]time.Time{arriving.FirstOutputAt, arriving.tokenArrivedAt, arriving.answerArrivedAt}
 	arriving.outputArrived(answerOutput)
-	if arriving.FirstOutputAt != first {
+	if first != [3]time.Time{arriving.FirstOutputAt, arriving.tokenArrivedAt, arriving.answerArrivedAt} {
 		t.Fatal("later output moved the first")
 	}
 }

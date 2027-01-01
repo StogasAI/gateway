@@ -12,10 +12,11 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-// outputKind is what a part of a reply gives the client. Output of any kind ends a stream's time
-// to first chunk when it arrives from the provider, restarts the policy's output idle limit and
-// marks the provider's call as one that had output. Once the client has it, the first step or answer
-// ends the time to first token, and the first answer the time to first answer token.
+// outputKind is what a part of a reply gives the client. Output of any kind ends the time to first
+// chunk of a stream's provider call when it arrives, restarts the policy's output idle limit and marks
+// the call as one that had output. The first step or answer ends the time to first token, and the first
+// answer the time to first answer token: the call's when it arrives, and the request's once the client
+// has it.
 //
 // These functions read what an event holds. They look at its type only to tell a step from an answer
 // and a call from its result, so an event or item that the gateway does not know counts too
@@ -71,26 +72,26 @@ type OutputTimes struct {
 	// FirstOutputAt and LastOutputAt are when the first and the latest output arrived from the provider,
 	// whether or not the client gets it.
 	FirstOutputAt, LastOutputAt time.Time
-	// FirstTokenAt is when the client's stream accepted the first step or answer of the model, and
-	// FirstAnswerAt its first answer, which follows any reasoning, whether or not the client can read it, and
-	// any hosted tools. Both come after all of the gateway's work, retries, the provider's time and any
-	// backpressure before them.
+	// tokenArrivedAt is when the first step or answer of the model arrived from the provider, and answerArrivedAt its
+	// first answer, which follows any reasoning, whether or not the client can read it, and any hosted tools.
+	tokenArrivedAt, answerArrivedAt time.Time
+	// FirstTokenAt and FirstAnswerAt are when the client's stream accepted the same two. They come after all of the
+	// gateway's work, retries, the provider's time and any backpressure before them.
 	FirstTokenAt, FirstAnswerAt time.Time
 	// RedactedAt is when the redactions of a reply let go of the output that the client gets next, and zero in a
-	// stream without any. firstTokenArrivedAt is when the first step or answer arrived from the provider, and
-	// firstTokenRedactedAt when the redactions let go of it.
-	RedactedAt                                time.Time
-	firstTokenArrivedAt, firstTokenRedactedAt time.Time
+	// stream without any. tokenRedactedAt is when they let go of the first step or answer.
+	RedactedAt, tokenRedactedAt time.Time
 	// ProviderOutputObserved says that the client had output of the last provider call.
 	ProviderOutputObserved bool
 	// unsent is the output of the chunks that gave the client no event yet (ObserveStreamOutput).
 	unsent outputKind
 }
 
-// FirstTokenIn reports whether the events of a chunk give the client the first step or answer of
-// the model, which ObserveStreamOutput times.
-func (t *OutputTimes) FirstTokenIn(chunk *schemas.BifrostStreamChunk) bool {
-	return t.FirstTokenAt.IsZero() && max(t.unsent, streamOutput(chunk)) >= stepOutput
+// Begins reports whether the events of a chunk give the client the first step or answer of the model, and its first
+// answer, which ObserveStreamOutput times.
+func (t *OutputTimes) Begins(chunk *schemas.BifrostStreamChunk) (token, answer bool) {
+	kind := max(t.unsent, streamOutput(chunk))
+	return kind >= stepOutput && t.FirstTokenAt.IsZero(), kind == answerOutput && t.FirstAnswerAt.IsZero()
 }
 
 // Beginnings are the two moments of a stream that its client waits for: the first step or answer of the model, and its
@@ -122,7 +123,7 @@ func (t *OutputTimes) ObserveStreamOutput(chunk *schemas.BifrostStreamChunk, del
 	// One reading keeps the first token at or before the first answer.
 	now := time.Now()
 	if t.unsent >= stepOutput && t.FirstTokenAt.IsZero() {
-		t.FirstTokenAt, t.firstTokenRedactedAt = now, t.RedactedAt
+		t.FirstTokenAt, t.tokenRedactedAt = now, t.RedactedAt
 	}
 	if t.unsent == answerOutput && t.FirstAnswerAt.IsZero() {
 		t.FirstAnswerAt = now
@@ -177,19 +178,22 @@ func (t *OutputTimes) outputArrived(kind outputKind) {
 	if t.FirstOutputAt.IsZero() {
 		t.FirstOutputAt = t.LastOutputAt
 	}
-	if kind >= stepOutput && t.firstTokenArrivedAt.IsZero() {
-		t.firstTokenArrivedAt = t.LastOutputAt
+	if kind >= stepOutput && t.tokenArrivedAt.IsZero() {
+		t.tokenArrivedAt = t.LastOutputAt
+	}
+	if kind == answerOutput && t.answerArrivedAt.IsZero() {
+		t.answerArrivedAt = t.LastOutputAt
 	}
 }
 
 // firstTokenHolds are how long the redactions of a reply held the first token of a stream, and what came after them,
 // which is the services that check it.
 func (t *OutputTimes) firstTokenHolds() (redactions, services time.Duration) {
-	if t.FirstTokenAt.IsZero() || t.firstTokenArrivedAt.IsZero() {
+	if t.FirstTokenAt.IsZero() || t.tokenArrivedAt.IsZero() {
 		return 0, 0
 	}
-	redacted := cmp.Or(t.firstTokenRedactedAt, t.firstTokenArrivedAt)
-	return redacted.Sub(t.firstTokenArrivedAt), t.FirstTokenAt.Sub(redacted)
+	redacted := cmp.Or(t.tokenRedactedAt, t.tokenArrivedAt)
+	return redacted.Sub(t.tokenArrivedAt), t.FirstTokenAt.Sub(redacted)
 }
 
 // streamOutput is the output of one chunk of a provider's stream.

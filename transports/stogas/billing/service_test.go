@@ -588,7 +588,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
 		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeMLKEM1024X448SNTRUP1277, ClientCountry: location.Unknown, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
-		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count},
+		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
 		Processing: processing.Metrics{TextExtraction: &processing.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
 			Redaction: &processing.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,
@@ -663,7 +663,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			// The catalog's IDs have at most 128 characters.
 			Deployment: NullableString(strings.Repeat("d", 128)),
 			Provider:   NullableString(plain(maxProviderNameBytes)), Status: "context_length_exceeded", StatusCode: &status, ErrorCode: NullableString(strings.Repeat("e", outcome.MaxCodeBytes)),
-			StartMS: count, LatencyMS: count,
+			StartMS: count, LatencyMS: count, TTFCMS: &count, TTFTMS: &count, TTFATMS: &count,
 			OutputObserved: true, ProviderRequestID: NullableString(plain(maxProviderRequestIDBytes)), ProviderResponseID: NullableString(plain(maxProviderResponseIDBytes)),
 			ProviderModel: NullableString(plain(maxProviderModelBytes)), FinishReason: NullableString(plain(maxProviderReasonBytes)),
 			ProviderAttestation: map[string]string{

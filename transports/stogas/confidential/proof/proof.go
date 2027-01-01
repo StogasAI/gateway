@@ -47,6 +47,9 @@ type ProviderAttempt struct {
 	ErrorCode                billing.NullableString `json:"error_code"`
 	StartMS                  uint32                 `json:"start_ms"`
 	LatencyMS                uint32                 `json:"latency_ms"`
+	TTFCMS                   *uint32                `json:"ttfc_ms"`
+	TTFTMS                   *uint32                `json:"ttft_ms"`
+	TTFATMS                  *uint32                `json:"ttfat_ms"`
 	OutputObserved           bool                   `json:"output_observed"`
 	ProviderRequestID        billing.NullableString `json:"provider_request_id"`
 	ProviderResponseID       billing.NullableString `json:"provider_response_id"`
@@ -63,7 +66,6 @@ type Performance struct {
 	TotalMS         uint32  `json:"total_ms"`
 	GatewayUS       uint32  `json:"gateway_us"`
 	RateLimitWaitMS uint32  `json:"rate_limit_wait_ms"`
-	TTFCMS          *uint32 `json:"ttfc_ms"`
 	TTFTMS          *uint32 `json:"ttft_ms"`
 	TTFATMS         *uint32 `json:"ttfat_ms"`
 }
@@ -76,7 +78,7 @@ func Select(event *billing.RequestEvent) Metadata {
 		ProviderAttempts: make([]ProviderAttempt, len(event.ProviderAttempts)),
 		Performance: Performance{
 			TotalMS: event.Performance.TotalMS, GatewayUS: event.Performance.GatewayUS, RateLimitWaitMS: event.Performance.RateLimitWaitMS,
-			TTFCMS: event.Performance.TTFCMS, TTFTMS: event.Performance.TTFTMS, TTFATMS: event.Performance.TTFATMS,
+			TTFTMS: event.Performance.TTFTMS, TTFATMS: event.Performance.TTFATMS,
 		},
 		Usage: event.Usage, GatewayVersion: event.GatewayVersion,
 	}
@@ -87,7 +89,8 @@ func Select(event *billing.RequestEvent) Metadata {
 		metadata.ProviderAttempts[index] = ProviderAttempt{
 			CatalogChainHash: attempt.CatalogChainHash, ResolvedCatalogChainHash: attempt.ResolvedCatalogChainHash,
 			Provider: attempt.Provider, Deployment: attempt.Deployment, Status: attempt.Status, StatusCode: attempt.StatusCode, ErrorCode: attempt.ErrorCode,
-			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS, OutputObserved: attempt.OutputObserved,
+			StartMS: attempt.StartMS, LatencyMS: attempt.LatencyMS,
+			TTFCMS: attempt.TTFCMS, TTFTMS: attempt.TTFTMS, TTFATMS: attempt.TTFATMS, OutputObserved: attempt.OutputObserved,
 			ProviderRequestID: attempt.ProviderRequestID, ProviderResponseID: attempt.ProviderResponseID,
 			ProviderModel:       attempt.ProviderModel,
 			ProviderAttestation: attempt.ProviderAttestation, FinishReason: attempt.FinishReason,
@@ -141,7 +144,7 @@ type Object struct {
 
 // validPerformance reports whether each time on the request clock falls within the request.
 func validPerformance(performance Performance) bool {
-	for _, at := range []*uint32{performance.TTFCMS, performance.TTFTMS, performance.TTFATMS} {
+	for _, at := range []*uint32{performance.TTFTMS, performance.TTFATMS} {
 		if at != nil && *at > performance.TotalMS {
 			return false
 		}

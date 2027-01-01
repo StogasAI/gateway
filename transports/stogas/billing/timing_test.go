@@ -10,7 +10,7 @@ import (
 
 // Whatever the clock readings, a record keeps its calls in order within the request, with provider
 // time from the start of the first call to the end of the last, the rate limit wait before the
-// first call, a stream's first chunk inside the calls, its first token and first answer token
+// first call, what arrived first of a stream inside its call, what its client got first
 // within the request, and the gateway's own time within the time outside the calls.
 func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 	startedAt := time.Now().Add(-time.Second)
@@ -26,7 +26,7 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 	}
 	for range 20000 {
 		input := EventInput{
-			StartedAt: startedAt, RateLimitWait: readings[rng.IntN(len(readings))], FirstOutputAt: reading(),
+			StartedAt: startedAt, RateLimitWait: readings[rng.IntN(len(readings))],
 			FirstTokenAt: reading(), FirstAnswerAt: reading(),
 			ProcessingTimeOutsideCalls: readings[rng.IntN(len(readings))], ResponseReadyAt: reading(),
 		}
@@ -35,7 +35,9 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 			input.RequestType = string(schemas.ChatCompletionStreamRequest)
 		}
 		for range rng.IntN(4) {
-			input.ProviderAttempts = append(input.ProviderAttempts, ProviderAttemptInput{StartedAt: reading(), CompletedAt: reading()})
+			input.ProviderAttempts = append(input.ProviderAttempts, ProviderAttemptInput{
+				StartedAt: reading(), CompletedAt: reading(), FirstOutputAt: reading(), FirstTokenAt: reading(), FirstAnswerAt: reading(),
+			})
 		}
 		event := mustNewRequestEvent(t, input)
 		timing, attempts := event.Performance, event.ProviderAttempts
@@ -45,6 +47,11 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 			if end > timing.TotalMS || (index > 0 && attempt.StartMS < attempts[index-1].StartMS) {
 				t.Fatalf("calls leave the request or its order: %+v in %d ms", attempts, timing.TotalMS)
 			}
+			for _, arrived := range []*uint32{attempt.TTFCMS, attempt.TTFTMS, attempt.TTFATMS} {
+				if arrived != nil && (!stream || *arrived > attempt.LatencyMS) {
+					t.Fatalf("output arrived %d ms after the start of a call of a stream %v: %+v", *arrived, stream, attempt)
+				}
+			}
 		}
 		firstStart := timing.TotalMS
 		if len(attempts) > 0 {
@@ -52,9 +59,6 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 		}
 		if timing.RateLimitWaitMS > firstStart {
 			t.Fatalf("rate limit wait %d ends after the first call starts at %d", timing.RateLimitWaitMS, firstStart)
-		}
-		if chunk := timing.TTFCMS; chunk != nil && (!stream || len(attempts) == 0 || *chunk < firstStart || *chunk > end) {
-			t.Fatalf("first chunk %d of a stream %v lies outside the calls %+v", *chunk, stream, attempts)
 		}
 		for _, measured := range []*uint32{timing.TTFTMS, timing.TTFATMS} {
 			if measured != nil && (!stream || *measured > timing.TotalMS) {
@@ -70,17 +74,16 @@ func TestProviderTimingFitsTheRequestForEveryClockReading(t *testing.T) {
 
 // Preparation occupies [0,20), a failed call [20,120), the wait before the next call [120,150),
 // that call [150,335) and finalization until the response is ready at 380 ms. Provider time
-// includes the wait, and a stream's first chunk keeps its place on the request clock. The gateway's
-// own time is the time outside the calls without the rate limit's wait and the processing's time
-// there. A response that is not streamed arrives whole when its call ends, so its record has no
-// first chunk, token or answer token.
+// includes the wait. What arrived first of a stream counts from the start of its call, and what the client
+// got first from the request's. The gateway's own time is the time outside the calls without the rate
+// limit's wait and the processing's time there. A response that is not streamed arrives whole when its
+// call ends, so its record has no first chunk, token or answer token.
 func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 	startedAt := time.Now().Add(-400 * time.Millisecond)
 	input := EventInput{
 		RequestType:   string(schemas.ChatCompletionStreamRequest),
 		StartedAt:     startedAt,
 		RateLimitWait: 15 * time.Millisecond,
-		FirstOutputAt: startedAt.Add(160 * time.Millisecond),
 		FirstTokenAt:  startedAt.Add(170 * time.Millisecond),
 		FirstAnswerAt: startedAt.Add(250 * time.Millisecond),
 		// 2 ms before the first call and 1 ms after the last.
@@ -88,15 +91,21 @@ func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 		ResponseReadyAt:            startedAt.Add(380 * time.Millisecond),
 		ProviderAttempts: []ProviderAttemptInput{
 			{StartedAt: startedAt.Add(20 * time.Millisecond), CompletedAt: startedAt.Add(120 * time.Millisecond)},
-			{StartedAt: startedAt.Add(150 * time.Millisecond), CompletedAt: startedAt.Add(335 * time.Millisecond)},
+			{
+				StartedAt: startedAt.Add(150 * time.Millisecond), CompletedAt: startedAt.Add(335 * time.Millisecond),
+				FirstOutputAt: startedAt.Add(160 * time.Millisecond), FirstTokenAt: startedAt.Add(165 * time.Millisecond), FirstAnswerAt: startedAt.Add(240 * time.Millisecond),
+			},
 		},
 	}
 	event := mustNewRequestEvent(t, input)
 	timing := event.Performance
 	calls := event.ProviderAttempts
-	if calls[0].StartMS != 20 || calls[1].StartMS+calls[1].LatencyMS != 335 || timing.RateLimitWaitMS != 15 || timing.TTFCMS == nil || *timing.TTFCMS != 160 ||
+	if calls[0].StartMS != 20 || calls[1].StartMS+calls[1].LatencyMS != 335 || timing.RateLimitWaitMS != 15 ||
 		*timing.TTFTMS != 170 || *timing.TTFATMS != 250 {
-		t.Fatalf("calls %+v and timing %+v, want calls from 20 ms to 335 ms, a 15 ms wait and first chunk, token and answer at 160, 170 and 250 ms", calls, timing)
+		t.Fatalf("calls %+v and timing %+v, want calls from 20 ms to 335 ms, a 15 ms wait and first token and answer at 170 and 250 ms", calls, timing)
+	}
+	if calls[0].TTFCMS != nil || calls[1].TTFCMS == nil || *calls[1].TTFCMS != 10 || *calls[1].TTFTMS != 15 || *calls[1].TTFATMS != 90 {
+		t.Fatalf("calls %+v, want first chunk, token and answer of the second after 10, 15 and 90 ms", calls)
 	}
 	// (20 - 15) + (380 - 335) - 3 ms
 	if timing.GatewayUS != 47000 {
@@ -109,7 +118,8 @@ func TestProviderTimeSpansTheCallsOnTheRequestClock(t *testing.T) {
 		t.Fatalf("a first token before the request and an answer after it have times %+v, want none and the whole %d ms", timing, timing.TotalMS)
 	}
 	input.RequestType = string(schemas.ChatCompletionRequest)
-	if timing := mustNewRequestEvent(t, input).Performance; timing.TTFCMS != nil || timing.TTFTMS != nil || timing.TTFATMS != nil {
-		t.Fatalf("a response that was not streamed has times %+v, want none", timing)
+	event = mustNewRequestEvent(t, input)
+	if timing, call := event.Performance, event.ProviderAttempts[1]; timing.TTFTMS != nil || timing.TTFATMS != nil || call.TTFCMS != nil || call.TTFTMS != nil || call.TTFATMS != nil {
+		t.Fatalf("a response that was not streamed has times %+v and a call with %+v, want none", timing, call)
 	}
 }

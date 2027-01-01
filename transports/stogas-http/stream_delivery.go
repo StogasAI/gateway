@@ -65,8 +65,6 @@ type streamDelivery struct {
 	sentBytes int
 	// opened is the response that a Responses stream has told its client of.
 	opened openedResponse
-	// paced says that a policy paces the stream.
-	paced bool
 
 	wait            *responseDeadline
 	waitContext     context.Context
@@ -144,9 +142,11 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		server: s, run: run, state: state, request: run.request, call: run.request, memory: memory, pending: pending,
 		chat: state.Resolution.Route == catalog.RouteChat, usage: clientRequestedChatStreamUsage(state),
 		heldMemory: memory.newRetainedLease(downstreamDeliveryMemory),
-		reader:     newSSEStreamReader(memory.newRetainedLease(downstreamDeliveryMemory)),
-		paced:      ctx.pacing.IntervalMilliseconds > 0,
+		reader:     newSSEStreamReader(memory.newRetainedLease(downstreamDeliveryMemory), time.Duration(ctx.pacing.IntervalMilliseconds)*time.Millisecond),
 		wait:       ctx.responseWait, waitContext: ctx.responseWait.deliveryContext(run.request), stopObservation: ctx.stopClientObservation,
+	}
+	if d.reader.pacing > 0 {
+		state.Paced = d.reader.paced
 	}
 	if pending == nil {
 		d.call = started.ctx
@@ -163,7 +163,6 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 		s.writeFailure(ctx, state, failure)
 	}
 	if !connected {
-		d.reader.delivered()
 		return nil
 	}
 	ctx.writer.Header().Set("Content-Type", "text/event-stream")
@@ -200,15 +199,6 @@ func (d *streamDelivery) serve(started providerStreamStart, open providerCall[st
 	defer d.proof.Close()
 	defer d.heldMemory.release()
 	defer func() { d.server.finalizeState(d.run, d.call, d.memory) }()
-	// The record states how long pacing held the first token, which is known when the last
-	// write ends. That write has the deadline of every write, so a client cannot hold the
-	// record back.
-	defer func() {
-		if d.paced {
-			<-d.reader.sent
-			d.state.SetFirstTokenWrite(d.reader.firstTokenWrittenAt)
-		}
-	}()
 	defer func() { finishProviderStream(d.run.cancel, d.pending, d.stream) }()
 	defer d.dropParts()
 	// Finish downstream delivery independently of provider teardown. Provider
@@ -623,7 +613,8 @@ func (d *streamDelivery) deliver(provider *schemas.BifrostStreamChunk, chunks []
 		return
 	}
 	events := clientStreamEvents(d.state, chunks, d.usage)
-	delivered, firstToken := false, d.state.FirstTokenIn(provider)
+	delivered, begins := false, [2]bool{}
+	begins[0], begins[1] = d.state.Begins(provider)
 	for index, event := range events {
 		encoded, failure := d.encode(event)
 		if failure != nil {
@@ -649,7 +640,7 @@ func (d *streamDelivery) deliver(provider *schemas.BifrostStreamChunk, chunks []
 			d.finish(frame)
 			return
 		}
-		if d.send(sseStreamEvent{data: frame, firstToken: firstToken, last: endsStream(event)}) {
+		if d.send(sseStreamEvent{data: frame, begins: begins, last: endsStream(event)}) {
 			delivered = true
 			d.opened.told(event.responses)
 		}

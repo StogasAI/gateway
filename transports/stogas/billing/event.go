@@ -46,12 +46,12 @@ type EventInput struct {
 	Processing         processing.Metrics
 	ProviderAttempts   []ProviderAttemptInput
 	RateLimitWait      time.Duration
-	// FirstOutputAt is when the provider's first output arrived, and FirstTokenAt and FirstAnswerAt when
-	// the client had the first that the model wrote and its first answer. Each is zero without one.
-	FirstOutputAt, FirstTokenAt, FirstAnswerAt time.Time
-	CacheReadSavingsUSD                        *string
-	CacheWriteOverheadUSD                      *string
-	RequestType                                string
+	// FirstTokenAt and FirstAnswerAt are when the client got the first that the model wrote and its first answer,
+	// after everything that held them. Each is zero without one.
+	FirstTokenAt, FirstAnswerAt time.Time
+	CacheReadSavingsUSD         *string
+	CacheWriteOverheadUSD       *string
+	RequestType                 string
 	// Interface is the interface that the client called, where RequestType names another: a
 	// Messages request runs as a Responses request.
 	Interface     string
@@ -76,10 +76,13 @@ type ProviderAttemptInput struct {
 	DroppedParams            []string
 	CappedParams             []string
 	// DataHandling is the JSON of the attempt's data handling in the catalog's form, or nil.
-	DataHandling   json.RawMessage
-	StartedAt      time.Time
-	CompletedAt    time.Time
-	OutputObserved bool
+	DataHandling json.RawMessage
+	StartedAt    time.Time
+	CompletedAt  time.Time
+	// FirstOutputAt is when the first output of any kind arrived from the call, FirstTokenAt when the first
+	// that the model wrote and a client can read did, and FirstAnswerAt when its first answer did.
+	FirstOutputAt, FirstTokenAt, FirstAnswerAt time.Time
+	OutputObserved                             bool
 	// Refusal is set when the reply carries refusal content, which its finish reason need not
 	// show.
 	Refusal bool
@@ -153,7 +156,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	if err != nil {
 		return RequestEvent{}, err
 	}
-	providerAttempts := requestProviderAttempts(input, startedAt, totalTimeMS)
+	providerAttempts := requestProviderAttempts(input, stream, startedAt, totalTimeMS)
 	if len(providerAttempts) == 0 {
 		// A request that reached no provider used nothing. Settlement rejects a
 		// cost or meters without an attempt, including request-side counts.
@@ -201,9 +204,8 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 			TotalMS:         totalTimeMS,
 			GatewayUS:       requestGatewayTime(input, startedAt, finishedAt),
 			RateLimitWaitMS: requestRateLimitWait(input.RateLimitWait, providerAttempts, totalTimeMS),
-			TTFCMS:          requestTTFC(input, stream, startedAt, providerAttempts),
-			TTFTMS:          streamTime(input.FirstTokenAt, stream, startedAt, totalTimeMS),
-			TTFATMS:         streamTime(input.FirstAnswerAt, stream, startedAt, totalTimeMS),
+			TTFTMS:          timeTo(input.FirstTokenAt, stream, startedAt, totalTimeMS),
+			TTFATMS:         timeTo(input.FirstAnswerAt, stream, startedAt, totalTimeMS),
 			ToolCalls:       requestToolCalls(input.ToolCalls, startedAt, totalTimeMS),
 			AnsweredCalls:   requestAnsweredCalls(input.AnsweredCallIDs),
 		},
@@ -238,26 +240,14 @@ func orEmpty[T any](list []T) []T {
 	return list
 }
 
-// requestTTFC places the provider's first output on the request clock, within the provider calls:
-// the time to first chunk. A response that is not streamed arrives whole, when its last call ends,
-// so only a stream records it.
-func requestTTFC(input EventInput, stream bool, startedAt time.Time, attempts []ProviderAttempt) *uint32 {
-	if !stream || input.FirstOutputAt.IsZero() || len(attempts) == 0 || input.FirstOutputAt.Before(input.ProviderAttempts[0].StartedAt) {
-		return nil
-	}
-	last := attempts[len(attempts)-1]
-	value := min(uint32Duration(input.FirstOutputAt.Sub(startedAt)), last.StartMS+last.LatencyMS)
-	return &value
-}
-
-// streamTime places the moment when the client had a part of a stream on the request clock. A
-// response that is not streamed has none, and neither does one that a wall clock which moved back
-// puts before the request.
-func streamTime(at time.Time, stream bool, startedAt time.Time, totalTimeMS uint32) *uint32 {
+// timeTo is how long after the start of a request or a provider call a part of its stream came, at most as long as
+// the whole took. A response that is not streamed arrives whole, when its last call ends, so it has none, and
+// neither does one that a wall clock which moved back puts before the start.
+func timeTo(at time.Time, stream bool, startedAt time.Time, tookMS uint32) *uint32 {
 	if !stream || at.IsZero() || at.Before(startedAt) {
 		return nil
 	}
-	return new(min(uint32Duration(at.Sub(startedAt)), totalTimeMS))
+	return new(min(uint32Duration(at.Sub(startedAt)), tookMS))
 }
 
 // requestGatewayTime is the gateway's own time: the time before the first provider call and after
@@ -298,13 +288,14 @@ func catalogVersion(value uint64) *uint64 {
 	return &value
 }
 
-func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS uint32) []ProviderAttempt {
+func requestProviderAttempts(input EventInput, stream bool, startedAt time.Time, totalTimeMS uint32) []ProviderAttempt {
 	attempts := make([]ProviderAttempt, len(input.ProviderAttempts))
 	// Calls follow each other, so a start never precedes the previous call's start.
 	var previousStartMS uint32
 	for index, observed := range input.ProviderAttempts {
 		startMS := max(min(uint32Duration(observed.StartedAt.Sub(startedAt)), totalTimeMS), previousStartMS)
 		previousStartMS = startMS
+		latencyMS := min(uint32Duration(observed.CompletedAt.Sub(observed.StartedAt)), totalTimeMS-startMS)
 		attempts[index] = ProviderAttempt{
 			Provider:                 NullableString(boundedTelemetryValue(observed.Provider, maxProviderNameBytes)),
 			Deployment:               NullableString(observed.Deployment),
@@ -314,7 +305,10 @@ func requestProviderAttempts(input EventInput, startedAt time.Time, totalTimeMS 
 			StatusCode:               answerStatus(observed.Upstream.Status),
 			ErrorCode:                NullableString(outcome.Code(observed.Error)),
 			StartMS:                  startMS,
-			LatencyMS:                min(uint32Duration(observed.CompletedAt.Sub(observed.StartedAt)), totalTimeMS-startMS),
+			LatencyMS:                latencyMS,
+			TTFCMS:                   timeTo(observed.FirstOutputAt, stream, observed.StartedAt, latencyMS),
+			TTFTMS:                   timeTo(observed.FirstTokenAt, stream, observed.StartedAt, latencyMS),
+			TTFATMS:                  timeTo(observed.FirstAnswerAt, stream, observed.StartedAt, latencyMS),
 			OutputObserved:           observed.OutputObserved,
 			ProviderRequestID:        NullableString(boundedTelemetryValue(observed.Upstream.RequestID, maxProviderRequestIDBytes)),
 			ProviderResponseID:       NullableString(providerResponseID(observed.Response)),

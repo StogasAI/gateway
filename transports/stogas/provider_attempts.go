@@ -170,6 +170,7 @@ func (s *State) providerAttemptInputs() []billing.ProviderAttemptInput {
 	}
 	last := &attempts[len(attempts)-1]
 	last.OutputObserved = s.ProviderOutputObserved
+	last.FirstOutputAt, last.FirstTokenAt, last.FirstAnswerAt = s.FirstOutputAt, s.tokenArrivedAt, s.answerArrivedAt
 	if s.Response != nil {
 		last.Response = s.Response
 	}

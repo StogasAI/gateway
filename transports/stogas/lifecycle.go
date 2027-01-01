@@ -279,6 +279,9 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		cacheSavings = projectedUSD(state, "cache_read_savings", cacheReadSavingsUSD)
 		cacheWriteOverhead = projectedUSD(state, "cache_write_overhead", cacheWriteOverheadUSD)
 	}
+	firstToken, firstAnswer, pacing := state.clientGot()
+	processed := state.processingMetrics()
+	processed.Pacing = pacing
 	input := gatewaybilling.EventInput{
 		Arrival:               state.Arrival,
 		UpstreamCostUSD:       state.UpstreamCostUSD,
@@ -289,12 +292,11 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		ReportOnlyRefusals:    state.ReportOnlyRefusals,
 		SkippedCandidates:     state.SkippedCandidates,
 		Meters:                metersForState(state),
-		Processing:            state.processingMetrics(),
+		Processing:            processed,
 		ProviderAttempts:      state.providerAttemptInputs(),
 		RateLimitWait:         state.RateLimitWait,
-		FirstOutputAt:         state.FirstOutputAt,
-		FirstTokenAt:          state.FirstTokenAt,
-		FirstAnswerAt:         state.FirstAnswerAt,
+		FirstTokenAt:          firstToken,
+		FirstAnswerAt:         firstAnswer,
 		CacheReadSavingsUSD:   cacheSavings,
 		CacheWriteOverheadUSD: cacheWriteOverhead,
 		RequestType:           string(state.Resolution.RequestType),

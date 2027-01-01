@@ -22,21 +22,26 @@ import (
 // ReservedCapacity is true when the provider reported that capacity which the credential's account
 // reserved ran the call, which the account paid for ahead.
 type ProviderAttempt struct {
-	CatalogChainHash         NullableString    `json:"catalog_chain_hash"`
-	ResolvedCatalogChainHash NullableString    `json:"resolved_catalog_chain_hash"`
-	Provider                 NullableString    `json:"provider"`
-	Deployment               NullableString    `json:"deployment"`
-	Status                   string            `json:"status"`
-	StatusCode               *int              `json:"status_code"`
-	ErrorCode                NullableString    `json:"error_code"`
-	StartMS                  uint32            `json:"start_ms"`
-	LatencyMS                uint32            `json:"latency_ms"`
-	OutputObserved           bool              `json:"output_observed"`
-	ProviderRequestID        NullableString    `json:"provider_request_id"`
-	ProviderResponseID       NullableString    `json:"provider_response_id"`
-	ProviderModel            NullableString    `json:"provider_model"`
-	ProviderAttestation      map[string]string `json:"provider_attestation"`
-	FinishReason             NullableString    `json:"finish_reason"`
+	CatalogChainHash         NullableString `json:"catalog_chain_hash"`
+	ResolvedCatalogChainHash NullableString `json:"resolved_catalog_chain_hash"`
+	Provider                 NullableString `json:"provider"`
+	Deployment               NullableString `json:"deployment"`
+	Status                   string         `json:"status"`
+	StatusCode               *int           `json:"status_code"`
+	ErrorCode                NullableString `json:"error_code"`
+	StartMS                  uint32         `json:"start_ms"`
+	LatencyMS                uint32         `json:"latency_ms"`
+	// TTFCMS, TTFTMS and TTFATMS are how long after the call's start a stream's first output of any kind, its first
+	// token and its first answer token arrived. Each is null without a stream or without such output.
+	TTFCMS              *uint32           `json:"ttfc_ms"`
+	TTFTMS              *uint32           `json:"ttft_ms"`
+	TTFATMS             *uint32           `json:"ttfat_ms"`
+	OutputObserved      bool              `json:"output_observed"`
+	ProviderRequestID   NullableString    `json:"provider_request_id"`
+	ProviderResponseID  NullableString    `json:"provider_response_id"`
+	ProviderModel       NullableString    `json:"provider_model"`
+	ProviderAttestation map[string]string `json:"provider_attestation"`
+	FinishReason        NullableString    `json:"finish_reason"`
 	// DroppedParams names, in order, what the deployment got the request without
 	// (catalog.ResolvedRequest.DroppedParams), and is an empty list when it got everything.
 	DroppedParams []string `json:"dropped_params"`
@@ -94,10 +99,9 @@ type RequestPerformance struct {
 	// RateLimitWaitMS is how long the platform request rate held the first
 	// provider call, which starts when the wait ends.
 	RateLimitWaitMS uint32 `json:"rate_limit_wait_ms"`
-	// TTFCMS is when the provider's first output arrived, TTFTMS when the client had the first that
-	// the model wrote, which can be reasoning or a hosted tool's call, and TTFATMS when it had the
-	// first answer. Each is null without a stream or without such output.
-	TTFCMS  *uint32 `json:"ttfc_ms"`
+	// TTFTMS is when the client got the first that the model wrote, which can be reasoning or a hosted
+	// tool's call, and TTFATMS when it got the first answer, after everything that held them. Each is
+	// null without a stream or without such output.
 	TTFTMS  *uint32 `json:"ttft_ms"`
 	TTFATMS *uint32 `json:"ttfat_ms"`
 	// ToolCalls are the response's first tool calls in output order, and AnsweredCalls are the

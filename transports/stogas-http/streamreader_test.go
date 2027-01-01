@@ -10,7 +10,7 @@ import (
 )
 
 func TestSSEStreamReaderCloseEndsDelivery(t *testing.T) {
-	reader := newSSEStreamReader(nil)
+	reader := newSSEStreamReader(nil, 0)
 	delivered := make(chan error, 1)
 	go func() {
 		delivered <- reader.writeTo(plainEvents{io.Discard})
@@ -32,7 +32,7 @@ func TestSSEStreamReaderCloseEndsDelivery(t *testing.T) {
 func TestSSEStreamReaderAccountsOnlyUndeliveredBytes(t *testing.T) {
 	admission := &requestMemoryAdmission{}
 	delivery := admission.newLease(downstreamDeliveryMemory)
-	reader := newSSEStreamReader(delivery)
+	reader := newSSEStreamReader(delivery, 0)
 	event := []byte("data: hello\n\n")
 
 	sent, capacityExceeded := reader.sendEvent(t.Context(), sseStreamEvent{data: event, last: true})
@@ -58,7 +58,7 @@ func TestSSEStreamReaderAccountsOnlyUndeliveredBytes(t *testing.T) {
 func TestSSEStreamReaderCloseReleasesQueuedBytes(t *testing.T) {
 	admission := &requestMemoryAdmission{}
 	delivery := admission.newLease(downstreamDeliveryMemory)
-	reader := newSSEStreamReader(delivery)
+	reader := newSSEStreamReader(delivery, 0)
 
 	queued := []byte("queued")
 	if sent, capacityExceeded := reader.send(t.Context(), queued); !sent || capacityExceeded {
@@ -79,7 +79,7 @@ func TestSSEStreamReaderReportsDeliveryMemoryCapacity(t *testing.T) {
 	admission := &requestMemoryAdmission{}
 	admission.reserved.Store(requestMemoryBudgetBytes - 1)
 	delivery := admission.newLease(downstreamDeliveryMemory)
-	reader := newSSEStreamReader(delivery)
+	reader := newSSEStreamReader(delivery, 0)
 
 	sent, capacityExceeded := reader.send(t.Context(), []byte("too large"))
 	if sent || !capacityExceeded {
@@ -96,7 +96,7 @@ func TestSSEStreamReaderReportsDeliveryMemoryCapacity(t *testing.T) {
 
 func TestSSEStreamRetainsLeaseDuringBlockedWriteAndClose(t *testing.T) {
 	admission := newRequestMemoryAdmission()
-	reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory))
+	reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory), 0)
 	data := []byte("data: retained\n\n")
 	if sent, _ := reader.send(t.Context(), data); !sent {
 		t.Fatal("send failed")
@@ -138,7 +138,7 @@ func TestSSEStreamRetainsLeaseDuringBlockedWriteAndClose(t *testing.T) {
 func TestSSERejectedFramesAndLateDeliveryAreCleared(t *testing.T) {
 	for _, mode := range []string{"cancelled", "closed", "full", "unreserved-cancelled", "unreserved-full", "unreserved-closed"} {
 		t.Run(mode, func(t *testing.T) {
-			reader := newSSEStreamReader(nil)
+			reader := newSSEStreamReader(nil, 0)
 			data := []byte("private frame")
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -185,7 +185,7 @@ func TestAnErrorReachesTheClientWithoutMemory(t *testing.T) {
 	for budget, want := range map[int64]string{1: first, 1 << 20: first + rest} {
 		for _, cancelled := range []bool{false, true} {
 			admission := &requestMemoryAdmission{budget: budget}
-			reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory))
+			reader := newSSEStreamReader(admission.newLease(downstreamDeliveryMemory), 0)
 			ctx, cancel := context.WithCancel(t.Context())
 			if cancelled {
 				cancel()
@@ -209,7 +209,7 @@ func TestAnErrorReachesTheClientWithoutMemory(t *testing.T) {
 
 func TestSSEWriteFailureClearsRemainingFrame(t *testing.T) {
 	for _, last := range []bool{false, true} {
-		reader := newSSEStreamReader(nil)
+		reader := newSSEStreamReader(nil, 0)
 		frame := []byte("private response")
 		reader.sendEvent(t.Context(), sseStreamEvent{data: frame, last: last})
 		reader.done()

@@ -357,12 +357,10 @@ func (p *protobuf) genAIAttributes(record, served map[string]any, trace Trace, f
 	}
 	p.attribute(9, "gen_ai.response.id", served["provider_response_id"])
 	p.attribute(9, "gen_ai.response.model", served["provider_model"])
-	performance, _ := record["performance"].(map[string]any)
-	// The conventions' chunk is the first output of any kind on its arrival from the provider.
-	if first, ok := performance["ttfc_ms"].(json.Number); ok {
-		if ms, err := first.Float64(); err == nil {
-			p.attribute(9, "gen_ai.response.time_to_first_chunk", ms/1000)
-		}
+	// The conventions' chunk is the first output of any kind on its arrival from the provider, after the span began.
+	if served["ttfc_ms"] != nil {
+		first := milliseconds(served["start_ms"]) + milliseconds(served["ttfc_ms"])
+		p.attribute(9, "gen_ai.response.time_to_first_chunk", first.Seconds())
 	}
 	usage, _ := record["usage"].(map[string]any)
 	meters, _ := usage["meters"].(map[string]any)

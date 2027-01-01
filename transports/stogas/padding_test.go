@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
-	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
 func resolvedWithPolicy(t *testing.T, source string) *catalog.ResolvedRequest {
@@ -151,21 +151,52 @@ func TestPoliciesAndTheRequestDecideAboutPadding(t *testing.T) {
 	}
 }
 
-// The record of a paced stream states how long pacing held the first token after the gateway
-// passed it on.
-func TestTheRecordStatesHowLongPacingHeldTheFirstToken(t *testing.T) {
-	state := testState(&State{Resolution: resolvedWithPolicy(t, `{"pacing":{"intervalMilliseconds":200}}`)})
-	state.FinalEvent = &billing.RequestEvent{Processing: state.processingMetrics()}
-	// A reply that is no stream, and one without a token, pass the zero time.
-	state.SetFirstTokenWrite(time.Time{})
-	if got := state.FinalEvent.Processing.Pacing; got != nil {
-		t.Fatalf("without a token the record states %+v", got)
+// The record of a paced stream says when the client got the first token and the first answer, which pacing held, and
+// its provider call when they arrived.
+func TestTheRecordOfAPacedStreamSaysWhenItsClientGotTheFirstToken(t *testing.T) {
+	record := func(paced, token bool) *billing.RequestEvent {
+		t.Helper()
+		started := time.Now().Add(-2 * time.Second)
+		state := testState(&State{
+			Resolution: resolvedWithPolicy(t, `{"pacing":{"intervalMilliseconds":200}}`), StartedAt: started, Authorization: &billing.Authorization{},
+		})
+		state.Resolution.RequestType = schemas.ChatCompletionStreamRequest
+		state.Attempts.begin(billing.ProviderAttemptInput{StartedAt: started.Add(100 * time.Millisecond)})
+		if token {
+			state.FirstOutputAt, state.tokenArrivedAt, state.answerArrivedAt = started.Add(300*time.Millisecond), started.Add(400*time.Millisecond), started.Add(900*time.Millisecond)
+			state.FirstTokenAt, state.FirstAnswerAt = started.Add(450*time.Millisecond), started.Add(950*time.Millisecond)
+		}
+		if paced {
+			state.Paced = func(token, answer time.Time) (time.Time, time.Time) {
+				return token.Add(150 * time.Millisecond), answer.Add(50 * time.Millisecond)
+			}
+		}
+		return PrepareFinalState(state)
 	}
-	state.FirstTokenAt = time.Now()
-	state.SetFirstTokenWrite(state.FirstTokenAt.Add(120 * time.Millisecond))
-	for name, metrics := range map[string]processing.Metrics{"the record": state.FinalEvent.Processing, "a record built later": state.processingMetrics()} {
-		if got := metrics.Pacing; got == nil || got.FirstTokenDelayUS != 120_000 {
-			t.Fatalf("%s states %+v, want a delay of 120000 µs", name, got)
+	for _, test := range []struct {
+		name          string
+		paced, token  bool
+		client, calls []uint32
+		delay         uint32
+	}{
+		{"a paced stream", true, true, []uint32{600, 1_000}, []uint32{200, 300, 800}, 150_000},
+		{"a stream without a pace", false, true, []uint32{450, 950}, []uint32{200, 300, 800}, 0},
+		{"a paced stream without a token", true, false, nil, nil, 0},
+	} {
+		event := record(test.paced, test.token)
+		client, calls := []*uint32{event.Performance.TTFTMS, event.Performance.TTFATMS}, []*uint32{event.ProviderAttempts[0].TTFCMS, event.ProviderAttempts[0].TTFTMS, event.ProviderAttempts[0].TTFATMS}
+		for what, times := range map[string]struct {
+			got  []*uint32
+			want []uint32
+		}{"client": {client, test.client}, "provider call": {calls, test.calls}} {
+			for index, at := range times.got {
+				if at == nil != (times.want == nil) || at != nil && *at != times.want[index] {
+					t.Errorf("%s: time %d of the %s is %v, want %v", test.name, index, what, at, times.want)
+				}
+			}
+		}
+		if pacing := event.Processing.Pacing; (pacing == nil) != (test.delay == 0) || pacing != nil && pacing.FirstTokenDelayUS != test.delay {
+			t.Errorf("%s: pacing held the first token for %+v, want %d µs", test.name, pacing, test.delay)
 		}
 	}
 }

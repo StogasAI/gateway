@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas"
@@ -330,7 +331,7 @@ func TestPaddedStreamShowsNoTokenLength(t *testing.T) {
 // A tick sends what arrived before it together: three events that arrive at once leave in one write,
 // a tick without an event passes too, and the last event waits for its tick like any other.
 func TestPacedStreamCollectsEventsUntilItsTick(t *testing.T) {
-	reader := newSSEStreamReader(nil)
+	reader := newSSEStreamReader(nil, 0)
 	tick := make(chan time.Time)
 	type result struct {
 		batch       string
@@ -376,7 +377,7 @@ func TestPacedStreamCollectsEventsUntilItsTick(t *testing.T) {
 		t.Fatalf("the end gave %+v", got)
 	}
 	// A client that leaves ends the wait of the last event.
-	left := newSSEStreamReader(nil)
+	left := newSSEStreamReader(nil, 0)
 	left.sendDone(t.Context())
 	ended := make(chan bool)
 	go func() {
@@ -386,7 +387,7 @@ func TestPacedStreamCollectsEventsUntilItsTick(t *testing.T) {
 	close(left.closeCh)
 	<-ended
 	// A full batch leaves at once.
-	full := newSSEStreamReader(nil)
+	full := newSSEStreamReader(nil, 0)
 	go func() {
 		for range 3 {
 			full.send(t.Context(), bytes.Repeat([]byte{'x'}, streamBatchBytes/2))
@@ -425,13 +426,12 @@ func TestPacedStreamsLookAlikeOnTheNetwork(t *testing.T) {
 	for _, encrypted := range []bool{false, true} {
 		for name, tokens := range streams {
 			t.Run(fmt.Sprintf("%s, encrypted %t", name, encrypted), func(t *testing.T) {
-				reader := newSSEStreamReader(nil)
+				reader := newSSEStreamReader(nil, interval)
 				sent := &sentParts{ResponseWriter: httptest.NewRecorder()}
 				ctx := &requestContext{request: httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), writer: sent}
 				if encrypted {
 					ctx.encrypted = &channel.ServerRequest{}
 				}
-				ctx.pacing.IntervalMilliseconds = int(interval / time.Millisecond)
 				go func() {
 					tokens(reader)
 					reader.sendDone(t.Context())
@@ -447,10 +447,9 @@ func TestPacedStreamsLookAlikeOnTheNetwork(t *testing.T) {
 			})
 		}
 	}
-	reader := newSSEStreamReader(nil)
+	reader := newSSEStreamReader(nil, interval)
 	sent := &sentParts{ResponseWriter: httptest.NewRecorder()}
 	ctx := &requestContext{request: httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), writer: sent}
-	ctx.pacing.IntervalMilliseconds = int(interval / time.Millisecond)
 	go func() {
 		reader.send(t.Context(), event(pacedBlock(interval)+1))
 		reader.sendDone(t.Context())
@@ -484,12 +483,10 @@ func TestStreamsReachTheClientPaddedAndEndWithTheirLastEvent(t *testing.T) {
 	} {
 		for _, interval := range []int{0, 20} {
 			t.Run(fmt.Sprintf("%s, interval of %d ms", name, interval), func(t *testing.T) {
-				reader := newSSEStreamReader(nil)
+				reader := newSSEStreamReader(nil, time.Duration(interval)*time.Millisecond)
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "text/event-stream")
-					ctx := &requestContext{request: r, writer: w}
-					ctx.pacing.IntervalMilliseconds = interval
-					(&Server{}).writeStream(ctx, reader)
+					(&Server{}).writeStream(&requestContext{request: r, writer: w}, reader)
 				}))
 				defer server.Close()
 				// So many events that the end completes the size of the whole stream too.
@@ -535,8 +532,8 @@ func TestStreamsReachTheClientPaddedAndEndWithTheirLastEvent(t *testing.T) {
 // steady pace, all writes keep one size, and an encrypted session pads its own records.
 func TestARequestMayGoWithoutPadding(t *testing.T) {
 	const event, end = "data: {\"a\":1}\n\n", "data: [DONE]\n\n"
-	stream := func(ctx *requestContext) *sentParts {
-		reader, sent := newSSEStreamReader(nil), &sentParts{ResponseWriter: httptest.NewRecorder()}
+	stream := func(ctx *requestContext, interval time.Duration) *sentParts {
+		reader, sent := newSSEStreamReader(nil, interval), &sentParts{ResponseWriter: httptest.NewRecorder()}
 		ctx.request, ctx.writer = httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), sent
 		go func() {
 			reader.send(t.Context(), []byte(event))
@@ -548,18 +545,16 @@ func TestARequestMayGoWithoutPadding(t *testing.T) {
 		return sent
 	}
 	want := []string{strings.TrimSpace(event), strings.TrimSpace(event), strings.TrimSpace(end)}
-	if sent := slices.Concat(stream(&requestContext{unpadded: true}).parts...); string(sent) != event+event+end {
+	if sent := slices.Concat(stream(&requestContext{unpadded: true}, 0).parts...); string(sent) != event+event+end {
 		t.Errorf("a stream without padding is %q", sent)
 	}
-	if sent := slices.Concat(stream(&requestContext{}).parts...); len(sent)%responseBlockBytes != 0 || !slices.Equal(streamEvents(t, bytes.NewReader(sent)), want) {
+	if sent := slices.Concat(stream(&requestContext{}, 0).parts...); len(sent)%responseBlockBytes != 0 || !slices.Equal(streamEvents(t, bytes.NewReader(sent)), want) {
 		t.Errorf("a padded stream is %q", sent)
 	}
-	if sent := slices.Concat(stream(&requestContext{encrypted: &channel.ServerRequest{}}).parts...); string(sent) != event+event+end {
+	if sent := slices.Concat(stream(&requestContext{encrypted: &channel.ServerRequest{}}, 0).parts...); string(sent) != event+event+end {
 		t.Errorf("a stream in a session is %q", sent)
 	}
-	paced := &requestContext{unpadded: true}
-	paced.pacing.IntervalMilliseconds = 50
-	sent := stream(paced)
+	sent := stream(&requestContext{unpadded: true}, 50*time.Millisecond)
 	if sizes := slices.Compact(sent.lengths()); !slices.Equal(sizes, []int{pacedBlock(50 * time.Millisecond)}) || !slices.Equal(streamEvents(t, bytes.NewReader(slices.Concat(sent.parts...))), want) {
 		t.Errorf("a paced stream without padding has writes of %v", sent.lengths())
 	}
@@ -572,33 +567,45 @@ func TestARequestMayGoWithoutPadding(t *testing.T) {
 	}
 }
 
-// A paced stream keeps the end of the write that sent the first token for the request's record.
-func TestPacedStreamKeepsTheTimeOfItsFirstToken(t *testing.T) {
-	reader := newSSEStreamReader(nil)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := &requestContext{request: r, writer: w}
-		ctx.pacing.IntervalMilliseconds = 50
-		(&Server{}).writeStream(ctx, reader)
-	}))
-	defer server.Close()
-	passed := make(chan time.Time, 1)
-	go func() {
-		reader.send(t.Context(), []byte("data: role\n\n"))
-		passed <- time.Now()
-		reader.sendEvent(t.Context(), sseStreamEvent{data: []byte("data: token\n\n"), firstToken: true})
+// A paced stream says when its first token and its first answer go out: at the next tick while they wait for it, and
+// then when their write ended. What fills a batch leaves before its tick.
+func TestPacedStreamSaysWhenItsFirstTokenAndAnswerGoOut(t *testing.T) {
+	const interval = 200 * time.Millisecond
+	synctest.Test(t, func(t *testing.T) {
+		reader := newSSEStreamReader(nil, interval)
+		start := time.Now()
+		after := func(token, answer time.Duration) (time.Duration, time.Duration) {
+			t.Helper()
+			tokenSent, answerSent := reader.paced(start.Add(token), start.Add(answer))
+			return tokenSent.Sub(start), answerSent.Sub(start)
+		}
+		written := make(chan struct{})
+		go func() {
+			defer close(written)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+			(&Server{}).writeStream(&requestContext{request: request, writer: &testResponseWriter{httptest.NewRecorder()}}, reader)
+		}()
+		if token, answer := reader.paced(time.Time{}, time.Time{}); !token.IsZero() || !answer.IsZero() {
+			t.Fatalf("a stream without output sends it at %v and %v", token, answer)
+		}
+		time.Sleep(130 * time.Millisecond)
+		reader.sendEvent(t.Context(), sseStreamEvent{data: []byte("data: thinking\n\n"), begins: [2]bool{true, false}})
+		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 2*interval {
+			t.Fatalf("before their ticks the token goes out after %v and the answer after %v", token, answer)
+		}
+		time.Sleep(120 * time.Millisecond)
+		reader.sendEvent(t.Context(), sseStreamEvent{data: bytes.Repeat([]byte{'x'}, streamBatchBytes), begins: [2]bool{false, true}})
+		synctest.Wait()
+		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 250*time.Millisecond {
+			t.Fatalf("the token went out after %v and an answer that fills a batch after %v", token, answer)
+		}
 		reader.sendDone(t.Context())
+		// The writer holds the reader until the last event's tick, and a bubble's time stands still while done waits for that.
+		time.Sleep(interval)
 		reader.done()
-	}()
-	response, err := server.Client().Get(server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if _, err := io.Copy(io.Discard, response.Body); err != nil {
-		t.Fatal(err)
-	}
-	<-reader.sent
-	if passed := <-passed; reader.firstTokenWrittenAt.Before(passed) {
-		t.Fatalf("the first token's write ended at %v, before the gateway passed it on at %v", reader.firstTokenWrittenAt, passed)
-	}
+		<-written
+		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 250*time.Millisecond {
+			t.Fatalf("later writes moved the token to %v and the answer to %v", token, answer)
+		}
+	})
 }

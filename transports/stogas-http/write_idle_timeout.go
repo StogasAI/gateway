@@ -133,9 +133,7 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	writer := boundedResponse(ctx, padEvents)
 	// The stream's own goroutine prepares a fallback while this one writes keepalives.
 	writer.share = nil
-	defer source.delivered()
-	interval := time.Duration(ctx.pacing.IntervalMilliseconds) * time.Millisecond
-	if interval == 0 {
+	if source.pacing == 0 {
 		if source.writeTo(writer) == nil {
 			_ = writer.finish(nil)
 		}
@@ -143,8 +141,8 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 	}
 	// All writes of a paced stream have one size, also where nothing else is padded. The records of an
 	// encrypted session have blocks of their own, which are smaller.
-	writer.padding, writer.block = padEvents, pacedBlock(interval)
-	ticker := time.NewTicker(interval)
+	writer.padding, writer.block = padEvents, pacedBlock(source.pacing)
+	ticker := time.NewTicker(source.pacing)
 	defer ticker.Stop()
 	ticks := ticker.C
 	batch := make([]byte, 0, writer.block)
@@ -162,10 +160,11 @@ func (s *Server) writeStream(ctx *requestContext, source *sseStreamReader) {
 			_, err = writer.Write(events)
 		}
 		clear(events)
-		if err == nil && source.firstTokenTaken && source.firstTokenWrittenAt.IsZero() {
-			source.firstTokenWrittenAt = time.Now()
+		if err != nil {
+			return
 		}
-		if err != nil || ended {
+		source.wrote()
+		if ended {
 			return
 		}
 		batch = events

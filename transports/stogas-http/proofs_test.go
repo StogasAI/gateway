@@ -15,7 +15,7 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 	ttftMS := uint32(150)
 	credentialID := "0198f4cc-6c25-7000-8000-000000000001"
 	event := &billing.RequestEvent{
-		Performance: billing.RequestPerformance{TotalMS: 180, GatewayUS: 21000, RateLimitWaitMS: 4, TTFCMS: &ttftMS, TTFTMS: &ttftMS, TTFATMS: &ttftMS},
+		Performance: billing.RequestPerformance{TotalMS: 180, GatewayUS: 21000, RateLimitWaitMS: 4, TTFTMS: &ttftMS, TTFATMS: &ttftMS},
 		// Provider time runs from the first call's start at 10 ms to the last call's end at 150 ms.
 		ProviderAttempts: []billing.ProviderAttempt{
 			{
@@ -30,6 +30,9 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 				Status:    "success",
 				StartMS:   60,
 				LatencyMS: 90,
+				TTFCMS:    new(uint32(70)),
+				TTFTMS:    new(uint32(80)),
+				TTFATMS:   new(uint32(85)),
 				Byok:      &credentialID,
 			},
 		}, Usage: billing.RequestUsage{UpstreamCostUSD: "100",
@@ -42,12 +45,14 @@ func TestFinalMetadataKeepsCanonicalRequestTiming(t *testing.T) {
 		t.Fatalf("proof timing = %#v, want total=180 gateway=21000 wait=4", timing)
 	}
 	// The calls carry the provider time, as in the record.
-	if calls := metadata.ProviderAttempts; len(calls) != 2 || calls[0].StartMS != 10 || calls[1].StartMS+calls[1].LatencyMS != 150 {
+	calls := metadata.ProviderAttempts
+	if len(calls) != 2 || calls[0].StartMS != 10 || calls[1].StartMS+calls[1].LatencyMS != 150 || calls[0].TTFCMS != nil ||
+		*calls[1].TTFCMS != 70 || *calls[1].TTFTMS != 80 || *calls[1].TTFATMS != 85 {
 		t.Fatalf("proof calls = %#v", calls)
 	}
-	for _, at := range []*uint32{timing.TTFCMS, timing.TTFTMS, timing.TTFATMS} {
+	for _, at := range []*uint32{timing.TTFTMS, timing.TTFATMS} {
 		if at == nil || *at != 150 {
-			t.Fatalf("proof first chunk, token and answer = %v %v %v, want 150", timing.TTFCMS, timing.TTFTMS, timing.TTFATMS)
+			t.Fatalf("proof first token and answer = %v %v, want 150", timing.TTFTMS, timing.TTFATMS)
 		}
 	}
 }

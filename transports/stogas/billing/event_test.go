@@ -98,7 +98,7 @@ func TestProviderTelemetryCannotExpandTheRequestLog(t *testing.T) {
 			RequestID: strings.Repeat("q", maxProviderRequestIDBytes+1),
 			Model:     "gpt-5\n2026",
 		},
-	}}}, time.Unix(1, 0), 1)
+	}}}, true, time.Unix(1, 0), 1)
 	if len(attempts) != 1 || attempts[0].Provider != "" || attempts[0].ProviderResponseID != "" || attempts[0].FinishReason != "" ||
 		attempts[0].ProviderRequestID != "" || attempts[0].ProviderModel != "" {
 		t.Fatalf("oversized provider telemetry was retained: %#v", attempts)
@@ -114,7 +114,7 @@ func TestFailedAttemptsRecordOnlyWhatTheProviderSaid(t *testing.T) {
 		{Error: &schemas.BifrostError{Error: &schemas.ErrorField{Code: &code}}, Upstream: UpstreamRecord{Status: 200}},
 		{Error: &schemas.BifrostError{StatusCode: &status}, Upstream: UpstreamRecord{Status: 503}},
 		{Error: outcome.Raise(outcome.New(outcome.ConnectionError))},
-	}}, at, 0)
+	}}, true, at, 0)
 	want := []struct {
 		status, code string
 		statusCode   int

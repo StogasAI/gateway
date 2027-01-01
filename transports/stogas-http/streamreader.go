@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -14,8 +15,8 @@ import (
 type sseStreamEvent struct {
 	data     []byte
 	reserved int
-	// firstToken marks the events of the chunk that carries the stream's first token.
-	firstToken bool
+	// begins marks the events of the chunks that carry the stream's first token and its first answer.
+	begins [2]bool
 	// last marks the event that ends the stream.
 	last bool
 }
@@ -35,26 +36,47 @@ type sseStreamReader struct {
 	readMu         sync.Mutex
 	consumerDone   bool
 	producerDone   bool
-	// sent closes when no write of the stream is left. For a paced one, firstTokenWrittenAt then
-	// holds when the write that sent the first token ended, which firstTokenTaken marks as due.
-	sent                chan struct{}
-	sentOnce            sync.Once
-	firstTokenTaken     bool
-	firstTokenWrittenAt time.Time
+	// pacing is the time between two writes of a paced stream, whose pace starts at startedAt, and zero for any other.
+	// begun marks the first token and the first answer once the writer has taken them, and sentAfter says how long
+	// after the start their write ended, or zero until then.
+	pacing    time.Duration
+	startedAt time.Time
+	begun     [2]bool
+	sentAfter [2]atomic.Int64
 }
 
-func newSSEStreamReader(deliveryMemory *requestMemoryLease) *sseStreamReader {
+func newSSEStreamReader(deliveryMemory *requestMemoryLease, pacing time.Duration) *sseStreamReader {
 	return &sseStreamReader{
 		eventCh:        make(chan sseStreamEvent, 1),
 		closeCh:        make(chan struct{}),
-		sent:           make(chan struct{}),
 		deliveryMemory: deliveryMemory,
+		pacing:         pacing,
+		startedAt:      time.Now(),
 	}
 }
 
-// delivered ends the stream's writes.
-func (r *sseStreamReader) delivered() {
-	r.sentOnce.Do(func() { close(r.sent) })
+// wrote notes that a write of a paced stream ended, which sent all that the writer has taken.
+func (r *sseStreamReader) wrote() {
+	for index, taken := range r.begun {
+		if taken {
+			r.sentAfter[index].CompareAndSwap(0, int64(time.Since(r.startedAt)))
+		}
+	}
+}
+
+// paced says when a paced stream sends the first token and the first answer, which it accepted at the given times:
+// when their write ended, or at the next tick while they wait for it.
+func (r *sseStreamReader) paced(token, answer time.Time) (tokenSent, answerSent time.Time) {
+	sent := func(index int, accepted time.Time) time.Time {
+		if accepted.IsZero() {
+			return accepted
+		}
+		if after := r.sentAfter[index].Load(); after != 0 {
+			return r.startedAt.Add(time.Duration(after))
+		}
+		return accepted.Add(r.pacing - accepted.Sub(r.startedAt)%r.pacing)
+	}
+	return sent(0, token), sent(1, answer)
 }
 
 // collect appends to batch the events that arrive before the next tick and returns them at that tick,
@@ -77,7 +99,9 @@ func (r *sseStreamReader) collect(batch []byte, limit int, tick <-chan time.Time
 				return batch, false, true
 			}
 			batch = append(batch, event.data...)
-			r.firstTokenTaken = r.firstTokenTaken || event.firstToken
+			for index, begins := range event.begins {
+				r.begun[index] = r.begun[index] || begins
+			}
 			r.releaseEvent(event)
 			if event.last {
 				select {

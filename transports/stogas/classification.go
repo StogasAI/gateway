@@ -167,7 +167,6 @@ func (s *State) processingMetrics() processing.Metrics {
 			metrics.Screening.FirstTokenDelayUS = processing.Microseconds(screeningHold)
 		}
 	}
-	metrics.Pacing = s.pacing
 	classifiers := s.Resolution.Classifiers()
 	if len(classifiers) == 0 {
 		return metrics
