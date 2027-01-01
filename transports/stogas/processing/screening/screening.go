@@ -343,6 +343,9 @@ func (r *Run) Prepare(services []screeningconfig.Service, message *Message, paus
 	return questions, nil
 }
 
+// answered is whether the provider has answered the request already, which then costs as much however it ends.
+func (q question) answered() bool { return q.again || q.part }
+
 // sign sets the headers that a service gets with its message.
 func (q *question) sign() {
 	q.header = make(http.Header, len(q.service.Headers)+5)
@@ -372,7 +375,7 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 		bytes += q.payload.size
 	}
 	// The network belongs to all organizations, so waiting for it takes nothing of a service's time.
-	if err := client.Send(ctx, organization, bytes); err != nil {
+	if err := client.Send(ctx, organization, bytes, !questions[0].answered()); err != nil {
 		return err
 	}
 	asking, cancel := context.WithCancel(ctx)
@@ -433,7 +436,7 @@ func (q question) ask(ctx context.Context, client *webhookclient.Client, organiz
 		return said, nil
 	case <-wait.C:
 	}
-	if err := client.Send(ctx, organization, q.payload.size); err != nil {
+	if err := client.Send(ctx, organization, q.payload.size, false); err != nil {
 		if errors.Is(err, webhookclient.ErrCapacity) {
 			return said, err
 		}

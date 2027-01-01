@@ -2,6 +2,7 @@ package ingress
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"time"
 )
@@ -77,15 +78,19 @@ type waitingClient struct {
 	tickets []*ticket // in their order
 }
 
-// ticket is one turn for which a client waits. decided closes once the client gets it or is refused.
+// ticket is one turn for which a client waits. Once decided is closed, err says why it has none, or is nil
+// for a turn. Whoever waits reads both without Turns.mu, which guards the rest: thousands can get their
+// turns at once, and the clients after them would wait until each of these had taken the lock again.
 type ticket struct {
-	queue             *queue
-	client            *waitingClient
-	among             [2]int64 // see Caller.among; those with the same one come as they arrived
-	since             uint64
-	needs             time.Duration // of a budget before its turn
-	decided           chan struct{}
-	admitted, refused bool // guarded by Turns.mu, like all of a queue
+	queue   *queue
+	client  *waitingClient
+	among   [2]int64 // see Caller.among and Send; those with the same one come as they arrived
+	since   uint64
+	began   time.Time
+	needs   time.Duration // of a budget before its turn
+	late    *time.Timer   // refuses a turn that has got none of it for maxWait, or is nil
+	decided chan struct{}
+	err     error
 }
 
 // join adds a client in its order, and its turn among the others that it waits for.
@@ -95,17 +100,17 @@ func (q *queue) join(name waiter, order time.Time, among [2]int64, needs time.Du
 	if client == nil {
 		client = &waitingClient{waiter: name, order: order, since: q.arrived}
 	}
-	t := &ticket{queue: q, client: client, among: among, since: q.arrived, needs: needs, decided: make(chan struct{})}
+	t := &ticket{queue: q, client: client, among: among, since: q.arrived, began: time.Now(), needs: needs, decided: make(chan struct{})}
 	q.stats.Waited++
 	if q.most > 0 && q.stats.Waiting >= q.most {
 		tickets := q.clients[len(q.clients)-1].tickets
 		last := tickets[len(tickets)-1]
 		if t.compare(last) >= 0 {
-			t.refuse()
+			t.end(ErrBusy)
 			return t
 		}
 		last.leave()
-		last.refuse()
+		last.end(ErrBusy)
 	}
 	if len(client.tickets) == 0 {
 		q.byName[name] = client
@@ -156,26 +161,46 @@ func (t *ticket) compare(other *ticket) int {
 
 func (t *ticket) leave() {
 	q, client := t.queue, t.client
-	at := client.position(t)
-	client.tickets = slices.Delete(client.tickets, at, at+1)
+	client.tickets = without(client.tickets, client.position(t))
 	q.stats.Waiting--
 	if len(client.tickets) == 0 {
-		at := q.position(client)
-		q.clients = slices.Delete(q.clients, at, at+1)
+		q.clients = without(q.clients, q.position(client))
 		delete(q.byName, client.waiter)
 	}
+}
+
+// without removes an element. The first one leaves most often, and the others then stay where they are:
+// while the garbage collector marks, moving thousands of pointers takes a hundred times as long.
+func without[T any](all []*T, at int) []*T {
+	if at > 0 {
+		return slices.Delete(all, at, at+1)
+	}
+	all[0] = nil
+	return all[1:]
 }
 
 // serve gives a client some of the time that it needs, and its turn once it has all of it.
 func (t *ticket) serve(given time.Duration) {
 	if t.needs -= given; t.needs <= 0 {
 		t.leave()
-		t.admitted = true
-		close(t.decided)
+		t.end(nil)
+	} else if t.late != nil {
+		t.late.Reset(maxWait)
 	}
 }
 
-func (t *ticket) refuse() {
-	t.refused = true
+// end tells whoever waits for a turn that it has come, or why it does not. The turn has left the queue.
+func (t *ticket) end(err error) {
+	now, stats := time.Now(), &t.queue.stats
+	stats.WaitMicros += uint64(now.Sub(t.began).Microseconds())
+	if errors.Is(err, ErrBusy) {
+		stats.Refused++
+		at := now.UTC()
+		stats.LastRefusedAt = &at
+	}
+	if t.late != nil {
+		t.late.Stop()
+	}
+	t.err = err
 	close(t.decided)
 }

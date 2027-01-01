@@ -163,11 +163,11 @@ type roomFor struct {
 	send, work func() error
 }
 
-func (g roomFor) Send(ctx context.Context, organization string, bytes int64) error {
+func (g roomFor) Send(ctx context.Context, organization string, bytes int64, refusable bool) error {
 	if err := g.send(); err != nil {
 		return err
 	}
-	return g.Gateway.Send(ctx, organization, bytes)
+	return g.Gateway.Send(ctx, organization, bytes, refusable)
 }
 
 func (g roomFor) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {

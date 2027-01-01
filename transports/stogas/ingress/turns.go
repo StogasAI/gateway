@@ -188,32 +188,28 @@ func (t *Turns) count(q *queue, client clientStep, work time.Duration, now time.
 // worked is whether recent work counts against a client.
 func (t *Turns) worked(client clientStep, now time.Time) bool { return t.until.Get(client).After(now) }
 
-// wait returns once a client has its turn, is refused it, or ctx ends.
-func (t *Turns) wait(ctx context.Context, turn *ticket) (err error) {
-	started := time.Now()
+// wait returns once a client has its turn, is refused it, or ctx ends. Without a turn there is nothing to
+// wait for.
+func (t *Turns) wait(ctx context.Context, turn *ticket) error {
+	if turn == nil {
+		return nil
+	}
 	select {
 	case <-turn.decided:
 	case <-ctx.Done():
+		t.abandon(turn, context.Cause(ctx))
 	}
-	now := time.Now()
+	return turn.err
+}
+
+// abandon ends the wait for a turn, unless the turn has come in the same moment.
+func (t *Turns) abandon(turn *ticket, why error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	stats := &turn.queue.stats
-	stats.WaitMicros += uint64(now.Sub(started).Microseconds())
-	switch {
-	case turn.admitted:
-		// It has its turn, even when its wait ended in the same moment.
-		return nil
-	case turn.refused:
-		err = ErrBusy
+	select {
+	case <-turn.decided:
 	default:
 		turn.leave()
-		err = context.Cause(ctx)
+		turn.end(why)
 	}
-	if errors.Is(err, ErrBusy) {
-		stats.Refused++
-		at := now.UTC()
-		stats.LastRefusedAt = &at
-	}
-	return err
 }

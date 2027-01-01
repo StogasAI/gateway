@@ -164,25 +164,30 @@ func (t *Turns) carry(ctx context.Context, from Caller, step Step, bytes int) er
 }
 
 // take waits in a queue for some of the time that it shares. Its caller holds mu, which it releases.
-// Whoever comes before all that wait there does not wait for the time to come back. The queue then
-// owes it, up to as much as it can save, and those that wait get theirs later.
 func (t *Turns) take(ctx context.Context, own *queue, client clientStep, from Caller, order time.Time, work time.Duration, now time.Time) error {
 	from.spend(work)
+	turn := t.claim(own, client, order, from.among(client.Step), work, now)
+	t.mu.Unlock()
+	return t.wait(ctx, turn)
+}
+
+// claim takes some of the time that a queue shares, or returns the turn to wait for. Whoever comes before
+// all that wait there does not wait for the time to come back. The queue then owes it, up to as much as it
+// can save, and those that wait get theirs later. Its caller holds mu.
+func (t *Turns) claim(own *queue, client clientStep, order time.Time, among [2]int64, work time.Duration, now time.Time) *ticket {
 	first := own.first()
 	ahead := first != nil && order.Before(first.client.order)
 	for work > 0 && (first == nil || ahead) && own.spend(min(work, own.slice), now, ahead) {
 		work -= own.slice
 	}
 	if work <= 0 {
-		t.mu.Unlock()
 		return nil
 	}
-	turn := own.join(waiter{clientStep: client}, order, from.among(client.Step), work)
+	turn := own.join(waiter{clientStep: client}, order, among, work)
 	if !own.scheduled {
 		t.schedule(own, now)
 	}
-	t.mu.Unlock()
-	return t.wait(ctx, turn)
+	return turn
 }
 
 // grant gives those that come first in a queue the time that has come back.

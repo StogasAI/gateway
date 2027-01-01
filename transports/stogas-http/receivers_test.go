@@ -378,6 +378,38 @@ func TestWorkForReceiversTakesTurns(t *testing.T) {
 	})
 }
 
+// A request whose questions find no room on the network learns when to come back. An organization that sends
+// less goes first meanwhile, and everything that costs something already waits on.
+func TestQuestionsWaitForTheNetwork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := localReceivers(newRequestMemoryAdmission())
+		busy, stop := context.WithCancel(t.Context())
+		waiting := make(chan error, 2)
+		for _, calls := range []receiverCalls{r.questions(), r.exports()} {
+			go func() { waiting <- calls.Send(busy, "organization", 1<<40, false) }()
+		}
+		synctest.Wait()
+		started := time.Now()
+		err := r.questions().Send(t.Context(), "organization", 1, true)
+		refused := localErrorResponse(err)
+		if time.Since(started) != shareMaxWait || !errors.Is(err, webhookclient.ErrCapacity) || refused.status != http.StatusTooManyRequests || refused.code() != "rate_limit_exceeded" || refused.retryAfter == "" || refused.final {
+			t.Fatalf("a question without the network ended with %+v after %v", refused, time.Since(started))
+		}
+		if err := r.questions().Send(t.Context(), "other", 1, true); err != nil || time.Since(started) != shareMaxWait {
+			t.Fatalf("the question of another organization: %v after %v", err, time.Since(started))
+		}
+		if d := r.turns.Diagnostics().Receivers; d.Questions.Refused != 1 || d.Exports.Refused != 0 || d.Questions.Waiting != 1 || d.Exports.Waiting != 1 {
+			t.Fatalf("the network has %+v", d)
+		}
+		stop()
+		for range 2 {
+			if err := <-waiting; err != context.Canceled {
+				t.Fatalf("a call that waited ended with %v", err)
+			}
+		}
+	})
+}
+
 // What a service writes counts for its organization like what a client writes, and closing the
 // connection ends every wait.
 func TestReceiversConnectionsCarryData(t *testing.T) {

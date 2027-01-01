@@ -6,7 +6,8 @@ import (
 )
 
 const (
-	// maxWait is how long a client waits for a key exchange.
+	// maxWait is how long a client waits for a key exchange, and a question that can be refused for the
+	// next of the network's time.
 	maxWait = 5 * time.Second
 	// maxWaiting is how many key exchanges wait at once in each of the two queues. The places get
 	// through them in about a second, and each holds memory until then.

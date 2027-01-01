@@ -264,7 +264,7 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 	defer cancel()
 	organization := entries[0].record.organization
 	sent, size := unreleased(entries)
-	if err := c.Send(ctx, organization, size); err != nil {
+	if err := c.Send(ctx, organization, size, false); err != nil {
 		return heldUp(ctx, err), sent
 	}
 	var req *http.Request

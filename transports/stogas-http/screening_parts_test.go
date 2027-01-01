@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -407,11 +408,11 @@ type fullFor struct {
 	questions int
 }
 
-func (g *fullFor) Send(ctx context.Context, organization string, bytes int64) error {
+func (g *fullFor) Send(ctx context.Context, organization string, bytes int64, refusable bool) error {
 	if g.questions--; g.questions >= 0 {
 		return fmt.Errorf("%w: full", webhookclient.ErrCapacity)
 	}
-	return g.Gateway.Send(ctx, organization, bytes)
+	return g.Gateway.Send(ctx, organization, bytes, refusable)
 }
 
 // A service judges a part after redaction, and never one that ends inside a value: half a phone number means nothing to
@@ -457,6 +458,10 @@ func TestThePartsOfARedactedStream(t *testing.T) {
 				if len(c.asked) < 4 {
 					t.Fatalf("the service was asked %+v", c.asked)
 				}
+				complete := slices.IndexFunc(c.asked, func(asked question) bool { return asked.Complete })
+				if complete < 0 || gjson.GetBytes(c.asked[complete].Request, "messages.0.content").Str != test.prompt {
+					t.Errorf("no question about the whole response holds the request %q: %+v", test.prompt, c.asked)
+				}
 				for index, asked := range c.asked {
 					checked := gjson.GetBytes(asked.Response, "choices.0.message.content").Str
 					if !strings.HasPrefix(test.checked, checked) || asked.Complete && checked != test.checked {
@@ -469,9 +474,6 @@ func TestThePartsOfARedactedStream(t *testing.T) {
 							}
 						}
 					}
-				}
-				if prompt := gjson.GetBytes(c.asked[len(c.asked)-1].Request, "messages.0.content").Str; prompt != test.prompt {
-					t.Errorf("the last question holds the request %q, want %q", prompt, test.prompt)
 				}
 				if client := strings.Join(heldReplyContents(t, sent()), ""); client != test.client {
 					t.Errorf("the client got %q, want %q", client, test.client)

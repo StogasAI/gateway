@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,7 +20,7 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		turns := newTurns(processors)
 		send := func(organization string, step Step, bytes int64) time.Duration {
 			started := time.Now()
-			if err := turns.Send(t.Context(), organization, step, bytes); err != nil {
+			if err := turns.Send(t.Context(), organization, step, bytes, false); err != nil {
 				t.Error(err)
 			}
 			return time.Since(started)
@@ -34,18 +36,18 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		took("an export that is alone", send("customer", Export, 6e6), time.Second)
 
 		// Both at once share the time, and neither gets less than its half.
-		drainReceivers(turns)
+		drainReceivers(turns, 0)
 		var both sync.WaitGroup
 		both.Go(func() { took("a question beside an export", send("customer", Question, 3e6), time.Second) })
 		both.Go(func() { took("an export beside a question", send("customer", Export, 6e6), 1500*time.Millisecond) })
 		both.Wait()
 
 		// Whoever has sent least comes first, however many of another organization wait already.
-		drainReceivers(turns)
+		drainReceivers(turns, 0)
 		ctx, stop := context.WithCancel(t.Context())
 		for range 1000 {
-			both.Go(func() { _ = turns.Send(ctx, "busy", Question, 1e6) })
-			both.Go(func() { _ = turns.Send(ctx, "busy", Export, 1e6) })
+			both.Go(func() { _ = turns.Send(ctx, "busy", Question, 1e6, false) })
+			both.Go(func() { _ = turns.Send(ctx, "busy", Export, 1e6, false) })
 		}
 		synctest.Wait()
 		took("another organization's question", send("new", Question, 10_000), 0)
@@ -56,13 +58,13 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 	})
 }
 
-// drainReceivers takes what has been saved for receivers.
-func drainReceivers(turns *Turns) {
+// drainReceivers leaves receivers no time on the network until some has come back.
+func drainReceivers(turns *Turns, missing time.Duration) {
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
 	for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.answers} {
 		for _, budget := range q.budgets {
-			budget.miss(0)
+			budget.miss(missing)
 		}
 	}
 }
@@ -77,6 +79,207 @@ func idleReceivers(t *testing.T, turns *Turns) {
 			t.Fatalf("receivers remain in the queue: %+v", q.stats)
 		}
 	}
+}
+
+// What costs nobody anything yet is refused once it has got nothing of the network for five seconds. All
+// else waits for as long as its caller, and so does a large question while it goes on.
+func TestAQuestionWithoutTheNetworkIsRefused(t *testing.T) {
+	type sent struct {
+		err  error
+		took time.Duration
+	}
+	send := func(t *testing.T, turns *Turns, organization string, step Step, bytes int64, refusable bool) <-chan sent {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		result, started := make(chan sent, 1), time.Now()
+		go func() {
+			defer cancel()
+			err := turns.Send(ctx, organization, step, bytes, refusable)
+			result <- sent{err, time.Since(started)}
+		}()
+		return result
+	}
+	near := func(t *testing.T, name string, got sent, err error, took time.Duration) {
+		t.Helper()
+		if !errors.Is(got.err, err) || got.took < took-4*trafficSlice || got.took > took+4*trafficSlice {
+			t.Errorf("%s ended with %v after %v instead of %v after %v", name, got.err, got.took, err, took)
+		}
+	}
+	for name, test := range map[string]func(*testing.T, *Turns){
+		"nothing comes": func(t *testing.T, turns *Turns) {
+			drainReceivers(turns, time.Hour)
+			refusable := send(t, turns, "customer", Question, 1, true)
+			answered := send(t, turns, "customer", Question, 1, false)
+			export := send(t, turns, "customer", Export, 1, false)
+			near(t, "a question about a request", <-refusable, ErrBusy, maxWait)
+			near(t, "a question about a response", <-answered, context.DeadlineExceeded, 20*time.Second)
+			near(t, "an export", <-export, context.DeadlineExceeded, 20*time.Second)
+			if stats := turns.Diagnostics().Receivers; stats.Questions.Refused != 1 || stats.Questions.LastRefusedAt == nil || stats.Exports.Refused != 0 {
+				t.Errorf("counted %+v", stats)
+			}
+		},
+		"a large question goes on": func(t *testing.T, turns *Turns) {
+			near(t, "it", <-send(t, turns, "customer", Question, 90e6, true), nil, 90e6*byteTime)
+		},
+		"others come first from some time on": func(t *testing.T, turns *Turns) {
+			large := send(t, turns, "customer", Question, 60e6, true)
+			time.Sleep(time.Second)
+			other := send(t, turns, "other", Question, 45e6, false)
+			near(t, "a question that had a second", <-large, ErrBusy, time.Second+maxWait)
+			near(t, "the other one", <-other, nil, 45e6*byteTime)
+		},
+		"others come first for a while": func(t *testing.T, turns *Turns) {
+			large := send(t, turns, "customer", Question, 60e6, true)
+			time.Sleep(time.Second)
+			near(t, "the other one", <-send(t, turns, "other", Question, 27e6, false), nil, 27e6*byteTime)
+			near(t, "a question that went on in time", <-large, nil, 87e6*byteTime)
+		},
+		"the caller leaves": func(t *testing.T, turns *Turns) {
+			drainReceivers(turns, time.Hour)
+			ctx, leave := context.WithCancel(t.Context())
+			left := make(chan error)
+			go func() { left <- turns.Send(ctx, "customer", Question, 1, true) }()
+			time.Sleep(time.Second)
+			leave()
+			err := <-left
+			time.Sleep(time.Minute)
+			if err != context.Canceled || turns.Diagnostics().Receivers.Questions.Refused != 0 {
+				t.Errorf("ended with %v", err)
+			}
+		},
+		"the turn comes in the moment of the refusal": func(t *testing.T, turns *Turns) {
+			for range 100 {
+				drainReceivers(turns, maxWait)
+				if got := <-send(t, turns, "customer", Question, 1, true); got.took != maxWait || got.err != nil && got.err != ErrBusy {
+					t.Fatalf("ended with %v after %v", got.err, got.took)
+				}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				turns := newTurns(processors)
+				drainReceivers(turns, 0)
+				test(t, turns)
+				idleReceivers(t, turns)
+			})
+		})
+	}
+}
+
+// The small requests of an organization do not wait for its large ones, nor does what the provider has
+// answered wait for what it has not.
+func TestTheOrderInWhichAnOrganizationSends(t *testing.T) {
+	type sent struct {
+		bytes     int64
+		refusable bool
+	}
+	for _, test := range []struct {
+		name      string
+		step      Step
+		got, want []sent
+	}{
+		{"questions", Question,
+			[]sent{{12e6, true}, {200_000, true}, {200_001, true}, {200_002, true}, {3000, true}, {1e6, false}},
+			[]sent{{1e6, false}, {3000, true}, {200_000, true}, {200_001, true}, {200_002, true}, {12e6, true}}},
+		{"exports", Export,
+			[]sent{{12e6, false}, {200_000, false}, {200_001, false}, {3000, false}},
+			[]sent{{3000, false}, {200_000, false}, {200_001, false}, {12e6, false}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				turns := newTurns(processors)
+				drainReceivers(turns, 0)
+				var waiting sync.WaitGroup
+				var mu sync.Mutex
+				var came []sent
+				started, all := time.Now(), time.Duration(0)
+				for _, each := range test.got {
+					all += time.Duration(each.bytes) * byteTime
+					waiting.Go(func() {
+						if err := turns.Send(t.Context(), "customer", test.step, each.bytes, each.refusable); err != nil {
+							t.Error(err)
+						}
+						mu.Lock()
+						defer mu.Unlock()
+						came = append(came, each)
+					})
+					synctest.Wait()
+				}
+				waiting.Wait()
+				if took := time.Since(started); !slices.Equal(came, test.want) || took > all || took < all-4*trafficSlice {
+					t.Errorf("came as %v in %v instead of %v in %v", came, took, test.want, all)
+				}
+				idleReceivers(t, turns)
+			})
+		})
+	}
+}
+
+// An organization that asks for more than ten times what there is wastes nothing of it: what has begun also
+// ends. Only few wait at once.
+func TestAnOverloadWastesNothingOfTheNetwork(t *testing.T) {
+	const size, every, duration = 8e6, 100 * time.Millisecond, time.Minute
+	synctest.Test(t, func(t *testing.T) {
+		turns := newTurns(processors)
+		drainReceivers(turns, 0)
+		var all sync.WaitGroup
+		var passed, refused atomic.Int64
+		most := 0
+		for range int(duration / every) {
+			all.Go(func() {
+				started := time.Now()
+				switch err := turns.Send(t.Context(), "customer", Question, size, true); {
+				case err == nil:
+					passed.Add(1)
+				case errors.Is(err, ErrBusy) && time.Since(started) == maxWait:
+					refused.Add(1)
+				default:
+					t.Errorf("%v after %v", err, time.Since(started))
+				}
+			})
+			time.Sleep(every)
+			most = max(most, turns.Diagnostics().Receivers.Questions.Waiting)
+		}
+		all.Wait()
+		// Those that wait at the end get their turns for up to maxWait more.
+		fit := int64(duration/byteTime) / size
+		if passed.Load() < fit || passed.Load() > fit+int64(maxWait/byteTime)/size+1 || passed.Load()+refused.Load() != int64(duration/every) {
+			t.Errorf("%d passed and %d were refused, where %d fit in a minute", passed.Load(), refused.Load(), fit)
+		}
+		if most > int(maxWait/every)+1 {
+			t.Errorf("%d waited at once", most)
+		}
+		idleReceivers(t, turns)
+	})
+}
+
+// A service can send each byte on its own. The work on all of them counts, and a turn for each would be more.
+func TestAServiceThatSendsSingleBytesTakesFewTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		turns := newTurns(processors)
+		near, far := sockets(t)
+		conn := turns.Receiver(near, "customer", func() {})
+		sent := records(10_000, 10_000)
+		go func() {
+			for piece := range slices.Chunk(sent, 1) {
+				_, _ = far.Write(piece)
+			}
+		}()
+		got := make([]byte, len(sent))
+		if _, err := io.ReadFull(conn, got); err != nil || !bytes.Equal(got, sent) {
+			t.Fatalf("read something else: %v", err)
+		}
+		reading, answers := turns.Diagnostics().Reading.Customers, turns.Diagnostics().Receivers.Answers
+		took, all := time.Duration(reading.WorkMicros)*time.Microsecond, time.Duration(len(sent))*messageWork
+		if took < all-slice || took > all+recordWork {
+			t.Errorf("counted %v of %v", took, all)
+		}
+		if most := uint64(all/slice) + 1; reading.Completed > most || answers.Completed > most {
+			t.Errorf("took %d and %d turns instead of %d", reading.Completed, answers.Completed, most)
+		}
+		_ = conn.Close()
+		idleReceivers(t, turns)
+	})
 }
 
 // records are TLS records that hold bytes together, each some.
@@ -114,7 +317,7 @@ func TestReceiversSendAsTheirTurnComes(t *testing.T) {
 						sent = sent[part:]
 					}
 				}()
-				drainReceivers(turns)
+				drainReceivers(turns, 0)
 				drain(turns, 0)
 				started := time.Now()
 				got := make([]byte, len(test.sent))
@@ -139,17 +342,11 @@ func TestReceiversSendAsTheirTurnComes(t *testing.T) {
 func TestReceiversWaitNoLongerThanTheirConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		turns := newTurns(processors)
-		turns.mu.Lock()
-		for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.answers} {
-			for _, budget := range q.budgets {
-				budget.miss(time.Hour)
-			}
-		}
-		turns.mu.Unlock()
+		drainReceivers(turns, time.Hour)
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		started := time.Now()
-		if err := turns.Send(ctx, "customer", Export, 1); !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != time.Second {
+		if err := turns.Send(ctx, "customer", Export, 1, false); !errors.Is(err, context.DeadlineExceeded) || time.Since(started) != time.Second {
 			t.Fatalf("a call ended with %v after %v", err, time.Since(started))
 		}
 		near, far := sockets(t)

@@ -67,7 +67,7 @@ type fullFrom struct {
 	sent    *atomic.Int32
 }
 
-func (g fullFrom) Send(ctx context.Context, _ string, _ int64) error {
+func (g fullFrom) Send(ctx context.Context, _ string, _ int64, _ bool) error {
 	if g.attempt == 0 || g.sent.Add(1) < g.attempt {
 		return nil
 	}

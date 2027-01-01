@@ -2,6 +2,7 @@ package ingress
 
 import (
 	"context"
+	"math/bits"
 	"net"
 	"time"
 )
@@ -35,19 +36,25 @@ type ReceiverDiagnostics struct {
 }
 
 // Send returns once the network has time for some bytes that services of an organization get, or once
-// ctx ends. The step is Question or Export.
-func (t *Turns) Send(ctx context.Context, organization string, step Step, bytes int64) error {
-	own := &t.receivers.questions
+// ctx ends. The step is Question or Export. The smaller ones of an organization come before the larger, as
+// in the processors' share, so one large file does not hold up every small request beside it. Those that are
+// refusable come after all others, and get ErrBusy once the network has had no time for them for maxWait.
+func (t *Turns) Send(ctx context.Context, organization string, step Step, bytes int64, refusable bool) error {
+	own, among := &t.receivers.questions, [2]int64{0, int64(bits.Len64(uint64(bytes)) / 2)}
 	if step == Export {
 		own = &t.receivers.exports
 	}
-	return t.convey(ctx, own, clientStep{Payer(organization), step}, bytes)
-}
-
-func (t *Turns) convey(ctx context.Context, own *queue, client clientStep, bytes int64) error {
-	work, now := time.Duration(bytes)*byteTime, time.Now()
+	if refusable {
+		among[0] = 1
+	}
+	client, work, now := clientStep{Payer(organization), step}, time.Duration(bytes)*byteTime, time.Now()
 	t.mu.Lock()
-	return t.take(ctx, own, client, Caller{Client: client.Client}, t.work(own, client, work, now), work, now)
+	turn := t.claim(own, client, t.work(own, client, work, now), among, work, now)
+	if turn != nil && refusable {
+		turn.late = time.AfterFunc(maxWait, func() { t.abandon(turn, ErrBusy) })
+	}
+	t.mu.Unlock()
+	return t.wait(ctx, turn)
 }
 
 // Receiver returns the gateway's side of a connection to a service of an organization. The service can
@@ -67,23 +74,45 @@ type receiver struct {
 	open         context.Context // ends when the connection closes
 	closed       context.CancelCauseFunc
 	ended        func()
+	// owes is the work on what the service has sent, and owed its bytes, that no turn has counted yet.
+	owes time.Duration
+	owed int64
 }
 
+// uncounted is less than one packet. A service can send each byte of an answer on its own, and a turn for
+// each would be more work than the byte.
+const uncounted = 1 << 10
+
 func (r *receiver) Read(data []byte) (int, error) {
-	var work time.Duration
-	n, err := r.inflow.read(data, &work, r.receive)
-	if n == 0 {
+	n, err := r.inflow.read(data, &r.owes, r.receive)
+	if n == 0 || r.owes < slice && r.owed < uncounted {
 		return n, err
 	}
-	return n, r.turns.read(r.open, Caller{Client: r.organization}, receiverMessage, work)
+	work, bytes := r.owes, r.owed
+	r.owes, r.owed = 0, 0
+	if bytes > 0 {
+		if err := r.turns.receive(r.open, r.organization, bytes); err != nil {
+			return 0, err
+		}
+	}
+	if err := r.turns.read(r.open, Caller{Client: r.organization}, receiverMessage, work); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// receive returns once the network has time for some bytes that a service of an organization has sent.
+func (t *Turns) receive(ctx context.Context, organization Client, bytes int64) error {
+	own, client := &t.receivers.answers, clientStep{organization, receiverBytes}
+	work, now := time.Duration(bytes)*byteTime, time.Now()
+	t.mu.Lock()
+	return t.take(ctx, own, client, Caller{Client: organization}, t.work(own, client, work, now), work, now)
 }
 
 func (r *receiver) receive(data []byte) (int, error) {
 	n, err := r.Conn.Read(data)
-	if n == 0 {
-		return n, err
-	}
-	return n, r.turns.convey(r.open, &r.turns.receivers.answers, clientStep{r.organization, receiverBytes}, int64(n))
+	r.owed += int64(n)
+	return n, err
 }
 
 func (r *receiver) Close() error {

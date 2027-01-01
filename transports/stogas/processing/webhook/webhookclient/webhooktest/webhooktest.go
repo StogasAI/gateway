@@ -21,7 +21,7 @@ func (g Gateway) Dial(ctx context.Context, _, address string) (net.Conn, error) 
 	return new(net.Dialer).DialContext(ctx, "tcp", address)
 }
 
-func (Gateway) Send(ctx context.Context, _ string, _ int64) error { return ctx.Err() }
+func (Gateway) Send(ctx context.Context, _ string, _ int64, _ bool) error { return ctx.Err() }
 
 func (Gateway) Work(_ context.Context, _ string, _ int, do func(webhookclient.Place) error) error {
 	return do(place{})

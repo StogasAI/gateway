@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,7 +46,7 @@ func (g refusing) Dial(ctx context.Context, organization, address string) (net.C
 	}
 	return g.Gateway.Dial(ctx, organization, address)
 }
-func (g refusing) Send(context.Context, string, int64) error { return g.send }
+func (g refusing) Send(context.Context, string, int64, bool) error { return g.send }
 func (g refusing) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {
 	if g.work != nil {
 		return g.work
@@ -298,7 +299,7 @@ func TestAGatewayWithoutRoomLetsNoRequestPass(t *testing.T) {
 // slowNetwork has room for a question only after a while.
 type slowNetwork struct{ webhooktest.Gateway }
 
-func (slowNetwork) Send(ctx context.Context, organization string, bytes int64) error {
+func (slowNetwork) Send(ctx context.Context, organization string, bytes int64, _ bool) error {
 	if organization != "organization" || bytes < int64(len(chat)) {
 		return fmt.Errorf("%d bytes for %q", bytes, organization)
 	}
@@ -600,7 +601,7 @@ type onceSent struct {
 	refuse error
 }
 
-func (g *onceSent) Send(context.Context, string, int64) error {
+func (g *onceSent) Send(context.Context, string, int64, bool) error {
 	if g.sent.Add(1) == 1 {
 		return nil
 	}
@@ -681,6 +682,50 @@ func TestAServiceWithoutAnAnswerIsAskedAgainAboutAResponse(t *testing.T) {
 				if run.Metrics().Asked != 1 || keys != 1 {
 					t.Errorf("%d questions with %d keys", run.Metrics().Asked, keys)
 				}
+			}
+		})
+	}
+}
+
+// busyNetwork notes which questions it may refuse.
+type busyNetwork struct {
+	webhooktest.Gateway
+	refusable []bool
+}
+
+func (g *busyNetwork) Send(ctx context.Context, organization string, bytes int64, refusable bool) error {
+	g.refusable = append(g.refusable, refusable)
+	return g.Gateway.Send(ctx, organization, bytes, refusable)
+}
+
+// A busy gateway may refuse a request before its provider gets it. A response costs as much however its
+// check ends, so the questions about it wait.
+func TestAGatewayRefusesNoQuestionAboutAResponse(t *testing.T) {
+	about := func(message *Message, err error) *Message {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return message
+	}
+	for _, tc := range []struct {
+		name    string
+		message *Message
+		answers []string
+		want    []bool
+	}{
+		{"a request", testMessage(t, chat), []string{`{"allowed":true}`}, []bool{true}},
+		{"a response", about(AboutResponse(Facts{}, &Request{all: []byte(chat)}, []byte(`{}`))), []string{`{"allowed":true}`}, []bool{false}},
+		{"a response at the second try", about(AboutResponse(Facts{}, &Request{all: []byte(chat)}, []byte(`{}`))), []string{``, `{"allowed":true}`}, []bool{false, false}},
+		{"a part of a response", about(AboutPart(Facts{}, []byte(`{}`))), []string{`{"allowed":true}`}, []bool{false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			services := []screeningconfig.Service{{Checks: []string{tc.message.check}, URL: service(t, func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, tc.answers[calls.Add(1)-1])
+			})}}
+			network := &busyNetwork{}
+			if err := ask(t.Context(), &Run{}, testClient(t, true, network), services, tc.message); err != nil || !slices.Equal(network.refusable, tc.want) {
+				t.Errorf("%v with %v instead of %v", err, network.refusable, tc.want)
 			}
 		})
 	}

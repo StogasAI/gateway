@@ -89,8 +89,12 @@ type receiverCalls struct {
 	class memoryReservationClass
 }
 
-func (c receiverCalls) Send(ctx context.Context, organization string, bytes int64) error {
-	return c.turns.Send(ctx, organization, c.step, bytes)
+func (c receiverCalls) Send(ctx context.Context, organization string, bytes int64, refusable bool) error {
+	err := c.turns.Send(ctx, organization, c.step, bytes, refusable)
+	if errors.Is(err, ingress.ErrBusy) {
+		return noRoom(billingFailure{billing.RateLimited(shareMaxWait)})
+	}
+	return err
 }
 
 func (c receiverCalls) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {

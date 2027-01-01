@@ -54,8 +54,9 @@ var (
 type Gateway interface {
 	// Dial connects to an address, a host and a port. It refuses one that is not public with ErrAddress.
 	Dial(ctx context.Context, organization, address string) (net.Conn, error)
-	// Send returns once the network has time for some bytes that receivers get.
-	Send(ctx context.Context, organization string, bytes int64) error
+	// Send returns once the network has time for some bytes that receivers get. It refuses them only when they are
+	// refusable, because nothing has been paid for yet and whoever needs them can come back.
+	Send(ctx context.Context, organization string, bytes int64, refusable bool) error
 	// Work runs do, which works on something of a size, once the organization has a place among all
 	// work that the processors do.
 	Work(ctx context.Context, organization string, bytes int, do func(Place) error) error

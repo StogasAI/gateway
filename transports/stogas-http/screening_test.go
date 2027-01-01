@@ -90,7 +90,10 @@ func checkReply(t *testing.T, state *stogas.State, service screeningconfig.Servi
 	c := &checkedReply{state: state}
 	screening := webhookclient.New(inMemory(t, func(w http.ResponseWriter, r *http.Request) {
 		var asked question
-		body, _ := io.ReadAll(r.Body)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return // The stream ended while the question about a part of it was on its way.
+		}
 		if err := json.Unmarshal(body, &asked); err != nil {
 			t.Errorf("a service got %q: %v", body, err)
 		}
@@ -471,7 +474,7 @@ type crowded struct {
 	refusal error
 }
 
-func (g crowded) Send(context.Context, string, int64) error { return g.refusal }
+func (g crowded) Send(context.Context, string, int64, bool) error { return g.refusal }
 
 // A gateway that ends the request's lifetime ends its check. The client gets the timeout.
 func TestTheLifetimeOfARequestEndsTheCheckOfItsReply(t *testing.T) {
