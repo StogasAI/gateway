@@ -82,7 +82,7 @@ func dropClientMetadata(rawData map[string]json.RawMessage) error {
 		delete(rawData, "request_country")
 		var country *string
 		if json.Unmarshal(raw, &country) != nil || country != nil && !twoLetterCode(*country) {
-			return invalidRequest("request_country", "request_country must be two letters or null")
+			return invalidRequest("request_country", "Invalid value for 'request_country'. Use a two-letter country code or null.")
 		}
 	}
 	return nil
@@ -119,9 +119,9 @@ func takeRequestPlugins(rawData map[string]json.RawMessage) (bool, error) {
 		path := "plugins[" + strconv.Itoa(index) + "].id"
 		switch {
 		case plugin.ID != responseHealingPlugin:
-			return false, invalidRequest(path, path+" must be "+responseHealingPlugin+", the one plugin that requests can turn on")
+			return false, invalidRequest(path, "Invalid value: '"+plugin.ID+"'. Supported values are: '"+responseHealingPlugin+"'.")
 		case index > 0:
-			return false, invalidRequest(path, path+" repeats a plugin")
+			return false, invalidRequest(path, "'"+path+"' repeats a plugin. Remove it.")
 		}
 		healing = plugin.Enabled == nil || *plugin.Enabled
 	}

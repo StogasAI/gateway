@@ -111,7 +111,7 @@ func TestGeminiCannotBeForcedToCallItsOwnTools(t *testing.T) {
 				tools := test.tools
 				_, err := resolveGoogleState(t, geminiResponsesPath, strings.Replace(
 					geminiToolsRequest(geminiSearchQuestion, tools, `,"tool_choice":`+test.choice), "deployment:google-cloud-gemini-3.1-flash-lite", model, 1))
-				want := "Gemini cannot be forced to call " + test.forced + ". Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."
+				want := "Gemini does not support a forced call of " + test.forced + ". Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."
 				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Param != "tool_choice" || refusal.Message != want {
 					t.Errorf("%s: %+v, want %q", model, refusal, want)
 				}
@@ -639,7 +639,7 @@ func TestGeminiSearchesFiles(t *testing.T) {
 	}
 	for name, test := range map[string]struct{ tools, rest, want string }{
 		"its results":     {files, `,"include":["file_search_call.results"]`, ""},
-		"a forced search": {files, `,"tool_choice":{"type":"file_search"}`, "Gemini cannot be forced to call file_search."},
+		"a forced search": {files, `,"tool_choice":{"type":"file_search"}`, "Gemini does not support a forced call of file_search."},
 	} {
 		if got := refusal(test.tools, test.rest); !strings.Contains(got, test.want) || (got == "") != (test.want == "") {
 			t.Errorf("%s: %q, want %q", name, got, test.want)

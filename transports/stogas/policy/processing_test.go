@@ -242,7 +242,7 @@ func TestInputCheckNamesTheSettingThatReadsAllInputText(t *testing.T) {
 		{"empty redaction", `{"redaction":{}}`, ""},
 		{"ASCII input", `{"input":{"asciiOnly":true}}`, "input.asciiOnly"},
 		{"redaction", `{"redaction":{"presets":["email_address"]}}`, "redaction"},
-		{"redaction of one request part", `{"redaction":{"presets":["email_address"],"parts":["tool_results"],"action":"refuse"}}`, "redaction"},
+		{"redaction of one request part", `{"redaction":{"presets":["email_address"],"parts":["tool_results"],"action":"block"}}`, "redaction"},
 		{"redaction of responses", `{"redaction":{"presets":["email_address"],"parts":["response"]}}`, ""},
 		{"encrypted redaction", `{` + encrypted + `}`, "redaction"},
 		{"encrypted redaction of a matched rule", `{"rules":{"private":{"when":"provider.id == 'openai'",` + encrypted + `}}}`, "redaction"},
@@ -296,9 +296,9 @@ func TestRequestChecksLocateWhatCanRefuseARequest(t *testing.T) {
 		{"ASCII input of another rule", "", rule("azure", ascii), nil},
 		{"a default that a requirement replaces", `"rules":{"r":{"mode":"default",` + ascii + `}}`, `"input":{"asciiOnly":false}`, nil},
 		{"media types", "", `"input":{"mediaTypes":{"deny":["image/*"]}}`, []Origin{{Source: 1}}},
-		{"redaction of requests", mail + `}`, rule("openai", mail+`,"action":"refuse"}`), []Origin{{}, {Source: 1, Rule: "r"}}},
+		{"redaction of requests", mail + `}`, rule("openai", mail+`,"action":"block"}`), []Origin{{}, {Source: 1, Rule: "r"}}},
 		{"redaction of responses", mail + `,"parts":["response"]}`, "", []Origin{{}}},
-		{"redaction that only records", mail + `,"action":"record"}`, "", nil},
+		{"redaction that only records", mail + `,"action":"flag"}`, "", nil},
 		{"screening of requests", "", service + `"request","response"]}]}`, []Origin{{Source: 1}}},
 		{"screening of responses", "", service + `"response"]}]}`, nil},
 		{"encrypted sections", `"screening":` + encrypted, rule("openai", `"instructions":`+encrypted), []Origin{{}, {Source: 1, Rule: "r"}}},
@@ -332,7 +332,7 @@ func TestRequestChecksLocateWhatCanRefuseARequest(t *testing.T) {
 // The gateway keeps one value for the equal sections of several policies, which joins a
 // request once. The first of these policies stands for it, whether a rule holds its section or not.
 func TestSharedProcessingNamesTheFirstPolicy(t *testing.T) {
-	const section = `"redaction":{"presets":["email_address"],"action":"refuse"}`
+	const section = `"redaction":{"presets":["email_address"],"action":"block"}`
 	for _, tc := range []struct {
 		name, organization, key string
 		want                    Origin
@@ -387,7 +387,7 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 		"rules.mail.redaction":            `{"rules":{"mail":{"redaction":%s}}}`,
 		"export.destinations.0.redaction": `{"export":{"destinations":[{"url":"https://collector.example/","redaction":%s}]}}`,
 	}
-	const syntax = "This regular expression does not work in RE2: "
+	const syntax = "Invalid RE2 regular expression: "
 	const empty = "This also matches empty text. Make it match at least one character"
 	for pattern, want := range map[string]string{
 		`EMP-[0-9]{6}`: "",
@@ -445,10 +445,10 @@ func TestAPatternThatDoesNotCompileIsRefusedWithItsPolicy(t *testing.T) {
 func TestRedactionPartsAndActions(t *testing.T) {
 	for source, want := range map[string]string{
 		`{"presets":["email_address"]}`:                                                              `{"presets":["email_address"]}`,
-		`{"presets":["email_address"],"parts":["request"],"action":"replace"}`:                       `{"presets":["email_address"]}`,
+		`{"presets":["email_address"],"parts":["request"],"action":"redact"}`:                        `{"presets":["email_address"]}`,
 		`{"presets":["email_address"],"parts":["tools","user","system","tool_results","assistant"]}`: `{"presets":["email_address"]}`,
 		`{"presets":["email_address"],"parts":["response","request"]}`:                               `{"presets":["email_address"],"parts":["request","response"]}`,
-		`{"presets":["email_address"],"parts":["response","user","system"],"action":"refuse"}`:       `{"presets":["email_address"],"parts":["system","user","response"],"action":"refuse"}`,
+		`{"presets":["email_address"],"parts":["response","user","system"],"action":"block"}`:        `{"presets":["email_address"],"parts":["system","user","response"],"action":"block"}`,
 		`{"customPattern":"x+","parts":["tool_results"],"action":"restore"}`:                         `{"customPatterns":["x+"],"presets":[],"parts":["tool_results"],"action":"restore"}`,
 		`{"customPattern":"x+","placeholder":"EMPLOYEE_ID","action":"restore"}`:                      `{"customPatterns":["x+"],"presets":[],"action":"restore","placeholder":"EMPLOYEE_ID"}`,
 	} {
@@ -469,7 +469,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		`{"presets":["email_address"],"action":"mask"}`,
 		`{"presets":["email_address"],"action":"restore","parts":["request","response"]}`,
 		`{"parts":["user"]}`,
-		`{"action":"refuse"}`,
+		`{"action":"block"}`,
 		`{"presets":["email_address"],"placeholder":"MAIL"}`,
 		`{"customPattern":"x+","placeholder":"ID_1"}`,
 	} {
@@ -478,7 +478,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 		}
 	}
 
-	org := ruleSource(t, `{"redaction":{"presets":["email_address"],"action":"restore"},"rules":{"tools":{"redaction":{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}}}}`)
+	org := ruleSource(t, `{"redaction":{"presets":["email_address"],"action":"restore"},"rules":{"tools":{"redaction":{"presets":["credit_card_number"],"parts":["tool_results"],"action":"block"}}}}`)
 	key := ruleSource(t, `{"redaction":{"presets":["phone_number"],"action":"restore"},"rules":{"replies":{"redaction":{"literals":[{"values":["Project Kestrel"]}],"parts":["response"]}}}}`)
 	combined, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: KeyScope, Value: key}})
 	if err != nil {
@@ -503,7 +503,7 @@ func TestRedactionPartsAndActions(t *testing.T) {
 	want := `{"redactions":[` +
 		`{"presets":["email_address","phone_number"],"action":"restore"},` +
 		`{"presets":[],"literals":[{"text":"Project Kestrel","ignoreCase":false,"wholeWord":true,"fuzzy":false}],"parts":["response"]},` +
-		`{"presets":["credit_card_number"],"parts":["tool_results"],"action":"refuse"}]}`
+		`{"presets":["credit_card_number"],"parts":["tool_results"],"action":"block"}]}`
 	if string(got) != want {
 		t.Fatalf("effective settings\n got %s\nwant %s", got, want)
 	}

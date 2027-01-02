@@ -229,7 +229,7 @@ func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
 		}
 		captureExportError(state, failure)
 		state.Export.Finish("req", "failed", &billing.RequestEvent{RequestID: "req"})
-		if prompt, reply := exported(t); prompt != "I am "+email || reply != "redaction_refused" {
+		if prompt, reply := exported(t); prompt != "I am "+email || reply != "redaction_blocked" {
 			t.Errorf("the export has %q and %q", prompt, reply)
 		}
 	})

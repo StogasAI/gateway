@@ -104,14 +104,14 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			providerAnswered(400, nil, `{"type":"error","error":{"type":"invalid_request_error","message":"Output blocked by content filtering policy"}}`), false,
 			400, answer{"type": "invalid_request_error", "code": "content_filter", "message": "Output blocked by content filtering policy"}},
 		{"words that can name internals", providerAnswered(400, nil, toolStack), false,
-			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider refused the request as invalid."}},
+			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider rejected the request as invalid."}},
 		{"the same words about the customer's own account", providerAnswered(400, nil, toolStack), true,
 			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The stack of tool definitions is invalid."}},
 		{"words over the bound", providerAnswered(400, nil, `{"error":{"message":"`+long+`"}}`), true,
 			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": strings.Repeat("é", maxProviderMessageBytes/2) + "…"}},
 		{"names that are no names",
 			providerAnswered(400, nil, `{"error":{"message":"`+long+`","type":"invalid request error","param":"the value \"x\"","code":"invalid code with spaces"}}`), false,
-			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider refused the request as invalid."}},
+			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider rejected the request as invalid."}},
 		{"a model that the provider does not serve",
 			providerAnswered(404, nil, `{"error":{"message":"The model gpt-9 does not exist.","type":"invalid_request_error","param":null,"code":"model_not_found"}}`), false,
 			404, answer{"type": "invalid_request_error", "code": "model_not_found", "message": "The model gpt-9 does not exist."}},
@@ -130,21 +130,21 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			424, answer{"type": "upstream_error", "code": "upstream_authentication_failed", "message": "The provider rejected the credential: Incorrect API key provided: sk-proj-****abcd."}},
 		// No holder of an API key learns the provider credential behind it.
 		{"a refusal that repeats the credential",
-			providerAnswered(401, nil, `{"error":{"message":"Invalid API key: `+testProviderSecret+`","code":"invalid_api_key"}}`), true,
+			providerAnswered(401, nil, `{"error":{"message":"Invalid API key.: `+testProviderSecret+`","code":"invalid_api_key"}}`), true,
 			424, answer{"type": "upstream_error", "code": "upstream_authentication_failed", "message": "The provider rejected the credential."}},
 		{"a request that repeats the credential",
 			providerAnswered(400, nil, `{"error":{"message":"Unknown header value `+testProviderSecret+`"}}`), true,
-			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider refused the request as invalid."}},
+			400, answer{"type": "invalid_request_error", "code": "invalid_request", "message": "The provider rejected the request as invalid."}},
 		{"no access", providerAnswered(403, nil, `{"error":{"message":"organization policy disabled provider access","code":"permission_denied"}}`), false,
-			424, answer{"type": "upstream_error", "code": "upstream_access_denied", "message": "The provider does not let this credential use the model."}},
+			424, answer{"type": "upstream_error", "code": "upstream_access_denied", "message": "The provider credential does not have access to the model."}},
 		{"no service in the account's region",
 			providerAnswered(403, nil, `{"error":{"message":"Country, region, or territory not supported","code":"unsupported_country_region_territory"}}`), false,
-			424, answer{"type": "upstream_error", "code": "upstream_access_denied", "message": "The provider does not let this credential use the model."}},
+			424, answer{"type": "upstream_error", "code": "upstream_access_denied", "message": "The provider credential does not have access to the model."}},
 		{"no quota under a rate limit's status",
 			providerAnswered(429, nil, `{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota","code":"insufficient_quota"}}`), true,
-			424, answer{"type": "upstream_error", "code": "upstream_quota_exceeded", "message": "The provider account has no quota left: You exceeded your current quota."}},
+			424, answer{"type": "upstream_error", "code": "upstream_quota_exceeded", "message": "The provider account exceeded its quota: You exceeded your current quota."}},
 		{"a rate limit", providerAnswered(429, nil, `{"error":{"message":"Rate limit reached for gpt-5 in organization org-1."}}`), true,
-			429, answer{"type": "rate_limit_error", "code": "upstream_rate_limit_error", "message": "The provider's rate limit is reached: Rate limit reached for gpt-5 in organization org-1."}},
+			429, answer{"type": "rate_limit_error", "code": "upstream_rate_limit_error", "message": "The provider's rate limit was exceeded: Rate limit reached for gpt-5 in organization org-1."}},
 
 		// The provider failed, or the way to it.
 		{"a server error", providerAnswered(500, nil, stackTrace), false,
@@ -178,17 +178,17 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 
 		// The gateway ended the request, so the error names no provider.
 		{"the request's time limit", requestTimeoutError(), false,
-			504, answer{"type": "request_timed_out", "code": "request_timeout", "message": "The response timed out. Generation may continue and be billed.", "provider": nil}},
+			504, answer{"type": "request_timed_out", "code": "request_timeout", "message": "The request timed out. The provider may still finish it and bill for it.", "provider": nil}},
 		{"a policy's output idle limit", outcome.Raise(stogas.ErrOutputTimeout), false,
-			504, answer{"type": "request_timed_out", "code": "output_timeout", "message": "The provider sent no output within the output idle limit.", "provider": nil}},
+			504, answer{"type": "request_timed_out", "code": "output_timeout", "message": "The provider sent no output within timeouts.outputIdleSeconds.", "provider": nil}},
 		{"no room for the reply", outcome.Raise(providerio.ErrCapacity), false,
-			503, answer{"type": "service_unavailable", "code": "gateway_capacity_exceeded", "message": "Gateway capacity is temporarily exhausted. Retry the request later.", "provider": nil}},
+			503, answer{"type": "service_unavailable", "code": "gateway_capacity_exceeded", "message": "The gateway is at capacity. Try again later.", "provider": nil}},
 		{"a client that left", outcome.Raise(outcome.New(outcome.Cancelled)), false,
 			499, answer{"type": "request_cancelled", "code": "request_cancelled", "message": "The request was cancelled.", "provider": nil}},
 		{"a failure of the gateway's own", responseEncodingFailure(), false,
-			500, answer{"type": "internal_error", "code": "response_encoding_failed", "message": "We could not complete the response. Retry the request later.", "provider": nil}},
+			500, answer{"type": "internal_error", "code": "response_encoding_failed", "message": "We could not complete the response. Try again later.", "provider": nil}},
 		{"a failure that core did not name", &schemas.BifrostError{IsBifrostError: true, Error: &schemas.ErrorField{Message: "panic: database DSN leaked"}}, false,
-			500, answer{"type": "internal_error", "code": "internal_error", "message": "We could not complete the response. Retry the request later.", "provider": nil}},
+			500, answer{"type": "internal_error", "code": "internal_error", "message": "We could not complete the response. Try again later.", "provider": nil}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			want := maps.Clone(test.want)
@@ -314,9 +314,9 @@ func TestOutcomeUnknownNamesTheProviderFailure(t *testing.T) {
 			response := outcomeUnknownResponse(tc.err, tc.words, 2, "anthropic-claude", "anthropic")
 			errorObject := publicErrorObject(t, response.payload)
 			want := "Provider attempt 2 (deployment anthropic-claude) " + tc.failed + " after the gateway sent the request, " +
-				"so the provider may have run it. Send the request again only if a second run is acceptable."
+				"so the provider may have processed it. Retry only if processing it twice is acceptable."
 			if tc.words != "" {
-				want += " The provider said: " + tc.words
+				want += " Provider error: " + tc.words
 			}
 			if response.status != tc.status || !response.final || errorObject["code"] != "upstream_outcome_unknown" ||
 				errorObject["type"] != tc.kind || errorObject["provider"] != "anthropic" || errorObject["message"] != want {
@@ -361,7 +361,7 @@ func TestMessageNamesCredential(t *testing.T) {
 		name, message, secret string
 		want                  bool
 	}{
-		{"whole key", "Invalid API key: " + testProviderSecret, testProviderSecret, true},
+		{"whole key", "Invalid API key.: " + testProviderSecret, testProviderSecret, true},
 		{"masked key", "Incorrect API key provided: sk-test-****cdef.", testProviderSecret, false},
 		{"secret field", "Invalid client secret Xy8~Q.secretValue0123 provided", azure, true},
 		{"identifier field", "Application 9b2e1a56-0d8c-4f0b-8a53-6d1f0c2f7e11 was not found in tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301", azure, false},

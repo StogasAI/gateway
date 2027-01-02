@@ -447,13 +447,13 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models"},
-		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models"},
-		{"a conversation", ask + `"conversation":"conv_1"`, "conversation needs one of OpenAI's models"},
-		{"background work", ask + `"background":true`, "background is not supported"},
+		{"a stored reply", ask + `"store":true`, "'store' works only with OpenAI's models on OpenAI or Azure."},
+		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "'previous_response_id' works only with OpenAI's models on OpenAI or Azure."},
+		{"a conversation", ask + `"conversation":"conv_1"`, "'conversation' works only with OpenAI's models on OpenAI or Azure."},
+		{"background work", ask + `"background":true`, "Unsupported parameter: 'background'."},
 		{"an image by its ID", `"input":[{"role":"user","content":[{"type":"input_image","file_id":"file_1"}]}]`, "file IDs are not supported"},
-		{"stop sequences", chatAsk + `"stop":["END"]`, "stop is not supported on deployment "},
-		{"several choices", chatAsk + `"n":2`, "n must be 1; send one request for each reply"},
+		{"stop sequences", chatAsk + `"stop":["END"]`, "'stop' is not supported on deployment "},
+		{"several choices", chatAsk + `"n":2`, "'n' must be 1. Send one request for each response."},
 	} {
 		path := "/v1/responses"
 		if strings.HasPrefix(test.fields, `"messages"`) {
@@ -468,7 +468,7 @@ func TestBedrockResponsesRefusesWhatBedrockLacks(t *testing.T) {
 		}
 	}
 	schema := `{"model":"deployment:` + bedrockGemma + `",` + ask + `"text":{"format":{"type":"json_schema","name":"answer","strict":true,"schema":{"type":"object","properties":{},"additionalProperties":false}}}}`
-	if _, err := resolveAWSState(t, "/v1/responses", schema); err == nil || !strings.Contains(err.Error(), "does not hold its output to a JSON schema") {
+	if _, err := resolveAWSState(t, "/v1/responses", schema); err == nil || !strings.Contains(err.Error(), "does not support structured outputs") {
 		t.Fatalf("a JSON schema for Gemma gets the error %v", err)
 	}
 }

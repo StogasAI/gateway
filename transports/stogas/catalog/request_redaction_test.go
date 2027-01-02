@@ -22,7 +22,7 @@ import (
 func TestRedactionLimitsRejectBothRequestSurfaces(t *testing.T) {
 	loadTestCatalog(t)
 	const size = 8 << 20
-	const tooMuchWork = "The redaction patterns and terms of its policies need too much work for this request. Narrow them, or send less text."
+	const tooMuchWork = "This request has too much text for the redaction patterns of its policies. Simplify the patterns, or send less text."
 	no := false
 	for _, test := range []struct {
 		name, text, want string
@@ -238,7 +238,7 @@ func TestAnExportKeepsTheRequestThatARedactionChanges(t *testing.T) {
 					return string(raw)
 				}
 				plain := resolve("")
-				for _, action := range []string{"replace", "restore"} {
+				for _, action := range []string{"redact", "restore"} {
 					hidden := resolve(`"redaction":{"presets":["email_address"],"action":"` + action + `"},`)
 					kept := resolve(`"redaction":{"presets":["email_address"],"action":"` + action + `","exports":"keep"},`)
 					if got, want := encoded(kept.RawBody()), encoded(hidden.RawBody()); got != want || strings.Contains(strings.ReplaceAll(got, "legal@corp.io", ""), "@corp.io") {

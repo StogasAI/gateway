@@ -323,7 +323,7 @@ func TestStoppedWaitMarksOnlyACallInFlight(t *testing.T) {
 func TestADeclinedRequestGoesToAnotherModel(t *testing.T) {
 	for explanation, message := range map[string]string{
 		"This request is about malware.": "This request is about malware.",
-		"":                               "The provider's content filter refused the request.",
+		"":                               "The provider's content filter blocked the request.",
 	} {
 		failure := &schemas.BifrostError{Error: &schemas.ErrorField{Error: stogas.ErrDeclined, Code: new(string(outcome.ContentFilter)), Message: explanation}}
 		if action, cause := failureActionFor(failure, answeredContext(nil), nil, true), failureCause(failure); action != nextPair || cause != catalog.ModelFailure {
@@ -1021,7 +1021,7 @@ func TestRunReportsTheFailureThatPassesSoonest(t *testing.T) {
 					listed = len(run.failures)
 					if !test.shared {
 						want = "fallbacks_exhausted"
-						reason = strings.TrimSuffix(reason, ".") + ". Every other attempt failed too, and failures lists each error."
+						reason = strings.TrimSuffix(reason, ".") + ". All other attempts failed too. See 'failures' for each error."
 					}
 				}
 				if reason == "" || detail["message"] != reason {

@@ -42,14 +42,14 @@ const (
 	byokCheckResponseLimit = 64 << 10
 	stsRequestBody         = "Action=GetCallerIdentity&Version=2011-06-15"
 
-	azureAppRejected = "Azure did not accept this tenant, client ID, and client secret"
+	azureAppRejected = "Azure rejected this tenant ID, client ID and client secret."
 	// An application without a client secret signs in with the organization's token.
-	azureFederationRejected = "Azure did not accept this organization's token for this tenant and client ID. Add a federated credential with the issuer, subject and audience to the application."
-	azureKeyRejected        = "Azure did not accept this API key at the endpoint. Check that the key and the endpoint belong to the same resource."
-	azureKeyRefused         = "Azure refused this API key at the endpoint. Allow key authentication and access from all networks on the resource."
-	azureEndpointAbsent     = "No Azure resource answers at this endpoint. Check the resource name."
+	azureFederationRejected = "Azure rejected this organization's token for this tenant ID and client ID. Add a federated credential with the issuer, subject and audience to the application."
+	azureKeyRejected        = "Azure rejected this API key. Check that the key and the endpoint belong to the same resource."
+	azureKeyRefused         = "Azure denied access with this API key. Allow key authentication and access from all networks on the resource."
+	azureEndpointAbsent     = "No Azure resource exists at this endpoint. Check the resource name."
 	// Requests need no model list, so a resource without one keeps its credential.
-	azureModelsUnlisted = "Azure listed no models at this endpoint, so the credential is unverified."
+	azureModelsUnlisted = "Azure listed no models at this endpoint, so the credential could not be verified."
 )
 
 var byokProviderNames = map[string]string{
@@ -537,7 +537,7 @@ func cloudTargetMismatch(provider schemas.ModelProvider, secret string, register
 	unknown := func(region string) bool { return !cloudRegion(provider, region) }
 	if !registered.Fits(string(provider)) || slices.ContainsFunc(registered.Hosting, missing) || slices.ContainsFunc(registered.Regions, unknown) {
 		return byokFailure{rejected: true, target: true,
-			message: "The credential cannot serve the target it was added with. Add the target that stogas encrypt printed for it."}
+			message: "The credential does not match its saved target. Save the target that stogas encrypt printed for it."}
 	}
 	return byokFailure{}
 }
@@ -590,13 +590,13 @@ func byokCredentialName(provider string) string {
 const (
 	awsIssuerRejected            = "AWS could not verify this organization's token. Add the issuer URL to IAM as an identity provider with the audience sts.amazonaws.com."
 	awsRoleRejected              = "AWS did not let this organization assume the role. Check the role ARN and the subject in the role's trust policy."
-	awsRegionRejected            = "AWS accepts this credential in %s but not in %s. Turn on the Region in your AWS account, or list another Region first in the credential's account options."
-	googleProviderRejected       = "Google Cloud did not accept this organization's token. Check the provider's path and its issuer URL."
-	googleServiceAccountRejected = "Google Cloud did not let this organization act as the service account. Grant the subject roles/iam.workloadIdentityUser on it."
+	awsRegionRejected            = "AWS accepts this credential in %s but not in %s. Enable the Region in your AWS account, or list another Region first in the credential's account options."
+	googleProviderRejected       = "Google Cloud rejected this organization's token. Check the provider's path and its issuer URL."
+	googleServiceAccountRejected = "Google Cloud did not let this organization impersonate the service account. Grant the subject roles/iam.workloadIdentityUser on it."
 )
 
 func byokRejected(provider string) string {
-	return byokProviderNames[provider] + " did not accept this " + byokCredentialName(provider) + " or configuration"
+	return byokProviderNames[provider] + " rejected this " + byokCredentialName(provider) + ". Check it and its permissions."
 }
 
 func byokUnavailable(provider string) string {
@@ -611,5 +611,5 @@ func invalidByokSecret(provider string) string {
 // invalidStoredSecret is invalidByokSecret for a stored credential, whose secret a member replaces
 // in the dashboard rather than encrypts.
 func invalidStoredSecret(provider string) string {
-	return "The secret is not a valid " + byokProviderNames[provider] + " " + byokCredentialName(provider)
+	return "The secret is not a valid " + byokProviderNames[provider] + " " + byokCredentialName(provider) + "."
 }

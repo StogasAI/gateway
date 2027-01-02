@@ -643,7 +643,7 @@ func (r *ReplyRedaction) record() {
 		}
 		metrics.ResponseItemsRedacted = max(metrics.ResponseItemsRedacted, found.ItemsRedacted)
 		metrics.ItemsRestored = max(metrics.ItemsRestored, found.ItemsRestored)
-		metrics.ResponseItemsRecorded = max(metrics.ResponseItemsRecorded, found.ItemsRecorded)
+		metrics.ResponseItemsFlagged = max(metrics.ResponseItemsFlagged, found.ItemsFlagged)
 		took += time.Duration(found.DurationUS) * time.Microsecond
 	}
 	// The record takes both durations from the processing clock (State.processingMetrics).
@@ -659,14 +659,14 @@ func ReplyRedactionError(resolution *catalog.ResolvedRequest, err error) *schema
 	switch {
 	case errors.As(err, &refused):
 		return outcome.Raise(outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{
-			Status: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Code: "redaction_refused",
-			Message: "Policy refuses a response that matches " + refused.Placeholder(),
+			Status: http.StatusBadRequest, Type: catalog.ErrorTypeInvalidRequest, Code: "redaction_blocked",
+			Message: "A policy blocked this response because it matches " + refused.Placeholder() + ".",
 		}}.Because(resolution.RefusedBy(refused.Settings...)))
 	case errors.Is(err, ErrProviderResponseTooLarge):
 		return UpstreamProtocolError(err)
 	case errors.Is(err, redaction.ErrWorkLimit), errors.Is(err, redaction.ErrNestingLimit):
 		return outcome.Raise(outcome.New(outcome.InvalidResponse).Saying(outcome.ErrLargeAnswer.Answer.Code,
-			"The response has too much text for the policy's redactions to scan."))
+			"The response has too much text for the redaction patterns of its policies."))
 	}
 	return outcome.Raise(outcome.Internal("response_encoding_failed"))
 }

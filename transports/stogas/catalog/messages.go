@@ -33,7 +33,7 @@ var (
 	messagesSourceNeeds = map[string][]string{"base64": {"media_type", "data"}, "url": {"url"}, "file": {"file_id"}}
 	messagesText        = fields{"type": stringValue, "text": stringValue, "cache_control": cacheControl}
 	messagesImage       = fields{"type": stringValue, "cache_control": cacheControl,
-		"transformations": refusedShape{message: "transformations is not supported; scale the image before you send it",
+		"transformations": refusedShape{message: "'transformations' is not supported. Scale the image before you send it.",
 			harmless: `{"oversized_image":"downsize"}`},
 		"source": taggedShape{tag: "type", needs: messagesSourceNeeds, shapes: map[string]fields{
 			"base64": {"type": stringValue, "media_type": stringValue, "data": stringValue},
@@ -290,10 +290,10 @@ var (
 		"service_tier": oneOf{"auto", "standard_only"},
 		"speed":        stringValue,
 		// Fields of Anthropic's that decide what a request holds, what its reply is or who pays for it.
-		"billing_policy": refusedShape{message: "billing_policy is not supported; the credential that sends a request pays for it"},
-		"compaction":     refusedShape{message: "compaction is not supported; use the compact_20260112 edit of context_management"},
-		"output_format":  refusedShape{message: "output_format is not supported; use output_config.format"},
-		"thread":         refusedShape{message: "thread is not supported; send the whole conversation in messages"},
+		"billing_policy": refusedShape{message: "'billing_policy' is not supported. The credential that sends a request pays for it."},
+		"compaction":     refusedShape{message: "'compaction' is not supported. Use the compact_20260112 edit in 'context_management'."},
+		"output_format":  refusedShape{message: "'output_format' is not supported. Use 'output_config.format' instead."},
+		"thread":         refusedShape{message: "'thread' is not supported. Send the whole conversation in 'messages'."},
 		"mcp_servers": listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
 		}}},

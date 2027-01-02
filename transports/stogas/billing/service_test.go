@@ -324,19 +324,19 @@ func TestRequestEventsLogReportOnlyRefusals(t *testing.T) {
 		StartedAt:        startedAt,
 	}
 	for _, test := range []struct {
-		refusals []ReportOnlyRefusal
+		refusals []ReportOnlyRule
 		want     string
 	}{
-		{want: `"report_only_refusals":[]`},
+		{want: `"report_only_rules":[]`},
 		{
-			refusals: []ReportOnlyRefusal{
+			refusals: []ReportOnlyRule{
 				{Scope: policy.FolderScope, ID: "019de515-eabf-7c0e-89bd-400629a79580", Rule: "eu_only", Code: "country_denied"},
 				{Scope: policy.RequestScope, Rule: "trial", Code: "model_unavailable"},
 			},
-			want: `"report_only_refusals":[{"scope":"folder","id":"019de515-eabf-7c0e-89bd-400629a79580","rule":"eu_only","code":"country_denied"},{"scope":"request","id":null,"rule":"trial","code":"model_unavailable"}]`,
+			want: `"report_only_rules":[{"scope":"folder","id":"019de515-eabf-7c0e-89bd-400629a79580","rule":"eu_only","code":"country_denied"},{"scope":"request","id":null,"rule":"trial","code":"model_unavailable"}]`,
 		},
 	} {
-		input.ReportOnlyRefusals = test.refusals
+		input.ReportOnlyRules = test.refusals
 		raw, err := json.Marshal(mustNewRequestEvent(t, input))
 		if err != nil || !strings.Contains(string(raw), test.want) {
 			t.Fatalf("event %s lacks %s: %v", raw, test.want, err)
@@ -591,20 +591,20 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		Performance: RequestPerformance{TotalMS: count, GatewayUS: count, RateLimitWaitMS: count, TTFTMS: &count, TTFATMS: &count},
 		Usage:       RequestUsage{UpstreamCostUSD: usd, BilledCostUSD: usd, CacheReadSavingsUSD: &usd, CacheWriteOverheadUSD: &usd, Meters: EventMeters{}},
 		Processing: processing.Metrics{TextExtraction: &processing.TextExtractionMetrics{FilesExtracted: count, DurationUS: count},
-			Redaction: &processing.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsRecorded: count,
-				ResponseItemsRecorded: count, DurationUS: count, FirstTokenDelayUS: count, ResponseDurationUS: count},
+			Redaction: &processing.RedactionMetrics{ItemsRedacted: count, ResponseItemsRedacted: count, ItemsRestored: count, ItemsFlagged: count,
+				ResponseItemsFlagged: count, DurationUS: count, FirstTokenDelayUS: count, ResponseDurationUS: count},
 			Export: &processing.ExportMetrics{DurationUS: count},
 			Classification: &processing.ClassificationMetrics{Language: &processing.LanguageMetrics{Input: "unknown", Output: "unknown"},
 				HiddenCharacters: &processing.HiddenCharactersMetrics{Input: count, Output: &count}, DurationUS: count},
 			Pacing:          &processing.PacingMetrics{FirstTokenDelayUS: count},
 			ResponseHealing: &processing.ResponseHealingMetrics{Repaired: count, DurationUS: count},
-			Screening:       &processing.ScreeningMetrics{Asked: count, Unanswered: count, DurationUS: count, FirstTokenDelayUS: count, ResponseDurationUS: count},
+			Screening:       &processing.ScreeningMetrics{Calls: count, FailedCalls: count, DurationUS: count, FirstTokenDelayUS: count, ResponseDurationUS: count},
 			Instructions:    &processing.InstructionsMetrics{Bytes: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
 		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128), Events: strings.Repeat("f", 128)},
 	}
-	for range MaxReportOnlyRefusals {
-		event.ReportOnlyRefusals = append(event.ReportOnlyRefusals, ReportOnlyRefusal{
+	for range MaxReportOnlyRules {
+		event.ReportOnlyRules = append(event.ReportOnlyRules, ReportOnlyRule{
 			Scope: policy.OrganizationScope, ID: uuid.NewString(), Rule: policyName, Code: strings.Repeat("e", outcome.MaxCodeBytes),
 		})
 	}

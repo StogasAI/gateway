@@ -180,7 +180,7 @@ func unsentResponse(call int, deployment, provider string) errorResponse {
 		subject = "Provider attempt " + strconv.Itoa(call) + " (deployment " + deployment + ")"
 	}
 	return callResponse(outcome.Answer{Status: http.StatusServiceUnavailable, Type: "upstream_error", Code: "upstream_unreachable",
-		Message: subject + " failed before the provider received the request, so you can safely send it again."}, provider)
+		Message: subject + " failed before the provider received the request. It is safe to retry."}, provider)
 }
 
 // outcomeUnknownResponse answers a request whose provider call failed after the
@@ -199,9 +199,9 @@ func outcomeUnknownResponse(failure *schemas.BifrostError, words string, call in
 	}
 	answer.Code = "upstream_outcome_unknown"
 	answer.Message = "Provider attempt " + strconv.Itoa(call) + " (deployment " + deployment + ") " + failed +
-		" after the gateway sent the request, so the provider may have run it. Send the request again only if a second run is acceptable."
+		" after the gateway sent the request, so the provider may have processed it. Retry only if processing it twice is acceptable."
 	if words != "" {
-		answer.Message += " The provider said: " + words
+		answer.Message += " Provider error: " + words
 	}
 	response := callResponse(answer, provider)
 	response.final = true

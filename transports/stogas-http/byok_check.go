@@ -35,7 +35,7 @@ func (s *Server) checkByok(ctx *requestContext) {
 	if len(fields) != 0 || len(keys) == 0 {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{
 			"code": "invalid_request", "type": "invalid_request_error",
-			"message": "Send only encryption_keys, with the key that sealed the credential under its registered label",
+			"message": "Send only 'encryption_keys', with the key that encrypted the credential under its registered label.",
 		}})
 		return
 	}

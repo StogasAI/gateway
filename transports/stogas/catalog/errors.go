@@ -21,33 +21,33 @@ const (
 )
 
 var (
-	ErrCatalogUnavailable = APIError{Code: "catalog_unavailable", StatusCode: http.StatusInternalServerError, Type: ErrorTypeInternal, Message: "Catalog unavailable"}
-	ErrInvalidJSON        = APIError{Code: "invalid_json", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid JSON body"}
+	ErrCatalogUnavailable = APIError{Code: "catalog_unavailable", StatusCode: http.StatusInternalServerError, Type: ErrorTypeInternal, Message: "The model catalog is unavailable. Try again later."}
+	ErrInvalidJSON        = APIError{Code: "invalid_json", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The request body is not valid JSON."}
 	// The ambiguity errors fill in the tied IDs.
-	ErrModelAmbiguous        = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Models %s tie in the routing order. Name one model, or add a routing.sort criterion that orders them."}
-	ErrDeploymentAmbiguous   = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Deployments %s tie in the routing order. Add a routing.sort criterion that orders them, such as {\"by\": \"random()\"}."}
-	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No assigned BYOK credential provides a deployment of this model. Check each credential's Regions, hostings, model access and Azure deployments."}
+	ErrModelAmbiguous        = APIError{Code: "model_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The request matches several models: %s. Name one, or set routing.sort in a policy to choose between them."}
+	ErrDeploymentAmbiguous   = APIError{Code: "deployment_ambiguous", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The request matches several deployments: %s. Set routing.sort in a policy to choose between them, such as [{\"by\": \"random()\"}]."}
+	ErrByokTargetUnavailable = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "None of this API key's provider credentials can serve this model. Check their Regions, hostings, model access and Azure deployments."}
 	// ErrByokModelAccess is the refusal when nothing but the model access left out every credential.
-	ErrByokModelAccess = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The model access of this key's BYOK credentials leaves this model out. Add the model there if the provider account can call it."}
+	ErrByokModelAccess = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This API key's provider credentials do not have access to this model. If the provider account can call it, add it to a credential's model access."}
 	// ErrByokAccountOption fills in the provider's names of the options.
-	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a BYOK credential whose provider account holds %s. Turn the option on in the credential's account options."}
+	ErrByokAccountOption        = APIError{Code: "byok_target_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This model needs a provider account with %s. If the account has it, turn it on in the credential's account options."}
 	ErrModelUnavailable         = APIError{Code: "model_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "No deployment is available for this request. Check the model, provider credentials and routing policies."}
-	ErrScheduleDenied           = APIError{Code: "schedule_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Request is not allowed at this time"}
-	ErrRouteUnavailable         = APIError{Code: "route_not_found", StatusCode: http.StatusNotFound, Type: ErrorTypeInvalidRequest, Message: "Route not found"}
-	ErrUnsupportedRequest       = APIError{Code: "unsupported_request", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Unsupported request type"}
-	ErrParameterTooLarge        = APIError{Code: "parameter_limit_exceeded", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Parameter exceeds catalog limit"}
-	ErrProviderSelection        = APIError{Code: "provider_not_allowed", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Model is not available for the requested provider"}
-	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only at %s %s."}
-	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Your key can use the model only with reasoning.mode %s."}
+	ErrScheduleDenied           = APIError{Code: "schedule_denied", StatusCode: http.StatusForbidden, Type: "permission_denied", Message: "Requests are not allowed at this time."}
+	ErrRouteUnavailable         = APIError{Code: "route_not_found", StatusCode: http.StatusNotFound, Type: ErrorTypeInvalidRequest, Message: "This endpoint does not exist."}
+	ErrUnsupportedRequest       = APIError{Code: "unsupported_request", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This deployment does not support this request."}
+	ErrParameterTooLarge        = APIError{Code: "parameter_limit_exceeded", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "A parameter is above the model's limit."}
+	ErrProviderSelection        = APIError{Code: "provider_not_allowed", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "The requested provider does not offer this model. Choose another provider."}
+	ErrServiceTierUnavailable   = APIError{Code: "service_tier_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This API key can use the model only with %s %s."}
+	ErrReasoningModeUnavailable = APIError{Code: "reasoning_mode_unavailable", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This API key can use the model only with reasoning.mode %s."}
 	// ErrUnsupportedParameter names the parameters (parametersRefusal).
 	ErrUnsupportedParameter = APIError{Code: "unsupported_parameter", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest}
-	ErrUnsupportedTool      = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Tool is not supported"}
+	ErrUnsupportedTool      = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This tool is not supported."}
 )
 
 // modelRetired is the error for a request whose model field names what has retired: a model, a
 // deployment, or the group, route, provider or author of deployments that have all retired.
 func modelRetired(date string) APIError {
-	return APIError{Code: "model_retired", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "model", Message: "The requested model retired on " + date + ". Choose another model."}
+	return APIError{Code: "model_retired", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "model", Message: "The requested model was retired on " + date + ". Choose another model."}
 }
 
 // modelUnsupported is the error for a request whose model field names only what the catalog lists
@@ -56,7 +56,7 @@ func modelRetired(date string) APIError {
 func modelUnsupported() APIError {
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: ErrModelUnavailable.Code, Type: ErrorTypeInvalidRequest, Param: "model",
-		Message: "Stogas does not serve the requested model. Choose another model.",
+		Message: "The requested model is not available. Choose another model.",
 	}
 }
 
@@ -105,7 +105,7 @@ func requestPolicyError(err error) error {
 	if errors.Is(err, policy.ErrRequestPolicyDenied) {
 		message := "The policies of this API key do not allow request policies."
 		if denied := (*policy.RequestDeniedError)(nil); errors.As(err, &denied) {
-			message = "The policies of this API key do not let a request policy set " + policy.Enumerated(denied.Sections, "and") + "."
+			message = "The policies of this API key do not allow a request policy to set " + policy.Enumerated(denied.Sections, "and") + "."
 		}
 		return APIError{StatusCode: http.StatusForbidden, Type: ErrorTypeInvalidRequest, Message: message, Param: "policy"}
 	}
@@ -140,16 +140,16 @@ func FieldError(issue *setting.Issue) APIError {
 // those of its policies.
 func piiRedactionError(err error, refusers refusers) error {
 	if refused := (*redaction.RefusedError)(nil); errors.As(err, &refused) {
-		refusal := APIError{Code: "redaction_refused", StatusCode: 400, Type: "invalid_request_error", Message: "Policy refuses input text that matches " + refused.Placeholder(),
+		refusal := APIError{Code: "redaction_blocked", StatusCode: 400, Type: "invalid_request_error", Message: "A policy blocked this request because its input matches " + refused.Placeholder() + ".",
 			RefusedBy: refusers.first(refused.Settings...)}
 		if refused.Field != "" {
-			refusal.Param, refusal.Message = refused.Field, "Policy refuses a value of "+refused.Field+" that matches "+refused.Placeholder()
+			refusal.Param, refusal.Message = refused.Field, "A policy blocked this request because '"+refused.Field+"' matches "+refused.Placeholder()+"."
 		}
 		return refusal
 	}
 	for limit, message := range map[error]string{
-		redaction.ErrWorkLimit:    "The redaction patterns and terms of its policies need too much work for this request. Narrow them, or send less text.",
-		redaction.ErrNestingLimit: "The request's JSON is nested too deeply to redact.",
+		redaction.ErrWorkLimit:    "This request has too much text for the redaction patterns of its policies. Simplify the patterns, or send less text.",
+		redaction.ErrNestingLimit: "The JSON of this request is nested too deeply to redact.",
 	} {
 		if errors.Is(err, limit) {
 			return APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: message}

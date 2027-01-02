@@ -127,13 +127,13 @@ func TestMessagesErrorsNameTheClientsPlaces(t *testing.T) {
 	const image = `{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}`
 	for name, test := range map[string]struct{ fields, want string }{
 		"an image after a thought": {`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"text","text":"Yes?"}]},` +
-			`{"role":"user","content":[{"type":"text","text":"This:"},` + image + `]}]`, "messages.2.content.1 URLs are not supported"},
+			`{"role":"user","content":[{"type":"text","text":"This:"},` + image + `]}]`, "messages.2.content.1: URLs are not supported"},
 		"an image after a document with a context": {`"messages":[{"role":"user","content":[{"type":"document","context":"From 2024.","source":{"type":"text","media_type":"text/plain","data":"hi"}},` +
-			image + `]}]`, "messages.0.content.1 URLs are not supported"},
+			image + `]}]`, "messages.0.content.1: URLs are not supported"},
 		"an image in a tool's result": {`"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}},{"type":"text","text":"hi"}]},` +
 			`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"look","input":{}},{"type":"tool_use","id":"toolu_2","name":"look","input":{}}]},` +
 			`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"nothing"},{"type":"tool_result","tool_use_id":"toolu_2","content":[{"type":"text","text":"a"},` + image + `]}]}],` +
-			`"tools":[{"name":"look","input_schema":{"type":"object"}}]`, "messages.2.content.1.content.1 URLs are not supported"},
+			`"tools":[{"name":"look","input_schema":{"type":"object"}}]`, "messages.2.content.1.content.1: URLs are not supported"},
 		"a server that no policy can name": {`"messages":[{"role":"user","content":"hi"}],"mcp_servers":[{"type":"url","url":"https://user@example.com/mcp","name":"docs"}],` +
 			`"tools":[{"name":"look","input_schema":{"type":"object"}},{"type":"mcp_toolset","mcp_server_name":"docs"}]`,
 			"mcp_servers.0.url: Input should be an https URL with a plain host and path"},

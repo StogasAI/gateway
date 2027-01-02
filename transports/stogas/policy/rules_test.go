@@ -357,9 +357,9 @@ func TestTimeoutRulesComposeIndependentlyWithoutMutatingSavedPolicies(t *testing
 }
 
 func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t *testing.T) {
-	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"refuse"},"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h","routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0,"fallbackAfterSeconds":10}`
+	settings := `"access":{"schedule":{"deny":[{"days":["mon"],"start":"09:00","end":"17:00","timeZone":"UTC"}]}},"input":{"asciiOnly":true,"mediaTypes":{"allow":["image/png"]}},"output":{"maxTokens":8192,"maxReasoningEffort":"low","onExceed":"block"},"classification":["language"],"instructions":{"text":"Answer in German."},"redaction":{"presets":["email_address"]},"promptCaching":"1h","routing":{"nodes":{"allow":["provider:openai"]},"filter":"provider.id == 'openai'","sort":[{"by":"provider.id","direction":"asc"}],"retries":1,"fallbacks":0,"fallbackAfterSeconds":10}`
 	org := ruleSource(t, `{"rules":{"baseline":{"mode":"default",`+settings+`}}}`)
-	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"lower"},"classification":[],"instructions":{},"redaction":{},"promptCaching":"off","routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2,"fallbackAfterSeconds":3600}}`)
+	empty := ruleSource(t, `{"access":{"schedule":{"deny":[]}},"input":{"asciiOnly":false,"mediaTypes":{"deny":[]}},"output":{"maxTokens":10000000,"maxReasoningEffort":"max","onExceed":"cap"},"classification":[],"instructions":{},"redaction":{},"promptCaching":"off","routing":{"nodes":{"deny":[]},"filter":"true","sort":[],"retries":3,"fallbacks":2,"fallbackAfterSeconds":3600}}`)
 	required := ruleSource(t, `{`+settings+`}`)
 	for _, withRequired := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
@@ -393,7 +393,7 @@ func TestRulesExplicitEmptySettingsReplaceDefaultsWithoutWeakeningRequirements(t
 			if (active.MediaTypes() != nil && len(active.MediaTypes().Allow) > 0) != withRequired || (active.PromptCaching() == PromptCaching1h) != withRequired {
 				t.Fatalf("required=%v: media types %+v, prompt caching %s", withRequired, active.MediaTypes(), active.PromptCaching())
 			}
-			if want := map[bool]Output{false: {new(10_000_000), "max", OnExceedLower}, true: {new(8192), "low", OnExceedRefuse}}[withRequired]; !reflect.DeepEqual(*active.Output, want) {
+			if want := map[bool]Output{false: {new(10_000_000), "max", OnExceedCap}, true: {new(8192), "low", OnExceedBlock}}[withRequired]; !reflect.DeepEqual(*active.Output, want) {
 				t.Fatalf("required=%v: output %s", withRequired, encode(active.Output))
 			}
 			if want := map[bool]string{true: "Answer in German."}[withRequired]; active.Instructions() != want {
@@ -1303,7 +1303,7 @@ func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
 		}
 		return ruleSource(t, `{"routing":{"missingEncryptionKeys":"`+value+`"}}`)
 	}
-	skip, fail := MissingEncryptionKeysSkip, MissingEncryptionKeysRefuse
+	skip, fail := MissingEncryptionKeysSkip, MissingEncryptionKeysBlock
 	for _, test := range []struct {
 		organization, credential, key string
 		want                          string
@@ -1325,35 +1325,35 @@ func TestAnyPolicyOfAPairCanFailRequestsWithoutItsKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 		origin, set := config.MissingEncryptionKeysOrigin()
-		if config.Routing.MissingEncryptionKeys != test.want || config.Routing.RefusesMissingKeys() != (test.want == fail) || set != (test.origin >= 0) || set && origin.Source != test.origin {
+		if config.Routing.MissingEncryptionKeys != test.want || config.Routing.BlocksMissingKeys() != (test.want == fail) || set != (test.origin >= 0) || set && origin.Source != test.origin {
 			t.Fatalf("%+v: composed %q, origin %+v %v", test, config.Routing.MissingEncryptionKeys, origin, set)
 		}
 	}
-	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || err.Error() != `routing.missingEncryptionKeys: Use "skip" | "refuse"` {
+	if _, err := CompileSource([]byte(`{"routing":{"missingEncryptionKeys":"warn"}}`)); err == nil || err.Error() != `routing.missingEncryptionKeys: Use "skip" | "block"` {
 		t.Fatalf("an unknown choice compiled: %v", err)
 	}
 	// A rule's condition may read the candidate, because each pair decides for itself.
-	org := ruleSource(t, `{"rules":{"own":{"when":"credential.kind == 'encrypted'","routing":{"missingEncryptionKeys":"refuse"}}}}`)
+	org := ruleSource(t, `{"rules":{"own":{"when":"credential.kind == 'encrypted'","routing":{"missingEncryptionKeys":"block"}}}}`)
 	config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for kind, want := range map[string]bool{"encrypted": true, "managed": false} {
 		active, err := config.Activate(ruleValues{"credential.kind": {Type: "string", String: kind}})
-		if err != nil || active.Routing.RefusesMissingKeys() != want {
-			t.Fatalf("credential kind %s: fails %v, %v", kind, active.Routing.RefusesMissingKeys(), err)
+		if err != nil || active.Routing.BlocksMissingKeys() != want {
+			t.Fatalf("credential kind %s: fails %v, %v", kind, active.Routing.BlocksMissingKeys(), err)
 		}
 	}
 	// A key's requirement replaces the organization's default.
-	defaults := ruleSource(t, `{"rules":{"strict":{"mode":"default","routing":{"missingEncryptionKeys":"refuse"}}}}`)
+	defaults := ruleSource(t, `{"rules":{"strict":{"mode":"default","routing":{"missingEncryptionKeys":"block"}}}}`)
 	for key, want := range map[string]bool{`{}`: true, `{"routing":{"missingEncryptionKeys":"skip"}}`: false} {
 		config, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: defaults}, {Scope: KeyScope, Value: ruleSource(t, key)}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		active, err := config.Activate(ruleValues{})
-		if err != nil || active.Routing.RefusesMissingKeys() != want {
-			t.Fatalf("key %s: fails %v, %v", key, active.Routing.RefusesMissingKeys(), err)
+		if err != nil || active.Routing.BlocksMissingKeys() != want {
+			t.Fatalf("key %s: fails %v, %v", key, active.Routing.BlocksMissingKeys(), err)
 		}
 	}
 }

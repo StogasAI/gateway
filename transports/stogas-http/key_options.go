@@ -21,7 +21,7 @@ func (s *Server) keyOptions(ctx *requestContext) {
 		return
 	}
 	if credential.Token == nil || credential.Token.WorkloadIdentityID != "" {
-		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "A key's options need a dashboard session", "type": "permission_denied"}})
+		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "This endpoint requires a dashboard session.", "type": "permission_denied"}})
 		return
 	}
 	fields, ok := s.decodeBody(ctx, credential)
@@ -30,7 +30,7 @@ func (s *Server) keyOptions(ctx *requestContext) {
 	}
 	defer func() { ctx.share.leave() }()
 	if len(fields) != 0 || ctx.request.URL.RawQuery != "" {
-		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Send an empty JSON object", "type": "invalid_request_error"}})
+		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Send an empty JSON object.", "type": "invalid_request_error"}})
 		return
 	}
 	if s.runtime == nil || s.runtime.Billing() == nil {

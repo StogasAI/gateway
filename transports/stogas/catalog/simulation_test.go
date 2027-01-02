@@ -80,7 +80,7 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 		{name: "a routes list without the Responses route", route: RouteResponses, model: "deployment:azure-gpt-5.6-sol", credentials: map[string][]int{"azure": {0}},
 			base:    compose(`{}`, `{"routing":{"nodes":{"allow":["route:azure-chat-completions"]}}}`),
 			code:    "model_unavailable",
-			message: "The routing lists and filters of the key policy leave no deployment for this request. Change the request or the policy."},
+			message: "The routing settings of the key policy allow no deployment for this request. Change the request or the policy."},
 		{name: "a provider without a credential", model: "gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			pairs: []string{"openai-gpt-5.6-sol#0"}},
 		{name: "exact deployment without a credential", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"openai": {0}},
@@ -94,31 +94,31 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 			pairs: []string{"azure-gpt-5.6-luna-flex#0", "openai-gpt-5.6-luna-flex#0"}},
 		{name: "reasoning mode", route: RouteResponses, model: "gpt-5.5-2026-04-23", settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			code:    "reasoning_mode_unavailable",
-			message: "Your key can use the model only with reasoning.mode standard."},
+			message: "This API key can use the model only with reasoning.mode standard."},
 		{name: "service tier in a reasoning mode", route: RouteResponses, model: "gpt-5.6-luna", settings: `"service_tier":"fast","reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			pairs: []string{"openai-gpt-5.6-luna-pro-fast#0", "azure-gpt-5.6-luna-pro#0", "azure-gpt-5.6-luna-pro-instant#0"}},
 		{name: "reasoning mode in every data zone", route: RouteResponses, model: "gpt-6-astra", settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"azure": {0}},
 			pairs: []string{"azure-gpt-6-astra-pro#0", "azure-gpt-6-astra-pro-instant#0", "azure-gpt-6-astra-pro-us#0"}},
 		{name: "any model in a reasoning mode", route: RouteResponses, settings: `"reasoning":{"mode":"pro"}`, credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			code:    "model_ambiguous",
-			message: "Models gpt-5.6-luna, gpt-5.6-sol, gpt-5.6-terra and 4 more tie in the routing order. Name one model, or add a routing.sort criterion that orders them."},
+			message: "The request matches several models: gpt-5.6-luna, gpt-5.6-sol, gpt-5.6-terra and 4 more. Name one, or set routing.sort in a policy to choose between them."},
 		// A group holds a deployment that requires an account option for the credentials that hold it.
 		{name: "a group without a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			held:    []string{"zero-data-retention"},
 			code:    "model_ambiguous",
-			message: "Models gpt-5.6-luna, gpt-5.6-sol, gpt-5.6-terra tie in the routing order. Name one model, or add a routing.sort criterion that orders them."},
+			message: "The request matches several models: gpt-5.6-luna, gpt-5.6-sol, gpt-5.6-terra. Name one, or set routing.sort in a policy to choose between them."},
 		{name: "a group with a required account option", route: RouteResponses, model: "group:gpt-5.6", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			held:    []string{"daybreak-cyber-access"},
 			code:    "model_ambiguous",
-			message: "Models gpt-5.6-cyber, gpt-5.6-luna, gpt-5.6-sol and 1 more tie in the routing order. Name one model, or add a routing.sort criterion that orders them."},
+			message: "The request matches several models: gpt-5.6-cyber, gpt-5.6-luna, gpt-5.6-sol and 1 more. Name one, or set routing.sort in a policy to choose between them."},
 		{name: "an exact deployment without its required account option", route: RouteResponses, model: "deployment:openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0, 1}},
 			held: []string{}, code: "byok_target_unavailable",
-			message: "This model needs a BYOK credential whose provider account holds Daybreak cyber access. Turn the option on in the credential's account options."},
+			message: "This model needs a provider account with Daybreak cyber access. If the account has it, turn it on in the credential's account options."},
 		{name: "an exact deployment with its required account option", route: RouteResponses, model: "deployment:openai-gpt-5.6-cyber", credentials: map[string][]int{"openai": {0}},
 			held: []string{"daybreak-cyber-access"}, pairs: []string{"openai-gpt-5.6-cyber#0"}},
 		{name: "deployments of one model tie", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}}, base: unsorted,
 			code:    "deployment_ambiguous",
-			message: `Deployments azure-gpt-5.6-sol, azure-gpt-5.6-sol-apac, azure-gpt-5.6-sol-eu and 2 more tie in the routing order. Add a routing.sort criterion that orders them, such as {"by": "random()"}.`},
+			message: `The request matches several deployments: azure-gpt-5.6-sol, azure-gpt-5.6-sol-apac, azure-gpt-5.6-sol-eu and 2 more. Set routing.sort in a policy to choose between them, such as [{"by": "random()"}].`},
 		// By the test's default, the newest model of a group leads, the older ones follow, and one
 		// that was made from another comes last.
 		{name: "every model of a group", model: "group:gpt-6", credentials: map[string][]int{"openai": {0}},
@@ -138,14 +138,14 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 		{name: "model access of every credential", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			access:  map[int]*policy.NodeLists{0: {Deny: selectors("gpt-5.6-sol")}, 1: {Allow: selectors("group:claude")}},
 			code:    "byok_target_unavailable",
-			message: "The model access of this key's BYOK credentials leaves this model out. Add the model there if the provider account can call it."},
+			message: "This API key's provider credentials do not have access to this model. If the provider account can call it, add it to a credential's model access."},
 		// A credential whose target misses the model may serve it after another change, so the error
 		// names everything that can keep a credential from a model.
 		{name: "a target and model access", model: "deployment:azure-gpt-5.6-sol-us", credentials: map[string][]int{"azure": {0, 1}},
 			eligible: func(index int, _ string) bool { return index == 1 },
 			access:   map[int]*policy.NodeLists{1: {Deny: selectors("gpt-5.6-sol")}},
 			code:     "byok_target_unavailable",
-			message:  "No assigned BYOK credential provides a deployment of this model. Check each credential's Regions, hostings, model access and Azure deployments."},
+			message:  "None of this API key's provider credentials can serve this model. Check their Regions, hostings, model access and Azure deployments."},
 		// Stogas serves OpenAI only with your own credentials, and this Chutes deployment too.
 		{name: "Stogas's account beside your own", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			managed: map[string][]int{"openai": {0}}, pairs: []string{"azure-gpt-5.6-sol#0", "azure-gpt-5.6-sol-instant#0", "openai-gpt-5.6-sol#1"}},
@@ -175,7 +175,7 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 		{name: "deny period of the key", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}},
 			base:    compose(`{}`, `{"access":{"schedule":{"deny":`+week+`}}}`),
 			code:    "schedule_denied",
-			message: "Request is not allowed at this time"},
+			message: "Requests are not allowed at this time."},
 		// The simulation has no client address, which no network holds, yet it
 		// routes as a request from inside every network does.
 		{name: "networks", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0}}, client: "198.51.100.9",
@@ -200,17 +200,17 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 		{name: "credentials share their policy's removal", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			credential: func(int) (RequestPolicy, error) { return RequestPolicy{Config: shared}, nil },
 			code:       "model_unavailable",
-			message:    "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+			message:    "The routing settings of the organization policy allow no deployment for this request. Change the request or the policy."},
 		// The request's own fields rule deployments out, each with the reason that a request gets.
 		{name: "the request's providers", model: "gpt-5.6-sol", settings: `"provider":{"only":["openai"]}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			pairs: []string{"openai-gpt-5.6-sol#0"}},
 		{name: "a setting that only some deployments apply", route: RouteChat, model: "group:gpt-5.6", settings: `"logit_bias":{"50256":-91}`, credentials: map[string][]int{"openai": {0}},
 			pairs: []string{"openai-gpt-5.6-luna#0", "openai-gpt-5.6-terra#0", "openai-gpt-5.6-sol#0"}},
 		{name: "a setting that no deployment applies", route: RouteChat, model: "claude-opus-4-8", settings: `"logit_bias":{"50256":-91}`, credentials: map[string][]int{"anthropic": {0}},
-			message: "logit_bias is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment."},
+			message: "'logit_bias' is not supported on deployment anthropic-claude-opus-4-8. Remove it, or choose another deployment."},
 		{name: "a conversation that one of several accounts holds", route: RouteResponses, model: "gpt-5.6-sol", settings: `"conversation":"conv_1"`,
 			credentials: map[string][]int{"azure": {0}, "openai": {0}}, code: "provider_state_unsupported",
-			message: "conversation names content that one provider account holds, and this request can use 2 credentials; name the provider in the model, such as provider:azure, or use a key with one credential for this model"},
+			message: "'conversation' refers to content in one provider account, but this request can use 2 credentials. Name the provider in 'model', such as provider:azure, or use an API key with one credential for this model."},
 		{name: "the request's own policy", model: "gpt-5.6-sol", settings: `"policy":{"routing":{"filter":"provider.id == 'openai'"}}`, credentials: map[string][]int{"azure": {0}, "openai": {0}},
 			base:  compose(`{"delegation":{"requests":{"allow":["routing"]}},"routing":{"sort":[{"by":"deployment.id"}]}}`),
 			pairs: []string{"openai-gpt-5.6-sol#0"}},
@@ -218,7 +218,7 @@ func TestRoutingReachesTheSamePairsWithAndWithoutAPrompt(t *testing.T) {
 			message: "The policies of this API key do not allow request policies."},
 		{name: "any model", credentials: map[string][]int{"openai": {0}}, base: unsorted,
 			code:    "model_ambiguous",
-			message: "Models gpt-5-search-api-2025-10-14, gpt-5.5-2026-04-23, gpt-5.6-cyber and 8 more tie in the routing order. Name one model, or add a routing.sort criterion that orders them."},
+			message: "The request matches several models: gpt-5-search-api-2025-10-14, gpt-5.5-2026-04-23, gpt-5.6-cyber and 8 more. Name one, or set routing.sort in a policy to choose between them."},
 	} {
 		run := func(t *testing.T, route Route) {
 			input := RequestInput{Policy: test.base, AvailableCredentials: test.credentials}
@@ -277,9 +277,9 @@ func TestCredentialsOfEachKindLeaveForTheirOwnReasons(t *testing.T) {
 	}{
 		{name: "what a provider account keeps", policy: `{"routing":{"fallbacks":2}}`, settings: `"store":true`, pairs: []string{"openai-gpt-5.6-sol#1", "openai-gpt-5.6-sol#2"}},
 		{name: "a rule that reads what the gateway does not know", policy: `{"rules":{"read":{"when":"provider.id == 'openai'","redaction":{"customPattern":"secret"}}}}`,
-			settings: `"tools":[{"type":"new_tool"}]`, error: "tools[0].type has the unknown value 'new_tool', which redaction cannot check"},
+			settings: `"tools":[{"type":"new_tool"}]`, error: "'tools[0].type' has the unknown value 'new_tool', which redaction cannot check."},
 		{name: "a rule for one kind of credential", policy: `{"routing":{"filter":"credential.kind == 'managed'"},"rules":{"ours":{"when":"credential.kind == 'managed'","routing":{"nodes":{"deny":["provider:openai"]}}}}}`,
-			error: "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+			error: "The routing settings of the organization policy allow no deployment for this request. Change the request or the policy."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source, err := policy.CompileSource([]byte(test.policy))

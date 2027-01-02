@@ -87,13 +87,13 @@ func (u *unvetted) lost(toolFields bool) []string {
 // run, so they send nothing whose price it does not know.
 func (u *unvetted) managedRefusal() error {
 	refusal := PublicError(u.native)
-	refusal.Message = strings.TrimSuffix(refusal.Message, ".") + ". With your own provider credential, any other value goes to the provider as you write it."
+	refusal.Message = strings.TrimSuffix(refusal.Message, ".") + ". With your own provider credentials, other values go to the provider unchanged."
 	return ItemError(refusal)
 }
 
 // uncheckable is the error for a request whose policies check all that it says, by the setting that does.
 func (u *unvetted) uncheckable(setting string) error {
-	return attachmentRefusal(u.place, " has the unknown value '"+u.word+"', which "+setting+" cannot check")
+	return attachmentRefusal(u.place, "has the unknown value '"+u.word+"', which "+setting+" cannot check")
 }
 
 // takesNative reports whether the deployment gets a request over the interface that the client called, so that what only

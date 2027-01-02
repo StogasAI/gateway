@@ -46,7 +46,7 @@ func TestToolChangesReachDeploymentsThatFollowThem(t *testing.T) {
 			switch want := places[index]; {
 			case want == "" && err != nil:
 				t.Errorf("%s with %s: %v", deployment, blocks, err)
-			case want != "" && (!errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest || !strings.HasPrefix(refusal.Message, want+" is not supported on deployment "+deployment)):
+			case want != "" && (!errors.As(err, &refusal) || refusal.StatusCode != http.StatusBadRequest || !strings.HasPrefix(refusal.Message, "'"+want+"' is not supported on deployment "+deployment)):
 				t.Errorf("%s with %s: %v, want a refusal of %s", deployment, blocks, err, want)
 			}
 		}

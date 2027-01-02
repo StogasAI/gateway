@@ -27,12 +27,12 @@ const (
 )
 
 var (
-	ErrByokCheckGrant     = &RequestError{"invalid_check_grant", "The credential check grant is invalid or expired. Run the check again.", 401}
-	ErrByokCheckNotFound  = &RequestError{"credential_not_found", "No credential with this ID is in the organization, or you are not its member.", 404}
-	ErrByokCheckForbidden = &RequestError{"permission_denied", "You do not manage this credential.", 403}
-	ErrByokCheckInactive  = &RequestError{"organization_inactive", "The organization is inactive.", 403}
-	ErrByokCheckStored    = &RequestError{"credential_stored", "Stogas stores this credential, so check it on the dashboard or with the dashboard API.", 400}
-	ErrByokCheckChanged   = &RequestError{"credential_changed", "The credential's secret was replaced during this check, so the result was not saved.", 409}
+	ErrByokCheckGrant     = &RequestError{"invalid_check_grant", "The credential check expired. Run it again.", 401}
+	ErrByokCheckNotFound  = &RequestError{"credential_not_found", "Credential not found. Check its ID and your membership in the organization.", 404}
+	ErrByokCheckForbidden = &RequestError{"permission_denied", "You do not have permission to manage this credential.", 403}
+	ErrByokCheckInactive  = &RequestError{"organization_inactive", "This organization is inactive.", 403}
+	ErrByokCheckStored    = &RequestError{"credential_stored", "This check is only for credentials that you encrypted yourself. Check this one on the dashboard or with the dashboard API.", 400}
+	ErrByokCheckChanged   = &RequestError{"credential_changed", "The credential changed during the check. Run the check again.", 409}
 )
 
 // ByokCheckGrant names the member, organization and credential that Control allowed to be checked.

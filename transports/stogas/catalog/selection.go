@@ -162,7 +162,7 @@ func invalidModel(format string, args ...any) APIError {
 func unknownModel(kind, id string) APIError {
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: ErrModelUnavailable.Code, Type: ErrorTypeInvalidRequest, Param: "model",
-		Message: fmt.Sprintf("The catalog has no %s %s. GET /v1/models lists the IDs.", kind, id),
+		Message: fmt.Sprintf("The %s '%s' does not exist. GET /v1/models lists all IDs.", kind, id),
 	}
 }
 
@@ -193,7 +193,7 @@ func (s *snapshot) parseModelSelection(field string) (policy.Selection, error) {
 				return selection, err
 			}
 		}
-		return selection, invalidModel("%s is a model by %s, not by %s.", modelID, model.AuthorID, author)
+		return selection, invalidModel("%q is a model of %q, not of %q. Use %q.", modelID, model.AuthorID, author, model.AuthorID+"/"+modelID)
 	}
 	return selection, nil
 }
@@ -231,7 +231,7 @@ func (index *selectorIndex) termError(term policy.Term) error {
 		return err
 	}
 	if kind == "model" && strings.EqualFold(name, policy.AutoModel) {
-		return invalidModel("Write auto alone, or leave it out beside other terms.")
+		return invalidModel(`Use "auto" alone, or remove it.`)
 	}
 	if correction := index.policyNames.Correction(term); correction != "" {
 		return invalidModel("%s.", correction)
@@ -363,5 +363,5 @@ func (s *snapshot) allowedModels(allow *policy.Selectors, models []string) []str
 const maxSelections = 8192
 
 func tooManyDeployments() APIError {
-	return invalidModel("More than %d deployments can serve this request. Name a model, a group, an author or a provider in the model field, or limit the models in a policy.", maxSelections)
+	return invalidModel("More than %d deployments match this request. Name a model, a group, an author or a provider in 'model', or limit the models in a policy.", maxSelections)
 }

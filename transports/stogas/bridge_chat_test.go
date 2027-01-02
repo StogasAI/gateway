@@ -217,9 +217,9 @@ func TestChatWithMoreToolsThanChatTakesGoesThroughResponses(t *testing.T) {
 
 func TestChatBridgeRefusesWhatResponsesLackOrTheFormatRefuses(t *testing.T) {
 	for _, test := range []struct{ name, fields, want string }{
-		{"several choices", `"n":2`, "n must be 1; send one request for each reply"},
-		{"stop sequences", `"stop":["END"]`, "stop is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
-		{"logit bias", `"logit_bias":{"50256":-100}`, "logit_bias is not supported on deployment openai-gpt-5.6-sol-pro. Remove it or choose another deployment."},
+		{"several choices", `"n":2`, "'n' must be 1. Send one request for each response."},
+		{"stop sequences", `"stop":["END"]`, "'stop' is not supported on deployment openai-gpt-5.6-sol-pro. Remove it, or choose another deployment."},
+		{"logit bias", `"logit_bias":{"50256":-100}`, "'logit_bias' is not supported on deployment openai-gpt-5.6-sol-pro. Remove it, or choose another deployment."},
 		{"reasoning display", `"reasoning":{"display":"brief"}`, "Invalid value: 'brief'. Supported values are: 'omitted', 'summarized', and 'updates'."},
 		{"prompt cache breakpoint member", `"messages":[{"role":"user","content":[{"type":"text","text":"hi","prompt_cache_breakpoint":{"mode":"explicit","ttl":"1h"}}]}]`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
 	} {
@@ -343,7 +343,7 @@ func TestResponsesSummaryReachesEveryReasoningModel(t *testing.T) {
 		})
 	}
 	err := requestCheckError(t, "/v1/responses", `{"model":"deployment:anthropic-claude-fable-5-1","input":"hi","reasoning":{"summary":"auto","generate_summary":"detailed"}}`)
-	if want := "reasoning.generate_summary conflicts with reasoning.summary"; err == nil || !strings.Contains(err.Error(), want) {
+	if want := "'reasoning.generate_summary' and 'reasoning.summary' have different values. Send only one of them."; err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("two summaries: error = %v, want %q", err, want)
 	}
 }

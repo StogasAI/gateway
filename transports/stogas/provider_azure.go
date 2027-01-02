@@ -27,11 +27,11 @@ func azureImageDeployment(resolution *catalog.ResolvedRequest) (string, error) {
 		field, named := "tools["+strconv.Itoa(index)+"].model", rawString(tool["model"])
 		switch {
 		case first == "" && !azureDeploymentNamePattern.MatchString(named):
-			return "", invalidRequest(field + " must name your Azure deployment of an image model")
+			return "", invalidRequest("'" + field + "' must be the name of your Azure deployment of an image model.")
 		case first == "":
 			first, name = field, named
 		case named != name:
-			return "", invalidRequest(field + " must name the same Azure deployment as " + first)
+			return "", invalidRequest("'" + field + "' and '" + first + "' must be the same Azure deployment.")
 		}
 	}
 	return name, nil

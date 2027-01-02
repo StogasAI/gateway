@@ -39,7 +39,7 @@ func TestCapsHoldOnEveryDeployment(t *testing.T) {
 	policies, refusing := make([]*policy.Config, len(caps)), make([]*policy.Config, len(caps))
 	for i, most := range caps {
 		policies[i] = organizationPolicy(t, `{"output":`+encodeJSON(t, most)+`}`)
-		most.OnExceed = policy.OnExceedRefuse
+		most.OnExceed = policy.OnExceedBlock
 		refusing[i] = organizationPolicy(t, `{"output":`+encodeJSON(t, most)+`}`)
 	}
 	deployments, ok := catalog.ServedDeployments(&catalog.RequestInput{}, time.Now())
@@ -309,30 +309,30 @@ func TestARequestAboveACapIsRefused(t *testing.T) {
 		wire           map[string]string
 	}{
 		"a limit on Chat Completions": {api: chat, deployment: gpt, request: `"max_completion_tokens":8193`, caps: tokens, field: "max_completion_tokens",
-			message: "max_completion_tokens must be at most 8192, as output.maxTokens of the organization policy requires"},
+			message: "'max_completion_tokens' must be at most 8192, as output.maxTokens of the organization policy requires."},
 		"an older name of the limit": {api: chat, deployment: gpt, request: `"max_tokens":20000`, caps: tokens, field: "max_tokens",
-			message: "max_tokens must be at most 8192, as output.maxTokens of the organization policy requires"},
+			message: "'max_tokens' must be at most 8192, as output.maxTokens of the organization policy requires."},
 		"a limit on Responses": {api: responses, deployment: gpt, request: `"max_output_tokens":20000`, caps: tokens + `,` + effort, field: "max_output_tokens",
-			message: "max_output_tokens must be at most 8192, as output.maxTokens of the organization policy requires"},
+			message: "'max_output_tokens' must be at most 8192, as output.maxTokens of the organization policy requires."},
 		"a limit on Messages": {api: messages, deployment: opus, request: `"max_tokens":20000`, caps: tokens, field: "max_tokens",
-			message: "max_tokens must be at most 8192, as output.maxTokens of the organization policy requires"},
+			message: "'max_tokens' must be at most 8192, as output.maxTokens of the organization policy requires."},
 		"a limit that the deployment would lower itself": {api: chat, deployment: gpt, request: `"max_tokens":9000000`, caps: `"maxTokens":8000000`, field: "max_tokens",
-			message: "max_tokens must be at most 8000000, as output.maxTokens of the organization policy requires"},
+			message: "'max_tokens' must be at most 8000000, as output.maxTokens of the organization policy requires."},
 		"a limit at the cap": {api: chat, deployment: gpt, request: `"max_completion_tokens":8192`, caps: tokens, wire: map[string]string{"max_completion_tokens": "8192"}},
 		"no limit":           {api: chat, deployment: gpt, caps: tokens, wire: map[string]string{"max_completion_tokens": "8192"}},
 
 		"an effort on Chat Completions": {api: chat, deployment: gpt, request: `"reasoning_effort":"high"`, caps: effort, field: "reasoning_effort",
-			message: "reasoning_effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning_effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort in the reasoning object": {api: chat, deployment: gpt, request: `"reasoning":{"effort":"xhigh"}`, caps: effort, field: "reasoning.effort",
-			message: "reasoning.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort on Responses": {api: responses, deployment: gpt, request: `"reasoning":{"effort":"max","summary":"auto"}`, caps: effort, field: "reasoning.effort",
-			message: "reasoning.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort on Messages": {api: messages, deployment: opus, request: `"max_tokens":5000,"output_config":{"effort":"high"}`, caps: effort, field: "output_config.effort",
-			message: "output_config.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'output_config.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort without thinking": {api: messages, deployment: "anthropic-claude-opus-5", request: `"max_tokens":5000,"thinking":{"type":"disabled"},"output_config":{"effort":"high"}`, caps: effort, field: "output_config.effort",
-			message: "output_config.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'output_config.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort for a model with only a switch": {api: chat, deployment: "aws-qwen3-32b-us", request: `"reasoning_effort":"high"`, caps: effort, field: "reasoning_effort",
-			message: "reasoning_effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning_effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an effort at the cap":         {api: chat, deployment: gpt, request: `"reasoning_effort":"medium"`, caps: effort, wire: map[string]string{"reasoning_effort": `"medium"`}},
 		"no effort":                    {api: messages, deployment: opus, request: `"max_tokens":5000`, caps: `"maxReasoningEffort":"low"`, wire: map[string]string{"output_config.effort": `"low"`}},
 		"reasoning that is off":        {api: chat, deployment: gpt, request: `"reasoning_effort":"none"`, caps: effort, wire: map[string]string{"reasoning_effort": `"none"`}},
@@ -340,24 +340,24 @@ func TestARequestAboveACapIsRefused(t *testing.T) {
 		"an effort under a cap of max": {api: chat, deployment: gpt, request: `"reasoning_effort":"max"`, caps: `"maxReasoningEffort":"max"`, wire: map[string]string{"reasoning_effort": `"xhigh"`}},
 		"an effort of a message": {api: messages, deployment: opus, caps: effort, field: "output_config.effort",
 			request: `"max_tokens":5000,"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":"c"},{"role":"system","output_config":{"effort":"max"}}]`,
-			message: "output_config.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'output_config.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 		"an earlier effort of a conversation": {api: messages, deployment: opus, caps: effort, wire: map[string]string{`messages.#(role=="system")#.output_config.effort`: `["medium","low"]`},
 			request: `"max_tokens":5000,"messages":[{"role":"user","content":"a"},{"role":"system","output_config":{"effort":"max"}},{"role":"assistant","content":"b"},{"role":"user","content":"c"},{"role":"system","output_config":{"effort":"low"}}]`},
 		"an update of a conversation": {api: responses, deployment: "openai-gpt-5.6-sol", caps: effort, field: "reasoning.effort",
 			request: `"input":[{"role":"user","content":"a"},{"type":"configuration_update","reasoning":{"effort":"xhigh"}},{"role":"user","content":"b"}]`,
-			message: "reasoning.effort must be at most medium, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning.effort' must be at most medium, as output.maxReasoningEffort of the organization policy requires."},
 
 		"a budget as large as the cap on tokens": {api: chat, deployment: haiku, request: `"reasoning_max_tokens":8192`, caps: tokens, field: "reasoning_max_tokens",
-			message: "reasoning_max_tokens must be less than 8192, as output.maxTokens of the organization policy requires"},
+			message: "'reasoning_max_tokens' must be less than 8192, as output.maxTokens of the organization policy requires."},
 		"a budget under the cap on tokens": {api: chat, deployment: haiku, request: `"reasoning_max_tokens":4000`, caps: tokens, wire: map[string]string{"max_tokens": "8192", "thinking.budget_tokens": "4000"}},
 		"a budget over the effort's share": {api: messages, deployment: haiku, request: `"max_tokens":11024,"thinking":{"type":"enabled","budget_tokens":5275}`, caps: effort, field: "thinking.budget_tokens",
-			message: "thinking.budget_tokens must be at most 5274, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'thinking.budget_tokens' must be at most 5274, as output.maxReasoningEffort of the organization policy requires."},
 		"a budget at the effort's share": {api: messages, deployment: haiku, request: `"max_tokens":11024,"thinking":{"type":"enabled","budget_tokens":5274}`, caps: effort, wire: map[string]string{"thinking.budget_tokens": "5274"}},
 		"a budget for a model with efforts": {api: responses, deployment: gpt, request: `"max_output_tokens":10000,"reasoning":{"max_tokens":4251}`, caps: effort, field: "reasoning.max_tokens",
-			message: "reasoning.max_tokens must be at most 4250, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning.max_tokens' must be at most 4250, as output.maxReasoningEffort of the organization policy requires."},
 		"a budget for a model with efforts at the share": {api: responses, deployment: gpt, request: `"max_output_tokens":10000,"reasoning":{"max_tokens":4250}`, caps: effort, wire: map[string]string{"reasoning.effort": `"medium"`}},
 		"a budget under both caps": {api: chat, deployment: haiku, request: `"reasoning_max_tokens":5000`, caps: tokens + `,` + effort, field: "reasoning_max_tokens",
-			message: "reasoning_max_tokens must be at most 4070, as output.maxReasoningEffort of the organization policy requires"},
+			message: "'reasoning_max_tokens' must be at most 4070, as output.maxReasoningEffort of the organization policy requires."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := map[string]json.RawMessage{"messages": json.RawMessage(`[{"role":"user","content":"hi"}]`)}
@@ -366,7 +366,7 @@ func TestARequestAboveACapIsRefused(t *testing.T) {
 			}
 			decodeExactly(t, []byte(`{`+test.request+`}`), &request)
 			request["model"] = json.RawMessage(encodeJSON(t, "deployment:"+test.deployment))
-			state, err := stateUnder(t, test.api, request, organizationPolicy(t, `{"output":{`+test.caps+`,"onExceed":"refuse"}}`))
+			state, err := stateUnder(t, test.api, request, organizationPolicy(t, `{"output":{`+test.caps+`,"onExceed":"block"}}`))
 			if test.field != "" {
 				want := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: catalog.ErrorTypeInvalidRequest, Message: test.message, Param: test.field}
 				got := catalog.PublicError(err)

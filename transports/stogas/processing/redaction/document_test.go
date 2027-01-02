@@ -13,7 +13,7 @@ import (
 func TestKeysOfADocumentStayApart(t *testing.T) {
 	t.Parallel()
 	policies := map[Action]*Policy{
-		ActionReplace: mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}}),
+		ActionRedact:  mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}}),
 		ActionRestore: mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}, Action: ActionRestore}),
 	}
 	for _, test := range []struct {
@@ -21,31 +21,31 @@ func TestKeysOfADocumentStayApart(t *testing.T) {
 		action       Action
 		source, want string
 	}{
-		{"two values", ActionReplace, `{"ana@corp.io":1,"bob@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":2}`},
-		{"three values", ActionReplace, `{"ana@corp.io":1, "bob@corp.io" : 2, "li@corp.io":{}}`,
+		{"two values", ActionRedact, `{"ana@corp.io":1,"bob@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":2}`},
+		{"three values", ActionRedact, `{"ana@corp.io":1, "bob@corp.io" : 2, "li@corp.io":{}}`,
 			`{"<EMAIL_ADDRESS>":1, "<EMAIL_ADDRESS>_2" : 2, "<EMAIL_ADDRESS>_3":{}}`},
-		{"one value twice", ActionReplace, `{"ana@corp.io":1,"ana@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>":2}`},
-		{"other text in the key", ActionReplace, `{"to ana@corp.io":1,"cc ana@corp.io":2,"to bob@corp.io":3}`,
+		{"one value twice", ActionRedact, `{"ana@corp.io":1,"ana@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>":2}`},
+		{"other text in the key", ActionRedact, `{"to ana@corp.io":1,"cc ana@corp.io":2,"to bob@corp.io":3}`,
 			`{"to <EMAIL_ADDRESS>":1,"cc <EMAIL_ADDRESS>":2,"to <EMAIL_ADDRESS>_2":3}`},
-		{"two objects", ActionReplace, `[{"ana@corp.io":1},{"bob@corp.io":2}]`, `[{"<EMAIL_ADDRESS>":1},{"<EMAIL_ADDRESS>":2}]`},
-		{"an object inside another", ActionReplace, `{"ana@corp.io":{"bob@corp.io":[{"li@corp.io":1}]},"eva@corp.io":2}`,
+		{"two objects", ActionRedact, `[{"ana@corp.io":1},{"bob@corp.io":2}]`, `[{"<EMAIL_ADDRESS>":1},{"<EMAIL_ADDRESS>":2}]`},
+		{"an object inside another", ActionRedact, `{"ana@corp.io":{"bob@corp.io":[{"li@corp.io":1}]},"eva@corp.io":2}`,
 			`{"<EMAIL_ADDRESS>":{"<EMAIL_ADDRESS>":[{"<EMAIL_ADDRESS>":1}]},"<EMAIL_ADDRESS>_2":2}`},
-		{"values", ActionReplace, `{"a":"ana@corp.io","b":["bob@corp.io","li@corp.io"]}`,
+		{"values", ActionRedact, `{"a":"ana@corp.io","b":["bob@corp.io","li@corp.io"]}`,
 			`{"a":"<EMAIL_ADDRESS>","b":["<EMAIL_ADDRESS>","<EMAIL_ADDRESS>"]}`},
 		// A client can send a placeholder back beside a value.
-		{"a placeholder before", ActionReplace, `{"<EMAIL_ADDRESS>":1,"bob@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":2}`},
-		{"a placeholder after", ActionReplace, `{"bob@corp.io":2,"<EMAIL_ADDRESS>":1}`, `{"<EMAIL_ADDRESS>":2,"<EMAIL_ADDRESS>_2":1}`},
-		{"a number that is taken", ActionReplace, `{"ana@corp.io":1,"<EMAIL_ADDRESS>_2":2,"bob@corp.io":3}`,
+		{"a placeholder before", ActionRedact, `{"<EMAIL_ADDRESS>":1,"bob@corp.io":2}`, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":2}`},
+		{"a placeholder after", ActionRedact, `{"bob@corp.io":2,"<EMAIL_ADDRESS>":1}`, `{"<EMAIL_ADDRESS>":2,"<EMAIL_ADDRESS>_2":1}`},
+		{"a number that is taken", ActionRedact, `{"ana@corp.io":1,"<EMAIL_ADDRESS>_2":2,"bob@corp.io":3}`,
 			`{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":2,"<EMAIL_ADDRESS>_3":3}`},
-		{"a number that is taken later", ActionReplace, `{"ana@corp.io":1,"bob@corp.io":3,"<EMAIL_ADDRESS>_2":2}`,
+		{"a number that is taken later", ActionRedact, `{"ana@corp.io":1,"bob@corp.io":3,"<EMAIL_ADDRESS>_2":2}`,
 			`{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>_2":3,"<EMAIL_ADDRESS>_2_2":2}`},
-		{"a placeholder twice", ActionReplace, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>":2,"to":"ana@corp.io"}`,
+		{"a placeholder twice", ActionRedact, `{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>":2,"to":"ana@corp.io"}`,
 			`{"<EMAIL_ADDRESS>":1,"<EMAIL_ADDRESS>":2,"to":"<EMAIL_ADDRESS>"}`},
-		{"escapes", ActionReplace, `{"\u0061na@corp.io":1,"\"bob@corp.io\"":2,"\"li@corp.io\"":3}`,
+		{"escapes", ActionRedact, `{"\u0061na@corp.io":1,"\"bob@corp.io\"":2,"\"li@corp.io\"":3}`,
 			`{"<EMAIL_ADDRESS>":1,"\"<EMAIL_ADDRESS>\"":2,"\"<EMAIL_ADDRESS>\"_2":3}`},
-		{"a document in a string", ActionReplace, `{"body":"{\"ana@corp.io\":1,\"bob@corp.io\":2}","li@corp.io":0}`,
+		{"a document in a string", ActionRedact, `{"body":"{\"ana@corp.io\":1,\"bob@corp.io\":2}","li@corp.io":0}`,
 			`{"body":"{\"<EMAIL_ADDRESS>\":1,\"<EMAIL_ADDRESS>_2\":2}","<EMAIL_ADDRESS>":0}`},
-		{"several documents", ActionReplace, "{\"ana@corp.io\":1}\n{\"bob@corp.io\":2}", "{\"<EMAIL_ADDRESS>\":1}\n{\"<EMAIL_ADDRESS>\":2}"},
+		{"several documents", ActionRedact, "{\"ana@corp.io\":1}\n{\"bob@corp.io\":2}", "{\"<EMAIL_ADDRESS>\":1}\n{\"<EMAIL_ADDRESS>\":2}"},
 		// The numbers of restored values tell them apart already.
 		{"restored values", ActionRestore, `{"ana@corp.io":1,"bob@corp.io":2,"ana@corp.io":3}`,
 			`{"<EMAIL_ADDRESS_1>":1,"<EMAIL_ADDRESS_2>":2,"<EMAIL_ADDRESS_1>":3}`},
@@ -64,7 +64,7 @@ func TestKeysOfADocumentStayApart(t *testing.T) {
 					t.Errorf("%s: got %s\nwant %s", where, got, want)
 				}
 			}
-			if test.action != ActionReplace {
+			if test.action != ActionRedact {
 				return
 			}
 			// A reply's arguments, whole and in pieces.

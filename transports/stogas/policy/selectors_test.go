@@ -54,8 +54,8 @@ func TestParseSelector(t *testing.T) {
 		}
 	}
 	const (
-		kinds   = `Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in provider:azure.`
-		nothing = " names nothing in the catalog. Write it like openai/gpt-5.5 or provider:azure."
+		kinds   = `Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in "provider:azure".`
+		nothing = ` is not valid. Use a form such as "openai/gpt-5.5" or "provider:azure".`
 	)
 	for text, want := range map[string]string{
 		"family:claude":                         `Unknown kind "family" in "family:claude". ` + kinds,
@@ -67,11 +67,11 @@ func TestParseSelector(t *testing.T) {
 		"/gpt-5.5":                              `"/gpt-5.5"` + nothing,
 		"openai/":                               `"openai/"` + nothing,
 		"openrouter/openai/gpt-5.5":             `"openrouter/openai/gpt-5.5"` + nothing,
-		"gpt-5.5 gpt-5.6-sol":                   `"gpt-5.5 gpt-5.6-sol" names more than one model, group or deployment. Name one.`,
-		"group:claude claude-opus-5-5":          `"group:claude claude-opus-5-5" names more than one model, group or deployment. Name one.`,
-		"provider:aws provider:azure":           `"provider:aws provider:azure" names more than one provider. Name one.`,
-		"route:a route:b":                       `"route:a route:b" names more than one route. Name one.`,
-		"author:openai openai/gpt-5.5":          `"author:openai openai/gpt-5.5" names more than one author. Name one.`,
+		"gpt-5.5 gpt-5.6-sol":                   `"gpt-5.5 gpt-5.6-sol" has more than one model, group or deployment. Use only one.`,
+		"group:claude claude-opus-5-5":          `"group:claude claude-opus-5-5" has more than one model, group or deployment. Use only one.`,
+		"provider:aws provider:azure":           `"provider:aws provider:azure" has more than one provider. Use only one.`,
+		"route:a route:b":                       `"route:a route:b" has more than one route. Use only one.`,
+		"author:openai openai/gpt-5.5":          `"author:openai openai/gpt-5.5" has more than one author. Use only one.`,
 		strings.Repeat("a", maxSelectorBytes+1): "Use at most 1,024 bytes.",
 	} {
 		if terms, err := ParseSelector(text); err == nil || err.Error() != want {
@@ -257,9 +257,9 @@ func TestDeploymentListsValidate(t *testing.T) {
 	long := strings.Repeat("a", 129)
 	const (
 		id     = `Use letters, digits, ".", "_" and "-" in an ID`
-		auto   = `"auto" is not a model. Name one, or a part of the catalog such as "provider:azure"`
+		auto   = `"auto" does not work here. Use a form such as "openai/gpt-5.5" or "provider:azure"`
 		all    = `"*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group`
-		record = `Name a model, or a part of the catalog such as "provider:azure"`
+		record = `Use a form such as "openai/gpt-5.5" or "provider:azure"`
 		once   = "This entry is already in the list"
 	)
 	for lists, message := range map[string]string{
@@ -274,8 +274,8 @@ func TestDeploymentListsValidate(t *testing.T) {
 		`{"allow":["gpt-5.5","group:claude-*"]}`:    ".allow.1: " + all,
 		`{"deny":["` + long + `"]}`:                 ".deny.0: " + id,
 		`{"deny":["claude,gpt"]}`:                   ".deny.0: " + id,
-		`{"allow":["family:claude"]}`:               `.allow.0: Unknown kind "family" in "family:claude". Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in provider:azure`,
-		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `.allow.0: "gpt-5.5 gpt-5.6" names more than one model, group or deployment. Name one`,
+		`{"allow":["family:claude"]}`:               `.allow.0: Unknown kind "family" in "family:claude". Use "author" | "provider" | "route" | "model" | "group" | "deployment", as in "provider:azure"`,
+		`{"allow":["gpt-5.5 gpt-5.6"]}`:             `.allow.0: "gpt-5.5 gpt-5.6" has more than one model, group or deployment. Use only one`,
 		`{"allow":["group:claude","group:claude"]}`: ".allow.1: " + once,
 		`{"allow":["group:claude","gpt-5.5"],"deny":["gpt-5.5","group:claude"]}`: `.deny: "deny" covers everything in "allow", so nothing is allowed`,
 		`{"allow":["gpt-5.5"],"except":["group:claude"]}`:                        `.except: Unknown setting "except". Use "allow" | "deny"`,

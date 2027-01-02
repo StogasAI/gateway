@@ -278,8 +278,8 @@ func (a answer) verdict(q question) error {
 // about whole messages, so that a fallback asks a service again only when the service would get something
 // else. A part of a stream is asked about once.
 type Run struct {
-	answers           map[questionKey]answer
-	asked, unanswered uint32
+	answers       map[questionKey]answer
+	calls, failed uint32
 }
 
 // questionKey names a question: the service's check with its settings, and all that it gets.
@@ -287,10 +287,10 @@ type questionKey struct{ service, message [64]byte }
 
 // Metrics is nil for a request that asked no service. The caller times the questions.
 func (r *Run) Metrics() *processing.ScreeningMetrics {
-	if r == nil || r.asked == 0 {
+	if r == nil || r.calls == 0 {
 		return nil
 	}
-	return &processing.ScreeningMetrics{Asked: r.asked, Unanswered: r.unanswered}
+	return &processing.ScreeningMetrics{Calls: r.calls, FailedCalls: r.failed}
 }
 
 // Questions are what the services of a pair still have to answer about a request or its response.
@@ -394,7 +394,7 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 			results <- result{q, said, err}
 		}()
 	}
-	r.asked += uint32(len(questions))
+	r.calls += uint32(len(questions))
 	if r.answers == nil {
 		r.answers = map[questionKey]answer{}
 	}
@@ -410,7 +410,7 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 			r.answers[got.key] = got.answer
 		}
 		if !got.decided {
-			r.unanswered++
+			r.failed++
 		}
 		if err := got.verdict(got.question); err != nil {
 			return err

@@ -14,8 +14,8 @@ import (
 // ErrOutputTimeout ends a call that sent no output within its policies' output idle limit, and
 // ErrSlowStart a stream whose model did not start within their routing.fallbackAfterSeconds.
 var (
-	ErrOutputTimeout = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider sent no output within the output idle limit.")
-	ErrSlowStart     = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider did not start its reply within the time of routing.fallbackAfterSeconds.")
+	ErrOutputTimeout = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider sent no output within timeouts.outputIdleSeconds.")
+	ErrSlowStart     = outcome.New(outcome.Timeout).Saying("output_timeout", "The provider did not start its response within routing.fallbackAfterSeconds.")
 )
 
 // StreamLimits limit how long a stream keeps its caller waiting for its first output.

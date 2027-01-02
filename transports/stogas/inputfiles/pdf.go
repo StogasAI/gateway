@@ -57,12 +57,12 @@ const (
 const PDFTime = pdfSeconds * time.Second
 
 const (
-	errPDFUnreadable = readError("is not a readable PDF")
-	errPDFPages      = readError("has more than 2,000 pages, which is the most that text extraction reads")
-	errPDFText       = readError("holds more than the 8 MiB of text that text extraction reads")
-	errPDFMemory     = readError("needs more than the 1 GiB of memory that text extraction gives a PDF")
-	errPDFSeconds    = readError("takes more than the 20 seconds that text extraction gives the PDFs of a request")
-	errPDFScanned    = readError("is a PDF without text, such as a scan")
+	errPDFUnreadable = readError("is not a valid PDF")
+	errPDFPages      = readError("has more than 2,000 pages, the maximum for text extraction")
+	errPDFText       = readError("has more than 8 MiB of text, the maximum for text extraction")
+	errPDFMemory     = readError("is too complex for text extraction. It needs more than 1 GiB of memory")
+	errPDFSeconds    = readError("is too complex for text extraction. All PDFs of a request together have 20 seconds")
+	errPDFScanned    = readError("has no text, like a scan")
 )
 
 // ErrPDFBusy wraps the reason why no reader took a PDF (Options.ReadPDF).

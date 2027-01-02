@@ -70,7 +70,7 @@ func TestPolicyCheckNamesThePolicyAndItsSetting(t *testing.T) {
 		{"no object", policyOf(`"{}"`), "0.config: Use an object"},
 		{"a policy out of the order of its chain", `[{"scope":"key","config":{"timeouts":{"totalSeconds":0}}},{"scope":"organization","config":{}}]`, "0.config.timeouts.totalSeconds: Use a whole number from 1 to 3,600"},
 		{"a rule", organized + `{"scope":"key","config":{"rules":{"strict":{"when":"provider.id = 'openai'","output":{"maxTokens":1}}}}}]`, "1.config.rules.strict.when, character 13: Use == to compare"},
-		{"a pattern", policyOf(`{"redaction":{"customPattern":"("}}`), "0.config.redaction.customPattern: This regular expression does not work in RE2: missing closing )"},
+		{"a pattern", policyOf(`{"redaction":{"customPattern":"("}}`), "0.config.redaction.customPattern: Invalid RE2 regular expression: missing closing )"},
 		{"a pattern of a destination", policyOf(`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`), "0.config.export.destinations.0.redaction.customPattern: This also matches empty text. Make it match at least one character"},
 		{"a setting of another scope", organized + `{"scope":"credential","config":{"pacing":{"intervalMilliseconds":50}}}` + key, "1.config: The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing"},
 		{"resources of a member", organized + `{"scope":"member","config":{"rules":{"strict":{"include":["key:01a2c7b0-61f5-73ce-aad4-63ecbf9762e6"],"output":{"maxTokens":1}}}}}` + key, "1.config: The policy of a member cannot use include or exclude, because it covers no other resources"},
@@ -80,7 +80,7 @@ func TestPolicyCheckNamesThePolicyAndItsSetting(t *testing.T) {
 		{"an encrypted name that no setting has", policyOf(`{"redaction":` + sealed(org, "policy/redaction", `{"presets":["email_address"],"`+private+`":1}`) + `}`), "0.config.redaction: " + hidden},
 		{"an encrypted text without a value", policyOf(`{"redaction":{"literals":` + sealed(org, "policy/redaction/literals", `[{"values":[""]}]`) + `}}`), "0.config.redaction: " + hidden},
 		{"an encrypted pattern", policyOf(`{"redaction":{"presets":["email_address"],"customPattern":` + sealed(org, "policy/redaction/customPattern", `"`+private+`("`) + `}}`), "0.config.redaction: " + hidden},
-		{"a readable pattern beside an encrypted value", policyOf(`{"redaction":{"customPattern":"(","literals":` + sealed(org, "policy/redaction/literals", `[{"values":["a"]}]`) + `}}`), "0.config.redaction.customPattern: This regular expression does not work in RE2: missing closing )"},
+		{"a readable pattern beside an encrypted value", policyOf(`{"redaction":{"customPattern":"(","literals":` + sealed(org, "policy/redaction/literals", `[{"values":["a"]}]`) + `}}`), "0.config.redaction.customPattern: Invalid RE2 regular expression: missing closing )"},
 		{"a readable service beside an encrypted one", policyOf(`{"screening":{"services":[` + sealed(org, "policy/screening/services", `{"url":"https://check.example/"}`) + `,{"url":"https://b.example/","timeoutSeconds":31}]}}`), "0.config.screening.services.1.timeoutSeconds: Use a whole number from 1 to 30"},
 		{"an encrypted section of a rule", organized + `{"scope":"key","config":{"rules":{"night":{"when":"provider.id == 'openai'","screening":` + sealed(org, "policy/screening", `{"services":[{"url":"`+private+`"}]}`) + `}}}}]`, "1.config.rules.night.screening: " + hidden},
 	} {

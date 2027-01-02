@@ -40,10 +40,10 @@ type State struct {
 	// receives.
 	Labels map[string]string
 	// answeredCallIDs are the IDs that the input's results name after the latest model turn.
-	answeredCallIDs    []string
-	ReportOnlyRefusals []billing.ReportOnlyRefusal
-	SkippedCandidates  []billing.SkippedCandidate
-	RateLimitWait      time.Duration
+	answeredCallIDs   []string
+	ReportOnlyRules   []billing.ReportOnlyRule
+	SkippedCandidates []billing.SkippedCandidate
+	RateLimitWait     time.Duration
 	// screening keeps what the screening services of every pair answered.
 	screening *screening.Run
 
@@ -135,7 +135,7 @@ func NewPair(resolution *catalog.ResolvedRequest) Pair {
 		pair.ProcessingMetrics.TextExtraction = &processing.TextExtractionMetrics{FilesExtracted: uint32(min(files.Extracted, math.MaxUint32))}
 	}
 	if summary := resolution.StructuredPIIRedactionSummary(); summary != nil {
-		pair.ProcessingMetrics.Redaction = &processing.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsRecorded: summary.ItemsRecorded}
+		pair.ProcessingMetrics.Redaction = &processing.RedactionMetrics{ItemsRedacted: summary.ItemsRedacted, ItemsFlagged: summary.ItemsFlagged}
 	}
 	if added := resolution.AddedInstructions(); added != "" {
 		pair.ProcessingMetrics.Instructions = &processing.InstructionsMetrics{Bytes: uint32(min(len(added), math.MaxUint32))}

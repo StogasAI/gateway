@@ -56,7 +56,7 @@ func ValidateRequest(state *State) error {
 		return err
 	}
 	if resolution.WithoutInput() && !sentNothing {
-		return invalidRequest("The request holds only earlier output that the selected model does not read. Add a message.")
+		return invalidRequest("The request has only earlier output that this model cannot read. Add a message.")
 	}
 	resolution.KeepCarriedPreferences()
 	if resolution.Bridged() {
@@ -107,7 +107,7 @@ func checkPlaces(state *State) error {
 		}
 	}
 	if _, compacts := anthropicCompactionTrigger(raw["context_management"]); compacts && claude && resolution.Route == catalog.RouteChat {
-		return invalidRequest("context_management.edits[].type compact_20260112 requires the Responses or Messages API, because a Chat Completions reply cannot return the summary to send back")
+		return invalidRequest("The Chat Completions API does not support the compact_20260112 edit in 'context_management'. Use the Responses or Messages API.")
 	}
 	if err := checkInclude(state, raw["include"], claude); err != nil {
 		return err

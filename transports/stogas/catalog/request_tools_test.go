@@ -416,7 +416,7 @@ func TestALongRequestNameIsRefused(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:anthropic-claude-fable-5-1",` + test.input + `,"tools":[` + test.tool + `]}`),
 				Path: test.path, Policy: policyConfig(2), AvailableCredentials: map[string][]int{"anthropic": {0}}})
-			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "longer than 1024 bytes")
+			refused := err != nil && PublicError(err).Code == "invalid_request" && strings.Contains(PublicError(err).Message, "too long. Use at most 1,024 bytes")
 			if refused != test.refused {
 				t.Fatalf("refused %v (%v), want %v", refused, err, test.refused)
 			}
@@ -449,16 +449,16 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 		{"membership in a long list", `!('run_shell' in request.clientTools)`, functions(20_000, short), deployment},
 		{"the count of a long list", `size(request.clientTools) < 50000`, functions(20_000, short), deployment},
 		{"a prefix on each name of a long list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(10_000, short), deployment},
-		{"a prefix on each name of a longer list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(40_000, short), "policy_work_limit_exceeded"},
+		{"a prefix on each name of a longer list", `request.clientTools.all(tool, tool.startsWith('lookup_'))`, functions(40_000, short), "policy_too_complex"},
 		{"a pattern on each name of a list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(2_000, short), deployment},
-		{"a pattern on each name of a long list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(20_000, short), "policy_work_limit_exceeded"},
+		{"a pattern on each name of a long list", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(20_000, short), "policy_too_complex"},
 		{"a pattern that checks the form of each name", `request.clientTools.all(tool, tool.matches('^[a-z0-9_-]{1,64}$'))`, functions(5_000, short), deployment},
 		{"a pattern on long names", `!request.clientTools.exists(tool, tool.matches('^(run|exec)_.*$'))`, functions(1_000, long), deployment},
 		// A short pattern can compile to a large program, and a match costs the work that it
 		// does, so the pattern's length does not hide it.
-		{"a pattern that compiles large on long names", `!request.clientTools.exists(tool, tool.matches('(?:a?){1000}b'))`, functions(100, long), "policy_work_limit_exceeded"},
-		{"the length of each name against every other", `request.clientTools.all(tool, request.clientTools.all(other, size(other) > 0))`, functions(120, long), "policy_work_limit_exceeded"},
-		{"each name against every other", `request.clientTools.all(tool, request.clientTools.exists(other, other == tool))`, functions(1_000, short), "policy_work_limit_exceeded"},
+		{"a pattern that compiles large on long names", `!request.clientTools.exists(tool, tool.matches('(?:a?){1000}b'))`, functions(100, long), "policy_too_complex"},
+		{"the length of each name against every other", `request.clientTools.all(tool, request.clientTools.all(other, size(other) > 0))`, functions(120, long), "policy_too_complex"},
+		{"each name against every other", `request.clientTools.all(tool, request.clientTools.exists(other, other == tool))`, functions(1_000, short), "policy_too_complex"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			document, _ := json.Marshal(map[string]any{"routing": map[string]any{"filter": test.filter}})
@@ -478,7 +478,7 @@ func TestToolListsChargeThePolicyAllowance(t *testing.T) {
 			} else {
 				got = resolved.Deployment.ID
 			}
-			if got != test.want || err != nil && PublicError(err).Message != "The organization policy exceeded its limit of 100,000 work units. Simplify its expressions." {
+			if got != test.want || err != nil && PublicError(err).Message != "The organization policy is too complex to evaluate for this request. Simplify its expressions." {
 				t.Fatalf("got %s (%v), want %s", got, err, test.want)
 			}
 		})

@@ -180,18 +180,18 @@ var intendedDifferences = []struct{ contract, pattern, reason string }{
 
 	// Requests that the gateway refuses, because the client would miss what it asked for or reach another account.
 	{"azure/mistral-reasoning-history", `chat refusal Invalid value: 'thinking'\..*`, "a client sends reasoning back in the field in which it got it"},
-	{"", `chat refusal messages\[\]\.content\[\] (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
-	{"", `chat refusal Deployment \S+ (cannot be forced to call a tool|does not hold its output to a JSON schema)\..*`, "the provider takes the field and the model does not keep to it"},
-	{"aws/chat-completions-request-fields", `chat refusal logit_bias is not supported .*`, "the provider takes the field and ignores it"},
+	{"", `chat refusal messages\[\]\.content\[\]: (documents are|image input is) not supported by any deployment.*`, "the provider answers without reading the file"},
+	{"", `chat refusal Deployment \S+ (does not support forced tool calls|does not support structured outputs)\..*`, "the provider takes the field and the model does not keep to it"},
+	{"aws/chat-completions-request-fields", `chat refusal 'logit_bias' is not supported .*`, "the provider takes the field and ignores it"},
 	{"aws/chat-completions-request-fields", `chat request \.web_search_options\.\S+: <nil>, not .*`, "the provider takes the field and ignores it, so the record names it"},
-	{"openai/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
+	{"openai/service-tiers", `responses refusal This API key can use the model only with service_tier standard\.`, "a key buys only the tiers that it allows"},
 	{"openai/service-tiers", `responses request \.service_tier: default, not (ultra)?fast`, "Fast and Ultrafast are preferences, which a Standard deployment goes without"},
 	{"openai/healthcare-models-fast", `responses request \.service_tier: default, not fast`, "Fast is a preference, which a Standard deployment goes without"},
-	{"azure/image-generation", `responses refusal On Azure, the model of an image_generation tool must name your deployment of an image model\.`, "a client names the deployment in the tool, and Azure in a header (TestAzureGetsTheImageDeploymentInAHeader)"},
+	{"azure/image-generation", `responses refusal On Azure, set 'model' in the image_generation tool to the name of your image model deployment\.`, "a client names the deployment in the tool, and Azure in a header (TestAzureGetsTheImageDeploymentInAHeader)"},
 	{"azure/hosted-tool-models", `responses request \.tools: 0 entries, not 1`, "a tool that names no deployment cannot run there, so the record names it"},
-	{"azure/service-tiers", `responses refusal Your key can use the model only at service_tier standard\.`, "a key buys only the tiers that it allows"},
-	{"openai/", `responses refusal input\[\]\.\S+ is not a (message|compaction) that this deployment's provider account returned\..*`, "ciphertext goes back only to the account that returned it"},
-	{"anthropic/code-execution", `messages refusal tool_choice\.type is not supported .*`, "Claude answers a choice of its code execution with a call that nobody runs"},
+	{"azure/service-tiers", `responses refusal This API key can use the model only with service_tier standard\.`, "a key buys only the tiers that it allows"},
+	{"openai/", `responses refusal 'input\[\]\.\S+' is not a (message|compaction) of this provider account\..*`, "ciphertext goes back only to the account that returned it"},
+	{"anthropic/code-execution", `messages refusal 'tool_choice\.type' is not supported .*`, "Claude answers a choice of its code execution with a call that nobody runs"},
 
 	// Replies.
 	{"google-cloud/", `chat failure (max_completion_tokens is too large|presence_penalty must be in|Requested token count exceeds).*`, "a 200 whose body is an error is one"},

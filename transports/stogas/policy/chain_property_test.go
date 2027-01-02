@@ -162,13 +162,13 @@ var requirementChoices = []struct {
 	{"input.asciiOnly", []any{true}},
 	{"output.maxTokens", []any{1, 8192, 10_000_000}},
 	{"output.maxReasoningEffort", []any{"minimal", "medium", "xhigh", "max"}},
-	{"output.onExceed", []any{"lower", "refuse"}},
+	{"output.onExceed", []any{"cap", "block"}},
 	{"padding", []any{"off", "on"}},
 	{"pacing", []any{map[string]any{}, map[string]any{"intervalMilliseconds": 100}, map[string]any{"intervalMilliseconds": 250}}},
 	{"input.mediaTypes.allow", []any{[]string{"image/*", "application/pdf"}, []string{"image/png"}, []string{"application/pdf", "text/plain"}}},
 	{"input.mediaTypes.deny", []any{[]string{"image/png"}, []string{"application/pdf"}}},
 	{"redaction", []any{map[string]any{"presets": []string{"email_address"}}, map[string]any{"presets": []string{"credit_card_number"}},
-		map[string]any{"presets": []string{"phone_number"}, "parts": []string{"user", "response"}, "action": "refuse"}}},
+		map[string]any{"presets": []string{"phone_number"}, "parts": []string{"user", "response"}, "action": "block"}}},
 	{"export.destinations", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://b.example/", "content": false}}}},
 	{"screening.services", []any{[]any{}, []any{map[string]any{"url": "https://a.example/"}}, []any{map[string]any{"url": "https://a.example/", "onFailure": "allow"}}}},
 	{"textExtraction.pdf", []any{"off", "auto", "always"}},
@@ -182,7 +182,7 @@ var requirementChoices = []struct {
 		[]string{"gpt-5.5", "group:gpt provider:azure", "author:openai route:openai-responses", "deployment:azure-gpt-5.6-sol"}}},
 	{"routing.nodes.deny", []any{[]string{"provider:aws"}, []string{"gpt-5.5", "group:claude-opus"}, []string{"author:xai", "gpt-5.5 provider:openai"},
 		[]string{"route:openai-chat-completions", "deployment:azure-gpt-5.6-sol"}}},
-	{"routing.missingEncryptionKeys", []any{"skip", "refuse"}},
+	{"routing.missingEncryptionKeys", []any{"skip", "block"}},
 	{"routing.dropParameters", []any{true, false, map[string]any{"deny": []string{"seed"}}, map[string]any{"allow": []string{"seed", "unknown_fields"}}}},
 	{"routing.retries", []any{0, 1, 2, 3}},
 	{"routing.fallbacks", []any{0, 1, 2}},
@@ -274,7 +274,7 @@ func normalize(value any) {
 	}
 }
 
-var modeRanks = map[string]int{"off": 0, "on": 1, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "lower": 0, "refuse": 1}
+var modeRanks = map[string]int{"off": 0, "on": 1, "auto": 1, "always": 2, "5m": 1, "1h": 2, "12h": 3, "skip": 0, "cap": 0, "block": 1}
 
 // widened names the first setting that the later policy holds looser than the earlier one, or
 // nothing when every setting is as narrow or narrower.

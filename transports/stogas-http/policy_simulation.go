@@ -92,7 +92,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 		return
 	}
 	if credential.Token == nil || credential.Token.WorkloadIdentityID != "" {
-		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "Routing simulations need a dashboard session", "type": "permission_denied"}})
+		s.writeError(ctx, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "permission_denied", "message": "Routing simulations require a dashboard session.", "type": "permission_denied"}})
 		return
 	}
 	fields, ok := s.decodeBody(ctx, credential)
@@ -102,7 +102,7 @@ func (s *Server) simulatePolicy(ctx *requestContext) {
 	defer func() { ctx.share.leave() }()
 	input, ok := readSimulationRequest(fields)
 	if !ok || ctx.request.URL.RawQuery != "" {
-		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Send an optional model as a string and an optional policy with scope, id and config", "type": "invalid_request_error"}})
+		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"code": "invalid_request", "message": "Send only 'model', a string, and 'policy', with 'scope', 'id' and 'config'. Both are optional.", "type": "invalid_request_error"}})
 		return
 	}
 	if s.runtime == nil || s.runtime.Billing() == nil {

@@ -173,11 +173,11 @@ func TestDecodeBody(t *testing.T) {
 	}{
 		{"no encoding", "", []byte(body), http.StatusOK, ""},
 		{"spaces and capitals around the encoding", " GZIP ", gzipBody(t, body), http.StatusOK, ""},
-		{"a body in another encoding than it names", "gzip", []byte(body), http.StatusBadRequest, "Invalid compressed request body"},
-		{"a body over the size limit", "gzip", gzipBody(t, strings.Repeat("a", 4<<20+1)), http.StatusRequestEntityTooLarge, "A request body can hold at most 4 MiB after decompression."},
-		{"too many messages", "", []byte(`{"messages":[` + strings.Repeat("0,", 100_000) + `0]}`), http.StatusRequestEntityTooLarge, "A request can hold at most 100000 messages or input items."},
-		{"too many JSON values", "", []byte(`{"tools":[` + strings.Repeat("0,", 1_000_000) + `0]}`), http.StatusRequestEntityTooLarge, "A request can hold at most 1000000 JSON values."},
-		{"JSON that nests too deep", "", []byte(`{"tools":` + strings.Repeat("[", 128) + "0" + strings.Repeat("]", 128) + `}`), http.StatusRequestEntityTooLarge, "A request can nest JSON at most 128 levels deep."},
+		{"a body in another encoding than it names", "gzip", []byte(body), http.StatusBadRequest, "The compressed request body is invalid."},
+		{"a body over the size limit", "gzip", gzipBody(t, strings.Repeat("a", 4<<20+1)), http.StatusRequestEntityTooLarge, "The request body is too large. The maximum is 4 MiB after decompression."},
+		{"too many messages", "", []byte(`{"messages":[` + strings.Repeat("0,", 100_000) + `0]}`), http.StatusRequestEntityTooLarge, "The request has too many messages or input items. The maximum is 100,000."},
+		{"too many JSON values", "", []byte(`{"tools":[` + strings.Repeat("0,", 1_000_000) + `0]}`), http.StatusRequestEntityTooLarge, "The request has too many JSON values. The maximum is 1,000,000."},
+		{"JSON that nests too deep", "", []byte(`{"tools":` + strings.Repeat("[", 128) + "0" + strings.Repeat("]", 128) + `}`), http.StatusRequestEntityTooLarge, "The JSON of the request is nested too deeply. The maximum is 128 levels."},
 		{"an empty body", "gzip", gzipBody(t, ""), http.StatusBadRequest, "invalid_json"},
 		{"JSON without fields", "gzip", gzipBody(t, `[]`), http.StatusBadRequest, "invalid_json"},
 	}

@@ -32,12 +32,12 @@ const (
 
 var (
 	ErrStoredByokGrant   = &RequestError{"invalid_grant", "The grant is invalid or expired.", 401}
-	ErrStoredByokRequest = &RequestError{"invalid_request", "Send only what this use of the credential needs.", 400}
+	ErrStoredByokRequest = &RequestError{"invalid_request", "The request has fields that this use of the credential does not take.", 400}
 	// The secret was sealed with a key that this gateway does not hold, or for another credential.
-	ErrStoredByokSecret = &RequestError{"secret_unreadable", "The gateway cannot open this credential's secret.", 500}
+	ErrStoredByokSecret = &RequestError{"secret_unreadable", "The gateway could not decrypt the secret of this credential.", 500}
 	// The secret cannot serve the target that Control stores beside it, which Control derives from
 	// the secret as gateways do, so the two read the secret differently.
-	ErrStoredByokTarget = &RequestError{"target_mismatch", "The credential's secret cannot serve the target stored with it.", 500}
+	ErrStoredByokTarget = &RequestError{"target_mismatch", "The secret of this credential does not match its saved target.", 500}
 )
 
 // StoredByokGrant names the use of a stored credential that Control allowed.

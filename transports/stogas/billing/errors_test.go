@@ -22,7 +22,7 @@ func TestPolicyDenialsKeepTheirScopeAndHTTPMeaning(t *testing.T) {
 		{"folder_disabled", 403},
 		{"key_token_limit", 429},
 		{"key_configuration_too_large", 400},
-		{"key_secret_replaced", 401},
+		{"key_secret_rotated", 401},
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			var public *RequestError
@@ -54,16 +54,17 @@ func TestRefusalsNameTheirPolicyAndLimit(t *testing.T) {
 		scope       policy.Scope
 		message     string
 	}{
-		{"role_token_limit", name("daily"), nil, policy.RoleScope, `Role token limit "daily" exceeded`},
-		{"key_rate_limited", name("rpm"), nil, policy.KeyScope, `API key request rate limit "rpm" exceeded`},
-		{"member_concurrency_limit", name("parallel"), nil, policy.MemberScope, `Member concurrent-request limit "parallel" exceeded`},
-		{"credential_token_limit", name("daily"), nil, policy.CredentialScope, `Credential token limit "daily" exceeded`},
-		{"folder_spend_limit", name("monthly"), nil, policy.FolderScope, `Folder spend limit "monthly" exceeded`},
-		{"role_spend_limit", name("monthly"), name("member"), policy.RoleScope, `Role spend limit "monthly" for each member exceeded`},
-		{"organization_token_limit", name("daily"), name("folder"), policy.OrganizationScope, `Organization token limit "daily" for each folder exceeded`},
-		{"folder_disabled", nil, nil, policy.FolderScope, "The API key's folder is disabled"},
-		{"folder_expired", nil, nil, policy.FolderScope, "The API key's folder is expired"},
-		{"key_disabled", nil, nil, policy.KeyScope, "API key is disabled"},
+		{"role_token_limit", name("daily"), nil, policy.RoleScope, `Role token limit "daily" exceeded.`},
+		{"key_rate_limited", name("rpm"), nil, policy.KeyScope, `API key request rate limit "rpm" exceeded.`},
+		{"member_concurrency_limit", name("parallel"), nil, policy.MemberScope, `Member concurrent request limit "parallel" exceeded.`},
+		{"credential_token_limit", name("daily"), nil, policy.CredentialScope, `Credential token limit "daily" exceeded.`},
+		{"folder_spend_limit", name("monthly"), nil, policy.FolderScope, `Folder spend limit "monthly" exceeded.`},
+		{"role_spend_limit", name("monthly"), name("member"), policy.RoleScope, `Role spend limit "monthly" exceeded for this member.`},
+		{"organization_token_limit", name("daily"), name("folder"), policy.OrganizationScope, `Organization token limit "daily" exceeded for this folder.`},
+		{"organization_rate_limited", name("rpm"), name("key"), policy.OrganizationScope, `Organization request rate limit "rpm" exceeded for this API key.`},
+		{"folder_disabled", nil, nil, policy.FolderScope, "The folder of this API key is disabled."},
+		{"folder_expired", nil, nil, policy.FolderScope, "The folder of this API key has expired."},
+		{"key_disabled", nil, nil, policy.KeyScope, "This API key is disabled."},
 	} {
 		wait := int64(1000)
 		err := authorizationResultError(test.result, &wait, refusedBy(test.result, &id, test.limit, test.each))
@@ -96,15 +97,15 @@ func TestLimitRefusalsSayWhatARetryCanExpect(t *testing.T) {
 		wait  *int64
 		retry string
 	}{
-		"a limit that never resets":          {nil, ". It does not reset."},
-		"a request above the whole limit":    {wait(neverFits), ". This request alone could exceed the whole limit. Send a smaller one, or raise the limit."},
-		"running requests hold the rest":     {wait(0), ". Running requests hold the rest of it. Retry when they finish."},
+		"a limit that never resets":          {nil, " It does not reset."},
+		"a request above the whole limit":    {wait(neverFits), " This request alone could exceed it. Send a smaller request or raise the limit."},
+		"running requests hold the rest":     {wait(0), " Running requests hold the rest of it. Retry when they finish."},
 		"clients wait a minute themselves":   {wait(minute), ""},
-		"a reset at midnight":                {wait(31 * day), ". Retry after Feb 1, 2000, 00:00 UTC."},
-		"a clock behind PostgreSQL's":        {wait(31*day - 40), ". Retry after Feb 1, 2000, 00:00 UTC."},
-		"a clock ahead of PostgreSQL's":      {wait(31*day + 40), ". Retry after Feb 1, 2000, 00:00 UTC."},
-		"an amount that comes back steadily": {wait(minute + 1000), ". Retry after Jan 1, 2000, 00:02 UTC."},
-		"the longest period":                 {wait(365_243 * day), ". Retry after Jan 1, 3000, 00:00 UTC."},
+		"a reset at midnight":                {wait(31 * day), " Retry after Feb 1, 2000, 00:00 UTC."},
+		"a clock behind PostgreSQL's":        {wait(31*day - 40), " Retry after Feb 1, 2000, 00:00 UTC."},
+		"a clock ahead of PostgreSQL's":      {wait(31*day + 40), " Retry after Feb 1, 2000, 00:00 UTC."},
+		"an amount that comes back steadily": {wait(minute + 1000), " Retry after Jan 1, 2000, 00:02 UTC."},
+		"the longest period":                 {wait(365_243 * day), " Retry after Jan 1, 3000, 00:00 UTC."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -113,8 +114,8 @@ func TestLimitRefusalsSayWhatARetryCanExpect(t *testing.T) {
 					by      RefusedBy
 					message string
 				}{
-					"member_spend_limit":    {refusedBy("member_spend_limit", &id, &limit, nil), `Member spend limit "monthly" exceeded` + refused.retry},
-					"folder_token_limit":    {refusedBy("folder_token_limit", &id, &limit, nil), `Folder token limit "monthly" exceeded` + refused.retry},
+					"member_spend_limit":    {refusedBy("member_spend_limit", &id, &limit, nil), `Member spend limit "monthly" exceeded.` + refused.retry},
+					"folder_token_limit":    {refusedBy("folder_token_limit", &id, &limit, nil), `Folder token limit "monthly" exceeded.` + refused.retry},
 					"platform_rate_limited": {RefusedBy{}, ErrPlatformRateLimit.Message},
 				} {
 					err := authorizationResultError(result, refused.wait, test.by)

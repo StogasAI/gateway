@@ -855,18 +855,18 @@ func TestCloudClaudeAdapterRefusesWhatTheCloudLacks(t *testing.T) {
 		{"aws-claude-fable-5-1", "/v1/responses", `"input":"hi","task_budget":{"type":"tokens","total":20000},`, ""},
 		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":"hi","task_budget":{"type":"tokens","total":20000},`, ""},
 		// A Claude file ID names a file in Anthropic's Files API, which only Anthropic's hosting has.
-		{"aws-claude-fable-5-1", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
-		{"azure-claude-haiku-5-5-v2", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
-		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
-		{"azure-claude-haiku-5-5-v1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] is a provider file ID, which only a BYOK credential can read"},
+		{"aws-claude-fable-5-1", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0]: file IDs are not supported by any deployment that this request can use"},
+		{"azure-claude-haiku-5-5-v2", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0]: file IDs are not supported by any deployment that this request can use"},
+		{"aws-claude-fable-5-1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "'input[0].content[0]' is a provider file ID. File IDs work only with your own provider credentials"},
+		{"azure-claude-haiku-5-5-v1-anthropic-hosted", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "'input[0].content[0]' is a provider file ID. File IDs work only with your own provider credentials"},
 		// Gemini on Google Cloud has no Files API either, and reads the objects of Cloud Storage that a
 		// credential reaches.
-		{"google-cloud-gemini-3.8-flash", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"text","text":"Summarize."},{"type":"file","file":{"file_id":"gs://bucket/doc.pdf"}}]}],`, "messages[0].content[1] is a provider file ID, which only a BYOK credential can read"},
-		{"google-cloud-gemini-3.8-flash", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0] file IDs are not supported by any deployment that this request can use"},
+		{"google-cloud-gemini-3.8-flash", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"text","text":"Summarize."},{"type":"file","file":{"file_id":"gs://bucket/doc.pdf"}}]}],`, "'messages[0].content[1]' is a provider file ID. File IDs work only with your own provider credentials"},
+		{"google-cloud-gemini-3.8-flash", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_123"}]}],`, "input[0].content[0]: file IDs are not supported by any deployment that this request can use"},
 		// Google fetches a URL for Gemini, on a deployment that reads audio and video.
 		{"google-cloud-gemini-3.8-flash-eu", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},
-		{"aws-claude-fable-5-1-us", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}],`, "input[0].content[0] URLs are not supported by any deployment that this request can use; send the content inline"},
-		{"google-cloud-claude-fable-5-1-us", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, "messages[0].content[0] URLs are not supported by any deployment that this request can use; send the content inline"},
+		{"aws-claude-fable-5-1-us", "/v1/responses", `"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}],`, "input[0].content[0]: URLs are not supported by any deployment that this request can use. Send the content inline"},
+		{"google-cloud-claude-fable-5-1-us", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, "messages[0].content[0]: URLs are not supported by any deployment that this request can use. Send the content inline"},
 		// Of file IDs and URL sources, Claude that Azure hosts lacks only file IDs, which need the
 		// Files API.
 		{"azure-claude-haiku-5-5-v2", "/v1/chat/completions", `"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}],`, ""},

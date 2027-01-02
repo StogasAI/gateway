@@ -153,10 +153,10 @@ func TestEveryDeploymentTakesEveryOutputLimit(t *testing.T) {
 					}
 				}
 				refusals := map[string]string{
-					"-1":                     request.field + " cannot be negative",
-					"9223372036854775808":    request.field + " must be at most 9223372036854775807",
-					"100000000000000000000":  request.field + " must be at most 9223372036854775807",
-					"-100000000000000000000": request.field + " cannot be negative",
+					"-1":                     "'" + request.field + "' cannot be negative.",
+					"9223372036854775808":    "'" + request.field + "' must be at most 9223372036854775807.",
+					"100000000000000000000":  "'" + request.field + "' must be at most 9223372036854775807.",
+					"-100000000000000000000": "'" + request.field + "' cannot be negative.",
 				}
 				for limit, kind := range map[string]string{"1.5": "a decimal number", "64.0": "a decimal number", "1e3": "a decimal number", `"64"`: "a string", "true": "a boolean"} {
 					refusals[limit] = "Invalid type for '" + request.field + "': expected an integer, but got " + kind + " instead."

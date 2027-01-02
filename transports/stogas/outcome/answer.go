@@ -22,29 +22,29 @@ func (o Outcome) Answer() Answer { return answers[o] }
 // Every outcome has a code, so that a client never has to read a message. No client repeats a 424 by
 // itself, and only a change to the provider account passes one.
 var answers = map[Outcome]Answer{
-	InvalidRequest:        {http.StatusBadRequest, "invalid_request_error", "invalid_request", "The provider refused the request as invalid."},
-	ContextLengthExceeded: {http.StatusBadRequest, "invalid_request_error", "context_length_exceeded", "The request is longer than the model's context window."},
+	InvalidRequest:        {http.StatusBadRequest, "invalid_request_error", "invalid_request", "The provider rejected the request as invalid."},
+	ContextLengthExceeded: {http.StatusBadRequest, "invalid_request_error", "context_length_exceeded", "The request exceeds the model's context window."},
 	RequestTooLarge:       {http.StatusRequestEntityTooLarge, "request_too_large", "request_too_large", "The request is too large for the provider."},
 	InvalidImage:          {http.StatusBadRequest, "invalid_request_error", "invalid_image", "The provider could not read an image in the request."},
-	ContentFilter:         {http.StatusBadRequest, "invalid_request_error", "content_filter", "The provider's content filter refused the request."},
+	ContentFilter:         {http.StatusBadRequest, "invalid_request_error", "content_filter", "The provider's content filter blocked the request."},
 
 	AuthenticationError: {http.StatusFailedDependency, "upstream_error", "upstream_authentication_failed", "The provider rejected the credential."},
-	PermissionError:     {http.StatusFailedDependency, "upstream_error", "upstream_access_denied", "The provider does not let this credential use the model."},
-	OverBudget:          {http.StatusFailedDependency, "upstream_error", "upstream_quota_exceeded", "The provider account has no quota left."},
-	RateLimited:         {http.StatusTooManyRequests, "rate_limit_error", "upstream_rate_limit_error", "The provider's rate limit is reached."},
+	PermissionError:     {http.StatusFailedDependency, "upstream_error", "upstream_access_denied", "The provider credential does not have access to the model."},
+	OverBudget:          {http.StatusFailedDependency, "upstream_error", "upstream_quota_exceeded", "The provider account exceeded its quota."},
+	RateLimited:         {http.StatusTooManyRequests, "rate_limit_error", "upstream_rate_limit_error", "The provider's rate limit was exceeded."},
 
-	ModelUnavailable: {http.StatusNotFound, "not_found_error", "model_not_found", "The provider does not serve the requested model."},
+	ModelUnavailable: {http.StatusNotFound, "not_found_error", "model_not_found", "The provider could not find the requested model."},
 	ModelRetired:     {http.StatusBadRequest, "invalid_request_error", "model_retired", "The provider retired the requested model. Choose another model."},
 
 	ProviderUnavailable: {http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable", "The provider is temporarily unavailable."},
 	ProviderOverloaded:  {http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable", "The provider is overloaded."},
 	ProviderError:       {http.StatusBadGateway, "upstream_error", "upstream_server_error", "The provider failed to process the request."},
-	Timeout:             {http.StatusGatewayTimeout, schemas.RequestTimedOut, "upstream_timeout", "The provider took too long to answer."},
+	Timeout:             {http.StatusGatewayTimeout, schemas.RequestTimedOut, "upstream_timeout", "The request to the provider timed out."},
 	ConnectionError:     {http.StatusBadGateway, "upstream_error", "upstream_connection_lost", "The connection to the provider was lost."},
-	InvalidResponse:     {http.StatusBadGateway, "upstream_error", "upstream_response_invalid", "The provider's response broke the format of its API."},
+	InvalidResponse:     {http.StatusBadGateway, "upstream_error", "upstream_response_invalid", "The provider returned an invalid response."},
 
 	Cancelled: {499, schemas.RequestCancelled, "request_cancelled", "The request was cancelled."},
-	Unknown:   {http.StatusInternalServerError, "internal_error", "internal_error", "We could not complete the response. Retry the request later."},
+	Unknown:   {http.StatusInternalServerError, "internal_error", "internal_error", "We could not complete the response. Try again later."},
 }
 
 // Error is a failure that the gateway raised rather than a provider: in its transport, in its checks
@@ -89,7 +89,7 @@ func (e *Error) Unwrap() error { return e.cause }
 // What the gateway finds in an answer that it cannot use.
 var (
 	ErrInvalidAnswer = New(InvalidResponse)
-	ErrLargeAnswer   = New(InvalidResponse).Saying("upstream_response_too_large", "The provider's response exceeded the gateway's response size limit.")
+	ErrLargeAnswer   = New(InvalidResponse).Saying("upstream_response_too_large", "The provider's response is too large.")
 )
 
 // Raise returns the failure that err states, for the callers of core's providers.

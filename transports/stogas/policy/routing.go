@@ -75,10 +75,10 @@ const (
 	// MissingEncryptionKeysSkip leaves the pair out before it takes a fallback slot, as an
 	// unmatched filter does, so the request's other pairs serve it.
 	MissingEncryptionKeysSkip = "skip"
-	// MissingEncryptionKeysRefuse refuses the request with encryption_key_required before any
+	// MissingEncryptionKeysBlock fails the request with encryption_key_required before any
 	// provider call, so a client that forgot a key learns it instead of moving to another
 	// credential.
-	MissingEncryptionKeysRefuse = "refuse"
+	MissingEncryptionKeysBlock = "block"
 )
 
 // FallbackAfter is how long a stream's model may take to start before the request's next pair is
@@ -90,9 +90,9 @@ func (r *Routing) FallbackAfter() time.Duration {
 	return time.Duration(*r.FallbackAfterSeconds) * time.Second
 }
 
-// RefusesMissingKeys reports whether a pair that lacks a key refuses the request.
-func (r *Routing) RefusesMissingKeys() bool {
-	return r.MissingEncryptionKeys == MissingEncryptionKeysRefuse
+// BlocksMissingKeys reports whether a pair that lacks a key blocks the request.
+func (r *Routing) BlocksMissingKeys() bool {
+	return r.MissingEncryptionKeys == MissingEncryptionKeysBlock
 }
 
 func (r *Routing) validate() error {
@@ -107,7 +107,7 @@ func (r *Routing) validate() error {
 		setting.Range("fallbackAfterSeconds", r.FallbackAfterSeconds, 1, maxWaitSeconds),
 		setting.Choice("affinity", r.Affinity, AffinityConversation, AffinityNone),
 		setting.Choice("fallbackOrder", r.FallbackOrder, fallbackOrders...),
-		setting.Choice("missingEncryptionKeys", r.MissingEncryptionKeys, MissingEncryptionKeysSkip, MissingEncryptionKeysRefuse),
+		setting.Choice("missingEncryptionKeys", r.MissingEncryptionKeys, MissingEncryptionKeysSkip, MissingEncryptionKeysBlock),
 	)
 }
 

@@ -71,7 +71,7 @@ func TestCatalogServesEveryFileThatItsRootNames(t *testing.T) {
 	for _, path := range paths {
 		ctx := catalogRequest(t, path, nil)
 		server.catalogPart(ctx)
-		if response := testResponse(ctx); response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), "no catalog file with this SHA-512") {
+		if response := testResponse(ctx); response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), "No catalog file has this SHA-512 hash") {
 			t.Fatalf("%s = %d %s, want 404 with the reason", path, response.Code, response.Body)
 		}
 	}
@@ -105,10 +105,10 @@ func TestAModelIsFoundByAnyNameThatARequestCanSend(t *testing.T) {
 		"openai%2Fgpt-5.6-sol":           {id: "openai/gpt-5.6-sol"},
 		"provider%3Aazure%20GPT_5.6_Sol": {id: "provider:azure GPT_5.6_Sol"},
 		"AUTO":                           {id: "AUTO"},
-		"gpt-9":                          {code: "model_not_found", message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
-		"provider:openai claude-opus-5":  {code: "model_not_found", message: "Stogas does not serve the requested model. Choose another model."},
-		"claude":                         {code: "invalid_request", message: "claude is a group, not a model. Write group:claude."},
-		"%FF":                            {code: "model_not_found", message: "The catalog has no model \uFFFD. GET /v1/models lists the IDs."},
+		"gpt-9":                          {code: "model_not_found", message: "The model 'gpt-9' does not exist. GET /v1/models lists all IDs."},
+		"provider:openai claude-opus-5":  {code: "model_not_found", message: "The requested model is not available. Choose another model."},
+		"claude":                         {code: "invalid_request", message: `"claude" is a group, not a model. Use "group:claude".`},
+		"%FF":                            {code: "model_not_found", message: "The model '\uFFFD' does not exist. GET /v1/models lists all IDs."},
 	} {
 		status, body := get("/v1/models/" + name)
 		var answer struct {
@@ -124,7 +124,7 @@ func TestAModelIsFoundByAnyNameThatARequestCanSend(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/v1/models/", "/v1/models/%20"} {
-		if status, body := get(path); status != http.StatusNotFound || !strings.Contains(body, `"Route not found: `+path+`"`) {
+		if status, body := get(path); status != http.StatusNotFound || !strings.Contains(body, `"Unknown endpoint: `+path+`. Check the URL."`) {
 			t.Errorf("%s = %d %s", path, status, body)
 		}
 	}

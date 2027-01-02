@@ -43,7 +43,7 @@ var emptyPolicySHA512 = func() string {
 
 var errAcceptPoliciesHeader = catalog.APIError{
 	Code: "invalid_request", StatusCode: http.StatusBadRequest, Type: "invalid_request_error",
-	Message: fmt.Sprintf("Send %s once, as 1 to %d members separated by commas, each chain=<SHA-512> or policy=<SHA-512> in lowercase hexadecimal", acceptPoliciesHeader, maxAcceptedPolicies),
+	Message: fmt.Sprintf("Invalid %s header. Send it once, with 1 to %d entries separated by commas, each chain=<SHA-512> or policy=<SHA-512> in lowercase hexadecimal.", acceptPoliciesHeader, maxAcceptedPolicies),
 }
 
 // acceptedPolicies holds what the caller accepts. A kind without values accepts anything.
@@ -102,7 +102,7 @@ func (a acceptedPolicies) check(versions *billing.LoggedPolicyVersions) error {
 	}
 	if len(a.chains) > 0 {
 		if actual := list.SHA512(); !slices.Contains(a.chains, actual) {
-			return policyRefusal(policyChainMismatchCode, "The policies that apply to this request are not a chain that %s names. Their policy_versions_sha512 is %s.", acceptPoliciesHeader, actual)
+			return policyRefusal(policyChainMismatchCode, "The policies of this request do not match any chain in %s. Their policy_versions_sha512 is %s.", acceptPoliciesHeader, actual)
 		}
 	}
 	if len(a.policies) == 0 {
@@ -120,7 +120,7 @@ func (a acceptedPolicies) check(versions *billing.LoggedPolicyVersions) error {
 	if len(refused) == 0 {
 		return nil
 	}
-	return policyRefusal(policyNotAcceptedCode, "This request has policies that %s does not name. Their SHA-512 values are %s.", acceptPoliciesHeader, strings.Join(refused, ", "))
+	return policyRefusal(policyNotAcceptedCode, "This request uses policies that are not in %s. Their SHA-512 hashes are %s.", acceptPoliciesHeader, strings.Join(refused, ", "))
 }
 
 func policyRefusal(code, format string, arguments ...any) error {

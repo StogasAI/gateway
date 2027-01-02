@@ -215,12 +215,12 @@ func TestComputerRequestChecks(t *testing.T) {
 		{"a screenshot at original detail", answered(`{"type":"computer_screenshot","image_url":` + png + `,"detail":"original"}`), ""},
 		{"a screenshot by URL", answered(`{"type":"computer_screenshot","image_url":"https://example.com/screen.png"}`), ""},
 		{"a screenshot by FTP", answered(`{"type":"computer_screenshot","image_url":"ftp://example.com/screen.png"}`),
-			"input[2].output requires an HTTP(S) URL or base64 data URL"},
-		{"a screenshot by file ID on our own account", answered(`{"type":"computer_screenshot","file_id":"file-1"}`), "BYOK"},
+			"'input[2].output' must be an HTTP or HTTPS URL, or a base64 data URL"},
+		{"a screenshot by file ID on our own account", answered(`{"type":"computer_screenshot","file_id":"file-1"}`), "File IDs work only with your own provider credentials."},
 		// OpenAI refuses it too (capture openai/computer-use), which the Agents SDK sends when its
 		// computer returns no screenshot.
 		{"a screenshot with an empty URL", answered(`{"type":"computer_screenshot","image_url":""}`),
-			"input[2].output requires exactly one of image_url and file_id"},
+			"'input[2].output' requires exactly one of 'image_url' and 'file_id'"},
 		{"a screenshot with two sources", answered(`{"type":"computer_screenshot","image_url":"https://example.com/a.png","file_id":"file-1"}`),
 			"exactly one"},
 		{"a screenshot with invalid base64", answered(`{"type":"computer_screenshot","image_url":"data:image/png;base64,@@@@"}`), "base64"},

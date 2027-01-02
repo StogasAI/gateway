@@ -326,7 +326,7 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 		}
 		for name, value := range names {
 			unknown, err := check(api, base[api]+`,"`+name+`":`+value)
-			if err == nil || unknown != nil || !strings.HasPrefix(strings.ToLower(err.Error()), strings.ToLower(name)) {
+			if err == nil || unknown != nil || !strings.Contains(err.Error(), "'"+name+"'") {
 				t.Errorf("%s with %s: %v, %v", api, name, unknown, err)
 			}
 			for _, nothing := range []string{`null`, `[]`, `""`, `false`} {
@@ -337,9 +337,9 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 		}
 	}
 	for want, request := range map[string][2]string{
-		"audio is not supported; send the text of the reply in content": {"/v1/chat/completions",
+		"'audio' is not supported in a message. Send the text of the response in 'content'.": {"/v1/chat/completions",
 			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","audio":{"id":"audio_1"}}]`},
-		"function_call is not supported; use tool_calls": {"/v1/chat/completions",
+		"'function_call' is not supported in a message. Use 'tool_calls' instead.": {"/v1/chat/completions",
 			`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"audio":null,"function_call":{"name":"f","arguments":"{}"}}]`},
 	} {
 		if _, err := check(request[0], request[1]); err == nil || err.Error() != want {
@@ -403,7 +403,7 @@ func TestOnlyACustomersCredentialSendsWhatTheGatewayDoesNotKnow(t *testing.T) {
 			}
 			refusal := PublicError(err)
 			if err == nil || refusal.StatusCode != 400 || refusal.Type != ErrorTypeInvalidRequest || !strings.HasPrefix(refusal.Message, request.refusal) ||
-				!strings.HasSuffix(refusal.Message, ". With your own provider credential, any other value goes to the provider as you write it.") {
+				!strings.HasSuffix(refusal.Message, ". With your own provider credentials, other values go to the provider unchanged.") {
 				t.Errorf("%s with %v: %+v", request.path, test.kinds, refusal)
 			}
 			// The place is the client's own, although routing took the item out of the input. Anthropic's errors have
@@ -504,7 +504,7 @@ func TestAPolicyThatChecksARequestReadsAllOfIt(t *testing.T) {
 				}
 				continue
 			}
-			want := request.place + " has the unknown value '" + request.word + "', which " + setting + " cannot check"
+			want := "'" + request.place + "' has the unknown value '" + request.word + "', which " + setting + " cannot check."
 			if refusal := PublicError(err); setting == "" && err != nil || setting != "" && (refusal.Message != want || refusal.Param != request.place || refusal.StatusCode != 400 || refusal.RefusedBy.Policy.Scope != "organization") {
 				t.Errorf("%s under %s: %+v", request.path, document, refusal)
 			}
@@ -558,14 +558,14 @@ func TestAListOfMediaTypesRefusesWhatItCannotCheck(t *testing.T) {
 		}
 		want := ""
 		if !passes.skill {
-			want = "tools[0].environment.skills[1] is application/zip, which input.mediaTypes refuses"
+			want = "'tools[0].environment.skills[1]' is application/zip, which input.mediaTypes does not allow."
 		}
 		refused("/v1/responses", "openai", "openai-gpt-5.6-sol", `"input":"hi","tools":[{"type":"shell","environment":{"type":"container_auto","skills":[{"type":"skill_reference","skill_id":"skill_1"},`+
 			`{"type":"inline","name":"s","description":"d","source":{"type":"base64","media_type":"application/zip","data":"UEsDBBQAAAA="}}]}}]`, want)
 		for _, request := range unvettedRequests {
 			want = ""
 			if request.tool == "" && !passes.unknown {
-				want = request.place + " has the unknown value '" + request.word + "', which input.mediaTypes cannot check"
+				want = "'" + request.place + "' has the unknown value '" + request.word + "', which input.mediaTypes cannot check."
 			}
 			refused(request.path, request.provider, request.deployment, request.body, want)
 		}

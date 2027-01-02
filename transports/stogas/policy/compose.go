@@ -267,7 +267,7 @@ func (c *composer) addRouting(source *Source, allowed Permission) {
 	c.fallbacks = least(c.fallbacks, &routing.Fallbacks, set&permissionFallbacks)
 	c.fallbackAfterSeconds = least(c.fallbackAfterSeconds, routing.FallbackAfterSeconds, allowed&permissionFallbackAfter)
 	// A pair fails a request without its keys when any policy that sets the choice says so.
-	if set&permissionMissingEncryptionKeys != 0 && c.out.Routing.MissingEncryptionKeys != MissingEncryptionKeysRefuse {
+	if set&permissionMissingEncryptionKeys != 0 && c.out.Routing.MissingEncryptionKeys != MissingEncryptionKeysBlock {
 		c.out.Routing.MissingEncryptionKeys = routing.MissingEncryptionKeys
 	}
 	// A deployment may leave out a parameter that every policy lets it leave out.

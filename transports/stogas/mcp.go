@@ -133,7 +133,7 @@ func checkMCPCalls(state *State, declared map[string]map[string]json.RawMessage)
 		if call.server == "" {
 			continue
 		}
-		if err := checkMCPCallDeclared(declared, call.server, call.name, "input["+strconv.Itoa(call.index)+"] approves"); err != nil {
+		if err := checkMCPCallDeclared(declared, call.server, call.name, "input["+strconv.Itoa(call.index)+"]"); err != nil {
 			return err
 		}
 	}
@@ -144,7 +144,7 @@ func checkMCPCalls(state *State, declared map[string]map[string]json.RawMessage)
 			!rawJSONValueSet(item["name"]) || rawJSONValueSet(item["output"]) || rawJSONValueSet(item["error"]) {
 			continue
 		}
-		if err := checkMCPCallDeclared(declared, rawString(item["server_label"]), rawString(item["name"]), "input["+strconv.Itoa(index)+"] runs"); err != nil {
+		if err := checkMCPCallDeclared(declared, rawString(item["server_label"]), rawString(item["name"]), "input["+strconv.Itoa(index)+"]"); err != nil {
 			return err
 		}
 	}
@@ -157,7 +157,7 @@ func checkMCPCalls(state *State, declared map[string]map[string]json.RawMessage)
 func checkMCPCallDeclared(declared map[string]map[string]json.RawMessage, server, name, path string) error {
 	tool, ok := declared[server]
 	if !ok {
-		return invalidRequest(path + " a call to an MCP server that tools does not declare")
+		return invalidRequest("'" + path + "' is for an MCP server that is not in 'tools'.")
 	}
 	allowed := tool["allowed_tools"]
 	if filter, ok := rawObject(allowed); ok {
@@ -165,7 +165,7 @@ func checkMCPCallDeclared(declared map[string]map[string]json.RawMessage, server
 	}
 	var names []string
 	if sonic.Unmarshal(allowed, &names) == nil && names != nil && !slices.Contains(names, name) {
-		return invalidRequest(path + " a call to a tool that allowed_tools leaves out")
+		return invalidRequest("'" + path + "' is for a tool that is not in 'allowed_tools'.")
 	}
 	type config struct {
 		Enabled *bool `json:"enabled"`
@@ -179,7 +179,7 @@ func checkMCPCallDeclared(declared map[string]map[string]json.RawMessage, server
 		enabled = *own.Enabled
 	}
 	if !enabled {
-		return invalidRequest(path + " a call to a tool that the MCP server's tool turns off")
+		return invalidRequest("'" + path + "' is for a tool that is turned off for its MCP server.")
 	}
 	return nil
 }

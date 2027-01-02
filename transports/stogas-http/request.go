@@ -130,19 +130,19 @@ func (s *Server) requireAPIKey(ctx *requestContext) (apiCredential, bool) {
 	token, err := apiKeyToken(ctx)
 	if errors.Is(err, errConflictingAPIKeyHeader) {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
-			"error": map[string]any{"message": "Conflicting API key headers", "type": "invalid_request_error"},
+			"error": map[string]any{"message": "The request has conflicting API key headers. Send only one.", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}
 	if err != nil {
 		s.writeError(ctx, http.StatusUnauthorized, map[string]any{
-			"error": map[string]any{"message": "Invalid API key header", "type": "authentication_error"},
+			"error": map[string]any{"message": "Invalid API key header. Use 'Authorization: Bearer <API key>'.", "type": "authentication_error"},
 		})
 		return apiCredential{}, false
 	}
 	if token == "" {
 		s.writeError(ctx, http.StatusUnauthorized, map[string]any{
-			"error": map[string]any{"message": "Missing API key", "type": "authentication_error"},
+			"error": map[string]any{"message": "Missing API key. Send it as 'Authorization: Bearer <API key>' or 'x-api-key: <API key>'.", "type": "authentication_error"},
 		})
 		return apiCredential{}, false
 	}
@@ -215,7 +215,7 @@ func (s *Server) requireInferenceEnvelope(ctx *requestContext) (apiCredential, b
 	}
 	if len(ctx.body) == 0 {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
-			"error": map[string]any{"message": "Request body is required", "type": "invalid_request_error"},
+			"error": map[string]any{"message": "The request body is missing.", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}
@@ -233,25 +233,25 @@ func (s *Server) requireInferenceHeaders(ctx *requestContext) (apiCredential, bo
 	contentTypes := ctx.request.Header.Values("Content-Type")
 	if len(contentTypes) != 1 || !isJSONContentType(contentTypes[0]) {
 		s.writeError(ctx, http.StatusUnsupportedMediaType, map[string]any{
-			"error": map[string]any{"message": "Content-Type must be application/json", "type": "invalid_request_error"},
+			"error": map[string]any{"message": "Content-Type must be application/json.", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}
 	if !validContentEncodingHeaders(ctx.request.Header.Values("Content-Encoding")) {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
-			"error": map[string]any{"message": "Content-Encoding is invalid or ambiguous", "type": "invalid_request_error"},
+			"error": map[string]any{"message": "Invalid Content-Encoding. Use gzip, deflate, br or zstd.", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}
 	if unsupported := unsupportedInferenceHeader(ctx); unsupported != "" {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
-			"error": map[string]any{"message": "Unsupported request header: " + unsupported, "type": "invalid_request_error"},
+			"error": map[string]any{"message": "Unsupported request header: " + unsupported + ".", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}
 	if !validateAcceptHeaders(ctx.request.Header.Values("Accept")) {
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{
-			"error": map[string]any{"message": "Accept must include application/json or text/event-stream", "type": "invalid_request_error"},
+			"error": map[string]any{"message": "Accept must include application/json or text/event-stream.", "type": "invalid_request_error"},
 		})
 		return apiCredential{}, false
 	}

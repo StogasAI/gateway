@@ -3,6 +3,7 @@ package policy
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -71,7 +72,7 @@ func (n *Names) add(selection *Selection, term Term) bool {
 }
 
 // Correction says which records of other kinds have a name that a term gives to a kind without it,
-// and how to write the term for them: "claude is a group, not a model. Write group:claude". It is
+// and how to write the term for them: `"claude" is a group, not a model. Use "group:claude"`. It is
 // empty when no record has the name.
 func (n *Names) Correction(term Term) string {
 	kind, name, author, model := term.Kind, term.ID, "", ""
@@ -96,12 +97,12 @@ func (n *Names) Correction(term Term) string {
 			// These can hold the models of several authors.
 			written = author + written
 		}
-		held, terms = append(held, withArticle(other)), append(terms, written)
+		held, terms = append(held, withArticle(other)), append(terms, strconv.Quote(written))
 	}
 	if held == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s is %s, not %s. Write %s", name, Enumerated(held, "and"), withArticle(kind), Enumerated(terms, "or"))
+	return fmt.Sprintf("%q is %s, not %s. Use %s", name, Enumerated(held, "and"), withArticle(kind), Enumerated(terms, "or"))
 }
 
 func withArticle(noun string) string {

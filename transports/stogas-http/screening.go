@@ -48,17 +48,17 @@ func (r *providerRun) screen(resolution *catalog.ResolvedRequest) error {
 // screeningAnswer is what the client gets when a service refuses what it checks, or gives no answer
 // although its policy requires one.
 func screeningAnswer(resolution *catalog.ResolvedRequest, refusal screening.Refusal, check string) catalog.APIError {
-	public := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_refused", Type: catalog.ErrorTypeInvalidRequest,
-		Message: "A screening service refused this " + check, RefusedBy: resolution.RefusedBy(refusal.Service)}
+	public := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "screening_blocked", Type: catalog.ErrorTypeInvalidRequest,
+		Message: "A screening service blocked this " + check + ".", RefusedBy: resolution.RefusedBy(refusal.Service)}
 	switch {
 	case !refusal.Answered:
 		public.StatusCode, public.Code, public.Type = http.StatusServiceUnavailable, "screening_unavailable", "service_unavailable"
-		public.Message = "A screening service that your policy requires did not answer. Try again."
+		public.Message = "A required screening service did not respond. Try again."
 		if check == screeningconfig.CheckResponse {
-			public.Message = "A screening service that your policy requires did not answer, so we withheld the response, which is still billed. Check the service before you try again."
+			public.Message = "A required screening service did not respond, so the response was blocked. It is still billed. Check the service before you retry."
 		}
 	case refusal.Reason != "":
-		public.Message += ": " + refusal.Reason
+		public.Message = "A screening service blocked this " + check + ": " + refusal.Reason
 	}
 	return public
 }

@@ -57,21 +57,21 @@ func (p RequestPolicy) AccessRefusal(arrival policy.Arrival) (APIError, bool) {
 	case 0:
 		return APIError{}, false
 	case policy.AccessNetworks:
-		denied = APIError{Code: "network_denied", Message: "Request is not allowed " + clientOrigin(arrival.Client, refusal)}
+		denied = APIError{Code: "network_denied", Message: "Requests are not allowed " + clientOrigin(arrival.Client, refusal) + "."}
 	case policy.AccessCountries:
-		denied = APIError{Code: "country_denied", Message: "Request is not allowed " + clientOrigin(arrival.Client, refusal)}
+		denied = APIError{Code: "country_denied", Message: "Requests are not allowed " + clientOrigin(arrival.Client, refusal) + "."}
 	case policy.AccessTransports:
-		denied = APIError{Code: "transport_denied", Message: "Request is not allowed over " + transportNames[arrival.Transport]}
+		denied = APIError{Code: "transport_denied", Message: "Requests are not allowed over " + transportNames[arrival.Transport] + "."}
 	case policy.AccessKeyExchanges:
-		denied = APIError{Code: "key_exchange_denied", Message: "Request is not allowed with the key exchange " + arrival.KeyExchange}
+		denied = APIError{Code: "key_exchange_denied", Message: "Requests are not allowed with the key exchange " + arrival.KeyExchange + "."}
 		// Only a local gateway accepts a connection without TLS.
 		if arrival.KeyExchange == "" {
-			denied.Message = "Request is not allowed without a key exchange"
+			denied.Message = "Requests are not allowed without a key exchange."
 		}
 	case policy.AccessAuthentication:
-		denied = APIError{Code: "authentication_denied", Message: "Request is not allowed with " + authenticationNames[arrival.Authentication]}
+		denied = APIError{Code: "authentication_denied", Message: "Requests are not allowed with " + authenticationNames[arrival.Authentication] + "."}
 	case policy.AccessWorkloadIssuers:
-		denied = APIError{Code: "workload_issuer_denied", Message: "Request is not allowed with a workload identity of the issuer " + arrival.WorkloadIssuer}
+		denied = APIError{Code: "workload_issuer_denied", Message: "Requests are not allowed with a workload identity from the issuer " + arrival.WorkloadIssuer + "."}
 	}
 	denied.StatusCode, denied.Type = http.StatusForbidden, "permission_denied"
 	denied.RefusedBy = p.refusedBy(p.Config.AccessOrigin(arrival, list))

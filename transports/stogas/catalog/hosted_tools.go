@@ -315,18 +315,18 @@ func searchedModels(graph compiledGraph) map[string]bool {
 // toolsUnavailable is the error for a request whose field asks for one of the named tools, which no candidate runs, or,
 // for credentials, no candidate that the request's credentials reach.
 func toolsUnavailable(names []string, field string, credentials bool) APIError {
-	subject, fix := "No deployment for this request runs ", "choose another model."
+	subject, fix := "No deployment for this request supports ", "choose another model."
 	if credentials {
-		subject, fix = "No deployment that your credentials reach runs ", "check each credential's Regions, hostings, model access, account options and Azure deployments."
+		subject, fix = "No deployment that your credentials can call supports ", "check each credential's Regions, hostings, model access, account options and Azure deployments."
 	}
 	return APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: field,
-		Message: subject + strings.Join(names, " or ") + ", which " + field + " asks for. Change " + field + " or " + fix}
+		Message: subject + "'" + strings.Join(names, "' or '") + "', which '" + field + "' requires. Change '" + field + "', or " + fix}
 }
 
 // errUnnamedImageModel refuses a tool_choice that asks Azure for an image, which it makes with a deployment that the tool
 // does not name (toolNeed.unnamed).
 var errUnnamedImageModel = APIError{Code: ErrUnsupportedTool.Code, StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "tools",
-	Message: "On Azure, the model of an image_generation tool must name your deployment of an image model."}
+	Message: "On Azure, set 'model' in the image_generation tool to the name of your image model deployment."}
 
 // HostedToolOf reads a Responses tool as the hosted tool that it runs, if it runs one: by its type,
 // versioned or not, and for a shell by its environment. OpenAI runs a shell in a container, and

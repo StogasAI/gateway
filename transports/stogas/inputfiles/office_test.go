@@ -463,14 +463,14 @@ func TestProcessRefusesOfficeFilesItCannotRead(t *testing.T) {
 		before := string(fields["input"])
 		_, err := Process(fields, true, Options{Extract: families(filetype.Office)})
 		var part *PartError
-		if !errors.As(err, &part) || err.Error() != "input[0].content[0] declares a spreadsheet, but its content is a text document" || string(fields["input"]) != before {
+		if !errors.As(err, &part) || err.Error() != "'input[0].content[0]' declares a spreadsheet, but its content is a text document" || string(fields["input"]) != before {
 			t.Fatalf("got %v", err)
 		}
 	})
 	t.Run("a password", func(t *testing.T) {
 		locked := []byte(oldOffice + "\x00\x00E\x00n\x00c\x00r\x00y\x00p\x00t\x00e\x00d\x00P\x00a\x00c\x00k\x00a\x00g\x00e\x00")
 		_, err := Process(officeRequest(false, "", "book.xlsx", locked, ""), false, Options{Extract: families(filetype.Office)})
-		if err == nil || err.Error() != "messages[0].content[0] needs a password" {
+		if err == nil || err.Error() != "'messages[0].content[0]' is password-protected" {
 			t.Fatalf("got %v", err)
 		}
 	})

@@ -295,7 +295,7 @@ func (r *ResolvedRequest) includeEncryptedReasoning(include []string) []string {
 // NoPlace refuses what the deployment's interface cannot carry, at its path in the request.
 func (d Deployment) NoPlace(path string) error {
 	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: path,
-		Message: path + " is not supported on deployment " + d.ID + ". Remove it or choose another deployment."}
+		Message: "'" + path + "' is not supported on deployment " + d.ID + ". Remove it, or choose another deployment."}
 }
 
 // rawConversionGap returns the path of a requirement that the other interface cannot carry, so

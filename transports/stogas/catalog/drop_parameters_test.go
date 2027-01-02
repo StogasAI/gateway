@@ -39,7 +39,7 @@ func TestAPolicyDecidesWhatADeploymentMayLeaveOut(t *testing.T) {
 	const (
 		azure, chutes = "azure-glm-5.2-v1-fireworks-hosted-us", "chutes-glm-5.2"
 		grammar       = `"tools":[{"type":"custom","custom":{"name":"f","format":{"type":"grammar","grammar":{"syntax":"regex","definition":"[a-z]+"}}}}]`
-		none          = " No deployment for this request takes all the parameters that %s requires."
+		none          = " No deployment for this request supports all the parameters that %s requires."
 	)
 	for _, test := range []struct{ name, setting, settings, served, refusal, param string }{
 		{name: "everything may go", setting: `true`, settings: `"top_k":5,"verbosity":"low","future_field":1`, served: azure},
@@ -101,7 +101,7 @@ func TestARequestCanRequireItsParameters(t *testing.T) {
 	loadTestCatalog(t)
 	const (
 		azure, chutes = "azure-glm-5.2-v1-fireworks-hosted-us", "chutes-glm-5.2"
-		takesAll      = " No deployment for this request takes all the parameters that "
+		takesAll      = " No deployment for this request supports all the parameters that "
 		byRequest     = takesAll + "provider.require_parameters requires."
 		byPolicy      = takesAll + "routing.dropParameters of the organization policy requires."
 		byBoth        = takesAll + `rule "chutes" of the organization policy and provider.require_parameters require.`
@@ -169,7 +169,7 @@ func TestARefusalNamesThePolicyThatKeepsAParameter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reports := resolved.ReportOnlyRefusals(); len(reports) != 1 || reports[0].Rule != "later" || reports[0].Code != "unsupported_parameter" {
+	if reports := resolved.ReportOnlyRules(); len(reports) != 1 || reports[0].Rule != "later" || reports[0].Code != "unsupported_parameter" {
 		t.Errorf("reports = %+v", reports)
 	}
 }

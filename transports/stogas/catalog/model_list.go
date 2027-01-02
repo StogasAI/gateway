@@ -41,7 +41,7 @@ func (s *snapshot) requestedModels(rawData map[string]json.RawMessage, messages 
 	add := func(place string, name json.RawMessage) error {
 		text := rawStringValue(name)
 		if strings.TrimSpace(text) == "" {
-			return invalidRequest(place, "Name a model in "+place+".")
+			return invalidRequest(place, "'"+place+"' is empty. Name a model.")
 		}
 		model := requestedModel{place: place}
 		var err error
@@ -66,11 +66,11 @@ func (s *snapshot) requestedModels(rawData map[string]json.RawMessage, messages 
 	case rawJSONEmpty(rawData[field]):
 		field = other
 	case !rawJSONEmpty(rawData[other]) && contradict(rawData[field], rawData[other]):
-		return nil, invalidRequest(other, other+" conflicts with "+field)
+		return nil, invalidRequest(other, "'"+field+"' and '"+other+"' have different values. Send only one of them.")
 	}
 	for index, entry := range rawjson.Items(rawData[field]) {
 		if index == maxRoutingItems {
-			return nil, invalidRequest(field, field+" can name at most "+strconv.Itoa(maxRoutingItems)+" models")
+			return nil, invalidRequest(field, "'"+field+"' has too many models. Use at most "+strconv.Itoa(maxRoutingItems)+".")
 		}
 		place, member := elementPlace(field, index, messages), ""
 		if object, _ := rawObjectValue(entry); object != nil {

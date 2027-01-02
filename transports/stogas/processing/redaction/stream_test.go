@@ -32,7 +32,7 @@ func streamedAt(t testing.TB, policy *Policy, text string, cut int) string {
 	t.Helper()
 	stream := NewReply(policy, nil).NewReplyText(TextKind{})
 	if stream.waits {
-		t.Fatal("the reply does not stream")
+		t.Fatal("the reply does not support streaming")
 	}
 	if _, err := stream.Write(text[:cut], nil); err != nil {
 		t.Fatal(err)
@@ -254,7 +254,7 @@ func TestOnlyATextThatChangesAsAWholeWaitsForItsEnd(t *testing.T) {
 	}
 	email := response(Options{Patterns: []Pattern{PatternEmailAddress}})
 	record := email
-	record.Action = ActionRecord
+	record.Action = ActionFlag
 	restore := Options{Patterns: []Pattern{PatternEmailAddress, PatternAPIKeysAndSecrets}, Action: ActionRestore}
 	for name, test := range map[string]struct {
 		options []Options
@@ -267,7 +267,7 @@ func TestOnlyATextThatChangesAsAWholeWaitsForItsEnd(t *testing.T) {
 		"secrets":             {[]Options{response(Options{Patterns: []Pattern{PatternEmailAddress, PatternAPIKeysAndSecrets}})}, TextKind{}, false},
 		"open repeat":         {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `EMP-\d+`}}})}, TextKind{}, false},
 		"long pattern":        {[]Options{response(Options{CustomPatterns: []CustomPattern{{Expression: `x{1000}y{100}`}}})}, TextKind{}, false},
-		"refuse":              {[]Options{email, {Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse), Action: ActionRefuse}}, TextKind{}, true},
+		"refuse":              {[]Options{email, {Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse), Action: ActionBlock}}, TextKind{}, true},
 		"record":              {[]Options{record}, TextKind{}, false},
 		"record in JSON":      {[]Options{record}, TextKind{JSON: true}, false},
 		"restore":             {[]Options{restore}, TextKind{}, false},
@@ -297,7 +297,7 @@ func TestReplyTextRestoresCountsAndRecords(t *testing.T) {
 	policy := partsPolicy(t,
 		Options{Patterns: []Pattern{PatternEmailAddress}, Action: ActionRestore},
 		Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartResponse)},
-		Options{Patterns: []Pattern{PatternPhoneNumber, PatternIPAddress}, Parts: PartsOf(PartResponse), Action: ActionRecord},
+		Options{Patterns: []Pattern{PatternPhoneNumber, PatternIPAddress}, Parts: PartsOf(PartResponse), Action: ActionFlag},
 	)
 	body := `{"messages":[{"role":"user","content":"I am ana@contoso.com"}]}`
 	_, request, err := redactFields(t, policy, SurfaceChat, body)
@@ -322,7 +322,7 @@ func TestReplyTextRestoresCountsAndRecords(t *testing.T) {
 		if early == 0 {
 			t.Fatalf("pieces of %d: the client got nothing before the text ended", size)
 		}
-		if summary, expected := reply.Summary(), whole.Summary(); summary.ItemsRedacted != expected.ItemsRedacted || summary.ItemsRestored != expected.ItemsRestored || summary.ItemsRecorded != expected.ItemsRecorded {
+		if summary, expected := reply.Summary(), whole.Summary(); summary.ItemsRedacted != expected.ItemsRedacted || summary.ItemsRestored != expected.ItemsRestored || summary.ItemsFlagged != expected.ItemsFlagged {
 			t.Fatalf("pieces of %d: summary = %+v, want %+v", size, summary, expected)
 		}
 	}

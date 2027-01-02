@@ -274,10 +274,10 @@ func TestServicesCheckTheWholeReplyOfAStream(t *testing.T) {
 						}
 						return
 					}
-					if got := sent(); strings.Contains(got, test.text) || !strings.Contains(got, "A screening service refused this response: It names a customer.") {
+					if got := sent(); strings.Contains(got, test.text) || !strings.Contains(got, "A screening service blocked this response: It names a customer.") {
 						t.Errorf("the client of a refused reply got %q", got)
 					}
-					if failure == nil || *failure.StatusCode != http.StatusBadRequest || *failure.Error.Code != "screening_refused" || c.state.BifrostError != nil {
+					if failure == nil || *failure.StatusCode != http.StatusBadRequest || *failure.Error.Code != "screening_blocked" || c.state.BifrostError != nil {
 						t.Errorf("failure %+v", failure)
 					}
 				})
@@ -353,10 +353,10 @@ func TestServicesCheckAWholeReply(t *testing.T) {
 						}
 						return
 					}
-					if message := gjson.GetBytes(got.Body.Bytes(), "error.message").Str; got.Code != http.StatusBadRequest || message != "A screening service refused this response" {
+					if message := gjson.GetBytes(got.Body.Bytes(), "error.message").Str; got.Code != http.StatusBadRequest || message != "A screening service blocked this response." {
 						t.Errorf("the client got %d %s", got.Code, got.Body)
 					}
-					if failure == nil || *failure.Error.Code != "screening_refused" || c.state.BifrostError != nil {
+					if failure == nil || *failure.Error.Code != "screening_blocked" || c.state.BifrostError != nil {
 						t.Errorf("failure %+v", failure)
 					}
 				})
@@ -366,7 +366,7 @@ func TestServicesCheckAWholeReply(t *testing.T) {
 }
 
 // unanswered is what the client gets when a service gives no answer about its response.
-const unanswered = "A screening service that your policy requires did not answer, so we withheld the response, which is still billed. Check the service before you try again."
+const unanswered = "A required screening service did not respond, so the response was blocked. It is still billed. Check the service before you retry."
 
 // What ends the check of a reply, streamed or whole. A client that is still there learns why it gets no reply, and one
 // that left costs its services no more time. The gateway's own lack of room lets no reply pass.
@@ -405,7 +405,7 @@ func TestWhatEndsTheCheckOfAReply(t *testing.T) {
 			change: func(c *checkedReply) { time.AfterFunc(500*time.Millisecond, c.left) }},
 		"the request's own time limit": {service: screeningconfig.Service{TimeoutSeconds: new(30)}, answer: func(*checkedReply) http.HandlerFunc { return silent },
 			change: func(c *checkedReply) { c.client.responseWait = newResponseDeadline(time.Now(), 10*time.Second) },
-			status: 504, code: "request_timeout", message: "The response timed out. Generation may continue and be billed.", asked: 1},
+			status: 504, code: "request_timeout", message: "The request timed out. The provider may still finish it and bill for it.", asked: 1},
 		"no room on the network": {service: screeningconfig.Service{OnFailure: screeningconfig.FailureAllow}, answer: func(*checkedReply) http.HandlerFunc { return says(`{"allowed":true}`) },
 			change: func(c *checkedReply) {
 				c.server.screening = webhookclient.New(webhookclient.Options{Local: true, Gateway: crowded{refusal: full}})
@@ -510,7 +510,7 @@ func TestServicesGetARedactedReply(t *testing.T) {
 		"restored":     {[]redaction.Options{restoreEmails}, "I am <EMAIL_ADDRESS_1>", "Dial " + phone + " or <EMAIL_ADDRESS_1>", "Dial " + phone + " or " + email, ""},
 		"both":         {[]redaction.Options{restoreEmails, replacePhones}, "I am <EMAIL_ADDRESS_1>", "Dial <PHONE_NUMBER> or <EMAIL_ADDRESS_1>", "Dial <PHONE_NUMBER> or " + email, ""},
 		"only counted": {[]redaction.Options{recordPhones}, "I am " + email, "Dial " + phone + " or <EMAIL_ADDRESS_1>", "Dial " + phone + " or <EMAIL_ADDRESS_1>", ""},
-		"refused":      {[]redaction.Options{refusePhones}, "", "", "", "redaction_refused"},
+		"refused":      {[]redaction.Options{refusePhones}, "", "", "", "redaction_blocked"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -644,7 +644,7 @@ func TestAnEncryptedSessionStaysOpenWhileServicesCheckItsReply(t *testing.T) {
 			}
 			metadata, body := readSessionResponse(t, outer.Result(), decoder)
 			if allowed := strings.Contains(answer, "true"); allowed && (metadata.Status != http.StatusOK || !bytes.Contains(body, []byte("Hello"))) ||
-				!allowed && (metadata.Status != http.StatusBadRequest || !bytes.Contains(body, []byte("refused this response: No."))) {
+				!allowed && (metadata.Status != http.StatusBadRequest || !bytes.Contains(body, []byte("A screening service blocked this response: No."))) {
 				t.Errorf("the client got %d %s", metadata.Status, body)
 			}
 		})

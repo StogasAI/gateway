@@ -90,9 +90,9 @@ func (s *Server) rejectAdmission(ctx *requestContext) {
 		ctx.writer.Header().Set("Connection", "close")
 		ctx.writer.Header().Set("Stogas-Refused", "?1")
 	}
-	code, message := "gateway_unavailable", "Gateway is temporarily unavailable"
+	code, message := "gateway_unavailable", "The gateway is temporarily unavailable. Try again later."
 	if s.requests.diagnostics().Draining {
-		code, message = "gateway_draining", "Gateway is draining"
+		code, message = "gateway_draining", "The gateway is shutting down. Retry the request."
 	}
 	s.writeError(ctx, http.StatusServiceUnavailable, map[string]any{
 		"error": map[string]any{"message": message, "type": "service_unavailable", "code": code},
@@ -145,7 +145,7 @@ func (s *Server) diagnostics(ctx *requestContext) {
 		"schema":      "stogas.node-diagnostics.v1",
 	})
 	if err != nil || len(payload) > maximumDiagnosticResponseBytes {
-		s.writeError(ctx, http.StatusInternalServerError, map[string]any{"error": map[string]any{"type": "internal_error", "message": "Diagnostics exceed their encoding budget"}})
+		s.writeError(ctx, http.StatusInternalServerError, map[string]any{"error": map[string]any{"type": "internal_error", "message": "The diagnostics exceed their size limit."}})
 		return
 	}
 	s.writeResponse(ctx, http.StatusOK, payload)
@@ -167,7 +167,7 @@ func (s *Server) catalogPart(ctx *requestContext) {
 	file, ok := catalog.ActiveFile(strings.TrimPrefix(ctx.request.URL.Path, catalogPartsPath))
 	if !ok {
 		s.writeError(ctx, http.StatusNotFound, map[string]any{"error": map[string]any{
-			"message": "The gateway has no catalog file with this SHA-512. If a newer catalog replaced the file, GET /v1/catalog names the new one.",
+			"message": "No catalog file has this SHA-512 hash. If a newer catalog replaced it, get the current hashes from GET /v1/catalog.",
 			"type":    "invalid_request_error",
 		}})
 		return
@@ -287,7 +287,7 @@ func (s *Server) inference(ctx *requestContext) {
 	}()
 
 	if !acceptedInferenceQuery(ctx.request) {
-		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "Query parameters are not supported", "type": "invalid_request_error"}})
+		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "Query parameters are not supported.", "type": "invalid_request_error"}})
 		return
 	}
 	if s.requests == nil {
@@ -571,13 +571,13 @@ func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State
 }
 
 // errRequestTimeout ends a request whose policy's total time limit passed, or whose caller's did.
-var errRequestTimeout = outcome.New(outcome.Timeout).Saying("request_timeout", "The response timed out. Generation may continue and be billed.")
+var errRequestTimeout = outcome.New(outcome.Timeout).Saying("request_timeout", "The request timed out. The provider may still finish it and bill for it.")
 
 func requestTimeoutError() *schemas.BifrostError { return outcome.Raise(errRequestTimeout) }
 
 func (s *Server) notFound(ctx *requestContext) {
 	s.writeError(ctx, http.StatusNotFound, map[string]any{
-		"error": map[string]any{"message": "Route not found: " + ctx.request.URL.EscapedPath(), "type": "invalid_request_error"},
+		"error": map[string]any{"message": "Unknown endpoint: " + ctx.request.URL.EscapedPath() + ". Check the URL.", "type": "invalid_request_error"},
 	})
 }
 

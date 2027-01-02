@@ -77,7 +77,7 @@ func TestEveryModelGetsTheBlankMessagesThatItTakes(t *testing.T) {
 // a blank reply of the model, or reasoning that it cannot read. The gateway says so instead of sending a request
 // without messages. OpenAI's models get a blank reply on Responses, and GLM the text of its reasoning.
 func TestARequestOfLeftOutHistoryIsRefused(t *testing.T) {
-	const want = "The request holds only earlier output that the selected model does not read. Add a message."
+	const want = "The request has only earlier output that this model cannot read. Add a message."
 	for _, test := range []struct{ name, path, history, reads string }{
 		{"a blank message", "/v1/chat/completions", `"messages":[{"role":"assistant","content":""}]`, ""},
 		{"blank parts", "/v1/chat/completions", `"messages":[{"role":"assistant","content":[{"type":"text","text":""}]}]`, ""},

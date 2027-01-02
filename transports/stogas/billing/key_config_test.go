@@ -669,7 +669,7 @@ func TestStoppedKeyLosesItsSettings(t *testing.T) {
 	}{
 		"disabled": {fakeRow{result: "key_disabled", waitMS: -1, columns: map[string]string{"key_id": "key", "key_claims": claims}}, ErrAPIKeyDisabled},
 		"expired":  {fakeRow{result: "key_expired", waitMS: -1, columns: map[string]string{"key_id": "key", "key_claims": claims}}, ErrAPIKeyExpired},
-		"replaced": {fakeRow{result: "key_secret_replaced", waitMS: -1}, ErrAPIKeyOldSecret},
+		"replaced": {fakeRow{result: "key_secret_rotated", waitMS: -1}, ErrAPIKeyOldSecret},
 		"deleted":  {fakeRow{result: "unknown_key", waitMS: -1}, ErrInvalidAPIKey},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -79,13 +79,13 @@ func TestMissingNamesEachAbsentRootByLabel(t *testing.T) {
 	}
 	// No label registers the root, so the message names its ID and never calls the ID a label.
 	if want := "Send the encryption key labeled billing with the request. Register the encryption key " + unregistered +
-		", then send it with the request"; err.Error() != want {
+		", then send it with the request."; err.Error() != want {
 		t.Fatalf("message = %q", err.Error())
 	}
 	other := strings.Repeat("d", 128)
 	err = keys.Missing(registry, other, unregistered)
 	if want := "Register the encryption keys " + unregistered + ", " + other +
-		", then send them with the request"; err == nil || err.Error() != want {
+		", then send them with the request."; err == nil || err.Error() != want {
 		t.Fatalf("message = %v", err)
 	}
 }

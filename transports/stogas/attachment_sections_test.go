@@ -139,7 +139,7 @@ func TestEveryFileMeetsEverySection(t *testing.T) {
 					t.Helper()
 					resolved, err := resolve(source)
 					if refusal != "" {
-						if err == nil || !strings.HasPrefix(catalog.PublicError(err).Message, test.name+refusal) {
+						if err == nil || !strings.HasPrefix(catalog.PublicError(err).Message, "'"+test.name+"'"+refusal) {
 							t.Errorf("%s: %v, want %q", source, err, test.name+refusal)
 						}
 						return ""
@@ -177,7 +177,7 @@ func TestEveryFileMeetsEverySection(t *testing.T) {
 					return `{"input":{"mediaTypes":{"` + list + `":["` + mediaType + `"]}}}`
 				}
 				const untyped = " has no media type that input.mediaTypes can check"
-				wrong := " is " + file.mediaType + ", which input.mediaTypes refuses"
+				wrong := " is " + file.mediaType + ", which input.mediaTypes does not allow"
 				switch {
 				case file.mediaType != "":
 					passes(types("allow", file.mediaType))
@@ -204,7 +204,7 @@ func TestEveryFileMeetsEverySection(t *testing.T) {
 				if file.mediaType == "" && file.class == "" && resolved.EstimatedInputTokens() < catalog.FileHoldTokens {
 					t.Errorf("a file of unknown length holds %d tokens", resolved.EstimatedInputTokens())
 				}
-				if err := ValidateRequest(testPair(resolved)); file.content == id && (err == nil || !strings.Contains(err.Error(), "BYOK")) {
+				if err := ValidateRequest(testPair(resolved)); file.content == id && (err == nil || !strings.Contains(err.Error(), "File IDs work only with your own provider credentials")) {
 					t.Errorf("a file ID passes on our own account, where it could be another customer's: %v", err)
 				}
 				described, err := inputfiles.Describe(resolved.RawBody(), resolved.Route != catalog.RouteChat)

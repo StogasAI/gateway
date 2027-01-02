@@ -306,7 +306,7 @@ func TestByokCheckAssumesARoleAsTheOrganization(t *testing.T) {
 // AWS answers for a Region that an account has not turned on as it does for a credential that it
 // does not know. us-east-1, which every account has, tells one from the other.
 func TestByokCheckTellsARegionThatIsOffFromAWrongCredential(t *testing.T) {
-	regionOff := refusal("AWS accepts this credential in us-east-1 but not in ap-east-1. Turn on the Region in your AWS account, or list another Region first in the credential's account options.")
+	regionOff := refusal("AWS accepts this credential in us-east-1 but not in ap-east-1. Enable the Region in your AWS account, or list another Region first in the credential's account options.")
 	for name, test := range map[string]struct {
 		regions []string
 		// What AWS answers in ap-east-1 and in us-east-1.

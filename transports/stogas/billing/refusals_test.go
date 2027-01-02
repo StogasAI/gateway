@@ -111,7 +111,7 @@ func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
 		"ok": nothing, "organization_busy": nothing, "config_stale": nothing, "params_mismatch": nothing,
 		"authorization_closed": nothing, "expired": nothing, "hold_not_found": nothing, "encryption_key_required": nothing,
 		"invalid_amount": nothing,
-		"invalid_key":    everyRequest, unknownKeyResult: everyRequest, "key_secret_replaced": everyRequest,
+		"invalid_key":    everyRequest, unknownKeyResult: everyRequest, "key_secret_rotated": everyRequest,
 		"organization_restricted": everyRequest, "platform_rate_limited": everyRequest,
 		"key_configuration_too_large": everyRequest, "dashboard_forbidden": everyRequest,
 		"insufficient_balance": requestsAlike, "byok_disabled": requestsAlike, "byok_required": requestsAlike,

@@ -156,7 +156,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 		ClientCountry:           input.ClientCountry,
 		EncryptionKeyIDs:        orEmpty(input.EncryptionKeyIDs),
 		MissingEncryptionKeyIDs: orEmpty(input.MissingEncryptionKeyIDs),
-		ReportOnlyRefusals:      []ReportOnlyRefusal{},
+		ReportOnlyRules:         []ReportOnlyRule{},
 		SkippedCandidates:       []SkippedCandidate{},
 		GatewayError:            &EventError{NormalizeStogasErrorCode(input.Code, input.StatusCode), input.StatusCode, input.RefusedBy},
 		ProviderAttempts:        []ProviderAttempt{},

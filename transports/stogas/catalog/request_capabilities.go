@@ -81,7 +81,7 @@ func jsonModeField(raw map[string]json.RawMessage, route Route) string {
 
 func noJSONMode(field string, deployment Deployment) error {
 	return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: field,
-		Message: "Deployment " + deployment.ID + " has no JSON mode. Use the type `json_schema` with a schema, or choose another model."}
+		Message: "Deployment " + deployment.ID + " does not support JSON mode. Use the type 'json_schema' with a schema, or choose another model."}
 }
 
 // sharedRequestCapabilities returns the features that every candidate has, which cannot narrow the selection, so
@@ -119,17 +119,17 @@ func capabilityRefusal(raw map[string]json.RawMessage, messages bool, required C
 	}
 	switch supported := deployment.Capabilities; {
 	case required.Streaming && !supported.Streaming:
-		return lacks("does not stream", "Leave out `stream`", "stream")
+		return lacks("does not support streaming", "Remove 'stream'", "stream")
 	case required.FunctionCalling && !supported.FunctionCalling:
-		return lacks("does not take tools", "Leave out the tools", "tools")
+		return lacks("does not support tools", "Remove the tools", "tools")
 	case required.ToolChoice && !supported.ToolChoice && messages:
 		return refusal(`tool_choice: type "tool" and "any" are not supported for this model.`, "tool_choice")
 	case required.ToolChoice && !supported.ToolChoice:
-		return lacks("cannot be forced to call a tool", "Set `tool_choice` to `auto` and ask for the tool in the prompt", "tool_choice")
+		return lacks("does not support forced tool calls", "Set 'tool_choice' to 'auto' and ask for the tool in the prompt", "tool_choice")
 	case required.ToolChoiceNone && !supported.ToolChoiceNone:
-		return lacks("can call a tool even when `tool_choice` is `none`", "Leave out the tools", "tool_choice")
+		return lacks("does not support 'tool_choice' 'none'", "Remove the tools", "tool_choice")
 	case required.StructuredOutputs && !supported.StructuredOutputs:
-		return lacks("does not hold its output to a JSON schema", "Describe the format in the prompt", "response_format", "text")
+		return lacks("does not support structured outputs", "Describe the format in the prompt", "response_format", "text")
 	}
 	return nil
 }

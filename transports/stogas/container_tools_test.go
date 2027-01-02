@@ -237,7 +237,7 @@ func TestOpenAIContainerToolShapes(t *testing.T) {
 	}
 }
 
-// Claude runs code in a container of Anthropic's, which each request gets anew unless it names one: a Responses request
+// Claude runs code in a container, which each request gets anew unless it names one: a Responses request
 // in its tool, and a Messages request beside its tools (capture anthropic/code-execution). Every run reaches the client
 // with its container, so that a later request can go on there, and only the tokens of the reply are billed.
 func TestClaudeRunsCodeInTheContainerThatARequestNames(t *testing.T) {

@@ -35,17 +35,17 @@ const (
 
 type EventInput struct {
 	Arrival
-	PolicyVersions     *LoggedPolicyVersions
-	ReportOnlyRefusals []ReportOnlyRefusal
-	SkippedCandidates  []SkippedCandidate
-	UpstreamCostUSD    string
-	Authorization      *Authorization
-	ClientStoppedAt    time.Time
-	CatalogVersion     uint64
-	Meters             EventMeters
-	Processing         processing.Metrics
-	ProviderAttempts   []ProviderAttemptInput
-	RateLimitWait      time.Duration
+	PolicyVersions    *LoggedPolicyVersions
+	ReportOnlyRules   []ReportOnlyRule
+	SkippedCandidates []SkippedCandidate
+	UpstreamCostUSD   string
+	Authorization     *Authorization
+	ClientStoppedAt   time.Time
+	CatalogVersion    uint64
+	Meters            EventMeters
+	Processing        processing.Metrics
+	ProviderAttempts  []ProviderAttemptInput
+	RateLimitWait     time.Duration
 	// FirstTokenAt and FirstAnswerAt are when the client got the first that the model wrote and its first answer,
 	// after everything that held them. Each is zero without one.
 	FirstTokenAt, FirstAnswerAt time.Time
@@ -168,7 +168,7 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	return RequestEvent{
 		SchemaVersion:           RequestLogSchemaVersion,
 		PolicyVersions:          input.PolicyVersions,
-		ReportOnlyRefusals:      orEmpty(input.ReportOnlyRefusals),
+		ReportOnlyRules:         orEmpty(input.ReportOnlyRules),
 		SkippedCandidates:       orEmpty(input.SkippedCandidates),
 		RequestID:               authorization.RequestID,
 		CreatedAt:               stamp,

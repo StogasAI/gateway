@@ -39,18 +39,18 @@ const (
 
 // When the client gets a stream whose response a service checks.
 const (
-	// StreamsWhole gives the client a stream once it is complete and allowed, so that it never gets
-	// anything of one that is refused. It is the default.
-	StreamsWhole = "whole"
-	// StreamsParts asks about the response so far while it arrives, and gives the client each part of it
-	// that was allowed.
-	StreamsParts = "parts"
+	// StreamsBuffered gives the client a stream once it is complete and allowed, so that it never gets
+	// anything of one that is blocked. It is the default.
+	StreamsBuffered = "buffered"
+	// StreamsChunked asks about the response so far while it arrives, and gives the client each chunk of
+	// it that was allowed.
+	StreamsChunked = "chunked"
 )
 
 // What follows when a service gives no answer.
 const (
-	FailureRefuse = "refuse"
-	FailureAllow  = "allow"
+	FailureBlock = "block"
+	FailureAllow = "allow"
 )
 
 const (
@@ -114,7 +114,7 @@ func (c *Config) Performs(check string) bool {
 // service that checks streams whole holds all of it.
 func (c *Config) StreamsInParts() bool {
 	return c.Performs(CheckResponse) && !slices.ContainsFunc(c.Services, func(service Service) bool {
-		return service.Performs(CheckResponse) && service.Streams != StreamsParts
+		return service.Performs(CheckResponse) && service.Streams != StreamsChunked
 	})
 }
 
@@ -128,7 +128,7 @@ func (s Service) Identity(check string) [64]byte {
 		s.Content = ContentAll
 	}
 	if s.OnFailure == "" {
-		s.OnFailure = FailureRefuse
+		s.OnFailure = FailureBlock
 	}
 	encoded, _ := json.Marshal(s)
 	return sha512.Sum512(encoded)
@@ -156,10 +156,10 @@ func (s Service) validate() error {
 	err := cmp.Or(
 		webhook.Validate(s.URL, s.Headers, s.SigningSecret, s.PreviousSigningSecret),
 		setting.Within("checks", setting.OneOf(CheckRequest, CheckResponse).CheckSome(s.Checks)),
-		setting.Choice("streams", s.Streams, StreamsWhole, StreamsParts),
+		setting.Choice("streams", s.Streams, StreamsBuffered, StreamsChunked),
 		setting.Choice("content", s.Content, ContentAll, ContentText, ContentNone),
 		setting.Range("timeoutSeconds", s.TimeoutSeconds, 1, MaxTimeoutSeconds),
-		setting.Choice("onFailure", s.OnFailure, FailureRefuse, FailureAllow),
+		setting.Choice("onFailure", s.OnFailure, FailureBlock, FailureAllow),
 	)
 	switch checks := s.Performs(CheckResponse); {
 	case err != nil:
@@ -193,7 +193,7 @@ func Combine(configs ...*Config) *Config {
 				continue
 			}
 			one := &result.Services[place]
-			if service.Performs(CheckResponse) && (service.Streams != StreamsParts || !one.Performs(CheckResponse)) {
+			if service.Performs(CheckResponse) && (service.Streams != StreamsChunked || !one.Performs(CheckResponse)) {
 				one.Streams = service.Streams
 			}
 			if one.Performs(CheckRequest) != service.Performs(CheckRequest) || one.Performs(CheckResponse) != service.Performs(CheckResponse) {

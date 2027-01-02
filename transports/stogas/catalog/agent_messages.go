@@ -101,7 +101,7 @@ func (r *ResolvedRequest) checkCiphertext(ciphertext accountCiphertext) error {
 		return nil
 	}
 	return OtherAccountError{APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: ciphertext.path,
-		Message: ciphertext.path + " is not " + string(ciphertext.kind) + " that this deployment's provider account returned. Send it back unchanged with the credential that returned it."}}
+		Message: "'" + ciphertext.path + "' is not " + string(ciphertext.kind) + " of this provider account. Send it back unchanged, with the credential that returned it."}}
 }
 
 // readableAgentMessage returns an agent_message as the deployment gets it. One with ciphertext keeps

@@ -261,7 +261,7 @@ func (r *providerRun) exhausted(response errorResponse) errorResponse {
 		reason += "."
 	}
 	response.payload = map[string]any{"error": map[string]any{
-		"message":  reason + " Every other attempt failed too, and failures lists each error.",
+		"message":  reason + " All other attempts failed too. See 'failures' for each error.",
 		"type":     errorType,
 		"code":     "fallbacks_exhausted",
 		"param":    nil,

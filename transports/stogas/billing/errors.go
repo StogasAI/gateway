@@ -34,7 +34,7 @@ type RefusedBy struct {
 }
 
 // Error lets a failure of the gateway's own keep the policy behind it as its cause (outcome.Error).
-func (RefusedBy) Error() string { return "a policy refused the request" }
+func (RefusedBy) Error() string { return "a policy blocked the request" }
 
 // PolicyName is the scope of a policy and the ID of the resource that holds it. As in
 // LoggedPolicyVersion, the request's own policy has a null ID.
@@ -63,17 +63,17 @@ type PolicyRefusal struct {
 func (e *PolicyRefusal) Unwrap() error { return e.RequestError }
 
 // policyRefusal says who refused. Its message names the limit, which the error code cannot, as in
-// `Folder token limit "daily" for each member exceeded`: a scope can have several limits of one
+// `Folder token limit "daily" exceeded for this member.`: a scope can have several limits of one
 // kind. The policy's ID is for the request record alone, because a caller may not read which
 // policies its key has.
 func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRefusal {
 	if by.Limit != "" {
-		name := ` "` + by.Limit + `"`
-		if by.Each != "" {
-			name += " for each " + by.Each
-		}
 		named := *refusal
-		named.Message = strings.TrimSuffix(refusal.Message, " exceeded") + name + " exceeded" + retryAdvice(refusal, waitMS)
+		named.Message = strings.TrimSuffix(refusal.Message, " exceeded.") + ` "` + by.Limit + `" exceeded`
+		if by.Each != "" {
+			named.Message += " for this " + scopeNames[by.Each]
+		}
+		named.Message += "." + retryAdvice(refusal, waitMS)
 		refusal = &named
 	}
 	return &PolicyRefusal{refusal, by}
@@ -88,13 +88,13 @@ const neverFits = -1
 func retryAdvice(refusal *RequestError, waitMS *int64) string {
 	switch {
 	case waitMS == nil:
-		return ". It does not reset."
+		return " It does not reset."
 	case *waitMS == neverFits:
-		return ". This request alone could exceed the whole limit. Send a smaller one, or raise the limit."
+		return " This request alone could exceed it. Send a smaller request or raise the limit."
 	case *waitMS == 0 && !strings.HasSuffix(refusal.Code, "_concurrency_limit"):
-		return ". Running requests hold the rest of it. Retry when they finish."
+		return " Running requests hold the rest of it. Retry when they finish."
 	case *waitMS > time.Minute.Milliseconds():
-		return ". Retry after " + minuteAfter(time.Now(), *waitMS) + "."
+		return " Retry after " + minuteAfter(time.Now(), *waitMS) + "."
 	}
 	return ""
 }
@@ -112,57 +112,60 @@ func credentialRefusal(result, id string) error {
 }
 
 var (
-	ErrAPIKeyDisabled = &RequestError{"key_disabled", "API key is disabled", 403}
-	ErrAPIKeyExpired  = &RequestError{"key_expired", "API key is expired", 403}
+	ErrAPIKeyDisabled = &RequestError{"key_disabled", "This API key is disabled.", 403}
+	ErrAPIKeyExpired  = &RequestError{"key_expired", "This API key has expired.", 403}
 	// A coding agent shows only the message, and a folder alone would be one on the reader's computer.
-	errFolderDisabled      = &RequestError{"folder_disabled", "The API key's folder is disabled", 403}
-	errFolderExpired       = &RequestError{"folder_expired", "The API key's folder is expired", 403}
-	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key", 401}
-	ErrAPIKeyOldSecret     = &RequestError{"key_secret_replaced", "This API key's secret was replaced. Copy the current secret from the dashboard.", 401}
-	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization to retry this request.", 402}
+	errFolderDisabled      = &RequestError{"folder_disabled", "The folder of this API key is disabled.", 403}
+	errFolderExpired       = &RequestError{"folder_expired", "The folder of this API key has expired.", 403}
+	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key.", 401}
+	ErrAPIKeyOldSecret     = &RequestError{"key_secret_rotated", "The secret of this API key was rotated. Copy the current one from the dashboard.", 401}
+	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization, then retry.", 402}
 	// ErrBalanceHeld is the same refusal while running requests hold what the balance lacks.
 	ErrBalanceHeld         = &RequestError{"insufficient_balance", "Insufficient credit. Running requests hold the rest of it. Retry when they finish, or add funds to your organization.", 402}
-	ErrRateLimit           = &RequestError{"rate_limit_exceeded", "Too many requests. Wait before retrying.", 429}
-	ErrPlatformRateLimit   = &RequestError{"platform_rate_limited", "The organization's requests exceed its platform request rate. Wait before retrying.", 429}
-	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "The API key's settings changed before this request could go to its next provider. Send it again.", 503}
-	ErrAPIKeyConfigSize    = &RequestError{"key_configuration_too_large", "The API key's policies and credential metadata exceed the configuration size limit. Reduce its assigned credentials or policy content.", 400}
-	ErrRequestKeys         = &RequestError{"key_configuration_too_large", "A request can need at most " + strconv.Itoa(customerkey.MaxRequestKeys) + " encryption keys. Encrypt the credentials and policies that one request can try with fewer keys.", 400}
-	ErrByok                = &RequestError{"byok_unavailable", "BYOK key is unavailable", 503}
-	ErrByokRequired        = &RequestError{"byok_required", "A BYOK key is required for this provider", 400}
-	ErrByokTarget          = &RequestError{"byok_target_unavailable", "The assigned BYOK credential does not provide this deployment", 400}
-	ErrByokKeyUnregistered = &RequestError{"byok_key_unregistered", "Register the key that encrypted this credential as an organization encryption key. Requests skip the credential until then.", 400}
-	ErrDashboardKeyDenied  = &RequestError{"dashboard_key_denied", "API key is not available to this dashboard session", 403}
-	ErrGatewayUnavailable  = &RequestError{"gateway_unavailable", "The gateway is temporarily unavailable. Retry the request later.", 503}
+	ErrRateLimit           = &RequestError{"rate_limit_exceeded", "Too many requests at once. Try again later.", 429}
+	ErrPlatformRateLimit   = &RequestError{"platform_rate_limited", "Your organization exceeded the platform rate limit. Try again later.", 429}
+	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "The settings of this API key changed during the request. Retry it.", 503}
+	ErrAPIKeyConfigSize    = &RequestError{"key_configuration_too_large", "The policies and credentials of this API key are too large together. Shorten the policies or remove credentials.", 400}
+	ErrRequestKeys         = &RequestError{"key_configuration_too_large", "This request needs too many encryption keys. Encrypt its credentials and policies with at most " + strconv.Itoa(customerkey.MaxRequestKeys) + " different keys.", 400}
+	ErrByok                = &RequestError{"byok_unavailable", "The provider credential is unavailable. Try again later.", 503}
+	ErrByokRequired        = &RequestError{"byok_required", "This provider requires your own credential. Add one and assign it to this API key.", 400}
+	ErrByokTarget          = &RequestError{"byok_target_unavailable", "The provider credential does not cover this deployment.", 400}
+	ErrByokKeyUnregistered = &RequestError{"byok_key_unregistered", "The encryption key of this credential is not registered. Register it as an organization encryption key. Until then, requests skip the credential.", 400}
+	ErrDashboardKeyDenied  = &RequestError{"dashboard_key_denied", "Your dashboard session cannot use this API key.", 403}
+	ErrGatewayUnavailable  = &RequestError{"gateway_unavailable", "The gateway is temporarily unavailable. Try again later.", 503}
 	// A saved policy compiled when it was saved, so only a gateway release that lost part of the
 	// language refuses it. Another gateway can still run the release before.
-	ErrPolicyUnsupported = &RequestError{"policy_unsupported", "This gateway cannot read a saved policy of the API key. Retry the request later.", 503}
+	ErrPolicyUnsupported = &RequestError{"policy_unsupported", "This gateway cannot read a saved policy of the API key. Try again later.", 503}
 
 	// The dashboard shows members their organization's restriction, but never why.
-	ErrOrganizationRestricted = &RequestError{"organization_restricted", "The organization is restricted. Its API requests are refused until the restriction is lifted.", 403}
+	ErrOrganizationRestricted = &RequestError{"organization_restricted", "Your organization is restricted. Its API requests are blocked until the restriction is lifted.", 403}
 
-	errByokNotAllowed = &RequestError{"byok_not_allowed", "The credential is not allowed by this API key", 400}
+	errByokNotAllowed = &RequestError{"byok_not_allowed", "This API key cannot use the provider credential.", 400}
 )
+
+// scopeNames names each scope inside a sentence.
+var scopeNames = map[string]string{
+	"organization": "organization", "folder": "folder",
+	"role": "role", "member": "member", "credential": "credential", "key": "API key",
+}
 
 // Keep authorization and public history on one closed set of policy errors.
 var policyResultErrors = func() map[string]*RequestError {
 	errors := make(map[string]*RequestError, 36)
-	for scope, label := range map[string]string{
-		"organization": "Organization", "folder": "Folder",
-		"role": "Role", "member": "Member", "credential": "Credential", "key": "API key",
-	} {
+	for scope, name := range scopeNames {
 		for _, reason := range []struct {
 			code, message string
 			status        int
 		}{
-			{"disabled", "is disabled", 403},
-			{"expired", "is expired", 403},
-			{"spend_limit", "spend limit exceeded", 402},
-			{"rate_limited", "request rate limit exceeded", 429},
-			{"token_limit", "token limit exceeded", 429},
-			{"concurrency_limit", "concurrent-request limit exceeded", 429},
+			{"disabled", "is disabled.", 403},
+			{"expired", "has expired.", 403},
+			{"spend_limit", "spend limit exceeded.", 402},
+			{"rate_limited", "request rate limit exceeded.", 429},
+			{"token_limit", "token limit exceeded.", 429},
+			{"concurrency_limit", "concurrent request limit exceeded.", 429},
 		} {
 			code := scope + "_" + reason.code
-			errors[code] = &RequestError{code, label + " " + reason.message, reason.status}
+			errors[code] = &RequestError{code, strings.ToUpper(name[:1]) + name[1:] + " " + reason.message, reason.status}
 		}
 	}
 	for _, err := range []*RequestError{ErrAPIKeyDisabled, ErrAPIKeyExpired, errFolderDisabled, errFolderExpired} {
@@ -175,7 +178,7 @@ var policyResultErrors = func() map[string]*RequestError {
 // public errors.
 var databaseRefusals = func() map[string]*RequestError {
 	refusals := map[string]*RequestError{
-		"invalid_key": ErrInvalidAPIKey, unknownKeyResult: ErrInvalidAPIKey, "key_secret_replaced": ErrAPIKeyOldSecret,
+		"invalid_key": ErrInvalidAPIKey, unknownKeyResult: ErrInvalidAPIKey, "key_secret_rotated": ErrAPIKeyOldSecret,
 		"insufficient_balance": ErrInsufficientBalance, "organization_restricted": ErrOrganizationRestricted,
 		"byok_disabled": ErrByok,
 		"byok_required": ErrByokRequired, "byok_target_unavailable": ErrByokTarget,
@@ -197,16 +200,16 @@ func NormalizeStogasErrorCode(code string, status int) string {
 		"byok_not_allowed", "byok_required", "byok_target_unavailable", "byok_unavailable",
 		"catalog_unavailable", "country_denied", "dashboard_key_denied", "deployment_ambiguous", "gateway_capacity_exceeded", "gateway_draining",
 		"gateway_unavailable", "input_ascii_required", "insufficient_balance", "internal_error",
-		"invalid_api_key", "invalid_json", "invalid_request", "key_configuration_changed", "key_configuration_too_large", "key_secret_replaced", "policy_work_limit_exceeded",
+		"invalid_api_key", "invalid_json", "invalid_request", "key_configuration_changed", "key_configuration_too_large", "key_secret_rotated", "policy_too_complex",
 		"method_not_allowed", "network_denied", "organization_restricted", "platform_rate_limited", "transport_denied", "key_exchange_denied",
 		"authentication_denied", "workload_issuer_denied",
 		"policy_chain_mismatch",
 		"policy_not_accepted",
 		"policy_unsupported",
 		"model_ambiguous", "model_retired", "model_unavailable", "output_timeout", "parameter_limit_exceeded", "permission_denied",
-		"provider_not_allowed", "provider_state_unsupported", "rate_limit_exceeded", "redaction_refused",
+		"provider_not_allowed", "provider_state_unsupported", "rate_limit_exceeded", "redaction_blocked",
 		"reasoning_mode_unavailable", "request_body_timeout", "request_timeout", "request_too_large", "response_encoding_failed",
-		"stogas_response_proof_failed", "route_not_found", "schedule_denied", "screening_refused", "screening_unavailable", "service_tier_unavailable",
+		"stogas_response_proof_failed", "route_not_found", "schedule_denied", "screening_blocked", "screening_unavailable", "service_tier_unavailable",
 		"unsupported_media_type", "unsupported_parameter", "unsupported_request", "unsupported_tool",
 		// A provider call that never reached the provider can fail with these: the transport
 		// proves so itself, and the provider account errors keep the code that the reply shows.

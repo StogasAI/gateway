@@ -664,26 +664,26 @@ func TestGeminiGetsVideoParts(t *testing.T) {
 		}
 	}
 	for url, reason := range map[string]string{
-		"gs://bucket/a.mp4":         "requires an HTTP(S) URL or base64 data URL",
-		"https:a.mp4":               "requires an HTTP(S) URL or base64 data URL",
+		"gs://bucket/a.mp4":         "must be an HTTP or HTTPS URL, or a base64 data URL",
+		"https:a.mp4":               "must be an HTTP or HTTPS URL, or a base64 data URL",
 		"data:text/plain,hello":     "requires a data URL with a media type and base64, such as data:",
 		"data:;base64,AAAA":         "requires a data URL with a media type and base64, such as data:",
-		"data:video/mp4;base64,A":   "has invalid base64",
-		"data:audio/zip;base64,UEs": "has invalid base64",
+		"data:video/mp4;base64,A":   "is not valid base64",
+		"data:audio/zip;base64,UEs": "is not valid base64",
 	} {
 		for path, part := range videoParts(url) {
 			at := map[string]string{geminiChatPath: "messages[0].content[0]", geminiResponsesPath: "input[0].content[0]"}[path]
-			if _, err := geminiFileParts(t, path, "google-ai-studio-gemini-3.8-flash", part); err == nil || !strings.Contains(err.Error(), at+" "+reason) {
+			if _, err := geminiFileParts(t, path, "google-ai-studio-gemini-3.8-flash", part); err == nil || !strings.Contains(err.Error(), "'"+at+"' "+reason) {
 				t.Errorf("%s on %s: %v", url, path, err)
 			}
 		}
 	}
 	parts := videoParts("https://example.com/a.mp4")
 	for _, test := range []struct{ body, want string }{
-		{`"messages":[{"role":"system","content":[` + parts[geminiChatPath] + `]},{"role":"user","content":"hi"}]`, "messages[0].content[0] attachments in system messages are not supported by any deployment that this request can use"},
+		{`"messages":[{"role":"system","content":[` + parts[geminiChatPath] + `]},{"role":"user","content":"hi"}]`, "messages[0].content[0]: attachments in system messages are not supported by any deployment that this request can use"},
 		{`"messages":[{"role":"user","content":[` + parts[geminiResponsesPath] + `]}]`, "Invalid value: 'input_video'. Supported values are: 'file', 'image_url', 'input_audio', 'text', and 'video_url'."},
-		{`"input":[{"role":"developer","content":[` + parts[geminiResponsesPath] + `]},{"role":"user","content":"hi"}]`, "input[0].content[0] attachments in system messages are not supported by any deployment that this request can use"},
-		{`"input":[{"role":"user","content":"hi"},{"role":"assistant","content":[` + parts[geminiResponsesPath] + `]},{"role":"user","content":"hi"}]`, "input[1].content[0].type is not supported on deployment google-ai-studio-gemini-3.8-flash. Remove it or choose another deployment."},
+		{`"input":[{"role":"developer","content":[` + parts[geminiResponsesPath] + `]},{"role":"user","content":"hi"}]`, "input[0].content[0]: attachments in system messages are not supported by any deployment that this request can use"},
+		{`"input":[{"role":"user","content":"hi"},{"role":"assistant","content":[` + parts[geminiResponsesPath] + `]},{"role":"user","content":"hi"}]`, "'input[1].content[0].type' is not supported on deployment google-ai-studio-gemini-3.8-flash. Remove it, or choose another deployment."},
 		{`"input":[{"role":"user","content":[` + parts[geminiChatPath] + `]}]`, "Invalid value: 'video_url'. Supported values are: 'compaction', 'input_audio', 'input_file', 'input_image', 'input_text', 'input_video', 'input_video_reference', 'output_text', and 'refusal'."},
 	} {
 		path := geminiChatPath

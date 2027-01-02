@@ -87,7 +87,7 @@ func TestOpenAIsProvidersGetWhatTheGatewayDoesNotKnow(t *testing.T) {
 		"another caller of a server's tools": {`"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":"never","allowed_callers":["agent"]}]`,
 			map[string]string{"tools.0.allowed_callers": `["agent"]`}, "tools.mcp tools.allowed_callers", "", "mcp unknown", nativeResponses[:2]},
 		"a chosen tool": {`"input":"hi","tools":[` + clock + `],"tool_choice":{"type":"clock"}`,
-			map[string]string{"tool_choice": `{"type":"clock"}`}, "", "No deployment for this request runs clock, which tool_choice asks for.", "unknown", nativeResponses},
+			map[string]string{"tool_choice": `{"type":"clock"}`}, "", "No deployment for this request supports 'clock', which 'tool_choice' requires.", "unknown", nativeResponses},
 		"allowed tools": {`"input":"hi","tools":[` + clock + `,` + lookup + `],"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`,
 			map[string]string{"tool_choice": `{"type":"allowed_tools","mode":"required","tools":[{"type":"clock"},{"type":"function","name":"lookup"}]}`}, "tools.clock", "", "unknown", openAIs},
 		// Core gives a model whose API takes no such list the allowed tools alone.

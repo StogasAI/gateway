@@ -117,7 +117,7 @@ func (w *pairWaits) fail(key pairKey, asked time.Time, cause catalog.FailureCaus
 	}
 	wait.cause = cause
 	wait.answer = catalog.APIError{Code: answer.Code, StatusCode: answer.Status, Type: answer.Type,
-		Message: answer.Message + " Earlier calls failed, so this request did not call it."}
+		Message: answer.Message + " Earlier calls failed, so this call was skipped."}
 	if w.waiting == nil {
 		w.waiting = make(map[pairKey]pairWait)
 	}

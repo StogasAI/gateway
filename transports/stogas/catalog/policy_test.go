@@ -805,7 +805,7 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 		}
 		return config
 	}
-	const together = " exceeded their limit of 3,900,000 work units together. "
+	const together = " are too complex to evaluate together. "
 	for _, test := range []struct {
 		name                     string
 		deployments, credentials int
@@ -814,14 +814,14 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 	}{
 		{"fewer deployments than the total allows", 2_000, 1, func(int) *policy.Config { return compose(heavy("heavy", ""), `{}`) }, ""},
 		{"more deployments than the total allows", 4_000, 1, func(int) *policy.Config { return compose(heavy("heavy", ""), `{}`) },
-			"The policies of this request" + together + "Simplify the organization policy, which used the most."},
+			"The policies of this request" + together + "Simplify the organization policy, which is the most complex."},
 		{"one credential's policy", 4_000, 1, func(int) *policy.Config { return compose(`{}`, heavy("own", "")) },
-			"The policies of this request" + together + "Simplify the credential policy, which used the most."},
+			"The policies of this request" + together + "Simplify the credential policy, which is the most complex."},
 		// No credential serves a deployment, so the request tries every one on each.
 		{"the policies of many credentials", 40, 100, func(credential int) *policy.Config {
 			return compose(`{}`, heavy(fmt.Sprint("c", credential), " && deployment.id == 'x'"))
 		},
-			"The policies of this key and its credentials" + together + "Simplify the credential policies, or assign fewer credentials that have their own."},
+			"The policies of this API key and its credentials" + together + "Simplify the credentials' policies, or assign fewer credentials that have one."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			selections := make([]routingSelection, test.deployments)
@@ -846,7 +846,7 @@ func TestWorkLimitRefusalsNameThePolicyToSimplify(t *testing.T) {
 				}
 				return
 			}
-			if public := PublicError(err); public.Code != "policy_work_limit_exceeded" || public.Message != test.want {
+			if public := PublicError(err); public.Code != "policy_too_complex" || public.Message != test.want {
 				t.Fatalf("refusal = %v", err)
 			}
 		})

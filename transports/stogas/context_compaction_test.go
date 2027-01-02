@@ -157,8 +157,8 @@ func TestRecordedCompactionsPassThrough(t *testing.T) {
 func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const turns = `{"role":"user","content":"hi"},{"role":"assistant","content":"hello"}`
-	const refused = " is not supported on deployment anthropic-claude-opus-4-8. Remove it or choose another deployment."
-	const otherAccount = "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."
+	const refused = "' is not supported on deployment anthropic-claude-opus-4-8. Remove it, or choose another deployment."
+	const otherAccount = "'input[0].encrypted_content' is not a compaction of this provider account. Send it back unchanged, with the credential that returned it."
 	for _, test := range []struct {
 		name, path, model, fields, err string
 		named                          bool
@@ -176,14 +176,14 @@ func TestCompactionReachesOnlyOpenAIResponses(t *testing.T) {
 		{name: "a trigger on Google Cloud", model: "deployment:google-cloud-gpt-6-luna", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
 		{name: "a trigger for another author's model", model: "deployment:aws-grok-4.7", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`},
 		{name: "Claude", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":"hi","context_management":[{"type":"compaction","compact_threshold":1000}]`, named: true},
-		{name: "Claude refuses a trigger", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: "input[2].type" + refused},
-		{name: "Claude refuses an item", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: "input[0].type" + refused},
+		{name: "Claude refuses a trigger", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[` + turns + `,{"type":"compaction_trigger"}]`, err: "'input[2].type" + refused},
+		{name: "Claude refuses an item", model: "deployment:anthropic-claude-opus-4-8", fields: `"input":[{"type":"compaction","encrypted_content":"` + boundCompaction("abc") + `"},{"role":"user","content":"hi"}]`, err: "'input[0].type" + refused},
 		{name: "Claude's edits on OpenAI", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"compact_20260112"}]}`, named: true},
 		{name: "Claude's edits on Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}`, named: true},
 		{name: "an edit that keeps everything", model: "provider:openai gpt-5.6-luna", fields: `"input":"hi","context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]}`},
 		{name: "another account's item", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"openai:other:abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
 		{name: "an item that no reply of the gateway returned", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","encrypted_content":"abc"},{"role":"user","content":"hi"}]`, err: otherAccount},
-		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "input[0].encrypted_content is not a compaction that this deployment's provider account returned. Send it back unchanged with the credential that returned it."},
+		{name: "an item without content", model: "provider:openai gpt-5.6-luna", fields: `"input":[{"type":"compaction","id":"cmp_1"},{"role":"user","content":"hi"}]`, err: "'input[0].encrypted_content' is not a compaction of this provider account. Send it back unchanged, with the credential that returned it."},
 		{name: "Chat Completions", path: "/v1/chat/completions", model: "provider:openai gpt-5.6-luna", fields: `"messages":[{"role":"user","content":"hi"}],"context_management":[{"type":"compaction"}]`, err: "Invalid type for 'context_management': expected an object, but got an array instead."},
 	} {
 		t.Run(test.name, func(t *testing.T) {

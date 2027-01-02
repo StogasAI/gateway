@@ -145,7 +145,7 @@ func TestTheSealedRedactionOfADestination(t *testing.T) {
 	// What encryption hides is checked when a gateway opens it.
 	for name, plaintext := range map[string]string{
 		"empty":     `{}`,
-		"an action": `{"presets":["email_address"],"action":"replace"}`,
+		"an action": `{"presets":["email_address"],"action":"redact"}`,
 	} {
 		document, err := ParseSourceDocument([]byte(policy(sealTest(t, root, "org", purpose, plaintext))))
 		if err != nil {
@@ -298,7 +298,7 @@ func TestMistakesBesideEncryptedValues(t *testing.T) {
 	seal := func(place, plaintext string) string { return sealTest(t, root, "org", "policy/"+place, plaintext) }
 	const (
 		hidden = "An encrypted value does not hold what its setting takes"
-		syntax = "This regular expression does not work in RE2: missing closing )"
+		syntax = "Invalid RE2 regular expression: missing closing )"
 	)
 	literals := seal("redaction/literals", `[{"values":["Project Falcon"]}]`)
 	service := seal("screening/services", `{"url":"https://check.example"}`)
@@ -326,7 +326,7 @@ func TestMistakesBesideEncryptedValues(t *testing.T) {
 		},
 		"a setting of another service": {
 			policy: `{"screening":{"services":[` + service + `,{"url":"https://b.example","onFailure":"alow"}]}}`,
-			opened: `screening.services.1.onFailure: Use "refuse" | "allow"`,
+			opened: `screening.services.1.onFailure: Use "block" | "allow"`,
 		},
 		"an unknown setting of another destination": {
 			policy: `{"export":{"destinations":[` + destination + `,{"url":"https://b.example","contnet":false}]}}`,
@@ -337,7 +337,7 @@ func TestMistakesBesideEncryptedValues(t *testing.T) {
 			opened: `redaction.parts.1: "request" already includes "user". Remove one of them`,
 		},
 		"a setting that an encrypted one of its object explains": {
-			policy: `{"screening":{"services":[{"url":"https://b.example","checks":` + seal("screening/services/checks", `["request"]`) + `,"streams":"parts"}]}}`,
+			policy: `{"screening":{"services":[{"url":"https://b.example","checks":` + seal("screening/services/checks", `["request"]`) + `,"streams":"chunked"}]}}`,
 			opened: "screening: " + hidden,
 		},
 		"a pattern that matches an encrypted placeholder": {

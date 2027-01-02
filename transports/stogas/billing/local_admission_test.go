@@ -561,16 +561,16 @@ func TestSharedPolicyDeclinesPreserveScopeStatus(t *testing.T) {
 		status  int
 		message string
 	}{
-		{"organization_rate_limited", 429, "Organization request rate limit exceeded"},
-		{"folder_rate_limited", 429, "Folder request rate limit exceeded"},
-		{"key_token_limit", 429, "API key token limit exceeded"},
-		{"organization_token_limit", 429, "Organization token limit exceeded"},
-		{"folder_token_limit", 429, "Folder token limit exceeded"},
-		{"key_concurrency_limit", 429, "API key concurrent-request limit exceeded"},
-		{"organization_concurrency_limit", 429, "Organization concurrent-request limit exceeded"},
-		{"folder_concurrency_limit", 429, "Folder concurrent-request limit exceeded"},
-		{"organization_spend_limit", 402, "Organization spend limit exceeded"},
-		{"folder_spend_limit", 402, "Folder spend limit exceeded"},
+		{"organization_rate_limited", 429, "Organization request rate limit exceeded."},
+		{"folder_rate_limited", 429, "Folder request rate limit exceeded."},
+		{"key_token_limit", 429, "API key token limit exceeded."},
+		{"organization_token_limit", 429, "Organization token limit exceeded."},
+		{"folder_token_limit", 429, "Folder token limit exceeded."},
+		{"key_concurrency_limit", 429, "API key concurrent request limit exceeded."},
+		{"organization_concurrency_limit", 429, "Organization concurrent request limit exceeded."},
+		{"folder_concurrency_limit", 429, "Folder concurrent request limit exceeded."},
+		{"organization_spend_limit", 402, "Organization spend limit exceeded."},
+		{"folder_spend_limit", 402, "Folder spend limit exceeded."},
 	} {
 		err := authorizationResultError(item.result, nil, RefusedBy{})
 		if ErrorStatus(err) != item.status || err.Error() != item.message {

@@ -160,18 +160,18 @@ type RequestEvent struct {
 	KeyExchange string `json:"key_exchange"`
 	// ClientCountry is the catalog's country of the client's address, or unknown. Records hold no
 	// address: a country does not identify a person, and a signed record cannot be erased.
-	ClientCountry      string                `json:"client_country"`
-	ClientStopMS       *uint32               `json:"client_stop_ms"`
-	CatalogVersion     *uint64               `json:"catalog_version"`
-	PolicyVersions     *LoggedPolicyVersions `json:"policy_versions"`
-	ReportOnlyRefusals []ReportOnlyRefusal   `json:"report_only_refusals"`
-	SkippedCandidates  []SkippedCandidate    `json:"skipped_candidates"`
-	ProviderAttempts   []ProviderAttempt     `json:"provider_attempts"`
-	NodeID             string                `json:"node_id"`
-	Performance        RequestPerformance    `json:"performance"`
-	Usage              RequestUsage          `json:"usage"`
-	Processing         processing.Metrics    `json:"content_processing,omitzero"`
-	GatewayVersion     string                `json:"gateway_version"`
+	ClientCountry     string                `json:"client_country"`
+	ClientStopMS      *uint32               `json:"client_stop_ms"`
+	CatalogVersion    *uint64               `json:"catalog_version"`
+	PolicyVersions    *LoggedPolicyVersions `json:"policy_versions"`
+	ReportOnlyRules   []ReportOnlyRule      `json:"report_only_rules"`
+	SkippedCandidates []SkippedCandidate    `json:"skipped_candidates"`
+	ProviderAttempts  []ProviderAttempt     `json:"provider_attempts"`
+	NodeID            string                `json:"node_id"`
+	Performance       RequestPerformance    `json:"performance"`
+	Usage             RequestUsage          `json:"usage"`
+	Processing        processing.Metrics    `json:"content_processing,omitzero"`
+	GatewayVersion    string                `json:"gateway_version"`
 	// LogBatch names the signed batch that holds this row and the row's leaf in it, or
 	// is null when no boot key signs the gateway's rows.
 	LogBatch *LogPosition `json:"log_batch"`

@@ -171,8 +171,8 @@ func TestResponsesReachOpenAISearchModelsThroughChatCompletions(t *testing.T) {
 func TestBridgedRequestsRefuseWhatChatCompletionsLacks(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
 		{"file URL", `"input":[{"role":"user","content":[{"type":"input_file","file_url":"https://example.com/a.pdf"}]}]`, "file URLs are not supported"},
-		{"OpenAI's compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "input[1].type is not supported on deployment chutes-glm-5.2."},
-		{"part of another role", `"input":[{"role":"user","content":[{"type":"output_text","text":"hi"}]}]`, "input[0].content[0].type is not supported on deployment chutes-glm-5.2."},
+		{"OpenAI's compaction", `"input":[{"role":"user","content":"hi"},{"type":"compaction_trigger"}]`, "'input[1].type' is not supported on deployment chutes-glm-5.2."},
+		{"part of another role", `"input":[{"role":"user","content":[{"type":"output_text","text":"hi"}]}]`, "'input[0].content[0].type' is not supported on deployment chutes-glm-5.2."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			body := `{"model":"deployment:chutes-glm-5.2","input":"hi",` + test.body + `}`

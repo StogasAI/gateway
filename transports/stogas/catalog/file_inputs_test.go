@@ -61,36 +61,36 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "chat image", part: `{"type":"image_url","image_url":{"url":` + image + `}}`, want: gpt[0]},
 		{name: "chat image without the modality", part: `{"type":"image_url","image_url":{"url":` + image + `}}`, want: gpt[1], textOnly: true},
 		{name: "chat audio", part: `{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}`, want: gpt[1], textOnly: true, audio: true},
-		{name: "chat audio that no candidate reads", part: `{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}`, wantErr: "messages[0].content[1] audio input is not supported by any deployment that this request can use", textOnly: true},
+		{name: "chat audio that no candidate reads", part: `{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}}`, wantErr: "messages[0].content[1]: audio input is not supported by any deployment that this request can use.", textOnly: true},
 		{name: "responses audio", path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, want: gpt[1], textOnly: true, audio: true},
 		{name: "responses audio by file ID", path: "/v1/responses", part: `{"type":"input_audio","file_id":"file-1"}`, want: gpt[1], textOnly: true, audio: true},
-		{name: "responses audio for a model that reads none", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, wantErr: "input[0].content[1] audio input is not supported by any deployment that this request can use"},
+		{name: "responses audio for a model that reads none", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, wantErr: "input[0].content[1]: audio input is not supported by any deployment that this request can use."},
 		{name: "responses audio through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}`, want: gemini[1], textOnly: true, audio: true},
-		{name: "responses audio by file ID through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","file_id":"file-1"}`, wantErr: "input[0].content[1] is not supported on deployment google-cloud-gemini-3.8-flash. Remove it or choose another deployment."},
-		{name: "responses audio by URL through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"https://example.com/a.wav"}`, wantErr: "input[0].content[1] is not supported on deployment google-cloud-gemini-3.8-flash. Remove it or choose another deployment."},
-		{name: "raw samples through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/pcm;base64,AAAA","format":{"type":"audio/pcm","sample_rate":16000}}`, wantErr: "input[0].content[1] is not supported on deployment google-cloud-gemini-3.8-flash. Remove it or choose another deployment."},
-		{name: "raw samples without a format through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:Audio/PCM;base64,AAAA"}`, wantErr: "input[0].content[1] is not supported on deployment google-cloud-gemini-3.8-flash. Remove it or choose another deployment."},
+		{name: "responses audio by file ID through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","file_id":"file-1"}`, wantErr: "'input[0].content[1]' is not supported on deployment google-cloud-gemini-3.8-flash. Remove it, or choose another deployment."},
+		{name: "responses audio by URL through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"https://example.com/a.wav"}`, wantErr: "'input[0].content[1]' is not supported on deployment google-cloud-gemini-3.8-flash. Remove it, or choose another deployment."},
+		{name: "raw samples through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:audio/pcm;base64,AAAA","format":{"type":"audio/pcm","sample_rate":16000}}`, wantErr: "'input[0].content[1]' is not supported on deployment google-cloud-gemini-3.8-flash. Remove it, or choose another deployment."},
+		{name: "raw samples without a format through Chat Completions", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_audio","audio_url":"data:Audio/PCM;base64,AAAA"}`, wantErr: "'input[0].content[1]' is not supported on deployment google-cloud-gemini-3.8-flash. Remove it, or choose another deployment."},
 		{name: "a video in a file", model: "gemini-3.8-flash", order: gemini, part: chatFile(video), want: gemini[1], textOnly: true},
 		{name: "a video in a file whose name alone tells it", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"filename":"a.mp4","file_data":"AAAAIGZ0eXA="}}`, want: gemini[1], textOnly: true},
 		{name: "a binary file whose name tells a video", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_file","filename":"a.mov","file_data":"data:application/octet-stream;base64,AAAAIGZ0eXA="}`, want: gemini[1], textOnly: true},
 		{name: "audio in a file", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: responsesFile(`"data:audio/mpeg;base64,SUQz"`), want: gemini[1], textOnly: true},
 		{name: "an image in a file", model: "gemini-3.8-flash", order: gemini, part: chatFile(image), want: gemini[1], textOnly: true},
 		{name: "a PDF for a model without media", model: "gemini-3.8-flash", order: gemini, part: chatFile(pdf), want: gemini[0], textOnly: true},
-		{name: "a file of an unknown type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"filename":"a.bin","file_data":"data:application/octet-stream;base64,AAAA"}}`, wantErr: "messages[0].content[1] has no media type, and its filename extension is not supported by any deployment that this request can use"},
-		{name: "a file of a type that Gemini does not read", model: "gemini-3.8-flash", order: gemini, part: chatFile(`"data:application/zip;base64,UEsDBA=="`), wantErr: "messages[0].content[1] is application/zip, which is not supported by any deployment that this request can use"},
-		{name: "a file whose base64 names a type beside its data URL", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_type":"video/webm","file_data":` + video + `}}`, wantErr: "messages[0].content[1] has the file_type video/webm, but its data URL says video/mp4"},
-		{name: "a URL of an invalid type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_url":"https://example.com/a","file_type":"pdf/"}}`, wantErr: "messages[0].content[1] requires a media type in file_type, such as application/pdf"},
-		{name: "a video for a model that reads none", part: chatFile(video), wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a file of an unknown type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"filename":"a.bin","file_data":"data:application/octet-stream;base64,AAAA"}}`, wantErr: "'messages[0].content[1]' has no media type, and its filename extension is not supported by any deployment that this request can use."},
+		{name: "a file of a type that Gemini does not read", model: "gemini-3.8-flash", order: gemini, part: chatFile(`"data:application/zip;base64,UEsDBA=="`), wantErr: "'messages[0].content[1]' is application/zip, which is not supported by any deployment that this request can use."},
+		{name: "a file whose base64 names a type beside its data URL", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_type":"video/webm","file_data":` + video + `}}`, wantErr: "'messages[0].content[1]' has the 'file_type' video/webm, but its data URL declares video/mp4."},
+		{name: "a URL of an invalid type", model: "gemini-3.8-flash", order: gemini, part: `{"type":"file","file":{"file_url":"https://example.com/a","file_type":"pdf/"}}`, wantErr: "'messages[0].content[1]' requires a media type in 'file_type', such as application/pdf."},
+		{name: "a video for a model that reads none", part: chatFile(video), wantErr: "messages[0].content[1]: video input is not supported by any deployment that this request can use."},
 		{name: "a video part", model: "gemini-3.8-flash", order: gemini, part: `{"type":"video_url","video_url":{"url":` + video + `}}`, want: gemini[1], textOnly: true},
 		{name: "a video part of Responses", model: "gemini-3.8-flash", order: gemini, path: "/v1/responses", part: `{"type":"input_video","video_url":` + video + `}`, want: gemini[1], textOnly: true},
-		{name: "a linked video for a model that reads none", part: `{"type":"video_url","video_url":{"url":"https://example.com/a"}}`, wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
-		{name: "a linked video of Responses for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_video","video_url":"https://example.com/a"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a linked video for a model that reads none", part: `{"type":"video_url","video_url":{"url":"https://example.com/a"}}`, wantErr: "messages[0].content[1]: video input is not supported by any deployment that this request can use."},
+		{name: "a linked video of Responses for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_video","video_url":"https://example.com/a"}`, wantErr: "input[0].content[1]: video input is not supported by any deployment that this request can use."},
 		{name: "an image by its ID at a provider, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_image","file_id":"file-1"}`, want: claude[1]},
-		{name: "an image by its ID at a provider, for Claude that AWS runs", model: "claude-fable-5-1", order: claude[:1], path: "/v1/responses", part: `{"type":"input_image","file_id":"file-1"}`, wantErr: "input[0].content[1] file IDs are not supported by any deployment that this request can use"},
-		{name: "a file whose type stands beside it, for GPT", part: `{"type":"file","file":{"filename":"a","file_type":"application/pdf","file_data":"JVBERi0xLjcK"}}`, wantErr: "messages[0].content[1] file_type is not supported by any deployment that this request can use; name the media type in a base64 data URL"},
-		{name: "a file URL that names a video, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_file","file_url":"https://example.com/a.mp4"}`, wantErr: "input[0].content[1] video input is not supported by any deployment that this request can use"},
-		{name: "a video for Claude", model: "claude-fable-5-1", order: claude, part: chatFile(video), wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
-		{name: "chat file URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.pdf"}}`, wantErr: "messages[0].content[1] file URLs on Chat Completions are not supported by any deployment that this request can use; send the file in file_data or use Responses"},
+		{name: "an image by its ID at a provider, for Claude that AWS runs", model: "claude-fable-5-1", order: claude[:1], path: "/v1/responses", part: `{"type":"input_image","file_id":"file-1"}`, wantErr: "input[0].content[1]: file IDs are not supported by any deployment that this request can use."},
+		{name: "a file whose type stands beside it, for GPT", part: `{"type":"file","file":{"filename":"a","file_type":"application/pdf","file_data":"JVBERi0xLjcK"}}`, wantErr: "messages[0].content[1]: 'file_type' is not supported by any deployment that this request can use. Name the media type in a base64 data URL."},
+		{name: "a file URL that names a video, for Claude", model: "claude-fable-5-1", order: claude, path: "/v1/responses", part: `{"type":"input_file","file_url":"https://example.com/a.mp4"}`, wantErr: "input[0].content[1]: video input is not supported by any deployment that this request can use."},
+		{name: "a video for Claude", model: "claude-fable-5-1", order: claude, part: chatFile(video), wantErr: "messages[0].content[1]: video input is not supported by any deployment that this request can use."},
+		{name: "chat file URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.pdf"}}`, wantErr: "messages[0].content[1]: file URLs in Chat Completions are not supported by any deployment that this request can use. Send the file in 'file_data', or use the Responses API."},
 		{name: "responses PDF", path: "/v1/responses", part: responsesFile(pdf), want: gpt[0]},
 		{name: "responses text file", path: "/v1/responses", part: responsesFile(text), want: gpt[1]},
 		{name: "responses text file with extraction off", path: "/v1/responses", part: responsesFile(text), want: gpt[1], extraction: policy.TextExtraction{"text": off}},
@@ -98,16 +98,16 @@ func TestRoutingSkipsDeploymentsThatCannotReadTheAttachments(t *testing.T) {
 		{name: "responses text file with extraction", path: "/v1/responses", part: responsesFile(text), want: gpt[0], extraction: policy.TextExtraction{"text": always}},
 		{name: "responses Word file", path: "/v1/responses", part: responsesFile(word), want: gpt[1]},
 		{name: "responses Word file with extraction where needed", path: "/v1/responses", part: responsesFile(word), want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
-		{name: "chat Word file", part: chatFile(word), wantErr: "messages[0].content[1] is " + wordType + ", which is not supported by openai-gpt-5.6-sol. Set textExtraction.office to auto to send it as text"},
-		{name: "chat Word file with text extraction alone", part: chatFile(word), wantErr: "Set textExtraction.office to auto", extraction: policy.TextExtraction{"text": always}},
+		{name: "chat Word file", part: chatFile(word), wantErr: "'messages[0].content[1]' is " + wordType + ", which is not supported by openai-gpt-5.6-sol. To send it as text, set textExtraction.office to \"auto\" in a policy."},
+		{name: "chat Word file with text extraction alone", part: chatFile(word), wantErr: "To send it as text, set textExtraction.office to \"auto\" in a policy.", extraction: policy.TextExtraction{"text": always}},
 		{name: "chat Word file with extraction where needed", part: chatFile(word), want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
 		{name: "chat Word file with its media type extracted", part: chatFile(word), want: gpt[0], extraction: policy.TextExtraction{wordType: auto}},
-		{name: "chat Word file whose media type is off in its family", part: chatFile(word), wantErr: "Set textExtraction." + wordType + " to auto", extraction: policy.TextExtraction{"office": always, wordType: off}},
-		{name: "chat Word file with another media type extracted", part: chatFile(word), wantErr: "Set textExtraction.office to auto", extraction: policy.TextExtraction{"application/vnd.oasis.opendocument.text": always}},
+		{name: "chat Word file whose media type is off in its family", part: chatFile(word), wantErr: "To send it as text, set textExtraction." + wordType + " to \"auto\" in a policy.", extraction: policy.TextExtraction{"office": always, wordType: off}},
+		{name: "chat Word file with another media type extracted", part: chatFile(word), wantErr: "To send it as text, set textExtraction.office to \"auto\" in a policy.", extraction: policy.TextExtraction{"application/vnd.oasis.opendocument.text": always}},
 		{name: "chat Word file named by its extension, with its media type extracted", part: `{"type":"file","file":{"filename":"a.docx","file_data":"data:application/octet-stream;base64,` + encoded + `"}}`, want: gpt[0], extraction: policy.TextExtraction{wordType: auto}},
 		{name: "chat Word file named by its extension", part: `{"type":"file","file":{"filename":"a.docx","file_data":"data:application/octet-stream;base64,` + encoded + `"}}`, want: gpt[0], extraction: policy.TextExtraction{"office": auto}},
 		{name: "responses image without the modality", path: "/v1/responses", part: `{"type":"input_image","image_url":` + image + `}`, want: gpt[1], textOnly: true},
-		{name: "two sources go to the checks", path: "/v1/responses", part: `{"type":"input_file","file_data":` + text + `,"file_url":"https://example.com/a.txt"}`, wantErr: "input[0].content[1] requires exactly one of file_data, file_url and file_id"},
+		{name: "two sources go to the checks", path: "/v1/responses", part: `{"type":"input_file","file_data":` + text + `,"file_url":"https://example.com/a.txt"}`, wantErr: "'input[0].content[1]' requires exactly one of 'file_data', 'file_url' and 'file_id'."},
 		{name: "image URL where AWS runs Claude", model: "claude-fable-5-1", order: claude, part: `{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}`, want: claude[1]},
 		{name: "inline image where AWS runs Claude", model: "claude-fable-5-1", order: claude, part: `{"type":"image_url","image_url":{"url":` + image + `}}`, want: claude[0]},
 	} {
@@ -181,7 +181,7 @@ func TestRoutingRefusesAnAttachmentThatNoCandidateCanRead(t *testing.T) {
 		CheckCandidate: func(schemas.ModelProvider, int, Deployment) error { checks++; return nil },
 	})
 	public := PublicError(err)
-	if public.StatusCode != 400 || checks != 0 || public.Message != "messages[0].content[1] documents are not supported by azure-gpt-5.6-sol. messages[0].content[1] is application/pdf, which is not supported by openai-gpt-5.6-sol. Set textExtraction.pdf to auto to send it as text" ||
+	if public.StatusCode != 400 || checks != 0 || public.Message != "messages[0].content[1]: documents are not supported by azure-gpt-5.6-sol. 'messages[0].content[1]' is application/pdf, which is not supported by openai-gpt-5.6-sol. To send it as text, set textExtraction.pdf to \"auto\" in a policy." ||
 		public.Code != AttachmentUnsupported || public.Param != "messages[0].content[1]" {
 		t.Fatalf("the request was not refused before credential preparation: %+v, %d", public, checks)
 	}
@@ -196,7 +196,7 @@ func TestRoutingSendsProviderFileIDsOnlyThroughCustomerCredentials(t *testing.T)
 	loadTestCatalog(t).graph.Deployments["openai-gpt-5.6-sol"].StogasManaged = true
 	const (
 		part   = "input[0].content[1]"
-		shared = part + " is a provider file ID, which only the credential of the account that holds the file can read, and this request can use "
+		shared = "'" + part + "' is a file of one provider account, but this request can use "
 	)
 	for _, tc := range []struct {
 		name, model string
@@ -209,12 +209,12 @@ func TestRoutingSendsProviderFileIDsOnlyThroughCustomerCredentials(t *testing.T)
 		{name: "a customer credential after a Stogas one", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
 			byok: map[string][]bool{"openai": {false, true}}, want: 1},
 		{name: "Stogas credentials only", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
-			byok: map[string][]bool{"openai": {false, false}}, wantErr: part + " is a provider file ID, which only a BYOK credential can read"},
+			byok: map[string][]bool{"openai": {false, false}}, wantErr: "'" + part + "' is a provider file ID. File IDs work only with your own provider credentials."},
 		{name: "two customer credentials of a provider", model: "deployment:openai-gpt-5.6-sol", credentials: map[string][]int{"openai": {0, 1}},
-			byok: map[string][]bool{"openai": {true, true}}, wantErr: shared + "2 credentials; use a key with one credential for this model"},
+			byok: map[string][]bool{"openai": {true, true}}, wantErr: shared + "2 credentials. Use an API key with one credential for this model."},
 		{name: "customer credentials of two providers", model: "gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			byok:    map[string][]bool{"azure": {true}, "openai": {true, true}},
-			wantErr: shared + "3 credentials; name the provider in the model, such as provider:azure, or use a key with one credential for this model"},
+			wantErr: shared + "3 credentials. Name the provider in 'model', such as provider:azure, or use an API key with one credential for this model."},
 		{name: "a provider named in the model", model: "provider:azure gpt-5.6-sol", credentials: map[string][]int{"azure": {0}, "openai": {0, 1}},
 			byok: map[string][]bool{"azure": {true}, "openai": {true, true}}, want: 0},
 	} {
@@ -319,14 +319,14 @@ func TestRoutingSkipsPairsWhosePolicyRefusesOpaqueAttachments(t *testing.T) {
 		{name: "input limited to ASCII", part: pdf, azure: []setting{asciiOnly}, want: gpt[1]},
 		{name: "redaction", part: pdf, azure: []setting{redaction}, want: gpt[1]},
 		{name: "inspection on every pair", part: pdf, azure: []setting{asciiOnly}, openai: []setting{redaction},
-			wantErr: "input[0].content[1] is an attachment, which input.asciiOnly cannot check. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.pdf to auto to send it as text"},
+			wantErr: "'input[0].content[1]' is an attachment, which input.asciiOnly cannot check. 'input[0].content[1]' is an attachment, which redaction cannot check. To send it as text, set textExtraction.pdf to \"auto\" in a policy."},
 		{name: "an extracted text file", part: text, azure: []setting{asciiOnly, extraction("always", "")}, want: gpt[0]},
 		{name: "a text file extracted where inspection needs it", part: text, azure: []setting{asciiOnly, extraction("auto", "")}, openai: []setting{redaction}, want: gpt[0]},
 		{name: "a Word file extracted where inspection needs it", part: word, azure: []setting{asciiOnly}, openai: []setting{redaction, extraction("", "auto")}, want: gpt[1]},
 		{name: "a Word file that no pair extracts", part: word, azure: []setting{asciiOnly, extraction("auto", "")}, openai: []setting{redaction, extraction("", "off")},
-			wantErr: "input[0].content[1] has no media type, and its filename extension is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.office to auto to send it as text"},
+			wantErr: "'input[0].content[1]' has no media type, and its filename extension is not supported by azure-gpt-5.6-sol. 'input[0].content[1]' is an attachment, which redaction cannot check. To send it as text, set textExtraction.office to \"auto\" in a policy."},
 		{name: "a text file that no pair extracts", part: text, azure: []setting{asciiOnly}, openai: []setting{redaction, extraction("off", "auto")},
-			wantErr: "input[0].content[1] is text/plain, which is not supported by azure-gpt-5.6-sol. input[0].content[1] is an attachment, which redaction cannot check. Set textExtraction.text to auto to send it as text"},
+			wantErr: "'input[0].content[1]' is text/plain, which is not supported by azure-gpt-5.6-sol. 'input[0].content[1]' is an attachment, which redaction cannot check. To send it as text, set textExtraction.text to \"auto\" in a policy."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configure := func(settings []setting) *policy.Config {
@@ -388,19 +388,19 @@ func TestRoutingSkipsPairsWhosePolicyRefusesMediaTypes(t *testing.T) {
 		{name: "one pair denies", part: pdf, azure: types(nil, []string{"application/pdf"}), want: gpt[1]},
 		{name: "one pair allows other types", part: pdf, azure: types([]string{"image/*"}, nil), want: gpt[1]},
 		{name: "every pair denies", part: pdf, azure: types(nil, []string{"application/*"}), openai: types(nil, []string{"application/pdf"}),
-			wantErr: "input[0].content[1] is application/pdf, which input.mediaTypes refuses"},
+			wantErr: "'input[0].content[1]' is application/pdf, which input.mediaTypes does not allow."},
 		{name: "a declared type that the content contradicts", part: fakePDF, azure: types(nil, []string{"application/pdf"}), openai: types(nil, []string{"application/pdf"}),
-			wantErr: "input[0].content[1] declares text/plain, but its content is application/pdf"},
+			wantErr: "'input[0].content[1]' declares text/plain, but its content is application/pdf."},
 		{name: "a URL that a deny list could cover", part: linked, azure: types(nil, []string{"audio/*"}), openai: types(nil, []string{"audio/*"}),
-			wantErr: "input[0].content[1] has no media type that input.mediaTypes can check; send it inline with its media type"},
+			wantErr: "'input[0].content[1]' has no media type that input.mediaTypes can check. Send it inline with its media type."},
 		{name: "an image URL that a class allows", part: image, azure: types([]string{"image/*"}, nil), want: gpt[0]},
 		{name: "an image URL that a deny list of other classes leaves", part: image, azure: types(nil, []string{"audio/*"}), want: gpt[0]},
 		{name: "an image URL that a type could deny", part: image, azure: types(nil, []string{"image/gif"}), want: gpt[1]},
 		{name: "an image under another name of its type", part: jpg, azure: types([]string{"image/jpeg"}, nil), want: gpt[0]},
 		{name: "an image of another type than it declares", part: fakePNG, azure: types(nil, []string{"image/gif"}), openai: types([]string{"image/png"}, nil),
-			wantErr: "input[0].content[1] is image/gif, which input.mediaTypes refuses"},
+			wantErr: "'input[0].content[1]' is image/gif, which input.mediaTypes does not allow."},
 		{name: "a refused text file gets no extraction hint", part: text, azure: types(nil, []string{"text/*"}), openai: types(nil, []string{"text/plain"}),
-			wantErr: "input[0].content[1] is text/plain, which input.mediaTypes refuses"},
+			wantErr: "'input[0].content[1]' is text/plain, which input.mediaTypes does not allow."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			configure := func(input *policy.Input) *policy.Config {
@@ -445,8 +445,8 @@ func TestGeminiReadsMediaAndURLsOnlyWhereItsDeploymentDoes(t *testing.T) {
 	const (
 		image     = `{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}`
 		inline    = `{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="}}`
-		unread    = "messages[0].content[1] URLs are not supported by any deployment that this request can use; send the content inline"
-		unchecked = "messages[0].content[1] has no media type that input.mediaTypes can check; send it inline with its media type"
+		unread    = "messages[0].content[1]: URLs are not supported by any deployment that this request can use. Send the content inline."
+		unchecked = "'messages[0].content[1]' has no media type that input.mediaTypes can check. Send it inline with its media type."
 		video     = `{"type":"file","file":{"file_data":"data:video/mp4;base64,AAAAEGZ0eXBtcDQyAAAAAA=="}}`
 		audio     = `{"type":"file","file":{"filename":"a.mp3","file_data":"SUQzBAAA"}}`
 		linked    = `{"type":"video_url","video_url":{"url":"https://www.youtube.com/watch?v=a"}}`
@@ -471,22 +471,22 @@ func TestGeminiReadsMediaAndURLsOnlyWhereItsDeploymentDoes(t *testing.T) {
 		{name: "an image URL that a deny list of other classes leaves", part: image, modalities: every, input: deny("audio/*"), wantErr: unchecked},
 		{name: "an inline image that a class allows", part: inline, modalities: every, input: allow("image/*"), want: gemini[0]},
 		{name: "a video", part: video, modalities: every, want: gemini[0]},
-		{name: "a video where Gemini reads none", part: video, modalities: []string{"text", "image", "audio"}, wantErr: "messages[0].content[1] video input is not supported by any deployment that this request can use"},
+		{name: "a video where Gemini reads none", part: video, modalities: []string{"text", "image", "audio"}, wantErr: "messages[0].content[1]: video input is not supported by any deployment that this request can use."},
 		{name: "a video that a class allows", part: video, modalities: every, input: allow("video/*"), want: gemini[0]},
-		{name: "a video that a class denies", part: video, modalities: every, input: deny("video/*"), wantErr: "messages[0].content[1] is video/mp4, which input.mediaTypes refuses"},
-		{name: "a video that the list does not allow", part: video, modalities: every, input: allow("image/*", "application/pdf"), wantErr: "messages[0].content[1] is video/mp4, which input.mediaTypes refuses"},
+		{name: "a video that a class denies", part: video, modalities: every, input: deny("video/*"), wantErr: "'messages[0].content[1]' is video/mp4, which input.mediaTypes does not allow."},
+		{name: "a video that the list does not allow", part: video, modalities: every, input: allow("image/*", "application/pdf"), wantErr: "'messages[0].content[1]' is video/mp4, which input.mediaTypes does not allow."},
 		{name: "a video that only its name tells", part: opaque, modalities: every, want: gemini[0]},
 		{name: "a linked video", part: linked, modalities: every, want: gemini[0]},
 		{name: "a linked video where Gemini reads no audio", part: linked, modalities: []string{"text", "image", "video"}, wantErr: unread},
 		{name: "a linked video that a list cannot check", part: linked, modalities: every, input: allow("video/*"), wantErr: unchecked},
 		{name: "a video that only its name tells and a class allows", part: opaque, modalities: every, input: allow("video/*"), want: gemini[0]},
-		{name: "a video that only its name tells and a class denies", part: opaque, modalities: every, input: deny("video/*"), wantErr: "messages[0].content[1] is video/quicktime, which input.mediaTypes refuses"},
-		{name: "a PDF behind a text, which only its name tells", part: `{"type":"file","file":{"filename":"a.pdf","file_data":"Tm90ZXMKJVBERi0xLjcK"}}`, modalities: every, input: allow("text/*"), wantErr: "messages[0].content[1] has a filename for application/pdf, but its content is text/plain"},
+		{name: "a video that only its name tells and a class denies", part: opaque, modalities: every, input: deny("video/*"), wantErr: "'messages[0].content[1]' is video/quicktime, which input.mediaTypes does not allow."},
+		{name: "a PDF behind a text, which only its name tells", part: `{"type":"file","file":{"filename":"a.pdf","file_data":"Tm90ZXMKJVBERi0xLjcK"}}`, modalities: every, input: allow("text/*"), wantErr: "'messages[0].content[1]' has a filename for application/pdf, but its content is text/plain."},
 		{name: "unknown data without a name", part: `{"type":"file","file":{"file_data":"AAECAwQFBgc="}}`, modalities: every, input: deny("video/*"), wantErr: unchecked},
 		{name: "audio that only its name tells", part: audio, modalities: every, want: gemini[0]},
 		{name: "audio that a class allows by its content", part: audio, modalities: every, input: allow("audio/*"), want: gemini[0]},
-		{name: "audio where Gemini reads none", part: audio, modalities: []string{"text", "image", "video"}, wantErr: "messages[0].content[1] is audio/mpeg, which is not supported by any deployment that this request can use"},
-		{name: "a Word file at a URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.docx"}}`, modalities: every, wantErr: "messages[0].content[1] is application/vnd.openxmlformats-officedocument.wordprocessingml.document, which is not supported by any deployment that this request can use"},
+		{name: "audio where Gemini reads none", part: audio, modalities: []string{"text", "image", "video"}, wantErr: "'messages[0].content[1]' is audio/mpeg, which is not supported by any deployment that this request can use."},
+		{name: "a Word file at a URL", part: `{"type":"file","file":{"file_url":"https://example.com/a.docx"}}`, modalities: every, wantErr: "'messages[0].content[1]' is application/vnd.openxmlformats-officedocument.wordprocessingml.document, which is not supported by any deployment that this request can use."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snap := loadTestCatalog(t)
@@ -534,11 +534,11 @@ func TestRoutingReadsComputerScreenshotsAsImages(t *testing.T) {
 	}{
 		{name: "a deployment that reads images", want: gpt[0]},
 		{name: "no deployment with images", textOnly: gpt,
-			wantErr: "input[2].output image input is not supported by any deployment that this request can use"},
+			wantErr: "input[2].output: image input is not supported by any deployment that this request can use."},
 		{name: "a refused media type", input: &policy.Input{MediaTypes: &policy.MediaTypes{Deny: []string{"image/png"}}},
-			wantErr: "input[2].output is image/png, which input.mediaTypes refuses"},
+			wantErr: "'input[2].output' is image/png, which input.mediaTypes does not allow."},
 		{name: "input limited to ASCII", input: &policy.Input{ASCIIOnly: true},
-			wantErr: "input[2].output is an attachment, which input.asciiOnly cannot check"},
+			wantErr: "'input[2].output' is an attachment, which input.asciiOnly cannot check."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			snap := loadTestCatalog(t)
@@ -612,7 +612,7 @@ func TestRoutingNamesAttachmentsThatNoDeploymentReadsTogether(t *testing.T) {
 		Path: "/v1/chat/completions", Policy: config,
 	})
 	public := PublicError(err)
-	const want = "messages[0].content[1], messages[0].content[2] are not supported together by any deployment that this request can use; send them in separate requests"
+	const want = "messages[0].content[1], messages[0].content[2] are not supported together by any deployment that this request can use. Send them in separate requests."
 	if public.StatusCode != 400 || public.Code != AttachmentUnsupported || public.Param != "messages[0].content[1]" || public.Message != want {
 		t.Fatalf("want %q: %+v", want, public)
 	}

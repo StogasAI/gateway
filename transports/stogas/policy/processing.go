@@ -163,7 +163,7 @@ func (c *Config) RefusingSettings() []RefusingSetting {
 	}
 	var refusing []RefusingSetting
 	for i, processing := range c.ProcessingSources {
-		if processing.Redaction.Refuses() {
+		if processing.Redaction.Blocks() {
 			refusing = append(refusing, RefusingSetting{processing.Redaction.Digest(), c.processingOrigins[i]})
 		}
 		if processing.Screening != nil {
@@ -280,7 +280,7 @@ func CheckSections(sections []*Processing) error {
 		return &SectionsError{err: configError("A policy can export to at most %d destinations, counting its rules", exportconfig.MaxDestinations)}
 	}
 	if screenings := combineScreenings(sections); screenings != nil && len(screenings.Services) > screeningconfig.MaxServices {
-		return &SectionsError{err: configError("A policy can ask at most %d screening services, counting its rules", screeningconfig.MaxServices)}
+		return &SectionsError{err: configError("A policy can use at most %d screening services, counting its rules", screeningconfig.MaxServices)}
 	}
 	if redaction.ValidateLiterals(literals) != nil {
 		return &SectionsError{err: configError("A policy holds at most %s literals in %s bytes, counting its rules", setting.Number(redaction.MaxLiterals), setting.Number(redaction.MaxLiteralTotalBytes))}

@@ -7,10 +7,10 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"sync"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -100,7 +100,7 @@ func (p *groupPlanner) plan(group toolGroup, credentials bool) (plan *planner, e
 	tools := readRequestTools(route, fields)
 	if tools.facts.longName() {
 		return nil, APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-			Message: "A tool or MCP server name is longer than " + strconv.Itoa(MaxRequestNameBytes) + " bytes"}
+			Message: "The name of a tool or an MCP server is too long. Use at most " + setting.Number(MaxRequestNameBytes) + " bytes."}
 	}
 	// Nothing says what the provider runs for what the gateway does not know, so policies see a hosted tool.
 	if input.unvetted.native != nil {

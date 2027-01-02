@@ -278,7 +278,7 @@ func (d *plannedDeployment) first(group *credentialGroup, place int, value Reque
 		if d.reportBudget == nil {
 			d.reportBudget = policy.NewCELBudget()
 		}
-		candidate.reportOnlyRefusals, candidate.reportOnlyFailures = reportOnlyRefusals(value.Config.ReportOnlyRules, group.facts.values, d.reportBudget, d.input)
+		candidate.reportOnlyRules, candidate.reportOnlyFailures = reportOnlyRules(value.Config.ReportOnlyRules, group.facts.values, d.reportBudget, d.input)
 	}
 	group.candidate = &candidate
 	if d.lacksKey(index, value) {
@@ -411,7 +411,7 @@ func (d *plannedDeployment) cannotCheck(value RequestPolicy) *leftPair {
 			return d.refused(refusalBy(heldInputCheckRefusal(held, check), by))
 		}
 		if archive := d.variants.facts.archive; archive != "" {
-			return d.refused(refusalBy(attachmentRefusal(archive, " is an inline skill, whose archive "+check+" cannot check"), by))
+			return d.refused(refusalBy(attachmentRefusal(archive, "is an inline skill, which "+check+" cannot check"), by))
 		}
 	}
 	if value.Config.MediaTypes() != nil && d.variants.facts.archive != "" {
@@ -467,7 +467,7 @@ func (d *plannedDeployment) lacksKey(index int, value RequestPolicy) bool {
 		return false
 	}
 	d.left.keyless = append(d.left.keyless, pair)
-	if config != nil && config.Routing.RefusesMissingKeys() {
+	if config != nil && config.Routing.BlocksMissingKeys() {
 		if len(d.left.failing) == 0 {
 			d.left.failedBy = value.refusedBy(config.MissingEncryptionKeysOrigin())
 		}
@@ -612,12 +612,12 @@ func (p *planner) oneAccount() error {
 	}
 	readers := slices.DeleteFunc(slices.Clone(candidates), func(candidate *ResolvedRequest) bool { return candidate.providerState.Reads == "" })
 	if len(readers) > 0 {
-		if err := heldStateAccounts(readers[0].providerState.Reads, "content that one provider account holds", readers, p.credentials); err != nil {
+		if err := heldStateAccounts(readers[0].providerState.Reads, "content in one provider account", readers, p.credentials); err != nil {
 			return err
 		}
 	}
 	if tunnel := p.variants.providerState.Tunnel; tunnel != "" {
-		return heldStateAccounts(tunnel, "a tunnel that only some provider accounts can use", candidates, p.credentials)
+		return heldStateAccounts(tunnel, "a tunnel of one provider account", candidates, p.credentials)
 	}
 	return nil
 }

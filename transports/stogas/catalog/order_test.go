@@ -164,7 +164,7 @@ func TestAPolicysRefusalSetsBackThePairsUnderIt(t *testing.T) {
 		return &billing.PolicyRefusal{RequestError: billing.ErrRateLimit, By: billing.RefusedBy{Policy: billing.PolicyName{Scope: scope, ID: id}, Limit: name, Each: "member"}}
 	}
 	check := func(scope policy.Scope, id, rule string) error {
-		return APIError{StatusCode: 400, Code: "screening_refused", RefusedBy: billing.RefusedBy{Policy: billing.PolicyName{Scope: scope, ID: id}, Rule: rule}}
+		return APIError{StatusCode: 400, Code: "screening_blocked", RefusedBy: billing.RefusedBy{Policy: billing.PolicyName{Scope: scope, ID: id}, Rule: rule}}
 	}
 	for _, test := range []struct {
 		name string
@@ -227,8 +227,8 @@ func TestARuleSendsWhatItRefusesElsewhere(t *testing.T) {
 	loadTestCatalog(t)
 	const nodes = `["deployment:anthropic-claude-opus-5-5","deployment:anthropic-claude-opus-5-5-us","deployment:openai-gpt-5.6-sol"]`
 	for rule, refused := range map[string]string{
-		`"redaction":{"presets":["email_address"],"action":"refuse"}`: "Write to jane.doe@contoso.com",
-		`"input":{"asciiOnly":true}`:                                  "Grüße",
+		`"redaction":{"presets":["email_address"],"action":"block"}`: "Write to jane.doe@contoso.com",
+		`"input":{"asciiOnly":true}`:                                 "Grüße",
 	} {
 		value := composeChain(t, []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}},
 			`"rules":{"strict":{"when":"provider.id == 'anthropic'",`+rule+`}},"routing":{"fallbacks":1,"nodes":{"allow":`+nodes+`},"sort":[{"order":`+nodes+`}]}`)

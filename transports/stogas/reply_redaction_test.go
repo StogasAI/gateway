@@ -27,8 +27,8 @@ var (
 	restoreEmails = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}, Action: redaction.ActionRestore}
 	restoreQuotes = redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `"draft"`}}, Action: redaction.ActionRestore}
 	replacePhones = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart}
-	recordPhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionRecord}
-	refusePhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionRefuse}
+	recordPhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionFlag}
+	refusePhones  = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternPhoneNumber}, Parts: responsePart, Action: redaction.ActionBlock}
 	// replaceOpen has a pattern whose match has no longest length.
 	replaceOpen = redaction.Options{CustomPatterns: []redaction.CustomPattern{{Expression: `case [0-9]+`}}, Parts: responsePart}
 )
@@ -265,7 +265,7 @@ func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	}
 	sources := []policy.ScopedSource{{Scope: policy.OrganizationScope}, {Scope: policy.FolderScope}, {Scope: policy.FolderScope}, {Scope: policy.KeyScope}}
 	versions := billing.PolicyVersions{{ID: "organization"}, {ID: "outer"}, {ID: "inner"}, {ID: "key"}}
-	for i, settings := range []string{redacts("email_address", "refuse"), redacts("phone_number", "record"), `"rules":{"calls":{` + redacts("phone_number", "refuse") + `}}`, redacts("phone_number", "refuse")} {
+	for i, settings := range []string{redacts("email_address", "block"), redacts("phone_number", "flag"), `"rules":{"calls":{` + redacts("phone_number", "block") + `}}`, redacts("phone_number", "block")} {
 		var err error
 		if sources[i].Value, err = policy.CompileSource([]byte("{" + settings + "}")); err != nil {
 			t.Fatal(err)
@@ -283,11 +283,11 @@ func TestReplyRedactionRefusesAStreamedReply(t *testing.T) {
 	state := testState(&State{Resolution: resolution, Authorization: &billing.Authorization{AuthorizedBilledCostUSD: mustMoney("0")}, UpstreamCostUSD: "0", StartedAt: time.Now()})
 	_, err = streamReply(NewReplyRedaction(state, nil), []*schemas.BifrostStreamChunk{chatText(0, "Call +44 20 "), chatText(0, "7123 4567")})
 	failure := ReplyRedactionError(resolution, err)
-	if *failure.StatusCode != 400 || *failure.Error.Code != "redaction_refused" || failure.Error.Message != "Policy refuses a response that matches <PHONE_NUMBER>" {
+	if *failure.StatusCode != 400 || *failure.Error.Code != "redaction_blocked" || failure.Error.Message != "A policy blocked this response because it matches <PHONE_NUMBER>." {
 		t.Fatalf("failure=%+v %+v", failure, failure.Error)
 	}
 	state.ProcessingError = failure
-	want := billing.EventError{Code: "redaction_refused", Status: 400, Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "inner"}, Rule: "calls"}
+	want := billing.EventError{Code: "redaction_blocked", Status: 400, Policy: billing.PolicyName{Scope: policy.FolderScope, ID: "inner"}, Rule: "calls"}
 	if event := PrepareFinalState(state); event == nil || event.GatewayError == nil || *event.GatewayError != want {
 		t.Fatalf("event=%+v, want %+v", event, want)
 	}
@@ -350,19 +350,19 @@ func TestReplyRedactionLeavesOutASearchSuggestionThatShowsAMatch(t *testing.T) {
 		summary           redaction.Summary
 		refused           bool
 	}{
-		{"replaced", pattern(`"moons of Saturn" "most|confirmed moons`, redaction.ActionReplace, responsePart),
+		{"replaced", pattern(`"moons of Saturn" "most|confirmed moons`, redaction.ActionRedact, responsePart),
 			[]string{moons, football}, []string{football}, redaction.Summary{ItemsRedacted: 2}, false},
-		{"replaced in the only one", pattern(`FIFA`, redaction.ActionReplace, responsePart),
+		{"replaced in the only one", pattern(`FIFA`, redaction.ActionRedact, responsePart),
 			[]string{football}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
-		{"after the styles", pattern(`FIFA`, redaction.ActionReplace, responsePart),
+		{"after the styles", pattern(`FIFA`, redaction.ActionRedact, responsePart),
 			[]string{"<style>.chip{}</style>FIFA"}, []string{}, redaction.Summary{ItemsRedacted: 1}, false},
-		{"in what the page hides", pattern(`carousel|logo-light|grounding-api-redirect|4285F4`, redaction.ActionReplace, responsePart),
+		{"in what the page hides", pattern(`carousel|logo-light|grounding-api-redirect|4285F4`, redaction.ActionRedact, responsePart),
 			[]string{moons, football}, []string{moons, football}, redaction.Summary{}, false},
-		{"recorded", pattern(`FIFA`, redaction.ActionRecord, responsePart),
-			[]string{moons, football}, []string{moons, football}, redaction.Summary{ItemsRecorded: 1}, false},
+		{"recorded", pattern(`FIFA`, redaction.ActionFlag, responsePart),
+			[]string{moons, football}, []string{moons, football}, redaction.Summary{ItemsFlagged: 1}, false},
 		{"restored", pattern(`"moons of Saturn"`, redaction.ActionRestore, 0),
 			[]string{restored}, []string{restored}, redaction.Summary{}, false},
-		{"refused", pattern(`FIFA`, redaction.ActionRefuse, responsePart),
+		{"refused", pattern(`FIFA`, redaction.ActionBlock, responsePart),
 			[]string{moons, football}, nil, redaction.Summary{}, true},
 	} {
 		body, err := json.Marshal(map[string]any{"id": "resp_1", "output": []any{}, "provider_extra_fields": map[string]any{"search_suggestions": test.suggestions}})
@@ -882,8 +882,8 @@ var scriptedPolicies = map[string]struct {
 	"record":                        {[]redaction.Options{recordPhones}, waitsForNothing},
 	"record and restore":            {[]redaction.Options{restoreEmails, restoreQuotes, recordPhones}, waitsForJSON},
 	"replace, record and restore":   {[]redaction.Options{restoreEmails, restoreQuotes, recordPhones, replaceOpen}, waitsForJSON},
-	"refuse what the reply has not": {[]redaction.Options{restoreEmails, restoreQuotes, replacePhones, {Literals: []redaction.Literal{{Text: "Nightjar"}}, Parts: responsePart, Action: redaction.ActionRefuse}}, waitsForReply},
-	"every detector":                {[]redaction.Options{everyDetector(redaction.ActionReplace, responsePart), everyDetector(redaction.ActionRestore, 0)}, waitsForJSON},
+	"refuse what the reply has not": {[]redaction.Options{restoreEmails, restoreQuotes, replacePhones, {Literals: []redaction.Literal{{Text: "Nightjar"}}, Parts: responsePart, Action: redaction.ActionBlock}}, waitsForReply},
+	"every detector":                {[]redaction.Options{everyDetector(redaction.ActionRedact, responsePart), everyDetector(redaction.ActionRestore, 0)}, waitsForJSON},
 }
 
 // streamWait says what has to end before the client of a stream gets it.
@@ -1058,7 +1058,7 @@ func TestAnExportThatKeepsValuesSaysWhatTheyWere(t *testing.T) {
 			t.Parallel()
 			var keeping, restoring []redaction.Options
 			for _, options := range policy.options {
-				options.ExportsKeep = options.Action == redaction.ActionReplace || options.Action == redaction.ActionRestore
+				options.ExportsKeep = options.Action == redaction.ActionRedact || options.Action == redaction.ActionRestore
 				if keeping = append(keeping, options); options.Action == redaction.ActionRestore {
 					restoring = append(restoring, options)
 				}

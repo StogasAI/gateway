@@ -94,7 +94,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 	} {
 		for _, path := range test.paths {
 			name := test.name + " " + path
-			for _, action := range []redaction.Action{redaction.ActionReplace, redaction.ActionRestore} {
+			for _, action := range []redaction.Action{redaction.ActionRedact, redaction.ActionRestore} {
 				state, _, wire, err := resolve(path, test.model, test.fields, action)
 				if err != nil {
 					t.Fatalf("%s: %v", name, err)
@@ -122,20 +122,20 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 				}
 			}
 			// A refusal names the field that the policy refuses, and only what the provider would get counts.
-			_, _, _, err := resolve(path, test.model, test.fields, redaction.ActionRefuse)
+			_, _, _, err := resolve(path, test.model, test.fields, redaction.ActionBlock)
 			var refusal catalog.APIError
-			if !errors.As(err, &refusal) || refusal.Code != "redaction_refused" || refusal.Param == "" || !strings.Contains(refusal.Message, "a value of "+refusal.Param+" that matches <EMAIL_ADDRESS>") {
+			if !errors.As(err, &refusal) || refusal.Code != "redaction_blocked" || refusal.Param == "" || !strings.Contains(refusal.Message, "A policy blocked this request because '"+refusal.Param+"' matches <EMAIL_ADDRESS>.") {
 				t.Errorf("%s: %v", name, err)
 			}
-			state, _, wire, err := resolve(path, test.model, test.fields, redaction.ActionRecord)
-			if err != nil || state.ProcessingMetrics.Redaction.ItemsRecorded != test.items || state.ProcessingMetrics.Redaction.ItemsRedacted != 0 || !strings.Contains(fmt.Sprint(wire), "ana@contoso.com") {
+			state, _, wire, err := resolve(path, test.model, test.fields, redaction.ActionFlag)
+			if err != nil || state.ProcessingMetrics.Redaction.ItemsFlagged != test.items || state.ProcessingMetrics.Redaction.ItemsRedacted != 0 || !strings.Contains(fmt.Sprint(wire), "ana@contoso.com") {
 				t.Errorf("%s: %+v, %v", name, state.ProcessingMetrics.Redaction, err)
 			}
 		}
 	}
 	// Claude on Google Cloud takes the labels in a header.
 	for labels, want := range map[string]string{`{"owner":"ana@contoso.com","team":"search"}`: `{"team":"search"}`, `{"owner":"ana@contoso.com"}`: ""} {
-		_, ctx, _, err := resolve("/v1/chat/completions", "deployment:google-cloud-claude-fable-5-1", `"labels":`+labels, redaction.ActionReplace)
+		_, ctx, _, err := resolve("/v1/chat/completions", "deployment:google-cloud-claude-fable-5-1", `"labels":`+labels, redaction.ActionRedact)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestRedactedIdentifiersReachProviders(t *testing.T) {
 		}
 	}
 	// A request that stores nothing sends no metadata, so its policy has nothing to refuse there.
-	if _, _, wire, err := resolve("/v1/responses", "provider:openai gpt-5.5", `"metadata":{"owner":"ana@contoso.com"}`, redaction.ActionRefuse); err != nil || wire["metadata"] != nil {
+	if _, _, wire, err := resolve("/v1/responses", "provider:openai gpt-5.5", `"metadata":{"owner":"ana@contoso.com"}`, redaction.ActionBlock); err != nil || wire["metadata"] != nil {
 		t.Errorf("metadata that stays here: %v, %v", wire["metadata"], err)
 	}
 }

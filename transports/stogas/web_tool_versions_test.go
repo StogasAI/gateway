@@ -254,7 +254,7 @@ func TestResponsesRouteTakesClaudeToolVersions(t *testing.T) {
 	for body, refusal := range map[string]string{
 		request(`{"type":"web_search_20260318","response_inclusion":"excluded"}`, ""):        "",
 		request(`{"type":"web_fetch_20260309","use_cache":false}`, ""):                       "",
-		request(`{"type":"web_fetch_20260318"}`, `,"container":"container_012MKBtgTSbSEgs"`): "container is a Messages field",
+		request(`{"type":"web_fetch_20260318"}`, `,"container":"container_012MKBtgTSbSEgs"`): "Unsupported parameter: 'container'. It belongs to the Messages API.",
 	} {
 		err := requestCheckError(t, "/v1/responses", body)
 		if refusal == "" && err != nil || refusal != "" && (err == nil || !strings.Contains(err.Error(), refusal)) {

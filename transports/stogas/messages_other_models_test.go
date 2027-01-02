@@ -315,7 +315,7 @@ func TestADocumentGetsTheNameThatItsTypeGives(t *testing.T) {
 			t.Errorf("%s gets %s, want the name %s", test.deployment, got.Raw, test.want)
 		}
 	}
-	const unnamed = "messages.0.content.0 needs a filename whose extension any deployment that this request can use reads"
+	const unnamed = "'messages.0.content.0' needs a filename with a supported extension, such as .pdf."
 	for _, title := range []string{"notes", "notes.log"} {
 		if err := requestCheckError(t, "/v1/messages", `{"model":"deployment:aws-kimi-k3","max_tokens":100,"messages":[{"role":"user","content":[{"type":"document","title":"`+title+`","source":`+text+`}]}]}`); err == nil || !strings.HasPrefix(err.Error(), unnamed) {
 			t.Errorf("a text named %s: %v, want %q", title, err, unnamed)

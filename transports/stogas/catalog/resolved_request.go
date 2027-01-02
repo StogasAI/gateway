@@ -140,9 +140,9 @@ type ResolvedRequest struct {
 	obfuscation   *bool
 	promptCaching string
 	plan          *requestPlan
-	// reportOnlyRefusals are the report-only rules of the candidate's policies that would have removed
+	// reportOnlyRules are the report-only rules of the candidate's policies that would have removed
 	// it, and reportOnlyFailures those of them whose expression failed.
-	reportOnlyRefusals, reportOnlyFailures []reportOnlyRefusal
+	reportOnlyRules, reportOnlyFailures []reportOnlyRule
 }
 
 // CredentialManaged is the kind of Stogas's own credentials, and CredentialStored the kind of a

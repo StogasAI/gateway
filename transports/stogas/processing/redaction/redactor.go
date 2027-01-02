@@ -117,7 +117,7 @@ type match struct {
 	end      int
 	entity   Entity
 	priority uint8
-	// action is ActionReplace, or one of restoring for a match that no stricter detector found.
+	// action is ActionRedact, or one of restoring for a match that no stricter detector found.
 	action Action
 	// detector is what found the match in the scanned policy: 0 for a built-in detector, or the
 	// position of a custom pattern, from 1 on, or of a list of terms after the patterns.
@@ -183,12 +183,12 @@ func (l *matchList) shift(first, offset int) {
 }
 
 // Summary counts what one walk replaced. ItemsRestored counts the placeholders of a response
-// that got their values back, and ItemsRecorded the matches of recording redactions that stayed
+// that got their values back, and ItemsFlagged the matches of flagging redactions, which stayed
 // as they were.
 type Summary struct {
 	ItemsRedacted uint32 `json:"items_redacted"`
 	ItemsRestored uint32 `json:"items_restored,omitempty"`
-	ItemsRecorded uint32 `json:"items_recorded,omitempty"`
+	ItemsFlagged  uint32 `json:"items_flagged,omitempty"`
 	DurationUS    uint32 `json:"duration_us"`
 }
 
@@ -217,8 +217,8 @@ type Redactor struct {
 	// part is the part of the exchange that the walk reads.
 	part  Part
 	items uint32
-	// recorded counts the matches of recording redactions that no other redaction changed.
-	recorded uint32
+	// flagged counts the matches of flagging redactions that no other redaction changed.
+	flagged uint32
 	// restorer numbers the values that restoring redactions replace in a request. values holds
 	// those of the request that a response answers, and restored counts the ones it put back.
 	restorer *Restorer
@@ -326,7 +326,7 @@ func (r *Redactor) Summary() *Summary {
 	if r == nil || !r.policy.Enabled() && r.values == nil {
 		return nil
 	}
-	return &Summary{ItemsRedacted: r.items, ItemsRestored: r.restored, ItemsRecorded: r.recorded, DurationUS: processing.Microseconds(r.duration - r.hiddenTime)}
+	return &Summary{ItemsRedacted: r.items, ItemsRestored: r.restored, ItemsFlagged: r.flagged, DurationUS: processing.Microseconds(r.duration - r.hiddenTime)}
 }
 
 // InputTextBytes counts decoded UTF-8 text after transformation. It uses the
@@ -489,7 +489,7 @@ func growth(matches []match) int {
 	bytes := 0
 	for _, found := range matches {
 		bytes += len(found.placeholder()) - (found.end - found.start)
-		if found.action != ActionReplace {
+		if found.action != ActionRedact {
 			bytes += number
 		}
 	}
@@ -508,7 +508,7 @@ func matchesOfName(name []byte, matches []match) []match {
 	whole.start, whole.end = 0, len(name)
 	for _, found := range matches {
 		length += len(found.placeholder()) - len("<>") - utf8.RuneCount(name[found.start:found.end])
-		if found.action != ActionReplace {
+		if found.action != ActionRedact {
 			length += number
 		}
 		if found.action < whole.action {
@@ -533,11 +533,11 @@ func (r *Redactor) reads() bool {
 
 // find returns the matches of a text that the redactions of the current part replace, in order and
 // without an overlap. A match of a refusing redaction returns a RefusedError. find also counts the
-// matches that a recording redaction finds and no other replaces.
+// matches that a flagging redaction finds and no other replaces.
 func (r *Redactor) find(source []byte) ([]match, error) {
 	r.textBytes += uint64(len(source))
 	text := r.newScan(source)
-	refusing := r.policy.at(r.part, ActionRefuse)
+	refusing := r.policy.at(r.part, ActionBlock)
 	if refused, err := r.scan(refusing, text); err != nil {
 		return nil, err
 	} else if len(refused) > 0 {
@@ -547,7 +547,7 @@ func (r *Redactor) find(source []byte) ([]match, error) {
 		}
 		return nil, &RefusedError{placeholder: refused[0].placeholder(), Settings: settings}
 	}
-	matches, err := r.scan(r.policy.at(r.part, ActionReplace), text)
+	matches, err := r.scan(r.policy.at(r.part, ActionRedact), text)
 	if err != nil {
 		return nil, err
 	}
@@ -561,11 +561,11 @@ func (r *Redactor) find(source []byte) ([]match, error) {
 		}
 		matches = joinMatches(matches, restorable)
 	}
-	recorded, err := r.scan(r.policy.at(r.part, ActionRecord), text)
+	flagged, err := r.scan(r.policy.at(r.part, ActionFlag), text)
 	if err != nil {
 		return nil, err
 	}
-	r.recorded = saturatingAdd(r.recorded, unchangedMatches(recorded, matches))
+	r.flagged = saturatingAdd(r.flagged, unchangedMatches(flagged, matches))
 	return matches, nil
 }
 
@@ -583,7 +583,7 @@ func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]by
 		}
 		r.items++
 		name := found.placeholder()
-		if found.action != ActionReplace {
+		if found.action != ActionRedact {
 			var err error
 			if name, err = r.numbered(name, text[from:to], found.action == actionRestoreKept); err != nil {
 				return nil, err
@@ -597,11 +597,11 @@ func (r *Redactor) fill(out, text []byte, start, end int, matches []match) ([]by
 	return append(out, text[position:end]...), nil
 }
 
-// unchangedMatches counts the recorded matches that no changed match overlaps. Both lists are
+// unchangedMatches counts the flagged matches that no changed match overlaps. Both lists are
 // in order and hold no overlap of their own.
-func unchangedMatches(recorded, changed []match) uint32 {
+func unchangedMatches(flagged, changed []match) uint32 {
 	count, next := uint32(0), 0
-	for _, found := range recorded {
+	for _, found := range flagged {
 		for next < len(changed) && changed[next].end <= found.start {
 			next++
 		}

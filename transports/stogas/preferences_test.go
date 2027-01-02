@@ -142,8 +142,8 @@ func TestEveryDeploymentChecksTheFormOfAPreference(t *testing.T) {
 		{"a cache mark in a tool's result", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"a","name":"look","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":[{"type":"input_text","text":"x","cache_control":{"type":"ephemeral","ttl":"24h"}}]}]}`, "Invalid value: '24h'. Supported values are: '5m' and '1h'."},
 		{"cache options for Claude", "/v1/responses", `{"model":"deployment:anthropic-claude-sonnet-4-6","input":"hi","prompt_cache_options":{"ttl":"1h"}}`, "Invalid value: '1h'. Supported values are: '30m' and '12h'."},
 		{"top_k for an OpenAI model", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","top_k":"many"}`, "Invalid type for 'top_k': expected an integer, but got a string instead."},
-		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "stop_sequences conflicts with stop"},
-		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "reasoning.max_tokens conflicts with reasoning.effort"},
+		{"both names of stop sequences", "/v1/chat/completions", `{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"stop":["A"],"stop_sequences":["B"]}`, "'stop' and 'stop_sequences' have different values. Send only one of them."},
+		{"a reasoning budget beside an effort", "/v1/responses", `{"model":"provider:openai gpt-5.5","input":"hi","reasoning":{"effort":"low","max_tokens":2000}}`, "Send either 'reasoning.max_tokens' or 'reasoning.effort', not both."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if err := requestCheckError(t, test.path, test.body); err == nil || !strings.Contains(err.Error(), test.want) {
@@ -160,13 +160,13 @@ func TestAControlMayStandUnderTwoNames(t *testing.T) {
 	const luna, haiku = "openai-gpt-6-luna", "anthropic-claude-haiku-4-5"
 	prompts := map[string]string{responses: `"input":"hi"`, chat: `"messages":[{"role":"user","content":"hi"}]`}
 	for _, test := range []struct{ path, deployment, first, second, different, null, message, param string }{
-		{chat, haiku, `"stop":["a"]`, `"stop_sequences":["a"]`, `"stop_sequences":["b"]`, `"stop_sequences":null`, "stop_sequences conflicts with stop", "stop_sequences"},
-		{chat, haiku, `"stop":"a"`, `"stop_sequences":["a"]`, `"stop_sequences":["a","b"]`, `"stop_sequences":null`, "stop_sequences conflicts with stop", "stop_sequences"},
-		{chat, luna, `"max_completion_tokens":64`, `"max_tokens":64`, `"max_tokens":65`, `"max_tokens":null`, "max_tokens conflicts with max_completion_tokens", "max_tokens"},
-		{chat, luna, `"reasoning":{"effort":"low"}`, `"reasoning_effort":"low"`, `"reasoning_effort":"high"`, `"reasoning_effort":null`, "reasoning_effort conflicts with reasoning.effort", "reasoning_effort"},
-		{chat, haiku, `"reasoning":{"max_tokens":2048}`, `"reasoning_max_tokens":2048`, `"reasoning_max_tokens":4096`, `"reasoning_max_tokens":null`, "reasoning_max_tokens conflicts with reasoning.max_tokens", "reasoning_max_tokens"},
-		{chat, haiku, `"reasoning":{"max_tokens":2048,"display":"omitted"}`, `"reasoning_display":"omitted"`, `"reasoning_display":"summarized"`, `"reasoning_display":null`, "reasoning_display conflicts with reasoning.display", "reasoning_display"},
-		{responses, luna, `"reasoning":{"effort":"low"}`, `"reasoning.effort":"low"`, `"reasoning.effort":"high"`, `"reasoning.effort":null`, "reasoning.effort conflicts with effort in reasoning", "reasoning.effort"},
+		{chat, haiku, `"stop":["a"]`, `"stop_sequences":["a"]`, `"stop_sequences":["b"]`, `"stop_sequences":null`, "'stop' and 'stop_sequences' have different values. Send only one of them.", "stop_sequences"},
+		{chat, haiku, `"stop":"a"`, `"stop_sequences":["a"]`, `"stop_sequences":["a","b"]`, `"stop_sequences":null`, "'stop' and 'stop_sequences' have different values. Send only one of them.", "stop_sequences"},
+		{chat, luna, `"max_completion_tokens":64`, `"max_tokens":64`, `"max_tokens":65`, `"max_tokens":null`, "'max_tokens' and 'max_completion_tokens' have different values. Send only one of them.", "max_tokens"},
+		{chat, luna, `"reasoning":{"effort":"low"}`, `"reasoning_effort":"low"`, `"reasoning_effort":"high"`, `"reasoning_effort":null`, "'reasoning_effort' and 'reasoning.effort' have different values. Send only one of them.", "reasoning_effort"},
+		{chat, haiku, `"reasoning":{"max_tokens":2048}`, `"reasoning_max_tokens":2048`, `"reasoning_max_tokens":4096`, `"reasoning_max_tokens":null`, "'reasoning_max_tokens' and 'reasoning.max_tokens' have different values. Send only one of them.", "reasoning_max_tokens"},
+		{chat, haiku, `"reasoning":{"max_tokens":2048,"display":"omitted"}`, `"reasoning_display":"omitted"`, `"reasoning_display":"summarized"`, `"reasoning_display":null`, "'reasoning_display' and 'reasoning.display' have different values. Send only one of them.", "reasoning_display"},
+		{responses, luna, `"reasoning":{"effort":"low"}`, `"reasoning.effort":"low"`, `"reasoning.effort":"high"`, `"reasoning.effort":null`, "'reasoning.effort' and 'effort' in 'reasoning' have different values. Send only one of them.", "reasoning.effort"},
 	} {
 		sent := func(fields ...string) (any, error) {
 			var request map[string]any
@@ -192,7 +192,7 @@ func TestAControlMayStandUnderTwoNames(t *testing.T) {
 		}
 	}
 	// The former name of a member stands in the same object.
-	for summary, want := range map[string]string{`"summary":"auto","generate_summary":"auto"`: "", `"summary":"auto","generate_summary":"concise"`: "reasoning.generate_summary conflicts with reasoning.summary"} {
+	for summary, want := range map[string]string{`"summary":"auto","generate_summary":"auto"`: "", `"summary":"auto","generate_summary":"concise"`: "'reasoning.generate_summary' and 'reasoning.summary' have different values. Send only one of them."} {
 		err := requestCheckError(t, responses, `{"model":"deployment:`+luna+`","input":"hi","reasoning":{`+summary+`}}`)
 		if (err == nil) != (want == "") || err != nil && err.Error() != want {
 			t.Errorf("%s: %v, want %q", summary, err, want)

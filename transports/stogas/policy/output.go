@@ -24,8 +24,8 @@ type Output struct {
 
 // The values of OnExceed. The first is the default.
 const (
-	OnExceedLower  = "lower"
-	OnExceedRefuse = "refuse"
+	OnExceedCap   = "cap"
+	OnExceedBlock = "block"
 )
 
 // maxOutputTokens is the largest integer that JSON holds exactly in every language.
@@ -39,8 +39,8 @@ func (c *Config) OutputCaps() *Output {
 	return c.Output
 }
 
-// Refuses reports whether a request that asks for more than a cap gets an error instead of the cap.
-func (o *Output) Refuses() bool { return o != nil && o.OnExceed == OnExceedRefuse }
+// Blocks reports whether a request that asks for more than a cap gets an error instead of the cap.
+func (o *Output) Blocks() bool { return o != nil && o.OnExceed == OnExceedBlock }
 
 // MaxTokensOrigin locates the policy that sets the composed output.maxTokens.
 func (c *Config) MaxTokensOrigin() (Origin, bool) {
@@ -69,7 +69,7 @@ func (o *Output) validate() error {
 	}
 	return cmp.Or(
 		setting.Choice("maxReasoningEffort", o.MaxReasoningEffort, ReasoningEfforts...),
-		setting.Choice("onExceed", o.OnExceed, OnExceedLower, OnExceedRefuse),
+		setting.Choice("onExceed", o.OnExceed, OnExceedCap, OnExceedBlock),
 	)
 }
 
@@ -90,7 +90,7 @@ func (o *Output) combine(other *Output, units Permission) *Output {
 		(combined.MaxReasoningEffort == "" || slices.Index(ReasoningEfforts, effort) < slices.Index(ReasoningEfforts, combined.MaxReasoningEffort)) {
 		combined.MaxReasoningEffort = effort
 	}
-	if mode := other.OnExceed; units&permissionOnExceed != 0 && mode != "" && combined.OnExceed != OnExceedRefuse {
+	if mode := other.OnExceed; units&permissionOnExceed != 0 && mode != "" && combined.OnExceed != OnExceedBlock {
 		combined.OnExceed = mode
 	}
 	if combined == (Output{}) {

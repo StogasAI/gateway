@@ -31,9 +31,9 @@ const (
 	azureDeploymentsPageLimit = 1 << 20
 	azureDeploymentsPages     = 10
 
-	azureAppRefused          = "Azure refused this application at the endpoint. Give it the Foundry User role on the resource, and allow access from all networks."
+	azureAppRefused          = "Azure denied access to this application. Give it the Foundry User role on the resource, and allow access from all networks."
 	azureDeploymentsUnlisted = "Azure did not list the deployments at this endpoint."
-	azureDeploymentsCut      = "Azure listed more deployments than a credential holds, so the list shows the first 1,000."
+	azureDeploymentsCut      = "Azure has more deployments than a credential can hold. The list shows the first 1,000."
 )
 
 // AzureListedDeployment is a deployment as Azure lists it. Version, Format and SKU are nil in the

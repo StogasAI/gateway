@@ -165,9 +165,9 @@ func TestProbeStoredByokSealsOnlyASecretThatItsProviderAccepts(t *testing.T) {
 		secret, want string
 		target       *billing.CloudTarget
 	}{
-		"aws":          {"not json", "The secret is not a valid AWS credential", awsTarget},
-		"google-cloud": {notRSA, "The secret is not a valid Google Cloud credential", googleTarget},
-		"openai":       {"sk stored", "The secret is not a valid OpenAI API key", nil},
+		"aws":          {"not json", "The secret is not a valid AWS credential.", awsTarget},
+		"google-cloud": {notRSA, "The secret is not a valid Google Cloud credential.", googleTarget},
+		"openai":       {"sk stored", "The secret is not a valid OpenAI API key.", nil},
 	} {
 		got, err := probeStoredByok(ctx, opener, checker, storedTestGrant(provider, billing.StoredByokProbe), StoredByokProbeRequest{Secret: test.secret, Target: test.target})
 		if err != nil || got.Outcome != storedByokRejected || got.Message == nil || *got.Message != test.want || got.EncryptedSecret != "" {
@@ -234,7 +234,7 @@ func TestProbeStoredByokReadsTheAzureResource(t *testing.T) {
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrCredential}, 200, `{"outcome":"rejected","message":"` + azureAppRejected + `"}`},
 		{storedTestApp, &fakeAzureSignIn{err: azureauth.ErrUnavailable}, 200, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
 		{`{"apiKey":"azure-api-key","schema":"stogas.azure-byok.v1"}`, nil, 503, `{"outcome":"unavailable","message":"` + byokUnavailable("azure") + `"}`},
-		{`{"clientId":"x"}`, &fakeAzureSignIn{}, 200, `{"outcome":"rejected","message":"The secret is not a valid Azure credential"}`},
+		{`{"clientId":"x"}`, &fakeAzureSignIn{}, 200, `{"outcome":"rejected","message":"The secret is not a valid Azure credential."}`},
 	} {
 		status = test.status
 		checker := newTestByokChecker(server, nil, time.Now())

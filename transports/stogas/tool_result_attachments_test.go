@@ -231,9 +231,9 @@ func TestToolResultAttachmentsReachModelsThatReadThemFromTheUserAlone(t *testing
 
 	// A model that reads no image, file or sound from the user reads none of a tool's.
 	for deployment, want := range map[string]string{
-		"azure-deepseek-v4-flash-0423": "input[1].output[0] image input is not supported by",
-		"azure-kimi-k3.1-pro":          "input[1].output[1] documents are not supported by",
-		"anthropic-claude-haiku-5-5":   "input[1].output[2] audio input is not supported by",
+		"azure-deepseek-v4-flash-0423": "input[1].output[0]: image input is not supported by",
+		"azure-kimi-k3.1-pro":          "input[1].output[1]: documents are not supported by",
+		"anthropic-claude-haiku-5-5":   "input[1].output[2]: audio input is not supported by",
 	} {
 		body := `{"model":"deployment:` + deployment + `","input":[` + fmt.Sprintf(call, picture+","+file+`,{"type":"input_audio","audio_url":"data:audio/wav;base64,UklGRiQAAABXQVZF"}`) + `]}`
 		if err := requestCheckError(t, responsesPath, body); err == nil || !strings.HasPrefix(err.Error(), want) {
@@ -335,7 +335,7 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	if sent, _, _ := providerBody(t, "/v1/chat/completions", chat); !sameJSON(t, []byte(gjson.GetBytes(sent["input"], "2.output").Raw), []byte(spoken.Raw)) {
 		t.Errorf("a Chat Completions client's audio became %.600s", gjson.GetBytes(sent["input"], "2").Raw)
 	}
-	const unheard = "messages[2].content[0] audio input is not supported by"
+	const unheard = "messages[2].content[0]: audio input is not supported by"
 	if err := requestCheckError(t, "/v1/chat/completions", strings.Replace(chat, `astra"`, `astra route:openai-chat-completions"`, 1)); err == nil || !strings.HasPrefix(err.Error(), unheard) {
 		t.Errorf("OpenAI's Chat Completions: %v, want %q", err, unheard)
 	}
@@ -359,8 +359,8 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 	}
 
 	for policy, want := range map[string]string{
-		`{"redaction":{"customPattern":"hello"}}`:                       "input[2].output[1] is an attachment, which redaction cannot check",
-		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "input[2].output[1] is audio/wav, which input.mediaTypes refuses",
+		`{"redaction":{"customPattern":"hello"}}`:                       "'input[2].output[1]' is an attachment, which redaction cannot check.",
+		`{"input":{"mediaTypes":{"allow":["text/plain"]}}}`:             "'input[2].output[1]' is audio/wav, which input.mediaTypes does not allow.",
 		`{"input":{"mediaTypes":{"allow":["text/plain","audio/wav"]}}}`: "",
 	} {
 		_, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/responses", Policy: organizationPolicy(t, policy), Body: []byte(client(t, "text and audio", "deployment:openai-gpt-6.3-astra"))})
@@ -373,11 +373,11 @@ func TestToolResultAudioReachesTheModelsThatHearIt(t *testing.T) {
 		t.Fatalf("OpenAI answered %d for a model that hears no audio", status)
 	}
 	for model, want := range map[string]string{
-		"deployment:openai-gpt-6-luna":           "input[2].output[1] audio input is not supported by",
-		"deployment:azure-gpt-6.3-astra":         "input[2].output[1] audio input is not supported by",
-		"deployment:anthropic-claude-haiku-5-5":  "input[2].output[1] audio input is not supported by",
-		"deployment:google-cloud-muse-ember-1.1": "input[2].output[1] audio input is not supported by",
-		"deployment:google-cloud-grok-4.7":       "input[2].output[1] audio input is not supported by",
+		"deployment:openai-gpt-6-luna":           "input[2].output[1]: audio input is not supported by",
+		"deployment:azure-gpt-6.3-astra":         "input[2].output[1]: audio input is not supported by",
+		"deployment:anthropic-claude-haiku-5-5":  "input[2].output[1]: audio input is not supported by",
+		"deployment:google-cloud-muse-ember-1.1": "input[2].output[1]: audio input is not supported by",
+		"deployment:google-cloud-grok-4.7":       "input[2].output[1]: audio input is not supported by",
 	} {
 		if err := requestCheckError(t, "/v1/responses", client(t, "text and audio", model)); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", model, err, want)

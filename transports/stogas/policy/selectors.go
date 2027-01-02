@@ -80,7 +80,7 @@ func ParseSelector(text string) ([]Term, error) {
 		}
 		for _, kind := range kinds {
 			if slices.Contains(named, kind) {
-				return nil, fmt.Errorf("%q names more than one %s. Name one.", text, kind)
+				return nil, fmt.Errorf("%q has more than one %s. Use only one.", text, kind)
 			}
 		}
 		named = append(named, kinds...)
@@ -95,7 +95,7 @@ func parseTerm(word string) (Term, error) {
 			return Term{}, noTerm(word)
 		}
 		if kind = strings.ToLower(kind); !slices.Contains(SelectionKinds[:], kind) {
-			return Term{}, fmt.Errorf("Unknown kind %q in %q. Use %s, as in provider:azure.", kind, word, setting.Values(SelectionKinds[:]))
+			return Term{}, fmt.Errorf(`Unknown kind %q in %q. Use %s, as in "provider:azure".`, kind, word, setting.Values(SelectionKinds[:]))
 		}
 		return Term{Kind: kind, ID: id}, nil
 	}
@@ -110,7 +110,7 @@ func parseTerm(word string) (Term, error) {
 }
 
 func noTerm(word string) error {
-	return fmt.Errorf("%q names nothing in the catalog. Write it like openai/gpt-5.5 or provider:azure.", word)
+	return fmt.Errorf(`%q is not valid. Use a form such as "openai/gpt-5.5" or "provider:azure".`, word)
 }
 
 // Selection is what a selector names once a catalog has read its names: the ID of one record of a
@@ -293,11 +293,11 @@ func selectorEntry(entry string) string {
 		return strings.TrimSuffix(err.Error(), ".")
 	}
 	if len(terms) == 0 {
-		return `Name a model, or a part of the catalog such as "provider:azure"`
+		return `Use a form such as "openai/gpt-5.5" or "provider:azure"`
 	}
 	for _, term := range terms {
 		if term.Kind == SelectionKinds[ModelKind] && term.Author == "" && strings.EqualFold(term.ID, AutoModel) {
-			return `"auto" is not a model. Name one, or a part of the catalog such as "provider:azure"`
+			return `"auto" does not work here. Use a form such as "openai/gpt-5.5" or "provider:azure"`
 		}
 		if strings.Contains(term.ID, "*") {
 			return `"*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group`

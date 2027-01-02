@@ -15,8 +15,8 @@ import (
 // it would bill for a reply that nobody asked for. OpenAI's Chat Completions and Azure refuse the field by
 // name, whether true or false (captures openai/prompt-cache-prewarm and azure/prompt-cache-prewarm).
 func TestPromptCachePrewarmNeverRunsAsAnOrdinaryRequest(t *testing.T) {
-	const refused = "prompt_cache_options.prewarm is not supported on deployment "
-	const way = ". Remove it or choose another deployment."
+	const refused = "'prompt_cache_options.prewarm' is not supported on deployment "
+	const way = ". Remove it, or choose another deployment."
 	for _, item := range []struct {
 		name, path, model, options, want, err string
 	}{

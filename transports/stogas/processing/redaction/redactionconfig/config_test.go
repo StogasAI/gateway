@@ -29,7 +29,7 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 	}{
 		{"presets", []string{
 			`{"presets":["phone_number","email_address"]}`,
-			`{"presets":["email_address","phone_number"],"parts":["request"],"action":"replace","exports":"replace"}`,
+			`{"presets":["email_address","phone_number"],"parts":["request"],"action":"redact","exports":"redact"}`,
 			`{"presets":["email_address","phone_number"],"parts":["tools","user","system","tool_results","assistant"]}`,
 		}, `{"presets":["email_address","phone_number"]}`},
 		{"parts", []string{
@@ -43,15 +43,15 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 		}, `{"presets":[],"literals":[{"text":"Aurora","ignoreCase":false,"wholeWord":true,"fuzzy":false},{"text":"Kestrel","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}`},
 		{"exceptions", []string{
 			`{"presets":["email_address"],"exceptions":{"customPattern":".+@contoso[.]com","literals":[{"values":["b@x.io","a@x.io"]}]}}`,
-			`{"exceptions":{"literals":[{"values":["a@x.io"],"wholeWord":true},{"values":["b@x.io"]}],"customPattern":".+@contoso[.]com"},"presets":["email_address"],"action":"replace"}`,
+			`{"exceptions":{"literals":[{"values":["a@x.io"],"wholeWord":true},{"values":["b@x.io"]}],"customPattern":".+@contoso[.]com"},"presets":["email_address"],"action":"redact"}`,
 		}, `{"presets":["email_address"],"exceptions":{"customPatterns":[".+@contoso[.]com"],"literals":[{"text":"a@x.io","ignoreCase":false,"wholeWord":true,"fuzzy":false},{"text":"b@x.io","ignoreCase":false,"wholeWord":true,"fuzzy":false}]}}`},
 		{"placeholder", []string{
 			`{"customPattern":"x+","placeholder":"EMPLOYEE_ID"}`,
-			`{"placeholder":"EMPLOYEE_ID","customPattern":"x+","action":"replace"}`,
+			`{"placeholder":"EMPLOYEE_ID","customPattern":"x+","action":"redact"}`,
 		}, `{"customPatterns":["x+"],"presets":[],"placeholder":"EMPLOYEE_ID"}`},
 		{"exports", []string{
 			`{"presets":["email_address"],"exports":"keep"}`,
-			`{"exports":"keep","presets":["email_address"],"action":"replace"}`,
+			`{"exports":"keep","presets":["email_address"],"action":"redact"}`,
 		}, `{"presets":["email_address"],"exports":"keep"}`},
 		{"nothing", []string{`{}`}, `{"presets":[]}`},
 	} {
@@ -74,7 +74,7 @@ func TestEqualRedactionsHaveOneSpelling(t *testing.T) {
 	for _, source := range []string{
 		`{}`,
 		`{"presets":["email_address"]}`,
-		`{"presets":["email_address"],"action":"refuse"}`,
+		`{"presets":["email_address"],"action":"block"}`,
 		`{"presets":["email_address"],"action":"restore"}`,
 		`{"presets":["email_address"],"exports":"keep"}`,
 		`{"presets":["email_address"],"action":"restore","exports":"keep"}`,
@@ -111,7 +111,7 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 			`"bank_identifiers" | "national_identifiers" | "health_identifiers" | "hidden_characters"`
 		part   = `parts.0: Use "request" | "system" | "user" | "assistant" | "tool_results" | "tools" | "response"`
 		unused = `placeholder: Add "customPattern" or "literals", whose matches get this placeholder`
-		kept   = `exports: Remove this. It works only with the actions "replace" and "restore"`
+		kept   = `exports: Remove this. It works only with the actions "redact" and "restore"`
 		fuzzy  = `literals.0.values.1: "fuzzy" needs 8 to 64 ASCII characters that start and end with a letter, a digit or "_"`
 	)
 	values := func(count int) string { return `["` + strings.Repeat(`x","`, count-1) + `x"]` }
@@ -132,20 +132,20 @@ func TestAMistakeInARedactionIsRefused(t *testing.T) {
 		`{"presets":["email_address"],"parts":["reply"]}`:                                        part,
 		`{"presets":["email_address"],"parts":["user","user"]}`:                                  `parts.1` + once,
 		`{"presets":["email_address"],"parts":["request","user"]}`:                               `parts.1: "request" already includes "user". Remove one of them`,
-		`{"presets":["email_address"],"action":"hide"}`:                                          `action: Use "replace" | "restore" | "refuse" | "record"`,
+		`{"presets":["email_address"],"action":"hide"}`:                                          `action: Use "redact" | "restore" | "block" | "flag"`,
 		`{"presets":["email_address"],"parts":["request","response"],"action":"restore"}`:        `parts: Remove "response". "restore" works only on requests`,
-		`{"presets":["email_address"],"exports":"original"}`:                                     `exports: Use "replace" | "keep"`,
-		`{"presets":["email_address"],"action":"refuse","exports":"keep"}`:                       kept,
-		`{"presets":["email_address"],"action":"record","exports":"replace"}`:                    kept,
+		`{"presets":["email_address"],"exports":"original"}`:                                     `exports: Use "redact" | "keep"`,
+		`{"presets":["email_address"],"action":"block","exports":"keep"}`:                        kept,
+		`{"presets":["email_address"],"action":"flag","exports":"redact"}`:                       kept,
 		`{"presets":["email_address"],"placeholder":"EMAIL"}`:                                    unused,
 		`{"customPattern":"x+","placeholder":"employee"}`:                                        `placeholder: Use up to 32 capital letters, with "_" between words, such as EMPLOYEE_ID`,
-		`{"action":"refuse"}`:                                        none,
-		`{"parts":["user"]}`:                                         none,
-		`{"exports":"keep"}`:                                         none,
-		`{"exceptions":{"customPattern":"x+"}}`:                      none,
-		`{"presets":["email_address"],"exceptions":{}}`:              `exceptions: Add at least one of "customPattern" | "literals"`,
-		`{"presets":["email_address"],"exceptions":{"literals":[]}}`: `exceptions.literals` + some,
-		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`:                   `exceptions.literals.0.values.0: Write a visible character`,
+		`{"action":"block"}`:                                                         none,
+		`{"parts":["user"]}`:                                                         none,
+		`{"exports":"keep"}`:                                                         none,
+		`{"exceptions":{"customPattern":"x+"}}`:                                      none,
+		`{"presets":["email_address"],"exceptions":{}}`:                              `exceptions: Add at least one of "customPattern" | "literals"`,
+		`{"presets":["email_address"],"exceptions":{"literals":[]}}`:                 `exceptions.literals` + some,
+		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[" "]}]}}`: `exceptions.literals.0.values.0: Write a visible character`,
 		`{"presets":["email_address"],"exceptions":{"literals":[{"values":[]}],"customPattern":"x+"}}`: `exceptions.literals.0.values` + some,
 	} {
 		config, err := read[Source](t, source).Config()
@@ -160,10 +160,10 @@ func TestWhatARedactionChangesAndRefuses(t *testing.T) {
 	for source, want := range map[string]struct{ request, response, refuses bool }{
 		`{}`:                            {},
 		`{"presets":["email_address"]}`: {request: true},
-		`{"presets":["email_address"],"parts":["tools"],"action":"restore"}`:             {request: true},
-		`{"presets":["email_address"],"parts":["response"]}`:                             {response: true},
-		`{"presets":["email_address"],"parts":["request","response"],"action":"refuse"}`: {request: true, response: true, refuses: true},
-		`{"presets":["email_address"],"parts":["request","response"],"action":"record"}`: {},
+		`{"presets":["email_address"],"parts":["tools"],"action":"restore"}`:            {request: true},
+		`{"presets":["email_address"],"parts":["response"]}`:                            {response: true},
+		`{"presets":["email_address"],"parts":["request","response"],"action":"block"}`: {request: true, response: true, refuses: true},
+		`{"presets":["email_address"],"parts":["request","response"],"action":"flag"}`:  {},
 	} {
 		config, err := read[Source](t, source).Config()
 		if err != nil {
@@ -175,11 +175,11 @@ func TestWhatARedactionChangesAndRefuses(t *testing.T) {
 		if got := config.Changes(redaction.PartsOf(redaction.PartResponse)); got != want.response {
 			t.Errorf("%s changes the response: %v", source, got)
 		}
-		if config.Refuses() != want.refuses {
-			t.Errorf("%s refuses: %v", source, config.Refuses())
+		if config.Blocks() != want.refuses {
+			t.Errorf("%s blocks: %v", source, config.Blocks())
 		}
 	}
-	if none := (*Config)(nil); none.Changes(redaction.RequestParts) || none.Refuses() {
+	if none := (*Config)(nil); none.Changes(redaction.RequestParts) || none.Blocks() {
 		t.Error("no redaction changes or refuses something")
 	}
 }

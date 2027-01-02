@@ -80,24 +80,24 @@ func TestResponsesPolicyAcceptsRemoteMCP(t *testing.T) {
 func TestResponsesPolicyRefusesUnsupportedRemoteMCP(t *testing.T) {
 	for _, item := range []struct{ name, body, want string }{
 		// A server that no policy can name would pass every rule that denies servers by name.
-		{"no server", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki"}]}`, "tools[0] must name its server by server_url, connector_id or tunnel_id"},
-		{"a path another reader resolves", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/allowed/../denied"}]}`, "tools[0].server_url must be an https URL with a plain host and path, without a user name, space, backslash, dot segment, "},
-		{"an unnamed URL beside a connector", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail","server_url":"https://mcp.example.com\\@evil.example/"}]}`, "tools[0].server_url must be an https URL"},
-		{"a connector ID that is no ID", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail#*"}]}`, "tools[0].connector_id must hold only letters, digits, "},
+		{"no server", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki"}]}`, "'tools[0]' needs 'server_url', 'connector_id' or 'tunnel_id'."},
+		{"a path another reader resolves", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com/allowed/../denied"}]}`, "'tools[0].server_url' must be an https URL with a plain host and path, without a user name, space, backslash, dot segment, "},
+		{"an unnamed URL beside a connector", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail","server_url":"https://mcp.example.com\\@evil.example/"}]}`, "'tools[0].server_url' must be an https URL"},
+		{"a connector ID that is no ID", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","connector_id":"connector_gmail#*"}]}`, "'tools[0].connector_id' can have only letters, digits, "},
 		{"header values", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","headers":{"X":1}}]}`, "Invalid type for 'tools[0].headers.X': expected a string, but got an integer instead."},
 		{"approval list", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","require_approval":{"never":["search"]}}]}`, "Invalid type for 'tools[0].require_approval.never': expected an object, but got an array instead."},
 		{"deferred loading that is not a boolean", `{"model":"provider:openai gpt-5.5","input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","defer_loading":"yes"},{"type":"tool_search"}]}`, "Invalid type for 'tools[0].defer_loading': expected a boolean, but got a string instead."},
-		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "approves a call to an MCP server that tools does not declare"},
+		{"approval for an undeclared server", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"docs","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`, "' is for an MCP server that is not in 'tools'."},
 		{"approval without a decision", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"ask","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1"}]}`, "Missing required parameter: 'input[2].approve'."},
 		{"an image as an earlier result", `{"model":"provider:openai gpt-5.5","tools":[` + mcpServerTool + `],"input":[{"role":"user","content":"hi"},{"type":"mcp_call","id":"mcp_1","server_label":"wiki","name":"ask","arguments":"{}","output":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]}`, "Invalid value: 'input_image'. Supported values are: 'input_text' and 'output_text'."},
 		{"replayed item without a deployment that runs MCP", `{"model":"deployment:aws-claude-haiku-5-5","input":[{"role":"user","content":"hi"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
-			"input[1].type is not supported on deployment aws-claude-haiku-5-5."},
+			"'input[1].type' is not supported on deployment aws-claude-haiku-5-5."},
 		// The request's policies read the tools that allowed_tools names, so an approval cannot let
 		// another run.
 		{"approval of a tool that allowed_tools leaves out", `{"model":"provider:openai gpt-5.5","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":["search"]}],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"delete","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
-			"approves a call to a tool that allowed_tools leaves out"},
+			"' is for a tool that is not in 'allowed_tools'."},
 		{"approval of a tool that the filter leaves out", `{"model":"provider:openai gpt-5.5","tools":[{"type":"mcp","server_label":"wiki","server_url":"https://mcp.example.com","allowed_tools":{"tool_names":["search"]}}],"input":[{"role":"user","content":"hi"},{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"delete","arguments":"{}"},{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}]}`,
-			"approves a call to a tool that allowed_tools leaves out"},
+			"' is for a tool that is not in 'allowed_tools'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, item.body)
@@ -1282,10 +1282,10 @@ func TestClaudeResponsesMCPRequests(t *testing.T) {
 	}
 	for _, item := range []struct{ name, body, want string }{
 		// Claude's tool_choice names no MCP server.
-		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."},
-		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "input[2].type is not supported on deployment anthropic-claude-haiku-5-5."},
-		{"a deferred call of an undeclared server", request(wiki+`,`+weather, strings.Replace(clientCall, `"server_label":"wiki"`, `"server_label":"docs"`, 1)), "runs a call to an MCP server that tools does not declare"},
-		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "runs a call to a tool that allowed_tools leaves out"},
+		{"a forced server", `{` + model + `,"input":"hi","tools":[` + wiki + `],"tool_choice":{"type":"mcp","server_label":"wiki"}}`, "'tool_choice.type' is not supported on deployment anthropic-claude-haiku-5-5."},
+		{"a replayed approval", request(wiki, `{"type":"mcp_approval_request","id":"mcpr_1","server_label":"wiki","name":"search","arguments":"{}"}`, `{"type":"mcp_approval_response","approval_request_id":"mcpr_1","approve":true}`), "'input[2].type' is not supported on deployment anthropic-claude-haiku-5-5."},
+		{"a deferred call of an undeclared server", request(wiki+`,`+weather, strings.Replace(clientCall, `"server_label":"wiki"`, `"server_label":"docs"`, 1)), "'input[2]' is for an MCP server that is not in 'tools'."},
+		{"a deferred call of a tool that allowed_tools leaves out", request(wiki+`,`+weather, strings.Replace(clientCall, `"name":"search"`, `"name":"delete"`, 1)), "'input[2]' is for a tool that is not in 'allowed_tools'."},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			err := validateResolvedResponses(t, item.body)

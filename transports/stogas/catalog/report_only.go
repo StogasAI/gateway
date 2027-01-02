@@ -7,14 +7,14 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
-// reportOnlyRefusal is a report-only rule that would have removed a candidate, with the code of the
+// reportOnlyRule is a report-only rule that would have removed a candidate, with the code of the
 // refusal.
-type reportOnlyRefusal struct {
+type reportOnlyRule struct {
 	origin policy.Origin
 	code   string
 }
 
-// reportOnlyRefusals returns the report-only rules of a candidate's policies that would have removed it,
+// reportOnlyRules returns the report-only rules of a candidate's policies that would have removed it,
 // each with the code of the refusal that its settings give, and those of them whose expression
 // failed. They run the checks that the candidate's own policies passed, in the same order, with a
 // CEL budget of their own, so a report rule never changes what the request's policies decide. An
@@ -22,7 +22,7 @@ type reportOnlyRefusal struct {
 // or that uses up what is left of its policy's allowance, would have refused the request, as a
 // required rule's does. The expressions that then cannot run list nothing, so the record names
 // the rule to change.
-func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, input RequestInput) (refusals, failures []reportOnlyRefusal) {
+func reportOnlyRules(rules []policy.ReportOnlyRule, values *resolvedPolicyValues, budget *policy.CELBudget, input RequestInput) (refusals, failures []reportOnlyRule) {
 	reported := *values
 	reported.context.Budget = budget
 	// A policy that is saved at two scopes gives each of its rules twice, and
@@ -41,7 +41,7 @@ func reportOnlyRefusals(rules []policy.ReportOnlyRule, values *resolvedPolicyVal
 		if outcome.code == "" {
 			continue
 		}
-		refusal := reportOnlyRefusal{rule.Origin, outcome.code}
+		refusal := reportOnlyRule{rule.Origin, outcome.code}
 		refusals = append(refusals, refusal)
 		if outcome.failed {
 			failures = append(failures, refusal)
@@ -110,42 +110,42 @@ func evaluationCode(err error) string {
 // left: a rule that only some candidates' policies hold, such as a credential's, leaves the others
 // to serve. Credentials with equal policies share a candidate, which names the first one's policy, so
 // a rule of that policy leaves the others too. Each of those keeps the refusal of the first
-// candidate, and the first billing.MaxReportOnlyRefusals are kept.
-func reportOnlyRefused(candidates []*ResolvedRequest, credentials map[*ResolvedRequest][]int) []billing.ReportOnlyRefusal {
+// candidate, and the first billing.MaxReportOnlyRules are kept.
+func reportOnlyRefused(candidates []*ResolvedRequest, credentials map[*ResolvedRequest][]int) []billing.ReportOnlyRule {
 	if len(candidates) == 0 {
 		return nil
 	}
-	var refused []billing.ReportOnlyRefusal
-	named := func(candidate *ResolvedRequest, refusals []reportOnlyRefusal) []billing.ReportOnlyRefusal {
-		list := make([]billing.ReportOnlyRefusal, len(refusals))
+	var refused []billing.ReportOnlyRule
+	named := func(candidate *ResolvedRequest, refusals []reportOnlyRule) []billing.ReportOnlyRule {
+		list := make([]billing.ReportOnlyRule, len(refusals))
 		for i, refusal := range refusals {
 			by := candidate.policy.refusedBy(refusal.origin, true)
-			list[i] = billing.ReportOnlyRefusal{Scope: by.Policy.Scope, ID: by.Policy.ID, Rule: by.Rule, Code: refusal.code}
+			list[i] = billing.ReportOnlyRule{Scope: by.Policy.Scope, ID: by.Policy.ID, Rule: by.Rule, Code: refusal.code}
 		}
 		return list
 	}
-	holds := func(list []billing.ReportOnlyRefusal, refusal billing.ReportOnlyRefusal) bool {
-		return slices.ContainsFunc(list, func(other billing.ReportOnlyRefusal) bool {
+	holds := func(list []billing.ReportOnlyRule, refusal billing.ReportOnlyRule) bool {
+		return slices.ContainsFunc(list, func(other billing.ReportOnlyRule) bool {
 			return other.Scope == refusal.Scope && other.ID == refusal.ID && other.Rule == refusal.Rule
 		})
 	}
 	for _, candidate := range candidates {
 		for _, failure := range named(candidate, candidate.reportOnlyFailures) {
-			if !holds(refused, failure) && len(refused) < billing.MaxReportOnlyRefusals {
+			if !holds(refused, failure) && len(refused) < billing.MaxReportOnlyRules {
 				refused = append(refused, failure)
 			}
 		}
 	}
-	lists := make([][]billing.ReportOnlyRefusal, len(candidates))
+	lists := make([][]billing.ReportOnlyRule, len(candidates))
 	for i, candidate := range candidates {
-		lists[i] = named(candidate, candidate.reportOnlyRefusals)
+		lists[i] = named(candidate, candidate.reportOnlyRules)
 	}
 	for _, refusal := range lists[0] {
 		every := !holds(refused, refusal)
 		for i, candidate := range candidates {
 			every = every && holds(lists[i], refusal) && (refusal.Scope != policy.CredentialScope || len(credentials[candidate]) == 1)
 		}
-		if every && len(refused) < billing.MaxReportOnlyRefusals {
+		if every && len(refused) < billing.MaxReportOnlyRules {
 			refused = append(refused, refusal)
 		}
 	}

@@ -157,9 +157,9 @@ func TestGoogleCloudRefusesWhatItDoesNotServeForOpenAIModels(t *testing.T) {
 		t.Fatalf("the plain request: %v", err)
 	}
 	for name, test := range map[string]struct{ body, want string }{
-		"stored response": {`"input":"hi","previous_response_id":"resp_1"`, "previous_response_id needs"},
-		"store":           {`"input":"hi","store":true`, "store needs"},
-		"background":      {`"input":"hi","background":true`, "background is not supported"},
+		"stored response": {`"input":"hi","previous_response_id":"resp_1"`, "'previous_response_id' works only with OpenAI's models on OpenAI or Azure."},
+		"store":           {`"input":"hi","store":true`, "'store' works only with OpenAI's models on OpenAI or Azure."},
+		"background":      {`"input":"hi","background":true`, "Unsupported parameter: 'background'."},
 		"audio":           {`"input":[{"role":"user","content":[{"type":"input_audio","audio_url":"data:audio/wav;base64,AAAA"}]}]`, "audio"},
 	} {
 		if _, err := resolveGoogleState(t, "/v1/responses", `{`+model+test.body+`}`); err == nil || !strings.Contains(err.Error(), test.want) {

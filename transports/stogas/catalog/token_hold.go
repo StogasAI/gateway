@@ -97,7 +97,7 @@ func estimateInputContent(stats inputHoldStats, limit int) (int, error) {
 		}
 		count, err := tokenizer.EstimateAtMost(text, remaining)
 		if err != nil {
-			return 0, APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Message: "Input text cannot be estimated: " + err.Error()}
+			return 0, APIError{StatusCode: 400, Type: ErrorTypeInvalidRequest, Message: "The input tokens of this request cannot be counted: " + err.Error()}
 		}
 		estimate += count
 		if limit > 0 && estimate >= limit {

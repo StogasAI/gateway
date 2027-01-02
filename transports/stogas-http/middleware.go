@@ -228,16 +228,16 @@ func (s *Server) writeBodyReadError(ctx *requestContext, err error, maxBytes int
 		message := fmt.Sprintf("The request body did not arrive within %d minutes.", serverReadTimeout/time.Minute)
 		s.writeError(ctx, http.StatusRequestTimeout, map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error", "code": "request_body_timeout"}})
 	default:
-		message := "Invalid request body"
+		message := "The request body could not be read."
 		if ctx.request.Header.Get("Content-Encoding") != "" {
-			message = "Invalid compressed request body"
+			message = "The compressed request body is invalid."
 		}
 		s.writeError(ctx, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error"}})
 	}
 }
 
 func (s *Server) writeRequestBodyTooLarge(ctx *requestContext, maxBytes int) {
-	message := fmt.Sprintf("A request body can hold at most %d MiB after decompression.", maxBytes>>20)
+	message := fmt.Sprintf("The request body is too large. The maximum is %d MiB after decompression.", maxBytes>>20)
 	s.writeError(ctx, http.StatusRequestEntityTooLarge, map[string]any{"error": map[string]any{"message": message, "type": "invalid_request_error"}})
 	stogas.RecordRefusedLimit("body_bytes", ctx.requestID)
 }

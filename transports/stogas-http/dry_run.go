@@ -18,7 +18,7 @@ const dryRunHeader = "Stogas-Dry-Run"
 
 var errDryRunHeader = catalog.APIError{
 	Code: "invalid_request", StatusCode: http.StatusBadRequest, Type: "invalid_request_error",
-	Message: "Send Stogas-Dry-Run once, as ?1 for a dry run or ?0 for a request",
+	Message: "Invalid Stogas-Dry-Run header. Send it once, as ?1 for a dry run or ?0 for a normal request.",
 }
 
 // dryRunRequested reads the Stogas-Dry-Run header.

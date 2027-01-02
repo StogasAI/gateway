@@ -30,14 +30,14 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 		"a rule that applies":     {[]string{inRule(`"when":"provider.id == 'openai'"`, `{"maxTokens":8192}`)}, 8192, "", ""},
 		"a rule that does not":    {[]string{inRule(`"when":"provider.id == 'azure'"`, `{"maxTokens":8192}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low", ""},
 
-		"a refusal beside its cap":  {[]string{output(`{"maxTokens":8192,"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
-		"a refusal under a cap":     {[]string{output(`{"maxTokens":8192}`), output(`{"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
-		"a refusal over a cap":      {[]string{output(`{"onExceed":"refuse"}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low", OnExceedRefuse},
-		"no way out of a refusal":   {[]string{output(`{"maxTokens":8192,"onExceed":"refuse"}`), output(`{"onExceed":"lower"}`)}, 8192, "", OnExceedRefuse},
-		"a refusal by default":      {[]string{inRule(`"mode":"default"`, `{"onExceed":"refuse"}`), output(`{"maxTokens":8192}`)}, 8192, "", OnExceedRefuse},
-		"a default refusal ended":   {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"onExceed":"refuse"}`), output(`{"onExceed":"lower"}`)}, 8192, "", OnExceedLower},
-		"a refusal for a provider":  {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'openai'"`, `{"onExceed":"refuse"}`)}, 8192, "", OnExceedRefuse},
-		"a refusal for another one": {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'azure'"`, `{"onExceed":"refuse"}`)}, 8192, "", ""},
+		"a refusal beside its cap":  {[]string{output(`{"maxTokens":8192,"onExceed":"block"}`)}, 8192, "", OnExceedBlock},
+		"a refusal under a cap":     {[]string{output(`{"maxTokens":8192}`), output(`{"onExceed":"block"}`)}, 8192, "", OnExceedBlock},
+		"a refusal over a cap":      {[]string{output(`{"onExceed":"block"}`), output(`{"maxReasoningEffort":"low"}`)}, 0, "low", OnExceedBlock},
+		"no way out of a refusal":   {[]string{output(`{"maxTokens":8192,"onExceed":"block"}`), output(`{"onExceed":"cap"}`)}, 8192, "", OnExceedBlock},
+		"a refusal by default":      {[]string{inRule(`"mode":"default"`, `{"onExceed":"block"}`), output(`{"maxTokens":8192}`)}, 8192, "", OnExceedBlock},
+		"a default refusal ended":   {[]string{inRule(`"mode":"default"`, `{"maxTokens":8192,"onExceed":"block"}`), output(`{"onExceed":"cap"}`)}, 8192, "", OnExceedCap},
+		"a refusal for a provider":  {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'openai'"`, `{"onExceed":"block"}`)}, 8192, "", OnExceedBlock},
+		"a refusal for another one": {[]string{output(`{"maxTokens":8192}`), inRule(`"when":"provider.id == 'azure'"`, `{"onExceed":"block"}`)}, 8192, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entries := make([]ScopedSource, len(tc.sources))
@@ -77,7 +77,7 @@ func TestTheLowestCapOfEveryPolicyHolds(t *testing.T) {
 		`{"maxReasoningEffort":"none"}`:  ".maxReasoningEffort: " + efforts,
 		`{"maxReasoningEffort":"LOW"}`:   ".maxReasoningEffort: " + efforts,
 		`{"maxReasoningEffort":""}`:      ".maxReasoningEffort: This is empty. Write a value, or remove it",
-		`{"onExceed":"fail"}`:            `.onExceed: Use "lower" | "refuse"`,
+		`{"onExceed":"fail"}`:            `.onExceed: Use "cap" | "block"`,
 		`{"onExceed":""}`:                ".onExceed: This is empty. Write a value, or remove it",
 		`{"max_tokens":8192}`:            `.max_tokens: Unknown setting "max_tokens". Did you mean "maxTokens"?`,
 		`8192`:                           ": Use an object",

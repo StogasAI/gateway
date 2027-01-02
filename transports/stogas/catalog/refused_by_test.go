@@ -62,7 +62,7 @@ func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 	providers := func(list, provider string) string {
 		return `"routing":{"nodes":{"` + list + `":["provider:` + provider + `"]}}`
 	}
-	const several = "The routing lists and filters of the %s leave no deployment for this request. Change the request or the %s."
+	const several = "The routing settings of the %s allow no deployment for this request. Change the request or the %s."
 	folder := func(id string) billing.PolicyName { return billing.PolicyName{Scope: policy.FolderScope, ID: id} }
 	for _, test := range []struct {
 		name, organization, outer, inner, key string
@@ -86,7 +86,7 @@ func TestRoutingRefusalNamesThePolicies(t *testing.T) {
 		{name: "two rules of one folder", outer: `"rules":{"home":{` + providers("deny", "openai") + `},"away":{` + providers("allow", "openai") + `}}`,
 			message: fmt.Sprintf(several, "folder policy", "policy"), by: billing.RefusedBy{Policy: folder("outer")}},
 		{name: "one rule", outer: `"rules":{"home":{` + providers("allow", "chutes") + `}}`,
-			message: `Rule "home" of the folder policy leaves no deployment for this request. Change the request or the rule.`,
+			message: `Rule "home" of the folder policy allows no deployment for this request. Change the request or the rule.`,
 			by:      billing.RefusedBy{Policy: folder("outer"), Rule: "home"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -145,22 +145,22 @@ func refusingSettings(t *testing.T) []refusingSetting {
 		{name: "issuers", admits: list("workloadIssuers", "https://a.example.com"), refuses: list("workloadIssuers", "https://b.example.com"), code: "workload_issuer_denied"},
 		{name: "undecided condition", refuses: `"when":"deployment.upstream.inferenceGeo == 'us'","input":{"asciiOnly":true}`, code: "invalid_request", rule: true},
 		// A policy's allowance covers all of its rules.
-		{name: "work", refuses: `"routing":{"filter":"` + heavy + `"}`, code: "policy_work_limit_exceeded", policy: true,
+		{name: "work", refuses: `"routing":{"filter":"` + heavy + `"}`, code: "policy_too_complex", policy: true,
 			body: string(deploymentBody(`"hello"`, `,"tools":[`+strings.Join(tools, ",")+`]`))},
 		{name: "ASCII", refuses: `"input":{"asciiOnly":true}`, code: "input_ascii_required", body: content(`"héllo"`)},
 		{name: "media types", admits: `"input":{"mediaTypes":{"allow":["image/*"]}}`, refuses: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported, body: picture},
 		{name: "media types of an unknown file", admits: `"textExtraction":{"text":"off"}`, refuses: `"input":{"mediaTypes":{"deny":["image/png"]}}`, code: AttachmentUnsupported,
 			body: content(`[{"type":"image_url","image_url":{"url":"https://files.example/picture"}}]`)},
 		{name: "an attachment that ASCII cannot check", refuses: `"input":{"asciiOnly":true}`, code: AttachmentUnsupported, body: picture},
-		{name: "an attachment that a redaction cannot check", admits: section(email, `,"action":"record"`), refuses: section(email, ""), code: AttachmentUnsupported, body: picture},
+		{name: "an attachment that a redaction cannot check", admits: section(email, `,"action":"flag"`), refuses: section(email, ""), code: AttachmentUnsupported, body: picture},
 		{name: "held content that a redaction cannot check", admits: section(email, `,"parts":["response"]`), refuses: section(email, ""), code: ProviderStateUnsupported,
 			path: "/v1/responses", body: held},
-		{name: "a refusing redaction", admits: section(phone, `,"action":"refuse"`), refuses: section(email, `,"action":"refuse"`), code: "redaction_refused", body: content(`"mail a@corp.io"`)},
-		{name: "a pattern that refuses", admits: `"redaction":{"customPattern":"ticket-[0-9]{9}","action":"refuse"}`,
-			refuses: `"redaction":{"customPattern":"case [0-9]+","action":"refuse"}`, code: "redaction_refused", body: content(`"see case 12"`)},
-		{name: "terms that refuse", admits: `"redaction":{"literals":[{"values":["Acme Bank"]}],"action":"refuse"}`,
-			refuses: `"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"refuse"}`, code: "redaction_refused", body: content(`"about Project Zephyr"`)},
-		{name: "an identifier that a redaction refuses", admits: section(phone, `,"action":"refuse"`), refuses: section(email, `,"action":"refuse"`), code: "redaction_refused",
+		{name: "a refusing redaction", admits: section(phone, `,"action":"block"`), refuses: section(email, `,"action":"block"`), code: "redaction_blocked", body: content(`"mail a@corp.io"`)},
+		{name: "a pattern that refuses", admits: `"redaction":{"customPattern":"ticket-[0-9]{9}","action":"block"}`,
+			refuses: `"redaction":{"customPattern":"case [0-9]+","action":"block"}`, code: "redaction_blocked", body: content(`"see case 12"`)},
+		{name: "terms that refuse", admits: `"redaction":{"literals":[{"values":["Acme Bank"]}],"action":"block"}`,
+			refuses: `"redaction":{"literals":[{"values":["Project Zephyr"]}],"action":"block"}`, code: "redaction_blocked", body: content(`"about Project Zephyr"`)},
+		{name: "an identifier that a redaction refuses", admits: section(phone, `,"action":"block"`), refuses: section(email, `,"action":"block"`), code: "redaction_blocked",
 			body: string(deploymentBody(`"hello"`, `,"user":"a@corp.io"`))},
 		{name: "log probabilities of a redacted response", admits: section(email, ""), refuses: section(email, `,"parts":["response"]`), code: "", body: string(deploymentBody(`"hello"`, `,"logprobs":true`))},
 	}
@@ -270,8 +270,8 @@ func TestKeysWithEqualPoliciesNameTheirOwnResources(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []billing.ReportOnlyRefusal{{Scope: policy.FolderScope, ID: owner + " folder", Rule: "trial", Code: "country_denied"}}; !slices.Equal(resolved.ReportOnlyRefusals(), want) {
-			t.Errorf("report-only refusals of the %s key: %+v, want %+v", owner, resolved.ReportOnlyRefusals(), want)
+		if want := []billing.ReportOnlyRule{{Scope: policy.FolderScope, ID: owner + " folder", Rule: "trial", Code: "country_denied"}}; !slices.Equal(resolved.ReportOnlyRules(), want) {
+			t.Errorf("report-only refusals of the %s key: %+v, want %+v", owner, resolved.ReportOnlyRules(), want)
 		}
 	}
 }
@@ -341,12 +341,12 @@ func TestCredentialsWithEqualPoliciesAreSeveral(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var want []billing.ReportOnlyRefusal
+		var want []billing.ReportOnlyRule
 		if test.want != "" {
-			want = []billing.ReportOnlyRefusal{{Scope: policy.CredentialScope, ID: test.want, Rule: "trial", Code: "country_denied"}}
+			want = []billing.ReportOnlyRule{{Scope: policy.CredentialScope, ID: test.want, Rule: "trial", Code: "country_denied"}}
 		}
-		if !slices.Equal(resolved.ReportOnlyRefusals(), want) {
-			t.Errorf("%s: %+v, want %+v", test.name, resolved.ReportOnlyRefusals(), want)
+		if !slices.Equal(resolved.ReportOnlyRules(), want) {
+			t.Errorf("%s: %+v, want %+v", test.name, resolved.ReportOnlyRules(), want)
 		}
 	}
 }
@@ -357,7 +357,7 @@ func TestADeniedRequestPolicyNamesWhoWithholdsIt(t *testing.T) {
 	loadTestCatalog(t)
 	places := []policy.ScopedSource{{Scope: policy.OrganizationScope, ID: "org"}, {Scope: policy.FolderScope, ID: "folder"}, {Scope: policy.KeyScope, ID: "key"}}
 	requests := func(sections string) string { return `"delegation":{"requests":{"allow":[` + sections + `]}}` }
-	const filter, sort, denied = `"routing.filter"`, `"routing.sort"`, "The policies of this API key do not let a request policy set "
+	const filter, sort, denied = `"routing.filter"`, `"routing.sort"`, "The policies of this API key do not allow a request policy to set "
 	for name, test := range map[string]struct {
 		settings [3]string
 		message  string

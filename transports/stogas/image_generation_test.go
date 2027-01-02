@@ -145,7 +145,7 @@ func TestAzureGetsTheImageDeploymentInAHeader(t *testing.T) {
 	}
 
 	image := func(model any) map[string]any { return map[string]any{"type": "image_generation", "model": model} }
-	const must, needs = "tools[0].model must name your Azure deployment of an image model", "On Azure, the model of an image_generation tool must name your deployment of an image model."
+	const must, needs = "'tools[0].model' must be the name of your Azure deployment of an image model.", "On Azure, set 'model' in the image_generation tool to the name of your image model deployment."
 	for name, test := range map[string]struct {
 		tools []any
 		want  string
@@ -154,7 +154,7 @@ func TestAzureGetsTheImageDeploymentInAHeader(t *testing.T) {
 		"an empty name":           {[]any{image("")}, needs},
 		"a path":                  {[]any{image("a/b")}, must},
 		"a second line":           {[]any{image("a\r\nx-other: b")}, must},
-		"two deployments":         {[]any{image("a"), image("b")}, "tools[1].model must name the same Azure deployment as tools[0].model"},
+		"two deployments":         {[]any{image("a"), image("b")}, "'tools[1].model' and 'tools[0].model' must be the same Azure deployment."},
 		"one deployment, twice":   {[]any{image("a"), image("a")}, ""},
 		"a second without a name": {[]any{image("a"), map[string]any{"type": "image_generation"}}, ""},
 	} {
@@ -233,7 +233,7 @@ func TestOpenAIImageGenerationProviderState(t *testing.T) {
 	if !slices.Equal(provider.Fields, []string{"image_generation_call"}) || provider.Reads != "input[1]" || provider.Keeps {
 		t.Fatalf("provider state %+v", provider)
 	}
-	if err := provider.ManagedRefusal(); err == nil || !strings.Contains(err.Error(), "input[1] needs your own provider credential") {
+	if err := provider.ManagedRefusal(); err == nil || !strings.Contains(err.Error(), "'input[1]' works only with your own provider credentials") {
 		t.Fatalf("Stogas's own credential got %v", err)
 	}
 }

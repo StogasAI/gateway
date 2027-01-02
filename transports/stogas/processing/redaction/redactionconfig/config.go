@@ -37,11 +37,11 @@ var namedParts = map[string]redaction.Parts{
 	"response": redaction.PartsOf(redaction.PartResponse),
 }
 
-// actions names what a redaction does with a match. "replace" writes a placeholder, "restore" writes a
-// numbered placeholder and puts the value back in the response, "refuse" fails the request, and "record"
+// actions names what a redaction does with a match. "redact" writes a placeholder, "restore" writes a
+// numbered placeholder and puts the value back in the response, "block" fails the request, and "flag"
 // counts the match and leaves the text as it is.
 var actions = map[string]redaction.Action{
-	"": redaction.ActionReplace, "restore": redaction.ActionRestore, "refuse": redaction.ActionRefuse, "record": redaction.ActionRecord,
+	"": redaction.ActionRedact, "restore": redaction.ActionRestore, "block": redaction.ActionBlock, "flag": redaction.ActionFlag,
 }
 
 // Source is a redaction as a policy writes it.
@@ -49,7 +49,7 @@ type Source struct {
 	Detectors
 	Parts  []string `json:"parts,omitempty"`
 	Action string   `json:"action,omitempty"`
-	// Exports says what exports get of the values that the redaction replaces.
+	// Exports says what exports get of the values that the redaction redacts or restores.
 	Exports string `json:"exports,omitempty"`
 }
 
@@ -140,23 +140,23 @@ func (s *Source) Config() (*Config, error) {
 	}
 	config.Parts = canonicalParts(parts)
 	switch config.Action {
-	case "replace":
+	case "redact":
 		config.Action = ""
 	case "restore":
 		if parts&redaction.PartsOf(redaction.PartResponse) != 0 {
 			return nil, setting.At("parts", `Remove "response". "restore" works only on requests`)
 		}
 	default:
-		if err := setting.Choice("action", config.Action, "replace", "restore", "refuse", "record"); err != nil {
+		if err := setting.Choice("action", config.Action, "redact", "restore", "block", "flag"); err != nil {
 			return nil, err
 		}
 	}
 	if s.Exports != "" {
-		if err := setting.Choice("exports", s.Exports, "replace", exportsKeep); err != nil {
+		if err := setting.Choice("exports", s.Exports, "redact", exportsKeep); err != nil {
 			return nil, err
 		}
-		if config.Action == "refuse" || config.Action == "record" {
-			return nil, setting.At("exports", `Remove this. It works only with the actions "replace" and "restore"`)
+		if config.Action == "block" || config.Action == "flag" {
+			return nil, setting.At("exports", `Remove this. It works only with the actions "redact" and "restore"`)
 		}
 		if s.Exports == exportsKeep {
 			config.Exports = exportsKeep
@@ -259,14 +259,14 @@ func (c *Config) parts() redaction.Parts {
 	return parts
 }
 
-// Changes reports whether the redaction has a detector that replaces, restores or refuses matches in one
-// of parts. One that only records them changes nothing.
+// Changes reports whether the redaction has a detector that redacts, restores or blocks matches in one
+// of parts. One that only flags them changes nothing.
 func (c *Config) Changes(parts redaction.Parts) bool {
-	return !c.empty() && c.parts()&parts != 0 && c.Action != "record"
+	return !c.empty() && c.parts()&parts != 0 && c.Action != "flag"
 }
 
-// Refuses reports whether a match of the redaction refuses the request or its response.
-func (c *Config) Refuses() bool { return c != nil && c.Action == "refuse" }
+// Blocks reports whether a match of the redaction blocks the request or its response.
+func (c *Config) Blocks() bool { return c != nil && c.Action == "block" }
 
 // Digest identifies the matcher that the redaction compiles to, hashing it once across requests.
 func (c *Config) Digest() [64]byte {

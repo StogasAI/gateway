@@ -154,7 +154,7 @@ func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 			if err == nil || refusal.Param != test.param {
 				t.Fatalf("refusal = %q of %q, want it to name %s", refusal.Message, refusal.Param, test.param)
 			}
-			if path, _, _ := strings.Cut(refusal.Message, " "); strings.Contains(path, "[") && strings.TrimSuffix(path, ":") != test.param {
+			if path, _, _ := strings.Cut(refusal.Message, " "); strings.Contains(path, "[") && strings.Trim(path, "':") != test.param {
 				t.Fatalf("the text %q names another place than %s", refusal.Message, test.param)
 			}
 		})
@@ -166,7 +166,7 @@ func TestRefusalsNameTheToolThatTheClientWrote(t *testing.T) {
 func TestRefusalsNameTheirField(t *testing.T) {
 	const responses, chat, hi = "/v1/responses", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}]`
 	for _, test := range []struct{ name, path, body, message, param string }{
-		{"a field", responses, `"input":"hi","stop_sequences":["a"]`, "stop_sequences is not supported on deployment", "stop_sequences"},
+		{"a field", responses, `"input":"hi","stop_sequences":["a"]`, "'stop_sequences' is not supported on deployment", "stop_sequences"},
 		{"a field that is missing", chat, `"temperature":1`, "Missing required parameter: 'messages'.", "messages"},
 		{"a part of a field", chat, hi + `,"prompt_cache_options":{"mode":"always"}`, "Invalid value: 'always'. Supported values are: 'implicit' and 'explicit'.", "prompt_cache_options.mode"},
 		{"an element", chat, hi + `,"tools":[{"type":"function","function":{"name":"a"}},{"type":"mcp"}]`, "Invalid value: 'mcp'. Supported values are: 'custom' and 'function'.", "tools[1].type"},
@@ -183,10 +183,10 @@ func TestRefusalsNameTheirField(t *testing.T) {
 		{"a mode", responses, `"input":"hi","reasoning":{"mode":"expert"}`, "Invalid value: 'expert'. Supported values are: 'standard' and 'pro'.", "reasoning.mode"},
 		{"a cache mark that is no object", responses, `"input":"hi","cache_control":"5m"`, "Invalid type for 'cache_control': expected an object, but got a string instead.", "cache_control"},
 		{"the lifetime of a tool's cache mark", responses, `"input":"hi","tools":[{"type":"function","name":"a","cache_control":{"type":"ephemeral","ttl":"24h"}}]`, "Invalid value: '24h'. Supported values are: '5m' and '1h'.", "tools[0].cache_control.ttl"},
-		{"an MCP server without an address", responses, `"input":"hi","tools":[{"type":"mcp","server_label":"wiki"}]`, "tools[0] must name its server by server_url, connector_id or tunnel_id", "tools[0]"},
-		{"the address of an MCP server", responses, `"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"http://mcp.example.com"}]`, "tools[0].server_url must be an https URL with a plain host and path", "tools[0].server_url"},
-		{"a call of Claude's code that was changed", responses, `"input":[{"role":"user","content":"hi"},{"type":"code_interpreter_call","id":"srvtoolu_1","call_id":"srvtoolu_1","status":"completed","code":"ls","code_execution_tool_name":"bash_code_execution","code_execution_input":"ls"}]`, "input[1].code_execution_input must be sent back unchanged", "input[1].code_execution_input"},
-		{"a word that is no field of the request", responses, `"input":[{"type":"reasoning","summary":[]}]`, "The request holds only earlier output", ""},
+		{"an MCP server without an address", responses, `"input":"hi","tools":[{"type":"mcp","server_label":"wiki"}]`, "'tools[0]' needs 'server_url', 'connector_id' or 'tunnel_id'.", "tools[0]"},
+		{"the address of an MCP server", responses, `"input":"hi","tools":[{"type":"mcp","server_label":"wiki","server_url":"http://mcp.example.com"}]`, "'tools[0].server_url' must be an https URL with a plain host and path", "tools[0].server_url"},
+		{"a call of Claude's code that was changed", responses, `"input":[{"role":"user","content":"hi"},{"type":"code_interpreter_call","id":"srvtoolu_1","call_id":"srvtoolu_1","status":"completed","code":"ls","code_execution_tool_name":"bash_code_execution","code_execution_input":"ls"}]`, "Invalid value for 'input[1].code_execution_input'. Send it back unchanged.", "input[1].code_execution_input"},
+		{"a word that is no field of the request", responses, `"input":[{"type":"reasoning","summary":[]}]`, "The request has only earlier output that this model cannot read", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := requestCheckError(t, test.path, `{"model":"provider:openai gpt-5.5",`+test.body+`}`)

@@ -3,7 +3,6 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,9 +15,8 @@ import (
 // object with the members that the gateway has.
 func TestAProviderFieldNamesProvidersOrItsMistake(t *testing.T) {
 	loadTestCatalog(t)
-	providers := policy.Enumerated(slices.Sorted(maps.Keys(activeState().graph.Providers)), "and")
 	unknown := func(name string) string {
-		return "The catalog has no provider " + name + ". Its providers are " + providers + "."
+		return "Unknown provider: '" + name + "'. Supported values are: 'anthropic', 'aws', 'azure', 'chutes', 'google-cloud', and 'openai'."
 	}
 	list := func(length int) string {
 		return `["` + strings.Join(slices.Repeat([]string{"openai"}, length), `","`) + `"]`
@@ -48,25 +46,27 @@ func TestAProviderFieldNamesProvidersOrItsMistake(t *testing.T) {
 			t.Errorf("%s: %+v, %v, want %+v", raw, got, err, want)
 		}
 	}
-	const more = " is not supported; use a routing policy, or one of allow_fallbacks, only, order and require_parameters"
+	unsupported := func(name string) string {
+		return "Unsupported parameter: '" + name + "'. Supported parameters are: 'allow_fallbacks', 'only', 'order', and 'require_parameters'. For other rules, use a routing policy."
+	}
 	for raw, want := range map[string]struct{ param, message string }{
-		`""`:                                 {"provider", "Name a provider in provider."},
+		`""`:                                 {"provider", "'provider' is empty. Name a provider."},
 		`"fireworks"`:                        {"provider", unknown("fireworks")},
 		`"` + strings.Repeat("o", 200) + `"`: {"provider", unknown(shortened(strings.Repeat("o", 200)))},
 		`["openai"]`:                         {"provider", "Invalid type for 'provider': expected a string or an object, but got an array instead."},
 		`3`:                                  {"provider", "Invalid type for 'provider': expected a string or an object, but got an integer instead."},
 		`{"only":"openai"}`:                  {"provider.only", "Invalid type for 'provider.only': expected an array, but got a string instead."},
-		`{"only":[]}`:                        {"provider.only", "Name a provider in provider.only."},
-		`{"order":[]}`:                       {"provider.order", "Name a provider in provider.order."},
+		`{"only":[]}`:                        {"provider.only", "'provider.only' is empty. Name a provider."},
+		`{"order":[]}`:                       {"provider.order", "'provider.order' is empty. Name a provider."},
 		`{"only":["openai",7]}`:              {"provider.only[1]", "Invalid type for 'provider.only[1]': expected a string, but got an integer instead."},
 		`{"only":["openai",null]}`:           {"provider.only[1]", "Invalid type for 'provider.only[1]': expected a string, but got null instead."},
-		`{"only":["openai"," "]}`:            {"provider.only[1]", "Name a provider in provider.only[1]."},
+		`{"only":["openai"," "]}`:            {"provider.only[1]", "'provider.only[1]' is empty. Name a provider."},
 		`{"order":["openai","groq"]}`:        {"provider.order[1]", unknown("groq")},
-		`{"order":` + list(33) + `}`:         {"provider.order", "provider.order can name at most 32 providers"},
+		`{"order":` + list(33) + `}`:         {"provider.order", "'provider.order' has too many providers. Use at most 32."},
 		`{"require_parameters":"yes"}`:       {"provider.require_parameters", "Invalid type for 'provider.require_parameters': expected a boolean, but got a string instead."},
 		`{"allow_fallbacks":1}`:              {"provider.allow_fallbacks", "Invalid type for 'provider.allow_fallbacks': expected a boolean, but got an integer instead."},
-		`{"sort":"price"}`:                   {"provider.sort", "provider.sort" + more},
-		`{"requireParameters":true}`:         {"provider.requireParameters", "provider.requireParameters" + more},
+		`{"sort":"price"}`:                   {"provider.sort", unsupported("provider.sort")},
+		`{"requireParameters":true}`:         {"provider.requireParameters", unsupported("provider.requireParameters")},
 	} {
 		_, err := activeState().providerPreference(map[string]json.RawMessage{"provider": json.RawMessage(raw)}, false)
 		if got := PublicError(err); err == nil || got.StatusCode != 400 || got.Code != "invalid_request" || got.Param != want.param || got.Message != want.message {

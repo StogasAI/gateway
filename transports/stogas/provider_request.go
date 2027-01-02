@@ -117,20 +117,20 @@ func PrepareProviderRequest(ctx *schemas.BifrostContext, state *State, request *
 	if resolution.Prewarms() {
 		var err error
 		if body, err = keepPrewarm(body); err != nil {
-			return invalidRequest("Invalid request for selected provider")
+			return invalidRequest("The provider of this deployment does not support this request.")
 		}
 	}
 	if state.promptCache != "" {
 		var err error
 		if body, err = setGatewayPromptCache(body, state.promptCache); err != nil {
-			return invalidRequest("Invalid request for selected provider")
+			return invalidRequest("The provider of this deployment does not support this request.")
 		}
 		sent.PromptCaching = state.promptCache
 	}
 
 	body, err := addGoogleLabels(ctx, resolution, body, request.ChatRequest, state.Labels, customerAccount)
 	if err != nil {
-		return invalidRequest("Invalid request for selected provider")
+		return invalidRequest("The provider of this deployment does not support this request.")
 	}
 	if name, value := catalog.GeminiTierHeader(resolution.Deployment); name != "" {
 		editExtraHeaders(ctx, func(headers map[string][]string) { headers[name] = []string{value} })
@@ -184,7 +184,7 @@ func bodyRefusal(failure *schemas.BifrostError) error {
 			return invalidRequest(failure.Error.Message)
 		}
 	}
-	return invalidRequest("Invalid request for selected provider")
+	return invalidRequest("The provider of this deployment does not support this request.")
 }
 
 // keepRawReply has core return the provider's own reply beside its conversion.

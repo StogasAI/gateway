@@ -156,7 +156,7 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 				w.WriteHeader(tc.status)
 				io.WriteString(w, tc.body)
 			})
-			for onFailure, want := range map[string]error{"": tc.want, screeningconfig.FailureRefuse: tc.want, screeningconfig.FailureAllow: tc.want} {
+			for onFailure, want := range map[string]error{"": tc.want, screeningconfig.FailureBlock: tc.want, screeningconfig.FailureAllow: tc.want} {
 				if onFailure == screeningconfig.FailureAllow && tc.passes {
 					want = nil
 				}
@@ -169,7 +169,7 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 				if tc.want == noAnswer {
 					unanswered = 1
 				}
-				if metrics := run.Metrics(); metrics == nil || metrics.Asked != 1 || metrics.Unanswered != unanswered {
+				if metrics := run.Metrics(); metrics == nil || metrics.Calls != 1 || metrics.FailedCalls != unanswered {
 					t.Errorf("on failure %q: metrics %+v", onFailure, metrics)
 				}
 			}
@@ -237,7 +237,7 @@ func TestServicesAreAskedTogether(t *testing.T) {
 	if err := ask(t.Context(), run, client, []screeningconfig.Service{together(`{"allowed":true}`), together(`{"allowed":true}`), together(`{"allowed":true}`)}, testMessage(t, chat)); err != nil {
 		t.Fatalf("three services allow the request: %v", err)
 	}
-	if metrics := run.Metrics(); metrics.Asked != 3 || metrics.Unanswered != 0 {
+	if metrics := run.Metrics(); metrics.Calls != 3 || metrics.FailedCalls != 0 {
 		t.Fatalf("metrics %+v", metrics)
 	}
 	asked, ended := make(chan struct{}), make(chan struct{})
@@ -388,7 +388,7 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 		if err := ask(t.Context(), run, client, []screeningconfig.Service{tc.service}, testMessage(t, other)); err != by(tc.service, tc.want) {
 			t.Fatalf("%s: %#v, want %#v", tc.name, err, tc.want)
 		}
-		if calls.Load() != tc.second || run.Metrics().Asked != uint32(tc.second) {
+		if calls.Load() != tc.second || run.Metrics().Calls != uint32(tc.second) {
 			t.Errorf("%s: %d calls for two bodies, metrics %+v", tc.name, calls.Load(), run.Metrics())
 		}
 		// The same URL with another setting is a check of its own.
@@ -561,8 +561,8 @@ func TestWhatAServiceGetsOfAResponse(t *testing.T) {
 			if err := ask(t.Context(), run, client, config.Services, message); err != nil {
 				t.Fatal(err)
 			}
-			if want := uint32(1 + len(tc.contents)); run.Metrics().Asked != want {
-				t.Errorf("asked %d questions, want %d", run.Metrics().Asked, want)
+			if want := uint32(1 + len(tc.contents)); run.Metrics().Calls != want {
+				t.Errorf("%d calls, want %d", run.Metrics().Calls, want)
 			}
 			want := facts
 			want.SchemaVersion, want.Type = 1, "request.screening"
@@ -679,8 +679,8 @@ func TestAServiceWithoutAnAnswerIsAskedAgainAboutAResponse(t *testing.T) {
 				// Both tries are one question, whose key lets the service tell them from two.
 				keys := 0
 				ids.Range(func(any, any) bool { keys++; return true })
-				if run.Metrics().Asked != 1 || keys != 1 {
-					t.Errorf("%d questions with %d keys", run.Metrics().Asked, keys)
+				if run.Metrics().Calls != 1 || keys != 1 {
+					t.Errorf("%d calls with %d keys", run.Metrics().Calls, keys)
 				}
 			}
 		})

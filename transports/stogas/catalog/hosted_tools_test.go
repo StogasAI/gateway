@@ -225,8 +225,8 @@ func TestRoutingPrefersDeploymentsThatTakeEveryTool(t *testing.T) {
 	}
 	for choice, want := range map[string]string{
 		"": "", `,"tool_choice":"auto"`: "", `,"tool_choice":"none"`: "",
-		`,"tool_choice":"required"`:            "No deployment for this request runs web_fetch or web_search, which tool_choice asks for. Change tool_choice or choose another model.",
-		`,"tool_choice":{"type":"web_search"}`: "No deployment for this request runs web_search, which tool_choice asks for. Change tool_choice or choose another model.",
+		`,"tool_choice":"required"`:            "No deployment for this request supports 'web_fetch' or 'web_search', which 'tool_choice' requires. Change 'tool_choice', or choose another model.",
+		`,"tool_choice":{"type":"web_search"}`: "No deployment for this request supports 'web_search', which 'tool_choice' requires. Change 'tool_choice', or choose another model.",
 	} {
 		plan = planPairs(RequestInput{AvailableCredentials: aws}, RouteResponses, "deployment:aws-claude-fable-5-1", toolsOf("web_fetch", "web_search")+choice)
 		if want == "" {
@@ -390,7 +390,7 @@ func TestCredentialsThatReachOnlyRuledOutDeploymentsGetTheRequestNamed(t *testin
 		want     string
 	}{
 		{"a credential that reaches only Google's own hosting", google,
-			"No deployment that your credentials reach runs web_fetch, which tool_choice asks for. Change tool_choice or check each credential's Regions, hostings, model access, account options and Azure deployments."},
+			"No deployment that your credentials can call supports 'web_fetch', which 'tool_choice' requires. Change 'tool_choice', or check each credential's Regions, hostings, model access, account options and Azure deployments."},
 		{"a credential that reaches no deployment of the model", nothing, ErrByokTargetUnavailable.Message},
 	} {
 		t.Run(test.name, func(t *testing.T) {

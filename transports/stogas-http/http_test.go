@@ -102,7 +102,7 @@ func TestProofKeyHeaderGivesTheRequestItsSaltsAndLeavesTheRequest(t *testing.T) 
 		if cancel != nil {
 			cancel()
 		}
-		if err == nil || err.Error() != "Stogas-Proof-Key must be one key of 32 bytes in unpadded base64url" {
+		if err == nil || err.Error() != "Stogas-Proof-Key must be one 32-byte key in base64url without padding." {
 			t.Fatalf("%q: %v", values, err)
 		}
 	}
@@ -743,7 +743,7 @@ func TestAnUploadEndsBeforeItsClientReadsTheRefusal(t *testing.T) {
 	if _, err := fmt.Fprintf(conn, "POST /v1/unknown HTTP/1.1\r\nHost: a\r\nContent-Length: %d\r\n\r\n%s", size, strings.Repeat(" ", size)); err != nil {
 		t.Fatal(err)
 	}
-	if answer, err := io.ReadAll(conn); err != nil || !bytes.Contains(answer, []byte("Route not found")) {
+	if answer, err := io.ReadAll(conn); err != nil || !bytes.Contains(answer, []byte("Unknown endpoint: /v1/unknown.")) {
 		t.Fatalf("the client got %q and %v", answer, err)
 	}
 }
@@ -1216,7 +1216,7 @@ func TestInferenceHeadersRejectConflictingAuthAliases(t *testing.T) {
 	if testResponse(ctx).Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 conflicting API key response, got %d", testResponse(ctx).Code)
 	}
-	if !strings.Contains(testResponse(ctx).Body.String(), "Conflicting API key headers") {
+	if !strings.Contains(testResponse(ctx).Body.String(), "The request has conflicting API key headers. Send only one.") {
 		t.Fatalf("expected conflict message, got %s", testResponse(ctx).Body.String())
 	}
 }
@@ -1407,7 +1407,7 @@ func TestInferenceHeadersNameTheFirstRefusedHeaderInByteOrder(t *testing.T) {
 	if _, ok := (&Server{}).requireInferenceHeaders(ctx); ok {
 		t.Fatal("expected refused headers to be rejected")
 	}
-	if body := testResponse(ctx).Body.String(); !strings.Contains(body, "Unsupported request header: x-bf-direct-key\"") {
+	if body := testResponse(ctx).Body.String(); !strings.Contains(body, "Unsupported request header: x-bf-direct-key.\"") {
 		t.Fatalf("expected the first refused header in byte order, got %s", body)
 	}
 }
@@ -1509,9 +1509,9 @@ func TestReceiptRequestDigestRefusesNumbersAReceiptCannotHold(t *testing.T) {
 	for _, test := range []struct {
 		body, message string
 	}{
-		{body: `{"seed":9007199254740992}`, message: "Your request has an integer beyond -9007199254740991 to 9007199254740991"},
-		{body: `{"seed":-9007199254740992}`, message: "Your request has an integer beyond -9007199254740991 to 9007199254740991"},
-		{body: `{"metadata":{"x":1e400}}`, message: "Your request has a number beyond -1.7976931348623157e308 to 1.7976931348623157e308"},
+		{body: `{"seed":9007199254740992}`, message: "The request has an integer outside -9007199254740991 to 9007199254740991"},
+		{body: `{"seed":-9007199254740992}`, message: "The request has an integer outside -9007199254740991 to 9007199254740991"},
+		{body: `{"metadata":{"x":1e400}}`, message: "The request has a number outside -1.7976931348623157e308 to 1.7976931348623157e308"},
 	} {
 		ctx := newTestRequest(t)
 		testRequestBody(ctx, test.body)

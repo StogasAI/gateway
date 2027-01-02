@@ -76,7 +76,7 @@ func TestAVideoGoesOnlyToAModelThatReadsVideos(t *testing.T) {
 			for _, deployment := range []string{"openai-gpt-6-luna", "azure-gpt-6.3-astra", "google-cloud-gpt-6.3-astra", "aws-kimi-k3", "anthropic-claude-haiku-5-5", "google-ai-studio-gemini-3.8-flash"} {
 				_, _, err := servedRequest(t, "/v1/responses", videoRequest("deployment:"+deployment, test.execution, test.input, ""))
 				if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Code != "unsupported_tool" ||
-					refusal.Param != test.place || !strings.Contains(refusal.Message, "video_read, which "+test.place+" asks for") {
+					refusal.Param != test.place || !strings.Contains(refusal.Message, "'video_read', which '"+test.place+"' requires") {
 					t.Errorf("%s: %+v", deployment, refusal)
 				}
 			}
@@ -101,16 +101,16 @@ func TestPoliciesCheckAVideoAsTheAttachmentsThatItIs(t *testing.T) {
 		credentials                          []int
 	}{
 		{"one account", `{}`, "server", hostedVideoAsk, "", []int{0}},
-		{"two accounts that could hold the file", `{}`, "server", hostedVideoAsk, "input[0].content[0] is a provider file ID, which only the credential of the account that holds the file can read, and this request can use 2 credentials; use a key with one credential for this model", []int{0, 1}},
+		{"two accounts that could hold the file", `{}`, "server", hostedVideoAsk, "'input[0].content[0]' is a file of one provider account, but this request can use 2 credentials. Use an API key with one credential for this model.", []int{0, 1}},
 		{"two accounts for a video of the client", `{}`, "client", read, "", []int{0, 1}},
-		{"a check of text at OpenAI's video", `{"input":{"asciiOnly":true}}`, "server", hostedVideoAsk, "input[0].content[0] is an attachment, which input.asciiOnly cannot check", nil},
+		{"a check of text at OpenAI's video", `{"input":{"asciiOnly":true}}`, "server", hostedVideoAsk, "'input[0].content[0]' is an attachment, which input.asciiOnly cannot check", nil},
 		{"a check of text at a video of the client", `{"input":{"asciiOnly":true}}`, "client", videoAsk, "", nil},
-		{"a check of text at frames", `{"input":{"asciiOnly":true}}`, "client", read, "input[2].output.frames[0] is an attachment, which input.asciiOnly cannot check", nil},
-		{"images alone at OpenAI's video", `{"input":{"mediaTypes":{"allow":["image/*"]}}}`, "server", hostedVideoAsk, "input[0].content[0] has no media type that input.mediaTypes can check; send it inline with its media type", nil},
+		{"a check of text at frames", `{"input":{"asciiOnly":true}}`, "client", read, "'input[2].output.frames[0]' is an attachment, which input.asciiOnly cannot check", nil},
+		{"images alone at OpenAI's video", `{"input":{"mediaTypes":{"allow":["image/*"]}}}`, "server", hostedVideoAsk, "'input[0].content[0]' has no media type that input.mediaTypes can check. Send it inline with its media type", nil},
 		{"any video at OpenAI's video", `{"input":{"mediaTypes":{"allow":["video/*"]}}}`, "server", hostedVideoAsk, "", nil},
 		{"images and audio at what the client read", `{"input":{"mediaTypes":{"allow":["image/*","audio/*"]}}}`, "client", read, "", nil},
-		{"no audio at what the client read", `{"input":{"mediaTypes":{"deny":["audio/*"]}}}`, "client", read, "input[2].output.audio is audio/wav, which input.mediaTypes refuses", nil},
-		{"no tool that the client runs", `{"routing":{"filter":"!('video_read' in request.clientTools)"}}`, "client", videoAsk, "leave no deployment for this request", nil},
+		{"no audio at what the client read", `{"input":{"mediaTypes":{"deny":["audio/*"]}}}`, "client", read, "'input[2].output.audio' is audio/wav, which input.mediaTypes does not allow", nil},
+		{"no tool that the client runs", `{"routing":{"filter":"!('video_read' in request.clientTools)"}}`, "client", videoAsk, "allow no deployment for this request", nil},
 		{"no such tool, and OpenAI reads", `{"routing":{"filter":"!('video_read' in request.clientTools)"}}`, "server", hostedVideoAsk, "", nil},
 	} {
 		input := catalog.RequestInput{Path: "/v1/responses", Policy: organizationPolicy(t, test.policy),
@@ -128,7 +128,7 @@ func TestPoliciesCheckAVideoAsTheAttachmentsThatItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.PreparedCredential = nil // An account of ours holds no customer's file.
-	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "only a BYOK credential can read") {
+	if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "File IDs work only with your own provider credentials") {
 		t.Errorf("our own credential: %v", err)
 	}
 }

@@ -128,7 +128,7 @@ func (c *Config) FallbacksOrigin() (Origin, bool) {
 // MissingEncryptionKeysOrigin locates the broadest policy that refuses a request for a missing
 // key of this pair.
 func (c *Config) MissingEncryptionKeysOrigin() (Origin, bool) {
-	return c.first(permissionMissingEncryptionKeys, func(source *Source, _ Permission) bool { return source.Config.Routing.RefusesMissingKeys() })
+	return c.first(permissionMissingEncryptionKeys, func(source *Source, _ Permission) bool { return source.Config.Routing.BlocksMissingKeys() })
 }
 
 // MediaTypesOrigin locates the first policy whose input.mediaTypes refuses a media type.

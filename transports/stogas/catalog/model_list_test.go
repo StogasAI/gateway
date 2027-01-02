@@ -123,32 +123,32 @@ func TestARefusalNamesThePlaceOfItsModel(t *testing.T) {
 		// messages is the message on the Messages interface, and messagesParam the place, where they differ.
 		messagesParam, messages string
 	}{
-		{fields: sol + `,"models":["gpt-9"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
+		{fields: sol + `,"models":["gpt-9"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The model 'gpt-9' does not exist. GET /v1/models lists all IDs."},
 		{fields: sol + `,"fallbacks":["gpt-5.6-sol",{"model":"group:gpt-9"}]`, code: "model_unavailable", param: "fallbacks[1].model", messagesParam: "fallbacks.1.model",
-			message: "The catalog has no group gpt-9. GET /v1/models lists the IDs."},
+			message: "The group 'gpt-9' does not exist. GET /v1/models lists all IDs."},
 		{fields: `"model":"vendor:openai","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: `Unknown kind "vendor" in "vendor:openai".`},
 		{fields: sol + `,"models":["gpt-5.6-sol","gpt-5.6-sol gpt-5.6-luna"]`, code: "invalid_request", param: "models[1]", messagesParam: "models.1",
-			message: `"gpt-5.6-sol gpt-5.6-luna" names more than one model, group or deployment.`},
-		{fields: `"model":""`, code: "invalid_request", param: "model", message: "Name a model in model."},
-		{fields: `"model":" ","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: "Name a model in model."},
-		{fields: `"model":null,"models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: "Name a model in model."},
+			message: `"gpt-5.6-sol gpt-5.6-luna" has more than one model, group or deployment.`},
+		{fields: `"model":""`, code: "invalid_request", param: "model", message: "'model' is empty. Name a model."},
+		{fields: `"model":" ","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: "'model' is empty. Name a model."},
+		{fields: `"model":null,"models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: "'model' is empty. Name a model."},
 		{fields: sol + `,"models":["gpt-5.6-sol"," "]`, code: "invalid_request", param: "models[1]", messagesParam: "models.1",
-			message: "Name a model in models[1].", messages: "Name a model in models.1."},
+			message: "'models[1]' is empty. Name a model.", messages: "'models.1' is empty. Name a model."},
 		{fields: sol + `,"fallbacks":[{}]`, code: "invalid_request", param: "fallbacks[0].model", messagesParam: "fallbacks.0.model",
-			message: "Name a model in fallbacks[0].model.", messages: "Name a model in fallbacks.0.model."},
-		{fields: sol + `,"models":["gpt-5.6-sol"],"fallbacks":["gpt-5.6-luna"]`, code: "invalid_request", param: "fallbacks", message: "fallbacks conflicts with models"},
-		{fields: sol + `,"models":` + long, code: "invalid_request", param: "models", message: "models can name at most 32 models"},
+			message: "'fallbacks[0].model' is empty. Name a model.", messages: "'fallbacks.0.model' is empty. Name a model."},
+		{fields: sol + `,"models":["gpt-5.6-sol"],"fallbacks":["gpt-5.6-luna"]`, code: "invalid_request", param: "fallbacks", message: "'models' and 'fallbacks' have different values. Send only one of them."},
+		{fields: sol + `,"models":` + long, code: "invalid_request", param: "models", message: "'models' has too many models. Use at most 32."},
 
-		{fields: `"model":"` + batch + `","models":["deployment:aws-gpt-6.1-sol"]`, code: "model_unavailable", param: "model", message: "Stogas does not serve the requested model. Choose another model."},
-		{fields: `"models":["` + batch + `"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "Stogas does not serve the requested model. Choose another model."},
+		{fields: `"model":"` + batch + `","models":["deployment:aws-gpt-6.1-sol"]`, code: "model_unavailable", param: "model", message: "The requested model is not available. Choose another model."},
+		{fields: `"models":["` + batch + `"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The requested model is not available. Choose another model."},
 		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["` + batch + `"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0",
-			message: "Stogas does not serve the requested model. Choose another model."},
+			message: "The requested model is not available. Choose another model."},
 		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["deployment:aws-gpt-6.1-sol-us"]`, code: "model_unavailable", message: ErrModelUnavailable.Message},
 		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["gpt-5.6-sol"]`, config: denies, code: "model_unavailable",
-			message: "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+			message: "The routing settings of the organization policy allow no deployment for this request. Change the request or the policy."},
 		{fields: sol + `,"models":["claude-fable-5"],"provider":{"only":["aws"]}`, code: "provider_not_allowed", message: ErrProviderSelection.Message},
 		// The input can reach a tie of the second model, whose order the policies leave open.
-		{fields: sol + `,"models":["provider:azure gpt-5.6-sol"]`, code: "deployment_ambiguous", message: "Deployments azure-gpt-5.6-sol, azure-gpt-5.6-sol-apac, "},
+		{fields: sol + `,"models":["provider:azure gpt-5.6-sol"]`, code: "deployment_ambiguous", message: "The request matches several deployments: azure-gpt-5.6-sol, azure-gpt-5.6-sol-apac, "},
 	} {
 		for _, path := range everyInterface {
 			input := listedRequest(path, test.fields)
@@ -181,7 +181,7 @@ func TestAModelListTakesOnlyModels(t *testing.T) {
 		`"fallbacks":[7]`:           {"Invalid type for 'fallbacks[0]': expected a string or an object, but got an integer instead.", "fallbacks.0: Input does not match the expected shape."},
 		`"fallbacks":[{"model":7}]`: {"Invalid type for 'fallbacks[0].model': expected a string, but got an integer instead.", "fallbacks.0.model: Input should be a valid string"},
 		`"fallbacks":[{"model":"claude-fable-5","messages":[{"role":"user","content":"x"}]}]`: {
-			"messages is not supported in fallbacks; every model gets the messages of the request", "messages is not supported in fallbacks; every model gets the messages of the request"},
+			"'messages' is not supported in 'fallbacks'. Every model gets the messages of the request.", "'messages' is not supported in 'fallbacks'. Every model gets the messages of the request."},
 	} {
 		for index, path := range []string{"/v1/chat/completions", "/v1/messages"} {
 			if _, err := ResolveRequest(listedRequest(path, `"model":"deployment:openai-gpt-5.6-sol",`+fields)); err == nil || !strings.HasSuffix(err.Error(), want[index]) {

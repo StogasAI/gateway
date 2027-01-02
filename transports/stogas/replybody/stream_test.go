@@ -405,8 +405,8 @@ func TestAFailedStreamKeepsWhatCameBeforeItsError(t *testing.T) {
 // on Responses with the status of a response that failed.
 func TestAWholeReplyTakesItsError(t *testing.T) {
 	for format, test := range map[redaction.ReplyShape]struct{ reply, answer, want string }{
-		redaction.ReplyChat: {`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}]}`, `{"error":{"message":"No","code":"screening_refused"}}`,
-			`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}],"error":{"message":"No","code":"screening_refused"}}`},
+		redaction.ReplyChat: {`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}]}`, `{"error":{"message":"No","code":"screening_blocked"}}`,
+			`{"id":"c_1","choices":[{"index":0,"message":{"content":"Hi"},"finish_reason":"stop"}],"error":{"message":"No","code":"screening_blocked"}}`},
 		redaction.ReplyResponses: {`{"id":"resp_1","status":"completed","error":null,"output":[]}`, `{"error":{"message":"No"}}`,
 			`{"id":"resp_1","status":"failed","error":{"message":"No"},"output":[]}`},
 		redaction.ReplyMessages: {`{"id":"msg_1","type":"message","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn"}`, `{"type":"error","error":{"type":"invalid_request_error","message":"No"},"request_id":"r"}`,

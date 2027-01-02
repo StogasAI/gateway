@@ -25,7 +25,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 	case r.chat != nil:
 		body := r.readableChat(ctx, r.chat.ToBifrostChatRequest(ctx))
 		if body == nil {
-			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid chat completion request"}
+			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This is not a valid Chat Completions request."}
 		}
 		body.Provider = r.CoreProvider()
 		body.Model = r.Model
@@ -35,7 +35,7 @@ func (r *ResolvedRequest) ToBifrost(ctx *schemas.BifrostContext) (*schemas.Bifro
 	case r.responses != nil:
 		body := r.readableResponses(ctx, r.responses.ToBifrostResponsesRequest(ctx))
 		if body == nil {
-			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Invalid responses request"}
+			return nil, APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This is not a valid Responses request."}
 		}
 		if ctx != nil {
 			for key, value := range r.messagesContext {

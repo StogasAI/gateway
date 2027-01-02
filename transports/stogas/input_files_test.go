@@ -120,9 +120,9 @@ func TestEveryModelGetsAnImageUnderTheTypeOfItsBytes(t *testing.T) {
 func TestMalformedAttachmentsAreRefused(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
-		file  = " requires exactly one of file_data, file_url and file_id"
-		image = " requires exactly one of image_url and file_id"
-		url   = " requires an HTTP(S) URL or base64 data URL"
+		file  = " requires exactly one of 'file_data', 'file_url' and 'file_id'"
+		image = " requires exactly one of 'image_url' and 'file_id'"
+		url   = " must be an HTTP or HTTPS URL, or a base64 data URL"
 		// The part's place stands at the percent sign, and otherwise first.
 		missing = "Missing required parameter: '%"
 		kind    = "Invalid type for '%"
@@ -141,8 +141,8 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			`{"type":"file","file":"a.pdf"}`:              kind + ".file': expected an object, but got a string instead.",
 			`{"type":"file","file":{"filename":"a.pdf"}}`: file,
 			`{"type":"file","file":{"file_data":"data:application/pdf,JVBERi0xLjQK"}}`:                               " requires a data URL with a media type and base64, such as data:application/pdf;base64,JVBERi0xLjQK",
-			`{"type":"file","file":{"file_type":"pdf/","file_data":"JVBERi0xLjQK"}}`:                                 " requires a media type in file_type, such as application/pdf",
-			`{"type":"file","file":{"file_type":"text/csv","file_data":"data:application/pdf;base64,JVBERi0xLjQK"}}`: " has the file_type text/csv, but its data URL says application/pdf",
+			`{"type":"file","file":{"file_type":"pdf/","file_data":"JVBERi0xLjQK"}}`:                                 " requires a media type in 'file_type', such as application/pdf",
+			`{"type":"file","file":{"file_type":"text/csv","file_data":"data:application/pdf;base64,JVBERi0xLjQK"}}`: " has the 'file_type' text/csv, but its data URL declares application/pdf",
 			`{"type":"video_url","video_url":{"url":" "}}`:                                                           url,
 			`{"type":"input_audio","input_audio":"AAAA"}`:                                                            kind + ".input_audio': expected an object, but got a string instead.",
 			`{"type":"input_audio","input_audio":{}}`:                                                                missing + ".input_audio.data'.",
@@ -169,7 +169,7 @@ func TestMalformedAttachmentsAreRefused(t *testing.T) {
 			if before, after, named := strings.Cut(want, "%"); named {
 				want = before + place + after
 			} else {
-				want = place + want
+				want = "'" + place + "'" + want + "."
 			}
 			for _, model := range []string{"openai-gpt-6-luna", "anthropic-claude-haiku-5-5", "google-cloud-gemini-3.8-flash"} {
 				err := requestCheckError(t, path, `{"model":"deployment:`+model+`",`+body)
@@ -488,10 +488,10 @@ func TestNativeDocumentsPreserveProviderContent(t *testing.T) {
 
 func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 	const (
-		chatPart      = "messages[0].content[0]"
-		responsesPart = "input[0].content[0]"
-		subject       = " any deployment that this request can use"
-		hint          = ". Set textExtraction.text to auto to send it as text"
+		chatPart      = "'messages[0].content[0]'"
+		responsesPart = "'input[0].content[0]'"
+		subject       = " any deployment that this request can use."
+		hint          = " To send it as text, set textExtraction.text to \"auto\" in a policy."
 		// text is "hello", and binary are bytes that no format's signature matches.
 		text   = "aGVsbG8="
 		binary = "AAECAwQ="
@@ -516,11 +516,11 @@ func TestNativeFileFormatsFollowSelectedRouteAfterTextExtraction(t *testing.T) {
 		{"OpenAI unknown filename", "deployment:openai-gpt-5.6-luna", "responses", "", "note.unknown", binary, "", true, responsesPart + " has no media type, and its filename extension is not supported by" + subject},
 		{"OpenAI octet-stream PDF filename", "deployment:openai-gpt-5.6-luna", "responses", "application/octet-stream", "note.pdf", binary, "", false, ""},
 		{"Anthropic plain text", "deployment:anthropic-claude-opus-4-8", "responses", "text/plain", "note.txt", text, "", false, ""},
-		{"Anthropic untyped raw binary", "deployment:anthropic-claude-opus-4-8", "responses", "", "note.txt", binary, "", true, responsesPart + " needs a base64 data URL that names its media type, such as application/pdf, for" + subject},
+		{"Anthropic untyped raw binary", "deployment:anthropic-claude-opus-4-8", "responses", "", "note.txt", binary, "", true, responsesPart + " needs a base64 data URL with a media type, such as application/pdf."},
 		{"Anthropic extracted CSV", "deployment:anthropic-claude-opus-4-8", "responses", "text/csv", "note.csv", text, "always", false, ""},
 		{"Azure Responses PDF", "deployment:azure-gpt-5.6-luna", "responses", "application/pdf", "note.pdf", binary, "", false, ""},
 		{"Azure PDF that only Responses read", "deployment:azure-gpt-5.6-luna", "chat/completions", "application/pdf", "note.pdf", binary, "", false, ""},
-		{"Azure Chat PDF", "deployment:azure-gpt-5.6-luna route:azure-chat-completions", "chat/completions", "application/pdf", "note.pdf", binary, "", false, chatPart + " documents are not supported by" + subject},
+		{"Azure Chat PDF", "deployment:azure-gpt-5.6-luna route:azure-chat-completions", "chat/completions", "application/pdf", "note.pdf", binary, "", false, "messages[0].content[0]: documents are not supported by" + subject},
 		{"Azure extracted text", "deployment:azure-gpt-5.6-luna", "chat/completions", "text/plain", "note.txt", text, "always", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -665,7 +665,7 @@ func TestTextFilesReachTheProviderAsItReadsThem(t *testing.T) {
 
 // Claude gets a text file as text, so one in an encoding that nothing names has no form for it, on any interface.
 func TestClaudeGetsNoTextInAnotherEncoding(t *testing.T) {
-	const problem = " is not text in UTF-8, or in UTF-16 with a byte order mark, which the selected model requires"
+	const problem = " must be text in UTF-8, or in UTF-16 with a byte order mark."
 	for path, tc := range map[string]struct{ content, place string }{
 		"/v1/chat/completions": {`{"type":"file","file":{"file_data":"data:text/plain;base64,Y2Fm6Q=="}}`, "messages[0].content[0]"},
 		"/v1/responses":        {`{"type":"input_file","file_data":"data:text/csv;base64,Y2Fm6Q=="}`, "input[0].content[0]"},
@@ -676,7 +676,7 @@ func TestClaudeGetsNoTextInAnotherEncoding(t *testing.T) {
 			prompt = `"input"`
 		}
 		err := requestCheckError(t, path, `{"model":"deployment:anthropic-claude-haiku-5-5",`+prompt+`:[{"role":"user","content":[`+tc.content+`]}]}`)
-		if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != tc.place+problem || refusal.Param != tc.place {
+		if refusal := catalog.PublicError(err); err == nil || refusal.StatusCode != http.StatusBadRequest || refusal.Message != "'"+tc.place+"'"+problem || refusal.Param != tc.place {
 			t.Errorf("%s: %d %q, param %q", path, refusal.StatusCode, refusal.Message, refusal.Param)
 		}
 	}
@@ -789,7 +789,7 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
 	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "input[0].content[0] requires exactly one of audio_url and file_id"},
+		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "'input[0].content[0]' requires exactly one of 'audio_url' and 'file_id'"},
 		"another model":                  {"deployment:openai-gpt-6-luna", "audio input is not supported"},
 	} {
 		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {

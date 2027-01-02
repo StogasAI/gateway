@@ -19,8 +19,8 @@ func (e failure) Error() string   { return string(e) }
 func (e failure) StatusCode() int { return 400 }
 
 const (
-	ErrKey      failure = "Supply the matching registered encryption keys"
-	ErrEnvelope failure = "Invalid encrypted content"
+	ErrKey      failure = "Send the matching registered encryption keys."
+	ErrEnvelope failure = "The encrypted content is invalid."
 )
 
 // Envelope uses unpadded base64url. Salt gives each write an independent key.

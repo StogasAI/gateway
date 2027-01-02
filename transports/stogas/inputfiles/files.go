@@ -63,7 +63,7 @@ type PartError struct {
 	Reason string
 }
 
-func (e *PartError) Error() string { return e.Path + " " + e.Reason }
+func (e *PartError) Error() string { return "'" + e.Path + "' " + e.Reason }
 
 // Options say what Process does with a request's attachments.
 type Options struct {
@@ -502,7 +502,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 	case responses && (kind == "input_image" || kind == "computer_screenshot"):
 		picture = block
 		sourceURL, id, image = stringField(block, "image_url"), stringField(block, "file_id"), true
-		needed = "exactly one of image_url and file_id"
+		needed = "exactly one of 'image_url' and 'file_id'"
 	case !responses && kind == "input_audio":
 		source, _ := rawjson.Object(block["input_audio"])
 		data, audio, needed = stringField(source, "data"), true, "input_audio.data"
@@ -514,7 +514,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 		}
 	case responses && kind == "input_audio":
 		sourceURL, id, audio = stringField(block, "audio_url"), stringField(block, "file_id"), true
-		needed = "exactly one of audio_url and file_id"
+		needed = "exactly one of 'audio_url' and 'file_id'"
 		// A format describes raw samples, which no header precedes.
 		if format, err := rawjson.Object(block["format"]); err == nil {
 			_ = sonic.Unmarshal(format["sample_rate"], &length.rawRate)
@@ -526,7 +526,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 	}
 	if document {
 		data, sourceURL, id = stringField(file, "file_data"), stringField(file, "file_url"), stringField(file, "file_id")
-		needed = "exactly one of file_data, file_url and file_id"
+		needed = "exactly one of 'file_data', 'file_url' and 'file_id'"
 	}
 	sources := 0
 	for _, value := range []string{data, sourceURL, id} {
@@ -588,7 +588,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 		// A provider reads a URL of another kind, such as gs://, with the rights of the account that the
 		// request runs on. A customer names such a file by its ID.
 		if !isWebURL(sourceURL) {
-			return nil, refuse("requires an HTTP(S) URL or base64 data URL")
+			return nil, refuse("must be an HTTP or HTTPS URL, or a base64 data URL")
 		}
 		p.stats.URLs++
 		p.opaque(path, image, 0)
@@ -620,7 +620,7 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 	}
 	count, err := io.Copy(sink, base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(payload)))
 	if err != nil {
-		return nil, refuse("has invalid base64")
+		return nil, refuse("is not valid base64")
 	}
 	p.stats.InlineBytes += int(count)
 	if seconds, ok := length.seconds(); audio && ok {
@@ -679,7 +679,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	refuse := func(reason string) (json.RawMessage, bool, error) {
 		return nil, false, &PartError{Path: path, Reason: reason}
 	}
-	const encodings = "is not text in UTF-8, or in UTF-16 with a byte order mark, which "
+	const encodings = "must be text in UTF-8, or in UTF-16 with a byte order mark"
 	started := time.Now()
 	// The request lease covers the decoded text beside the encoded file, and what replaces the
 	// file: a data URL of the same payload, or text, where every UTF-8 byte may require six
@@ -696,7 +696,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	}
 	decoded, err := base64.StdEncoding.Strict().DecodeString(payload)
 	if err != nil {
-		return refuse("has invalid base64")
+		return refuse("is not valid base64")
 	}
 	if kept {
 		p.stats.InlineBytes += len(decoded)
@@ -714,7 +714,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 		case readable && p.Text != nil:
 			p.Text(text)
 		case !readable && p.AsText && !utf8.Valid(decoded):
-			return refuse(encodings + "the selected model requires")
+			return refuse(encodings)
 		case !readable:
 			// The provider decides whether and how it reads the file.
 			p.opaque(path, false, 0)
@@ -738,7 +738,7 @@ func (p *processor) text(path string, block, file map[string]json.RawMessage, re
 	switch {
 	case valid:
 	case mediaType != "":
-		return refuse(encodings + "text extraction requires")
+		return refuse(encodings)
 	default:
 		return nil, false, nil
 	}
@@ -804,7 +804,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 	}
 	decoded, err := base64.StdEncoding.Strict().DecodeString(payload)
 	if err != nil {
-		return refuse("has invalid base64")
+		return refuse("is not valid base64")
 	}
 	var text string
 	if fileType.Family == filetype.PDF {
@@ -900,7 +900,7 @@ func ParseInline(data, declared string) (string, string, error) {
 		var err error
 		mediaType, _, err = mime.ParseMediaType(declared)
 		if err != nil {
-			return "", "", errors.New("requires a media type in file_type, such as application/pdf")
+			return "", "", errors.New("requires a media type in 'file_type', such as application/pdf")
 		}
 	}
 	if !strings.HasPrefix(data, "data:") {
@@ -915,7 +915,7 @@ func ParseInline(data, declared string) (string, string, error) {
 		return "", "", errDataURL
 	}
 	if mediaType != "" && mediaType != parsed {
-		return "", "", fmt.Errorf("has the file_type %s, but its data URL says %s", mediaType, parsed)
+		return "", "", fmt.Errorf("has the 'file_type' %s, but its data URL declares %s", mediaType, parsed)
 	}
 	return parsed, payload, nil
 }

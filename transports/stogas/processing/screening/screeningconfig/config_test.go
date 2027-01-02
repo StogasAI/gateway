@@ -13,7 +13,7 @@ import (
 // when the client gets a stream, because the service is asked the same about the whole of it.
 func TestIdentityNamesEverySetting(t *testing.T) {
 	service := Service{URL: "https://check.example/"}
-	both := Service{URL: service.URL, Checks: []string{CheckResponse, CheckRequest}, Streams: StreamsParts}
+	both := Service{URL: service.URL, Checks: []string{CheckResponse, CheckRequest}, Streams: StreamsChunked}
 	changed := map[string]Service{
 		"URL":                   {URL: "https://other.example/"},
 		"Headers":               {URL: service.URL, Headers: map[string]string{"X-Key": "a"}},
@@ -38,7 +38,7 @@ func TestIdentityNamesEverySetting(t *testing.T) {
 		}
 	}
 	// The defaults written out, and a header in another spelling, name the same service.
-	if written := (Service{URL: service.URL, Content: ContentAll, TimeoutSeconds: new(5), OnFailure: FailureRefuse}); written.Identity(CheckRequest) != service.Identity(CheckRequest) {
+	if written := (Service{URL: service.URL, Content: ContentAll, TimeoutSeconds: new(5), OnFailure: FailureBlock}); written.Identity(CheckRequest) != service.Identity(CheckRequest) {
 		t.Error("the defaults written out are another service")
 	}
 	if spelled := (Service{URL: service.URL, Headers: map[string]string{"x-key": "a"}}); spelled.Identity(CheckRequest) != changed["Headers"].Identity(CheckRequest) {
@@ -106,9 +106,9 @@ func TestEveryCheckOfAStreamDecidesWhetherItGoesOutInParts(t *testing.T) {
 	const url, other = "https://check.example/", "https://other.example/"
 	requests := Service{URL: url}
 	unsaid := Service{URL: url, Checks: []string{CheckResponse}}
-	whole := Service{URL: url, Checks: []string{CheckRequest, CheckResponse}, Streams: StreamsWhole}
-	parts := Service{URL: url, Checks: []string{CheckResponse}, Streams: StreamsParts}
-	another := Service{URL: other, Checks: []string{CheckResponse}, Streams: StreamsParts}
+	whole := Service{URL: url, Checks: []string{CheckRequest, CheckResponse}, Streams: StreamsBuffered}
+	parts := Service{URL: url, Checks: []string{CheckResponse}, Streams: StreamsChunked}
+	another := Service{URL: other, Checks: []string{CheckResponse}, Streams: StreamsChunked}
 	for name, tc := range map[string]struct {
 		services []Service
 		parts    bool

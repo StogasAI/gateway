@@ -511,7 +511,7 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	check("ASCII", func(c *Config) bool { return c.Input != nil && c.Input.ASCIIOnly }, active.ASCIIOrigin)
 	check("input check", func(c *Config) bool { return setting != "" && c.InputCheck() == setting }, active.InputCheckOrigin)
 	check("media type "+class+" "+kind, func(c *Config) bool { return c.MediaTypes().Refuses(class, kind) }, func() (Origin, bool) { return active.MediaTypesOrigin(class, kind) })
-	check("missing keys", func(c *Config) bool { return c.Routing.RefusesMissingKeys() }, active.MissingEncryptionKeysOrigin)
+	check("missing keys", func(c *Config) bool { return c.Routing.BlocksMissingKeys() }, active.MissingEncryptionKeysOrigin)
 	check("nodes", func(c *Config) bool { return !c.Routing.Admits(anyNames, &candidate) }, func() (Origin, bool) { return active.NodesOrigin(anyNames, &candidate) })
 	dropped := [][]string{nil, {"seed"}, {"top_k"}, {"temperature", "unknown_fields"}, {"seed", "top_k"}, {"unknown_fields"}}[rng.IntN(6)]
 	check("dropped parameters "+strings.Join(dropped, " "), func(c *Config) bool { return len(c.DropParameters().Refuses(dropped)) > 0 },

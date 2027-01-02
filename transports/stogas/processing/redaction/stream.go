@@ -14,7 +14,7 @@ import (
 // Refuses reports whether a redaction refuses a reply that it matches. Such a reply is held until
 // it ends, because a refused reply gives the client none of its text.
 func (r *Redactor) Refuses() bool {
-	return r != nil && r.policy.at(PartResponse, ActionRefuse) != nil
+	return r != nil && r.policy.at(PartResponse, ActionBlock) != nil
 }
 
 // ReplyText changes one text of a streamed reply while the text arrives. Write takes each piece,
@@ -55,14 +55,14 @@ type TextKind struct {
 
 // NewReplyText starts one text of a reply.
 func (r *Redactor) NewReplyText(kind TextKind) *ReplyText {
-	t := &ReplyText{redactor: r, replace: r.policy.at(PartResponse, ActionReplace), restore: !kind.Reasoning && r.values != nil, inJSON: kind.JSON}
+	t := &ReplyText{redactor: r, replace: r.policy.at(PartResponse, ActionRedact), restore: !kind.Reasoning && r.values != nil, inJSON: kind.JSON}
 	t.waits = r.Refuses() || t.replace != nil && (kind.Signable || t.inJSON) || t.inJSON && t.restore && r.values.escapes
 	return t
 }
 
 // keeps reports whether the text is read again once it has ended.
 func (t *ReplyText) keeps() bool {
-	return t.waits || t.replace != nil || t.redactor.policy.at(PartResponse, ActionRecord) != nil
+	return t.waits || t.replace != nil || t.redactor.policy.at(PartResponse, ActionFlag) != nil
 }
 
 // Write takes the next piece of the text and returns where the piece ends in the text that Final
@@ -164,7 +164,7 @@ func finalBefore(matches []match, open int) int {
 }
 
 // End says that the text has ended, so all of it is final. It changes the whole text as RedactReply
-// does, and counts the matches of the recording redactions. It reports whether the text was changed
+// does, and counts the matches of the flagging redactions. It reports whether the text was changed
 // as a whole, so that the positions that Write returned no longer hold.
 func (t *ReplyText) End(reserve func(int) error) (rewritten bool, err error) {
 	r := t.redactor
@@ -190,11 +190,11 @@ func (t *ReplyText) End(reserve func(int) error) (rewritten bool, err error) {
 		if err != nil {
 			return false, err
 		}
-		recorded, err := r.scan(r.policy.at(PartResponse, ActionRecord), text)
+		flagged, err := r.scan(r.policy.at(PartResponse, ActionFlag), text)
 		if err != nil {
 			return false, err
 		}
-		r.recorded = saturatingAdd(r.recorded, unchangedMatches(recorded, matches))
+		r.flagged = saturatingAdd(r.flagged, unchangedMatches(flagged, matches))
 		t.matches = matches
 	}
 	t.final, t.whole = t.Len(), true

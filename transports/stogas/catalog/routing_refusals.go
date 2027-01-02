@@ -18,12 +18,12 @@ import (
 func routingRefusal(refusals []billing.RefusedBy) APIError {
 	public := ErrModelUnavailable
 	public.RefusedBy = together(refusals)
-	name, holder := settingHolders(refusals, "the routing lists and filters")
-	leave := "leave"
+	name, holder := settingHolders(refusals, "the routing settings")
+	allow := "allow"
 	if holder == "rule" {
-		leave = "leaves"
+		allow = "allows"
 	}
-	public.Message = fmt.Sprintf("%s %s no deployment for this request. Change the request or the %s.", strings.ToUpper(name[:1])+name[1:], leave, holder)
+	public.Message = fmt.Sprintf("%s %s no deployment for this request. Change the request or the %s.", strings.ToUpper(name[:1])+name[1:], allow, holder)
 	return public
 }
 
@@ -163,7 +163,7 @@ func (l *lackedParameters) refusal() APIError {
 	if len(settings) > 1 {
 		require = " require."
 	}
-	public.Message += "No deployment for this request takes all the parameters that " + strings.Join(settings, " and ") + require
+	public.Message += "No deployment for this request supports all the parameters that " + strings.Join(settings, " and ") + require
 	return public
 }
 
@@ -179,16 +179,16 @@ func policyEvaluationError(err error, value RequestPolicy) error {
 	if !errors.As(err, &limit) {
 		return public
 	}
-	public.Code = "policy_work_limit_exceeded"
+	public.Code = "policy_too_complex"
 	origin, scope, named := value.Config.WorkLimitOrigin(err)
 	switch {
 	case !named:
-		public.Message = "The policies of this key and its credentials exceeded their limit of 3,900,000 work units together. Simplify the credential policies, or assign fewer credentials that have their own."
+		public.Message = "The policies of this API key and its credentials are too complex to evaluate together. Simplify the credentials' policies, or assign fewer credentials that have one."
 		return public
 	case limit.Total:
-		public.Message = fmt.Sprintf("The policies of this request exceeded their limit of 3,900,000 work units together. Simplify the %s policy, which used the most.", scope)
+		public.Message = fmt.Sprintf("The policies of this request are too complex to evaluate together. Simplify the %s policy, which is the most complex.", scope)
 	default:
-		public.Message = fmt.Sprintf("The %s policy exceeded its limit of 100,000 work units. Simplify its expressions.", scope)
+		public.Message = fmt.Sprintf("The %s policy is too complex to evaluate for this request. Simplify its expressions.", scope)
 	}
 	public.RefusedBy = value.refusedBy(origin, true)
 	return public

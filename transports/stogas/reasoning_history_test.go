@@ -365,17 +365,17 @@ func TestChatDeploymentsGetOnlyReasoningTheyTakeBack(t *testing.T) {
 func TestReasoningHistoryChecksAreTheSameOnEveryDeployment(t *testing.T) {
 	for _, test := range []struct{ name, path, fields, want string }{
 		{"altered Claude block", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"bifrost:rt1:signature:anthropic-claude-v1:"},` +
-			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
+			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "Invalid value for 'input[1].encrypted_content'. Send it back unchanged."},
 		{"unknown detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
 			`"reasoning_details":[{"index":0,"type":"reasoning.plan","text":"Plan."}]},{"role":"user","content":"again"}]`, "Invalid value: 'reasoning.plan'. Supported values are: 'reasoning.encrypted', 'reasoning.summary', and 'reasoning.text'."},
 		{"altered account item", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"openai:acct-test"},` +
-			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
+			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "Invalid value for 'input[1].encrypted_content'. Send it back unchanged."},
 		{"altered account detail", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
-			`"reasoning_details":[{"index":0,"type":"reasoning.encrypted","id":"rs_1","data":"openai::gAAAA"}]},{"role":"user","content":"again"}]`, "reasoning_details[0].data must be sent back unchanged"},
+			`"reasoning_details":[{"index":0,"type":"reasoning.encrypted","id":"rs_1","data":"openai::gAAAA"}]},{"role":"user","content":"again"}]`, "Invalid value for 'messages[1].reasoning_details[0].data'. Send it back unchanged."},
 		{"altered Gemini signature", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"Hello.",` +
-			`"reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"gemini::AQID"}]},{"role":"user","content":"again"}]`, "reasoning_details[0].data must be sent back unchanged"},
+			`"reasoning_details":[{"index":0,"type":"reasoning.encrypted","data":"gemini::AQID"}]},{"role":"user","content":"again"}]`, "Invalid value for 'messages[1].reasoning_details[0].data'. Send it back unchanged."},
 		{"altered Gemini item", "/v1/responses", `"input":[{"role":"user","content":"hi"},{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gemini:acct-test"},` +
-			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "input[1].encrypted_content must be sent back unchanged"},
+			`{"role":"assistant","content":"Hello."},{"role":"user","content":"again"}]`, "Invalid value for 'input[1].encrypted_content'. Send it back unchanged."},
 	} {
 		for _, model := range historyDeployments {
 			t.Run(test.name+"/"+model, func(t *testing.T) {

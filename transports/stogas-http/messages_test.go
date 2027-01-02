@@ -534,7 +534,7 @@ func TestMessagesRefusalsTakeAnthropicsShape(t *testing.T) {
 			t.Fatal(err)
 		}
 		detail, _ := body["error"].(map[string]any)
-		if response.Code != http.StatusUnauthorized || requestID == "" || detail["message"] != "Missing API key" {
+		if response.Code != http.StatusUnauthorized || requestID == "" || detail["message"] != "Missing API key. Send it as 'Authorization: Bearer <API key>' or 'x-api-key: <API key>'." {
 			t.Fatalf("%s: status %d, body %s", test.path, response.Code, response.Body)
 		}
 		if !test.anthropic {

@@ -27,15 +27,15 @@ func TestARedactionNamesItsPlaceholder(t *testing.T) {
 		// back is what the client gets when the model repeats the text that it got.
 		back string
 	}{
-		{"a pattern", []Options{employees("EMPLOYEE_ID", ActionReplace)},
+		{"a pattern", []Options{employees("EMPLOYEE_ID", ActionRedact)},
 			"EMP-0042 is ana@contoso.com", "<EMPLOYEE_ID> is <EMAIL_ADDRESS>", "<EMPLOYEE_ID> is <EMAIL_ADDRESS>"},
-		{"terms", []Options{projects("PROJECT", ActionReplace)},
+		{"terms", []Options{projects("PROJECT", ActionRedact)},
 			"Nightjar after Tern", "<PROJECT> after <PROJECT>", "<PROJECT> after <PROJECT>"},
-		{"two redactions", []Options{employees("EMPLOYEE_ID", ActionReplace), projects("PROJECT", ActionReplace)},
+		{"two redactions", []Options{employees("EMPLOYEE_ID", ActionRedact), projects("PROJECT", ActionRedact)},
 			"EMP-0042 runs Nightjar", "<EMPLOYEE_ID> runs <PROJECT>", "<EMPLOYEE_ID> runs <PROJECT>"},
-		{"beside one without a name", []Options{employees("EMPLOYEE_ID", ActionReplace), projects("", ActionReplace)},
+		{"beside one without a name", []Options{employees("EMPLOYEE_ID", ActionRedact), projects("", ActionRedact)},
 			"EMP-0042 runs Nightjar", "<EMPLOYEE_ID> runs <CUSTOM_PII>", "<EMPLOYEE_ID> runs <CUSTOM_PII>"},
-		{"one pattern with two names", []Options{employees("EMPLOYEE_ID", ActionReplace), employees("STAFF", ActionReplace)},
+		{"one pattern with two names", []Options{employees("EMPLOYEE_ID", ActionRedact), employees("STAFF", ActionRedact)},
 			"EMP-0042", "<EMPLOYEE_ID>", "<EMPLOYEE_ID>"},
 		{"values that come back", []Options{employees("EMPLOYEE_ID", ActionRestore), projects("PROJECT", ActionRestore)},
 			"EMP-0042 and EMP-0043, then EMP-0042, run Tern for ana@contoso.com",
@@ -46,7 +46,7 @@ func TestARedactionNamesItsPlaceholder(t *testing.T) {
 			"EMP-0042 is ana@contoso.com", "<EMAIL_ADDRESS_1> is <EMAIL_ADDRESS_2>", "EMP-0042 is ana@contoso.com"},
 		{"one name in two redactions", []Options{employees("SUBJECT", ActionRestore), projects("SUBJECT", ActionRestore)},
 			"EMP-0042 runs Tern", "<SUBJECT_1> runs <SUBJECT_2>", "EMP-0042 runs Tern"},
-		{"a value that another redaction replaces", []Options{employees("STAFF", ActionRestore), employees("EMPLOYEE_ID", ActionReplace)},
+		{"a value that another redaction replaces", []Options{employees("STAFF", ActionRestore), employees("EMPLOYEE_ID", ActionRedact)},
 			"EMP-0042", "<EMPLOYEE_ID>", "<EMPLOYEE_ID>"},
 	} {
 		body, err := json.Marshal(map[string]any{"messages": []any{map[string]string{"role": "user", "name": "EMP-0042", "content": test.text}}})
@@ -91,7 +91,7 @@ func TestAReplyAndARefusalNameThePlaceholder(t *testing.T) {
 	}
 	requireStreamEqualsWhole(t, policy, text+" "+streamAfter, 1, len(text)+40)
 
-	options.Action = ActionRefuse
+	options.Action = ActionBlock
 	other := options
 	other.Placeholder = "STAFF"
 	var refused *RefusedError

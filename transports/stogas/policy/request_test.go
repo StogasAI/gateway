@@ -235,12 +235,12 @@ func TestRequestPolicyRefusesNamesOfOtherKinds(t *testing.T) {
 	fixture, key := loadWebcryptoFixture(t)
 	envelope, _ := json.Marshal(fixture.Envelope)
 	encrypted := `"redaction":{"encrypted":` + string(envelope) + `}`
-	const group = "claude is a group, not a model. Write group:claude"
+	const group = `"claude" is a group, not a model. Use "group:claude"`
 	for raw, want := range map[string]string{
 		`{"routing":{"nodes":{"allow":["claude"]}}}`:                                             group,
-		`{"routing":{"nodes":{"allow":["group:claude"],"deny":["gpt-5.6-sol","aws"]}}}`:          "aws is a provider, not a model. Write provider:aws",
-		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:       "aws-nova-3 is a deployment, not a model. Write deployment:aws-nova-3",
-		`{"rules":{"r":{"when":"true","routing":{"nodes":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     "azure is a provider, not an author. Write provider:azure gpt-5.6-sol",
+		`{"routing":{"nodes":{"allow":["group:claude"],"deny":["gpt-5.6-sol","aws"]}}}`:          `"aws" is a provider, not a model. Use "provider:aws"`,
+		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:       `"aws-nova-3" is a deployment, not a model. Use "deployment:aws-nova-3"`,
+		`{"rules":{"r":{"when":"true","routing":{"nodes":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     `"azure" is a provider, not an author. Use "provider:azure gpt-5.6-sol"`,
 		`{"routing":{"nodes":{"deny":["claude"]}},` + encrypted + `}`:                            group,
 		`{"routing":{"nodes":{"allow":["opus-latest","deployment:aws-nova-3","group:claude"]}}}`: "",
 		`{"routing":{"nodes":{"deny":["claude-opus-9","group:claude-opus-9"]}}}`:                 "",

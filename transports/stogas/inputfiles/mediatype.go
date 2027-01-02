@@ -195,7 +195,7 @@ func ResolveMediaType(kind, declared, filename, payload string) (MediaType, erro
 	data := head(payload)
 	sniffed := sniff(data)
 	if sniffed == "" {
-		return MediaType{}, fmt.Errorf("has invalid base64")
+		return MediaType{}, fmt.Errorf("is not valid base64")
 	}
 	value, states := declared, "declares"
 	if Untyped(declared) {

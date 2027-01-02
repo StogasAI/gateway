@@ -365,7 +365,7 @@ func TestEncryptedMessagesStayWithTheirAccount(t *testing.T) {
 				t.Fatalf("error = %v, want the refusal of another account's", err)
 			}
 			const path = "input[5].content[0].encrypted_content"
-			if refusal, want := catalog.PublicError(err), path+" is not a message that this deployment's provider account returned. Send it back unchanged with the credential that returned it."; refusal.StatusCode != 400 || refusal.Param != path || refusal.Message != want {
+			if refusal, want := catalog.PublicError(err), "'"+path+"' is not a message of this provider account. Send it back unchanged, with the credential that returned it."; refusal.StatusCode != 400 || refusal.Param != path || refusal.Message != want {
 				t.Fatalf("refusal = %+v", refusal)
 			}
 		})

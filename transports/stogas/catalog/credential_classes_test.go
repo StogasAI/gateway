@@ -87,7 +87,7 @@ var drawnPolicies = []string{
 	`{"rules":{"typed":{"when":"deployment.upstream.deploymentType == 'global_standard'","input":{"asciiOnly":true}}}}`,
 	`{"rules":{"closed":{"when":"provider.id == 'azure'","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
 	`{"rules":{"trial":{"mode":"report_only","access":{"schedule":{"deny":` + everyDay + `}}}}}`,
-	`{"routing":{"missingEncryptionKeys":"refuse"}}`,
+	`{"routing":{"missingEncryptionKeys":"block"}}`,
 }
 
 const everyDay = `[{"days":["mon","tue","wed","thu","fri","sat","sun"],"start":"00:00","end":"24:00","timeZone":"UTC"}]`
@@ -99,7 +99,7 @@ func (d *keyDrawer) draw(count int) *drawnKey {
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"blendedPrice(3, 1)"},{"by":"deployment.id"}]}}`,
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"credential.kind == 'managed'"},{"by":"deployment.id"}],"fallbackOrder":"deployments"}}`,
 		`{"routing":{"fallbacks":%d,"sort":[{"by":"deployment.dataHandling.retentionDays","direction":"desc"},{"by":"deployment.id"}],"fallbackOrder":"credentials"}}`,
-		`{"routing":{"fallbacks":%d,"missingEncryptionKeys":"refuse","sort":[{"by":"deployment.id"}]}}`,
+		`{"routing":{"fallbacks":%d,"missingEncryptionKeys":"block","sort":[{"by":"deployment.id"}]}}`,
 	})
 	organization = fmt.Sprintf(organization, d.random.IntN(policy.MaxFallbacks+1))
 	key.config = d.compose(organization)
@@ -281,7 +281,7 @@ func TestPlansReadOnlyTheCredentialsThatTheyCanUse(t *testing.T) {
 		pairs, planned []string
 		slots          int
 		order          string
-		reports        []billing.ReportOnlyRefusal
+		reports        []billing.ReportOnlyRule
 		err            string
 	}
 	plan := func(key *drawnKey, classes bool, path, body string) (outcome, error) {

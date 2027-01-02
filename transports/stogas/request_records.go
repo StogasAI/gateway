@@ -24,13 +24,13 @@ const MetadataHeader = "Stogas-Request-Metadata"
 // neither keys nor values may contain one.
 func parseMetadata(raw json.RawMessage, header []string) (map[string]string, error) {
 	if len(header) > 1 {
-		return nil, invalidRequest(MetadataHeader + " must appear at most once")
+		return nil, invalidRequest("Send the " + MetadataHeader + " header only once.")
 	}
 	metadata, _ := rawObject(raw)
 	if len(header) == 1 {
 		sent, ok := rawObject(json.RawMessage(header[0]))
 		if !ok || sent == nil {
-			return nil, invalidRequest(MetadataHeader + " must be a JSON object")
+			return nil, invalidRequest(MetadataHeader + " must be a JSON object.")
 		}
 		maps.Copy(sent, metadata)
 		metadata = sent
@@ -40,22 +40,22 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 	}
 	if len(metadata) > billing.MaxMetadataEntries {
 		if len(header) == 1 {
-			return nil, invalidRequest("metadata supports at most 16 keys, counting those of " + MetadataHeader)
+			return nil, invalidRequest("'metadata' and " + MetadataHeader + " have too many keys. Use at most 16 together.")
 		}
-		return nil, invalidRequest("metadata supports at most 16 keys")
+		return nil, invalidRequest("'metadata' has too many keys. Use at most 16.")
 	}
 	parsed := make(map[string]string, len(metadata))
 	for key, value := range metadata {
 		if key == "" || len(key) > billing.MaxMetadataKeyBytes || !metadataText(key) {
-			return nil, invalidRequest("metadata keys must be valid strings up to 64 bytes without control characters")
+			return nil, invalidRequest("The keys of 'metadata' must be strings of 1 to 64 bytes without control characters.")
 		}
 		// The key passed the checks above, so the error can name it.
 		text, ok := rawjson.String(value)
 		if !ok {
-			return nil, invalidRequest("metadata." + key + " must be a string")
+			return nil, invalidRequest("'metadata." + key + "' must be a string.")
 		}
 		if len(text) > billing.MaxMetadataValueBytes || !metadataText(text) {
-			return nil, invalidRequest("metadata." + key + " must be a valid string up to 512 bytes without control characters")
+			return nil, invalidRequest("'metadata." + key + "' must be a string of up to 512 bytes without control characters.")
 		}
 		parsed[key] = text
 	}
@@ -92,7 +92,7 @@ func RequestSessionID(body map[string]json.RawMessage, header http.Header) (stri
 	if raw, ok := body["session_id"]; ok {
 		id, ok := rawStringValue(raw)
 		if !ok || !validSessionID(id) {
-			return "", invalidRequest("session_id must be a string up to 256 bytes without control characters")
+			return "", invalidRequest("'session_id' must be a string of up to 256 bytes without control characters.")
 		}
 		if id != "" {
 			return id, nil
@@ -100,11 +100,11 @@ func RequestSessionID(body map[string]json.RawMessage, header http.Header) (stri
 	}
 	values := header.Values("X-Session-Id")
 	if len(values) > 1 {
-		return "", invalidRequest("X-Session-Id must appear at most once")
+		return "", invalidRequest("Send the X-Session-Id header only once.")
 	}
 	if len(values) == 1 {
 		if !validSessionID(values[0]) {
-			return "", invalidRequest("X-Session-Id must be up to 256 bytes without control characters")
+			return "", invalidRequest("X-Session-Id must be up to 256 bytes without control characters.")
 		}
 		if values[0] != "" {
 			return values[0], nil
@@ -208,20 +208,20 @@ func stogasAgent(header http.Header) (billing.Agent, error) {
 	} {
 		values := header.Values(field.name)
 		if len(values) > 1 {
-			return billing.Agent{}, invalidRequest(field.name + " must appear at most once")
+			return billing.Agent{}, invalidRequest("Send the " + field.name + " header only once.")
 		}
 		if len(values) == 1 {
 			if !validSessionID(values[0]) {
-				return billing.Agent{}, invalidRequest(field.name + " must be up to 256 bytes without control characters")
+				return billing.Agent{}, invalidRequest(field.name + " must be up to 256 bytes without control characters.")
 			}
 			*field.value = values[0]
 		}
 	}
 	if agent.ParentID != "" && agent.ID == "" {
-		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id needs Stogas-Agent-Id")
+		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id requires Stogas-Agent-Id.")
 	}
 	if agent.ParentID != "" && agent.ParentID == agent.ID {
-		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id must differ from Stogas-Agent-Id")
+		return billing.Agent{}, invalidRequest("Stogas-Parent-Agent-Id must differ from Stogas-Agent-Id.")
 	}
 	return agent, nil
 }

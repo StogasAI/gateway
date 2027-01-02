@@ -181,7 +181,7 @@ func TestJSONModeGoesToAModelThatHasIt(t *testing.T) {
 		}
 		_, err = ResolveRequest(RequestInput{Body: []byte(`{"model":"deployment:` + claude + `",` + test.fields + `}`), Path: test.path})
 		if refusal := PublicError(err); (err != nil) != (test.want == gpt) ||
-			err != nil && (refusal.StatusCode != 400 || refusal.Message != "Deployment "+claude+" has no JSON mode. Use the type `json_schema` with a schema, or choose another model.") {
+			err != nil && (refusal.StatusCode != 400 || refusal.Message != "Deployment "+claude+" does not support JSON mode. Use the type 'json_schema' with a schema, or choose another model.") {
 			t.Errorf("%s on Claude alone: %v", test.name, err)
 		}
 	}

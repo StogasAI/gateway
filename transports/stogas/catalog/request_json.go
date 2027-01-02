@@ -17,6 +17,7 @@ import (
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
+	"github.com/maximhq/bifrost/transports/stogas/policy/setting"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -30,13 +31,13 @@ const (
 )
 
 var (
-	errRequestMessageLimit   = requestLimitError("A request can hold at most %d messages or input items.", maxRequestMessages)
-	errRequestJSONValueLimit = requestLimitError("A request can hold at most %d JSON values.", MaxRequestJSONValues)
-	errRequestJSONDepthLimit = requestLimitError("A request can nest JSON at most %d levels deep.", maxRequestJSONDepth)
+	errRequestMessageLimit   = requestLimitError("The request has too many messages or input items. The maximum is %s.", maxRequestMessages)
+	errRequestJSONValueLimit = requestLimitError("The request has too many JSON values. The maximum is %s.", MaxRequestJSONValues)
+	errRequestJSONDepthLimit = requestLimitError("The JSON of the request is nested too deeply. The maximum is %s levels.", maxRequestJSONDepth)
 )
 
 func requestLimitError(message string, limit int) APIError {
-	return APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: fmt.Sprintf(message, limit)}
+	return APIError{StatusCode: http.StatusRequestEntityTooLarge, Type: ErrorTypeInvalidRequest, Message: fmt.Sprintf(message, setting.Number(limit))}
 }
 
 // RefusedLimit names the limit at which DecodeRequestBody refused a request, and is empty for any other error.
@@ -316,12 +317,16 @@ func invalidField(path string, value json.RawMessage, taken ...string) APIError 
 
 // unsupportedValue refuses a word that is none of those that its field takes, in the words of OpenAI's API.
 func unsupportedValue(path, value string, supported []string) APIError {
-	quoted := quotedWords(supported)
-	list := policy.Enumerated(quoted, "and")
+	return invalidRequest(path, "Invalid value: '"+value+"'. Supported values are: "+supportedValues(supported)+".")
+}
+
+// supportedValues lists the words that a field takes, as OpenAI's API does.
+func supportedValues(words []string) string {
+	quoted := quotedWords(words)
 	if last := len(quoted) - 1; last > 1 {
-		list = strings.Join(quoted[:last], ", ") + ", and " + quoted[last]
+		return strings.Join(quoted[:last], ", ") + ", and " + quoted[last]
 	}
-	return invalidRequest(path, "Invalid value: '"+value+"'. Supported values are: "+list+".")
+	return policy.Enumerated(quoted, "and")
 }
 
 func quotedWords(words []string) []string {
@@ -385,7 +390,7 @@ func invalidTypedField(fields map[string]json.RawMessage, decode func(map[string
 		}
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest,
-		Message: "The request holds a value of a type that its field does not take"}
+		Message: "A value in the request has the wrong type."}
 }
 
 // locateInvalidValue refuses the smallest part of value that keeps it from decoding.

@@ -92,7 +92,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	state.MissingEncryptionKeyIDs = ctx.missingEncryptionKeyIDs
 	state.Transport = ctx.transport()
 	state.KeyExchange = ctx.keyExchange()
-	state.ReportOnlyRefusals = resolution.ReportOnlyRefusals()
+	state.ReportOnlyRules = resolution.ReportOnlyRules()
 	state.StartedAt = startedAt
 	state.RequestLifetime = billing.GatewayRequestLifetime
 	if ctx.memory != nil {
@@ -162,7 +162,7 @@ func (ctx *requestContext) inferenceWaitError() error {
 func metadataHeader(ctx *requestContext) (bool, error) {
 	values := ctx.request.Header.Values(stogasHeaderMetadata)
 	if len(values) > 1 {
-		return false, fmt.Errorf("%s must appear at most once", stogasHeaderMetadata)
+		return false, fmt.Errorf("Send the %s header only once.", stogasHeaderMetadata)
 	}
 	raw := ""
 	if len(values) == 1 {
@@ -175,7 +175,7 @@ func metadataHeader(ctx *requestContext) (bool, error) {
 	case "v1":
 		return true, nil
 	default:
-		return false, fmt.Errorf("%s must be v1", stogasHeaderMetadata)
+		return false, fmt.Errorf("%s must be v1.", stogasHeaderMetadata)
 	}
 }
 
@@ -196,7 +196,7 @@ func proofKeyHeader(ctx *requestContext, requestID string) (*[2][32]byte, error)
 		return nil, nil
 	}
 	ctx.request.Header.Del(stogasHeaderProofKey)
-	refused := fmt.Errorf("%s must be one key of 32 bytes in unpadded base64url", stogasHeaderProofKey)
+	refused := fmt.Errorf("%s must be one 32-byte key in base64url without padding.", stogasHeaderProofKey)
 	if len(values) > 1 {
 		return nil, refused
 	}

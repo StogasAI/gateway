@@ -97,7 +97,7 @@ func TestMalformedAdditionalToolsAreRefused(t *testing.T) {
 		{"tools missing", `"input":[{"type":"additional_tools","role":"developer"}]`, "Missing required parameter: 'input[0].tools'."},
 		{"tool not an object", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":["exec"]}]`, "Invalid type for 'input[1].tools[0]': expected an object, but got a string instead."},
 		{"tool without a name", `"input":[{"type":"message","role":"user","content":"hi"},{"type":"additional_tools","tools":[{"type":"function"}]}]`, "Missing required parameter: 'input[1].tools[0].name'."},
-		{"nothing to answer", `"input":[{"type":"additional_tools","tools":[]}]`, "input must contain at least one item besides additional_tools and configuration_update"},
+		{"nothing to answer", `"input":[{"type":"additional_tools","tools":[]}]`, "'input' needs at least one item besides additional_tools and configuration_update."},
 		{"top-level tools not an array", `"tools":{},"input":[{"type":"additional_tools","tools":[{"type":"function","name":"read"}]},{"role":"user","content":"hi"}]`, "Invalid type for 'tools': expected an array, but got an object instead."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

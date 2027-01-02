@@ -360,7 +360,7 @@ func TestConfigurationUpdatesOnEachDeployment(t *testing.T) {
 // with the reply, so it does not serve the request.
 func TestContinuedRepliesKeepTheirConfigurationUpdates(t *testing.T) {
 	const compacts, stores, continues, own = `"context_management":[{"type":"compaction","compact_threshold":1000}]`, `"store":true`, `"previous_response_id":"resp_1"`, `"reasoning":{"effort":"low"}`
-	const refusal = "The selected deployment cannot keep configuration_update items in place, so a request that continues from this reply would lose their settings. Set them at the top of the request instead."
+	const refusal = "This deployment does not support configuration_update items in a conversation that continues from this response. Set their values at the top level of the request instead."
 	for _, test := range []struct{ name, model, fields, update, want string }{
 		{"an effort", "provider:openai gpt-6-luna", compacts, effortUpdate("high"), "openai-gpt-6-luna"},
 		{"a format", "provider:openai gpt-6-luna", compacts, greetingUpdate, "openai-gpt-6-luna"},
@@ -455,17 +455,17 @@ func TestTheHoldCountsReplacedFormats(t *testing.T) {
 func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 	const effort = "'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'."
 	for _, test := range []struct{ item, fields, want string }{
-		{item: ``, want: "input[2] must set reasoning.effort or text.format"},
-		{item: `,"reasoning":{"effort":null},"text":{}`, want: "input[2] must set reasoning.effort or text.format"},
+		{item: ``, want: "'input[2]' needs 'reasoning.effort' or 'text.format'."},
+		{item: `,"reasoning":{"effort":null},"text":{}`, want: "'input[2]' needs 'reasoning.effort' or 'text.format'."},
 		{item: `,"reasoning":"high"`, want: "Invalid type for 'input[2].reasoning': expected an object, but got a string instead."},
 		{item: `,"text":"json"`, want: "Invalid type for 'input[2].text': expected an object, but got a string instead."},
 		{item: `,"reasoning":{"effort":"ultra"}`, want: "Invalid value: 'ultra'. Supported values are: " + effort},
 		{item: `,"reasoning":{"effort":3}`, want: "Invalid type for 'input[2].reasoning.effort': expected a string, but got an integer instead."},
-		{item: `,"reasoning":{"max_tokens":2000}`, want: "input[2] must set reasoning.effort or text.format"},
+		{item: `,"reasoning":{"max_tokens":2000}`, want: "'input[2]' needs 'reasoning.effort' or 'text.format'."},
 		{item: `,"text":{"format":"json"}`, want: "Invalid type for 'input[2].text.format': expected an object, but got a string instead."},
 		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"ultra"},`, want: "Invalid value: 'ultra'. Supported values are: " + effort},
 		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":"low",`, want: "Invalid type for 'reasoning': expected an object, but got a string instead."},
-		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "reasoning.max_tokens conflicts with reasoning.effort"},
+		{item: `,"reasoning":{"effort":"high"}`, fields: `"reasoning":{"effort":"low","max_tokens":2000},`, want: "Send either 'reasoning.max_tokens' or 'reasoning.effort', not both."},
 		{item: `,"text":{"format":{"type":"text"}}`, fields: `"text":"json",`, want: "Invalid type for 'text': expected an object, but got a string instead."},
 	} {
 		for _, model := range []string{"provider:openai gpt-6-luna", "deployment:azure-deepseek-v4-flash-0423", "deployment:anthropic-claude-opus-5-5"} {
@@ -481,9 +481,9 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 	xml := `{"format":{"type":"xml"}}`
 	for _, test := range []struct{ model, fields, item, want string }{
 		{"provider:openai gpt-6-luna", ``, xml, ""},
-		{"deployment:azure-deepseek-v4-flash-0423", ``, xml, "input[1].text.format.type is not supported on deployment azure-deepseek-v4-flash-0423. Remove it or choose another deployment."},
-		{"deployment:anthropic-claude-opus-5-5", ``, xml, "input[1].text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
-		{"deployment:anthropic-claude-opus-5-5", `"text":` + xml + `,`, `{"format":{"type":"text"}}`, "text.format.type is not supported on deployment anthropic-claude-opus-5-5. Remove it or choose another deployment."},
+		{"deployment:azure-deepseek-v4-flash-0423", ``, xml, "'input[1].text.format.type' is not supported on deployment azure-deepseek-v4-flash-0423. Remove it, or choose another deployment."},
+		{"deployment:anthropic-claude-opus-5-5", ``, xml, "'input[1].text.format.type' is not supported on deployment anthropic-claude-opus-5-5. Remove it, or choose another deployment."},
+		{"deployment:anthropic-claude-opus-5-5", `"text":` + xml + `,`, `{"format":{"type":"text"}}`, "'text.format.type' is not supported on deployment anthropic-claude-opus-5-5. Remove it, or choose another deployment."},
 	} {
 		got := ""
 		if err := requestCheckError(t, "/v1/responses", `{"model":"`+test.model+`",`+test.fields+`"input":[{"role":"user","content":"Say hi."},{"type":"configuration_update","text":`+test.item+`}]}`); err != nil {
@@ -501,7 +501,7 @@ func TestMalformedConfigurationUpdatesAreRefused(t *testing.T) {
 	}
 	for _, items := range []string{effortUpdate("low"), `{"type":"additional_tools","role":"developer","tools":[{"type":"function","name":"look"}]}`} {
 		err := requestCheckError(t, "/v1/responses", `{"model":"provider:openai gpt-6-luna","input":[`+items+`]}`)
-		if err == nil || catalog.PublicError(err).Message != "input must contain at least one item besides additional_tools and configuration_update" {
+		if err == nil || catalog.PublicError(err).Message != "'input' needs at least one item besides additional_tools and configuration_update." {
 			t.Errorf("an input of %s alone: error %v", items, err)
 		}
 	}

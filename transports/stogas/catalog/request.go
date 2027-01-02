@@ -159,7 +159,7 @@ func readRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			rawData["stop"] = joinRawArray([]json.RawMessage{stop})
 		}
 		if contradict(rawData["stop"], rawData["stop_sequences"]) {
-			return nil, invalidRequest("stop_sequences", "stop_sequences conflicts with stop")
+			return nil, invalidRequest("stop_sequences", "'stop' and 'stop_sequences' have different values. Send only one of them.")
 		}
 		if sequences := rawData["stop_sequences"]; rawJSONValueSet(sequences) {
 			rawData["stop"] = sequences
@@ -169,7 +169,7 @@ func readRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			return nil, err
 		}
 		if contradict(rawData["max_tokens"], rawData["max_completion_tokens"]) {
-			return nil, invalidRequest("max_tokens", "max_tokens conflicts with max_completion_tokens")
+			return nil, invalidRequest("max_tokens", "'max_tokens' and 'max_completion_tokens' have different values. Send only one of them.")
 		}
 	}
 	updates, err := applyConfigurationUpdates(rawData, updateItems)

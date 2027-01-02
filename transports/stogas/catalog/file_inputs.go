@@ -110,7 +110,7 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	}
 	gemini := deployment.runsGemini()
 	if attachment.Instructions && (claude || gemini) {
-		return attachmentRefusal(attachment.Path, " attachments in system messages are not supported by "+subject)
+		return attachmentUnsupported(attachment.Path, "attachments in system messages are not supported by "+subject)
 	}
 	// Google reads a file that it holds itself, whatever is in it, as it reads one at a URL. The
 	// translation to Chat Completions carries such an image or file, and no such audio.
@@ -123,23 +123,23 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	case "image_url", "input_image", "computer_screenshot":
 		modality = "image"
 		if attachment.Kind != "image_url" && attachment.ID != "" && !inGoogle && bridged {
-			return attachmentRefusal(attachment.Path, " image file IDs are not supported by "+subject)
+			return attachmentUnsupported(attachment.Path, "image file IDs are not supported by "+subject)
 		}
 	case "input_audio":
 		modality = "audio"
 	case "file", "input_file":
 		if class, _, _ := strings.Cut(attachment.fileType(), "/"); class == "video" && !slices.Contains(deployment.InputModalities, class) {
-			return attachmentRefusal(attachment.Path, " video input is not supported by "+subject)
+			return attachmentUnsupported(attachment.Path, "video input is not supported by "+subject)
 		}
 		if bridged && attachment.URL != "" && !claude && !gemini {
-			return attachmentRefusal(attachment.Path, " file URLs are not supported by "+subject)
+			return attachmentUnsupported(attachment.Path, "file URLs are not supported by "+subject)
 		}
 		if err := documentError(deployment, claude, gemini, attachment, subject); err != nil {
 			return err
 		}
 	}
 	if modality != "" && !slices.Contains(deployment.InputModalities, modality) {
-		return attachmentRefusal(attachment.Path, " "+modality+" input is not supported by "+subject)
+		return attachmentUnsupported(attachment.Path, modality+" input is not supported by "+subject)
 	}
 	// A Claude file ID names a file in the Files API of Anthropic's own platform, which Claude that
 	// a cloud hosts, on Azure too, lacks. Agent Platform and Bedrock have no Files API for their other
@@ -150,10 +150,10 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	bedrockFile := provider == ProviderAWS && !claude && (attachment.Kind == "file" || attachment.Kind == "input_file")
 	inS3 := bedrockFile && strings.HasPrefix(attachment.ID, "s3://")
 	if attachment.ID != "" && !inS3 && !inGoogle && (gemini || claude && deployment.Hosting != CompanyAnthropic || CloudRunsModel(provider, deployment)) {
-		return attachmentRefusal(attachment.Path, " file IDs are not supported by "+subject)
+		return attachmentUnsupported(attachment.Path, "file IDs are not supported by "+subject)
 	}
 	if (gemini || CloudRunsModel(provider, deployment)) && !cloudFetchesURLs(deployment) && remoteURL(attachment.URL) {
-		return attachmentRefusal(attachment.Path, " URLs are not supported by "+subject+"; send the content inline")
+		return attachmentUnsupported(attachment.Path, "URLs are not supported by "+subject+". Send the content inline")
 	}
 	// Bedrock reads the type of a file in the request from its filename alone, and refuses one whose name
 	// has no extension that it lists (capture aws/chat-completions-files). Core names a file without a name
@@ -161,7 +161,7 @@ func attachmentError(provider schemas.ModelProvider, deployment Deployment, atta
 	extension := strings.ToLower(filepath.Ext(attachment.Filename))
 	named := attachment.Filename == "" || extension == "" && attachment.extractable.Family != filetype.Text
 	if bedrockFile && !inS3 && !named && !slices.Contains(deployment.DocumentFormats.Extensions, extension) {
-		return attachmentRefusal(attachment.Path, " needs a filename whose extension "+subject+" reads, such as .pdf")
+		return attachmentRefusal(attachment.Path, "needs a filename with a supported extension, such as .pdf")
 	}
 	return nil
 }
@@ -173,13 +173,13 @@ func documentError(deployment Deployment, claude, gemini bool, attachment Attach
 	// which core reads from file_type or the URL's extension (capture
 	// google-cloud/generate-content-files). A file ID reaches Gemini as a URL too.
 	if attachment.URL != "" && !attachment.Responses && !claude && !gemini {
-		return attachmentRefusal(path, " file URLs on Chat Completions are not supported by "+subject+"; send the file in file_data or use Responses")
+		return attachmentUnsupported(path, "file URLs in Chat Completions are not supported by "+subject+". Send the file in 'file_data', or use the Responses API")
 	}
 	if attachment.FileType != "" && !claude && !gemini {
-		return attachmentRefusal(path, " file_type is not supported by "+subject+"; name the media type in a base64 data URL")
+		return attachmentUnsupported(path, "'file_type' is not supported by "+subject+". Name the media type in a base64 data URL")
 	}
 	if len(formats.MediaTypes) == 0 {
-		return attachmentRefusal(path, " documents are not supported by "+subject)
+		return attachmentUnsupported(path, "documents are not supported by "+subject)
 	}
 	if attachment.Data == "" && !gemini {
 		return nil
@@ -187,7 +187,7 @@ func documentError(deployment Deployment, claude, gemini bool, attachment Attach
 	extension := strings.ToLower(filepath.Ext(attachment.Filename))
 	mediaType, _, err := inputfiles.ParseInline(attachment.Data, attachment.FileType)
 	if err != nil {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: path + " " + err.Error(), Param: path}
+		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "'" + path + "' " + err.Error() + ".", Param: path}
 	}
 	if attachment.extractable.Family == filetype.Text {
 		if _, ok := textDeclaration(claude, formats, mediaType, extension, strings.HasPrefix(attachment.Data, "data:")); ok {
@@ -205,15 +205,15 @@ func documentError(deployment Deployment, claude, gemini bool, attachment Attach
 	}
 	if !inputfiles.Untyped(mediaType) {
 		if !slices.Contains(formats.MediaTypes, mediaType) {
-			return attachmentRefusal(path, " is "+mediaType+", which is not supported by "+subject)
+			return attachmentRefusal(path, "is "+mediaType+", which is not supported by "+subject)
 		}
 	} else if !slices.Contains(formats.Extensions, extension) {
-		return attachmentRefusal(path, " has no media type, and its filename extension is not supported by "+subject)
+		return attachmentRefusal(path, "has no media type, and its filename extension is not supported by "+subject)
 	}
 	// Core sends untyped raw base64 to Claude as a PDF, and a raw file_type text/plain as literal
 	// text, and Anthropic reads no application/octet-stream document.
 	if claude && (mediaType == "application/octet-stream" || (!strings.HasPrefix(attachment.Data, "data:") && mediaType != "application/pdf" && !(mediaType == "" && extension == ".pdf"))) {
-		return attachmentRefusal(path, " needs a base64 data URL that names its media type, such as application/pdf, for "+subject)
+		return attachmentRefusal(path, "needs a base64 data URL with a media type, such as application/pdf")
 	}
 	return nil
 }
@@ -268,15 +268,20 @@ func textFileDeclaration(provider schemas.ModelProvider, deployment Deployment, 
 // AttachmentUnsupported is the code of a request whose attachment no candidate deployment reads.
 const AttachmentUnsupported = "attachment_unsupported"
 
-// attachmentRefusal refuses the attachment at path for reason, which follows the path.
+// attachmentRefusal refuses the attachment at path for reason, which follows the path and has no final period.
 func attachmentRefusal(path, reason string) error {
-	return APIError{StatusCode: http.StatusBadRequest, Code: AttachmentUnsupported, Type: ErrorTypeInvalidRequest, Message: path + reason, Param: path}
+	return APIError{StatusCode: http.StatusBadRequest, Code: AttachmentUnsupported, Type: ErrorTypeInvalidRequest, Message: "'" + path + "' " + reason + ".", Param: path}
+}
+
+// attachmentUnsupported names what no deployment of the request reads at the part.
+func attachmentUnsupported(path, what string) error {
+	return APIError{StatusCode: http.StatusBadRequest, Code: AttachmentUnsupported, Type: ErrorTypeInvalidRequest, Message: path + ": " + what + ".", Param: path}
 }
 
 // partRefusal answers a request with an attachment that the gateway cannot read as it was sent, and names
 // its part.
 func partRefusal(err error) error {
-	public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error()}
+	public := APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: err.Error() + "."}
 	if part, ok := errors.AsType[*inputfiles.PartError](err); ok {
 		public.Param = part.Path
 	}
@@ -286,7 +291,7 @@ func partRefusal(err error) error {
 // ManagedFileIDRefusal refuses a provider file ID that a credential of Stogas would send. A file
 // ID names a file in the account that holds it, which is never Stogas's.
 func ManagedFileIDRefusal(path string) error {
-	return attachmentRefusal(path, " is a provider file ID, which only a BYOK credential can read")
+	return attachmentRefusal(path, "is a provider file ID. File IDs work only with your own provider credentials")
 }
 
 // fileIDAccounts refuses a request with a provider file ID that more than one credential could
@@ -297,7 +302,7 @@ func fileIDAccounts(attachment Attachment, candidates []*ResolvedRequest, creden
 	if count <= 1 {
 		return nil
 	}
-	return attachmentRefusal(attachment.Path, fmt.Sprintf(" is a provider file ID, which only the credential of the account that holds the file can read, and this request can use %d credentials; %s", count, fix))
+	return attachmentRefusal(attachment.Path, fmt.Sprintf("is a file of one provider account, but this request can use %d credentials. %s", count, fix))
 }
 
 // credentialSpread counts the credentials that the candidates can use, and says how a request
@@ -321,18 +326,17 @@ func credentialSpread(candidates []*ResolvedRequest, credentials map[*ResolvedRe
 			counts[key.provider]++
 		}
 	}
-	fix := "use a key with one credential for this model"
 	// Naming a provider helps only where it leaves one credential.
 	if i := slices.IndexFunc(providers, func(provider schemas.ModelProvider) bool { return counts[provider] == 1 }); i >= 0 {
-		fix = "name the provider in the model, such as provider:" + string(providers[i]) + ", or " + fix
+		return len(seen), "Name the provider in 'model', such as provider:" + string(providers[i]) + ", or use an API key with one credential for this model"
 	}
-	return len(seen), fix
+	return len(seen), "Use an API key with one credential for this model"
 }
 
 // inputCheckRefusal refuses the attachment at path, which setting, input.asciiOnly or
 // redaction, cannot check, since it reads only text.
 func (p RequestPolicy) inputCheckRefusal(path, setting string) error {
-	return refusalBy(attachmentRefusal(path, " is an attachment, which "+setting+" cannot check"), p.refusedBy(p.Config.InputCheckOrigin()))
+	return refusalBy(attachmentRefusal(path, "is an attachment, which "+setting+" cannot check"), p.refusedBy(p.Config.InputCheckOrigin()))
 }
 
 // textExtractionHint ends the refusal of an inline text file, Office file or PDF that a pair
@@ -344,7 +348,7 @@ func textExtractionHint(file filetype.Type, extraction policy.TextExtraction) st
 	if _, ok := extraction[file.MediaType]; ok {
 		key = file.MediaType
 	}
-	return ". Set textExtraction." + key + " to auto to send it as text"
+	return " To send it as text, set textExtraction." + key + " to \"auto\" in a policy."
 }
 
 // CloudRunsModel reports whether AWS or Google runs a deployment's model itself, rather than
@@ -412,16 +416,16 @@ func checkedMediaType(deployment Deployment, shown inputfiles.MediaType) inputfi
 // type, or cannot tell it, or nil.
 func (p RequestPolicy) mediaTypeRefusal(path string, mediaType inputfiles.MediaType, resolveErr error) error {
 	types := p.Config.MediaTypes()
-	reason := " is " + mediaType.Value + ", which input.mediaTypes refuses"
+	reason := "is " + mediaType.Value + ", which input.mediaTypes does not allow"
 	switch {
 	case types == nil:
 		return nil
 	case resolveErr != nil:
-		reason, mediaType = " "+resolveErr.Error(), inputfiles.MediaType{}
+		reason, mediaType = resolveErr.Error(), inputfiles.MediaType{}
 	case !types.Refuses(mediaType.Class, mediaType.Value):
 		return nil
 	case mediaType.Value == "":
-		reason = " has no media type that input.mediaTypes can check; send it inline with its media type"
+		reason = "has no media type that input.mediaTypes can check. Send it inline with its media type"
 	}
 	return refusalBy(attachmentRefusal(path, reason), p.refusedBy(p.Config.MediaTypesOrigin(mediaType.Class, mediaType.Value)))
 }
@@ -541,7 +545,7 @@ func attachmentsRefusal(attachments []Attachment, pairs []attachmentPair) error 
 	}
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: AttachmentUnsupported, Type: ErrorTypeInvalidRequest, Param: split[0],
-		Message: strings.Join(split, ", ") + " are not supported together by " + routingSubject + "; send them in separate requests",
+		Message: strings.Join(split, ", ") + " are not supported together by " + routingSubject + ". Send them in separate requests.",
 	}
 }
 
@@ -559,7 +563,7 @@ func unreadAttachment(attachment Attachment, reasons []attachmentReason) error {
 	}
 	refusal.RefusedBy = together(by)
 	if len(reasons) > 1 {
-		refusal.Message = strings.Join(messages, ". ")
+		refusal.Message = strings.Join(messages, " ")
 	}
 	// Text extraction makes an inline text file, Office file or PDF readable to every pair whose
 	// policy allows its type, and a pair that extracts it reads it.

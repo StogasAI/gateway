@@ -211,7 +211,7 @@ func (b *bodyPreparation) checkText() error {
 	// Log probabilities repeat the reply token by token, so they would give back what a
 	// redaction of the response replaces.
 	if b.redaction.ChangesResponse() && requestsLogProbs(b.fields) {
-		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "logprobs", Message: "Log probabilities are unavailable while a policy redacts responses",
+		return APIError{StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "logprobs", Message: "Log probabilities are not available while a policy redacts responses. Remove 'logprobs'.",
 			RefusedBy: b.opened.refusedBy(b.opened.Config.RedactionOrigin(redaction.PartsOf(redaction.PartResponse)))}
 	}
 	if config := b.value.Config; config == nil || config.Input == nil || !config.Input.ASCIIOnly {
@@ -219,7 +219,7 @@ func (b *bodyPreparation) checkText() error {
 	}
 	err := redaction.ValidateASCII(b.fields, b.surface)
 	if errors.Is(err, redaction.ErrNonASCII) {
-		return APIError{Code: "input_ascii_required", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "Policy requires ASCII input text",
+		return APIError{Code: "input_ascii_required", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "A policy blocked this request because its input has characters outside ASCII.",
 			RefusedBy: b.value.refusedBy(b.value.Config.ASCIIOrigin())}
 	}
 	return b.redactionError(err)

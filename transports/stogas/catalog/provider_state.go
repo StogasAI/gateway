@@ -339,15 +339,15 @@ func filterProviderState(selections []routingSelection, state ProviderState, rou
 	if len(state.Fields) == 0 {
 		return selections, nil, nil
 	}
-	field, needs := state.field(), " needs one of OpenAI's models on OpenAI or Azure, which keep it in your provider account."
+	field, needs := state.field(), " works only with OpenAI's models on OpenAI or Azure."
 	if field != "" && field == state.claude.path {
-		what := "a container of Anthropic's"
+		what := "a container"
 		if strings.Contains(field, ".skills[") {
-			what = "a skill of an Anthropic account"
+			what = "a skill"
 		}
-		needs = " names " + what + ", which only a Claude model that Anthropic runs can use."
+		needs = " is " + what + " of an Anthropic account. It works only with Claude models on Anthropic."
 	}
-	refusal := providerStateRefusal(field, field+needs)
+	refusal := providerStateRefusal(field, "'"+field+"'"+needs)
 	kept := selections[:0]
 	var removed []ruledOut
 	for _, selection := range selections {
@@ -426,20 +426,20 @@ const ProviderStateUnsupported = "provider_state_unsupported"
 
 // providerStateRefusal refuses field for reason and says how the request does without it.
 func providerStateRefusal(field, reason string) APIError {
-	fix := "Send the whole conversation in input."
+	fix := "Send the whole conversation in 'input'."
 	switch {
 	case field == "store":
-		fix = "Omit store or set it to false."
+		fix = "Remove 'store', or set it to false."
 	case strings.HasPrefix(field, containerField+".skills["):
 		fix = "Remove the skill."
 	case strings.HasPrefix(field, containerField):
-		fix = "Omit it to run code in a new container."
+		fix = "Remove it to run code in a new container."
 	case strings.HasPrefix(field, "tools[") && strings.HasSuffix(field, ".container"):
 		fix = `Set it to {"type":"auto"} to run code in a new container.`
 	case strings.HasPrefix(field, "tools["):
 		fix = "Remove the tool."
 	case strings.HasPrefix(field, "input["):
-		fix = "Remove the call from input."
+		fix = "Remove the call from 'input'."
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Code: ProviderStateUnsupported, Type: ErrorTypeInvalidRequest, Param: field, Message: reason + " " + fix}
 }
@@ -451,13 +451,13 @@ func (s ProviderState) ManagedRefusal() error {
 		return nil
 	}
 	field := s.field()
-	return providerStateRefusal(field, field+" needs your own provider credential, because Stogas's provider accounts keep nothing for a request.")
+	return providerStateRefusal(field, "'"+field+"' works only with your own provider credentials.")
 }
 
 // heldInputCheckRefusal refuses held content where a policy checks every input, since the gateway
 // never reads it.
 func heldInputCheckRefusal(field, check string) error {
-	return providerStateRefusal(field, field+" names content that your provider account holds, which "+check+" cannot check.")
+	return providerStateRefusal(field, "'"+field+"' refers to content in your provider account, which "+check+" cannot check.")
 }
 
 // heldStateAccounts refuses a request that names an object in one provider account, which held
@@ -470,6 +470,6 @@ func heldStateAccounts(field, object string, candidates []*ResolvedRequest, cred
 	}
 	return APIError{
 		StatusCode: http.StatusBadRequest, Code: ProviderStateUnsupported, Type: ErrorTypeInvalidRequest, Param: field,
-		Message: fmt.Sprintf("%s names %s, and this request can use %d credentials; %s", field, object, count, fix),
+		Message: fmt.Sprintf("'%s' refers to %s, but this request can use %d credentials. %s.", field, object, count, fix),
 	}
 }

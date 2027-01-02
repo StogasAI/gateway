@@ -18,17 +18,17 @@ func TestMatchedIdentifiersAreLeftOut(t *testing.T) {
 		left = `{"safety_identifier":"user-17","labels":{"team":"search"},"metadata":{"to":"ana@contoso.com"},"session_id":"ana@contoso.com"}`
 	)
 	for _, test := range []struct {
-		name               string
-		policy             Options
-		want               string
-		replaced, recorded uint32
+		name              string
+		policy            Options
+		want              string
+		replaced, flagged uint32
 	}{
-		{name: "replace", policy: emails(ActionReplace), want: left, replaced: 6},
+		{name: "replace", policy: emails(ActionRedact), want: left, replaced: 6},
 		{name: "restore", policy: emails(ActionRestore), want: left, replaced: 6},
 		// A count is what replacing would add.
-		{name: "record", policy: emails(ActionRecord), want: request, recorded: 6},
-		{name: "the user's text", policy: emails(ActionReplace, PartUser), want: left, replaced: 6},
-		{name: "other parts", policy: emails(ActionReplace, PartSystem, PartAssistant, PartToolResults, PartTools, PartResponse), want: request},
+		{name: "flag", policy: emails(ActionFlag), want: request, flagged: 6},
+		{name: "the user's text", policy: emails(ActionRedact, PartUser), want: left, replaced: 6},
+		{name: "other parts", policy: emails(ActionRedact, PartSystem, PartAssistant, PartToolResults, PartTools, PartResponse), want: request},
 		{name: "another detector", policy: Options{Patterns: []Pattern{PatternPhoneNumber}}, want: request},
 	} {
 		var fields map[string]json.RawMessage
@@ -47,7 +47,7 @@ func TestMatchedIdentifiersAreLeftOut(t *testing.T) {
 		if json.Unmarshal(encoded, &got) != nil || json.Unmarshal([]byte(test.want), &want) != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %s, want %s", test.name, encoded, test.want)
 		}
-		if summary := redactor.Summary(); summary.ItemsRedacted != test.replaced || summary.ItemsRecorded != test.recorded || summary.ItemsRestored != 0 {
+		if summary := redactor.Summary(); summary.ItemsRedacted != test.replaced || summary.ItemsFlagged != test.flagged || summary.ItemsRestored != 0 {
 			t.Errorf("%s: %+v", test.name, summary)
 		}
 		if redactor.InputTextBytes() != 0 || redactor.Restorer() != nil {
@@ -58,7 +58,7 @@ func TestMatchedIdentifiersAreLeftOut(t *testing.T) {
 
 func TestRefusedIdentifiersNameTheirField(t *testing.T) {
 	t.Parallel()
-	policy := mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}, Action: ActionRefuse})
+	policy := mustCompilePolicy(t, Options{Patterns: []Pattern{PatternEmailAddress}, Action: ActionBlock})
 	for _, field := range []string{"user", "safety_identifier", "prompt_cache_key", "labels"} {
 		value := `"ana@contoso.com"`
 		if field == "labels" {

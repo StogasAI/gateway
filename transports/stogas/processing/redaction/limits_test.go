@@ -169,7 +169,7 @@ func TestWorkBudget(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			text := []byte(strings.Repeat(test.period, longest/len(test.period)))
-			for _, action := range []Action{ActionReplace, ActionRestore, ActionRecord} {
+			for _, action := range []Action{ActionRedact, ActionRestore, ActionFlag} {
 				var parts []*Policy
 				for _, options := range test.policies {
 					options.Action = action
@@ -190,8 +190,8 @@ func TestWorkBudget(t *testing.T) {
 					if !errors.Is(err, ErrWorkLimit) {
 						t.Errorf("action %d: error = %v, want ErrWorkLimit", action, err)
 					}
-				case err != nil || int(redactor.items+redactor.recorded) != want:
-					t.Errorf("action %d: %d items, %d recorded, want %d, %v", action, redactor.items, redactor.recorded, want, err)
+				case err != nil || int(redactor.items+redactor.flagged) != want:
+					t.Errorf("action %d: %d items, %d flagged, want %d, %v", action, redactor.items, redactor.flagged, want, err)
 				}
 			}
 		})

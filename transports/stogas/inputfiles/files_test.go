@@ -205,7 +205,7 @@ func TestTextFilesAreReadInTheEncodingOfTheirMark(t *testing.T) {
 		stats, err := Process(fields, true, Options{Extract: families(filetype.Text)})
 		_ = json.Unmarshal(fields["input"], &got)
 		if tc.want == "-" {
-			if err == nil || err.Error() != "input[0].content[0] is not text in UTF-8, or in UTF-16 with a byte order mark, which text extraction requires" {
+			if err == nil || err.Error() != "'input[0].content[0]' must be text in UTF-8, or in UTF-16 with a byte order mark" {
 				t.Errorf("%s: got %v, %v", name, got, err)
 			}
 			// A file that names no type may be any data, and stays a file.
@@ -222,7 +222,7 @@ func TestTextFilesAreReadInTheEncodingOfTheirMark(t *testing.T) {
 			}
 			// It gets no text but in UTF-8, in which a NUL is a character like any other.
 			kept.AsText = true
-			if _, err = Process(fields, true, kept); (err == nil) != utf8.ValidString(tc.file) || err != nil && err.Error() != "input[0].content[0] is not text in UTF-8, or in UTF-16 with a byte order mark, which the selected model requires" {
+			if _, err = Process(fields, true, kept); (err == nil) != utf8.ValidString(tc.file) || err != nil && err.Error() != "'input[0].content[0]' must be text in UTF-8, or in UTF-16 with a byte order mark" {
 				t.Errorf("%s as text: %v", name, err)
 			}
 			continue
@@ -334,7 +334,7 @@ func TestMediaTypesFollowTheContent(t *testing.T) {
 		{"a video that the provider holds", "input_video_reference", "", "", MediaType{Class: "video"}, ""},
 		{"image URL", "image_url", "", "", MediaType{Class: "image"}, ""},
 		{"document URL", "input_file", "", "", MediaType{}, ""},
-		{"invalid base64", "file", "text/plain", "a", MediaType{}, "has invalid base64"},
+		{"invalid base64", "file", "text/plain", "a", MediaType{}, "is not valid base64"},
 		{"case", "image_url", "IMAGE/PNG", encoded(pngBytes), MediaType{"image", "image/png"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -516,7 +516,7 @@ func TestChecksNameTheAttachmentAndSeeEveryPart(t *testing.T) {
 		seen = append(seen, path+" "+mediaType.String())
 		return nil
 	}})
-	if err == nil || err.Error() != "messages[0].content[3] declares text/plain, but its content is application/pdf" {
+	if err == nil || err.Error() != "'messages[0].content[3]' declares text/plain, but its content is application/pdf" {
 		t.Fatalf("got %v", err)
 	}
 	if !reflect.DeepEqual(seen, []string{"messages[0].content[0] audio/wav", "messages[0].content[1] image/* of unknown type", "messages[0].content[2] unknown type"}) {

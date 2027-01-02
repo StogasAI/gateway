@@ -28,11 +28,11 @@ import (
 )
 
 // refuseNothing can refuse a reply, which holds it, and never does in these tests.
-var refuseNothing = redaction.Options{Literals: []redaction.Literal{{Text: "Aurora"}}, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRefuse}
+var refuseNothing = redaction.Options{Literals: []redaction.Literal{{Text: "Aurora"}}, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionBlock}
 
 // inParts is a service that checks a stream while it arrives.
 func inParts(service screeningconfig.Service) screeningconfig.Service {
-	service.Streams = screeningconfig.StreamsParts
+	service.Streams = screeningconfig.StreamsChunked
 	return service
 }
 
@@ -282,9 +282,9 @@ func TestWhatEndsTheCheckOfAPart(t *testing.T) {
 		stopped bool          // by the client
 	}{
 		"a no": {answer: nth(3, says(`{"allowed":false,"reason":"It names a customer."}`)),
-			words: 2, code: "screening_refused", message: "A screening service refused this response: It names a customer.", asked: 3, ends: 3 * time.Second},
-		"a no to the first part": {answer: nth(1, says(`{"allowed":false}`)), code: "screening_refused", message: "A screening service refused this response", asked: 1, ends: time.Second},
-		"a no to the whole":      {answer: nth(11, says(`{"allowed":false}`)), words: 10, code: "screening_refused", asked: 11, ends: (seconds + 1) * time.Second},
+			words: 2, code: "screening_blocked", message: "A screening service blocked this response: It names a customer.", asked: 3, ends: 3 * time.Second},
+		"a no to the first part": {answer: nth(1, says(`{"allowed":false}`)), code: "screening_blocked", message: "A screening service blocked this response.", asked: 1, ends: time.Second},
+		"a no to the whole":      {answer: nth(11, says(`{"allowed":false}`)), words: 10, code: "screening_blocked", asked: 11, ends: (seconds + 1) * time.Second},
 		// The next part holds the one that nobody judged.
 		"one part without an answer":      {answer: nth(3, says(`oops`)), words: seconds, asked: 11, ends: (seconds + 1) * time.Second},
 		"one part whose answer is late":   {service: screeningconfig.Service{TimeoutSeconds: new(3)}, answer: nth(3, silent), words: seconds, asked: 9, ends: (seconds + 1) * time.Second},
@@ -298,7 +298,7 @@ func TestWhatEndsTheCheckOfAPart(t *testing.T) {
 			words: 3, asked: 3, ends: 3500 * time.Millisecond, stopped: true},
 		"the request's own time limit": {service: screeningconfig.Service{TimeoutSeconds: new(30)}, answer: nth(4, silent),
 			change: func(c *checkedReply) { c.client.responseWait = newResponseDeadline(time.Now(), 6*time.Second) },
-			words:  3, code: "request_timeout", message: "The response timed out.", asked: 4, ends: 6 * time.Second},
+			words:  3, code: "request_timeout", message: "The request timed out.", asked: 4, ends: 6 * time.Second},
 		"the end of the request's lifetime": {service: screeningconfig.Service{TimeoutSeconds: new(30)}, answer: nth(4, silent),
 			change: func(c *checkedReply) {
 				lifetime, cancel := context.WithTimeout(context.Background(), 6*time.Second)
@@ -436,7 +436,7 @@ func TestThePartsOfARedactedStream(t *testing.T) {
 		"both": {[]redaction.Options{restoreEmails, replacePhones}, "I am <EMAIL_ADDRESS_1>", "Dial <PHONE_NUMBER> or <EMAIL_ADDRESS_1> today", "Dial <PHONE_NUMBER> or " + email + " today",
 			[]string{"<PHONE_NUMBER>", "<EMAIL_ADDRESS_1>"}, ""},
 		"only counted": {[]redaction.Options{recordPhones}, "I am " + email, "Dial " + phone + " or <EMAIL_ADDRESS_1> today", "Dial " + phone + " or <EMAIL_ADDRESS_1> today", nil, ""},
-		"refused":      {[]redaction.Options{refusePhones}, "", "", "", nil, "redaction_refused"},
+		"refused":      {[]redaction.Options{refusePhones}, "", "", "", nil, "redaction_blocked"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -490,7 +490,7 @@ func TestOneServiceThatChecksWholeHoldsTheStream(t *testing.T) {
 		other screeningconfig.Service
 		whole bool
 	}{
-		"another in parts": {screeningconfig.Service{Checks: []string{screeningconfig.CheckResponse}, Streams: screeningconfig.StreamsParts}, false},
+		"another in parts": {screeningconfig.Service{Checks: []string{screeningconfig.CheckResponse}, Streams: screeningconfig.StreamsChunked}, false},
 		"another whole":    {screeningconfig.Service{Checks: []string{screeningconfig.CheckResponse}}, true},
 		"of requests":      {screeningconfig.Service{}, false},
 	} {

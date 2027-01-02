@@ -92,19 +92,19 @@ func (p Parts) has(part Part) bool {
 
 // Action is what a redaction does with a match. Where redactions with
 // different actions match the same text, refusing wins over replacing,
-// replacing over restoring, and restoring over recording.
+// replacing over restoring, and restoring over flagging.
 type Action uint8
 
 const (
-	// ActionReplace replaces a match with a placeholder for good.
-	ActionReplace Action = iota
+	// ActionRedact replaces a match with a placeholder for good.
+	ActionRedact Action = iota
 	// ActionRestore replaces a match with a numbered placeholder and puts
 	// the value back wherever the response holds the placeholder.
 	ActionRestore
-	// ActionRefuse fails the request.
-	ActionRefuse
-	// ActionRecord counts a match and leaves the text as it is.
-	ActionRecord
+	// ActionBlock fails the request.
+	ActionBlock
+	// ActionFlag counts a match and leaves the text as it is.
+	ActionFlag
 	// actionRestoreKept is ActionRestore with Options.ExportsKeep, and the most lenient way to change a
 	// match: where another detector finds the same text, no export gets the value.
 	actionRestoreKept
@@ -214,7 +214,7 @@ func (p *Policy) uniform() bool {
 // of a request. A redaction that only records them changes nothing.
 func (p *Policy) ChangesRequest() bool {
 	for action := range actionCount {
-		if action != ActionRecord && p.at(partUnknown, action) != nil {
+		if action != ActionFlag && p.at(partUnknown, action) != nil {
 			return true
 		}
 	}
@@ -239,12 +239,12 @@ func (p *Policy) reads(part Part) bool {
 // ChangesResponse reports whether a redaction replaces or refuses matches in
 // the response. A redaction that only records them changes nothing.
 func (p *Policy) ChangesResponse() bool {
-	return p.at(PartResponse, ActionReplace) != nil || p.at(PartResponse, ActionRefuse) != nil
+	return p.at(PartResponse, ActionRedact) != nil || p.at(PartResponse, ActionBlock) != nil
 }
 
 // replaces reports whether a redaction puts placeholders in a part.
 func (p *Policy) replaces(part Part) bool {
-	return p.at(part, ActionReplace) != nil || slices.ContainsFunc(restoring[:], func(action Action) bool { return p.at(part, action) != nil })
+	return p.at(part, ActionRedact) != nil || slices.ContainsFunc(restoring[:], func(action Action) bool { return p.at(part, action) != nil })
 }
 
 // Restores reports whether the policy replaces any request text with
@@ -280,12 +280,12 @@ func (p *Policy) outside(hide func(member *Policy) bool) *Policy {
 	}
 	var members []*Policy
 	for _, member := range p.each() {
-		if member.action == ActionRecord || !hide(member) {
+		if member.action == ActionFlag || !hide(member) {
 			continue
 		}
 		replacing := *member
 		if member.action != ActionRestore && member.action != actionRestoreKept {
-			replacing.action = ActionReplace
+			replacing.action = ActionRedact
 		}
 		members = append(members, &replacing)
 	}
@@ -579,7 +579,7 @@ func compileCustomPatterns(patterns []CustomPattern, placeholder string) ([]*cus
 		parsed, err := syntax.Parse(expression, syntax.Perl)
 		if invalid, ok := errors.AsType[*syntax.Error](err); ok {
 			// The error itself quotes the pattern, which an error of a redaction never does.
-			return nil, setting.At("", "This regular expression does not work in RE2: %s", invalid.Code)
+			return nil, setting.At("", "Invalid RE2 regular expression: %s", invalid.Code)
 		}
 		parsed = parsed.Simplify()
 		if minimumRegexpRunes(parsed) == 0 {

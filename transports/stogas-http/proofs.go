@@ -157,9 +157,9 @@ func receiptContentError(err error, headers string) (catalog.APIError, bool) {
 	refusal := catalog.APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: catalog.ErrorTypeInvalidRequest}
 	switch {
 	case errors.Is(err, verifier.ErrInexactInteger):
-		refusal.Message = "Your request has an integer beyond -9007199254740991 to 9007199254740991, which its commitment cannot hold exactly. Send it as a string, or send the request without " + headers + "."
+		refusal.Message = "The request has an integer outside -9007199254740991 to 9007199254740991, which cannot be verified exactly. Send it as a string, or send the request without " + headers + "."
 	case errors.Is(err, verifier.ErrReceiptContent):
-		refusal.Message = "Your request has a number beyond -1.7976931348623157e308 to 1.7976931348623157e308, which its commitment cannot hold. Send it as a string, or send the request without " + headers + "."
+		refusal.Message = "The request has a number outside -1.7976931348623157e308 to 1.7976931348623157e308, which cannot be verified. Send it as a string, or send the request without " + headers + "."
 	default:
 		return catalog.APIError{}, false
 	}

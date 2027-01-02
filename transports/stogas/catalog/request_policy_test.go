@@ -353,7 +353,7 @@ func TestReportOnlyRulesNameOnlyWhatWouldHaveRefusedTheRequest(t *testing.T) {
 				t.Fatalf("result=%v error=%v", resolved, err)
 			}
 			var codes []string
-			for _, refusal := range resolved.ReportOnlyRefusals() {
+			for _, refusal := range resolved.ReportOnlyRules() {
 				if refusal.Scope != policy.OrganizationScope || refusal.ID != "org" || refusal.Rule != "trial" {
 					t.Fatalf("refusal %+v", refusal)
 				}
@@ -413,10 +413,10 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 		// have removed every candidate.
 		{name: "an expression past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
 			org:  `{"routing":{"filter":"size(request.clientTools) < 50000"},"rules":{"costly":{"mode":"report_only","routing":{"filter":"` + costly + `"}},"a_first":{` + e2ee + `},"z_later":{"mode":"report_only","routing":{"filter":"provider.id == 'blocked'"}}}}`,
-			want: []string{"organization/org/costly/policy_work_limit_exceeded", "organization/org/a_first/transport_denied"}},
+			want: []string{"organization/org/costly/policy_too_complex", "organization/org/a_first/transport_denied"}},
 		{name: "a condition past the work limit", body: `,"tools":[` + strings.Join(tools, ",") + `]`,
 			org:  `{"rules":{"costly":{"mode":"report_only","when":"` + costly + `","access":{"countries":{"deny":["US"]}}}}}`,
-			want: []string{"organization/org/costly/policy_work_limit_exceeded"}},
+			want: []string{"organization/org/costly/policy_too_complex"}},
 		// An enforced rule whose expression fails for one candidate refuses the request, so a
 		// report-only rule that fails only for a later candidate lists with that failure.
 		{name: "an expression that fails for a later candidate",
@@ -468,7 +468,7 @@ func TestReportOnlyRulesInWorstCases(t *testing.T) {
 				t.Fatalf("result=%v error=%v", resolved, err)
 			}
 			var got []string
-			for _, refusal := range resolved.ReportOnlyRefusals() {
+			for _, refusal := range resolved.ReportOnlyRules() {
 				got = append(got, fmt.Sprintf("%s/%s/%s/%s", refusal.Scope, refusal.ID, refusal.Rule, refusal.Code))
 			}
 			if test.want[0] == "" {
@@ -902,7 +902,7 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 		return config
 	}
 	versions := billing.PolicyVersions{{ID: "org"}, {ID: "credential"}}
-	fails := `{"routing":{"fallbacks":1,"missingEncryptionKeys":"refuse",` + sort + `}}`
+	fails := `{"routing":{"fallbacks":1,"missingEncryptionKeys":"block",` + sort + `}}`
 	skips := `{"routing":{"fallbacks":1,` + sort + `}}`
 	for _, test := range []struct {
 		name       string
@@ -933,7 +933,7 @@ func TestPoliciesCanFailRequestsWithoutTheirKeys(t *testing.T) {
 				},
 				CredentialPolicy: func(_ schemas.ModelProvider, index int) (RequestPolicy, error) {
 					if index == test.strict {
-						return RequestPolicy{Config: compose(test.policy, `{"routing":{"missingEncryptionKeys":"refuse"}}`), Versions: &versions}, nil
+						return RequestPolicy{Config: compose(test.policy, `{"routing":{"missingEncryptionKeys":"block"}}`), Versions: &versions}, nil
 					}
 					return RequestPolicy{Config: config, Versions: &versions}, nil
 				},
@@ -1125,7 +1125,7 @@ func TestInvalidEncryptedCandidateCannotFallBack(t *testing.T) {
 		for _, failure := range []error{customerkey.ErrKey, customerkey.ErrEnvelope} {
 			t.Run(phase+"/"+failure.Error(), func(t *testing.T) {
 				prepared, redacted := []int{}, []int{}
-				public := APIError{Code: "invalid_encrypted_content", StatusCode: 400, Type: ErrorTypeInvalidRequest, Message: "Invalid encrypted content"}
+				public := APIError{Code: "invalid_encrypted_content", StatusCode: 400, Type: ErrorTypeInvalidRequest, Message: "The encrypted content is invalid."}
 				failure = errors.Join(failure, public)
 				resolved, err := ResolveRequest(RequestInput{
 					Body: []byte(`{"model":"deployment:openai-gpt-5.6-sol","messages":[{"role":"user","content":"private"}]}`),
@@ -1326,9 +1326,9 @@ func TestInvalidRequestPolicyNamesTheSetting(t *testing.T) {
 		{`{"routing":{"nodes":{"allow":["gpt-5.6-sol","openai/*"]}}}`, "policy.routing.nodes.allow[1]", `: "*" does not work here. Use an entry such as "author:openai" for all models of an author, a provider or a group.`},
 		{`{"routing":{"sort":[{"by":"model.id"},{"order":["gpt-5.6-sol","gpt-5.6-sol"]}]}}`, "policy.routing.sort[1].order[1]", ": This entry is already in the list."},
 		// An entry of a list names a model unless it states another kind.
-		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "policy", ": claude is a group, not a model. Write group:claude."},
-		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "policy", ": azure is a provider, not a model. Write provider:azure."},
-		{`{"redaction":{"customPattern":"EMP-("}}`, "policy.redaction.customPattern", ": This regular expression does not work in RE2: missing closing )."},
+		{`{"routing":{"nodes":{"allow":["claude"]}}}`, "policy", `: "claude" is a group, not a model. Use "group:claude".`},
+		{`{"routing":{"sort":[{"order":["azure"]}]}}`, "policy", `: "azure" is a provider, not a model. Use "provider:azure".`},
+		{`{"redaction":{"customPattern":"EMP-("}}`, "policy.redaction.customPattern", ": Invalid RE2 regular expression: missing closing )."},
 		{`{"export":{"destinations":[{"url":"https://collector.example/","redaction":{"customPattern":"x*"}}]}}`, "policy.export.destinations[0].redaction.customPattern", ": This also matches empty text. Make it match at least one character."},
 		{`{"limits":{"day":{"amount":"5"}}}`, "policy.limits", ": The policy of a request cannot set this."},
 		{`"strict"`, "policy", ": Use an object."},

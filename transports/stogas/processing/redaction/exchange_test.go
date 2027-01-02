@@ -30,17 +30,17 @@ func TestExportsReplaceWhatEveryRedactionHides(t *testing.T) {
 		want    string
 	}{
 		"replace":                 {[]Options{{Patterns: emails, Parts: everyPart}}, "<EMAIL_ADDRESS_1> or <EMAIL_ADDRESS>"},
-		"refuse":                  {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionRefuse}}, "<EMAIL_ADDRESS_1> or <EMAIL_ADDRESS>"},
-		"record":                  {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionRecord}}, "<EMAIL_ADDRESS_1> or a@corp.io"},
+		"refuse":                  {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionBlock}}, "<EMAIL_ADDRESS_1> or <EMAIL_ADDRESS>"},
+		"record":                  {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionFlag}}, "<EMAIL_ADDRESS_1> or a@corp.io"},
 		"restore reads requests":  {[]Options{{Patterns: emails, Action: ActionRestore}}, "<EMAIL_ADDRESS_1> or a@corp.io"},
-		"record beside a replace": {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionRecord}, {CustomPatterns: []CustomPattern{{Expression: "corp"}}, Parts: everyPart}}, "<EMAIL_ADDRESS_1> or a@<CUSTOM_PII>.io"},
+		"record beside a replace": {[]Options{{Patterns: emails, Parts: everyPart, Action: ActionFlag}, {CustomPatterns: []CustomPattern{{Expression: "corp"}}, Parts: everyPart}}, "<EMAIL_ADDRESS_1> or a@<CUSTOM_PII>.io"},
 	} {
 		x := redactExchange(t, Exchange{Response: []byte(response), Format: ReplyChat}, false, test.options...)
 		if want := strings.Replace(response, "<EMAIL_ADDRESS_1> or a@corp.io", test.want, 1); string(x.Response) != want {
 			t.Errorf("%s: %s, want %s", name, x.Response, want)
 		}
 	}
-	for name, policy := range map[string]*Policy{"no policy": nil, "a policy that records": partsPolicy(t, Options{Patterns: emails, Action: ActionRecord})} {
+	for name, policy := range map[string]*Policy{"no policy": nil, "a policy that records": partsPolicy(t, Options{Patterns: emails, Action: ActionFlag})} {
 		if policy.ForExports() != nil {
 			t.Errorf("%s redacts exports", name)
 		}

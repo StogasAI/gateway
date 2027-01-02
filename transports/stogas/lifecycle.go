@@ -33,13 +33,13 @@ type billingAuthorizer interface {
 
 func PublicBillingErrorFor(err error) PublicBillingError {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return PublicBillingError{504, "request_timeout", schemas.RequestTimedOut, "The request exceeded its time limit."}
+		return PublicBillingError{504, "request_timeout", schemas.RequestTimedOut, "The request timed out."}
 	}
 	if sections := (*policy.SectionsError)(nil); errors.As(err, &sections) && sections.Scope != "" {
 		return PublicBillingError{400, "invalid_request", "invalid_request_error", fmt.Sprintf("The %s policy is invalid: %s.", sections.Scope, sections)}
 	}
 	if errors.Is(err, policy.ErrInvalidConfig) {
-		return PublicBillingError{400, "invalid_request", "invalid_request_error", "The applicable policy configuration is invalid. Review the saved policies and their encrypted values."}
+		return PublicBillingError{400, "invalid_request", "invalid_request_error", "A saved policy of this API key is invalid. Check the policies and their encrypted values."}
 	}
 	statusCode := gatewaybilling.ErrorStatus(err)
 	errorType := "internal_error"
@@ -53,7 +53,7 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 		message = "Invalid API key"
 	case 402:
 		errorType = "billing_error"
-		message = "Billing rejected the request"
+		message = "Payment required"
 	case 403:
 		errorType = "permission_denied"
 		message = "Permission denied"
@@ -62,7 +62,7 @@ func PublicBillingErrorFor(err error) PublicBillingError {
 		message = "Rate limit exceeded"
 	case 503:
 		errorType = "service_unavailable"
-		message = "The gateway is temporarily unavailable. Retry the request later."
+		message = "The gateway is temporarily unavailable. Try again later."
 	}
 
 	code := errorType
@@ -289,7 +289,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		ClientStoppedAt:       state.ClientStopped(),
 		CatalogVersion:        state.Resolution.CatalogIdentity().Sequence,
 		PolicyVersions:        state.PolicyVersions,
-		ReportOnlyRefusals:    state.ReportOnlyRefusals,
+		ReportOnlyRules:       state.ReportOnlyRules,
 		SkippedCandidates:     state.SkippedCandidates,
 		Meters:                metersForState(state),
 		Processing:            processed,

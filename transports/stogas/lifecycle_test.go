@@ -152,9 +152,9 @@ func TestPublicBillingErrorNeverReturnsPrivateDetails(t *testing.T) {
 		want PublicBillingError
 	}{
 		{"database failure", fmt.Errorf("%w: postgres://private-user:private-password@private-host/database", billing.ErrGatewayUnavailable),
-			PublicBillingError{503, "gateway_unavailable", "service_unavailable", "The gateway is temporarily unavailable. Retry the request later."}},
+			PublicBillingError{503, "gateway_unavailable", "service_unavailable", "The gateway is temporarily unavailable. Try again later."}},
 		{"wrapped rejection", fmt.Errorf("%w: balance=123 customer=private", billing.ErrInsufficientBalance),
-			PublicBillingError{402, "insufficient_balance", "billing_error", "Insufficient credit. Add funds to your organization to retry this request."}},
+			PublicBillingError{402, "insufficient_balance", "billing_error", "Insufficient credit. Add funds to your organization, then retry."}},
 		{"unknown error", errors.New("private database query and parameters"),
 			PublicBillingError{500, "internal_error", "internal_error", "Internal server error"}},
 		{"nil error", nil,
@@ -3817,7 +3817,7 @@ func tokenHoldCapacity(state *State, input bool) (int, bool) {
 
 func TestMissingRootErrorNamesTheLabels(t *testing.T) {
 	public := PublicBillingErrorFor(&customerkey.MissingError{Labels: []string{"billing", "prod"}})
-	if public.StatusCode != 400 || public.Code != "encryption_key_required" || public.Message != "Send the encryption keys labeled billing, prod with the request" {
+	if public.StatusCode != 400 || public.Code != "encryption_key_required" || public.Message != "Send the encryption keys labeled billing, prod with the request." {
 		t.Fatalf("public error = %+v", public)
 	}
 }

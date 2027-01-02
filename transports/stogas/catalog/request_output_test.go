@@ -13,7 +13,7 @@ import (
 // refusal names the cap only where no credential takes the request, and a rule that caps a deployment leaves the others.
 func TestARefusingCapLeavesOnlyItsOwnPairsOut(t *testing.T) {
 	loadTestCatalog(t)
-	const refusing = `{"output":{"maxTokens":1000,"onExceed":"refuse"}}`
+	const refusing = `{"output":{"maxTokens":1000,"onExceed":"block"}}`
 	resolve := func(limit int, documents ...string) (*ResolvedRequest, error) {
 		credentials := make([]int, len(documents))
 		for i := range credentials {
@@ -36,17 +36,17 @@ func TestARefusingCapLeavesOnlyItsOwnPairsOut(t *testing.T) {
 			t.Fatalf("a limit of %d ran on credential %d with %d tokens", limit, resolved.CredentialIndex, resolved.OutputTokenLimit())
 		}
 	}
-	const message = "max_output_tokens must be at most 1000, as "
+	const message = "'max_output_tokens' must be at most 1000, as "
 	for document, holder := range map[string]string{
 		refusing: "output.maxTokens of the organization policy requires",
-		`{"output":{"onExceed":"refuse"},"rules":{"sol":{"when":"model.id == 'gpt-5.6-sol'","output":{"maxTokens":1000}}}}`: `rule "sol" of the organization policy requires`,
+		`{"output":{"onExceed":"block"},"rules":{"sol":{"when":"model.id == 'gpt-5.6-sol'","output":{"maxTokens":1000}}}}`: `rule "sol" of the organization policy requires`,
 	} {
 		_, err := resolve(5000, document, document)
-		if public := PublicError(err); public.Message != message+holder || public.Code != "parameter_limit_exceeded" || public.RefusedBy.Policy.Scope != policy.OrganizationScope {
+		if public := PublicError(err); public.Message != message+holder+"." || public.Code != "parameter_limit_exceeded" || public.RefusedBy.Policy.Scope != policy.OrganizationScope {
 			t.Fatalf("%s: the refusal is %+v", document, public)
 		}
 	}
-	if resolved, err := resolve(5000, `{"output":{"onExceed":"refuse"},"rules":{"luna":{"when":"model.id == 'gpt-5.6-luna'","output":{"maxTokens":1000}}}}`); err != nil || resolved.OutputTokenLimit() != 5000 {
+	if resolved, err := resolve(5000, `{"output":{"onExceed":"block"},"rules":{"luna":{"when":"model.id == 'gpt-5.6-luna'","output":{"maxTokens":1000}}}}`); err != nil || resolved.OutputTokenLimit() != 5000 {
 		t.Fatalf("a rule for another model: %v", err)
 	}
 }

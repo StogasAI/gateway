@@ -102,29 +102,29 @@ func TestExceptionsLeaveWholeValues(t *testing.T) {
 			if _, items := wholeReplyText(t, mustCompilePolicy(t, everywhere(without)), text); int(items) != len(kept)+len(hidden) {
 				t.Fatalf("the detectors find %d values, and the text marks %d", items, len(kept)+len(hidden))
 			}
-			for _, action := range []Action{ActionReplace, ActionRestore, ActionRecord, ActionRefuse} {
+			for _, action := range []Action{ActionRedact, ActionRestore, ActionFlag, ActionBlock} {
 				options := test.options
 				options.Action = action
 				redactor := NewWithPolicy(mustCompilePolicy(t, options))
 				out, _, err := redactor.redactBytes([]byte(text))
 				var refused *RefusedError
 				switch {
-				case action == ActionRefuse:
+				case action == ActionBlock:
 					if errors.As(err, &refused) != (len(hidden) > 0) {
 						t.Errorf("refusing: %v", err)
 					}
 					continue
 				case err != nil:
 					t.Fatal(err)
-				case int(redactor.items+redactor.recorded) != len(hidden):
-					t.Errorf("action %d: %d replaced and %d recorded, want %d: %s", action, redactor.items, redactor.recorded, len(hidden), out)
+				case int(redactor.items+redactor.flagged) != len(hidden):
+					t.Errorf("action %d: %d replaced and %d flagged, want %d: %s", action, redactor.items, redactor.flagged, len(hidden), out)
 				}
 				for _, value := range kept {
 					if !strings.Contains(string(out), value) {
 						t.Errorf("action %d: %q is gone from %s", action, value, out)
 					}
 				}
-				if action == ActionRecord {
+				if action == ActionFlag {
 					if string(out) != text {
 						t.Errorf("recording changed the text to %s", out)
 					}
@@ -168,17 +168,17 @@ func TestExceptionsHoldForTheirOwnRedaction(t *testing.T) {
 		want       string
 		refusedBy  [][64]byte
 	}{
-		{"one redaction", []Options{leaving(ActionReplace, support)}, support + " <EMAIL_ADDRESS>", nil},
-		{"two that leave it", []Options{leaving(ActionReplace, support), leaving(ActionReplace, support, ana)}, support + " <EMAIL_ADDRESS>", nil},
-		{"two that leave different values", []Options{leaving(ActionReplace, support), leaving(ActionReplace, ana)}, "<EMAIL_ADDRESS> <EMAIL_ADDRESS>", nil},
-		{"beside one without exceptions", []Options{leaving(ActionReplace, support), {Patterns: emails}}, "<EMAIL_ADDRESS> <EMAIL_ADDRESS>", nil},
-		{"beside one that finds other values", []Options{leaving(ActionReplace, support), {Patterns: []Pattern{PatternPhoneNumber}}}, support + " <EMAIL_ADDRESS>", nil},
-		{"beside one of another part", []Options{leaving(ActionReplace, support), {Patterns: emails, Parts: PartsOf(PartResponse)}}, support + " <EMAIL_ADDRESS>", nil},
-		{"replacing what another restores", []Options{leaving(ActionReplace, support), {Patterns: emails, Action: ActionRestore}}, "<EMAIL_ADDRESS_1> <EMAIL_ADDRESS>", nil},
+		{"one redaction", []Options{leaving(ActionRedact, support)}, support + " <EMAIL_ADDRESS>", nil},
+		{"two that leave it", []Options{leaving(ActionRedact, support), leaving(ActionRedact, support, ana)}, support + " <EMAIL_ADDRESS>", nil},
+		{"two that leave different values", []Options{leaving(ActionRedact, support), leaving(ActionRedact, ana)}, "<EMAIL_ADDRESS> <EMAIL_ADDRESS>", nil},
+		{"beside one without exceptions", []Options{leaving(ActionRedact, support), {Patterns: emails}}, "<EMAIL_ADDRESS> <EMAIL_ADDRESS>", nil},
+		{"beside one that finds other values", []Options{leaving(ActionRedact, support), {Patterns: []Pattern{PatternPhoneNumber}}}, support + " <EMAIL_ADDRESS>", nil},
+		{"beside one of another part", []Options{leaving(ActionRedact, support), {Patterns: emails, Parts: PartsOf(PartResponse)}}, support + " <EMAIL_ADDRESS>", nil},
+		{"replacing what another restores", []Options{leaving(ActionRedact, support), {Patterns: emails, Action: ActionRestore}}, "<EMAIL_ADDRESS_1> <EMAIL_ADDRESS>", nil},
 		{"restoring what another replaces", []Options{leaving(ActionRestore, support), {Patterns: emails, Exceptions: exceptTerms(ana)}}, "<EMAIL_ADDRESS> <EMAIL_ADDRESS_1>", nil},
-		{"refusing all but one value", []Options{settings(leaving(ActionRefuse, support, ana), 1), leaving(ActionReplace, support)}, support + " <EMAIL_ADDRESS>", nil},
-		{"the redaction that refuses", []Options{settings(leaving(ActionRefuse, support), 1), settings(leaving(ActionRefuse, support, ana), 2), settings(leaving(ActionRefuse), 3)}, "", [][64]byte{{3}}},
-		{"the redactions that refuse the first value", []Options{settings(leaving(ActionRefuse, support), 1), settings(leaving(ActionRefuse, support), 2)}, "", [][64]byte{{1}, {2}}},
+		{"refusing all but one value", []Options{settings(leaving(ActionBlock, support, ana), 1), leaving(ActionRedact, support)}, support + " <EMAIL_ADDRESS>", nil},
+		{"the redaction that refuses", []Options{settings(leaving(ActionBlock, support), 1), settings(leaving(ActionBlock, support, ana), 2), settings(leaving(ActionBlock), 3)}, "", [][64]byte{{3}}},
+		{"the redactions that refuse the first value", []Options{settings(leaving(ActionBlock, support), 1), settings(leaving(ActionBlock, support), 2)}, "", [][64]byte{{1}, {2}}},
 	} {
 		fields, _, err := redactFields(t, partsPolicy(t, test.redactions...), SurfaceChat, `{"messages":[{"role":"user","content":"`+support+` `+ana+`"}]}`)
 		if test.refusedBy != nil {

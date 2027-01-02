@@ -15,7 +15,7 @@ import (
 // ErrCapacity ends the read of an answer that the gateway has no memory for.
 var ErrCapacity = &outcome.Error{Outcome: outcome.Unknown, Answer: outcome.Answer{
 	Status: http.StatusServiceUnavailable, Type: "service_unavailable", Code: "gateway_capacity_exceeded",
-	Message: "Gateway capacity is temporarily exhausted. Retry the request later.",
+	Message: "The gateway is at capacity. Try again later.",
 }}
 
 // Budget charges a request for what the gateway holds of its reply.

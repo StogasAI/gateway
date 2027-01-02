@@ -108,15 +108,15 @@ func TestForcedToolNeedsAModelThatTakesOne(t *testing.T) {
 		{"messages", "/v1/messages", `"max_tokens":300,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"look","input_schema":` + parameters + `}],"tool_choice":{"type":"any"}`,
 			gjson.GetBytes(recorded.Response.Body, "error.message").Str},
 		{"chat completions", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":` + parameters + `}}],"tool_choice":"required"`,
-			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+			"Deployment " + deployment + " does not support forced tool calls. Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."},
 		{"a named tool on responses", "/v1/responses", `"input":"hi","tools":[{"type":"function","name":"look","parameters":` + parameters + `}],"tool_choice":{"type":"function","name":"look"}`,
-			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+			"Deployment " + deployment + " does not support forced tool calls. Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."},
 		{"allowed tools on chat completions", "/v1/chat/completions", `"messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"look","parameters":` + parameters + `}}],` +
 			`"tool_choice":{"type":"allowed_tools","allowed_tools":{"mode":"required","tools":[{"type":"function","function":{"name":"look"}}]}}`,
-			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+			"Deployment " + deployment + " does not support forced tool calls. Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."},
 		{"allowed tools on responses", "/v1/responses", `"input":"hi","tools":[{"type":"function","name":"look","parameters":` + parameters + `}],` +
 			`"tool_choice":{"type":"allowed_tools","mode":"required","tools":[{"type":"function","name":"look"}]}`,
-			"Deployment " + deployment + " cannot be forced to call a tool. Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."},
+			"Deployment " + deployment + " does not support forced tool calls. Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := catalog.ResolveRequest(catalog.RequestInput{Body: []byte(`{"model":"deployment:` + deployment + `",` + test.body + `}`), Path: test.path})
@@ -312,7 +312,7 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 		}
 	}
 	namespace := requestCheckError(t, "/v1/responses", claude+`{"type":"namespace","name":"look"}]}}`)
-	if want := "tool_choice.tools[0].type is not supported on deployment anthropic-claude-haiku-5-5."; namespace == nil || !strings.Contains(namespace.Error(), want) {
+	if want := "'tool_choice.tools[0].type' is not supported on deployment anthropic-claude-haiku-5-5."; namespace == nil || !strings.Contains(namespace.Error(), want) {
 		t.Errorf("a namespace in the list: %v, want %q", namespace, want)
 	}
 	// A list of nothing that Claude has allows no call.
@@ -322,7 +322,7 @@ func TestAllowedToolsNameTheOtherKindsOfTools(t *testing.T) {
 	// A choice that forces one tool names a function or a web tool, which is what Claude's own can force.
 	for _, other := range []string{`{"type":"mcp","server_label":"wiki"}`, `{"type":"namespace","name":"look"}`} {
 		err := requestCheckError(t, "/v1/responses", claude[:strings.Index(claude, `{"type":"allowed_tools"`)]+other+`}`)
-		if want := "tool_choice.type is not supported on deployment anthropic-claude-haiku-5-5."; err == nil || !strings.Contains(err.Error(), want) {
+		if want := "'tool_choice.type' is not supported on deployment anthropic-claude-haiku-5-5."; err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", other, err, want)
 		}
 	}

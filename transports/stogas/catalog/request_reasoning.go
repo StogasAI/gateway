@@ -124,7 +124,7 @@ func reasoningOutsideOutputLimit(deployment Deployment, outputTokenLimit int) (n
 	return normalizedReasoning{}, APIError{
 		StatusCode: http.StatusBadRequest,
 		Type:       ErrorTypeInvalidRequest,
-		Message:    "reasoning needs an output token limit greater than the deployment minimum reasoning budget",
+		Message:    "The output token limit is too low for this model to reason. Raise it, or choose another model.",
 	}
 }
 
@@ -159,7 +159,7 @@ func givenChatReasoning(reasoning *schemas.ChatReasoning, deployment Deployment,
 	effort, enabled, maxTokens := reasoning.Effort, reasoning.Enabled, reasoning.MaxTokens
 	if effort != nil && enabled != nil {
 		if (*effort == "none") == *enabled {
-			return normalizedReasoning{}, invalidRequest("reasoning.enabled", "reasoning.enabled conflicts with reasoning.effort")
+			return normalizedReasoning{}, invalidRequest("reasoning.enabled", "'reasoning.enabled' contradicts 'reasoning.effort'. Send only one of them.")
 		}
 		enabled = nil
 	}
@@ -320,13 +320,13 @@ func validateReasoningMaxTokens(effort *string, enabled *bool, maxTokens *int) e
 		return nil
 	}
 	if *maxTokens < 1 {
-		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens must be at least 1; turn reasoning off with the effort none")
+		return invalidRequest("reasoning.max_tokens", "'reasoning.max_tokens' must be at least 1. To turn reasoning off, set 'reasoning.effort' to 'none'.")
 	}
 	if effort != nil {
-		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens conflicts with reasoning.effort")
+		return invalidRequest("reasoning.max_tokens", "Send either 'reasoning.max_tokens' or 'reasoning.effort', not both.")
 	}
 	if enabled != nil && !*enabled {
-		return invalidRequest("reasoning.max_tokens", "reasoning.max_tokens conflicts with reasoning.enabled")
+		return invalidRequest("reasoning.max_tokens", "'reasoning.max_tokens' contradicts 'reasoning.enabled'. Send only one of them.")
 	}
 	return nil
 }
@@ -350,9 +350,9 @@ func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 		}
 		other := "reasoning." + member
 		if name == other { // Responses has a field of this name beside the object.
-			other = member + " in reasoning"
+			other = member + "' in 'reasoning"
 		}
-		return invalidRequest(name, name+" conflicts with "+other)
+		return invalidRequest(name, "'"+name+"' and '"+other+"' have different values. Send only one of them.")
 	}
 	former, found := reasoning["generate_summary"]
 	if !found {
@@ -361,7 +361,7 @@ func foldReasoningNames(rawData map[string]json.RawMessage, route Route) error {
 	delete(reasoning, "generate_summary")
 	if rawJSONValueSet(former) {
 		if contradict(former, reasoning["summary"]) {
-			return invalidRequest("reasoning.generate_summary", "reasoning.generate_summary conflicts with reasoning.summary")
+			return invalidRequest("reasoning.generate_summary", "'reasoning.generate_summary' and 'reasoning.summary' have different values. Send only one of them.")
 		}
 		reasoning["summary"] = former
 	}

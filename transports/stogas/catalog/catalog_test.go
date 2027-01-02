@@ -502,7 +502,7 @@ func TestRequestReachesABoundedNumberOfDeployments(t *testing.T) {
 		t.Fatalf("a tier that the model lacks: %v", err)
 	}
 	for _, routing := range []string{`,"nodes":{"allow":["no-such-model"]}`, `,"filter":"model.id == 'no-such-model' && deployment.contextWindowTokens > 1000"`} {
-		if _, err := resolve(``, routing); PublicError(err).Message != "The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy." {
+		if _, err := resolve(``, routing); PublicError(err).Message != "The routing settings of the organization policy allow no deployment for this request. Change the request or the policy." {
 			t.Fatalf("%q admits nothing: %v", routing, err)
 		}
 	}
@@ -607,41 +607,41 @@ func TestModelFieldTerms(t *testing.T) {
 		}
 	}
 	for field, want := range map[string]string{
-		"anthropic/gpt-5.5-2026-04-23":     "gpt-5.5-2026-04-23 is a model by openai, not by anthropic.",
-		"openai/openai/gpt-5.5-2026-04-23": `"openai/openai/gpt-5.5-2026-04-23" names nothing in the catalog.`,
-		"provider:openai anthropic":        "anthropic is an author and a provider, not a model. Write author:anthropic or provider:anthropic.",
-		"anthropic":                        "anthropic is an author and a provider, not a model. Write author:anthropic or provider:anthropic.",
-		"azure":                            "azure is a provider, not a model. Write provider:azure.",
-		"model:azure":                      "azure is a provider, not a model. Write provider:azure.",
-		"openai-responses":                 "openai-responses is a route, not a model. Write route:openai-responses.",
-		"claude":                           "claude is a group, not a model. Write group:claude.",
-		"provider:openai gpt-6":            "gpt-6 is a group, not a model. Write group:gpt-6.",
-		"glm-5.3-flash-uncensored":         "The catalog has no model glm-5.3-flash-uncensored. GET /v1/models lists the IDs.",
-		"openai-gpt-5.6-sol":               "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
-		"openai/openai-gpt-5.6-sol":        "openai-gpt-5.6-sol is a deployment, not a model. Write deployment:openai-gpt-5.6-sol.",
-		"group:gpt-5.6-sol":                "gpt-5.6-sol is a model, not a group. Write gpt-5.6-sol.",
-		"deployment:gpt-5.6-sol":           "gpt-5.6-sol is a model, not a deployment. Write gpt-5.6-sol.",
+		"anthropic/gpt-5.5-2026-04-23":     `"gpt-5.5-2026-04-23" is a model of "openai", not of "anthropic". Use "openai/gpt-5.5-2026-04-23".`,
+		"openai/openai/gpt-5.5-2026-04-23": `"openai/openai/gpt-5.5-2026-04-23" is not valid.`,
+		"provider:openai anthropic":        `"anthropic" is an author and a provider, not a model. Use "author:anthropic" or "provider:anthropic".`,
+		"anthropic":                        `"anthropic" is an author and a provider, not a model. Use "author:anthropic" or "provider:anthropic".`,
+		"azure":                            `"azure" is a provider, not a model. Use "provider:azure".`,
+		"model:azure":                      `"azure" is a provider, not a model. Use "provider:azure".`,
+		"openai-responses":                 `"openai-responses" is a route, not a model. Use "route:openai-responses".`,
+		"claude":                           `"claude" is a group, not a model. Use "group:claude".`,
+		"provider:openai gpt-6":            `"gpt-6" is a group, not a model. Use "group:gpt-6".`,
+		"glm-5.3-flash-uncensored":         "The model 'glm-5.3-flash-uncensored' does not exist. GET /v1/models lists all IDs.",
+		"openai-gpt-5.6-sol":               `"openai-gpt-5.6-sol" is a deployment, not a model. Use "deployment:openai-gpt-5.6-sol".`,
+		"openai/openai-gpt-5.6-sol":        `"openai-gpt-5.6-sol" is a deployment, not a model. Use "deployment:openai-gpt-5.6-sol".`,
+		"group:gpt-5.6-sol":                `"gpt-5.6-sol" is a model, not a group. Use "gpt-5.6-sol".`,
+		"deployment:gpt-5.6-sol":           `"gpt-5.6-sol" is a model, not a deployment. Use "gpt-5.6-sol".`,
 		// Beside a provider's name, as LiteLLM writes it, the model stays.
-		"chutes/glm-5.2":           "chutes is a provider, not an author. Write provider:chutes glm-5.2.",
-		"openai-responses/glm-5.2": "openai-responses is a route, not an author. Write route:openai-responses glm-5.2.",
-		"claude/claude-haiku-4-5":  "The catalog has no author claude.",
+		"chutes/glm-5.2":           `"chutes" is a provider, not an author. Use "provider:chutes glm-5.2".`,
+		"openai-responses/glm-5.2": `"openai-responses" is a route, not an author. Use "route:openai-responses glm-5.2".`,
+		"claude/claude-haiku-4-5":  "The author 'claude' does not exist. GET /v1/models lists all IDs.",
 		// A group is its author's own, so the group's name is enough.
-		"openai/gpt-6":                        "gpt-6 is a group, not a model. Write group:gpt-6.",
-		"openai/azure":                        "azure is a provider, not a model. Write author:openai provider:azure.",
-		"openai/anthropic":                    "anthropic is a provider, not a model. Write author:openai provider:anthropic.",
+		"openai/gpt-6":                        `"gpt-6" is a group, not a model. Use "group:gpt-6".`,
+		"openai/azure":                        `"azure" is a provider, not a model. Use "author:openai provider:azure".`,
+		"openai/anthropic":                    `"anthropic" is a provider, not a model. Use "author:openai provider:anthropic".`,
 		"vendor:openai":                       `Unknown kind "vendor" in "vendor:openai". Use "author" | "provider"`,
-		"provider:":                           `"provider:" names nothing in the catalog. Write it like openai/gpt-5.5 or provider:azure.`,
-		":gpt-5.6-sol":                        `":gpt-5.6-sol" names nothing in the catalog.`,
-		"provider:azure provider:openai":      "names more than one provider",
-		"gpt-5.5-2026-04-23 claude-haiku-4-5": "names more than one model, group or deployment",
-		"gpt-5.6 group:gpt-6":                 "names more than one model, group or deployment",
-		"model:openai/gpt-5.6-sol":            `"model:openai/gpt-5.6-sol" names nothing in the catalog.`,
-		"group:gpt-5.7":                       "The catalog has no group gpt-5.7.",
-		"deployment:openai-gpt-5.7":           "The catalog has no deployment openai-gpt-5.7.",
-		"gpt-5.5-latest":                      "The catalog has no model gpt-5.5-latest. GET /v1/models lists the IDs.",
-		"anthropic-claude-opus-4-8-us-fast":   "The catalog has no model anthropic-claude-opus-4-8-us-fast.",
-		"auto provider:azure":                 "Write auto alone, or leave it out beside other terms.",
-		"model:auto":                          "Write auto alone, or leave it out beside other terms.",
+		"provider:":                           `"provider:" is not valid. Use a form such as "openai/gpt-5.5" or "provider:azure".`,
+		":gpt-5.6-sol":                        `":gpt-5.6-sol" is not valid.`,
+		"provider:azure provider:openai":      "has more than one provider",
+		"gpt-5.5-2026-04-23 claude-haiku-4-5": "has more than one model, group or deployment",
+		"gpt-5.6 group:gpt-6":                 "has more than one model, group or deployment",
+		"model:openai/gpt-5.6-sol":            `"model:openai/gpt-5.6-sol" is not valid.`,
+		"group:gpt-5.7":                       "The group 'gpt-5.7' does not exist. GET /v1/models lists all IDs.",
+		"deployment:openai-gpt-5.7":           "The deployment 'openai-gpt-5.7' does not exist. GET /v1/models lists all IDs.",
+		"gpt-5.5-latest":                      "The model 'gpt-5.5-latest' does not exist. GET /v1/models lists all IDs.",
+		"anthropic-claude-opus-4-8-us-fast":   "The model 'anthropic-claude-opus-4-8-us-fast' does not exist. GET /v1/models lists all IDs.",
+		"auto provider:azure":                 `Use "auto" alone, or remove it.`,
+		"model:auto":                          `Use "auto" alone, or remove it.`,
 		strings.Repeat("a", 1025):             "at most 1,024 bytes",
 	} {
 		_, err := snap.parseModelSelection(field)
@@ -1020,13 +1020,13 @@ func TestServiceTierSpellingsSelectOneTier(t *testing.T) {
 // onlyAtTier and onlyInMode are the refusals of a request that these tiers or this mode would serve.
 func onlyAtTier(tiers string) APIError {
 	refusal := ErrServiceTierUnavailable
-	refusal.Message = "Your key can use the model only at service_tier " + tiers + "."
+	refusal.Message = "This API key can use the model only with service_tier " + tiers + "."
 	return refusal
 }
 
 func onlyInMode(mode string) APIError {
 	refusal := ErrReasoningModeUnavailable
-	refusal.Message = "Your key can use the model only with reasoning.mode " + mode + "."
+	refusal.Message = "This API key can use the model only with reasoning.mode " + mode + "."
 	return refusal
 }
 
@@ -1541,8 +1541,8 @@ func TestTheModelListStatesWhatARequestCanCountOn(t *testing.T) {
 func TestAModelThatServesNothingIsNotFound(t *testing.T) {
 	useFallback(t)
 	for name, want := range map[string]APIError{
-		"claude-opus-4-1": {Code: "model_retired", Message: "The requested model retired on 2026-08-05. Choose another model."},
-		"gpt-9":           {Code: "model_not_found", Message: "The catalog has no model gpt-9. GET /v1/models lists the IDs."},
+		"claude-opus-4-1": {Code: "model_retired", Message: "The requested model was retired on 2026-08-05. Choose another model."},
+		"gpt-9":           {Code: "model_not_found", Message: "The model 'gpt-9' does not exist. GET /v1/models lists all IDs."},
 	} {
 		want.StatusCode, want.Type, want.Param = http.StatusNotFound, ErrorTypeInvalidRequest, "model"
 		if model, err := DescribeModel(name); err != error(want) {

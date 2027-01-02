@@ -440,9 +440,9 @@ func TestMessagesDocumentContextsBecomeTexts(t *testing.T) {
 func TestMessagesNamesWhatWouldServe(t *testing.T) {
 	loadTestCatalog(t)
 	for _, test := range []struct{ model, routing, want string }{
-		{"provider:anthropic", `,"nodes":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "Your key can use the model only at speed fast."},
+		{"provider:anthropic", `,"nodes":{"allow":["deployment:anthropic-claude-opus-5-5-fast"]}`, "This API key can use the model only with speed fast."},
 		{"provider:anthropic", `,"nodes":{"allow":["author:openai"]}`,
-			"The routing lists and filters of the organization policy leave no deployment for this request. Change the request or the policy."},
+			"The routing settings of the organization policy allow no deployment for this request. Change the request or the policy."},
 	} {
 		_, err := ResolveRequest(RequestInput{Body: []byte(`{"model":"` + test.model + `","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`),
 			Path: "/v1/messages", Policy: composedPolicy(t, `{"routing":{"sort":[{"by":"deployment.id"}]`+test.routing+`}}`)})

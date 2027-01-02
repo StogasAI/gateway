@@ -536,7 +536,7 @@ func TestAWSChatLeavesFilesInS3ToBedrock(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := NewState(resolution, "sk-test")
-			if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID, which only a BYOK credential can read") {
+			if err := ValidateRequest(state); err == nil || !strings.Contains(err.Error(), "is a provider file ID. File IDs work only with your own provider credentials") {
 				t.Errorf("%s without a customer's credential gives %v", path, err)
 			}
 		}

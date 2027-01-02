@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/bytedance/sonic"
-	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -63,7 +62,7 @@ func (s *snapshot) providerPreference(rawData map[string]json.RawMessage, messag
 				err = invalidField(place, value, "a boolean")
 			}
 		default:
-			err = invalidRequest(place, place+" is not supported; use a routing policy, or one of allow_fallbacks, only, order and require_parameters")
+			err = invalidRequest(place, "Unsupported parameter: '"+place+"'. Supported parameters are: 'allow_fallbacks', 'only', 'order', and 'require_parameters'. For other rules, use a routing policy.")
 		}
 		if err != nil {
 			return RoutingPreference{}, err
@@ -88,7 +87,7 @@ func (s *snapshot) providersNamed(place string, raw json.RawMessage, messages bo
 	}
 	for index, name := range rawjson.Items(raw) {
 		if index == maxRoutingItems {
-			return nil, invalidRequest(place, place+" can name at most "+strconv.Itoa(maxRoutingItems)+" providers")
+			return nil, invalidRequest(place, "'"+place+"' has too many providers. Use at most "+strconv.Itoa(maxRoutingItems)+".")
 		}
 		provider, err := s.providerNamed(elementPlace(place, index, messages), name)
 		if err != nil {
@@ -99,7 +98,7 @@ func (s *snapshot) providersNamed(place string, raw json.RawMessage, messages bo
 		}
 	}
 	if len(providers) == 0 {
-		return nil, invalidRequest(place, "Name a provider in "+place+".")
+		return nil, invalidRequest(place, "'"+place+"' is empty. Name a provider.")
 	}
 	return providers, nil
 }
@@ -111,15 +110,15 @@ func (s *snapshot) providerNamed(place string, raw json.RawMessage) (string, err
 		return "", invalidField(place, raw, "a string")
 	}
 	if name = strings.TrimSpace(name); name == "" {
-		return "", invalidRequest(place, "Name a provider in "+place+".")
+		return "", invalidRequest(place, "'"+place+"' is empty. Name a provider.")
 	}
 	if len(name) <= maxProviderNameBytes {
 		if id, found := s.index.recordID("provider", name); found {
 			return id, nil
 		}
 	}
-	return "", invalidRequest(place, "The catalog has no provider "+shortened(name)+". Its providers are "+
-		policy.Enumerated(slices.Sorted(maps.Keys(s.graph.Providers)), "and")+".")
+	return "", invalidRequest(place, "Unknown provider: '"+shortened(name)+"'. Supported values are: "+
+		supportedValues(slices.Sorted(maps.Keys(s.graph.Providers)))+".")
 }
 
 // elementPlace is the path of an element of a list, in the form of the interface that the client calls.

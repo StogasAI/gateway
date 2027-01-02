@@ -86,7 +86,7 @@ type excess struct {
 // (policy.Output.Refuses). What the client wrote decides, whatever the deployment would make of it. A budget may take
 // the share of the output limit that stands for the effort.
 func (p *requestParams) above(caps *policy.Output, deployment *Deployment) excess {
-	if !caps.Refuses() {
+	if !caps.Blocks() {
 		return excess{}
 	}
 	limit, _ := p.limitOn(deployment)
@@ -144,7 +144,7 @@ func (p *requestParams) capTokens(caps *policy.Output, pair routingSelection) (c
 	}
 	// A reasoning budget keeps its share of the limit, because a provider refuses one that leaves the reply no room.
 	// Policies that refuse what is above a cap change nothing that the request sets.
-	if budget, _ := rawIntValue(p.value("reasoning_max_tokens")); budget > 0 && !caps.Refuses() {
+	if budget, _ := rawIntValue(p.value("reasoning_max_tokens")); budget > 0 && !caps.Blocks() {
 		p.replace("reasoning_max_tokens", max(1, min(budget, limit)*(*most)/limit))
 		if own := pair.deployment.ReasoningMaxTokens; own != nil && *most > own.Minimum {
 			capped = append(capped, "reasoning_max_tokens")
@@ -275,5 +275,5 @@ func outputLimitName(field string, messages bool) string {
 
 // outputLimitError refuses the output limit that field names.
 func outputLimitError(field, message string) APIError {
-	return APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: ErrorTypeInvalidRequest, Message: field + " " + message, Param: field}
+	return APIError{StatusCode: http.StatusBadRequest, Code: "parameter_limit_exceeded", Type: ErrorTypeInvalidRequest, Message: "'" + field + "' " + message + ".", Param: field}
 }

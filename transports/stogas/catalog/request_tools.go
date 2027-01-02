@@ -415,13 +415,13 @@ func CheckMCPServer(tool map[string]json.RawMessage, path string) error {
 		case name != "":
 			named = true
 		case field == "server_url":
-			return invalidRequest(at, at+" must be "+mcpServerAddress)
+			return invalidRequest(at, "'"+at+"' must be "+mcpServerAddress+".")
 		default:
-			return invalidRequest(at, at+" must hold only letters, digits, '.', '_' and '-'")
+			return invalidRequest(at, "'"+at+"' can have only letters, digits, '.', '_' and '-'.")
 		}
 	}
 	if !named {
-		return invalidRequest(path, path+" must name its server by server_url, connector_id or tunnel_id")
+		return invalidRequest(path, "'"+path+"' needs 'server_url', 'connector_id' or 'tunnel_id'.")
 	}
 	return nil
 }

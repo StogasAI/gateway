@@ -250,7 +250,7 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 	case len(items):
 		return nil, settingItems{}, nil
 	case 0:
-		return nil, settingItems{}, invalidRequest("input", "input must contain at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem)
+		return nil, settingItems{}, invalidRequest("input", "'input' needs at least one item besides "+additionalToolsItem+" and "+configurationUpdateItem+".")
 	}
 	rawData["input"] = joinRawArray(kept)
 	taken.tools, err = addDeclaredTools(rawData, declared)
@@ -268,7 +268,7 @@ func configurationUpdateOf(item map[string]json.RawMessage, path string) (config
 		update.format = format
 	}
 	if update.effort == "" && update.format == nil {
-		return update, invalidRequest(path, path+" must set reasoning.effort or text.format")
+		return update, invalidRequest(path, "'"+path+"' needs 'reasoning.effort' or 'text.format'.")
 	}
 	return update, nil
 }
@@ -446,7 +446,7 @@ func (u *configurationUpdates) refusal(stay updatedSettings) error {
 		return nil
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Param: "input",
-		Message: "The selected deployment cannot keep configuration_update items in place, so a request that continues from this reply would lose their settings. Set them at the top of the request instead."}
+		Message: "This deployment does not support configuration_update items in a conversation that continues from this response. Set their values at the top level of the request instead."}
 }
 
 // hold counts what the provider reads of the updates that stay beside the request's fields: each

@@ -20,7 +20,7 @@ type requestPlan struct {
 	firstErr error
 	resolve  func(*requestVariants, routingSelection, RequestPolicy) (*ResolvedRequest, error)
 	// reports are the report-only rules that would have refused the request.
-	reports []billing.ReportOnlyRefusal
+	reports []billing.ReportOnlyRule
 }
 
 // first resolves the first pair that prepares.
@@ -169,9 +169,9 @@ func (r *ResolvedRequest) TakeEveryPair() {
 	}
 }
 
-// ReportOnlyRefusals returns the report-only rules that would have refused the request. It reads the plan,
+// ReportOnlyRules returns the report-only rules that would have refused the request. It reads the plan,
 // so it answers only until ReleasePlan.
-func (r *ResolvedRequest) ReportOnlyRefusals() []billing.ReportOnlyRefusal {
+func (r *ResolvedRequest) ReportOnlyRules() []billing.ReportOnlyRule {
 	if r == nil || r.plan == nil {
 		return nil
 	}

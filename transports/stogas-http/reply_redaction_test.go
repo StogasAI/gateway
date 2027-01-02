@@ -19,8 +19,8 @@ import (
 var (
 	phoneNumbers  = []redaction.Pattern{redaction.PatternPhoneNumber}
 	replacePhones = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse)}
-	recordPhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRecord}
-	refusePhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionRefuse}
+	recordPhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionFlag}
+	refusePhones  = redaction.Options{Patterns: phoneNumbers, Parts: redaction.PartsOf(redaction.PartResponse), Action: redaction.ActionBlock}
 	restoreEmails = redaction.Options{Patterns: []redaction.Pattern{redaction.PatternEmailAddress}, Action: redaction.ActionRestore}
 	// replaceSecrets replaces secrets, whose values have no longest length, and phone numbers.
 	replaceSecrets = redaction.Options{Patterns: append([]redaction.Pattern{redaction.PatternAPIKeysAndSecrets}, phoneNumbers...), Parts: redaction.PartsOf(redaction.PartResponse)}
@@ -294,13 +294,13 @@ func TestStreamRefusesAHeldReply(t *testing.T) {
 		close(stream)
 	}()
 	body := readResponseBodyStream(t, reader)
-	if payload := requireSSEErrorPayload(t, body); payload["code"] != "redaction_refused" {
+	if payload := requireSSEErrorPayload(t, body); payload["code"] != "redaction_blocked" {
 		t.Fatalf("error = %v", payload)
 	}
 	if strings.Contains(body, "Call") || strings.Contains(body, "chatcmpl_held") {
 		t.Fatalf("the refused reply reached the client: %q", body)
 	}
-	if failure := state.ResponseError(); failure == nil || failure.Error == nil || failure.Error.Code == nil || *failure.Error.Code != "redaction_refused" {
+	if failure := state.ResponseError(); failure == nil || failure.Error == nil || failure.Error.Code == nil || *failure.Error.Code != "redaction_blocked" {
 		t.Fatalf("failure = %+v", failure)
 	}
 }
@@ -583,11 +583,11 @@ func TestAReplyRefusedAtItsEndFinishesTheRequest(t *testing.T) {
 		run.stream <- heldReplyChunk("7123 4567", true)
 		run.stream <- heldReplyUsage()
 	}()
-	if payload := requireSSEErrorPayload(t, readResponseBodyStream(t, run.reader)); payload["code"] != "redaction_refused" {
+	if payload := requireSSEErrorPayload(t, readResponseBodyStream(t, run.reader)); payload["code"] != "redaction_blocked" {
 		t.Fatalf("error = %v", payload)
 	}
 	run.requireFinished(t)
-	run.requireFailure(t, "redaction_refused")
+	run.requireFailure(t, "redaction_blocked")
 }
 
 // A client that leaves while its reply is held ends only the delivery: the provider's stream goes on
@@ -596,7 +596,7 @@ func TestAClientThatLeavesAHeldReply(t *testing.T) {
 	for name, test := range map[string]struct {
 		redaction redaction.Options
 		code      string
-	}{"replaced": {replaceSecrets, ""}, "refused": {refusePhones, "redaction_refused"}} {
+	}{"replaced": {replaceSecrets, ""}, "refused": {refusePhones, "redaction_blocked"}} {
 		t.Run(name, func(t *testing.T) {
 			run := startHeldReply(t, 2*minimumRequestWeightBytes, test.redaction)
 			run.stream <- heldReplyChunk("Call +44 20 7123 4567. ", false)

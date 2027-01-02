@@ -109,20 +109,20 @@ func (v LoggedPolicyVersions) SHA512() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// MaxReportOnlyRefusals bounds the report-only rules that one request's log names.
-const MaxReportOnlyRefusals = 32
+// MaxReportOnlyRules bounds the report-only rules that one request's log names.
+const MaxReportOnlyRules = 32
 
-// ReportOnlyRefusal names a report-only rule that would have refused a request: the policy that holds it,
+// ReportOnlyRule names a report-only rule that would have refused a request: the policy that holds it,
 // by scope and ID, the rule's name, and the code of the error that the request would have
 // returned. As in LoggedPolicyVersion, the request's own policy has a null ID.
-type ReportOnlyRefusal struct {
+type ReportOnlyRule struct {
 	Scope policy.Scope
 	ID    string
 	Rule  string
 	Code  string
 }
 
-func (r ReportOnlyRefusal) MarshalJSON() ([]byte, error) {
+func (r ReportOnlyRule) MarshalJSON() ([]byte, error) {
 	var id *string
 	if r.Scope != policy.RequestScope {
 		id = &r.ID

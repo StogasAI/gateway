@@ -172,7 +172,7 @@ func TestAzureDeploymentShowsTheAccountOptionItRequires(t *testing.T) {
 					t.Fatalf("error %v, want %s", err, test.code)
 				}
 				// Either program opens Mythos 5.1, so the refusal names each option once.
-				if message := catalog.PublicError(err).Message; !strings.Contains(message, "holds Claude Mythos access or Life Sciences Verification Program.") {
+				if message := catalog.PublicError(err).Message; !strings.Contains(message, "needs a provider account with Claude Mythos access or Life Sciences Verification Program.") {
 					t.Fatalf("the refusal does not name the options: %s", message)
 				}
 				return

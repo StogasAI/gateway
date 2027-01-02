@@ -77,8 +77,8 @@ func withoutGeminiBuiltInTools(params *schemas.ResponsesParameters) error {
 		return nil
 	}
 	return APIError{StatusCode: http.StatusBadRequest, Code: "invalid_request", Type: ErrorTypeInvalidRequest, Param: "tool_choice",
-		Message: "Gemini cannot be forced to call " + strings.Join(own, " or ") +
-			". Set `tool_choice` to `auto` and ask for the tool in the prompt, or choose another model."}
+		Message: "Gemini does not support a forced call of " + strings.Join(own, " or ") +
+			". Set 'tool_choice' to 'auto' and ask for the tool in the prompt, or choose another model."}
 }
 
 // geminiRunsTool reports whether Gemini itself runs the tools of a type.

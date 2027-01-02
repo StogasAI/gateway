@@ -152,7 +152,7 @@ func TestTheStrictestActionWinsWherePartsOverlap(t *testing.T) {
 	policy := partsPolicy(t,
 		Options{Patterns: emails, Action: ActionRestore},
 		Options{Patterns: []Pattern{PatternPhoneNumber}, Parts: PartsOf(PartUser)},
-		Options{CustomPatterns: []CustomPattern{{Expression: `SECRET-\d+`}}, Parts: PartsOf(PartToolResults), Action: ActionRefuse},
+		Options{CustomPatterns: []CustomPattern{{Expression: `SECRET-\d+`}}, Parts: PartsOf(PartToolResults), Action: ActionBlock},
 	)
 	fields, redactor, err := redactFields(t, policy, SurfaceChat, `{"messages":[
 		{"role":"system","content":"a@corp.io then b@corp.io then a@corp.io"},
@@ -203,7 +203,7 @@ func TestTheStrictestActionWinsWherePartsOverlap(t *testing.T) {
 func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 	t.Parallel()
 	phones := []Pattern{PatternPhoneNumber}
-	refuse := func(options Options) Options { options.Action = ActionRefuse; return options }
+	refuse := func(options Options) Options { options.Action = ActionBlock; return options }
 	patterns := func(expressions ...string) (list []CustomPattern) {
 		for _, expression := range expressions {
 			list = append(list, CustomPattern{Expression: expression})
@@ -242,7 +242,7 @@ func TestARefusalNamesTheRedactionsThatFoundTheValue(t *testing.T) {
 		{"a pattern beside terms", "user", "K-12", []Options{refuse(Options{Literals: terms("Kestrel")}), refuse(Options{CustomPatterns: patterns(`K-\d+`), Literals: terms("Zephyr")})}, settings(2)},
 		{"the part that holds the value", "tool", mail, []Options{refuse(Options{Patterns: emails, Parts: PartsOf(PartUser)}), refuse(Options{Patterns: emails, Parts: PartsOf(PartToolResults)})}, settings(2)},
 		{"one that replaces", "user", mail + " " + call, []Options{{Patterns: emails}, refuse(Options{Patterns: phones})}, settings(2)},
-		{"one that records", "user", mail, []Options{{Patterns: emails, Action: ActionRecord}, refuse(Options{Patterns: emails})}, settings(2)},
+		{"one that records", "user", mail, []Options{{Patterns: emails, Action: ActionFlag}, refuse(Options{Patterns: emails})}, settings(2)},
 	} {
 		for i := range test.redactions {
 			test.redactions[i].Settings = [64]byte{byte(i + 1)}
@@ -491,7 +491,7 @@ func TestReplyRestoresIntoJSONOutput(t *testing.T) {
 
 func TestReplyRefusesAndBoundsGrowth(t *testing.T) {
 	t.Parallel()
-	refusing := partsPolicy(t, Options{Patterns: emails, Parts: PartsOf(PartResponse), Action: ActionRefuse})
+	refusing := partsPolicy(t, Options{Patterns: emails, Parts: PartsOf(PartResponse), Action: ActionBlock})
 	var refused *RefusedError
 	_, err := NewReply(refusing, nil).RedactReply([]byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"a@corp.io"}}]}`), ReplyChat, nil)
 	if !errors.As(err, &refused) || refused.Placeholder() != "<EMAIL_ADDRESS>" {
@@ -531,7 +531,7 @@ func TestReplyRefusesAndBoundsGrowth(t *testing.T) {
 func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	phones := []Pattern{PatternPhoneNumber}
-	record := partsPolicy(t, Options{Patterns: emails, Action: ActionRecord, Parts: PartsOf(PartUser, PartResponse)})
+	record := partsPolicy(t, Options{Patterns: emails, Action: ActionFlag, Parts: PartsOf(PartUser, PartResponse)})
 	if record.ChangesRequest() || record.ChangesResponse() || !record.ReadsResponse() || record.Restores() {
 		t.Fatalf("a recording redaction changes: request=%t response=%t", record.ChangesRequest(), record.ChangesResponse())
 	}
@@ -540,23 +540,23 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 	if err != nil || !strings.Contains(string(fields["messages"]), "a@corp.io, b@corp.io") || redactor.Restorer() != nil {
 		t.Fatalf("messages=%s err=%v", fields["messages"], err)
 	}
-	if summary := redactor.Summary(); summary.ItemsRecorded != 2 || summary.ItemsRedacted != 0 {
+	if summary := redactor.Summary(); summary.ItemsFlagged != 2 || summary.ItemsRedacted != 0 {
 		t.Fatalf("summary=%+v", summary)
 	}
 
-	// The addresses that the replacing redaction reaches count as replaced, and the rest as recorded.
-	mixed := partsPolicy(t, Options{Patterns: append(phones, emails...), Action: ActionRecord},
+	// The addresses that the replacing redaction reaches count as replaced, and the rest as flagged.
+	mixed := partsPolicy(t, Options{Patterns: append(phones, emails...), Action: ActionFlag},
 		Options{CustomPatterns: []CustomPattern{{Expression: `a@corp\.io`}}, Parts: PartsOf(PartUser)})
 	fields, redactor, err = redactFields(t, mixed, SurfaceChat, body)
 	if err != nil || !strings.Contains(string(fields["messages"]), `"<CUSTOM_PII>, b@corp.io and +44 20 7123 4567"`) {
 		t.Fatalf("messages=%s err=%v", fields["messages"], err)
 	}
-	if summary := redactor.Summary(); summary.ItemsRecorded != 3 || summary.ItemsRedacted != 1 {
+	if summary := redactor.Summary(); summary.ItemsFlagged != 3 || summary.ItemsRedacted != 1 {
 		t.Fatalf("summary=%+v", summary)
 	}
 
 	var refused *RefusedError
-	refusing := partsPolicy(t, Options{Patterns: emails, Action: ActionRecord}, Options{Patterns: phones, Action: ActionRefuse})
+	refusing := partsPolicy(t, Options{Patterns: emails, Action: ActionFlag}, Options{Patterns: phones, Action: ActionBlock})
 	if _, _, err := redactFields(t, refusing, SurfaceChat, body); !errors.As(err, &refused) {
 		t.Fatalf("err=%v", err)
 	}
@@ -565,7 +565,7 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 	reply := NewReply(record, nil)
 	const response = `{"choices":[{"message":{"role":"assistant","content":"Write to a@corp.io","tool_calls":[{"id":"c","type":"function","function":{"name":"mail","arguments":"{\"to\":\"b@corp.io\"}"}}]}}]}`
 	changed, err := reply.RedactReply([]byte(response), ReplyChat, nil)
-	if err != nil || string(changed) != response || reply.Summary().ItemsRecorded != 2 {
+	if err != nil || string(changed) != response || reply.Summary().ItemsFlagged != 2 {
 		t.Fatalf("reply=%s summary=%+v err=%v", changed, reply.Summary(), err)
 	}
 
@@ -584,10 +584,10 @@ func TestRecordCountsMatchesAndChangesNothing(t *testing.T) {
 			t.Fatalf("piece=%q err=%v", text, err)
 		}
 	}
-	if reply.Summary().ItemsRecorded != 0 {
-		t.Fatalf("pieces recorded %+v", reply.Summary())
+	if reply.Summary().ItemsFlagged != 0 {
+		t.Fatalf("pieces counted %+v", reply.Summary())
 	}
-	if rewritten, err := stream.End(nil); err != nil || rewritten || reply.Summary().ItemsRecorded != 2 {
+	if rewritten, err := stream.End(nil); err != nil || rewritten || reply.Summary().ItemsFlagged != 2 {
 		t.Fatalf("summary=%+v err=%v", reply.Summary(), err)
 	}
 }
@@ -616,7 +616,7 @@ func TestAMessageNameHoldsItsPlaceholderWithoutBrackets(t *testing.T) {
 		{"tool", "n@corp.io", "n@corp.io", "n@corp.io"},
 		{"function", "n@corp.io", "n@corp.io", "n@corp.io"},
 	} {
-		for action, want := range map[Action]string{ActionReplace: test.replaced, ActionRestore: test.restored} {
+		for action, want := range map[Action]string{ActionRedact: test.replaced, ActionRestore: test.restored} {
 			body, err := json.Marshal(map[string]any{"messages": []any{map[string]string{"role": test.role, "name": test.name, "content": "hi"}}})
 			if err != nil {
 				t.Fatal(err)

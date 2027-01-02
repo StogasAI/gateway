@@ -560,7 +560,7 @@ func TestAToolChoiceKeepsWhatIsLeftOfIt(t *testing.T) {
 		"no tool left for auto":           {search, choose + `"auto","parallel_tool_calls":false`, "", "", ""},
 		"no tool left for none":           {search, choose + `"none"`, "", "", ""},
 		"a cap on calls that are gone":    {look + "," + search, `,"max_tool_calls":3`, look, "", ""},
-		"no tool left for any call":       {search + "," + wiki, choose + `"required"`, "", "", "web_search or mcp"},
+		"no tool left for any call":       {search + "," + wiki, choose + `"required"`, "", "", "web_search' or 'mcp"},
 		"any call of a function in input": {search, choose + `"required"` + loaded, "", choose + `"required"` + loaded, ""},
 		"the missing tool":                {look + "," + search, choose + search, "", "", "web_search"},
 		"the missing server":              {look + "," + wiki, choose + `{"type":"mcp","server_label":"wiki"}`, "", "", "mcp"},
@@ -570,7 +570,7 @@ func TestAToolChoiceKeepsWhatIsLeftOfIt(t *testing.T) {
 		"a list with a function":          {look + "," + search, allowed("auto", look+","+search), look, allowed("auto", look), ""},
 		"a list with a function to call":  {look + "," + search + "," + clock, allowed("required", clock+","+look+","+search), look, allowed("required", look), ""},
 		"a list of missing tools":         {look + "," + search, allowed("auto", search), look, choose + `"none"`, ""},
-		"a list of missing tools to call": {look + "," + search + "," + wiki, allowed("required", search+`,{"type":"mcp","server_label":"wiki"}`), "", "", "web_search or mcp"},
+		"a list of missing tools to call": {look + "," + search + "," + wiki, allowed("required", search+`,{"type":"mcp","server_label":"wiki"}`), "", "", "web_search' or 'mcp"},
 		"a tool of a namespace": {`{"type":"namespace","name":"crm","description":"CRM.","tools":[` + look + `,` + clock + `]}`, "",
 			`{"type":"namespace","name":"crm","description":"CRM.","tools":[` + look + `]}`, "", ""},
 		"every tool of a namespace": {look + `,{"type":"namespace","name":"crm","description":"CRM.","tools":[` + clock + `]}`, "", look, "", ""},
@@ -589,7 +589,7 @@ func TestAToolChoiceKeepsWhatIsLeftOfIt(t *testing.T) {
 			sent, lost, err := servedRequest(t, "/v1/responses", request(test.tools, test.rest))
 			if test.refused != "" {
 				refusal := catalog.PublicError(err)
-				if want := "No deployment for this request runs " + test.refused + ", which tool_choice asks for. Change tool_choice or choose another model."; refusal.Message != want ||
+				if want := "No deployment for this request supports '" + test.refused + "', which 'tool_choice' requires. Change 'tool_choice', or choose another model."; refusal.Message != want ||
 					refusal.Code != "unsupported_tool" || refusal.Param != "tool_choice" || refusal.StatusCode != http.StatusBadRequest {
 					t.Errorf("%s on %s: %+v, want %s", name, deployment, refusal, want)
 				}

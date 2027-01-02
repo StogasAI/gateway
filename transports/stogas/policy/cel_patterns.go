@@ -19,7 +19,7 @@ import (
 func compileCELPattern(pattern string) (*meteredregexp.Program, error) {
 	parsed, err := syntax.Parse(pattern, syntax.Perl)
 	if failure, ok := errors.AsType[*syntax.Error](err); ok {
-		return nil, configError("This regular expression does not work in RE2: %s", failure.Code)
+		return nil, configError("Invalid RE2 regular expression: %s", failure.Code)
 	}
 	program, err := syntax.Compile(parsed.Simplify())
 	if err != nil || len(program.Inst) > MaxCELPatternInstructions {

@@ -309,8 +309,8 @@ func TestPoliciesDecideByTheParamsOfARequest(t *testing.T) {
 			}
 			// A rule that applies to each request decides as the filter of the policy itself does.
 			for by, document := range map[string]string{
-				"The routing lists and filters of the organization policy leave": `{"routing":{` + strings.TrimPrefix(filter+`,`, ",") + `"sort":[{"by":"deployment.id"}]}}`,
-				`Rule "r" of the organization policy leaves`:                     `{"routing":{"sort":[{"by":"deployment.id"}]},"rules":{"r":{"routing":{` + filter + `}}}}`,
+				"The routing settings of the organization policy allow": `{"routing":{` + strings.TrimPrefix(filter+`,`, ",") + `"sort":[{"by":"deployment.id"}]}}`,
+				`Rule "r" of the organization policy allows`:            `{"routing":{"sort":[{"by":"deployment.id"}]},"rules":{"r":{"routing":{` + filter + `}}}}`,
 			} {
 				if filter == "" && strings.HasPrefix(by, "Rule") {
 					continue

@@ -109,10 +109,10 @@ type readError string
 func (e readError) Error() string { return string(e) }
 
 const (
-	errOfficeUnreadable = readError("is not a readable Office file")
-	errOfficeTooLarge   = readError("holds more than text extraction reads: 32 MiB of XML or 8 MiB of text")
-	errOfficePictures   = readError("holds pictures but no text, such as a scan")
-	errPassword         = readError("needs a password")
+	errOfficeUnreadable = readError("is not a valid Office file")
+	errOfficeTooLarge   = readError("is too large for text extraction. The maximum is 32 MiB of XML and 8 MiB of text")
+	errOfficePictures   = readError("has pictures but no text, like a scan")
+	errPassword         = readError("is password-protected")
 )
 
 // oldOffice starts the container of the Office formats before 2007, in which Office also puts a file that

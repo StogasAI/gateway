@@ -73,20 +73,20 @@ type ExportMetrics struct {
 	DurationUS uint32 `json:"duration_us"`
 }
 
-// ScreeningMetrics counts the questions that screening services got about the request and its response, and
-// those of them that got no answer, which a policy may let pass. DurationUS is how long the request waited for
+// ScreeningMetrics counts the calls to screening services about the request and its response, and those of them
+// that failed, after which a policy may let the content pass. DurationUS is how long the request waited for
 // the services, ResponseDurationUS how long its complete response did, and FirstTokenDelayUS how long the first token
 // of a stream did. The record names no service, because a policy may encrypt them.
 type ScreeningMetrics struct {
-	Asked              uint32 `json:"asked"`
-	Unanswered         uint32 `json:"unanswered"`
+	Calls              uint32 `json:"calls"`
+	FailedCalls        uint32 `json:"failed_calls"`
 	DurationUS         uint32 `json:"duration_us"`
 	ResponseDurationUS uint32 `json:"response_duration_us,omitempty"`
 	FirstTokenDelayUS  uint32 `json:"first_token_delay_us,omitempty"`
 }
 
 // RedactionMetrics counts the values that redaction replaced in the request and in the
-// response, the values that it put back in the response, and the matches that it recorded and
+// response, the values that it put back in the response, and the matches that it flagged and
 // left as they were. DurationUS is the request's scan, which runs before the first provider
 // call, and ResponseDurationUS the response's, which runs as the reply arrives. FirstTokenDelayUS is
 // how long the first token of a stream waited until later text could no longer change it.
@@ -94,8 +94,8 @@ type RedactionMetrics struct {
 	ItemsRedacted         uint32 `json:"items_redacted"`
 	ResponseItemsRedacted uint32 `json:"response_items_redacted,omitempty"`
 	ItemsRestored         uint32 `json:"items_restored,omitempty"`
-	ItemsRecorded         uint32 `json:"items_recorded,omitempty"`
-	ResponseItemsRecorded uint32 `json:"response_items_recorded,omitempty"`
+	ItemsFlagged          uint32 `json:"items_flagged,omitempty"`
+	ResponseItemsFlagged  uint32 `json:"response_items_flagged,omitempty"`
 	DurationUS            uint32 `json:"duration_us"`
 	ResponseDurationUS    uint32 `json:"response_duration_us,omitempty"`
 	FirstTokenDelayUS     uint32 `json:"first_token_delay_us,omitempty"`

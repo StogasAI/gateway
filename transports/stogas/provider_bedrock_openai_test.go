@@ -112,15 +112,15 @@ func TestBedrockRefusesWhatItLacksForOpenAIModels(t *testing.T) {
 		chatAsk = `"messages":[{"role":"user","content":"hi"}],`
 	)
 	for _, test := range []struct{ name, fields, want string }{
-		{"pro mode", ask + `"reasoning":{"mode":"pro"}`, "Your key can use the model only with reasoning.mode standard."},
-		{"Flex", ask + `"service_tier":"flex"`, "Your key can use the model only at service_tier standard."},
-		{"background work", ask + `"background":true`, "background is not supported"},
-		{"a stored reply", ask + `"store":true`, "store needs one of OpenAI's models on OpenAI or Azure"},
-		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "previous_response_id needs one of OpenAI's models on OpenAI or Azure"},
-		{"an image by URL", `"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]`, "URLs are not supported by any deployment that this request can use; send the content inline"},
+		{"pro mode", ask + `"reasoning":{"mode":"pro"}`, "This API key can use the model only with reasoning.mode standard."},
+		{"Flex", ask + `"service_tier":"flex"`, "This API key can use the model only with service_tier standard."},
+		{"background work", ask + `"background":true`, "Unsupported parameter: 'background'."},
+		{"a stored reply", ask + `"store":true`, "'store' works only with OpenAI's models on OpenAI or Azure."},
+		{"an earlier reply", ask + `"previous_response_id":"resp_1"`, "'previous_response_id' works only with OpenAI's models on OpenAI or Azure."},
+		{"an image by URL", `"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/a.png"}]}]`, "URLs are not supported by any deployment that this request can use. Send the content inline"},
 		{"a file by its ID", `"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_1"}]}]`, "file IDs are not supported by any deployment that this request can use"},
-		{"stop sequences", chatAsk + `"stop":["END"]`, "stop is not supported on deployment "},
-		{"several choices", chatAsk + `"n":2`, "n must be 1; send one request for each reply"},
+		{"stop sequences", chatAsk + `"stop":["END"]`, "'stop' is not supported on deployment "},
+		{"several choices", chatAsk + `"n":2`, "'n' must be 1. Send one request for each response."},
 	} {
 		path := "/v1/responses"
 		if strings.HasPrefix(test.fields, `"messages"`) {

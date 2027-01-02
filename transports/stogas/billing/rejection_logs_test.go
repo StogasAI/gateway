@@ -93,7 +93,7 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		if row.RequestID == missing.RequestID {
 			wantKeys = `"encryption_key_ids":[],"missing_encryption_key_ids":["` + strings.Repeat("a", 128) + `"]`
 		}
-		for _, want := range []string{wantTrace, wantSkipped, wantKeys, `"report_only_refusals":[]`} {
+		for _, want := range []string{wantTrace, wantSkipped, wantKeys, `"report_only_rules":[]`} {
 			if !strings.Contains(string(raw), want) {
 				t.Fatalf("rejection row %s lacks %s", raw, want)
 			}

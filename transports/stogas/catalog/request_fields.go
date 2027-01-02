@@ -23,12 +23,12 @@ import (
 // request holds or checks, what it costs, or where it may run. Other gateways offer some of them, and without them
 // the model would answer another request, or one that the client wanted stopped.
 var refusedEverywhere = fields{
-	"functions":       refusedShape{message: "functions is not supported; use tools"},
-	"guardrails":      refusedShape{message: "guardrails is not supported; use a policy"},
-	"inference_geo":   refusedShape{message: "inference_geo is not supported; use a regional deployment ID or a routing filter"},
-	"moderation":      refusedShape{message: "moderation is not supported; no request or response is moderated"},
-	"preset":          refusedShape{message: "preset is not supported; send its instructions and settings in the request"},
-	"providerOptions": refusedShape{message: "providerOptions is not supported; use provider or a routing policy"},
+	"functions":       refusedShape{message: "Unsupported parameter: 'functions'. Use 'tools' instead."},
+	"guardrails":      refusedShape{message: "Unsupported parameter: 'guardrails'. Use a policy instead."},
+	"inference_geo":   refusedShape{message: "Unsupported parameter: 'inference_geo'. Use a regional deployment ID or a routing filter instead."},
+	"moderation":      refusedShape{message: "Unsupported parameter: 'moderation'. Use a screening service in a policy instead."},
+	"preset":          refusedShape{message: "Unsupported parameter: 'preset'. Send its instructions and settings in the request instead."},
+	"providerOptions": refusedShape{message: "Unsupported parameter: 'providerOptions'. Use 'provider' or a routing policy instead."},
 }
 
 // fieldsOf refuses fields of another interface that say what a request holds or needs: its prompt, tools and
@@ -37,13 +37,13 @@ var refusedEverywhere = fields{
 func fieldsOf(api string, names ...string) fields {
 	refused := fields{}
 	for _, name := range names {
-		refused[name] = refusedShape{message: name + " is a " + api + " field"}
+		refused[name] = refusedShape{message: "Unsupported parameter: '" + name + "'. It belongs to the " + api + " API."}
 	}
 	return refused
 }
 
 var (
-	fastSpeed     = fields{"speed": refusedShape{message: `speed is not supported; use service_tier "fast"`}}
+	fastSpeed     = fields{"speed": refusedShape{message: "Unsupported parameter: 'speed'. Set 'service_tier' to 'fast' instead."}}
 	refusedOnChat = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "container", "mcp_servers", "output_config", "system"),
 		fieldsOf("Responses", "conversation", "input", "max_tool_calls", "previous_response_id", "prompt"))
 	refusedOnResponses = refusedEverywhere.and(fastSpeed, fieldsOf("Messages", "container", "mcp_servers", "output_config", "system"),
@@ -96,7 +96,7 @@ var textMap = exact{mapShape{stringValue}}
 // fallbackModels lists the models that a request tries after its first (modelLists). An entry can be an object, whose
 // settings for that model alone, such as Anthropic's max_tokens, the request goes on without.
 var fallbackModels = exact{listShape{textOrObject{object: fields{"model": stringValue,
-	"messages": refusedShape{message: "messages is not supported in fallbacks; every model gets the messages of the request"}}}}}
+	"messages": refusedShape{message: "'messages' is not supported in 'fallbacks'. Every model gets the messages of the request."}}}}}
 
 // sharedFields are those of OpenAI's two interfaces that select deployments, that records keep, or that are the
 // gateway's own.
@@ -136,14 +136,14 @@ var (
 		"parallel_tool_calls", "reasoning_max_tokens", "verbosity",
 		"prompt_cache_key", "prompt_cache_retention",
 	).and(sharedFields, refusedOnChat, cacheControlFields, fields{
-		"audio":                      refusedShape{message: "audio is not supported; a reply holds text"},
-		"function_call":              refusedShape{message: "function_call is not supported; use tool_choice"},
-		"instructions":               refusedShape{message: "instructions is a Responses field; use a system or developer message"},
-		"max_output_tokens":          refusedShape{message: "max_output_tokens is a Responses field; use max_completion_tokens"},
-		"modalities":                 refusedShape{message: "modalities is not supported; a reply holds text", harmless: `["text"]`},
-		"n":                          refusedShape{message: "n must be 1; send one request for each reply", harmless: "1"},
-		"prompt_cache_isolation_key": refusedShape{message: "prompt_cache_isolation_key is not supported; use prompt_cache_key"},
-		"text":                       refusedShape{message: "text is a Responses field; use response_format and verbosity"},
+		"audio":                      refusedShape{message: "Unsupported parameter: 'audio'. Responses contain only text."},
+		"function_call":              refusedShape{message: "Unsupported parameter: 'function_call'. Use 'tool_choice' instead."},
+		"instructions":               refusedShape{message: "Unsupported parameter: 'instructions'. In the Chat Completions API, use a system or developer message instead."},
+		"max_output_tokens":          refusedShape{message: "Unsupported parameter: 'max_output_tokens'. In the Chat Completions API, use 'max_completion_tokens' instead."},
+		"modalities":                 refusedShape{message: "Unsupported parameter: 'modalities'. Responses contain only text.", harmless: `["text"]`},
+		"n":                          refusedShape{message: "'n' must be 1. Send one request for each response.", harmless: "1"},
+		"prompt_cache_isolation_key": refusedShape{message: "Unsupported parameter: 'prompt_cache_isolation_key'. Use 'prompt_cache_key' instead."},
+		"text":                       refusedShape{message: "Unsupported parameter: 'text'. In the Chat Completions API, use 'response_format' and 'verbosity' instead."},
 
 		"stop":               orTexts{stringValue},
 		"context_management": exact{contextEdits},
@@ -152,9 +152,9 @@ var (
 			"developer": chatMessage,
 			"user":      chatMessage,
 			"assistant": chatMessage.and(leaves("refusal", "reasoning", "reasoning_content"), fields{
-				"audio":         refusedShape{message: "audio is not supported; send the text of the reply in content"},
+				"audio":         refusedShape{message: "'audio' is not supported in a message. Send the text of the response in 'content'."},
 				"content":       chatReply,
-				"function_call": refusedShape{message: "function_call is not supported; use tool_calls"},
+				"function_call": refusedShape{message: "'function_call' is not supported in a message. Use 'tool_calls' instead."},
 				"tool_calls":    listShape{chatCall},
 				"reasoning_details": listShape{taggedShape{tag: "type", shapes: map[string]fields{
 					"reasoning.text":      leaves("id", "index", "format", "type", "text", "signature"),
@@ -405,17 +405,17 @@ var (
 		"max_output_tokens", "max_tool_calls", "temperature", "top_p", "top_k", "frequency_penalty", "presence_penalty", "top_logprobs",
 		"parallel_tool_calls", "truncation", "prompt_cache_key", "prompt_cache_retention", "request_country",
 	).and(sharedFields, refusedOnResponses, cacheControlFields, fields{
-		"background":            refusedShape{message: "background is not supported; keep the connection open until the reply ends"},
-		"max_completion_tokens": refusedShape{message: "max_completion_tokens is a Chat Completions field; use max_output_tokens"},
-		"max_tokens":            refusedShape{message: "max_tokens is a Chat Completions field; use max_output_tokens"},
-		"prompt":                refusedShape{message: "prompt is not supported; send the prompt text in instructions and input"},
-		"reasoning_effort":      refusedShape{message: "reasoning_effort is a Chat Completions field; use reasoning.effort"},
-		"reasoning_max_tokens":  refusedShape{message: "reasoning_max_tokens is a Chat Completions field; use reasoning.max_tokens"},
-		"response_format":       refusedShape{message: "response_format is a Chat Completions field; use text.format"},
-		"stop":                  refusedShape{message: "stop is a Chat Completions field, which the Responses API does not have"},
-		"verbosity":             refusedShape{message: "verbosity is a Chat Completions field; use text.verbosity"},
-		"storage_routing":       refusedShape{message: "storage_routing is not supported"},
-		"web_search_options":    refusedShape{message: "web_search_options is a Chat Completions field; use a web_search tool"},
+		"background":            refusedShape{message: "Unsupported parameter: 'background'. Keep the connection open until the response ends."},
+		"max_completion_tokens": refusedShape{message: "Unsupported parameter: 'max_completion_tokens'. In the Responses API, use 'max_output_tokens' instead."},
+		"max_tokens":            refusedShape{message: "Unsupported parameter: 'max_tokens'. In the Responses API, use 'max_output_tokens' instead."},
+		"prompt":                refusedShape{message: "Unsupported parameter: 'prompt'. Send its text in 'instructions' and 'input' instead."},
+		"reasoning_effort":      refusedShape{message: "Unsupported parameter: 'reasoning_effort'. In the Responses API, use 'reasoning.effort' instead."},
+		"reasoning_max_tokens":  refusedShape{message: "Unsupported parameter: 'reasoning_max_tokens'. In the Responses API, use 'reasoning.max_tokens' instead."},
+		"response_format":       refusedShape{message: "Unsupported parameter: 'response_format'. In the Responses API, use 'text.format' instead."},
+		"stop":                  refusedShape{message: "Unsupported parameter: 'stop'. The Responses API has no stop sequences."},
+		"verbosity":             refusedShape{message: "Unsupported parameter: 'verbosity'. In the Responses API, use 'text.verbosity' instead."},
+		"storage_routing":       refusedShape{message: "Unsupported parameter: 'storage_routing'."},
+		"web_search_options":    refusedShape{message: "Unsupported parameter: 'web_search_options'. In the Responses API, use a web_search tool instead."},
 
 		"context_management": exact{eitherShape{list: listShape{leaves("type", "compact_threshold")}, object: contextEdits}},
 		"input": contentShape{text: true, taggedShape: taggedShape{tag: "type", untagged: "message", shapes: responsesItems, native: nativeItem,
@@ -554,7 +554,7 @@ func requestFieldError(found *misfit) error {
 	case otherKind:
 		return invalidField(place, found.there, found.types()...)
 	case alteredValue:
-		return invalidRequest(place, place+" must be sent back unchanged")
+		return invalidRequest(place, "Invalid value for '"+place+"'. Send it back unchanged.")
 	default:
 		return invalidRequest(place, found.value)
 	}
