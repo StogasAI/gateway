@@ -54,7 +54,7 @@ func (s *Service) AuthorizePolicyValidation(ctx context.Context, rawKey string, 
 	if err := s.queryForTool(ctx, query, []any{hash, keyID, actorID, sessionID, nil, "use", workloadIdentityID}, &result, &claims); err != nil {
 		return nil, err
 	}
-	if err := authorizationResultError(result, nil, RefusedBy{}); err != nil {
+	if err := authorizationResultError(result, nil, RefusedBy{}, limitUse{}); err != nil {
 		return nil, err
 	}
 	if result != "ok" || claims == nil {

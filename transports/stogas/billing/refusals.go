@@ -67,7 +67,8 @@ func (s *Service) rememberCaller(caller string, err error) {
 // deployment and credential pair can pass, such as a limit's or the balance's,
 // is repeated only to requests like the refused one that ask for as much.
 func (s *Service) judged(p *pendingAuthorization, row authorizeRow) authorizationOutcome {
-	err := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach))
+	err := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach),
+		limitUse{derefString(row.LimitUsed), derefString(row.LimitMaximum)})
 	if databaseRefusals[row.Result] != nil {
 		if PairRefused(err) {
 			s.refusals.record(p.kind, p.asks, err, refusalHoldBack, time.Now())

@@ -367,7 +367,7 @@ func (s *Service) fetchKeyConfig(
 		return nil, fmt.Errorf("%w: %v", ErrGatewayUnavailable, err)
 	}
 	s.noteUnknownKey(row.Result, expectedKeyID)
-	if resultErr := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil)); resultErr != nil {
+	if resultErr := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil), limitUse{}); resultErr != nil {
 		s.rememberCaller(cacheKey, resultErr)
 		// No later request plans with the settings that the key had while it worked.
 		s.keyConfigs.remove(cacheKey)

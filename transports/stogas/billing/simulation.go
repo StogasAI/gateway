@@ -26,7 +26,7 @@ func (s *Service) SimulationConfig(ctx context.Context, credential *TokenCredent
 	); err != nil {
 		return nil, false, err
 	}
-	if err := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil)); err != nil {
+	if err := authorizationResultError(row.Result, nil, refusedBy(row.Result, row.RefusingID, nil, nil), limitUse{}); err != nil {
 		return nil, false, err
 	}
 	if row.Result != "ok" || row.KeyID == nil || *row.KeyID != credential.KeyID || row.Claims == nil {

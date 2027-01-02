@@ -62,18 +62,16 @@ type PolicyRefusal struct {
 
 func (e *PolicyRefusal) Unwrap() error { return e.RequestError }
 
-// policyRefusal says who refused. Its message names the limit, which the error code cannot, as in
-// `Folder token limit "daily" exceeded for this member.`: a scope can have several limits of one
-// kind. The policy's ID is for the request record alone, because a caller may not read which
-// policies its key has.
-func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRefusal {
+// limitUse is what a limit had used when it refused a request, and its maximum, as decimals.
+type limitUse struct{ used, maximum string }
+
+// policyRefusal says who refused. Its message names the limit, which the error code cannot, because
+// a scope can have several limits of one kind. The policy's ID is for the request record alone,
+// because a caller may not read which policies its key has.
+func policyRefusal(refusal *RequestError, by RefusedBy, use limitUse, waitMS *int64) *PolicyRefusal {
 	if by.Limit != "" {
 		named := *refusal
-		named.Message = strings.TrimSuffix(refusal.Message, " exceeded.") + ` "` + by.Limit + `" exceeded`
-		if by.Each != "" {
-			named.Message += " for this " + scopeNames[by.Each]
-		}
-		named.Message += "." + retryAdvice(refusal, waitMS)
+		named.Message = limitMessage(refusal, by, use, waitMS)
 		refusal = &named
 	}
 	return &PolicyRefusal{refusal, by}
@@ -82,21 +80,71 @@ func policyRefusal(refusal *RequestError, by RefusedBy, waitMS *int64) *PolicyRe
 // neverFits is PostgreSQL's wait for a request that alone needs more than the whole limit.
 const neverFits = -1
 
-// retryAdvice ends the message of a limit's refusal with what a retry can expect, because a coding
-// agent shows its user nothing else. Clients sit out a wait of up to a minute by themselves, and a
-// limit of concurrent requests already says what it waits for.
-func retryAdvice(refusal *RequestError, waitMS *int64) string {
-	switch {
-	case waitMS == nil:
-		return " It does not reset."
-	case *waitMS == neverFits:
-		return " This request alone could exceed it. Send a smaller request or raise the limit."
-	case *waitMS == 0 && !strings.HasSuffix(refusal.Code, "_concurrency_limit"):
-		return " Running requests hold the rest of it. Retry when they finish."
-	case *waitMS > time.Minute.Milliseconds():
-		return " Retry after " + minuteAfter(time.Now(), *waitMS) + "."
+// limitMessage says why a limit refused a request and what a retry can expect, because a coding
+// agent shows its user nothing else. Clients sit out a wait of up to a minute by themselves.
+func limitMessage(refusal *RequestError, by RefusedBy, use limitUse, waitMS *int64) string {
+	kind := refusal.Code[len(by.Policy.Scope)+1:]
+	limit := strings.TrimSuffix(refusal.Message, " exceeded.") + ` "` + by.Limit + `"`
+	each := ""
+	if by.Each != "" {
+		each = " for this " + scopeNames[by.Each]
 	}
-	return ""
+	used, maximum, full := use.written(kind)
+	message := limit + " exceeded" + each + ": " + used + "."
+	// Inside a sentence, the scope's name has no capital.
+	scope := scopeNames[string(by.Policy.Scope)]
+	limit = "the " + scope + limit[len(scope):]
+	if !full {
+		message = "This request could exceed " + limit + each + ": " + used + "."
+	}
+	switch {
+	case waitMS == nil && full:
+		return message + " This limit does not reset."
+	case waitMS == nil:
+		return message + " Send a smaller request or raise the limit."
+	case *waitMS == neverFits && full:
+		return message + " Raise the limit."
+	case *waitMS == neverFits:
+		return "This request alone could exceed " + limit + " of " + maximum + each + ". Send a smaller request or raise the limit."
+	case *waitMS == 0 && kind != "concurrency_limit":
+		return "Requests that are still running could use up the rest of " + limit + each + ". Try again when they finish."
+	case *waitMS <= time.Minute.Milliseconds():
+		return message
+	case full:
+		return message + " Try again after " + minuteAfter(time.Now(), *waitMS) + "."
+	}
+	return message + " Send a smaller request, or try again after " + minuteAfter(time.Now(), *waitMS) + "."
+}
+
+// written says what a limit of one kind has used, such as "$49.80 of $50.00 used", with its maximum
+// alone and whether nothing of it is left. Dollars have as many decimals as the maximum, and at least
+// two. They are cut off there instead of rounded, so that an amount that is left shows.
+func (u limitUse) written(kind string) (used, maximum string, full bool) {
+	sign, unit, state := "", " requests", " used"
+	decimals := ""
+	switch kind {
+	case "spend_limit":
+		_, fraction, _ := strings.Cut(u.maximum, ".")
+		sign, unit, decimals = "$", "", strings.Repeat("0", max(2, len(fraction)))
+	case "token_limit":
+		unit = " tokens"
+	case "concurrency_limit":
+		state = " running"
+	}
+	write := func(amount string) string {
+		whole, fraction, _ := strings.Cut(amount, ".")
+		for at := len(whole) - 3; at > 0; at -= 3 {
+			whole = whole[:at] + "," + whole[at:]
+		}
+		if decimals != "" {
+			whole += "." + (fraction + decimals)[:len(decimals)]
+		}
+		return sign + whole
+	}
+	spent, _ := strconv.ParseFloat(u.used, 64)
+	most, _ := strconv.ParseFloat(u.maximum, 64)
+	maximum = write(u.maximum)
+	return write(u.used) + " of " + maximum + unit + state, maximum, spent >= most
 }
 
 // minuteAfter names the first whole minute at which a wait from now is over. PostgreSQL's clock
@@ -108,7 +156,7 @@ func minuteAfter(now time.Time, waitMS int64) string {
 
 // credentialRefusal refuses a request on a credential for its state, which result names.
 func credentialRefusal(result, id string) error {
-	return policyRefusal(policyResultErrors[result], refusedBy(result, &id, nil, nil), nil)
+	return policyRefusal(policyResultErrors[result], refusedBy(result, &id, nil, nil), limitUse{}, nil)
 }
 
 var (
@@ -119,9 +167,9 @@ var (
 	errFolderExpired       = &RequestError{"folder_expired", "The folder of this API key has expired.", 403}
 	ErrInvalidAPIKey       = &RequestError{"invalid_api_key", "Invalid API key.", 401}
 	ErrAPIKeyOldSecret     = &RequestError{"key_secret_rotated", "The secret of this API key was rotated. Copy the current one from the dashboard.", 401}
-	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization, then retry.", 402}
-	// ErrBalanceHeld is the same refusal while running requests hold what the balance lacks.
-	ErrBalanceHeld         = &RequestError{"insufficient_balance", "Insufficient credit. Running requests hold the rest of it. Retry when they finish, or add funds to your organization.", 402}
+	ErrInsufficientBalance = &RequestError{"insufficient_balance", "Insufficient credit. Add funds to your organization.", 402}
+	// ErrBalanceHeld is the same refusal while running requests hold the rest of the balance.
+	ErrBalanceHeld         = &RequestError{"insufficient_balance", "Requests that are still running could use up the rest of your balance. Try again when they finish, or add funds to your organization.", 402}
 	ErrRateLimit           = &RequestError{"rate_limit_exceeded", "Too many requests at once. Try again later.", 429}
 	ErrPlatformRateLimit   = &RequestError{"platform_rate_limited", "Your organization exceeded the platform rate limit. Try again later.", 429}
 	ErrAPIKeyConfigStale   = &RequestError{"key_configuration_changed", "The settings of this API key changed during the request. Retry it.", 503}
