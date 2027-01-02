@@ -363,7 +363,9 @@ func TestShareScenarios(t *testing.T) {
 			s.loop("128 MB of files", 2, among("files", 1), 5*time.Second, every(manyFiles))
 			s.arrive("longest policies", 40, among("chain", 20), every(longestPolicy))
 		}, []late{{"enterprise agents", 25 * time.Second, 0.01}, {"batch", 35 * time.Second, 0.02}, {"enterprise chats", 250 * time.Millisecond, 0.002},
-			{"full contexts", 3 * time.Second, 0}, {"128 MB of files", 4 * time.Second, 0}}},
+			{"full contexts", 3 * time.Second, 0},
+			// The full guest can refuse the second of one organization's requests three times in a row.
+			{"128 MB of files", 4 * time.Second, 0.34}}},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
