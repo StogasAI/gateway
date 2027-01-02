@@ -151,10 +151,11 @@ func TestPoliciesAndTheRequestDecideAboutPadding(t *testing.T) {
 	}
 }
 
-// The record of a paced stream says when the client got the first token and the first answer, which pacing held, and
-// its provider call when they arrived.
-func TestTheRecordOfAPacedStreamSaysWhenItsClientGotTheFirstToken(t *testing.T) {
-	record := func(paced, token bool) *billing.RequestEvent {
+// The record of a paced stream says when the client got the first token, the first answer and the end, which pacing
+// held, and its provider call when they arrived. The wait for the last write is no work of the gateway.
+func TestTheRecordOfAPacedStreamSaysWhenItsClientGotIt(t *testing.T) {
+	const left = -time.Millisecond
+	record := func(paced, token bool, endWaits time.Duration) *billing.RequestEvent {
 		t.Helper()
 		started := time.Now().Add(-2 * time.Second)
 		state := testState(&State{
@@ -167,8 +168,11 @@ func TestTheRecordOfAPacedStreamSaysWhenItsClientGotTheFirstToken(t *testing.T) 
 			state.FirstTokenAt, state.FirstAnswerAt = started.Add(450*time.Millisecond), started.Add(950*time.Millisecond)
 		}
 		if paced {
-			state.Paced = func(token, answer time.Time) (time.Time, time.Time) {
-				return token.Add(150 * time.Millisecond), answer.Add(50 * time.Millisecond)
+			state.Paced = func(token, answer, end time.Time) (time.Time, time.Time, time.Time) {
+				if token.IsZero() {
+					return token, answer, end.Add(endWaits)
+				}
+				return token.Add(150 * time.Millisecond), answer.Add(50 * time.Millisecond), end.Add(endWaits)
 			}
 		}
 		return PrepareFinalState(state)
@@ -176,14 +180,21 @@ func TestTheRecordOfAPacedStreamSaysWhenItsClientGotTheFirstToken(t *testing.T) 
 	for _, test := range []struct {
 		name          string
 		paced, token  bool
+		endWaits      time.Duration
 		client, calls []uint32
-		delay         uint32
+		delay         int64
 	}{
-		{"a paced stream", true, true, []uint32{600, 1_000}, []uint32{200, 300, 800}, 150_000},
-		{"a stream without a pace", false, true, []uint32{450, 950}, []uint32{200, 300, 800}, 0},
-		{"a paced stream without a token", true, false, nil, nil, 0},
+		{"a paced stream", true, true, 120 * time.Millisecond, []uint32{600, 1_000}, []uint32{200, 300, 800}, 150_000},
+		{"a paced stream that ended before its call", true, true, left, []uint32{600, 1_000}, []uint32{200, 300, 800}, 150_000},
+		{"a stream without a pace", false, true, 0, []uint32{450, 950}, []uint32{200, 300, 800}, -1},
+		{"a paced stream without a token", true, false, 120 * time.Millisecond, nil, nil, 0},
+		{"a paced stream without a token that the client left", true, false, 0, nil, nil, -1},
 	} {
-		event := record(test.paced, test.token)
+		event := record(test.paced, test.token, test.endWaits)
+		call, own := event.ProviderAttempts[0], time.Duration(event.Performance.GatewayUS)*time.Microsecond
+		if wait := time.Duration(event.Performance.TotalMS-call.StartMS-call.LatencyMS) * time.Millisecond; wait < max(test.endWaits, 0) || wait > max(test.endWaits, 0)+50*time.Millisecond || own > 150*time.Millisecond {
+			t.Errorf("%s: it ended %v after its call, and %v were the gateway's own", test.name, wait, own)
+		}
 		client, calls := []*uint32{event.Performance.TTFTMS, event.Performance.TTFATMS}, []*uint32{event.ProviderAttempts[0].TTFCMS, event.ProviderAttempts[0].TTFTMS, event.ProviderAttempts[0].TTFATMS}
 		for what, times := range map[string]struct {
 			got  []*uint32
@@ -195,7 +206,7 @@ func TestTheRecordOfAPacedStreamSaysWhenItsClientGotTheFirstToken(t *testing.T) 
 				}
 			}
 		}
-		if pacing := event.Processing.Pacing; (pacing == nil) != (test.delay == 0) || pacing != nil && pacing.FirstTokenDelayUS != test.delay {
+		if pacing := event.Processing.Pacing; (pacing == nil) != (test.delay < 0) || pacing != nil && int64(pacing.FirstTokenDelayUS) != test.delay {
 			t.Errorf("%s: pacing held the first token for %+v, want %d µs", test.name, pacing, test.delay)
 		}
 	}

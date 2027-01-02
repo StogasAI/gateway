@@ -39,12 +39,12 @@ type sseStreamReader struct {
 	consumerDone bool
 	producerDone bool
 	// pacing is the time between two writes of a paced stream, whose pace starts at startedAt, and zero for any other.
-	// begun marks the first token and the first answer once the writer has taken them, and sentAfter says how long
+	// taken marks the first token, the first answer and the end once the writer has them, and sentAfter says how long
 	// after the start their write ended, or zero until then.
 	pacing    time.Duration
 	startedAt time.Time
-	begun     [2]bool
-	sentAfter [2]atomic.Int64
+	taken     [3]bool
+	sentAfter [3]atomic.Int64
 }
 
 func newSSEStreamReader(deliveryMemory *requestMemoryLease, pacing time.Duration) *sseStreamReader {
@@ -59,16 +59,16 @@ func newSSEStreamReader(deliveryMemory *requestMemoryLease, pacing time.Duration
 
 // wrote notes that a write of a paced stream ended, which sent all that the writer has taken.
 func (r *sseStreamReader) wrote() {
-	for index, taken := range r.begun {
+	for index, taken := range r.taken {
 		if taken {
 			r.sentAfter[index].CompareAndSwap(0, int64(time.Since(r.startedAt)))
 		}
 	}
 }
 
-// paced says when a paced stream sends the first token and the first answer, which it accepted at the given times:
-// when their write ended, or at the next tick while they wait for it.
-func (r *sseStreamReader) paced(token, answer time.Time) (tokenSent, answerSent time.Time) {
+// paced says when a paced stream sends the first token, the first answer and its end, which it accepts at the given
+// times: when their write ended, or at the next tick while they wait for it. A closed stream sends nothing more.
+func (r *sseStreamReader) paced(token, answer, end time.Time) (tokenSent, answerSent, endSent time.Time) {
 	sent := func(index int, accepted time.Time) time.Time {
 		if accepted.IsZero() {
 			return accepted
@@ -76,9 +76,14 @@ func (r *sseStreamReader) paced(token, answer time.Time) (tokenSent, answerSent 
 		if after := r.sentAfter[index].Load(); after != 0 {
 			return r.startedAt.Add(time.Duration(after))
 		}
-		return accepted.Add(r.pacing - accepted.Sub(r.startedAt)%r.pacing)
+		select {
+		case <-r.closeCh:
+			return accepted
+		default:
+			return accepted.Add(r.pacing - accepted.Sub(r.startedAt)%r.pacing)
+		}
 	}
-	return sent(0, token), sent(1, answer)
+	return sent(0, token), sent(1, answer), sent(2, end)
 }
 
 // collect appends to batch the events that arrive before the next tick and returns them at that tick,
@@ -101,8 +106,8 @@ func (r *sseStreamReader) collect(batch []byte, limit int, tick <-chan time.Time
 				return batch, false, true
 			}
 			batch = append(batch, event.data...)
-			for index, begins := range event.begins {
-				r.begun[index] = r.begun[index] || begins
+			for index, marks := range [...]bool{event.begins[0], event.begins[1], event.last} {
+				r.taken[index] = r.taken[index] || marks
 			}
 			r.releaseEvent(event)
 			if event.last {

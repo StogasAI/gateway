@@ -62,9 +62,9 @@ type State struct {
 	// text counts the reply's text, and classified is what the classifiers of the pair's policy read of it.
 	text       textMeter
 	classified replyClassification
-	// Paced says when a paced stream sends the first token and the first answer, which it accepted at the given
+	// Paced says when a paced stream sends the first token, the first answer and its end, which it accepts at the given
 	// times, and is nil for any other stream.
-	Paced func(token, answer time.Time) (tokenSent, answerSent time.Time)
+	Paced func(token, answer, end time.Time) (tokenSent, answerSent, endSent time.Time)
 
 	// Signals are the usage that the provider reported, and observedUsage the same once pricing it failed.
 	Signals       Signals

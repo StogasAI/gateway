@@ -567,17 +567,20 @@ func TestARequestMayGoWithoutPadding(t *testing.T) {
 	}
 }
 
-// A paced stream says when its first token and its first answer go out: at the next tick while they wait for it, and
-// then when their write ended. What fills a batch leaves before its tick.
-func TestPacedStreamSaysWhenItsFirstTokenAndAnswerGoOut(t *testing.T) {
-	const interval = 200 * time.Millisecond
+// A paced stream says when its first token, its first answer and its end go out: at the next tick while they wait for
+// it, and then when their write ended. What fills a batch leaves before its tick, and a closed stream sends no more.
+func TestPacedStreamSaysWhenItsPartsGoOut(t *testing.T) {
+	const ms, interval = time.Millisecond, 200 * time.Millisecond
 	synctest.Test(t, func(t *testing.T) {
 		reader := newSSEStreamReader(nil, interval)
 		start := time.Now()
-		after := func(token, answer time.Duration) (time.Duration, time.Duration) {
+		says := func(moment string, token, answer, end time.Duration) {
 			t.Helper()
-			tokenSent, answerSent := reader.paced(start.Add(token), start.Add(answer))
-			return tokenSent.Sub(start), answerSent.Sub(start)
+			// It accepts the token after 130 ms, the answer after 250 and the end after 310.
+			tokenSent, answerSent, endSent := reader.paced(start.Add(130*ms), start.Add(250*ms), start.Add(310*ms))
+			if got, want := [...]time.Duration{tokenSent.Sub(start), answerSent.Sub(start), endSent.Sub(start)}, [...]time.Duration{token, answer, end}; got != want {
+				t.Errorf("%s the token, the answer and the end go out after %v, want %v", moment, got, want)
+			}
 		}
 		written := make(chan struct{})
 		go func() {
@@ -585,27 +588,28 @@ func TestPacedStreamSaysWhenItsFirstTokenAndAnswerGoOut(t *testing.T) {
 			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 			(&Server{}).writeStream(&requestContext{request: request, writer: &testResponseWriter{httptest.NewRecorder()}}, reader)
 		}()
-		if token, answer := reader.paced(time.Time{}, time.Time{}); !token.IsZero() || !answer.IsZero() {
-			t.Fatalf("a stream without output sends it at %v and %v", token, answer)
+		if token, answer, end := reader.paced(time.Time{}, time.Time{}, time.Time{}); !token.IsZero() || !answer.IsZero() || !end.IsZero() {
+			t.Fatalf("a stream without output sends it at %v, %v and %v", token, answer, end)
 		}
-		time.Sleep(130 * time.Millisecond)
+		time.Sleep(130 * ms)
 		reader.sendEvent(t.Context(), sseStreamEvent{data: []byte("data: thinking\n\n"), begins: [2]bool{true, false}})
-		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 2*interval {
-			t.Fatalf("before their ticks the token goes out after %v and the answer after %v", token, answer)
-		}
-		time.Sleep(120 * time.Millisecond)
+		says("before their ticks", interval, 2*interval, 2*interval)
+		time.Sleep(120 * ms)
 		reader.sendEvent(t.Context(), sseStreamEvent{data: bytes.Repeat([]byte{'x'}, streamBatchBytes), begins: [2]bool{false, true}})
 		synctest.Wait()
-		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 250*time.Millisecond {
-			t.Fatalf("the token went out after %v and an answer that fills a batch after %v", token, answer)
-		}
+		says("after an answer that fills a batch", interval, 250*ms, 2*interval)
+		time.Sleep(60 * ms)
 		reader.sendDone(t.Context())
 		// The writer holds the reader until the last event's tick, and a bubble's time stands still while done waits for that.
 		time.Sleep(interval)
+		says("after the last write", interval, 250*ms, 2*interval)
 		reader.done()
 		<-written
-		if token, answer := after(130*time.Millisecond, 250*time.Millisecond); token != interval || answer != 250*time.Millisecond {
-			t.Fatalf("later writes moved the token to %v and the answer to %v", token, answer)
-		}
+		says("after the stream closed", interval, 250*ms, 2*interval)
+
+		// A client that leaves gets nothing more, so the next tick says nothing about it.
+		reader, start = newSSEStreamReader(nil, interval), time.Now()
+		_ = reader.Close()
+		says("once the client has left", 130*ms, 250*ms, 310*ms)
 	})
 }

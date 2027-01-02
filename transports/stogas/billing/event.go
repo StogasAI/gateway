@@ -64,6 +64,8 @@ type EventInput struct {
 	// or zero. The gateway's own time leaves out both that time and any wait for the client.
 	ProcessingTimeOutsideCalls time.Duration
 	ResponseReadyAt            time.Time
+	// PacedEndAt is when the last write of a paced stream leaves, which the request lasts until, or zero.
+	PacedEndAt time.Time
 }
 
 type ProviderAttemptInput struct {
@@ -123,7 +125,11 @@ func NewRequestEvent(input EventInput) (RequestEvent, error) {
 	if !authorization.CreatedAt.IsZero() {
 		createdAt = authorization.CreatedAt
 	}
-	totalTimeMS := uint32Duration(finishedAt.Sub(startedAt))
+	endedAt := finishedAt
+	if input.PacedEndAt.After(finishedAt) {
+		endedAt = input.PacedEndAt
+	}
+	totalTimeMS := uint32Duration(endedAt.Sub(startedAt))
 	var clientStopMS *uint32
 	if !input.ClientStoppedAt.IsZero() && !input.ClientStoppedAt.Before(startedAt) {
 		value := min(uint32Duration(input.ClientStoppedAt.Sub(startedAt)), totalTimeMS)

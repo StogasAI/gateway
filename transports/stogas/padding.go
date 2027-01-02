@@ -38,12 +38,17 @@ func padProviderBody(body []byte) []byte {
 	return append(body, bytes.Repeat([]byte{' '}, size-len(body))...)
 }
 
-// clientGot is when the client got the first token and the first answer of its stream, and how long pacing held
-// that token, or nil for a stream without a pace. Any other stream sends each event as it comes.
-func (s *State) clientGot() (token, answer time.Time, pacing *processing.PacingMetrics) {
-	if s.Paced == nil || s.FirstTokenAt.IsZero() {
-		return s.FirstTokenAt, s.FirstAnswerAt, nil
+// clientGot is when the client got the first token and the first answer of its stream, when it gets the end of a paced
+// one that ends now, and how long pacing held the first token, or nil where no pace held anything. Any other stream
+// sends each event as it comes.
+func (s *State) clientGot() (token, answer, end time.Time, pacing *processing.PacingMetrics) {
+	if s.Paced == nil {
+		return s.FirstTokenAt, s.FirstAnswerAt, time.Time{}, nil
 	}
-	token, answer = s.Paced(s.FirstTokenAt, s.FirstAnswerAt)
-	return token, answer, &processing.PacingMetrics{FirstTokenDelayUS: processing.Microseconds(token.Sub(s.FirstTokenAt))}
+	now := time.Now()
+	token, answer, end = s.Paced(s.FirstTokenAt, s.FirstAnswerAt, now)
+	if !token.IsZero() || end.After(now) {
+		pacing = &processing.PacingMetrics{FirstTokenDelayUS: processing.Microseconds(token.Sub(s.FirstTokenAt))}
+	}
+	return token, answer, end, pacing
 }

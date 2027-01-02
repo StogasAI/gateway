@@ -293,7 +293,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		cacheSavings = projectedUSD(state, "cache_read_savings", cacheReadSavingsUSD)
 		cacheWriteOverhead = projectedUSD(state, "cache_write_overhead", cacheWriteOverheadUSD)
 	}
-	firstToken, firstAnswer, pacing := state.clientGot()
+	firstToken, firstAnswer, pacedEnd, pacing := state.clientGot()
 	processed := state.processingMetrics()
 	processed.Pacing = pacing
 	input := gatewaybilling.EventInput{
@@ -321,6 +321,7 @@ func PrepareFinalState(state *State) *gatewaybilling.RequestEvent {
 		// After processingMetrics, which can classify the reply.
 		ProcessingTimeOutsideCalls: state.processingTimeOutsideCalls(),
 		ResponseReadyAt:            state.ResponseReadyAt,
+		PacedEndAt:                 pacedEnd,
 	}
 	event, err := gatewaybilling.NewRequestEvent(input)
 	if err != nil {
