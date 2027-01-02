@@ -1230,6 +1230,8 @@ func TestRequestSessionIDPrefersTheBodyThenXSessionID(t *testing.T) {
 		{name: "body", body: `{"session_id":"conv-1"}`, headers: map[string][]string{"X-Session-Id": {"header"}, "Session-Id": {"codex"}}, want: "conv-1"},
 		{name: "empty body", body: `{"session_id":""}`, headers: map[string][]string{"X-Session-Id": {"header"}}, want: "header"},
 		{name: "header", body: `{}`, headers: map[string][]string{"X-Session-Id": {"header"}, "Session-Id": {"codex"}}, want: "header"},
+		{name: "affinity header", body: `{}`, headers: map[string][]string{"X-Session-Affinity": {"affinity"}, "Session-Id": {"codex"}}, want: "affinity"},
+		{name: "affinity header beside X-Session-Id", body: `{}`, headers: map[string][]string{"X-Session-Id": {"header"}, "X-Session-Affinity": {"affinity"}}, want: "header"},
 		{name: "Codex", body: `{}`, headers: map[string][]string{"Session-Id": {"019a1b2c-codex"}}, want: "019a1b2c-codex"},
 		{name: "longest", body: `{"session_id":"` + long + `"}`, want: long},
 		{name: "body too long", body: `{"session_id":"` + long + `e"}`, err: "'session_id' must be a string of up to 256 bytes"},
@@ -1238,6 +1240,8 @@ func TestRequestSessionIDPrefersTheBodyThenXSessionID(t *testing.T) {
 		{name: "header twice", body: `{}`, headers: map[string][]string{"X-Session-Id": {"a", "b"}}, err: "Send the X-Session-Id header only once."},
 		{name: "header too long", body: `{}`, headers: map[string][]string{"X-Session-Id": {long + "e"}}, err: "X-Session-Id must be up to 256 bytes"},
 		{name: "invalid Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {long + "e"}}},
+		{name: "invalid affinity header", body: `{}`, headers: map[string][]string{"X-Session-Affinity": {long + "e"}, "Session-Id": {"codex"}}, want: "codex"},
+		{name: "repeated affinity header", body: `{}`, headers: map[string][]string{"X-Session-Affinity": {"a", "b"}}},
 		{name: "repeated Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {"a", "b"}}},
 		{name: "empty Codex header", body: `{}`, headers: map[string][]string{"Session-Id": {""}, "X-Claude-Code-Session-Id": {"cc-session"}}, want: "cc-session"},
 	}
