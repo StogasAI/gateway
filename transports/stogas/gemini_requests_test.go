@@ -247,9 +247,9 @@ func geminiClientOf(t *testing.T, path, deployment string, recorded providerExch
 
 // TestGeminiGetsMessagesAsGoogleTookThem asks for what Google answered in its recordings, on both
 // interfaces and from both of its APIs, and each body must hold what Google took: conversations that open
-// with the model, answer calls in another order or use one call ID twice, files inline, by URL and by their
-// name at Google, in a message and in a tool's result, how closely Gemini reads an image and a file, and
-// functions that hold their calls to a schema.
+// with the model, answer calls in another order or use one call ID twice, files inline, Office files among
+// them, by URL and by their name at Google, in a message and in a tool's result, how closely Gemini reads an
+// image and a file, and functions that hold their calls to a schema.
 func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 	catalogtest.UseFallback(t)
 	for capture, skipped := range map[string][]string{
@@ -258,6 +258,7 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 		"google-cloud/generate-content-function-media":   nil,
 		"google-cloud/generate-content-storage-files":    nil,
 		"google-cloud/generate-content-media-resolution": nil,
+		"google-cloud/generate-content-office-files":     nil,
 		"google-ai-studio/count-tokens-files":            {"image url called a PDF", "image url without a media type", "pdf url without an extension or a media type"},
 		"google-ai-studio/count-tokens-function-media":   nil,
 	} {
@@ -281,9 +282,13 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 					if at == geminiChatPath && strings.HasPrefix(name, "a PDF") {
 						continue // A file has a detail only on Responses.
 					}
+					// The model is not in what a request asks, and 3.8 Flash reads every file at one price.
+					model := "-gemini-3.8-flash"
+					if strings.HasSuffix(capture, "office-files") {
+						model = "-gemini-4-hydrogen" // Agent Platform reads no Office file for 3.8 Flash.
+					}
 					t.Run(path.Base(capture)+"/"+name+"/"+provider+at, func(t *testing.T) {
-						// The model is not in what a request asks, and 3.8 Flash reads every file at one price.
-						client := geminiClientOf(t, at, provider+"-gemini-3.8-flash", recorded)
+						client := geminiClientOf(t, at, provider+model, recorded)
 						if got, want := geminiAsks(t, googleBody(t, at, client)), geminiAsks(t, recorded.Request.Body); got != want {
 							t.Fatalf("a client that asks %s\nsends %s\nwhere Google took %s", client, got, want)
 						}
