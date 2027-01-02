@@ -701,10 +701,10 @@ func (a *requestMemoryAdmission) saturated() bool {
 	return a.reserved.Load() > a.startBudgetBytes()-minimumRequestWeightBytes
 }
 
-// memoryWait is how long the client of a request that found no memory should wait. Memory frees when
-// the answers of other requests end, which most do within 20 seconds. Without the spread, the clients
-// of a full gateway would come back together, before any of it is free, and give up.
-func memoryWait() time.Duration { return 5*time.Second + rand.N(15*time.Second) }
+// fullGuestWait is how long the client of a request should wait that found no memory, or no place to
+// prepare in time. Both free when other requests end, which most do within 20 seconds. Without the
+// spread, the clients of a full gateway would come back together, before any of it is free, and give up.
+func fullGuestWait() time.Duration { return 5*time.Second + rand.N(15*time.Second) }
 
 // refusedCapacity records what was refused because the budget was full.
 func (a *requestMemoryAdmission) refusedCapacity() {

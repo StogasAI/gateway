@@ -330,6 +330,21 @@ func TestShareScenarios(t *testing.T) {
 			s.loop("full contexts", 16, among("huge", 8), 5*time.Second, every(fullContext))
 			s.loop("128 MB of files", 8, among("files", 4), 5*time.Second, every(manyFiles))
 		}, []late{{"full contexts", 3 * time.Second, 0}, {"128 MB of files", 4 * time.Second, 0}}},
+		{"100,000 organizations chat", 30, func(s *shareScenario) {
+			s.arrive("chats of 100,000", 800, among("rare", 100_000), chats)
+			s.arrive("agents of 100,000", 40, among("rare", 100_000), every(agentStep))
+		}, nil},
+		{"100 hostile organizations send the costliest policies", 20, func(s *shareScenario) {
+			s.arrive("hostile", 200, among("hostile", 100), every(worstPolicy))
+		}, []late{{"hostile", 90 * time.Second, 1}}},
+		{"300 hostile organizations of every kind beside 10,000 others", 30, func(s *shareScenario) {
+			s.arrive("chats of 10,000", 300, among("rare", 10_000), chats)
+			s.arrive("agents of 10,000", 30, among("rare", 10_000), every(agentStep))
+			s.arrive("hostile policies", 100, among("hostile", 100), every(worstPolicy))
+			s.loop("hostile files", 200, among("files", 100), time.Second, every(manyFiles))
+			s.loop("hostile answers", 5000, among("streams", 100), time.Second, every(thinkingStep))
+		}, []late{{"hostile policies", 90 * time.Second, 1}, {"hostile files", 90 * time.Second, 1}, {"hostile answers", 90 * time.Second, 1},
+			{"agents of 10,000", 2 * time.Second, 0.02}, {"small agents", 2 * time.Second, 0.02}, {"enterprise chats", 45 * time.Second, 0.4}}},
 		{"the costliest policies on small requests", 30, func(s *shareScenario) {
 			s.arrive("worst policy", 20, among("rules", 1), every(worstPolicy))
 			s.arrive("longest policies", 100, among("chain", 50), every(longestPolicy))
@@ -394,8 +409,8 @@ func TestShareScenarios(t *testing.T) {
 					}
 				}
 				got, memory := share.diagnostics(), s.server.memory.diagnostics()
-				t.Logf("%d refused for the processors, %d of them after a wait, %d turns; %d refused for memory, at most %d MiB held%s",
-					got.Refused, got.TimedOut, got.Turns, memory.Share.Refused+memory.RequestReservationFailures, memory.PeakReservedBytes>>20, report.String())
+				t.Logf("%d refused for the processors, %d turns; %d refused for memory, at most %d MiB held%s",
+					got.Refused, got.Turns, memory.Share.Refused+memory.RequestReservationFailures, memory.PeakReservedBytes>>20, report.String())
 				if got.Working != 0 || got.Waiting != 0 || memory.ReservedBytes != 0 {
 					t.Errorf("left %+v and %d bytes", got, memory.ReservedBytes)
 				}

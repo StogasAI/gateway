@@ -555,7 +555,7 @@ func (s *Server) finishDetachedUnary(run *providerRun, memory *requestMemoryLeas
 }
 
 func streamMemoryCapacityError() *schemas.BifrostError {
-	return outcome.Raise(providerio.ErrCapacity.After(memoryWait()))
+	return outcome.Raise(providerio.ErrCapacity.After(fullGuestWait()))
 }
 
 func providerResponseMemoryError(memory *requestMemoryLease, state *stogas.State, failure *schemas.BifrostError) *schemas.BifrostError {

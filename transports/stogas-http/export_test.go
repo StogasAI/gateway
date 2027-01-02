@@ -85,29 +85,27 @@ func TestExportsGiveWayToRequests(t *testing.T) {
 		finish("other", export)
 		check("another organization", "busy 80, other 8", 4)
 
-		small, err := request("other", 16)
+		small, err := request("other", 12)
 		if err != nil {
 			t.Fatal(err)
 		}
-		check("a request within the last quarter", "busy 80, other 24", 4)
+		check("a request within the last quarter", "busy 80, other 20", 4)
+		// Only as many exports end as the request needs, though their organization holds far more than its part.
 		large, err := request("busy", 32)
 		if err != nil {
 			t.Fatalf("a request that the exports of its organization keep out: %v", err)
 		}
-		synctest.Wait()
-		if d := s.exports.Diagnostics(); d.Dropped <= 4 || s.memory.reserved.Load() > s.memory.startBudgetBytes() {
-			t.Fatalf("%s with %d exports dropped", held(), d.Dropped)
-		}
+		check("a request that needs the place of exports", "busy 72, other 20", 9)
 
 		// A request that runs may need the last of the memory, which ends exports of any organization.
 		s.memory.reclaim = s.reclaimIdleMemory
 		if !large.grow(int(s.memory.budgetBytes() - large.weight - small.weight)) {
 			t.Fatal("exports keep a request that runs from its memory")
 		}
-		check("a full guest", "busy 112, other 16", 15)
+		check("a full guest", "busy 116, other 12", 15)
 		s.memory.reclaim = nil
 		finish("other", export)
-		check("an export without room", "busy 112, other 16", 16)
+		check("an export without room", "busy 116, other 12", 16)
 		if s.memory.diagnostics().ExportReservedBytes != 0 {
 			t.Fatalf("exports hold %d bytes", s.memory.diagnostics().ExportReservedBytes)
 		}

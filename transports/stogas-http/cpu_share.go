@@ -77,17 +77,12 @@ type orgShare struct {
 	// shareHalfLife. minute is the same work halved every minute, which tells an
 	// operator who keeps the guest busy. Both are seconds as worth counts them.
 	use, minute float64
-	// mean is the smoothed work of one preparation of each class, which tells
-	// how long the ones that wait will take.
-	mean [shareClasses]float64
 	// working counts the requests of each class that have a place, and reading
 	// those of them whose PDF is being read.
 	working [shareClasses]int
 	reading int
 	// queue holds the waiting requests, the one that comes first in front.
 	queue []*shareTicket
-	// returns is when the client of the last refused request comes back.
-	returns time.Time
 }
 
 // shareTicket is one request's place among the requests that prepare. Only the
@@ -100,10 +95,8 @@ type shareTicket struct {
 	// class and arrived order the requests of one organization.
 	class   int
 	arrived time.Time
-	// since is when the turn or the wait began, and work what the preparation
-	// did before this turn.
+	// since is when the turn or the wait began.
 	since time.Time
-	work  time.Duration
 	holds bool
 	// fresh marks a preparation that has had no turn, and reads one that waits
 	// for a PDF reader. ready closes when a waiting request gets its place.
@@ -123,9 +116,6 @@ const (
 	// Someone usually waits for the answer, for which the provider needs seconds
 	// of its own.
 	shareMaxWait = 5 * time.Second
-	// shareMaxReturn is the longest wait that a refusal asks for. Common SDKs
-	// follow one of up to a minute.
-	shareMaxReturn = 30 * time.Second
 )
 
 func newCPUShare() *cpuShare {
@@ -148,19 +138,7 @@ func (c *cpuShare) enter(ctx *requestContext, org string, bytes int) (*shareTick
 	t := &shareTicket{share: c, ctx: ctx, org: org, class: shareClass(bytes), arrived: now, fresh: true}
 	c.mu.Lock()
 	c.sweep(now)
-	o := c.org(org)
-	// A request whose organization has more work ahead of it than every place
-	// does in shareMaxWait is refused now rather than when its wait ends, so it
-	// holds no body while it waits.
-	var ahead float64
-	for _, other := range o.queue[:o.position(t)] {
-		ahead += o.mean[other.class]
-	}
-	if ahead >= shareMaxWait.Seconds()*float64(c.places) {
-		defer c.mu.Unlock()
-		return nil, c.refuse(o, t, now)
-	}
-	if err := t.wait(o, shareMaxWait); err != nil {
+	if err := t.wait(c.org(org), shareMaxWait); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -250,13 +228,6 @@ func (t *shareTicket) leave() {
 	o := c.org(t.org)
 	t.charged(o, now)
 	t.free(o)
-	// A quarter of each new value keeps the mean close to the last few.
-	if mean := &o.mean[t.class]; *mean == 0 {
-		*mean = t.work.Seconds()
-	} else {
-		*mean += (t.work.Seconds() - *mean) / 4
-	}
-	t.work = 0
 	c.release(now)
 }
 
@@ -307,7 +278,6 @@ func (t *shareTicket) charged(o *orgShare, now time.Time) {
 	use, minute := t.share.worth(now)
 	o.use += work.Seconds() * use
 	o.minute += work.Seconds() * minute
-	t.work += work
 	t.since = now
 }
 
@@ -367,8 +337,7 @@ func (t *shareTicket) wait(o *orgShare, limit time.Duration) error {
 		c.stats.addWait(now.Sub(t.since))
 	}
 	if err == nil {
-		c.stats.TimedOut++
-		err = c.refuse(o, t, now)
+		err = c.refuse(o, now)
 	}
 	c.release(now)
 	return err
@@ -480,24 +449,12 @@ func (c *cpuShare) waits(t *shareTicket) *int {
 	return &c.waiting
 }
 
-// refuse returns the refusal of t, a request that cannot start in time. Its
-// client comes back when the queue has had time to halve, and later for each
-// refusal before it: by the time that its request takes of the organization's
-// part of the places. So the requests that a full queue refused come back one
-// after the other, instead of together to be refused again.
-func (c *cpuShare) refuse(o *orgShare, t *shareTicket, now time.Time) error {
+// refuse returns the refusal of a request of o that could not start in time.
+func (c *cpuShare) refuse(o *orgShare, now time.Time) error {
 	c.stats.Refused++
 	top, part := c.topOrganization()
 	c.stats.LastRefused = &cpuShareRefusal{At: now.UTC(), Organization: o.name, TopOrganization: top, TopShare: part}
-	if first := now.Add(shareMaxWait / 2); o.returns.Before(first) {
-		o.returns = first
-	}
-	work := o.mean[t.class] * float64(max(1, len(c.queued))) / float64(c.places)
-	o.returns = o.returns.Add(time.Duration(work * float64(time.Second)))
-	if last := now.Add(shareMaxReturn); o.returns.After(last) {
-		o.returns = last
-	}
-	return billingFailure{billing.RateLimited(o.returns.Sub(now))}
+	return billingFailure{billing.RateLimited(fullGuestWait())}
 }
 
 func (c *cpuShare) org(name string) *orgShare {
@@ -577,10 +534,8 @@ type cpuShareCounts struct {
 	// Turns counts how often a request gave its place to another.
 	Turns uint64 `json:"turns"`
 	// Refused counts the requests that could not start within shareMaxWait, or
-	// whose PDF found no reader in that time. TimedOut counts those of them that
-	// waited that long. The others were refused at once.
-	Refused  uint64 `json:"refused"`
-	TimedOut uint64 `json:"timedOut"`
+	// whose PDF found no reader in that time.
+	Refused uint64 `json:"refused"`
 	// LastRefused is the latest refusal. Refusals that keep coming mean that the
 	// guest is short of CPU for longer than one burst, which the monitor warns on.
 	LastRefused *cpuShareRefusal `json:"lastRefused,omitempty"`

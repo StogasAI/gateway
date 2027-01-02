@@ -17,12 +17,15 @@ import (
 //
 // While the guest holds at most three quarters of its budget, the share refuses
 // nothing, so an organization alone keeps three quarters of the guest. Beyond
-// that, an organization may hold no more than its max-min fair part of those
-// three quarters, as Kubernetes API Priority and Fairness shares seats between
-// flows, so the last quarter stays for the organizations that arrive. The share
-// counts a request from its first byte and refuses only what a request needs
-// before its provider call: its body, what the body decompresses and decodes
-// to, and its preparation. It never ends a request whose provider call started.
+// that, an organization adds nothing while it holds more than its max-min fair
+// part of a quarter of the budget, as Kubernetes API Priority and Fairness
+// shares seats between flows. If the parts added up to three quarters, the
+// largest organizations would keep the guest beyond them for as long as their
+// streams run, and every organization above its part would be refused meanwhile.
+// The share counts a request from its first byte and refuses only what a request
+// needs before its provider call: its body, what the body decompresses and
+// decodes to, and its preparation. It never ends a request whose provider call
+// started.
 type memoryShare struct {
 	mu     sync.Mutex
 	owners map[string]*memoryOwner
@@ -108,15 +111,16 @@ func (a *requestMemoryAdmission) count(org string, lease *requestMemoryLease) *m
 }
 
 // fitsPart reports whether an organization may hold bytes more than it does. Its exports give way to
-// its requests.
+// its requests, until the guest holds the shared part or the organization its own.
 func (a *requestMemoryAdmission) fitsPart(o *memoryOwner, bytes int64) bool {
-	if o == nil || a.reserved.Load()+bytes <= a.sharedBytes() {
+	beyond := a.reserved.Load() + bytes - a.sharedBytes()
+	if o == nil || beyond <= 0 {
 		return true
 	}
 	s := &a.share
 	now := time.Now()
 	s.mu.Lock()
-	over := o.held.Load() + bytes - a.shareLevel(now)
+	over := min(beyond, o.held.Load()+bytes-a.shareLevel(now))
 	s.mu.Unlock()
 	if over <= 0 || a.endExports(o.id, over) {
 		return true
@@ -158,18 +162,12 @@ func (a *requestMemoryAdmission) shareLevel(now time.Time) int64 {
 		return s.level
 	}
 	held := s.held[:0]
-	var total int64
 	for _, o := range s.owners {
 		if bytes := o.held.Load(); bytes > 0 {
 			held = append(held, bytes)
-			total += bytes
 		}
 	}
-	// What no organization holds, such as the state of idle connections, comes
-	// off the shared part first and leaves at least a quarter of the budget.
-	shared := a.sharedBytes()
-	capacity := max(a.budgetBytes()-shared, shared-max(0, a.reserved.Load()-total))
-	s.level = max(memoryShareFloor, fairLevel(held, capacity))
+	s.level = max(memoryShareFloor, fairLevel(held, a.budgetBytes()-a.sharedBytes()))
 	s.levelAt, s.held = now, held
 	return s.level
 }

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -344,18 +345,13 @@ func retryAfter(t *testing.T, err error) time.Duration {
 	return refusal.RetryAfter()
 }
 
-// A request waits at most shareMaxWait to start, is refused at once where its organization has more
-// work ahead of it than every place does in that time, and leaves the queue with its caller. Small
-// requests pass the large ones, so they are not refused for them.
+// A request waits at most shareMaxWait to start, and leaves the queue with its caller. The clients of
+// requests that were refused together come back at different times.
 func TestCPUShareBoundsTheWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		share := newShareTest(t)
 		share.places, share.beside = 2, 0
-		for range 2 {
-			ticket := share.start("busy", largeRequest)
-			time.Sleep(time.Second)
-			ticket.leave()
-		}
+		share.work("busy", largeRequest, time.Second, time.Second)
 		running := []*shareTicket{share.start("busy", largeRequest), share.start("busy", largeRequest)}
 		ends := make(chan error, 64)
 		enter := func(bytes int) context.CancelFunc {
@@ -364,7 +360,6 @@ func TestCPUShareBoundsTheWait(t *testing.T) {
 			synctest.Wait()
 			return leave
 		}
-		// Each large request took a second, so ten of them fill two places for five seconds.
 		for range 10 {
 			enter(largeRequest)
 		}
@@ -372,82 +367,27 @@ func TestCPUShareBoundsTheWait(t *testing.T) {
 		if got := share.diagnostics(); got.Waiting != 11 || got.Refused != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
-		enter(largeRequest)
-		if after := retryAfter(t, <-ends); after != 3*time.Second {
-			t.Fatalf("a request that cannot start in time comes back after %s", after)
-		}
 		leave()
 		if err := <-ends; !errors.Is(err, context.Canceled) {
 			t.Fatalf("a caller that left: %v", err)
 		}
-		if got := share.diagnostics(); got.Waiting != 10 || got.Refused != 1 || got.TimedOut != 0 {
-			t.Fatalf("diagnostics %+v", got)
-		}
 		time.Sleep(shareMaxWait)
+		waits := make(map[time.Duration]bool)
 		for range 10 {
-			retryAfter(t, <-ends)
+			after := retryAfter(t, <-ends)
+			if waits[after] = true; after < 5*time.Second || after >= 20*time.Second {
+				t.Fatalf("a refused request comes back after %s", after)
+			}
 		}
 		got := share.diagnostics()
-		if got.Waiting != 0 || got.Working != 2 || got.Refused != 11 || got.TimedOut != 10 || got.WaitMicros != 10*5_000_000 || got.WaitMicrosBuckets[23] != 10 ||
+		if len(waits) != 10 || got.Waiting != 0 || got.Working != 2 || got.Refused != 10 || got.WaitMicros != 10*5_000_000 || got.WaitMicrosBuckets[23] != 10 ||
 			got.LastRefused == nil || got.LastRefused.Organization != "busy" || got.LastRefused.TopOrganization != "busy" {
-			t.Fatalf("diagnostics %+v", got)
+			t.Fatalf("%d different waits, diagnostics %+v", len(waits), got)
 		}
 		for _, ticket := range running {
 			ticket.leave()
 		}
 	})
-}
-
-// The requests that a full queue refused together come back one after the other, as fast as the places
-// serve them, after the queue had time to halve and within half a minute. Another organization that
-// waits takes half of the places, so they come back half as fast.
-func TestCPUShareSpreadsTheReturnOfRefusedRequests(t *testing.T) {
-	for others, step := range map[int]time.Duration{0: 500 * time.Millisecond, 1: time.Second} {
-		synctest.Test(t, func(t *testing.T) {
-			share := newShareTest(t)
-			share.places, share.beside = 2, 0
-			share.work("busy", largeRequest, time.Second, time.Second)
-			var held []*shareTicket
-			for range share.places {
-				held = append(held, share.start("busy", largeRequest))
-			}
-			var callers []context.CancelFunc
-			enter := func(org string) {
-				ctx, leave := shareRequest(largeRequest)
-				callers = append(callers, leave)
-				go func() { _, _ = share.enter(ctx, org, len(ctx.body)) }()
-				synctest.Wait()
-			}
-			for range others {
-				enter("other")
-			}
-			for range 10 {
-				enter("busy")
-			}
-			refused := func() time.Duration {
-				ctx, _ := shareRequest(largeRequest)
-				_, err := share.enter(ctx, "busy", len(ctx.body))
-				return retryAfter(t, err)
-			}
-			for i := range 100 {
-				if got, want := refused(), min(shareMaxWait/2+time.Duration(i+1)*step, shareMaxReturn); got != want {
-					t.Fatalf("beside %d organizations, refusal %d comes back after %s, want %s", others, i, got, want)
-				}
-			}
-			// The time that passes brings the next ones closer.
-			time.Sleep(4 * time.Second)
-			if got := refused(); got != shareMaxReturn-4*time.Second+step {
-				t.Fatalf("beside %d organizations, after a while: %s", others, got)
-			}
-			for _, leave := range callers {
-				leave()
-			}
-			synctest.Wait()
-			for _, ticket := range held {
-				ticket.leave()
-			}
-		})
-	}
 }
 
 // A later preparation of an admitted request waits for as long as its caller and its time limit do,
@@ -547,7 +487,7 @@ func TestCPUShareReadsPDFs(t *testing.T) {
 		if took := time.Since(began); took != slow {
 			t.Fatalf("the readers took %s", took)
 		}
-		if got := share.diagnostics(); got.Working != 0 || got.Reading != 0 || got.ReadersWaiting != 0 || got.Refused != 1 || got.TimedOut != 1 {
+		if got := share.diagnostics(); got.Working != 0 || got.Reading != 0 || got.ReadersWaiting != 0 || got.Refused != 1 {
 			t.Fatalf("diagnostics %+v", got)
 		}
 		// A guest with one reader gives it to whoever comes.
@@ -586,7 +526,7 @@ func TestPDFWithoutAReaderRefusesItsRequest(t *testing.T) {
 		Policy: config,
 		ReadPDF: func(func(context.Context)) error {
 			waits++
-			return share.refuse(share.org("org_a"), &shareTicket{}, time.Now())
+			return share.refuse(share.org("org_a"), time.Now())
 		},
 	})
 	response := localErrorResponse(err)
@@ -716,9 +656,10 @@ func TestCPUShareRefusalIsARateLimitAnswer(t *testing.T) {
 			t.Fatal("admitted a request that cannot start in time")
 		}
 		response := testResponse(ctx)
-		// The writer rounds the wait up and spreads callers over a second.
-		if after := response.Header().Get("Retry-After"); response.Code != 429 || after != "3" && after != "4" || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
-			t.Fatalf("answer %d %q %s", response.Code, after, response.Body.String())
+		// The writer rounds the wait up, or up to the second after it.
+		after, err := strconv.Atoi(response.Header().Get("Retry-After"))
+		if err != nil || after < 5 || after > 21 || response.Code != 429 || !strings.Contains(response.Body.String(), `"rate_limit_exceeded"`) {
+			t.Fatalf("answer %d after %d %s", response.Code, after, response.Body.String())
 		}
 		gone := newTestRequest(t)
 		caller, leave := context.WithCancel(gone.request.Context())
