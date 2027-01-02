@@ -123,8 +123,8 @@ func TestARefusalNamesThePlaceOfItsModel(t *testing.T) {
 		// messages is the message on the Messages interface, and messagesParam the place, where they differ.
 		messagesParam, messages string
 	}{
-		{fields: sol + `,"models":["gpt-9"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The model 'gpt-9' does not exist. GET /v1/models lists all IDs."},
-		{fields: sol + `,"fallbacks":["gpt-5.6-sol",{"model":"group:gpt-9"}]`, code: "model_unavailable", param: "fallbacks[1].model", messagesParam: "fallbacks.1.model",
+		{fields: sol + `,"models":["gpt-9"]`, code: "model_not_found", param: "models[0]", messagesParam: "models.0", message: "The model 'gpt-9' does not exist. GET /v1/models lists all IDs."},
+		{fields: sol + `,"fallbacks":["gpt-5.6-sol",{"model":"group:gpt-9"}]`, code: "model_not_found", param: "fallbacks[1].model", messagesParam: "fallbacks.1.model",
 			message: "The group 'gpt-9' does not exist. GET /v1/models lists all IDs."},
 		{fields: `"model":"vendor:openai","models":["gpt-5.6-sol"]`, code: "invalid_request", param: "model", message: `Unknown kind "vendor" in "vendor:openai".`},
 		{fields: sol + `,"models":["gpt-5.6-sol","gpt-5.6-sol gpt-5.6-luna"]`, code: "invalid_request", param: "models[1]", messagesParam: "models.1",
@@ -139,9 +139,9 @@ func TestARefusalNamesThePlaceOfItsModel(t *testing.T) {
 		{fields: sol + `,"models":["gpt-5.6-sol"],"fallbacks":["gpt-5.6-luna"]`, code: "invalid_request", param: "fallbacks", message: "'models' and 'fallbacks' have different values. Send only one of them."},
 		{fields: sol + `,"models":` + long, code: "invalid_request", param: "models", message: "'models' has too many models. Use at most 32."},
 
-		{fields: `"model":"` + batch + `","models":["deployment:aws-gpt-6.1-sol"]`, code: "model_unavailable", param: "model", message: "The requested model is not available. Choose another model."},
-		{fields: `"models":["` + batch + `"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0", message: "The requested model is not available. Choose another model."},
-		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["` + batch + `"]`, code: "model_unavailable", param: "models[0]", messagesParam: "models.0",
+		{fields: `"model":"` + batch + `","models":["deployment:aws-gpt-6.1-sol"]`, code: "model_not_found", param: "model", message: "The requested model is not available. Choose another model."},
+		{fields: `"models":["` + batch + `"]`, code: "model_not_found", param: "models[0]", messagesParam: "models.0", message: "The requested model is not available. Choose another model."},
+		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["` + batch + `"]`, code: "model_not_found", param: "models[0]", messagesParam: "models.0",
 			message: "The requested model is not available. Choose another model."},
 		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["deployment:aws-gpt-6.1-sol-us"]`, code: "model_unavailable", message: ErrModelUnavailable.Message},
 		{fields: `"model":"deployment:aws-gpt-6.1-sol","models":["gpt-5.6-sol"]`, config: denies, code: "model_unavailable",
@@ -163,8 +163,12 @@ func TestARefusalNamesThePlaceOfItsModel(t *testing.T) {
 					message = test.messages
 				}
 			}
-			if got := PublicError(err); err == nil || got.StatusCode != 400 || got.Code != test.code || got.Param != param || !strings.Contains(got.Message, message) {
-				t.Errorf("%s with %s: %+v, want %s at %q: %s", path, test.fields, got, test.code, param, message)
+			status := 400
+			if test.code == "model_not_found" {
+				status = 404
+			}
+			if got := PublicError(err); err == nil || got.StatusCode != status || got.Code != test.code || got.Param != param || !strings.Contains(got.Message, message) {
+				t.Errorf("%s with %s: %+v, want %d %s at %q: %s", path, test.fields, got, status, test.code, param, message)
 			}
 		}
 	}

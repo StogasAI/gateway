@@ -89,7 +89,7 @@ func TestRoutingRejectionsPrecedeRedactionWorkForBothSurfaces(t *testing.T) {
 			config      *policy.Config
 			want        APIError
 		}{
-			{name: "unknown model", model: "not-a-model", want: ErrModelUnavailable},
+			{name: "unknown model", model: "not-a-model", want: modelNotFound("")},
 			{name: "unknown provider", model: "provider:openai gpt-5.5", extra: map[string]any{"provider": "not-a-provider"}, want: APIError{StatusCode: 400, Code: "invalid_request"}},
 			{name: "unsupported tier", model: "provider:openai gpt-5.5", extra: map[string]any{"service_tier": "not-a-tier"}, want: APIError{StatusCode: 400, Code: "invalid_request"}},
 			{name: "scope exclusion", model: "provider:openai gpt-5.5", config: denied, want: ErrModelUnavailable},
@@ -142,7 +142,7 @@ func TestColdRedactionBuildFollowsCheapChecksAndFailsClosed(t *testing.T) {
 				return compilers[test.compiler]()
 			}})
 			if model == "not-a-model" {
-				if called != 0 || PublicError(err).Code != ErrModelUnavailable.Code {
+				if called != 0 || PublicError(err).Code != "model_not_found" {
 					t.Fatalf("compiled denied route: %d %v", called, err)
 				}
 			} else if called != 1 || PublicError(err).StatusCode != 500 {

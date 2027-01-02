@@ -134,9 +134,6 @@ func DescribeModel(name string) (PublicModel, error) {
 	if missing.StatusCode == http.StatusBadRequest {
 		missing.StatusCode = http.StatusNotFound
 	}
-	if missing.Code == ErrModelUnavailable.Code {
-		missing.Code = "model_not_found"
-	}
 	return PublicModel{}, missing
 }
 

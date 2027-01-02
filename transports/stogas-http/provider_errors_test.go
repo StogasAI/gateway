@@ -117,7 +117,7 @@ func TestWhatAClientGetsForAFailure(t *testing.T) {
 			404, answer{"type": "invalid_request_error", "code": "model_not_found", "message": "The model gpt-9 does not exist."}},
 		{"a model that the provider retired",
 			providerAnswered(410, nil, `{"error":{"message":"The model associated with the deployment is deprecated and no longer available."}}`), false,
-			400, answer{"type": "invalid_request_error", "code": "model_retired", "message": "The model associated with the deployment is deprecated and no longer available."}},
+			404, answer{"type": "invalid_request_error", "code": "model_retired", "message": "The model associated with the deployment is deprecated and no longer available."}},
 		// Claude Code drops its earlier thinking on these words and sends the request again.
 		{"reasoning whose conversation changed",
 			providerAnswered(400, nil, `{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `+"`signature` in `thinking`"+` block. The block is bound to a different conversation."}}`), true,

@@ -44,20 +44,28 @@ var (
 	ErrUnsupportedTool      = APIError{Code: "unsupported_tool", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Message: "This tool is not supported."}
 )
 
+// A model field that names nothing to call gets OpenAI's status and code for an unknown model, which
+// its SDKs raise as a NotFoundError and other gateways answer too. ErrModelUnavailable is for a model
+// that exists and that the request's policies or credentials do not reach.
+
+// modelNotFound says so of a name.
+func modelNotFound(message string) APIError {
+	return APIError{StatusCode: http.StatusNotFound, Code: "model_not_found", Type: ErrorTypeInvalidRequest, Param: "model", Message: message}
+}
+
 // modelRetired is the error for a request whose model field names what has retired: a model, a
 // deployment, or the group, route, provider or author of deployments that have all retired.
 func modelRetired(date string) APIError {
-	return APIError{Code: "model_retired", StatusCode: http.StatusBadRequest, Type: ErrorTypeInvalidRequest, Param: "model", Message: "The requested model was retired on " + date + ". Choose another model."}
+	retired := modelNotFound("The requested model was retired on " + date + ". Choose another model.")
+	retired.Code = "model_retired"
+	return retired
 }
 
 // modelUnsupported is the error for a request whose model field names only what the catalog lists
 // but Stogas does not serve, or nobody offers. No deployment can serve it, as for an ID that the
 // catalog does not list.
 func modelUnsupported() APIError {
-	return APIError{
-		StatusCode: http.StatusBadRequest, Code: ErrModelUnavailable.Code, Type: ErrorTypeInvalidRequest, Param: "model",
-		Message: "The requested model is not available. Choose another model.",
-	}
+	return modelNotFound("The requested model is not available. Choose another model.")
 }
 
 type APIError struct {

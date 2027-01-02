@@ -160,10 +160,7 @@ func invalidModel(format string, args ...any) APIError {
 
 // unknownModel is the error for an ID that names nothing in the catalog.
 func unknownModel(kind, id string) APIError {
-	return APIError{
-		StatusCode: http.StatusBadRequest, Code: ErrModelUnavailable.Code, Type: ErrorTypeInvalidRequest, Param: "model",
-		Message: fmt.Sprintf("The %s '%s' does not exist. GET /v1/models lists all IDs.", kind, id),
-	}
+	return modelNotFound(fmt.Sprintf("The %s '%s' does not exist. GET /v1/models lists all IDs.", kind, id))
 }
 
 // parseModelSelection reads a request's model field, which is a selector (policy.ParseSelector) or

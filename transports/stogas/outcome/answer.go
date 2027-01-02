@@ -33,8 +33,8 @@ var answers = map[Outcome]Answer{
 	OverBudget:          {http.StatusFailedDependency, "upstream_error", "upstream_quota_exceeded", "The provider account exceeded its quota."},
 	RateLimited:         {http.StatusTooManyRequests, "rate_limit_error", "upstream_rate_limit_error", "The provider's rate limit was exceeded."},
 
-	ModelUnavailable: {http.StatusNotFound, "not_found_error", "model_not_found", "The provider could not find the requested model."},
-	ModelRetired:     {http.StatusBadRequest, "invalid_request_error", "model_retired", "The provider retired the requested model. Choose another model."},
+	ModelUnavailable: {http.StatusNotFound, "invalid_request_error", "model_not_found", "The provider could not find the requested model."},
+	ModelRetired:     {http.StatusNotFound, "invalid_request_error", "model_retired", "The provider retired the requested model. Choose another model."},
 
 	ProviderUnavailable: {http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable", "The provider is temporarily unavailable."},
 	ProviderOverloaded:  {http.StatusServiceUnavailable, "upstream_error", "upstream_capacity_unavailable", "The provider is overloaded."},
