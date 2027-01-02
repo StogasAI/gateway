@@ -1,0 +1,5175 @@
+{
+	"shows": "A stream with two calls of functions gives every piece the index of its call, and none has an empty ID or name: GPT on OpenAI and Azure, Grok 4.7, Kimi K3.1 Pro and two Mistral models on Azure. On the Responses API the item of a call ends before the next one starts, also where Meta's Muse models run on Google Cloud.",
+	"recorded": "2027-01-02",
+	"exchanges": [
+		{
+			"name": "openai gpt-6-luna on Chat Completions",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/chat/completions",
+				"body": {
+					"model": "gpt-6-luna",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": null
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "K7YEKDV13OFY6"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"id": "call_dSyxQyeneUXotSkLSlZNK9nK",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": ""
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "AGQxL7TeNadr"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "{\"ci"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "vyt"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "ty\": "
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "fl"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "\"Paris"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "0"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "\"}"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "MVNws"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"id": "call_qS1yNPdrmHt3BX7go0hNBFgp",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": ""
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "ZWyuasGMMDMy"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "{\"ci"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "1V5"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "ty\": "
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "Ae"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "\"Rome\""
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": ""
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "}"
+											}
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						],
+						"obfuscation": "y6eocEL"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [
+							{
+								"index": 0,
+								"delta": {},
+								"finish_reason": "tool_calls"
+							}
+						],
+						"usage": null,
+						"obfuscation": "s1vvVk"
+					},
+					{
+						"id": "chatcmpl-F1kaxiTZpDf8gN5Wm3TWgrkiBgGrp",
+						"object": "chat.completion.chunk",
+						"created": 1798862483,
+						"model": "gpt-6-luna",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"choices": [],
+						"usage": {
+							"prompt_tokens": 144,
+							"completion_tokens": 47,
+							"total_tokens": 191,
+							"prompt_tokens_details": {
+								"cached_tokens": 0,
+								"cache_write_tokens": 0,
+								"audio_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 0,
+								"audio_tokens": 0,
+								"accepted_prediction_tokens": 0,
+								"rejected_prediction_tokens": 0
+							}
+						},
+						"obfuscation": "dogj0sYk"
+					}
+				]
+			}
+		},
+		{
+			"name": "azure gpt-5.6-sol on Chat Completions",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "gpt-5.6-sol",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"reasoning_effort": "none",
+					"max_completion_tokens": 300
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"choices": [],
+						"created": 0,
+						"id": "",
+						"model": "",
+						"object": "",
+						"prompt_filter_results": [
+							{
+								"prompt_index": 0,
+								"content_filter_results": {
+									"hate": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"jailbreak": {
+										"detected": false,
+										"filtered": false
+									},
+									"self_harm": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"sexual": {
+										"filtered": false,
+										"severity": "safe"
+									},
+									"violence": {
+										"filtered": false,
+										"severity": "safe"
+									}
+								}
+							}
+						]
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"content": null,
+									"role": "assistant"
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "D",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_weather"
+											},
+											"id": "call_kTfmyRo4oWUXIDKy3Avs5TCC",
+											"index": 0,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"ci"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "zyoP0RO",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "ty\": "
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "jliAY1",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"Paris"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "hUAAA",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"}"
+											},
+											"index": 0
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "YEqyfxQSx",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "",
+												"name": "get_weather"
+											},
+											"id": "call_s1lpJFRZiywqnSAUeLAwABWj",
+											"index": 1,
+											"type": "function"
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "{\"ci"
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "5a58jN1",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "ty\": "
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "ONguZl",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "\"Rome\""
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "8KLL",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {
+									"protected_material_text": {
+										"detected": false,
+										"filtered": false
+									}
+								},
+								"delta": {
+									"tool_calls": [
+										{
+											"function": {
+												"arguments": "}"
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": null,
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "HQPMteOPuh4",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [
+							{
+								"content_filter_results": {},
+								"delta": {},
+								"finish_reason": "tool_calls",
+								"index": 0,
+								"logprobs": null
+							}
+						],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "3KDaxABRaY",
+						"object": "chat.completion.chunk",
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": null
+					},
+					{
+						"choices": [],
+						"created": 1798862484,
+						"id": "chatcmpl-F1kay6TT1naRQHzTpo8ZmXaYGPwl7",
+						"model": "gpt-5.6-sol-2026-07-09",
+						"obfuscation": "ePit3lR",
+						"object": "chat.completion.chunk",
+						"routing": {
+							"serving_pipereplica": "d20261218110417-286d9ef3-prefill-r10-dp0-prefill"
+						},
+						"service_tier": "default",
+						"system_fingerprint": null,
+						"usage": {
+							"completion_tokens": 47,
+							"completion_tokens_details": {
+								"accepted_prediction_tokens": 0,
+								"audio_tokens": 0,
+								"reasoning_tokens": 0,
+								"rejected_prediction_tokens": 0
+							},
+							"prompt_tokens": 144,
+							"prompt_tokens_details": {
+								"audio_tokens": 0,
+								"cache_write_tokens": 0,
+								"cached_tokens": 0
+							},
+							"total_tokens": 191
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "azure grok-4.7 on Chat Completions",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "grok-4.7",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 2000,
+					"reasoning_effort": "low"
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "3c45b9f9-43c5-45b6-afda-08171572eadd",
+						"object": "chat.completion.chunk",
+						"created": 1798862552,
+						"model": "grok-4.7",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"tool_calls": [
+										{
+											"id": "call-0d466f16-52c4-49aa-985f-4c18992527e8-0",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\":\"Paris\"}"
+											},
+											"index": 0,
+											"type": "function"
+										}
+									]
+								}
+							}
+						],
+						"system_fingerprint": "fp_grok47_0",
+						"service_tier": "default"
+					},
+					{
+						"id": "3c45b9f9-43c5-45b6-afda-08171572eadd",
+						"object": "chat.completion.chunk",
+						"created": 1798862552,
+						"model": "grok-4.7",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"id": "call-0d466f16-52c4-49aa-985f-4c18992527e8-1",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\":\"Rome\"}"
+											},
+											"index": 1,
+											"type": "function"
+										}
+									]
+								}
+							}
+						],
+						"system_fingerprint": "fp_grok47_0",
+						"service_tier": "default"
+					},
+					{
+						"id": "3c45b9f9-43c5-45b6-afda-08171572eadd",
+						"object": "chat.completion.chunk",
+						"created": 1798862552,
+						"model": "grok-4.7",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {},
+								"finish_reason": "tool_calls"
+							}
+						],
+						"system_fingerprint": "fp_grok47_0",
+						"service_tier": "default"
+					},
+					{
+						"id": "3c45b9f9-43c5-45b6-afda-08171572eadd",
+						"object": "chat.completion.chunk",
+						"created": 1798862552,
+						"model": "grok-4.7",
+						"choices": [],
+						"usage": {
+							"prompt_tokens": 107,
+							"completion_tokens": 24,
+							"total_tokens": 171,
+							"prompt_tokens_details": {
+								"text_tokens": 107,
+								"audio_tokens": 0,
+								"image_tokens": 0,
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 40,
+								"audio_tokens": 0,
+								"accepted_prediction_tokens": 0,
+								"rejected_prediction_tokens": 0
+							},
+							"num_sources_used": 0,
+							"cost_in_usd_ticks": 0
+						},
+						"system_fingerprint": "fp_grok47_0",
+						"service_tier": "default"
+					}
+				]
+			}
+		},
+		{
+			"name": "azure kimi-k3.1-pro on Chat Completions",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "kimi-k3.1-pro",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": "I"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " need respond with weather"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " data"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " for Paris"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " and Rome by"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " using"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " two simultaneous"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " get"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": "_weather calls, beginning"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " with Paris. I'll use"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " multi_tool_use"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": ".parallel with"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " two calls in order"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": ". Should have no extra"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": ". I have"
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": " tools. I'll call."
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"reasoning_content": ""
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"id": "call_164b250d0e7a445cb0545cc7",
+											"index": 0,
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": ""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "{"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "\"city\": \""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "Paris"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "\""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 0,
+											"function": {
+												"arguments": "}"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"id": "call_3a91f87f698443da896ae21a",
+											"index": 1,
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": ""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "{"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "\"city\": \""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "Rome"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "\""
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"index": 1,
+											"function": {
+												"arguments": "}"
+											}
+										}
+									]
+								},
+								"logprobs": null,
+								"finish_reason": null,
+								"matched_stop": null
+							}
+						],
+						"usage": null
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {},
+								"logprobs": null,
+								"finish_reason": "tool_calls",
+								"matched_stop": "<|close|>tools<|sep|>",
+								"usage": {
+									"prompt_tokens": 189,
+									"total_tokens": 314,
+									"completion_tokens": 125,
+									"prompt_tokens_details": {
+										"cached_tokens": 0
+									},
+									"reasoning_tokens": 50,
+									"completion_tokens_details": {
+										"reasoning_tokens": 50
+									}
+								}
+							}
+						]
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [],
+						"usage": null,
+						"sglext": {}
+					},
+					{
+						"id": "chatcmpl-6b3876d9dcff8c3ef9e35f88",
+						"object": "chat.completion.chunk",
+						"created": 1798862553,
+						"model": "Kimi-K3.1",
+						"choices": [],
+						"usage": {
+							"prompt_tokens": 189,
+							"total_tokens": 314,
+							"completion_tokens": 125,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"reasoning_tokens": 50,
+							"completion_tokens_details": {
+								"reasoning_tokens": 50
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "azure mistral-large-4 on Chat Completions",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-large-4",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "The user wants"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " to know the weather"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " in both Paris and"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Rome, and specifically"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " asks me to call"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " get_weather twice"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " at"
+												}
+											]
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " once, first for"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Paris. Since"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " these are independent calls"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " (no dependencies"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " between them"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": "), I can make"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " both calls in the"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " same function_calls"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " block."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " I'll put"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " Paris first as"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " requested,"
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"content": [
+										{
+											"type": "thinking",
+											"thinking": [
+												{
+													"type": "text",
+													"text": " then Rome."
+												}
+											],
+											"closed": true
+										}
+									]
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "845d85d5b46f4a689420869096bdef26",
+						"object": "chat.completion.chunk",
+						"created": 1798862554,
+						"model": "mistral-large-4-latest",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"id": "1oPr6TUtU",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\": \"Paris\"}"
+											},
+											"index": 0
+										},
+										{
+											"id": "aIMErkW6o",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\": \"Rome\"}"
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": "tool_calls"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 102,
+							"total_tokens": 192,
+							"completion_tokens": 90,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							},
+							"completion_tokens_details": {
+								"reasoning_tokens": 64
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "azure mistral-medium-3-5 on Chat Completions",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/chat/completions",
+				"body": {
+					"model": "mistral-medium-3-5",
+					"stream": true,
+					"stream_options": {
+						"include_usage": true
+					},
+					"messages": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"function": {
+								"name": "get_weather",
+								"description": "Returns a city's weather.",
+								"parameters": {
+									"type": "object",
+									"properties": {
+										"city": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"city"
+									],
+									"additionalProperties": false
+								}
+							}
+						}
+					],
+					"max_tokens": 2000
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"id": "b006301d020742c6b80c5de93c1b7c29",
+						"object": "chat.completion.chunk",
+						"created": 1798862555,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"role": "assistant",
+									"content": ""
+								},
+								"finish_reason": null
+							}
+						]
+					},
+					{
+						"id": "b006301d020742c6b80c5de93c1b7c29",
+						"object": "chat.completion.chunk",
+						"created": 1798862555,
+						"model": "mistral-medium-3-5",
+						"choices": [
+							{
+								"index": 0,
+								"delta": {
+									"tool_calls": [
+										{
+											"id": "TL8UF9kRX",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\": \"Paris\"}"
+											},
+											"index": 0
+										},
+										{
+											"id": "O2z2Gi95V",
+											"type": "function",
+											"function": {
+												"name": "get_weather",
+												"arguments": "{\"city\": \"Rome\"}"
+											},
+											"index": 1
+										}
+									]
+								},
+								"finish_reason": "tool_calls"
+							}
+						],
+						"usage": {
+							"prompt_tokens": 102,
+							"total_tokens": 125,
+							"completion_tokens": 23,
+							"prompt_tokens_details": {
+								"cached_tokens": 0
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "openai gpt-6-luna on Responses",
+			"provider": "openai",
+			"request": {
+				"path": "/v1/responses",
+				"body": {
+					"model": "gpt-6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "none"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"sequence_number": 0,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_045fac689025ff22016b3876dc160887d297100eab4d528c40",
+							"object": "response",
+							"created_at": 1798862556,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.in_progress",
+						"sequence_number": 1,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_045fac689025ff22016b3876dc160887d297100eab4d528c40",
+							"object": "response",
+							"created_at": 1798862556,
+							"completed_at": null,
+							"status": "in_progress",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": null,
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"service_tier": "auto",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 2,
+						"output_index": 0,
+						"item": {
+							"type": "function_call",
+							"id": "fc_045fac689025ff22016b3876dc938087d2acb2ab2b3783412a",
+							"call_id": "call_77e292b0132b422295fd2704242947fa",
+							"name": "get_weather",
+							"arguments": "",
+							"status": "in_progress"
+						}
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"sequence_number": 3,
+						"item_id": "fc_045fac689025ff22016b3876dc938087d2acb2ab2b3783412a",
+						"output_index": 0,
+						"delta": "{\"city\": \"Paris\"}",
+						"obfuscation": "ERvqVMRMsNQlxZ3"
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"sequence_number": 4,
+						"item_id": "fc_045fac689025ff22016b3876dc938087d2acb2ab2b3783412a",
+						"output_index": 0,
+						"arguments": "{\"city\": \"Paris\"}"
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 5,
+						"output_index": 0,
+						"item": {
+							"type": "function_call",
+							"id": "fc_045fac689025ff22016b3876dc938087d2acb2ab2b3783412a",
+							"call_id": "call_77e292b0132b422295fd2704242947fa",
+							"name": "get_weather",
+							"arguments": "{\"city\": \"Paris\"}",
+							"status": "completed"
+						}
+					},
+					{
+						"type": "response.output_item.added",
+						"sequence_number": 6,
+						"output_index": 1,
+						"item": {
+							"type": "function_call",
+							"id": "fc_045fac689025ff22016b3876dcbc4c87d290cc07e31e1f70cc",
+							"call_id": "call_4a498fe72e4a4128836cf3bbd6ba02fa",
+							"name": "get_weather",
+							"arguments": "",
+							"status": "in_progress"
+						}
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"sequence_number": 7,
+						"item_id": "fc_045fac689025ff22016b3876dcbc4c87d290cc07e31e1f70cc",
+						"output_index": 1,
+						"delta": "{\"city\": \"Rome\"}",
+						"obfuscation": ""
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"sequence_number": 8,
+						"item_id": "fc_045fac689025ff22016b3876dcbc4c87d290cc07e31e1f70cc",
+						"output_index": 1,
+						"arguments": "{\"city\": \"Rome\"}"
+					},
+					{
+						"type": "response.output_item.done",
+						"sequence_number": 9,
+						"output_index": 1,
+						"item": {
+							"type": "function_call",
+							"id": "fc_045fac689025ff22016b3876dcbc4c87d290cc07e31e1f70cc",
+							"call_id": "call_4a498fe72e4a4128836cf3bbd6ba02fa",
+							"name": "get_weather",
+							"arguments": "{\"city\": \"Rome\"}",
+							"status": "completed"
+						}
+					},
+					{
+						"type": "response.completed",
+						"sequence_number": 10,
+						"response": {
+							"input_transformations": [],
+							"id": "resp_045fac689025ff22016b3876dc160887d297100eab4d528c40",
+							"object": "response",
+							"created_at": 1798862556,
+							"completed_at": 1798862556,
+							"status": "completed",
+							"background": false,
+							"frequency_penalty": 0,
+							"presence_penalty": 0,
+							"moderation": null,
+							"model": "gpt-6-luna",
+							"access_programs": null,
+							"previous_response_id": null,
+							"instructions": null,
+							"output": [
+								{
+									"type": "function_call",
+									"id": "fc_045fac689025ff22016b3876dc938087d2acb2ab2b3783412a",
+									"call_id": "call_77e292b0132b422295fd2704242947fa",
+									"name": "get_weather",
+									"arguments": "{\"city\": \"Paris\"}",
+									"status": "completed"
+								},
+								{
+									"type": "function_call",
+									"id": "fc_045fac689025ff22016b3876dcbc4c87d290cc07e31e1f70cc",
+									"call_id": "call_4a498fe72e4a4128836cf3bbd6ba02fa",
+									"name": "get_weather",
+									"arguments": "{\"city\": \"Rome\"}",
+									"status": "completed"
+								}
+							],
+							"error": null,
+							"incomplete_details": null,
+							"tools": [
+								{
+									"type": "function",
+									"name": "get_weather",
+									"description": "Returns a city's weather.",
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"output_schema": null,
+									"strict": true
+								}
+							],
+							"tool_choice": "auto",
+							"parallel_tool_calls": true,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"top_p": 0.98,
+							"top_logprobs": 0,
+							"temperature": 1,
+							"reasoning": {
+								"effort": "none",
+								"context": "all_turns",
+								"summary": null,
+								"mode": "standard"
+							},
+							"user": null,
+							"usage": {
+								"input_tokens": 62,
+								"input_tokens_details": {
+									"cached_tokens": 0,
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_30m_tokens": 0,
+										"ttl_12h_tokens": 0
+									}
+								},
+								"output_tokens": 48,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 110
+							},
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"output_tokens": 0,
+									"total_tokens": 0,
+									"input_tokens_details": {
+										"text_tokens": 0,
+										"image_tokens": 0
+									},
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									}
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"safety_identifier": null,
+							"store": false,
+							"metadata": {},
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"service_tier": "default",
+							"truncation": "disabled",
+							"image": {
+								"context_compression": "disabled"
+							}
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "azure gpt-5.6-luna on Responses",
+			"provider": "azure",
+			"request": {
+				"path": "/openai/v1/responses",
+				"body": {
+					"model": "gpt-5.6-luna",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "none"
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"type": "response.created",
+						"response": {
+							"id": "resp_049ae0a75cc1538b016b3876dcfa3487d197390a31f0a69c2f",
+							"object": "response",
+							"created_at": 1798862556,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 0
+					},
+					{
+						"type": "response.in_progress",
+						"response": {
+							"id": "resp_049ae0a75cc1538b016b3876dcfa3487d197390a31f0a69c2f",
+							"object": "response",
+							"created_at": 1798862556,
+							"status": "in_progress",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": null,
+							"content_filters": null,
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "auto",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": null,
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 1
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_049ae0a75cc1538b016b3876dd73d087d1b10ab08dc18300f3",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_KEkDGh9kdNwqbwN3Rjp38ZXT",
+							"name": "get_weather"
+						},
+						"output_index": 0,
+						"sequence_number": 2
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"city\":\"Paris\"}",
+						"item_id": "fc_049ae0a75cc1538b016b3876dd73d087d1b10ab08dc18300f3",
+						"obfuscation": "",
+						"output_index": 0,
+						"sequence_number": 3
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_049ae0a75cc1538b016b3876dd73d087d1b10ab08dc18300f3",
+						"output_index": 0,
+						"sequence_number": 4
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_049ae0a75cc1538b016b3876dd73d087d1b10ab08dc18300f3",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_KEkDGh9kdNwqbwN3Rjp38ZXT",
+							"name": "get_weather"
+						},
+						"output_index": 0,
+						"sequence_number": 5
+					},
+					{
+						"type": "response.output_item.added",
+						"item": {
+							"id": "fc_049ae0a75cc1538b016b3876dd73e087d19113627daef55a0c",
+							"type": "function_call",
+							"status": "in_progress",
+							"arguments": "",
+							"call_id": "call_ZBuKhXtctKg9PTf6hwYSCJTw",
+							"name": "get_weather"
+						},
+						"output_index": 1,
+						"sequence_number": 6
+					},
+					{
+						"type": "response.function_call_arguments.delta",
+						"delta": "{\"city\":\"Rome\"}",
+						"item_id": "fc_049ae0a75cc1538b016b3876dd73e087d19113627daef55a0c",
+						"obfuscation": "0",
+						"output_index": 1,
+						"sequence_number": 7
+					},
+					{
+						"type": "response.function_call_arguments.done",
+						"arguments": "{\"city\":\"Rome\"}",
+						"item_id": "fc_049ae0a75cc1538b016b3876dd73e087d19113627daef55a0c",
+						"output_index": 1,
+						"sequence_number": 8
+					},
+					{
+						"type": "response.output_item.done",
+						"item": {
+							"id": "fc_049ae0a75cc1538b016b3876dd73e087d19113627daef55a0c",
+							"type": "function_call",
+							"status": "completed",
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_ZBuKhXtctKg9PTf6hwYSCJTw",
+							"name": "get_weather"
+						},
+						"output_index": 1,
+						"sequence_number": 9
+					},
+					{
+						"type": "response.completed",
+						"response": {
+							"id": "resp_049ae0a75cc1538b016b3876dcfa3487d197390a31f0a69c2f",
+							"object": "response",
+							"created_at": 1798862556,
+							"status": "completed",
+							"access_programs": {
+								"cyber": "standard"
+							},
+							"background": false,
+							"completed_at": 1798862557,
+							"content_filters": [
+								{
+									"blocked": false,
+									"source_type": "prompt",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"jailbreak": {
+											"detected": false,
+											"filtered": false
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 123,
+										"check_offset": 0
+									}
+								},
+								{
+									"blocked": false,
+									"source_type": "completion",
+									"content_filter_raw": [],
+									"content_filter_results": {
+										"protected_material_text": {
+											"detected": false,
+											"filtered": false
+										},
+										"protected_material_code": {
+											"detected": false,
+											"filtered": false
+										},
+										"hate": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"sexual": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"violence": {
+											"filtered": false,
+											"severity": "safe"
+										},
+										"self_harm": {
+											"filtered": false,
+											"severity": "safe"
+										}
+									},
+									"content_filter_offsets": {
+										"start_offset": 0,
+										"end_offset": 160,
+										"check_offset": 0
+									}
+								}
+							],
+							"error": null,
+							"frequency_penalty": 0,
+							"image": {
+								"context_compression": "disabled"
+							},
+							"incomplete_details": null,
+							"input_transformations": [],
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"max_tool_calls": null,
+							"model": "gpt-5.6-luna",
+							"moderation": null,
+							"output": [
+								{
+									"id": "fc_049ae0a75cc1538b016b3876dd73d087d1b10ab08dc18300f3",
+									"type": "function_call",
+									"status": "completed",
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_KEkDGh9kdNwqbwN3Rjp38ZXT",
+									"name": "get_weather"
+								},
+								{
+									"id": "fc_049ae0a75cc1538b016b3876dd73e087d19113627daef55a0c",
+									"type": "function_call",
+									"status": "completed",
+									"arguments": "{\"city\":\"Rome\"}",
+									"call_id": "call_ZBuKhXtctKg9PTf6hwYSCJTw",
+									"name": "get_weather"
+								}
+							],
+							"parallel_tool_calls": true,
+							"presence_penalty": 0,
+							"previous_response_id": null,
+							"prompt_cache_key": null,
+							"prompt_cache_retention": "24h",
+							"reasoning": {
+								"context": "all_turns",
+								"effort": "none",
+								"mode": "standard",
+								"summary": null
+							},
+							"safety_identifier": null,
+							"service_tier": "default",
+							"store": false,
+							"temperature": 1,
+							"text": {
+								"format": {
+									"type": "text"
+								},
+								"verbosity": "medium"
+							},
+							"tool_choice": "auto",
+							"tool_usage": {
+								"image_gen": {
+									"input_tokens": 0,
+									"input_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"output_tokens": 0,
+									"output_tokens_details": {
+										"image_tokens": 0,
+										"text_tokens": 0
+									},
+									"total_tokens": 0
+								},
+								"web_search": {
+									"num_requests": 0
+								}
+							},
+							"tools": [
+								{
+									"type": "function",
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"output_schema": null,
+									"parameters": {
+										"type": "object",
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"additionalProperties": false
+									},
+									"strict": true
+								}
+							],
+							"top_logprobs": 0,
+							"top_p": 0.98,
+							"truncation": "disabled",
+							"usage": {
+								"input_tokens": 62,
+								"input_tokens_details": {
+									"cache_write_tokens": 0,
+									"cache_write_tokens_details": {
+										"ttl_12h_tokens": 0,
+										"ttl_30m_tokens": 0
+									},
+									"cached_tokens": 0
+								},
+								"output_tokens": 48,
+								"output_tokens_details": {
+									"reasoning_tokens": 0
+								},
+								"total_tokens": 110
+							},
+							"user": null,
+							"metadata": {}
+						},
+						"sequence_number": 10
+					}
+				]
+			}
+		},
+		{
+			"name": "google-cloud muse-ember-1.1 on Responses",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.1",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"response": {
+							"created_at": 1798862558,
+							"error": null,
+							"id": "resp_50b5a0a72c4c69a3",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 0,
+						"type": "response.created"
+					},
+					{
+						"response": {
+							"created_at": 1798862558,
+							"error": null,
+							"id": "resp_50b5a0a72c4c69a3",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 1,
+						"type": "response.in_progress"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "rs_50b5a0a72c4c69a3:rs_0",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 2,
+						"type": "response.output_item.added"
+					},
+					{
+						"item": {
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL2scpJSbW_0y9o89cTn6sh0F9ePPsDDkYBPhf5JK1xnEmMqYQoUCgx7-lwFuPVtIE7tbboQ5erf4AoSLwonZy_rDgO8jQpcNWIyh-AU0cq_QuaXWSqbcUzoBj9o0cXqS-0F1bVOEIno2uUGGhgKEKcXs8B_vcgwME-GaZGXu8UQ1p3nrQd5MOEVWyhhArE2M8cT8yek4vjDOvydz7JUFY-v49DKFGB9JLWcL4WswWiqMVTm9jarJ6CYqqZ-Tev86X5tU9c4WnvwTACQbsH0QcCK0qTxt6aIvF7pmpLZ9VaYitEiBhzZ-ResisbFY66SBH-3n4X2dzqM8e0NINKPAbFuHk6j6fCJE9FKSqUXh4PBS-FY-O6WDnGpRagVTzd7zlNjVfMb-F-yiA73FGOpN4Hmtv4Nv3KGz3BVDfwUg8NBIKvHiygBLMC3c4mR6QzgFMQZ3iEEKczk16B98Dh9lllzZXvtmit0Kfe7EB84ahR7EmNEtCX7_dYQMKGAi-mcClekgIukhTpsb4dcdaxIJctsmYaEHjpX1__66nptiAwfFkK-w4KCzwVgLXY5EBgzb4AC5QJpQ-MdkfXfAljOyaR82KPG6aHFR1rplaUQ39Vh81Mf3NKx5c_6NtUrj0TrySbNrcG3aYcZYTuSNn-zDW0arznwOuITuO8YUiEFQTXI9IV1GW0xWt8D13XiKVZEEMhuqMUVsYzvV-A5Mw4fpsKagKTK5JcebeplezfcDNpgVWpqZdCu3iGaPWkrMXzdXZ42HWfTiq_u1UXQr_JgS6qyK6dphpCKrDqI9lWpGf99aHqASsWCUeeM0jGsSW-D-PqibCSKk6qI6Sh8DpjnaGGmMCytk0AsaER-QCEslKI7ccaCcN7OOHRN5odCuT3O8wyLo_Uu967ITmQi_aUpUYs06D4ziSus2lLm-AZE6b7WGfx_xlHFj4xySHXtsLiOTQJ_ldALkOlBVCjsHTwVBNynbYcxIUxmnhoiOfnCgrjw3JycfUl2Vsg7oIjz9CpHyn_BASjqMtzIjIuNjiD2OxgZXq3XoyYKdgaqnx3Mb7HI2LqUvi3aOJGTdnTB3xZcRc6129UEmUTELxUB46RMv9Q_bKIQX28ynMrSHDOFl6d8uC9FcONAxeF3bIwBdcFLxsXFZqk0_-dnKOXleB0U8DRlvT5t0aoPb2dNIBR-WgNqw6PJ6xorT0ah_pL2ksGRmu18sBnHqLnAYtMpgxTbwssw1q8YEcv-vopqsjUKj84g4Ir4HF9pIK7rvHi7VVOj7EfFkVU7SRR5DHVtUz1txyrBFYNMApiwlPlRzHDY0AYfVtSEHMOhMr1YvJ47tnyAWu1G6g5xXiFFPiCybxVEurjpBE4S7m3TamHsJ5D-vLyr21dKArNDwkvNeX2AKwXT5cfVWAzEDYMxh55f9z5RWnwsFZZTAgl7plCFU-TbV81fQNY2vJJ6j22Y_Vjs4pk_lXOfmvHLWOb2QMYMWdxihRgLs0QpFAYUVnGWTnHNsK3ui_h4YhVTRax2odUtxtWzNE3p92XFJeI6Avv-OeLEkHfZkE-_HbeCd5S7ckGNmFxyxw",
+							"id": "rs_50b5a0a72c4c69a3:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 3,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "msg_50b5a0a72c4c69a3_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "in_progress",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 4,
+						"type": "response.output_item.added"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_50b5a0a72c4c69a3_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "",
+							"type": "output_text"
+						},
+						"sequence_number": 5,
+						"type": "response.content_part.added"
+					},
+					{
+						"content_index": 0,
+						"delta": "I'll check the weather in",
+						"item_id": "msg_50b5a0a72c4c69a3_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 6,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " both Paris and Rome right away.",
+						"item_id": "msg_50b5a0a72c4c69a3_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 7,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_50b5a0a72c4c69a3_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 8,
+						"text": "I'll check the weather in both Paris and Rome right away.",
+						"type": "response.output_text.done"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_50b5a0a72c4c69a3_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "I'll check the weather in both Paris and Rome right away.",
+							"type": "output_text"
+						},
+						"sequence_number": 9,
+						"type": "response.content_part.done"
+					},
+					{
+						"item": {
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll check the weather in both Paris and Rome right away.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_50b5a0a72c4c69a3_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 10,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_50b5a0a72c4c69a3_2",
+							"id": "fc_50b5a0a72c4c69a3_2",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 11,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Paris\"",
+						"item_id": "fc_50b5a0a72c4c69a3_2",
+						"output_index": 2,
+						"sequence_number": 12,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_50b5a0a72c4c69a3_2",
+						"output_index": 2,
+						"sequence_number": 13,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_50b5a0a72c4c69a3_2",
+						"name": "get_weather",
+						"output_index": 2,
+						"sequence_number": 14,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_50b5a0a72c4c69a3_2",
+							"id": "fc_50b5a0a72c4c69a3_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 15,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_50b5a0a72c4c69a3_3",
+							"id": "fc_50b5a0a72c4c69a3_3",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 16,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Rome\"",
+						"item_id": "fc_50b5a0a72c4c69a3_3",
+						"output_index": 3,
+						"sequence_number": 17,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_50b5a0a72c4c69a3_3",
+						"output_index": 3,
+						"sequence_number": 18,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Rome\"}",
+						"item_id": "fc_50b5a0a72c4c69a3_3",
+						"name": "get_weather",
+						"output_index": 3,
+						"sequence_number": 19,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_50b5a0a72c4c69a3_3",
+							"id": "fc_50b5a0a72c4c69a3_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 20,
+						"type": "response.output_item.done"
+					},
+					{
+						"response": {
+							"created_at": 1798862558,
+							"error": null,
+							"id": "resp_50b5a0a72c4c69a3",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.1",
+							"object": "response",
+							"output": [
+								{
+									"content": [],
+									"encrypted_content": "AAl7InYiOiIzIn0AiwokAGoEUL2scpJSbW_0y9o89cTn6sh0F9ePPsDDkYBPhf5JK1xnEmMqYQoUCgx7-lwFuPVtIE7tbboQ5erf4AoSLwonZy_rDgO8jQpcNWIyh-AU0cq_QuaXWSqbcUzoBj9o0cXqS-0F1bVOEIno2uUGGhgKEKcXs8B_vcgwME-GaZGXu8UQ1p3nrQd5MOEVWyhhArE2M8cT8yek4vjDOvydz7JUFY-v49DKFGB9JLWcL4WswWiqMVTm9jarJ6CYqqZ-Tev86X5tU9c4WnvwTACQbsH0QcCK0qTxt6aIvF7pmpLZ9VaYitEiBhzZ-ResisbFY66SBH-3n4X2dzqM8e0NINKPAbFuHk6j6fCJE9FKSqUXh4PBS-FY-O6WDnGpRagVTzd7zlNjVfMb-F-yiA73FGOpN4Hmtv4Nv3KGz3BVDfwUg8NBIKvHiygBLMC3c4mR6QzgFMQZ3iEEKczk16B98Dh9lllzZXvtmit0Kfe7EB84ahR7EmNEtCX7_dYQMKGAi-mcClekgIukhTpsb4dcdaxIJctsmYaEHjpX1__66nptiAwfFkK-w4KCzwVgLXY5EBgzb4AC5QJpQ-MdkfXfAljOyaR82KPG6aHFR1rplaUQ39Vh81Mf3NKx5c_6NtUrj0TrySbNrcG3aYcZYTuSNn-zDW0arznwOuITuO8YUiEFQTXI9IV1GW0xWt8D13XiKVZEEMhuqMUVsYzvV-A5Mw4fpsKagKTK5JcebeplezfcDNpgVWpqZdCu3iGaPWkrMXzdXZ42HWfTiq_u1UXQr_JgS6qyK6dphpCKrDqI9lWpGf99aHqASsWCUeeM0jGsSW-D-PqibCSKk6qI6Sh8DpjnaGGmMCytk0AsaER-QCEslKI7ccaCcN7OOHRN5odCuT3O8wyLo_Uu967ITmQi_aUpUYs06D4ziSus2lLm-AZE6b7WGfx_xlHFj4xySHXtsLiOTQJ_ldALkOlBVCjsHTwVBNynbYcxIUxmnhoiOfnCgrjw3JycfUl2Vsg7oIjz9CpHyn_BASjqMtzIjIuNjiD2OxgZXq3XoyYKdgaqnx3Mb7HI2LqUvi3aOJGTdnTB3xZcRc6129UEmUTELxUB46RMv9Q_bKIQX28ynMrSHDOFl6d8uC9FcONAxeF3bIwBdcFLxsXFZqk0_-dnKOXleB0U8DRlvT5t0aoPb2dNIBR-WgNqw6PJ6xorT0ah_pL2ksGRmu18sBnHqLnAYtMpgxTbwssw1q8YEcv-vopqsjUKj84g4Ir4HF9pIK7rvHi7VVOj7EfFkVU7SRR5DHVtUz1txyrBFYNMApiwlPlRzHDY0AYfVtSEHMOhMr1YvJ47tnyAWu1G6g5xXiFFPiCybxVEurjpBE4S7m3TamHsJ5D-vLyr21dKArNDwkvNeX2AKwXT5cfVWAzEDYMxh55f9z5RWnwsFZZTAgl7plCFU-TbV81fQNY2vJJ6j22Y_Vjs4pk_lXOfmvHLWOb2QMYMWdxihRgLs0QpFAYUVnGWTnHNsK3ui_h4YhVTRax2odUtxtWzNE3p92XFJeI6Avv-OeLEkHfZkE-_HbeCd5S7ckGNmFxyxw",
+									"id": "rs_50b5a0a72c4c69a3:rs_0",
+									"status": "completed",
+									"summary": [],
+									"type": "reasoning"
+								},
+								{
+									"content": [
+										{
+											"annotations": [],
+											"logprobs": [],
+											"text": "I'll check the weather in both Paris and Rome right away.",
+											"type": "output_text"
+										}
+									],
+									"id": "msg_50b5a0a72c4c69a3_1",
+									"phase": "commentary",
+									"role": "assistant",
+									"status": "completed",
+									"type": "message"
+								},
+								{
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_50b5a0a72c4c69a3_2",
+									"id": "fc_50b5a0a72c4c69a3_2",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								},
+								{
+									"arguments": "{\"city\":\"Rome\"}",
+									"call_id": "call_50b5a0a72c4c69a3_3",
+									"id": "fc_50b5a0a72c4c69a3_3",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								}
+							],
+							"parallel_tool_calls": true,
+							"status": "completed",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							],
+							"usage": {
+								"extra_properties": {
+									"google": {
+										"traffic_type": "ON_DEMAND"
+									}
+								},
+								"input_tokens": 490,
+								"input_tokens_details": {
+									"cached_tokens": 116
+								},
+								"output_tokens": 246,
+								"output_tokens_details": {
+									"reasoning_tokens": 133
+								},
+								"total_tokens": 736
+							}
+						},
+						"sequence_number": 21,
+						"type": "response.completed"
+					}
+				]
+			}
+		},
+		{
+			"name": "google-cloud muse-ember-1.0 on Responses",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-ember-1.0",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_04311d398032b9eb",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.0",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 0,
+						"type": "response.created"
+					},
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_04311d398032b9eb",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.0",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 1,
+						"type": "response.in_progress"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "rs_04311d398032b9eb:rs_0",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 2,
+						"type": "response.output_item.added"
+					},
+					{
+						"item": {
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2BxB3Vk49sv5kk-OJSwPM01c49Ef2ZOJPbiAhzls7gEmQqYgoUCgy3AY5ch4yPOx2RzvcQnIqfrQgSMAoowuix9E88UyIlH09BhfjV2-B_t3RDPF5joXkpO0InEY7POpb4CRAu9xD31urKAhoYChDHrQW8HK7EzxsuHKuYfTczEKHVsuAE8hLw6MuVa7GfSHOLXWUE8Ujyi92PZUMUZlTW7BYXbwXqZmhtTUP05N5vH5KHVMihVdXwVTX9eQFbqgtPrYwgAjIwbrdZRyWibdsFjGc3NwQhvJgZhHC6zRooKnc1Gv_jbKnlTDGEOekCMrpf60cBVdVCAEwdC_zRksANtXTxlyQ3q8pTG2eMER2nRq6M5wqdVxtCalPaD1Kor8_jLfrqx4l-geWW7UCHhOHioG5DgOh8Ns9ZLbpT6fA5SV11PQN9aOFTKpwPjU3IevuntEhYfeshI5rL_UR3XhJh6QH721TybLh8RPhZDAPKSPZLwe1vuszRFrLhxmVdVaIwRIM-t6WbRy3DTBKD173tWCQae6s0GSd9ojkWHUe2EpFs87BH0gEWiPeVVqbtyvT6spD-pV6LVyu_Fgs9RBcwzE2L-wHk6TKxZxbAbsie1R3eqjrZbPAtZkKmQqo2nTfy4g5B-CbififcguSxDYqFY_3r7ZH_paAhy6Q-aiUJwlM644fp79VYP449ZyKSm91XoSzNI2Ax45cO0rx6yzQl_YPp-k65TpztTa2V38IHbDWwQRbNrq3cx3wFgxEnNCRZQAw7uYkA0RntWxYoaMSk6z-x2xEhYnNocikXyTcaasMQd2PkHaWHq__858d7pZHgvuu2B33tas2h82D_EVr7JVXW0AZ2XkXQE5YLmG76evM1xFhz6lLl4K5HTGJvQKpixDmlbBmVdEBwV3sbU6Dv5aVBSfOaUTx8qxP4I7NyWZ2UnXPJY6Bfe7JpsCtOw9oG-fD6lVYVaG22Ckl7T1PJHpDC35IkU6DTQDAXCA-7wJN260U-Knz-g1Ie3lcD7rQw2XwMmjj9QxiszQOIEg9IeMxD0aY4S6g_LJXwDovTdUGpExVc9eMxxpqDmTJtg855xXXf1avco8RSDYPB1EI_Sz-3LQAu24b6nQdLweglNAgcqBOxgjDQpFW1RLNwRHzAiCUOIPyM_CmCNxMTXDkOBtuQvww0zHUFAAXmjCsy_78J30X2v2G5YRVeVAv7xxuEd-wc9A2BTYuaGiMkpzG-dprnsn4RbaimoLcyItZNgkquDMIwFi2RwlvDTEDm90SQ_hpVKO2Ciqu2f6XFxYPRuJyaB6pkoFwuAxcdO2fg9l0Jjy9fMji-F9GOIFfSYNYs60Y982P5h69QHI1UP3DFDTIueaIRy3Q5ck5k-TMB8nEyogLtRlclfshAngtfRZ-W22vw0LkC_i3VxrW0E78VR-1TC4QYo_eOcWMdiHPxYi-nvAuBBcbU-iQ_dTCauzjrZPaNI6GEeuWbIkYxDF7HIaq9zNgrPENjPeP3LUhMpiU2skPeMj9xdBYi_n638_23tG104vCWzFKesUWRQz_b2ioAjWM9EguShveRh1choNk",
+							"id": "rs_04311d398032b9eb:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 3,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "msg_04311d398032b9eb_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "in_progress",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 4,
+						"type": "response.output_item.added"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_04311d398032b9eb_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "",
+							"type": "output_text"
+						},
+						"sequence_number": 5,
+						"type": "response.content_part.added"
+					},
+					{
+						"content_index": 0,
+						"delta": "Checking Paris and Rome weather for you — I'll fetch both forecasts",
+						"item_id": "msg_04311d398032b9eb_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 6,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " together, Paris first.",
+						"item_id": "msg_04311d398032b9eb_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 7,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_04311d398032b9eb_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 8,
+						"text": "Checking Paris and Rome weather for you — I'll fetch both forecasts together, Paris first.",
+						"type": "response.output_text.done"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_04311d398032b9eb_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "Checking Paris and Rome weather for you — I'll fetch both forecasts together, Paris first.",
+							"type": "output_text"
+						},
+						"sequence_number": 9,
+						"type": "response.content_part.done"
+					},
+					{
+						"item": {
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Checking Paris and Rome weather for you — I'll fetch both forecasts together, Paris first.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_04311d398032b9eb_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 10,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_04311d398032b9eb_2",
+							"id": "fc_04311d398032b9eb_2",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 11,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Paris\"",
+						"item_id": "fc_04311d398032b9eb_2",
+						"output_index": 2,
+						"sequence_number": 12,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_04311d398032b9eb_2",
+						"output_index": 2,
+						"sequence_number": 13,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_04311d398032b9eb_2",
+						"name": "get_weather",
+						"output_index": 2,
+						"sequence_number": 14,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_04311d398032b9eb_2",
+							"id": "fc_04311d398032b9eb_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 15,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_04311d398032b9eb_3",
+							"id": "fc_04311d398032b9eb_3",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 16,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Rome\"",
+						"item_id": "fc_04311d398032b9eb_3",
+						"output_index": 3,
+						"sequence_number": 17,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_04311d398032b9eb_3",
+						"output_index": 3,
+						"sequence_number": 18,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Rome\"}",
+						"item_id": "fc_04311d398032b9eb_3",
+						"name": "get_weather",
+						"output_index": 3,
+						"sequence_number": 19,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_04311d398032b9eb_3",
+							"id": "fc_04311d398032b9eb_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 20,
+						"type": "response.output_item.done"
+					},
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_04311d398032b9eb",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-ember-1.0",
+							"object": "response",
+							"output": [
+								{
+									"content": [],
+									"encrypted_content": "AAl7InYiOiIzIn0AjAokAGoEUL2BxB3Vk49sv5kk-OJSwPM01c49Ef2ZOJPbiAhzls7gEmQqYgoUCgy3AY5ch4yPOx2RzvcQnIqfrQgSMAoowuix9E88UyIlH09BhfjV2-B_t3RDPF5joXkpO0InEY7POpb4CRAu9xD31urKAhoYChDHrQW8HK7EzxsuHKuYfTczEKHVsuAE8hLw6MuVa7GfSHOLXWUE8Ujyi92PZUMUZlTW7BYXbwXqZmhtTUP05N5vH5KHVMihVdXwVTX9eQFbqgtPrYwgAjIwbrdZRyWibdsFjGc3NwQhvJgZhHC6zRooKnc1Gv_jbKnlTDGEOekCMrpf60cBVdVCAEwdC_zRksANtXTxlyQ3q8pTG2eMER2nRq6M5wqdVxtCalPaD1Kor8_jLfrqx4l-geWW7UCHhOHioG5DgOh8Ns9ZLbpT6fA5SV11PQN9aOFTKpwPjU3IevuntEhYfeshI5rL_UR3XhJh6QH721TybLh8RPhZDAPKSPZLwe1vuszRFrLhxmVdVaIwRIM-t6WbRy3DTBKD173tWCQae6s0GSd9ojkWHUe2EpFs87BH0gEWiPeVVqbtyvT6spD-pV6LVyu_Fgs9RBcwzE2L-wHk6TKxZxbAbsie1R3eqjrZbPAtZkKmQqo2nTfy4g5B-CbififcguSxDYqFY_3r7ZH_paAhy6Q-aiUJwlM644fp79VYP449ZyKSm91XoSzNI2Ax45cO0rx6yzQl_YPp-k65TpztTa2V38IHbDWwQRbNrq3cx3wFgxEnNCRZQAw7uYkA0RntWxYoaMSk6z-x2xEhYnNocikXyTcaasMQd2PkHaWHq__858d7pZHgvuu2B33tas2h82D_EVr7JVXW0AZ2XkXQE5YLmG76evM1xFhz6lLl4K5HTGJvQKpixDmlbBmVdEBwV3sbU6Dv5aVBSfOaUTx8qxP4I7NyWZ2UnXPJY6Bfe7JpsCtOw9oG-fD6lVYVaG22Ckl7T1PJHpDC35IkU6DTQDAXCA-7wJN260U-Knz-g1Ie3lcD7rQw2XwMmjj9QxiszQOIEg9IeMxD0aY4S6g_LJXwDovTdUGpExVc9eMxxpqDmTJtg855xXXf1avco8RSDYPB1EI_Sz-3LQAu24b6nQdLweglNAgcqBOxgjDQpFW1RLNwRHzAiCUOIPyM_CmCNxMTXDkOBtuQvww0zHUFAAXmjCsy_78J30X2v2G5YRVeVAv7xxuEd-wc9A2BTYuaGiMkpzG-dprnsn4RbaimoLcyItZNgkquDMIwFi2RwlvDTEDm90SQ_hpVKO2Ciqu2f6XFxYPRuJyaB6pkoFwuAxcdO2fg9l0Jjy9fMji-F9GOIFfSYNYs60Y982P5h69QHI1UP3DFDTIueaIRy3Q5ck5k-TMB8nEyogLtRlclfshAngtfRZ-W22vw0LkC_i3VxrW0E78VR-1TC4QYo_eOcWMdiHPxYi-nvAuBBcbU-iQ_dTCauzjrZPaNI6GEeuWbIkYxDF7HIaq9zNgrPENjPeP3LUhMpiU2skPeMj9xdBYi_n638_23tG104vCWzFKesUWRQz_b2ioAjWM9EguShveRh1choNk",
+									"id": "rs_04311d398032b9eb:rs_0",
+									"status": "completed",
+									"summary": [],
+									"type": "reasoning"
+								},
+								{
+									"content": [
+										{
+											"annotations": [],
+											"logprobs": [],
+											"text": "Checking Paris and Rome weather for you — I'll fetch both forecasts together, Paris first.",
+											"type": "output_text"
+										}
+									],
+									"id": "msg_04311d398032b9eb_1",
+									"phase": "commentary",
+									"role": "assistant",
+									"status": "completed",
+									"type": "message"
+								},
+								{
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_04311d398032b9eb_2",
+									"id": "fc_04311d398032b9eb_2",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								},
+								{
+									"arguments": "{\"city\":\"Rome\"}",
+									"call_id": "call_04311d398032b9eb_3",
+									"id": "fc_04311d398032b9eb_3",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								}
+							],
+							"parallel_tool_calls": true,
+							"status": "completed",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							],
+							"usage": {
+								"extra_properties": {
+									"google": {
+										"traffic_type": "ON_DEMAND"
+									}
+								},
+								"input_tokens": 500,
+								"input_tokens_details": {
+									"cached_tokens": 0
+								},
+								"output_tokens": 225,
+								"output_tokens_details": {
+									"reasoning_tokens": 107
+								},
+								"total_tokens": 725
+							}
+						},
+						"sequence_number": 21,
+						"type": "response.completed"
+					}
+				]
+			}
+		},
+		{
+			"name": "google-cloud muse-spark-1.3 on Responses",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-spark-1.3",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_238c1e1342b1b929",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-spark-1.3",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 0,
+						"type": "response.created"
+					},
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_238c1e1342b1b929",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-spark-1.3",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 1,
+						"type": "response.in_progress"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "rs_238c1e1342b1b929:rs_0",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 2,
+						"type": "response.output_item.added"
+					},
+					{
+						"item": {
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL3gXGy8bGCD2s-pv6hBjqDtE1C8X-8BxmaTEzTp7jpdEmIqYAoUCgwmWn4q9mlb3aPtYuEQjrGp2gISLwonqbdVepv_MbkVDvAgZnUYVqYw_1ogVWQfMQrOaeuv995prBFU2cexEOaB7qcCGhcKEH91RWBaQfFITit7BhQEoI8QktfkIkN4wZyrlynmnGClpuUG7HI6ayj5rS2T5aZPzrul9UcX5U3PpEzFr6647Tuk2qzMvLzXXf1E0pY3YIolvRq_Bvt9eO1pJ6crGrHzuNUjZA9R8XyF4kGbc_U1mBrktmn4ZdX8TqgJldQ4q1qGCT4xGnRC1mAjIG7UJVv-Wh1ptTMRXvp3nyw9GnYnt5m0hm88Bs7sii_ayve__ThRSIvnYa72lU-JmFv5TLSphMn-mLPD9Qcbn5MKLU8cmvjtimWycDfvnbx4OETJvOiVvodacEhTrK5D_4dtmEdNDQp0WqqdGVJ0S_UcTkuiXbqOko5Jtdk-AjuS9p2an7wbvQJLbZl0AvTBPXkzYI3PxDov56s8e8lI0iQ_aOiOWSLMNv-CKxKImut7isJq5agKXwqLK1rutPZRtVGZajH73KSBrz-pt-QA6fqgjl4JMuQmahepYm8hekq1vrl7yPKiuDMO7PZPHi3A2QcYekht8E2ckYTWBjfLGwLz4xJnQ9D_myVoHQ81HS5_5ayEmbzDAuAjqQwNzr5LPrn7nRImT368h1Wdqvo_ihVsvJ5gJeIZdsv9Nehuv_C2nrWzu_caLa_MrLYj2RslDMCfSrdDzaC1kmpiyyNZHRyFCoPfy6ngzU0UdbnYlfFJ9_boNoyvLy29GcuBS_JmNVkR4cfRH5m-XVnDo7uAbTUIWRnrLmR4GWUd4qc3c1AeNFTvDrumquRLLWPtuJ4gk-2knxhKHq0lRpSHliQVw9Y7atQTOhISDf_kPiLGq9yi-VlkWxsULfqwYaxz7IXIyA8mHbUByaSGShR4V2PLRUZF0C0UTmIZMXB6q00hq3LFOXsz81u1MZt5FHMtqWik_opTwquTyuzeUTiWt0z_Iagzey5canS6fWStyuJXVrJEqP7F5Rme1ymmqTkh-UBTh044FMZxAxMYmNjk2QeygKnibWgCQ2UtiQMGWFOdL706tQUVmH4luQt9zYcVVD_PYTatzx86eYXdyU82ljADTQtxsjQAFTSr8oYjoApD2e-frQ5SLJspvYE5_Yzhz4Z8lAx5f4UYUbwlnx3yX7nTNEzGFoEym3ly1f8LlJ1HXw447SZ9QBsfYKkf-ZR6GYZ8WDVlO_LwBYwajNlt9Uql5_m58CC-oeKTNKtjvVA5q3V634MPnwb-u-B9mKZyBhMV7rruIQ1oWRyzNifzIgTVDN_cdSdw_gOEJe8nvFLU5_Slxlgwo6qpXiuyNG7XZV5ZSCYJ59UmZRDT8r-vxfy7x6z8Vsu940rgaJmNBOb18WPm6gyvo_reqUzy76vmrxUN0soRGoSDM1o2ZTYPwZ6h8rJOtpVn73bdFhsZbs4HuHdej4WcYLQ6zFsA9Ue98ezQCUM1dBSMutlu8iA9KoVtxC0zz6z3Lb0Y",
+							"id": "rs_238c1e1342b1b929:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 3,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "msg_238c1e1342b1b929_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "in_progress",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 4,
+						"type": "response.output_item.added"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_238c1e1342b1b929_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "",
+							"type": "output_text"
+						},
+						"sequence_number": 5,
+						"type": "response.content_part.added"
+					},
+					{
+						"content_index": 0,
+						"delta": "I'll fetch",
+						"item_id": "msg_238c1e1342b1b929_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 6,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " the weather for both",
+						"item_id": "msg_238c1e1342b1b929_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 7,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " Paris and Rome now",
+						"item_id": "msg_238c1e1342b1b929_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 8,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": ".",
+						"item_id": "msg_238c1e1342b1b929_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 9,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_238c1e1342b1b929_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 10,
+						"text": "I'll fetch the weather for both Paris and Rome now.",
+						"type": "response.output_text.done"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_238c1e1342b1b929_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "I'll fetch the weather for both Paris and Rome now.",
+							"type": "output_text"
+						},
+						"sequence_number": 11,
+						"type": "response.content_part.done"
+					},
+					{
+						"item": {
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "I'll fetch the weather for both Paris and Rome now.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_238c1e1342b1b929_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 12,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_238c1e1342b1b929_2",
+							"id": "fc_238c1e1342b1b929_2",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 13,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Paris\"",
+						"item_id": "fc_238c1e1342b1b929_2",
+						"output_index": 2,
+						"sequence_number": 14,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_238c1e1342b1b929_2",
+						"output_index": 2,
+						"sequence_number": 15,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_238c1e1342b1b929_2",
+						"name": "get_weather",
+						"output_index": 2,
+						"sequence_number": 16,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_238c1e1342b1b929_2",
+							"id": "fc_238c1e1342b1b929_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 17,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_238c1e1342b1b929_3",
+							"id": "fc_238c1e1342b1b929_3",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 18,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Rome\"",
+						"item_id": "fc_238c1e1342b1b929_3",
+						"output_index": 3,
+						"sequence_number": 19,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_238c1e1342b1b929_3",
+						"output_index": 3,
+						"sequence_number": 20,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Rome\"}",
+						"item_id": "fc_238c1e1342b1b929_3",
+						"name": "get_weather",
+						"output_index": 3,
+						"sequence_number": 21,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_238c1e1342b1b929_3",
+							"id": "fc_238c1e1342b1b929_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 22,
+						"type": "response.output_item.done"
+					},
+					{
+						"response": {
+							"created_at": 1798862559,
+							"error": null,
+							"id": "resp_238c1e1342b1b929",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-spark-1.3",
+							"object": "response",
+							"output": [
+								{
+									"content": [],
+									"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL3gXGy8bGCD2s-pv6hBjqDtE1C8X-8BxmaTEzTp7jpdEmIqYAoUCgwmWn4q9mlb3aPtYuEQjrGp2gISLwonqbdVepv_MbkVDvAgZnUYVqYw_1ogVWQfMQrOaeuv995prBFU2cexEOaB7qcCGhcKEH91RWBaQfFITit7BhQEoI8QktfkIkN4wZyrlynmnGClpuUG7HI6ayj5rS2T5aZPzrul9UcX5U3PpEzFr6647Tuk2qzMvLzXXf1E0pY3YIolvRq_Bvt9eO1pJ6crGrHzuNUjZA9R8XyF4kGbc_U1mBrktmn4ZdX8TqgJldQ4q1qGCT4xGnRC1mAjIG7UJVv-Wh1ptTMRXvp3nyw9GnYnt5m0hm88Bs7sii_ayve__ThRSIvnYa72lU-JmFv5TLSphMn-mLPD9Qcbn5MKLU8cmvjtimWycDfvnbx4OETJvOiVvodacEhTrK5D_4dtmEdNDQp0WqqdGVJ0S_UcTkuiXbqOko5Jtdk-AjuS9p2an7wbvQJLbZl0AvTBPXkzYI3PxDov56s8e8lI0iQ_aOiOWSLMNv-CKxKImut7isJq5agKXwqLK1rutPZRtVGZajH73KSBrz-pt-QA6fqgjl4JMuQmahepYm8hekq1vrl7yPKiuDMO7PZPHi3A2QcYekht8E2ckYTWBjfLGwLz4xJnQ9D_myVoHQ81HS5_5ayEmbzDAuAjqQwNzr5LPrn7nRImT368h1Wdqvo_ihVsvJ5gJeIZdsv9Nehuv_C2nrWzu_caLa_MrLYj2RslDMCfSrdDzaC1kmpiyyNZHRyFCoPfy6ngzU0UdbnYlfFJ9_boNoyvLy29GcuBS_JmNVkR4cfRH5m-XVnDo7uAbTUIWRnrLmR4GWUd4qc3c1AeNFTvDrumquRLLWPtuJ4gk-2knxhKHq0lRpSHliQVw9Y7atQTOhISDf_kPiLGq9yi-VlkWxsULfqwYaxz7IXIyA8mHbUByaSGShR4V2PLRUZF0C0UTmIZMXB6q00hq3LFOXsz81u1MZt5FHMtqWik_opTwquTyuzeUTiWt0z_Iagzey5canS6fWStyuJXVrJEqP7F5Rme1ymmqTkh-UBTh044FMZxAxMYmNjk2QeygKnibWgCQ2UtiQMGWFOdL706tQUVmH4luQt9zYcVVD_PYTatzx86eYXdyU82ljADTQtxsjQAFTSr8oYjoApD2e-frQ5SLJspvYE5_Yzhz4Z8lAx5f4UYUbwlnx3yX7nTNEzGFoEym3ly1f8LlJ1HXw447SZ9QBsfYKkf-ZR6GYZ8WDVlO_LwBYwajNlt9Uql5_m58CC-oeKTNKtjvVA5q3V634MPnwb-u-B9mKZyBhMV7rruIQ1oWRyzNifzIgTVDN_cdSdw_gOEJe8nvFLU5_Slxlgwo6qpXiuyNG7XZV5ZSCYJ59UmZRDT8r-vxfy7x6z8Vsu940rgaJmNBOb18WPm6gyvo_reqUzy76vmrxUN0soRGoSDM1o2ZTYPwZ6h8rJOtpVn73bdFhsZbs4HuHdej4WcYLQ6zFsA9Ue98ezQCUM1dBSMutlu8iA9KoVtxC0zz6z3Lb0Y",
+									"id": "rs_238c1e1342b1b929:rs_0",
+									"status": "completed",
+									"summary": [],
+									"type": "reasoning"
+								},
+								{
+									"content": [
+										{
+											"annotations": [],
+											"logprobs": [],
+											"text": "I'll fetch the weather for both Paris and Rome now.",
+											"type": "output_text"
+										}
+									],
+									"id": "msg_238c1e1342b1b929_1",
+									"phase": "commentary",
+									"role": "assistant",
+									"status": "completed",
+									"type": "message"
+								},
+								{
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_238c1e1342b1b929_2",
+									"id": "fc_238c1e1342b1b929_2",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								},
+								{
+									"arguments": "{\"city\":\"Rome\"}",
+									"call_id": "call_238c1e1342b1b929_3",
+									"id": "fc_238c1e1342b1b929_3",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								}
+							],
+							"parallel_tool_calls": true,
+							"status": "completed",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							],
+							"usage": {
+								"extra_properties": {
+									"google": {
+										"traffic_type": "ON_DEMAND"
+									}
+								},
+								"input_tokens": 555,
+								"input_tokens_details": {
+									"cached_tokens": 0
+								},
+								"output_tokens": 298,
+								"output_tokens_details": {
+									"reasoning_tokens": 182
+								},
+								"total_tokens": 853
+							}
+						},
+						"sequence_number": 23,
+						"type": "response.completed"
+					}
+				]
+			}
+		},
+		{
+			"name": "google-cloud muse-wonder-1.0 on Responses",
+			"provider": "google-cloud",
+			"request": {
+				"path": "/locations/global/publishers/meta/v1/responses",
+				"body": {
+					"model": "muse-wonder-1.0",
+					"store": false,
+					"include": [
+						"reasoning.encrypted_content"
+					],
+					"max_output_tokens": 2000,
+					"input": [
+						{
+							"role": "user",
+							"content": "What is the weather in Paris and in Rome? Call get_weather twice at once, first for Paris."
+						}
+					],
+					"tools": [
+						{
+							"type": "function",
+							"name": "get_weather",
+							"description": "Returns a city's weather.",
+							"parameters": {
+								"type": "object",
+								"properties": {
+									"city": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"city"
+								],
+								"additionalProperties": false
+							}
+						}
+					],
+					"reasoning": {
+						"effort": "low",
+						"summary": null
+					},
+					"stream": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"events": [
+					{
+						"response": {
+							"created_at": 1798862561,
+							"error": null,
+							"id": "resp_a4d7eef40e4a17a1",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-wonder-1.0",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 0,
+						"type": "response.created"
+					},
+					{
+						"response": {
+							"created_at": 1798862561,
+							"error": null,
+							"id": "resp_a4d7eef40e4a17a1",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-wonder-1.0",
+							"object": "response",
+							"output": [],
+							"parallel_tool_calls": true,
+							"status": "in_progress",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							]
+						},
+						"sequence_number": 1,
+						"type": "response.in_progress"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "rs_a4d7eef40e4a17a1:rs_0",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 2,
+						"type": "response.output_item.added"
+					},
+					{
+						"item": {
+							"content": [],
+							"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL1Jhwoue4838NcIqVW6QDU4dnaOUbI11J_XEquHv3QsEmIqYAoTCgzo4PGd5HjBkGCXTm8Q0oGqORIwCijXUNDAf2NmVOk2gtOsNiOWo5dXDvBsrEqeDcr15u1vv0vdUtu0s5c2EJzno6IMGhcKEG3BIXKYiVpcegvudQ4jrmsQ2MOQag4GHY4pzccTxn4atmS_H7rU82LXIrDJ5joaFeBkbuZtFsU8gjrcFFyEAF6iObneASQfqrcCHIA5VNCy121NfBTizWRqhj4i93XjS8lGxGetG7nEMsde183WY7zhoz3FlpUXE3d2fizbYN4wHcfQPKI_no0bviYeyx_D0JkSvIe10KMuP1gkY2e01eCL-9P5xTqHA62qnpLhMCUFjNQxOLOqn4uFPBm_uiecBoS7ytfsdq595-4GPdu8OObcVlO1Oc_VsmsT1maKyW83ZQzLKGNArCBPcZYfBbGUVZIjt2SnYTmPRvXMeIyLCIqi_RtcdROMQYMvu3-WXc6GBRUFSQLYJf53Ur7qRYS6h6hMEN8xD-ke4GG47HwCdyjMSLsHpJ7Jvn-dbUnVGYfATn7F5GsDiYXj6w1IYb2LOW4DUES72h9gBUSKRHDhc4tdtNL66fZWztH7PW2s_-Lpm-ndLki1GQva60Qs7mTlQ4eqIirdQTFgLnt09KU-lvxLz35YQq9-MMOHfKBGMxXqvHWCldsNVlZkJt-u5fDLjKfXBCcWzzRmSXQOSoCv9dDG2tqjuuT4vCbitDy8JDVXj93XA9uQ4_jQttuF_cbEoYexyh2Ulb8m7KIgylKpVmUjjr5Y5eVc9thgElsm0-_mQhqQkKSQqosuvVxByTsU5_w9UHM9dhasCPj55DZmT8wl421MN-zy1eHtk4h0FQCJAfvVY8UIK7dLXP-qswJYHzQO5kmgixYLkohdVwp8tFC5ppJh6nSrKGh5g1n6DkA71SL2zUvbfQY4WEJ4SK1bv9pBCKic_Sob-WYKpEqyzwXe6yUblTG-w0KWse738KifwPNliMNQI017c8IDFrrJgdT4TQyq_NkORbZAA01ItEeUsdiAhOrsRNlup6mf5ywoA1i-XwlRASs9Xuwd90SuFaeFR_cULd9KJL4Bi6XanV7pf7aaNxLB2tHfA85HiE4QwdsrkwuwyV4th53lm7qrBvEm_A9q-qpnwLHdr6Kr-nnv2oFhML3Vab31S-9m_yb3Wg82EvtEqk07zQcPyc3r1PhsH7SeSHXO3kJ56Cz4D9wfjvsEy0c0G6PcTsxMLNeNTWlJfXLQedRG1QVungzFDu6P0R3jA0ZFBkPcWm4NPTzxMydomC6UBsg1GCtv0t1FoINZBq41OcDg4QgnRXWC7TgfMG3uNCnlPwNbKLmJhDHCphZ0moUKWXIaUo67zuwznKU6lGHJkg5qJ3Wr1P_7jZ0fjUb2EkZVWImLLZ9ifmbMM4Ig1rpYJnXmNpoup5oHKlfUqzAaUzk-Ux9L7n6rU_7K3nPSRhuZeplLosEDUMs-3E7_q-4ctb0k5c091FJIZ7gCUyqd8YDPO0si4JoCxQnJQYjUmbfYNYSucCqgMc-5ixDSdgJ0Zc9i_ix0I2UMRGdGcTbSlkzro9Rg9clda4Brsp5XJU9MgO0ZwUj2vy7iwFGgE-Q4uklXRWRDjuWZ0FWWtHtizivraPJIqIqHG3WP_AGSz5IuOEm-LbYXhJAcMzoZuCtdUu-6yBm7WgRNDALrlT_qp4FnfqylcKM5Z7GUlCVlMLq9cYlqUY4i9U9aCT7pNPa93NegRQmf4qVX6Acl1o0TH5lUryH1PstkpNlxIPJ1wsxkeJT9ulxo7gWy7SjCTA_qF6Y7FHFTykmbWObJAL9PuleOYO40ghDqRWqEYnO6-CkZVG-STKmgCooRJam2TnchqdDa4pp71abYyrdDfQRarCmlVgQTt47l6OzJFCoLhKUh_B3AHb_QbzLg7rt6WWl_RJY33SjtljplIr7nppPSrDae9b8SiHmlFygOyNkul-38reqSEOeoyEVrhGNwty9nPz_pkvMt2mNNkynmmnJaPAKD8dxYxJQ9p_0AOux0f4bnqsPdnkch4AWzPuD-afnhdHEfQot8pB8c9ELRWB6mMcoqmkLgGfSFXVBOQm7Jtc_93Huqi2QabAb0EAfRu10glaxPDtN_az3UcbKWV7uSVtY8CcyOjt-uKtK8J311wppjUdPDVHe8pNJF29zDLPuZaWsQZcWCVJEMCoSm_GSH1AXiiDD9qD4MFl6kEh37x06P1GviZchpCfXthw7yiIrKWFF6s626zbB9BJFAsRKDPm6-xuX9NWeO81Ow06qn6w3VeLiuylGLK6DJvQvBYCvdO_cfqct-jkEtUHFJiGTfIWnk-7XEEjbUnTr5eIGwevQlgDELFkrFe1D0r51GFO3iU39rcxCtJ3cwz8seMPwyPbxuVZEZ8unOpZg1MdGBmOEkf-fQT-1xtYK9T2VyzPm13PCYp2AwDokQ6lnq3MPjnjW_t_qm8ilnHQgkxPa_0VwuxD7Tahaku0_wXXysgvrflOWgZSIKNLD_1avKWlbHKDtZ43n-C4MpYs9AY7hSvufTlmbvEMnqWwyi3ndK2LyWb4Epry35aVjbax1ba6RtpUeZmZdEoJ_Gez8_Jhxh5ipfwN5iGPOjTZgVo3NhTD5pMErraAtCZyyU8ZgvsSD4DD60bRhYTOqlEr7e_7qlzKMZyeuJkQYhCP8cert7SE-ftDDNq9hRiqcd1byucuLp3kCbIpXKT94nuzRb5UKLp2SflR9DOkAdrxFDDr14ny8IWoj_8iHMt6T9f-tcSkNElhi34Lk8p2GODboww12gZ2QDlCZzBCbgOwJI6wMq4kqkfr8RN9bDd8O4Pn5IzEPqHQyCZJHyZaax6V7cVZ3KOp2O2dmSQzW_H9bbcl86a2wucHY0Ytv-68Lll5fIYUI0ZZTxHehoTgSAjvGzCFerE0s-3dHtwxR3jb67Ftp0Wb34lvs9nuscrPCKVtswoAbyaritxphgaRlauF-eL9sMhButn9_9JDHDSCZG-aAqZLM2NL2rwSKz84AF80yIHQx1iRDziWucpW8XNxxRqoODz8I8vi6C4DorbtB_GjLMS10d-zD2AuaZLLlsJarLyGGTRfyXArObxLme7-T92wQME_A2w6GNCc2ne2Sl73oP25dOQKum1Sfeglag-cq1ViDaRomF0_VVaaOzdzJ4UiZ5GKU4eS_-dgYMC-h3U6jJi0-25saE5jap8eb6RR3MiFIAWYVt3fn9LVxU1APdgUE_375IjcgKj8Evp8VwtTKlMde6-xw6a_jViz8oBpOVvcp5-ojblBmNQIt_9-yHhuDpBL7ko9VlO5N1BTSD-7EBP61zuwYeNYhzqFgcXb8Xt1GuvM7k9MTDnnZYOrP3V_CyrtCYSgveNe6698cgEKNdhk33vhzc1ImMG_gpl2lKn_eSasL2numsuiJ7ejJeM-MAbO-36spgW01ImHf6FVViy9d-96q-EBXSuGsIdyBsGbNu7C3t4Pm1n6CCqctMfOp3SWDQ8m9U1tBuD6XutVaQlvkMfaLB40o_FKffw8CgmLIRNiZLpwwCQkCzrHXTEPsbKw57p6-O1EWJa1GcKWgmfDQ0Yfe1kAr8X55CVdMTCunNF05NTbV_H2pIjnQ8o_1VfRwj7W_M9L7gh3tO2cRUGSo4Uc5Yj_Htbl0f44fM67kCHWeyCUp0bP0jpBSbowFMMvTKSiat4bLeVMflA1v9uDXBny_rOZqZWXGeFpWxzE7WeFnWQj3LfJes84Nk0afqT2Por_Ru4R8vWz2IxZKZMAOakLhrIPGqh9hJJ0MLhmXLL4eLVZsBM2bv_ctlHBPRbVplRdMYEgP6YakrQygMHa8jZXh_-hOPA3O4ml3oeDqW2f53AZEH6MBIqIXN47IOvIwSEF6_Xd9EWryqsv-AJzZIREIitEeANmMQF4kxcmfq-_guqrLM3KFp0OikqgkLWUI8R0wc00RB7CYaK3DeETLozdJ03jkatQLvZQ9FDsvKHXTPXvrpPXKFuyu1hXJdyUFrnUkhQlh3M7mpWX0yrwdWY4jUohVLxBhxJFwHSvAayiZ-BYmFAJM9o9XNwy9d6wO6oDKaZ9eO8TNiXMjL7ZJmhBheP8OD62m9dT2w3RGDBdcXbi4LzexMPTem46npovISMLUN653VU8swAVXB1BfIR9VhdNNxFSMnDbZaXXXrYmvT139t7YFf8kFODOIQDST-IwSRH1eZvqytZSfoSlW3KsrNreSlXVqPiEY5QnRL3a917Bypbfq7Kg9SCdjwx2TrVZN5grKRxlgK0XOed0NKah_WG8EaRUHx8ch_IRL9XA4J7JHnuMm-WeGaPjMoMd9JFFRhT2Ow_rubdeu3aWXITRCx8--llX-fmoCgJwyg4a4HQnZ6m5nnnZLTl5rpxyyzHHOm_e4pl_D_-wbUMdy2QDyHWIqfdofOiURpWEpKQX5EKNbFVQEBXxFkINOvAiglPYnC2H4LY_t2A50RyrHq0NXKuvMvLPDjBB3c35o4u2qgO_NvRfBxFR-hx_D2Ih70W-x498mQXBAZTxgEeDcIIpRsZv7W2-uP5y48SpeZyJCjCtYxMAN3muCUfOgfkCp1v0pPP0vin2CJdxGL1fCkoMMKKxwlsTG9SFb_5AR_fOKorONWpVYvI5XYJZouFJMY6eR4E3cc86Ty0LzcPkI3pm8zaTXhFfHJYxgbPIoYpu8T1fSs7ciTJguVVEiIgPszRZOoXVonHIZO3NIBmdlu3dL0rskuUvK6XJ3NuYFuisAHGKviNNv4jssUHk_OOI4C-YOvama0ccYZneozLF-Low1Puvt4fiyyludWGjaFXD5EoPJdW2Z2X16B8pO_cpl-ybmmtCOAcM1Ftz3QiQgT7PvxkLOKcCK-hyFDOwpaV7x129j48rVZVp5cuVDt9Ea3cNqdH2XZmctU0QzJOAyco9G2jH3P-_JQ_2CjSBIiikwmDfRPvva9_laq4sQ3CkH8h_QkQeeKrDN6FJUUqHXH0w-fLbaCGFmDSUf5mHaUoFD80F5gwN2uBPk3cFvOvq0Ua0qb6DYqUX7zBjFIPNMzXNSpOj0moAMMfRRJJU8ysDeXK6RBtuf4Ki08rBL44caQZAnb-j4Q5jUY0fa9MZAVKB-lanmtYdZn97ht-dPIGrbgdYpgm30KP4S3b7VeT86FNDRQHRqGH-RauqR4RCo0ZGs40o1yqAHSWh61a2wvert9-K7mT2dmUz9ENGcjg_SfJBfnwdbPGQSu_x7X1kgYHJh-gsc_KlR3cdmi4nz1_x_r1WCG235mDduthlGdWHs5KD431V6tu5MegwUPymmwp7qSQW_VqPvWWIlSWNHkdHL2eMI1mCOsXlnWuL80ZO7gANJIXWkEDy6Q8-PVQ7oI83DOUaUsg2C4W51xVcpRsJNKM7gr7OmJWWsayucDvpq_n8X70ljpjBFjdsfG4XoIN5QaVa2ln6CCGlu4w4ZnTNv9iXCXFZoiInsa3uyIswm8CJ3HyYgQMy8riwHpx6dmv-u8_ElWuCQv5DVOTijdFFD1MkxVrHOfSsS0h_ApsNrKO_xfUeamLAIP5W3zjs1mZgk26t4ftUzCMLs5EqdxSjJa2D7b0KTg1WJbiojsCQ1aW9cjk9Ivf3Um",
+							"id": "rs_a4d7eef40e4a17a1:rs_0",
+							"status": "completed",
+							"summary": [],
+							"type": "reasoning"
+						},
+						"output_index": 0,
+						"sequence_number": 3,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"content": [],
+							"id": "msg_a4d7eef40e4a17a1_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "in_progress",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 4,
+						"type": "response.output_item.added"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "",
+							"type": "output_text"
+						},
+						"sequence_number": 5,
+						"type": "response.content_part.added"
+					},
+					{
+						"content_index": 0,
+						"delta": "Checking",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 6,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " Paris and Rome weather",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 7,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " for",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 8,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " you —",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 9,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " calling both at",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 10,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"delta": " once.",
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 11,
+						"type": "response.output_text.delta"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"logprobs": [],
+						"output_index": 1,
+						"sequence_number": 12,
+						"text": "Checking Paris and Rome weather for you — calling both at once.",
+						"type": "response.output_text.done"
+					},
+					{
+						"content_index": 0,
+						"item_id": "msg_a4d7eef40e4a17a1_1",
+						"output_index": 1,
+						"part": {
+							"annotations": [],
+							"logprobs": [],
+							"text": "Checking Paris and Rome weather for you — calling both at once.",
+							"type": "output_text"
+						},
+						"sequence_number": 13,
+						"type": "response.content_part.done"
+					},
+					{
+						"item": {
+							"content": [
+								{
+									"annotations": [],
+									"logprobs": [],
+									"text": "Checking Paris and Rome weather for you — calling both at once.",
+									"type": "output_text"
+								}
+							],
+							"id": "msg_a4d7eef40e4a17a1_1",
+							"phase": "commentary",
+							"role": "assistant",
+							"status": "completed",
+							"type": "message"
+						},
+						"output_index": 1,
+						"sequence_number": 14,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_a4d7eef40e4a17a1_2",
+							"id": "fc_a4d7eef40e4a17a1_2",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 15,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Paris\"",
+						"item_id": "fc_a4d7eef40e4a17a1_2",
+						"output_index": 2,
+						"sequence_number": 16,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_a4d7eef40e4a17a1_2",
+						"output_index": 2,
+						"sequence_number": 17,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Paris\"}",
+						"item_id": "fc_a4d7eef40e4a17a1_2",
+						"name": "get_weather",
+						"output_index": 2,
+						"sequence_number": 18,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Paris\"}",
+							"call_id": "call_a4d7eef40e4a17a1_2",
+							"id": "fc_a4d7eef40e4a17a1_2",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 2,
+						"sequence_number": 19,
+						"type": "response.output_item.done"
+					},
+					{
+						"item": {
+							"arguments": "",
+							"call_id": "call_a4d7eef40e4a17a1_3",
+							"id": "fc_a4d7eef40e4a17a1_3",
+							"name": "get_weather",
+							"status": "in_progress",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 20,
+						"type": "response.output_item.added"
+					},
+					{
+						"delta": "{\"city\":\"Rome\"",
+						"item_id": "fc_a4d7eef40e4a17a1_3",
+						"output_index": 3,
+						"sequence_number": 21,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"delta": "}",
+						"item_id": "fc_a4d7eef40e4a17a1_3",
+						"output_index": 3,
+						"sequence_number": 22,
+						"type": "response.function_call_arguments.delta"
+					},
+					{
+						"arguments": "{\"city\":\"Rome\"}",
+						"item_id": "fc_a4d7eef40e4a17a1_3",
+						"name": "get_weather",
+						"output_index": 3,
+						"sequence_number": 23,
+						"type": "response.function_call_arguments.done"
+					},
+					{
+						"item": {
+							"arguments": "{\"city\":\"Rome\"}",
+							"call_id": "call_a4d7eef40e4a17a1_3",
+							"id": "fc_a4d7eef40e4a17a1_3",
+							"name": "get_weather",
+							"status": "completed",
+							"type": "function_call"
+						},
+						"output_index": 3,
+						"sequence_number": 24,
+						"type": "response.output_item.done"
+					},
+					{
+						"response": {
+							"created_at": 1798862561,
+							"error": null,
+							"id": "resp_a4d7eef40e4a17a1",
+							"incomplete_details": null,
+							"instructions": null,
+							"max_output_tokens": 2000,
+							"model": "meta/muse-wonder-1.0",
+							"object": "response",
+							"output": [
+								{
+									"content": [],
+									"encrypted_content": "AAl7InYiOiIzIn0AigokAGoEUL1Jhwoue4838NcIqVW6QDU4dnaOUbI11J_XEquHv3QsEmIqYAoTCgzo4PGd5HjBkGCXTm8Q0oGqORIwCijXUNDAf2NmVOk2gtOsNiOWo5dXDvBsrEqeDcr15u1vv0vdUtu0s5c2EJzno6IMGhcKEG3BIXKYiVpcegvudQ4jrmsQ2MOQag4GHY4pzccTxn4atmS_H7rU82LXIrDJ5joaFeBkbuZtFsU8gjrcFFyEAF6iObneASQfqrcCHIA5VNCy121NfBTizWRqhj4i93XjS8lGxGetG7nEMsde183WY7zhoz3FlpUXE3d2fizbYN4wHcfQPKI_no0bviYeyx_D0JkSvIe10KMuP1gkY2e01eCL-9P5xTqHA62qnpLhMCUFjNQxOLOqn4uFPBm_uiecBoS7ytfsdq595-4GPdu8OObcVlO1Oc_VsmsT1maKyW83ZQzLKGNArCBPcZYfBbGUVZIjt2SnYTmPRvXMeIyLCIqi_RtcdROMQYMvu3-WXc6GBRUFSQLYJf53Ur7qRYS6h6hMEN8xD-ke4GG47HwCdyjMSLsHpJ7Jvn-dbUnVGYfATn7F5GsDiYXj6w1IYb2LOW4DUES72h9gBUSKRHDhc4tdtNL66fZWztH7PW2s_-Lpm-ndLki1GQva60Qs7mTlQ4eqIirdQTFgLnt09KU-lvxLz35YQq9-MMOHfKBGMxXqvHWCldsNVlZkJt-u5fDLjKfXBCcWzzRmSXQOSoCv9dDG2tqjuuT4vCbitDy8JDVXj93XA9uQ4_jQttuF_cbEoYexyh2Ulb8m7KIgylKpVmUjjr5Y5eVc9thgElsm0-_mQhqQkKSQqosuvVxByTsU5_w9UHM9dhasCPj55DZmT8wl421MN-zy1eHtk4h0FQCJAfvVY8UIK7dLXP-qswJYHzQO5kmgixYLkohdVwp8tFC5ppJh6nSrKGh5g1n6DkA71SL2zUvbfQY4WEJ4SK1bv9pBCKic_Sob-WYKpEqyzwXe6yUblTG-w0KWse738KifwPNliMNQI017c8IDFrrJgdT4TQyq_NkORbZAA01ItEeUsdiAhOrsRNlup6mf5ywoA1i-XwlRASs9Xuwd90SuFaeFR_cULd9KJL4Bi6XanV7pf7aaNxLB2tHfA85HiE4QwdsrkwuwyV4th53lm7qrBvEm_A9q-qpnwLHdr6Kr-nnv2oFhML3Vab31S-9m_yb3Wg82EvtEqk07zQcPyc3r1PhsH7SeSHXO3kJ56Cz4D9wfjvsEy0c0G6PcTsxMLNeNTWlJfXLQedRG1QVungzFDu6P0R3jA0ZFBkPcWm4NPTzxMydomC6UBsg1GCtv0t1FoINZBq41OcDg4QgnRXWC7TgfMG3uNCnlPwNbKLmJhDHCphZ0moUKWXIaUo67zuwznKU6lGHJkg5qJ3Wr1P_7jZ0fjUb2EkZVWImLLZ9ifmbMM4Ig1rpYJnXmNpoup5oHKlfUqzAaUzk-Ux9L7n6rU_7K3nPSRhuZeplLosEDUMs-3E7_q-4ctb0k5c091FJIZ7gCUyqd8YDPO0si4JoCxQnJQYjUmbfYNYSucCqgMc-5ixDSdgJ0Zc9i_ix0I2UMRGdGcTbSlkzro9Rg9clda4Brsp5XJU9MgO0ZwUj2vy7iwFGgE-Q4uklXRWRDjuWZ0FWWtHtizivraPJIqIqHG3WP_AGSz5IuOEm-LbYXhJAcMzoZuCtdUu-6yBm7WgRNDALrlT_qp4FnfqylcKM5Z7GUlCVlMLq9cYlqUY4i9U9aCT7pNPa93NegRQmf4qVX6Acl1o0TH5lUryH1PstkpNlxIPJ1wsxkeJT9ulxo7gWy7SjCTA_qF6Y7FHFTykmbWObJAL9PuleOYO40ghDqRWqEYnO6-CkZVG-STKmgCooRJam2TnchqdDa4pp71abYyrdDfQRarCmlVgQTt47l6OzJFCoLhKUh_B3AHb_QbzLg7rt6WWl_RJY33SjtljplIr7nppPSrDae9b8SiHmlFygOyNkul-38reqSEOeoyEVrhGNwty9nPz_pkvMt2mNNkynmmnJaPAKD8dxYxJQ9p_0AOux0f4bnqsPdnkch4AWzPuD-afnhdHEfQot8pB8c9ELRWB6mMcoqmkLgGfSFXVBOQm7Jtc_93Huqi2QabAb0EAfRu10glaxPDtN_az3UcbKWV7uSVtY8CcyOjt-uKtK8J311wppjUdPDVHe8pNJF29zDLPuZaWsQZcWCVJEMCoSm_GSH1AXiiDD9qD4MFl6kEh37x06P1GviZchpCfXthw7yiIrKWFF6s626zbB9BJFAsRKDPm6-xuX9NWeO81Ow06qn6w3VeLiuylGLK6DJvQvBYCvdO_cfqct-jkEtUHFJiGTfIWnk-7XEEjbUnTr5eIGwevQlgDELFkrFe1D0r51GFO3iU39rcxCtJ3cwz8seMPwyPbxuVZEZ8unOpZg1MdGBmOEkf-fQT-1xtYK9T2VyzPm13PCYp2AwDokQ6lnq3MPjnjW_t_qm8ilnHQgkxPa_0VwuxD7Tahaku0_wXXysgvrflOWgZSIKNLD_1avKWlbHKDtZ43n-C4MpYs9AY7hSvufTlmbvEMnqWwyi3ndK2LyWb4Epry35aVjbax1ba6RtpUeZmZdEoJ_Gez8_Jhxh5ipfwN5iGPOjTZgVo3NhTD5pMErraAtCZyyU8ZgvsSD4DD60bRhYTOqlEr7e_7qlzKMZyeuJkQYhCP8cert7SE-ftDDNq9hRiqcd1byucuLp3kCbIpXKT94nuzRb5UKLp2SflR9DOkAdrxFDDr14ny8IWoj_8iHMt6T9f-tcSkNElhi34Lk8p2GODboww12gZ2QDlCZzBCbgOwJI6wMq4kqkfr8RN9bDd8O4Pn5IzEPqHQyCZJHyZaax6V7cVZ3KOp2O2dmSQzW_H9bbcl86a2wucHY0Ytv-68Lll5fIYUI0ZZTxHehoTgSAjvGzCFerE0s-3dHtwxR3jb67Ftp0Wb34lvs9nuscrPCKVtswoAbyaritxphgaRlauF-eL9sMhButn9_9JDHDSCZG-aAqZLM2NL2rwSKz84AF80yIHQx1iRDziWucpW8XNxxRqoODz8I8vi6C4DorbtB_GjLMS10d-zD2AuaZLLlsJarLyGGTRfyXArObxLme7-T92wQME_A2w6GNCc2ne2Sl73oP25dOQKum1Sfeglag-cq1ViDaRomF0_VVaaOzdzJ4UiZ5GKU4eS_-dgYMC-h3U6jJi0-25saE5jap8eb6RR3MiFIAWYVt3fn9LVxU1APdgUE_375IjcgKj8Evp8VwtTKlMde6-xw6a_jViz8oBpOVvcp5-ojblBmNQIt_9-yHhuDpBL7ko9VlO5N1BTSD-7EBP61zuwYeNYhzqFgcXb8Xt1GuvM7k9MTDnnZYOrP3V_CyrtCYSgveNe6698cgEKNdhk33vhzc1ImMG_gpl2lKn_eSasL2numsuiJ7ejJeM-MAbO-36spgW01ImHf6FVViy9d-96q-EBXSuGsIdyBsGbNu7C3t4Pm1n6CCqctMfOp3SWDQ8m9U1tBuD6XutVaQlvkMfaLB40o_FKffw8CgmLIRNiZLpwwCQkCzrHXTEPsbKw57p6-O1EWJa1GcKWgmfDQ0Yfe1kAr8X55CVdMTCunNF05NTbV_H2pIjnQ8o_1VfRwj7W_M9L7gh3tO2cRUGSo4Uc5Yj_Htbl0f44fM67kCHWeyCUp0bP0jpBSbowFMMvTKSiat4bLeVMflA1v9uDXBny_rOZqZWXGeFpWxzE7WeFnWQj3LfJes84Nk0afqT2Por_Ru4R8vWz2IxZKZMAOakLhrIPGqh9hJJ0MLhmXLL4eLVZsBM2bv_ctlHBPRbVplRdMYEgP6YakrQygMHa8jZXh_-hOPA3O4ml3oeDqW2f53AZEH6MBIqIXN47IOvIwSEF6_Xd9EWryqsv-AJzZIREIitEeANmMQF4kxcmfq-_guqrLM3KFp0OikqgkLWUI8R0wc00RB7CYaK3DeETLozdJ03jkatQLvZQ9FDsvKHXTPXvrpPXKFuyu1hXJdyUFrnUkhQlh3M7mpWX0yrwdWY4jUohVLxBhxJFwHSvAayiZ-BYmFAJM9o9XNwy9d6wO6oDKaZ9eO8TNiXMjL7ZJmhBheP8OD62m9dT2w3RGDBdcXbi4LzexMPTem46npovISMLUN653VU8swAVXB1BfIR9VhdNNxFSMnDbZaXXXrYmvT139t7YFf8kFODOIQDST-IwSRH1eZvqytZSfoSlW3KsrNreSlXVqPiEY5QnRL3a917Bypbfq7Kg9SCdjwx2TrVZN5grKRxlgK0XOed0NKah_WG8EaRUHx8ch_IRL9XA4J7JHnuMm-WeGaPjMoMd9JFFRhT2Ow_rubdeu3aWXITRCx8--llX-fmoCgJwyg4a4HQnZ6m5nnnZLTl5rpxyyzHHOm_e4pl_D_-wbUMdy2QDyHWIqfdofOiURpWEpKQX5EKNbFVQEBXxFkINOvAiglPYnC2H4LY_t2A50RyrHq0NXKuvMvLPDjBB3c35o4u2qgO_NvRfBxFR-hx_D2Ih70W-x498mQXBAZTxgEeDcIIpRsZv7W2-uP5y48SpeZyJCjCtYxMAN3muCUfOgfkCp1v0pPP0vin2CJdxGL1fCkoMMKKxwlsTG9SFb_5AR_fOKorONWpVYvI5XYJZouFJMY6eR4E3cc86Ty0LzcPkI3pm8zaTXhFfHJYxgbPIoYpu8T1fSs7ciTJguVVEiIgPszRZOoXVonHIZO3NIBmdlu3dL0rskuUvK6XJ3NuYFuisAHGKviNNv4jssUHk_OOI4C-YOvama0ccYZneozLF-Low1Puvt4fiyyludWGjaFXD5EoPJdW2Z2X16B8pO_cpl-ybmmtCOAcM1Ftz3QiQgT7PvxkLOKcCK-hyFDOwpaV7x129j48rVZVp5cuVDt9Ea3cNqdH2XZmctU0QzJOAyco9G2jH3P-_JQ_2CjSBIiikwmDfRPvva9_laq4sQ3CkH8h_QkQeeKrDN6FJUUqHXH0w-fLbaCGFmDSUf5mHaUoFD80F5gwN2uBPk3cFvOvq0Ua0qb6DYqUX7zBjFIPNMzXNSpOj0moAMMfRRJJU8ysDeXK6RBtuf4Ki08rBL44caQZAnb-j4Q5jUY0fa9MZAVKB-lanmtYdZn97ht-dPIGrbgdYpgm30KP4S3b7VeT86FNDRQHRqGH-RauqR4RCo0ZGs40o1yqAHSWh61a2wvert9-K7mT2dmUz9ENGcjg_SfJBfnwdbPGQSu_x7X1kgYHJh-gsc_KlR3cdmi4nz1_x_r1WCG235mDduthlGdWHs5KD431V6tu5MegwUPymmwp7qSQW_VqPvWWIlSWNHkdHL2eMI1mCOsXlnWuL80ZO7gANJIXWkEDy6Q8-PVQ7oI83DOUaUsg2C4W51xVcpRsJNKM7gr7OmJWWsayucDvpq_n8X70ljpjBFjdsfG4XoIN5QaVa2ln6CCGlu4w4ZnTNv9iXCXFZoiInsa3uyIswm8CJ3HyYgQMy8riwHpx6dmv-u8_ElWuCQv5DVOTijdFFD1MkxVrHOfSsS0h_ApsNrKO_xfUeamLAIP5W3zjs1mZgk26t4ftUzCMLs5EqdxSjJa2D7b0KTg1WJbiojsCQ1aW9cjk9Ivf3Um",
+									"id": "rs_a4d7eef40e4a17a1:rs_0",
+									"status": "completed",
+									"summary": [],
+									"type": "reasoning"
+								},
+								{
+									"content": [
+										{
+											"annotations": [],
+											"logprobs": [],
+											"text": "Checking Paris and Rome weather for you — calling both at once.",
+											"type": "output_text"
+										}
+									],
+									"id": "msg_a4d7eef40e4a17a1_1",
+									"phase": "commentary",
+									"role": "assistant",
+									"status": "completed",
+									"type": "message"
+								},
+								{
+									"arguments": "{\"city\":\"Paris\"}",
+									"call_id": "call_a4d7eef40e4a17a1_2",
+									"id": "fc_a4d7eef40e4a17a1_2",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								},
+								{
+									"arguments": "{\"city\":\"Rome\"}",
+									"call_id": "call_a4d7eef40e4a17a1_3",
+									"id": "fc_a4d7eef40e4a17a1_3",
+									"name": "get_weather",
+									"status": "completed",
+									"type": "function_call"
+								}
+							],
+							"parallel_tool_calls": true,
+							"status": "completed",
+							"store": false,
+							"tools": [
+								{
+									"description": "Returns a city's weather.",
+									"name": "get_weather",
+									"parameters": {
+										"additionalProperties": false,
+										"properties": {
+											"city": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"city"
+										],
+										"type": "object"
+									},
+									"type": "function"
+								}
+							],
+							"usage": {
+								"extra_properties": {
+									"google": {
+										"traffic_type": "ON_DEMAND"
+									}
+								},
+								"input_tokens": 500,
+								"input_tokens_details": {
+									"cached_tokens": 116
+								},
+								"output_tokens": 746,
+								"output_tokens_details": {
+									"reasoning_tokens": 632
+								},
+								"total_tokens": 1246
+							}
+						},
+						"sequence_number": 25,
+						"type": "response.completed"
+					}
+				]
+			}
+		}
+	]
+}
