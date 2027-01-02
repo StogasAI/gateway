@@ -88,8 +88,9 @@ type Options struct {
 	// replacement containers.
 	Reserve func(int) error
 	// ReadPDF calls read, which waits for the separate program that reads a PDF, once there is room
-	// for one more, with the context that ends the program when the request ends. It returns why it
-	// did not call read, which Process returns as an ErrPDFBusy. Nil calls it at once.
+	// for one more, with the context that ends the program when the request ends. It may end that
+	// context earlier to make room for other files, and then calls read again. It returns why it did
+	// not do so, which Process returns as an ErrPDFBusy. Nil calls read once and at once.
 	ReadPDF func(read func(context.Context)) error
 	// PDFTime is the processor time that the PDFs of the request have left, which each reader
 	// takes its own from. Nil gives the files of this call PDFTime.
@@ -818,6 +819,7 @@ func (p *processor) document(path string, block, file map[string]json.RawMessage
 			if text, err = extractPDF(request, decoded, p.PDFTime); err == nil {
 				err = p.reserve(len(text))
 			}
+			asked = time.Now()
 		}
 		if p.ReadPDF == nil {
 			read(context.Background())

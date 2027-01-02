@@ -25,6 +25,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
@@ -435,37 +436,49 @@ func TestCPUShareResumes(t *testing.T) {
 	})
 }
 
-// Each PDF is read in its request's place, and the others wait without one. The last free reader is for
-// an organization that has none, so slow files of one organization never hold up every other's.
+// pdfWork stands for a reader whose file takes that long. It ends early with its context, and once the PDFs of
+// the request have had their time.
+func pdfWork(takes time.Duration) func(context.Context) {
+	left := inputfiles.PDFTime
+	return func(ctx context.Context) {
+		began := time.Now()
+		select {
+		case <-ctx.Done():
+		case <-time.After(min(takes, left)):
+		}
+		left -= time.Since(began)
+	}
+}
+
+// Each PDF is read in its request's place, and the others wait without one. All readers but one go on with
+// a file that takes long, and the last one gives up after a second and starts again once another is free.
 func TestCPUShareReadsPDFs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		share := newShareTest(t)
 		share.places, share.readers = 4, 3
-		const slow = 20 * time.Second
+		const slow = 15 * time.Second
 		var order events
 		var group sync.WaitGroup
+		began := time.Now()
 		read := func(name, org string, takes time.Duration) {
 			group.Go(func() {
 				ticket := share.start(org, largeRequest)
 				defer ticket.leave()
-				if err := ticket.read(func() {
-					order.add(name)
-					time.Sleep(takes)
-				}); err != nil {
+				if err := ticket.read(t.Context(), pdfWork(takes)); err != nil {
 					retryAfter(t, err)
-					order.add(name + " refused")
-				} else if !ticket.holds {
-					t.Errorf("%s lost its place", name)
+					name += " refused"
+				} else if !ticket.holds || ticket.long {
+					t.Errorf("%s: %+v", name, ticket)
 				}
+				order.add(fmt.Sprintf("%s after %s", name, time.Since(began).Round(time.Second/10)))
 			})
-			synctest.Wait()
+			// The turns of two readers never end at once.
+			time.Sleep(time.Millisecond)
 		}
-		began := time.Now()
-		read("slow 1", "busy", slow)
-		read("slow 2", "busy", slow)
-		read("slow 3", "busy", slow)
-		read("light 1", "light", time.Second)
-		read("light 2", "light", time.Second)
+		for _, name := range []string{"slow 1", "slow 2", "slow 3", "slow 4"} {
+			read(name, "busy", slow)
+		}
+		read("light 1", "light", time.Second/2)
 		if got := share.diagnostics(); got.Working != 3 || got.Reading != 3 || got.ReadersWaiting != 2 || got.Waiting != 0 {
 			t.Fatalf("diagnostics %+v", got)
 		}
@@ -475,29 +488,112 @@ func TestCPUShareReadsPDFs(t *testing.T) {
 		if len(others.list()) != 1 {
 			t.Fatal("no preparation ran beside the readers")
 		}
-		time.Sleep(2 * time.Second)
-		if got, want := order.list(), []string{"slow 1", "slow 2", "light 1", "light 2"}; !slices.Equal(got, want) {
+		group.Wait()
+		// The third slow file makes room for the light one and for the first second of the fourth. Both then
+		// take the reader of a file that has ended.
+		if got, want := order.list(), []string{"light 1 after 1.5s", "slow 1 after 15s", "slow 2 after 15s", "slow 3 after 30s", "slow 4 after 30s"}; !slices.Equal(got, want) {
 			t.Fatalf("order %q, want %q", got, want)
 		}
-		time.Sleep(shareMaxWait)
-		if got := order.list(); len(got) != 5 || got[4] != "slow 3 refused" {
-			t.Fatalf("order %q", got)
+		if got := share.diagnostics(); got.Working != 0 || got.Reading != 0 || got.ReadersWaiting != 0 || got.Refused != 0 || share.long != 0 {
+			t.Fatalf("diagnostics %+v, %d long", got, share.long)
 		}
-		group.Wait()
-		if took := time.Since(began); took != slow {
-			t.Fatalf("the readers took %s", took)
-		}
-		if got := share.diagnostics(); got.Working != 0 || got.Reading != 0 || got.ReadersWaiting != 0 || got.Refused != 1 {
-			t.Fatalf("diagnostics %+v", got)
-		}
-		// A guest with one reader gives it to whoever comes.
+
+		// A guest with one reader lets every file go on. Another waits for it as long as a request waits to start,
+		// and one that was interrupted as long as one file may take.
 		share.readers = 1
-		read("alone", "busy", time.Second)
+		order, began = events{}, time.Now()
+		read("alone", "busy", 8*time.Second)
+		read("light 2", "light", time.Second/2)
 		group.Wait()
-		if got := order.list(); len(got) != 6 || got[5] != "alone" {
-			t.Fatalf("order %q", got)
+		share.readers, began = 2, time.Now()
+		for _, name := range []string{"endless 1", "endless 2", "endless 3"} {
+			read(name, name, time.Minute)
 		}
+		group.Wait()
+		if got, want := order.list(), []string{"light 2 refused after 5s", "alone after 8s", "endless 1 after 20s", "endless 3 refused after 22s", "endless 2 after 39s"}; !slices.Equal(got, want) {
+			t.Fatalf("order %q, want %q", got, want)
+		}
+
+		// A file can end at the moment when its turn does.
+		for range 100 {
+			read("even", "even", shareReadTurn)
+			group.Wait()
+		}
+		if got := share.diagnostics(); got.Reading != 0 || share.long != 0 {
+			t.Fatalf("diagnostics %+v, %d long", got, share.long)
+		}
+
+		// A request that has ended reads nothing again.
+		gone, leave := context.WithCancel(t.Context())
+		ticket, calls := share.start("gone", smallRequest), 0
+		if err := ticket.read(gone, func(ctx context.Context) {
+			calls++
+			leave()
+			<-ctx.Done()
+		}); err != nil || calls != 1 {
+			t.Fatalf("a request that has ended: %d calls, %v", calls, err)
+		}
+		ticket.leave()
 	})
+}
+
+// However many organizations send files that take forever to read, a file of another that reads quickly
+// waits for about a second. Beside one such organization, a file that takes long gets its time too.
+func TestSlowPDFsHoldUpNoOthers(t *testing.T) {
+	for _, organizations := range []int{1, 2, 5, 20, 100} {
+		synctest.Test(t, func(t *testing.T) {
+			share := newShareTest(t)
+			ctx, stop := context.WithCancel(t.Context())
+			var hostile, others sync.WaitGroup
+			for n := range max(20, organizations) {
+				hostile.Go(func() {
+					for ctx.Err() == nil {
+						ticket := share.start(fmt.Sprint("hostile ", n%organizations), smallRequest)
+						if ticket.read(ctx, pdfWork(inputfiles.PDFTime)) != nil {
+							time.Sleep(time.Second)
+						}
+						ticket.leave()
+					}
+				})
+			}
+			time.Sleep(5 * time.Minute)
+			var mu sync.Mutex
+			var waits []time.Duration
+			refused := 0
+			read := func(org string, takes time.Duration) {
+				others.Go(func() {
+					ticket, began := share.start(org, largeRequest), time.Now()
+					defer ticket.leave()
+					err := ticket.read(t.Context(), pdfWork(takes))
+					mu.Lock()
+					defer mu.Unlock()
+					switch {
+					case takes > shareReadTurn && err != nil:
+						refused++
+					case takes < shareReadTurn:
+						waits = append(waits, time.Since(began)-takes)
+						if err != nil {
+							t.Errorf("%d organizations: a quick file was refused", organizations)
+						}
+					}
+				})
+			}
+			for n := range 600 {
+				read(fmt.Sprint("quick ", n%20), 80*time.Millisecond)
+				if n%50 == 0 {
+					read(fmt.Sprint("long ", n), 4*time.Second)
+				}
+				time.Sleep(time.Second)
+			}
+			others.Wait()
+			slices.Sort(waits)
+			if most, longest := waits[len(waits)*95/100], waits[len(waits)-1]; most > 1_100*time.Millisecond || longest > 3*time.Second || organizations == 1 && refused != 0 {
+				t.Errorf("%d organizations: 95%% of the quick files waited up to %s and all up to %s, and %d long ones were refused", organizations, most, longest, refused)
+			}
+			stop()
+			hostile.Wait()
+		})
+	}
 }
 
 // A PDF that finds no reader in time refuses its request as the share refuses any other. Another
@@ -557,6 +653,7 @@ func TestCPUShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 					steps[i] = time.Duration(random.IntN(30)) * time.Millisecond
 				}
 				reads, later, leaves := random.IntN(20) == 0, random.IntN(5) == 0, random.IntN(10) == 0
+				work := pdfWork(time.Duration(random.IntN(3_000)) * time.Millisecond)
 				if leaves {
 					time.AfterFunc(time.Duration(random.IntN(400))*time.Millisecond, leave)
 				}
@@ -586,12 +683,12 @@ func TestCPUShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 						}
 					}
 					if reads {
-						if err := ticket.read(func() {
+						if err := ticket.read(ctx.request.Context(), func(turn context.Context) {
 							holds(ticket)
 							if readers.Add(1) > 2 {
 								t.Errorf("seed %d: %d readers", seed, readers.Load())
 							}
-							time.Sleep(100 * time.Millisecond)
+							work(turn)
 							readers.Add(-1)
 						}); err != nil {
 							failed(err)

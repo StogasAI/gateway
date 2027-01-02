@@ -93,7 +93,7 @@ func (r *providerRun) resolve(fields map[string]json.RawMessage, arrival policy.
 	input.Pause = r.share.pause
 	input.ReadPDF = func(read func(context.Context)) error {
 		// A client that leaves ends the reader of its file.
-		return r.share.read(func() { read(ctx.request.Context()) })
+		return r.share.read(ctx.request.Context(), read)
 	}
 	input.CompileRequestPolicy = func(raw []byte) (*policy.Request, error) {
 		compiled, err := policy.CompileRequest(raw, r.keyConfig.Claims.OrganizationID, r.credential.EncryptionKeys)

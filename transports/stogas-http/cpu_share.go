@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/inputfiles"
 )
 
 // cpuShare decides which requests prepare at once. One large request keeps a
@@ -32,7 +33,8 @@ import (
 //     every place.
 //   - Within an organization, and between organizations that hardly worked
 //     lately, smaller requests come first and then older ones, so a batch of
-//     large prompts does not hold up the small requests beside it.
+//     large prompts does not hold up the small requests beside it. For a PDF
+//     reader, those organizations come in the order of their last minute's work.
 //
 // A request whose organization runs none of its size or smaller starts at once,
 // beside the places. So the requests of an organization wait for nobody while
@@ -49,17 +51,19 @@ type cpuShare struct {
 	// start at once beside them.
 	places, beside int
 	// readers is how many PDF readers run at once. Each takes a processor, and
-	// up to 1 GiB outside the gateway's own memory.
+	// up to 1 GiB outside the gateway's own memory. All but one of them may run
+	// for longer than shareReadTurn.
 	readers int
 	orgs    map[string]*orgShare
 	// queued are the organizations that have waiting requests.
 	queued map[string]*orgShare
 	// epoch is when a second of work counted as one second (worth).
 	epoch time.Time
-	// working counts the requests that have a place, and reading those of them
-	// whose PDF is being read. waiting and readersWaiting count the requests
-	// that wait for a place and for a PDF reader.
-	working, reading, waiting, readersWaiting int
+	// working counts the requests that have a place, reading those of them whose
+	// PDF is being read, and long those whose reader has run for its turn. waiting
+	// and readersWaiting count the requests that wait for a place and for a PDF
+	// reader.
+	working, reading, long, waiting, readersWaiting int
 	// contended tells running requests without the lock that one waits, or that
 	// more run than there are places.
 	contended atomic.Bool
@@ -77,10 +81,8 @@ type orgShare struct {
 	// shareHalfLife. minute is the same work halved every minute, which tells an
 	// operator who keeps the guest busy. Both are seconds as worth counts them.
 	use, minute float64
-	// working counts the requests of each class that have a place, and reading
-	// those of them whose PDF is being read.
+	// working counts the requests of each class that have a place.
 	working [shareClasses]int
-	reading int
 	// queue holds the waiting requests, the one that comes first in front.
 	queue []*shareTicket
 }
@@ -98,10 +100,11 @@ type shareTicket struct {
 	// since is when the turn or the wait began.
 	since time.Time
 	holds bool
-	// fresh marks a preparation that has had no turn, and reads one that waits
-	// for a PDF reader. ready closes when a waiting request gets its place.
-	fresh, reads bool
-	ready        chan struct{}
+	// fresh marks a preparation that has had no turn, reads one that waits for a
+	// PDF reader, and long one whose PDF takes longer than a turn of the reader.
+	// ready closes when a waiting request gets its place.
+	fresh, reads, long bool
+	ready              chan struct{}
 }
 
 const (
@@ -116,6 +119,9 @@ const (
 	// Someone usually waits for the answer, for which the provider needs seconds
 	// of its own.
 	shareMaxWait = 5 * time.Second
+	// shareReadTurn is how long the last free PDF reader runs, in which it reads
+	// about a hundred pages. Most files have fewer.
+	shareReadTurn = time.Second
 )
 
 func newCPUShare() *cpuShare {
@@ -189,12 +195,27 @@ func (t *shareTicket) pause() error {
 }
 
 // read runs do, which waits for a separate program to read a PDF, once a reader
-// is free. The program works in the request's place.
-func (t *shareTicket) read(do func()) error {
+// is free. The program works in the request's place. After its turn it goes on if
+// another reader is left for short files and no long file waits. Otherwise the
+// context of do ends, and do runs again from the start once a long file has ended.
+// It waits for that as long as one file may take, so the first of them gets its time.
+func (t *shareTicket) read(ctx context.Context, do func(context.Context)) error {
 	if t == nil {
-		do()
+		do(ctx)
 		return nil
 	}
+	if over, err := t.readFor(ctx, shareMaxWait, do); !over {
+		return err
+	}
+	t.long = true
+	defer func() { t.long = false }()
+	_, err := t.readFor(ctx, inputfiles.PDFTime, do)
+	return err
+}
+
+// readFor runs do in the next free reader, for which it waits up to limit, and
+// reports whether its turn was over before do was done.
+func (t *shareTicket) readFor(ctx context.Context, limit time.Duration, do func(context.Context)) (over bool, err error) {
 	c := t.share
 	c.mu.Lock()
 	now := time.Now()
@@ -202,22 +223,43 @@ func (t *shareTicket) read(do func()) error {
 	t.charged(o, now)
 	t.free(o)
 	t.reads = true
-	err := t.wait(o, shareMaxWait)
+	err = t.wait(o, limit)
 	t.reads = false
 	if err != nil {
-		return err
+		return false, err
 	}
-	defer func() {
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	// share.mu guards long, done and over, which the end of the turn reads and sets.
+	long, done := t.long, false
+	turn := time.AfterFunc(shareReadTurn, func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		switch {
+		case long || done:
+		case c.long < c.longReaders() && !c.longWaits():
+			long = true
+			c.long++
+		default:
+			over = true
+			end()
+		}
+	})
+	defer func() {
+		turn.Stop()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		done = true
 		now := time.Now()
 		t.charged(o, now)
-		o.reading--
 		c.reading--
+		if long {
+			c.long--
+		}
 		c.release(now)
 	}()
-	do()
-	return nil
+	do(ctx)
+	return
 }
 
 // leave ends the current preparation and frees its place.
@@ -352,20 +394,23 @@ func (t *shareTicket) wait(o *orgShare, limit time.Duration) error {
 // change of the queues or of the places in use ends with it. Callers hold mu.
 func (c *cpuShare) release(now time.Time) {
 	turn := c.turn(now)
+	_, minute := c.worth(now)
 	for c.working < c.places+c.beside {
 		var next *shareTicket
 		var from *orgShare
 		var least float64
 		for _, o := range c.queued {
-			weight := o.weight(turn)
-			if next != nil && weight > least {
-				continue
-			}
 			t := c.first(o)
 			if t == nil || c.working >= c.places && !(t.fresh && o.runs(t.class) == 0) {
 				continue
 			}
-			if next == nil || weight < least || t.before(next) {
+			weight := o.weight(turn)
+			if t.reads && weight == 0 {
+				// A file that is slow to read does not show in its size.
+				seconds := o.minute / minute
+				weight = turn * seconds / (1 + seconds)
+			}
+			if next == nil || weight < least || weight == least && t.before(next) {
 				next, from, least = t, o, weight
 			}
 		}
@@ -376,8 +421,10 @@ func (c *cpuShare) release(now time.Time) {
 		from.working[next.class]++
 		c.working++
 		if next.reads {
-			from.reading++
 			c.reading++
+			if next.long {
+				c.long++
+			}
 		}
 		if next.fresh {
 			c.stats.addWait(now.Sub(next.since))
@@ -391,17 +438,29 @@ func (c *cpuShare) release(now time.Time) {
 }
 
 // first is the waiting request of o that comes first. One that waits for a PDF
-// reader lets the others pass while it cannot have one. The last free reader is
-// for an organization that has none, so the slow files of one organization do
-// not hold up those of every other.
+// reader lets the others pass while it cannot have one. The last free reader
+// takes no long file, so files that are slow to read hold up the others for one
+// turn at most.
 func (c *cpuShare) first(o *orgShare) *shareTicket {
-	reader := c.reading < c.readers-1 || c.reading < c.readers && o.reading == 0
 	for _, t := range o.queue {
-		if !t.reads || reader {
+		if !t.reads || c.reading < c.readers && (!t.long || c.long < c.longReaders()) {
 			return t
 		}
 	}
 	return nil
+}
+
+// longReaders is how many PDF readers may run for longer than a turn.
+func (c *cpuShare) longReaders() int { return max(1, c.readers-1) }
+
+// longWaits reports whether a file that takes longer than a turn waits for a reader.
+func (c *cpuShare) longWaits() bool {
+	for _, o := range c.queued {
+		if slices.ContainsFunc(o.queue, func(t *shareTicket) bool { return t.reads && t.long }) {
+			return true
+		}
+	}
+	return false
 }
 
 // preceded reports whether a waiting request comes before t, a running request
