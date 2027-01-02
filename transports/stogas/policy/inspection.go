@@ -28,8 +28,8 @@ type Inspection struct {
 	Names []InspectionName `json:"names,omitempty"`
 }
 
-// InspectionName is a name that a source gives catalog records: a selector of a list, whose Kind is
-// empty, or a constant that an expression compares with a field that holds the IDs of records of
+// InspectionName is a name that a source gives catalog records: a selector of a list or of a classifier's model,
+// whose Kind is empty, or a constant that an expression compares with a field that holds the IDs of records of
 // Kind, which Names lists.
 type InspectionName struct {
 	Kind string `json:"kind,omitempty"`
@@ -130,7 +130,8 @@ func sourceNames(source *Source, compiler *celCompiler) []InspectionName {
 	return slices.Compact(names)
 }
 
-// lists yields each list of catalog names in a source and in its rules.
+// lists yields each list of catalog names in a source and in its rules, and the model of each classifier as a list
+// of its own.
 func (s *Source) lists(yield func(*Selectors) bool) {
 	configs := []*Config{s.Config}
 	for _, rule := range s.Rules {
@@ -148,6 +149,13 @@ func (s *Source) lists(yield func(*Selectors) bool) {
 		}
 		if query := config.Routing.Query; query != nil {
 			order(query.OrderBy)
+		}
+		if config.Processing != nil {
+			for _, classifier := range config.Processing.Classification {
+				if classifier.Model != nil {
+					lists = append(lists, &Selectors{entries: []string{classifier.Model.Model}})
+				}
+			}
 		}
 	}
 	// Compiling moves the ordering of a default rule to its policy.

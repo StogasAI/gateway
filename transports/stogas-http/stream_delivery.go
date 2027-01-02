@@ -205,8 +205,8 @@ func (d *streamDelivery) connect(ctx *requestContext) (failure *schemas.BifrostE
 // serve reads the stream to its end and settles the request.
 func (d *streamDelivery) serve(started providerStreamStart, open providerCall[stogas.ProviderStream]) {
 	defer d.proof.Close()
-	defer d.heldMemory.release()
 	defer func() { d.server.finalizeState(d.run, d.call, d.memory) }()
+	defer d.heldMemory.release()
 	defer func() { finishProviderStream(d.run.cancel, d.pending, d.stream) }()
 	defer d.dropParts()
 	// Finish downstream delivery independently of provider teardown. Provider

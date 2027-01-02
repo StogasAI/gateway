@@ -38,7 +38,7 @@ func ValidateRequest(state *State) error {
 	if err != nil {
 		return err
 	}
-	state.Metadata = resolution.RecordedMetadata(sent)
+	state.SentMetadata, state.Metadata = sent, resolution.RecordedMetadata(sent)
 	state.Labels = parseLabels(raw["labels"])
 	if err := resolution.CheckCiphertexts(); err != nil {
 		return err

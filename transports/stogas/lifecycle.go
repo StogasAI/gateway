@@ -136,6 +136,7 @@ func AuthorizeState(ctx *schemas.BifrostContext, caller context.Context, billing
 		Snapshot:                 keyConfig,
 		Prepared:                 state.PreparedCredential,
 		ActiveLimits:             state.Resolution.ActiveLimits(),
+		Uncounted:                state.Uncounted,
 		EncryptionKeys:           encryptionKeys,
 		UpstreamTarget:           billingUpstreamTarget(state.Resolution),
 		RequestLifetime:          state.RequestLifetime,

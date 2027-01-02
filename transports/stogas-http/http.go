@@ -475,9 +475,10 @@ func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, ca
 	}
 }
 
-// finalizeState settles a request that has ended. What it holds until then
-// waits only for the database.
+// finalizeState settles a request that has ended, once the models that classify it have answered. What it
+// holds from then on waits only for the database.
 func (s *Server) finalizeState(run *providerRun, call *schemas.BifrostContext, memory *requestMemoryLease) {
+	run.finishClassification()
 	defer memory.awaitDatabase()()
 	if stogas.FinalizeState(context.WithoutCancel(call), s.runtime.Billing(), run.state) {
 		s.markPaid(run.client, run.state.Authorization.OrganizationID)

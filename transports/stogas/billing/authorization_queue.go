@@ -52,10 +52,11 @@ type authorizationArguments struct {
 	ReservedInputTokens      int64           `json:"reserved_input_tokens"`
 	ReservedOutputTokens     int64           `json:"reserved_output_tokens"`
 	ReservedReasoningTokens  int64           `json:"reserved_reasoning_tokens"`
-	ActiveUntil              time.Time       `json:"active_until"`
-	CredentialsGeneration    int             `json:"credentials_generation"`
-	CachedByok               json.RawMessage `json:"cached_byok"`
-	PolicyVersions           *PolicyVersions `json:"policy_versions"`
+	// ActiveUntil is nil for a request that counts toward no limit of requests (HoldRequest.Uncounted).
+	ActiveUntil           *time.Time      `json:"active_until"`
+	CredentialsGeneration int             `json:"credentials_generation"`
+	CachedByok            json.RawMessage `json:"cached_byok"`
+	PolicyVersions        *PolicyVersions `json:"policy_versions"`
 	// ActiveLimits names the limits for some requests alone that count this one, by the ID of their
 	// policy. The database counts every other limit by itself.
 	ActiveLimits       map[string][]string `json:"active_limits"`

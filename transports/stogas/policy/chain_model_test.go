@@ -417,6 +417,9 @@ func settingsOf(t testing.TB, config *Config) string {
 		slices.Sort(texts)
 		settings["instructions"] = strings.Join(texts, "\n\n")
 	}
+	if classification, ok := settings["classification"].([]Classifier); ok {
+		settings["classification"] = slices.SortedFunc(slices.Values(classification), func(a, b Classifier) int { return cmp.Compare(encode(a), encode(b)) })
+	}
 	var opaque []string
 	for _, entry := range config.ActiveEncryptedSections {
 		opaque = append(opaque, fmt.Sprint(entry.Units.sectionNames(), entry.EncryptionKeyIDs()))
@@ -465,6 +468,28 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	if got, want := active.Instructions(), strings.Join(texts, "\n\n"); got != want {
 		t.Fatalf("%+v: instructions %q, want %q\n%s", request, got, want, describeChain(chain))
 	}
+	var models, asked []string
+	for _, part := range slices.SortedStableFunc(slices.Values(want.parts), func(a, b modelPart) int {
+		return cmp.Or(cmp.Compare(a.policy, b.policy), cmp.Compare(a.rule, b.rule))
+	}) {
+		entries, _ := part.settings["classification"].([]any)
+		for _, entry := range entries {
+			model, _ := entry.(map[string]any)
+			required := !slices.ContainsFunc(slices.Collect(maps.Keys(anyMap(model["metadata"]))), func(key string) bool {
+				pair, set := want.pairs[key]
+				return !set || pair.rule != ""
+			})
+			if text := encode(model); model != nil && !required && !slices.Contains(models, text) {
+				models = append(models, text)
+			}
+		}
+	}
+	for _, model := range active.ModelClassifiers() {
+		asked = append(asked, encode(map[string]any{"model": model.Model, "metadata": model.Metadata}))
+	}
+	if !slices.Equal(asked, models) {
+		t.Fatalf("%+v: models %q, want %q\n%s", request, asked, models, describeChain(chain))
+	}
 	if !slices.Equal(active.ActiveLimits, want.limits) {
 		t.Fatalf("%+v: limits %v, want %v\n%s", request, active.ActiveLimits, want.limits, describeChain(chain))
 	}
@@ -496,6 +521,11 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	}
 }
 
+func anyMap(value any) map[string]any {
+	object, _ := value.(map[string]any)
+	return object
+}
+
 // checkOrigins compares the policy or the rule that each refusal names with the model: the first of
 // the chain whose settings refuse alone, where a policy's own settings stand before its rules. It
 // returns how many refusals it compared.
@@ -505,7 +535,10 @@ func checkOrigins(t testing.TB, rng *rand.Rand, chain []modelPolicy, active *Con
 	alone := make(map[Origin]*Config, len(parts))
 	var filters []Origin
 	for _, part := range parts {
-		alone[at(part)] = plain([]ScopedSource{{Scope: OrganizationScope, Value: compileModel(t, nested(part.settings))}})
+		// A policy cannot require a key that its models set, as a default rule's metadata can.
+		settings := maps.Clone(part.settings)
+		delete(settings, "metadata")
+		alone[at(part)] = plain([]ScopedSource{{Scope: OrganizationScope, Value: compileModel(t, nested(settings))}})
 		if part.settings["routing.filter"] != nil {
 			filters = append(filters, at(part))
 		}
@@ -637,7 +670,7 @@ func TestEveryChainCombinesAsTheModelSays(t *testing.T) {
 		}
 	}
 	// Each kind of place occurred often enough to say something.
-	for _, place := range []string{"named refusal", "required", "default", "report_only", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind"} {
+	for _, place := range []string{"named refusal", "required", "default", "report_only", "include", "exclude", "limit", "conditional limit", "service key", "member key", "request", "credential", "four folders", "three roles", "encrypted", "every key of a kind", "model of a classification"} {
 		if seen[place] < 20 {
 			t.Errorf("only %d chains with %s", seen[place], place)
 		}
@@ -750,6 +783,16 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 		}
 		return out
 	}
+	// asks adds a model to the classification of settings. It sets a key that the policy itself does not require.
+	asks := func(settings map[string]any) {
+		keys := slices.DeleteFunc([]string{"team", "env", "intent"}, func(key string) bool { return anyMap(policy.own["metadata"])[key] != nil })
+		entries := []any{map[string]any{"model": []string{"gpt-6-luna", "claude-haiku-5-5"}[rng.IntN(2)], "metadata": map[string]any{keys[rng.IntN(len(keys))]: []string{"a", "b"}}}}
+		if settings["classification"] != nil {
+			entries = append(entries, "language")
+		}
+		settings["classification"] = entries
+		seen["model of a classification"]++
+	}
 	targets := func() modelTargets {
 		var out modelTargets
 		if !above {
@@ -793,6 +836,9 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 		policy.own["metadata"] = pairs()
 		seen["metadata"]++
 	}
+	if line && rng.IntN(4) == 0 {
+		asks(policy.own)
+	}
 	if line && rng.IntN(6) == 0 {
 		policy.own["routing.fallbackOrder"] = order()
 	}
@@ -825,6 +871,9 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 		if line && !candidate && rule.mode != "report_only" && rng.IntN(3) == 0 &&
 			!slices.ContainsFunc(slices.Collect(maps.Values(policy.rules)), func(other modelRule) bool { return other.settings["routing.fallbackOrder"] != nil }) {
 			rule.settings["routing.fallbackOrder"] = order()
+		}
+		if line && rule.mode != "report_only" && rng.IntN(4) == 0 {
+			asks(rule.settings)
 		}
 		if len(rule.settings) == 0 {
 			rule.settings["routing.filter"] = "provider.id != 'x'"
@@ -956,6 +1005,10 @@ func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
 	for _, choice := range requirementChoices {
 		choices[choice.path] = choice.values
 	}
+	ask := func(key string) any {
+		return map[string]any{"model": "gpt-6-luna", "metadata": map[string]any{key: []string{"a", "b"}}}
+	}
+	choices["classification"] = []any{[]any{"language"}, []any{ask("intent")}, []any{}, []any{ask("tone"), "hidden_characters"}}
 	for path, values := range choices {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()

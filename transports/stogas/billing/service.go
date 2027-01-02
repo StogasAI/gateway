@@ -478,7 +478,10 @@ type HoldRequest struct {
 	Snapshot   *KeyConfigSnapshot
 	Prepared   *PreparedCredential
 	// ActiveLimits names the limits that count this pair because it matches them.
-	ActiveLimits    []policy.LimitMatch
+	ActiveLimits []policy.LimitMatch
+	// Uncounted keeps the request out of every limit of requests and of concurrent requests. It is one that the
+	// gateway sends by itself for a request that counted.
+	Uncounted       bool
 	EncryptionKeys  customerkey.Keys
 	UpstreamTarget  *UpstreamTarget
 	RequestLifetime time.Duration
@@ -670,7 +673,6 @@ func (s *Service) pendingAuthorization(apiKeyHash string, claims *APIKeyClaims, 
 			ReservedInputTokens:      usage.InputTokens,
 			ReservedOutputTokens:     usage.OutputTokens,
 			ReservedReasoningTokens:  usage.ReasoningTokens,
-			ActiveUntil:              expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute),
 			CredentialsGeneration:    request.Snapshot.CredentialsGeneration,
 			CachedByok:               selectionJSON,
 			PolicyVersions:           selectedPolicy.Versions,
@@ -692,6 +694,9 @@ func (s *Service) pendingAuthorization(apiKeyHash string, claims *APIKeyClaims, 
 	}
 	if apiKeyHash != "" {
 		arguments.HashedKey = &apiKeyHash
+	}
+	if !request.Uncounted {
+		arguments.ActiveUntil = new(expiresAt.Add(-holdSettlementExpiryBuffer + time.Minute))
 	}
 	if request.Previous != nil {
 		pending.previous = &request.Previous.holdID

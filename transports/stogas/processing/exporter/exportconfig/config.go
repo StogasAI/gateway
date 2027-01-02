@@ -287,10 +287,10 @@ const shareForms = "a number above 0 and up to 1, such as 0.1, or an object with
 // readShare reads a share of records. An outcome that a destination gets none of stays out of the
 // object.
 func readShare(raw jsontext.Value) (share float64, err error) {
-	if json.Unmarshal(raw, &share) != nil || share <= 0 || share > 1 {
-		return 0, setting.At("", "Use a number above 0 and up to 1")
+	if json.Unmarshal(raw, &share) != nil {
+		share = 0
 	}
-	return share, nil
+	return share, setting.Share(share)
 }
 
 func (s Sample) MarshalJSON() ([]byte, error) {

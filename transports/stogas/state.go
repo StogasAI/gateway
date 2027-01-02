@@ -33,6 +33,10 @@ type State struct {
 	RequestID       string
 	RequestLifetime time.Duration
 	RawAPIKey       string
+	// Uncounted keeps the request out of the limits of requests (billing.HoldRequest).
+	Uncounted bool
+	// SentMetadata is the metadata that the client sent, before that of its policies.
+	SentMetadata map[string]string
 	// MetadataHeader holds the values of the request's metadata header, which body validation
 	// reads with the body's metadata.
 	MetadataHeader []string

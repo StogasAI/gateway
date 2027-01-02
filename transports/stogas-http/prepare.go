@@ -85,6 +85,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, startedA
 	defer func() { ctx.share.leave() }()
 	// A refusal before the plan resolves logs the type and the models that the body asks for.
 	ctx.requestType, ctx.requestedModels, ctx.skippedCandidates = requestTypeOf(ctx.request.URL.Path, fields), stogas.RequestedModels(fields), nil
+	sentPolicy, sentEncryptionKeys := fields["policy"], fields["encryption_keys"]
 	var err error
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
 	if err != nil {
@@ -113,18 +114,18 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, startedA
 	}
 	run := &providerRun{
 		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ctx.share,
-		bodyBytes: len(ctx.body), startedAt: startedAt,
+		bodyBytes: len(ctx.body), startedAt: startedAt, arrival: s.arrival(ctx, credential),
+		sentPolicy: sentPolicy, sentEncryptionKeys: sentEncryptionKeys,
 	}
 	refuse := func(err error) (*providerRun, *refusedRun) {
 		run.releasePlan()
 		return nil, &refusedRun{err: err, keyConfig: keyConfig, answer: func() { s.writeLocalError(ctx, err) }}
 	}
-	arrival := s.arrival(ctx, credential)
-	if err := run.admit(arrival); err != nil {
+	if err := run.admit(run.arrival); err != nil {
 		return refuse(err)
 	}
 	run.finishPreprocessing = s.beginWork(run.share, len(ctx.body))
-	first, err := run.resolve(fields, arrival)
+	first, err := run.resolve(fields, run.arrival)
 	if err != nil {
 		run.finishPreprocessing()
 		run.plan = first
@@ -145,7 +146,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, startedA
 		})
 		return nil, nil
 	}
-	run.state.ClientCountry = arrival.Client.RecordedCountry()
+	run.state.ClientCountry = run.arrival.Client.RecordedCountry()
 	if ctx.dryRun {
 		s.dryRun(ctx, run, first)
 		return nil, nil

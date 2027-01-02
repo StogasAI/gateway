@@ -42,6 +42,11 @@ type requestContext struct {
 	// skippedCandidates are the pairs of the request's run that got no provider call.
 	skippedCandidates []billing.SkippedCandidate
 	admissionCounted  bool
+	// held says that the request got a hold, and so a record of its own.
+	held bool
+	// classifies is set for a request of the gateway's own that has a model classify another one: how that one
+	// arrived, which is how this one counts as arriving.
+	classifies *policy.Arrival
 	// dryRun answers with the provider bodies instead of calling a provider, and records no request.
 	dryRun           bool
 	startedAt        time.Time
@@ -65,6 +70,9 @@ type requestContext struct {
 // is the PROXY header's source, and forwarding headers never set it. Clients
 // of the onion service share its relay's address, so they have none.
 func (s *Server) client(ctx *requestContext) policy.Client {
+	if ctx.classifies != nil {
+		return ctx.classifies.Client
+	}
 	peer, err := netip.ParseAddrPort(ctx.request.RemoteAddr)
 	if err != nil {
 		return policy.Client{}
@@ -83,6 +91,9 @@ func (s *Server) arrival(ctx *requestContext, credential apiCredential) policy.A
 
 // transport names how the client reached the gateway.
 func (ctx *requestContext) transport() string {
+	if ctx.classifies != nil {
+		return ctx.classifies.Transport
+	}
 	if ctx.encrypted != nil {
 		return policy.TransportE2EE
 	}
@@ -96,6 +107,9 @@ func (ctx *requestContext) transport() string {
 // its encrypted session, or the TLS group of its connection. A request over a
 // connection without TLS, which only a local gateway accepts, has none.
 func (ctx *requestContext) keyExchange() string {
+	if ctx.classifies != nil {
+		return ctx.classifies.KeyExchange
+	}
 	if ctx.encrypted != nil {
 		return sessionKeyExchanges[ctx.encrypted.KeyExchange]
 	}

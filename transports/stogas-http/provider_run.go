@@ -2,6 +2,7 @@ package stogashttp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/outcome"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/screening"
@@ -40,6 +42,10 @@ type providerRun struct {
 	bodyBytes           int
 	startedAt           time.Time
 	finishPreprocessing func()
+	// arrival is how the request reached the gateway. The fields that the client sent with its policy and its
+	// encryption keys go along with the requests that classify this one.
+	arrival                        policy.Arrival
+	sentPolicy, sentEncryptionKeys json.RawMessage
 	// share is the request's place in its organization's CPU share.
 	share *shareTicket
 
@@ -73,10 +79,11 @@ type providerPair struct {
 	credential string
 	// waits is where the memory of failed calls keeps the pair.
 	waits pairKey
-	// kept is the cost of what its reply needs of the request, and screened the copy of the request for the
-	// services that check the reply.
-	kept     int64
-	screened *screening.Request
+	// kept is the cost of what its reply needs of the request, screened the copy of the request for the
+	// services that check the reply, and classification what the models that classify the request are asked.
+	kept           int64
+	screened       *screening.Request
+	classification *classification
 	// exports are the destinations of its export: its own, and those of every
 	// earlier pair whose call reached a provider.
 	exports *exportconfig.Config
@@ -203,6 +210,9 @@ func (r *providerRun) prepare(pair *providerPair, resolution *catalog.ResolvedRe
 	if err := r.keepScreened(pair, resolution); err != nil {
 		return err
 	}
+	if err := r.prepareClassification(pair, resolution); err != nil {
+		return err
+	}
 	pair.releaseInput(resolution)
 	return nil
 }
@@ -320,7 +330,7 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 		r.finishPreprocessing = r.server.beginWork(r.share, r.bodyBytes)
 		// No call sends the failed pair's body again.
 		providerutils.SetPreparedRequestBody(r.attempted.ctx, nil)
-		r.attempted.screened = nil
+		r.attempted.screened, r.attempted.classification = nil, nil
 		var resolution *catalog.ResolvedRequest
 		if err = r.client.memory.prepare(r.bodyBytes, 0); err == nil {
 			resolution, err = r.plan.NextPair(failure, cause)
@@ -461,6 +471,7 @@ func (r *providerRun) releasePlan() {
 	r.plan.ReleasePlan()
 	r.plan = nil
 	r.keyConfig = nil
+	r.sentPolicy, r.sentEncryptionKeys = nil, nil
 	r.credential.EncryptionKeys.Clear()
 	r.prepared.Clear()
 	r.prepared = nil
@@ -498,6 +509,7 @@ func (r *providerRun) commit() {
 	if !r.client.responseWait.timedOut() && r.state.ClientStopped().IsZero() {
 		r.server.pairWaits.clear(r.pair.waits.output())
 	}
+	r.classify()
 	r.releasePlan()
 	previous := [...]*providerPair{r.held, r.called, r.attempted}
 	r.held, r.called, r.attempted, r.last, r.lastCtx = r.pair, r.pair, r.pair, nil, nil
@@ -532,7 +544,7 @@ func (r *providerRun) end() (*schemas.BifrostError, *schemas.BifrostContext) {
 		r.retire(p)
 	}
 	r.state.Pair = final.Pair
-	final.screened = nil
+	final.screened, final.classification = nil, nil
 	r.hold()
 	if r.last != nil {
 		return r.last, r.lastCtx

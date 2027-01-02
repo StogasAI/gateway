@@ -41,6 +41,8 @@ type planner struct {
 	ciphertexts []accountCiphertext
 	// reportBudget is what report-only rules spend, so that they never change what the request's policies decide.
 	reportBudget *policy.CELBudget
+	// forClassifier holds what of each policy applies to a request that classifies another one.
+	forClassifier map[*policy.Config]*policy.Config
 }
 
 // planRequest finds the deployments and credentials that can serve a request as one of its models, in the order of its
@@ -335,7 +337,7 @@ func (d *plannedDeployment) routed(values *resolvedPolicyValues, value RequestPo
 	}
 	saved := value
 	active, err := value.Config.Activate(values)
-	value.Config = active
+	value.Config = d.applied(active)
 	// A condition that reads what the deployment does not state excludes only this candidate, as a filter does.
 	if errors.As(err, new(*policy.UnknownConditionError)) {
 		d.keep(d.selection, policyEvaluationError(err, saved))
@@ -356,6 +358,21 @@ func (d *plannedDeployment) routed(values *resolvedPolicyValues, value RequestPo
 		return value, &leftPair{}, nil
 	}
 	return value, leftBy(&d.left.routedOut, value, &origin), nil
+}
+
+// applied returns what of a policy with its matching rules applies to the request. Candidates with one policy share the
+// result too, and so the request's body that it makes.
+func (p *planner) applied(active *policy.Config) *policy.Config {
+	if !p.input.Classifier || active == nil {
+		return active
+	}
+	if p.forClassifier[active] == nil {
+		if p.forClassifier == nil {
+			p.forClassifier = make(map[*policy.Config]*policy.Config)
+		}
+		p.forClassifier[active] = active.ForClassifier()
+	}
+	return p.forClassifier[active]
 }
 
 // exceedsCap leaves out a pair whose policies refuse a request that asks for more than their caps (output.onExceed).

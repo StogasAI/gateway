@@ -27,6 +27,9 @@ type RequestInput struct {
 	// (messagesToResponses).
 	messages        bool
 	messagesContext map[any]any
+	// Classifier marks a request of the gateway's own that has a model classify another one, to which only a part of its
+	// policies applies (policy.Config.ForClassifier).
+	Classifier bool
 	// standardOnly marks a Messages request that sends service_tier standard_only (StandardOnly).
 	standardOnly bool
 	// responseHealing marks a request that turns on the response-healing plugin.

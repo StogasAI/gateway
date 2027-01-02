@@ -38,6 +38,25 @@ func (c *Config) processingParts() []*Processing {
 	return c.ProcessingSources
 }
 
+// orderedParts are the processing sections that apply, in the chain's order. Among processingParts, what rules set and
+// what encryption keys open follows the sections of every policy.
+func (c *Config) orderedParts() []*Processing {
+	parts := c.processingParts()
+	if c == nil || len(c.processingOrigins) != len(parts) {
+		return parts
+	}
+	places := make([]int, len(parts))
+	for i := range places {
+		places[i] = i
+	}
+	slices.SortStableFunc(places, func(a, b int) int { return c.processingOrigins[a].compare(c.processingOrigins[b]) })
+	ordered := make([]*Processing, len(parts))
+	for i, place := range places {
+		ordered[i] = parts[place]
+	}
+	return ordered
+}
+
 // InputCheck names the setting that must read all input text, input.asciiOnly or a redaction
 // that changes or refuses a part of the request, or returns "" when the policy
 // sets neither. Either refuses an attachment that stays opaque. An
@@ -407,7 +426,7 @@ func (c *Config) WithOpened(opened []*Processing) (*Config, error) {
 // reply. Each combines on its own.
 type Processing struct {
 	// Classification keeps an empty list, which replaces the defaults' classifiers.
-	Classification []string             `json:"classification,omitzero"`
+	Classification []Classifier         `json:"classification,omitzero"`
 	Export         *exportconfig.Config `json:"export,omitempty"`
 	// Instructions keeps a value without text, which replaces the defaults' text.
 	Instructions *Instructions `json:"instructions,omitempty"`

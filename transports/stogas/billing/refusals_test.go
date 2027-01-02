@@ -78,7 +78,7 @@ func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
 	}
 	later := func(a *authorizationArguments) {
 		a.RequestID, a.HoldID = recordedHoldID, recordedRequestID
-		a.ExpiresAt, a.AuthorizeBefore, a.ActiveUntil = a.ExpiresAt.Add(time.Second), a.AuthorizeBefore.Add(time.Second), a.ActiveUntil.Add(time.Second)
+		a.ExpiresAt, a.AuthorizeBefore, a.ActiveUntil = a.ExpiresAt.Add(time.Second), a.AuthorizeBefore.Add(time.Second), new(a.ActiveUntil.Add(time.Second))
 	}
 	// Each asks for more in one amount or for less in one, or asks something else.
 	next := map[string]struct {
@@ -106,6 +106,7 @@ func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
 		"another target":         {func(a *authorizationArguments) { a.UpstreamTarget = json.RawMessage(`{"model":"other"}`) }, false},
 		"another limit":          {func(a *authorizationArguments) { a.ActiveLimits = map[string][]string{recordedPolicyID: {"daily"}} }, false},
 		"newer settings":         {func(a *authorizationArguments) { a.CredentialsGeneration++ }, false},
+		"no count of requests":   {func(a *authorizationArguments) { a.ActiveUntil = nil }, false},
 	}
 	answers := map[string]string{
 		"ok": nothing, "organization_busy": nothing, "config_stale": nothing, "params_mismatch": nothing,
@@ -177,6 +178,41 @@ func TestMemoryRepeatsOnlyWhatPostgreSQLWouldRefuse(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A request of the gateway's own gets only the platform rate that clients leave,
+// so PostgreSQL's refusal of one says nothing about a client's request.
+func TestPlatformRateRefusesOwnRequestsAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service, wait := &Service{}, int64(1500)
+		pending := func(name string) *pendingAuthorization {
+			arguments := recordedAuthorizations(t)[name]
+			p := &pendingAuthorization{arguments: *arguments, caller: "api:secret", done: make(chan authorizationOutcome, 1)}
+			var err error
+			if p.kind, err = arguments.kind(); err != nil {
+				t.Fatal(err)
+			}
+			if p.asks, err = arguments.amounts(); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+		refused := func(name string) bool {
+			return len(service.withoutRefusals([]*pendingAuthorization{pending(name)})) == 0
+		}
+		limited := authorizeRow{Result: "platform_rate_limited", WaitMS: &wait}
+		if err := service.judged(pending("uncounted"), limited).refusal; !errors.Is(err, ErrPlatformRateLimit) {
+			t.Fatalf("refusal = %v", err)
+		}
+		if !refused("uncounted") || refused("managed") || service.refusals.get("api:secret", nil, time.Now()) != nil {
+			t.Fatal("the refusal of an own request answers a client's")
+		}
+		// What refuses a client refuses both.
+		service.judged(pending("managed"), limited)
+		if !refused("uncounted") || !refused("managed") {
+			t.Fatal("the refusal of a client's request does not answer every request of the key")
+		}
+	})
 }
 
 // The smallest refused request answers the most others, so it replaces a larger

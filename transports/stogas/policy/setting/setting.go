@@ -218,6 +218,14 @@ func Range(path string, value *int, least, most int) error {
 	return At(path, "Use a whole number from %s to %s", Number(least), Number(most))
 }
 
+// Share refuses what is no share of the requests or records that a setting concerns.
+func Share(share float64) error {
+	if share > 0 && share <= 1 {
+		return nil
+	}
+	return At("", "Use a number above 0 and up to 1")
+}
+
 // Bytes refuses a text that is longer than the setting at path takes.
 func Bytes(path, text string, most int) error {
 	if len(text) <= most {

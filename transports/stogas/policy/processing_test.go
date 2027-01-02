@@ -617,7 +617,7 @@ func shownProcessing(t *testing.T, active *Config) *Config {
 	}
 	processing := &Processing{}
 	processing.TextExtraction, _ = shown["textExtraction"].(TextExtraction)
-	processing.Classification, _ = shown["classification"].([]string)
+	processing.Classification, _ = shown["classification"].([]Classifier)
 	processing.PromptCaching, _ = shown["promptCaching"].(string)
 	processing.Padding, _ = shown["padding"].(string)
 	processing.Export, _ = shown["export"].(*exportconfig.Config)

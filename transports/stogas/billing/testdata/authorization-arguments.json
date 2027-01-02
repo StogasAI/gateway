@@ -341,6 +341,43 @@
 			"node_id": "recorded-node-000000000000000000000000000000000000000000000000000000000000000f",
 			"workload_identity_id": null
 		},
+		"uncounted": {
+			"hashed_key": "recorded-hashed-key",
+			"key_id": "00000000-0000-7000-8000-00000000000a",
+			"dashboard_actor_user_id": null,
+			"dashboard_session_id": null,
+			"request_id": "00000000-0000-7000-8000-00000000000d",
+			"hold_id": "00000000-0000-7000-8000-00000000000e",
+			"provider_key": "chutes",
+			"product_key": "gpt-4o-mini",
+			"estimated_upstream_cost_usd": "0.01",
+			"estimated_input_cost_usd": "0.004",
+			"expires_at": "2026-01-02T03:19:05.678901Z",
+			"hold_params_hash": "bc1c68f202b2d69e6b817d7f98ee408124f34d3f8ad9e37e6ea3442f94b90689440dda8c107d0e3ec4a933e33862193363c9ce12f4ed33b459a0c73b23eb36b7",
+			"upstream_target": null,
+			"encryption_key_id": null,
+			"authorize_before": "2026-01-02T03:04:07.178901Z",
+			"reserved_input_tokens": 600,
+			"reserved_output_tokens": 400,
+			"reserved_reasoning_tokens": 400,
+			"active_until": null,
+			"credentials_generation": 1,
+			"cached_byok": {
+				"mode": "managed",
+				"byokId": null
+			},
+			"policy_versions": [
+				{
+					"scope": "key",
+					"id": "recorded-policy",
+					"revision": 1
+				}
+			],
+			"active_limits": {},
+			"input_text_bytes": 100,
+			"node_id": "recorded-node-000000000000000000000000000000000000000000000000000000000000000f",
+			"workload_identity_id": null
+		},
 		"workload identity": {
 			"hashed_key": null,
 			"key_id": "00000000-0000-7000-8000-00000000000a",
@@ -504,6 +541,9 @@
 			"binding": null
 		},
 		"stored": {
+			"binding": null
+		},
+		"uncounted": {
 			"binding": null
 		},
 		"workload identity": {

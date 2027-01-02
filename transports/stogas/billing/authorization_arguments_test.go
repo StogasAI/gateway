@@ -97,7 +97,7 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 			ReservedInputTokens:      600,
 			ReservedOutputTokens:     400,
 			ReservedReasoningTokens:  400,
-			ActiveUntil:              started.Add(15*time.Minute - holdSettlementExpiryBuffer + time.Minute),
+			ActiveUntil:              new(started.Add(15*time.Minute - holdSettlementExpiryBuffer + time.Minute)),
 			CredentialsGeneration:    1,
 			CachedByok:               cached,
 			PolicyVersions:           &versions,
@@ -144,6 +144,8 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 	workload := base("managed", "")
 	workloadIdentityID := recordedWorkloadID
 	workload.HashedKey, workload.WorkloadIdentityID = nil, &workloadIdentityID
+	uncounted := base("managed", "")
+	uncounted.ActiveUntil = nil
 	return map[string]*authorizationArguments{
 		"managed":           base("managed", ""),
 		"stored":            stored,
@@ -154,6 +156,7 @@ func recordedAuthorizations(t *testing.T) map[string]*authorizationArguments {
 		"matched limit":     withLimit,
 		"dashboard session": dashboard,
 		"workload identity": workload,
+		"uncounted":         uncounted,
 	}
 }
 

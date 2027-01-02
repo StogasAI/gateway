@@ -159,7 +159,7 @@ type sourceBody struct {
 type processingBody struct {
 	TextExtraction TextExtraction          `json:"textExtraction"`
 	Redaction      *redactionconfig.Source `json:"redaction"`
-	Classification []string                `json:"classification"`
+	Classification []Classifier            `json:"classification"`
 	Screening      *screeningconfig.Config `json:"screening"`
 	Instructions   *Instructions           `json:"instructions"`
 	PromptCaching  string                  `json:"promptCaching"`
@@ -347,9 +347,60 @@ func (d *SourceDocument) RoutingSource() (*Source, error) {
 	return source, err
 }
 
-// Compile readable settings. Encrypted sections stay in the document
-// and are opened only when the caller has the required customer key.
+// compile prepares a policy with its rules and limits.
 func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *celCompiler) (*Source, error) {
+	source, err := d.compileSettings(processing, compiler)
+	if err != nil {
+		return nil, err
+	}
+	source.Limits, source.each, err = compileLimits(d.fields["limits"], compiler)
+	if err != nil {
+		return nil, err
+	}
+	for _, limit := range source.Limits {
+		source.targets = source.targets || limit.listed()
+	}
+	source.Rules, err = compileRules(d.rules, processing, compiler)
+	if err != nil {
+		return nil, err
+	}
+	var ordered Permission
+	for _, rule := range source.Rules {
+		source.targets = source.targets || rule.listed()
+		// Rules have no order and a request can match several, so one rule at most sets each of what
+		// decides the order of candidates, and the default metadata.
+		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder | permissionMetadata)
+		if again := orders & ordered; again != 0 {
+			name := again.sectionNames()[0]
+			return nil, setting.At("rules."+rule.Name+"."+name, "Only one rule can set %s", name)
+		}
+		ordered |= orders
+		if orders&permissionAffinity != 0 {
+			source.defaultAffinity = rule.Value.takeAffinity(rule.Name)
+		}
+		if orders&permissionSort != 0 {
+			source.defaultOrdering = rule.Value.takeOrdering(rule.Name)
+		}
+		if orders&permissionMetadata != 0 {
+			source.defaultMetadata = rule.Value.takeMetadata(rule.Name)
+		}
+	}
+	if err := source.checkMetadata(); err != nil {
+		return nil, err
+	}
+	if compiler.prepare {
+		// A stored policy that only a combined view shows passed these checks
+		// when it was saved.
+		if err := source.checkSections(); err != nil {
+			return nil, err
+		}
+	}
+	return source, nil
+}
+
+// compileSettings compiles the readable settings that a policy or a rule states itself. Encrypted sections stay
+// in the document and are opened only when the caller has the required customer key.
+func (d *SourceDocument) compileSettings(processing map[[64]byte]*Processing, compiler *celCompiler) (*Source, error) {
 	var err error
 	fields := make(map[string]json.RawMessage, len(d.fields))
 	for name, value := range d.fields {
@@ -409,48 +460,6 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 			if processing != nil {
 				processing[identity] = config.Processing
 			}
-		}
-	}
-	source.Limits, source.each, err = compileLimits(doc.Limits, compiler)
-	if err != nil {
-		return nil, err
-	}
-	for _, limit := range source.Limits {
-		source.targets = source.targets || limit.listed()
-	}
-	source.Rules, err = compileRules(d.rules, processing, compiler)
-	if err != nil {
-		return nil, err
-	}
-	var ordered Permission
-	for _, rule := range source.Rules {
-		source.targets = source.targets || rule.listed()
-		// Rules have no order and a request can match several, so one rule at most sets each of what
-		// decides the order of candidates, and the default metadata.
-		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder | permissionMetadata)
-		if again := orders & ordered; again != 0 {
-			name := again.sectionNames()[0]
-			return nil, setting.At("rules."+rule.Name+"."+name, "Only one rule can set %s", name)
-		}
-		ordered |= orders
-		if orders&permissionAffinity != 0 {
-			source.defaultAffinity = rule.Value.takeAffinity(rule.Name)
-		}
-		if orders&permissionSort != 0 {
-			source.defaultOrdering = rule.Value.takeOrdering(rule.Name)
-		}
-		if orders&permissionMetadata != 0 {
-			source.defaultMetadata = rule.Value.takeMetadata(rule.Name)
-		}
-	}
-	if err := source.checkMetadata(); err != nil {
-		return nil, err
-	}
-	if compiler.prepare {
-		// A stored policy that only a combined view shows passed these checks
-		// when it was saved.
-		if err := source.checkSections(); err != nil {
-			return nil, err
 		}
 	}
 	return source, nil

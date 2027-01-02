@@ -2,7 +2,6 @@ package stogas
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
@@ -41,7 +40,7 @@ func classificationJSON(t *testing.T, state *State) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Replace(string(encoded), `,"duration_us":0`, "", 1)
+	return string(encoded)
 }
 
 // A streamed reply is classified as it arrives, with a run of hidden characters that spans two

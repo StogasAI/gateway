@@ -40,13 +40,23 @@ type ResponseHealingMetrics struct {
 	DurationUS uint32 `json:"duration_us"`
 }
 
-// ClassificationMetrics holds the result of each classifier that the request's policy runs, and
-// the time that the classifiers took: on the input before the first provider call, and on the
-// output as it arrived and once it ended.
+// ClassificationMetrics holds the result of each classifier of the gateway's own that the request's
+// policy runs, and the time that they took: on the input before the first provider call, and on the
+// output as it arrived and once it ended. What models answered stands in the record's metadata, and
+// Requests are the gateway's requests to them.
 type ClassificationMetrics struct {
 	Language         *LanguageMetrics         `json:"language,omitempty"`
 	HiddenCharacters *HiddenCharactersMetrics `json:"hidden_characters,omitempty"`
-	DurationUS       uint32                   `json:"duration_us"`
+	Requests         []ClassifierRequest      `json:"requests,omitempty"`
+	DurationUS       uint32                   `json:"duration_us,omitempty"`
+}
+
+// ClassifierRequest is a request with which the gateway had a model classify the record's request. ID names
+// its own record, and is empty for one that was refused before it had a hold. Error says why it gave no value
+// for some key: the code of its error, or InvalidAnswer.
+type ClassifierRequest struct {
+	ID    string `json:"id,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // LanguageMetrics names the language of the newest user message that holds prose and of the
@@ -93,7 +103,8 @@ type ScreeningFailure struct {
 	Status int    `json:"status,omitempty"`
 }
 
-// InvalidAnswer is an answer that says neither yes nor no.
+// InvalidAnswer is an answer of a screening service that says neither yes nor no, and one of a classifier's
+// model without a listed value for each key.
 const InvalidAnswer = "invalid_response"
 
 // RedactionMetrics counts the values that redaction replaced in the request and in the

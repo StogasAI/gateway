@@ -137,6 +137,7 @@ func (s *Server) publicRequests(next requestHandler) requestHandler {
 // An encrypted answer begins now. Before the hold its first record would wait for
 // the network among what strangers get, and hold up the request of a new client.
 func (s *Server) markHeld(ctx *requestContext, organization string) {
+	ctx.held = true
 	conn := ingressConn(ctx.request.Context())
 	if ctx.response != nil && !ctx.response.paid.Swap(true) {
 		s.clientSockets.hold(conn)

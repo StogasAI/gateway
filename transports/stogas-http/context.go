@@ -97,6 +97,7 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	state.ReportOnlyRules = resolution.ReportOnlyRules()
 	state.StartedAt = startedAt
 	state.RequestLifetime = billing.GatewayRequestLifetime
+	state.Uncounted = ctx.classifies != nil
 	if ctx.memory != nil {
 		state.KeepMemory = ctx.memory.keep
 	}

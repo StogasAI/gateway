@@ -124,8 +124,13 @@ func compileRule(name string, document ruleDocument, processing map[[64]byte]*Pr
 	if rule.ReportOnly && document.source.ownSections()&^reportSettings != 0 {
 		return rule, configError(`A rule with "mode": "report_only" can set only "access" | "routing.nodes" | "routing.filter" | "routing.dropParameters"`)
 	}
-	if rule.Value, err = document.source.compile(processing, compiler); err != nil {
+	if rule.Value, err = document.source.compileSettings(processing, compiler); err != nil {
 		return rule, err
+	}
+	if compiler.prepare {
+		if err := rule.Value.checkSections(); err != nil {
+			return rule, err
+		}
 	}
 	// Every default ordering of a chain applies to every request and candidate, and composition
 	// places each without reading rules; sort expressions can read request fields instead. The

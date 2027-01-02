@@ -68,7 +68,7 @@ func (r *providerRun) resolve(fields map[string]json.RawMessage, arrival policy.
 	ctx, planned := r.client, planning{run: r}
 	input := routingInput(r.keyConfig, r.startedAt)
 	input.Body, input.Fields = ctx.body, fields
-	input.Path, input.Arrival = ctx.request.URL.Path, arrival
+	input.Path, input.Arrival, input.Classifier = ctx.request.URL.Path, arrival, ctx.classifies != nil
 	if isMessagesRequest(ctx.request) {
 		input.AnthropicBeta = catalog.Betas(ctx.request.Header.Values("anthropic-beta"))
 	}

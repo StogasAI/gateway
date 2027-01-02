@@ -16,21 +16,7 @@ type Instructions struct {
 // Instructions returns the text that the policies add to a request, or "" where none adds any. The texts stand in
 // the chain's order, so the organization's comes first.
 func (c *Config) Instructions() string {
-	parts := c.processingParts()
-	// What rules set and what encryption keys open follows the sections of every policy.
-	if c != nil && len(c.processingOrigins) == len(parts) {
-		places := make([]int, len(parts))
-		for i := range places {
-			places[i] = i
-		}
-		slices.SortStableFunc(places, func(a, b int) int { return c.processingOrigins[a].compare(c.processingOrigins[b]) })
-		ordered := make([]*Processing, len(parts))
-		for i, place := range places {
-			ordered[i] = parts[place]
-		}
-		parts = ordered
-	}
-	if instructions := combineInstructions(parts); instructions != nil {
+	if instructions := combineInstructions(c.orderedParts()); instructions != nil {
 		return instructions.Text
 	}
 	return ""

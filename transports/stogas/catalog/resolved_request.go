@@ -109,6 +109,8 @@ type ResolvedRequest struct {
 	classifiers   []string
 	inputLanguage string
 	inputHidden   int
+	// modelClassifiers are the models that the pair's policy asks to classify the request.
+	modelClassifiers []*policy.ModelClassifier
 	// clock adds up the time that the processing of the request's content takes, which every pair shares.
 	clock     *processing.Clock
 	responses *openaiprovider.OpenAIResponsesRequest
@@ -165,7 +167,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.padding = config.Padding()
 		r.retries = config.Routing.Retries
 		r.promptCaching = config.PromptCaching()
-		r.classifiers = config.Classification()
+		r.classifiers, r.modelClassifiers = config.Classification(), config.ModelClassifiers()
 		r.metadata = config.PolicyMetadata()
 	}
 }
@@ -373,6 +375,21 @@ func (r *ResolvedRequest) InputClassification() (language string, hidden int) {
 		return "", 0
 	}
 	return r.inputLanguage, r.inputHidden
+}
+
+// ModelClassifiers are the models that the pair's policy asks to classify the request, in the order in which their
+// answers count.
+func (r *ResolvedRequest) ModelClassifiers() []*policy.ModelClassifier {
+	if r == nil {
+		return nil
+	}
+	return r.modelClassifiers
+}
+
+// ClassifiedMetadata is the metadata of the request's record with the answers of models that classified it
+// (policy.PolicyMetadata.Classify).
+func (r *ResolvedRequest) ClassifiedMetadata(recorded map[string]string, answers []map[string]string) map[string]string {
+	return r.metadata.Classify(recorded, answers)
 }
 
 // ProcessingClock adds up the time that the processing of the request's content takes, for every pair.

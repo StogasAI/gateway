@@ -30,6 +30,9 @@ func MetadataText(text string) bool {
 	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool { return r < ' ' })
 }
 
+// errPrototype refuses the one name that a JavaScript object, in which the dashboard holds a policy, cannot hold.
+var errPrototype = setting.At("", `Use another name than "__proto__"`)
+
 func (m Metadata) validate() error {
 	if m != nil && len(m) == 0 {
 		return setting.At("", "Add at least one pair")
@@ -38,23 +41,29 @@ func (m Metadata) validate() error {
 		return setting.At("", "Use at most %d pairs", MaxMetadataPairs)
 	}
 	for _, key := range slices.Sorted(maps.Keys(m)) {
-		switch value := m[key]; {
+		switch {
 		case key == "":
 			return setting.At("", "Give each pair a key")
 		case key == "__proto__":
-			// The one name that a JavaScript object, in which the dashboard holds a policy, cannot hold.
-			return setting.At("", `Use another name than "__proto__"`)
+			return errPrototype
 		case !MetadataText(key):
 			return setting.At(key, "Remove line breaks and other control characters from the key")
 		case len(key) > MaxMetadataKeyBytes:
 			return setting.At(key, "Use a key of at most %d bytes", MaxMetadataKeyBytes)
-		case !MetadataText(value):
-			return setting.At(key, "Remove line breaks and other control characters")
-		case len(value) > maxPolicyMetadataValueBytes:
-			return setting.Bytes(key, value, maxPolicyMetadataValueBytes)
+		}
+		if err := metadataValue(m[key]); err != nil {
+			return setting.Within(key, err)
 		}
 	}
 	return nil
+}
+
+// metadataValue checks a value that a policy gives a key, itself or through a model of its classification.
+func metadataValue(value string) error {
+	if !MetadataText(value) {
+		return setting.At("", "Remove line breaks and other control characters")
+	}
+	return setting.Bytes("", value, maxPolicyMetadataValueBytes)
 }
 
 // metadataRule is a default rule's metadata, which composition places as it places a default ordering.
@@ -75,10 +84,33 @@ func (s *Source) setsMetadata() bool {
 	return s.settings&permissionMetadata != 0 || s.defaultMetadata != nil
 }
 
-// checkMetadata bounds the pairs of the policy and of its default rule together.
+// checkMetadata bounds what the policy, its rules and the models of their classification put into the metadata of one
+// record together.
 func (s *Source) checkMetadata() error {
-	if rule := s.defaultMetadata; rule != nil && len(s.Config.Metadata)+len(rule.pairs) > MaxMetadataPairs {
-		return configError("A policy has at most %d pairs of metadata, counting its rules", MaxMetadataPairs)
+	keys := make(map[string]bool, len(s.Config.Metadata))
+	for key := range s.Config.Metadata {
+		keys[key] = true
+	}
+	if rule := s.defaultMetadata; rule != nil {
+		for key := range rule.pairs {
+			keys[key] = true
+		}
+	}
+	models := 0
+	for place, model := range s.modelClassifiers() {
+		for _, key := range slices.Sorted(maps.Keys(model.Metadata)) {
+			if _, required := s.Config.Metadata[key]; required {
+				return setting.At(place+".metadata."+key, `"metadata" already sets this key`)
+			}
+			keys[key] = true
+		}
+		models++
+	}
+	if models > MaxModelClassifiers {
+		return configError("A policy can use at most %d models in its classification, counting its rules", MaxModelClassifiers)
+	}
+	if len(keys) > MaxMetadataPairs {
+		return configError("A policy can set at most %d keys of metadata, counting its rules and its classification", MaxMetadataPairs)
 	}
 	return nil
 }
@@ -134,6 +166,34 @@ func (m PolicyMetadata) Record(sent map[string]string) map[string]string {
 		recorded[key] = pair.value
 	}
 	return recorded
+}
+
+// requires reports whether policies require a value for every key that a model sets, so that no record would keep its
+// answer.
+func (m PolicyMetadata) requires(model *ModelClassifier) bool {
+	for key := range model.Metadata {
+		if _, set := m.required[key]; !set {
+			return false
+		}
+	}
+	return true
+}
+
+// Classify adds to the metadata of a request's record what models answered about the request, in the order of
+// ModelClassifiers. An answer replaces what the request sent and a default, but not what a policy requires, and the
+// first answer for a key holds. The recorded pairs stay unchanged.
+func (m PolicyMetadata) Classify(recorded map[string]string, answers []map[string]string) map[string]string {
+	classified := maps.Clone(recorded)
+	if classified == nil {
+		classified = map[string]string{}
+	}
+	for _, answer := range slices.Backward(answers) {
+		maps.Copy(classified, answer)
+	}
+	for key, pair := range m.required {
+		classified[key] = pair.value
+	}
+	return classified
 }
 
 // bytes estimates what the pairs of a composition take beside their texts, which the policies own.

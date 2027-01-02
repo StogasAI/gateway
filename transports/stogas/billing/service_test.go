@@ -631,6 +631,12 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		event.Metadata[quotes(MaxMetadataKeyBytes-2)+fmt.Sprintf("%02d", i)] = quotes(MaxMetadataValueBytes)
 	}
 	event.Metadata = largestPolicyMetadata(t, quotes).Record(event.Metadata)
+	// The organization, the folders, the key and the request itself can have models classify it.
+	for range (policy.MaxFolderSources + 3) * policy.MaxModelClassifiers {
+		event.Processing.Classification.Requests = append(event.Processing.Classification.Requests, processing.ClassifierRequest{
+			ID: uuid.NewString(), Error: strings.Repeat("e", outcome.MaxCodeBytes),
+		})
+	}
 	// Every saved policy that a request can have, and the request's own, each as long as a saved one.
 	for range policy.MaxSources + 1 {
 		*event.PolicyVersions = append(*event.PolicyVersions, LoggedPolicyVersion{

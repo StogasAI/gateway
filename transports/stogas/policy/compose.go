@@ -162,6 +162,9 @@ func (s ScopedSource) Fits() error {
 	if !inLine && source.setsMetadata() {
 		return configError("The policy of a %s cannot set metadata", scope)
 	}
+	if !inLine && source.asksModel() {
+		return configError("The policy of a %s cannot use a model in its classification", scope)
+	}
 	// The nearest default of a setting applies, which needs one line of policies. Someone can
 	// hold several roles, and none of them is nearer than another.
 	if !inLine && source.holdsDefault() {

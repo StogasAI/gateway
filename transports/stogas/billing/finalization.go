@@ -249,15 +249,20 @@ func (f *finalizationState) forget(authorization *Authorization) {
 	}
 }
 
+// maxFinishedRequests is how many finished requests an authorization names at most, as
+// check_finished_request_ids allows. A finished request waits for its settlement, and before that up to
+// 30 seconds for models that classify it.
+const maxFinishedRequests = 1000
+
 // finishedRequests returns the organization's last finished requests, which
-// do not count against its concurrency limits, as many as one settlement call
-// takes. When more wait, settlement is behind, and the older ones still count.
+// do not count against its concurrency limits. Of more than maxFinishedRequests,
+// the older ones still count.
 func (f *finalizationState) finishedRequests(organizationID string) []uuid.UUID {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	finished := f.finished[organizationID]
 	// A nil slice would reach PostgreSQL as null.
-	return append([]uuid.UUID{}, finished[max(0, len(finished)-settlementMaxLogs):]...)
+	return append([]uuid.UUID{}, finished[max(0, len(finished)-maxFinishedRequests):]...)
 }
 
 // settleRejections stores rejections through settlement and reports which ones

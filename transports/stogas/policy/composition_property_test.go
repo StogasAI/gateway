@@ -299,7 +299,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"export":                        {"candidate", "step", "union of destinations"},
 		"screening":                     {"candidate", "step", "union of services, which must all allow"},
 		"promptCaching":                 {"candidate", "step", "the strongest mode: 12h, then 1h, then 5m, then off"},
-		"classification":                {"candidate", "step", "union of classifiers"},
+		"classification":                {"candidate", "step", "union of classifiers and models, the broadest policy's first"},
 		"routing.filter":                {"candidate", "restriction", "every filter must match"},
 		"routing.nodes":                 {"candidate", "restriction", "every policy's allow list applies and deny lists join"},
 		"routing.retries":               {"candidate", "restriction", "minimum"},

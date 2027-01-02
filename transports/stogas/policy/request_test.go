@@ -242,6 +242,8 @@ func TestRequestPolicyRefusesNamesOfOtherKinds(t *testing.T) {
 		`{"routing":{"sort":[{"by":"model.id"},{"order":["provider:aws","aws-nova-3"]}]}}`:       `"aws-nova-3" is a deployment, not a model. Use "deployment:aws-nova-3"`,
 		`{"rules":{"r":{"when":"true","routing":{"nodes":{"deny":["azure/gpt-5.6-sol"]}}}}}`:     `"azure" is a provider, not an author. Use "provider:azure gpt-5.6-sol"`,
 		`{"routing":{"nodes":{"deny":["claude"]}},` + encrypted + `}`:                            group,
+		`{"classification":["language",{"model":"claude","metadata":{"a":["b","c"]}}]}`:          group,
+		`{"classification":[{"model":"opus-latest","metadata":{"a":["claude","aws"]}}]}`:         "",
 		`{"routing":{"nodes":{"allow":["opus-latest","deployment:aws-nova-3","group:claude"]}}}`: "",
 		`{"routing":{"nodes":{"deny":["claude-opus-9","group:claude-opus-9"]}}}`:                 "",
 		`{"routing":{"filter":"provider.id == 'aws'"}}`:                                          "",

@@ -65,12 +65,14 @@ func (s *Service) rememberCaller(caller string, err error) {
 
 // judged is PostgreSQL's answer to an authorization. A refusal that another
 // deployment and credential pair can pass, such as a limit's or the balance's,
-// is repeated only to requests like the refused one that ask for as much.
+// is repeated only to requests like the refused one that ask for as much. So is
+// the platform rate's to a request of the gateway's own, which gets only what
+// clients leave.
 func (s *Service) judged(p *pendingAuthorization, row authorizeRow) authorizationOutcome {
 	err := authorizationResultError(row.Result, row.WaitMS, refusedBy(row.Result, row.RefusingID, row.LimitName, row.LimitEach),
 		limitUse{derefString(row.LimitUsed), derefString(row.LimitMaximum)})
 	if databaseRefusals[row.Result] != nil {
-		if PairRefused(err) {
+		if PairRefused(err) || p.arguments.ActiveUntil == nil && errors.Is(err, ErrPlatformRateLimit) {
 			s.refusals.record(p.kind, p.asks, err, refusalHoldBack, time.Now())
 		} else {
 			s.rememberCaller(p.caller, err)
@@ -85,7 +87,10 @@ func (s *Service) judged(p *pendingAuthorization, row authorizeRow) authorizatio
 func (a *authorizationArguments) kind() (string, error) {
 	alike := *a
 	alike.RequestID, alike.HoldID, alike.ProductKey, alike.HoldParamsHash = "", "", "", ""
-	alike.ExpiresAt, alike.AuthorizeBefore, alike.ActiveUntil = time.Time{}, time.Time{}, time.Time{}
+	alike.ExpiresAt, alike.AuthorizeBefore = time.Time{}, time.Time{}
+	if alike.ActiveUntil != nil {
+		alike.ActiveUntil = &time.Time{}
+	}
 	alike.EstimatedUpstreamCostUSD, alike.EstimatedInputCostUSD, alike.InputTextBytes = "", "", 0
 	alike.ReservedInputTokens, alike.ReservedOutputTokens, alike.ReservedReasoningTokens = 0, 0, 0
 	encoded, err := json.Marshal(&alike)

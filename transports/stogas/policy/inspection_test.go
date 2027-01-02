@@ -919,8 +919,10 @@ func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 		},
 		"rules":{
 			"cheap":{"when":"author.id == 'openai' || 'deepseek' in model.originAuthorIds && !('glm-5' in model.baseModelIds)","routing":{"nodes":{"deny":["azure-gpt-5.5"]}}},
-			"order":{"mode":"default","routing":{"sort":[{"order":["group:claude"]}]}}
-		}
+			"order":{"mode":"default","routing":{"sort":[{"order":["group:claude"]}]}},
+			"sorted":{"when":"request.interface == 'messages'","classification":[{"model":"gemini-3.5-flash-lite","metadata":{"intent":["bug","other"]}}]}
+		},
+		"classification":["language",{"model":"author:google gpt-6-luna","metadata":{"team":["sales","support"]}}]
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -928,7 +930,9 @@ func TestInspectSourceListsTheCatalogNamesThatItUses(t *testing.T) {
 	// An entry of a list is a selector, which states its own kinds.
 	want := []InspectionName{
 		{"", "anthropic/claude-sonnet-5-5"},
+		{"", "author:google gpt-6-luna"},
 		{"", "azure-gpt-5.5"},
+		{"", "gemini-3.5-flash-lite"},
 		{"", "gpt-5.5"},
 		{"", "group:claude"},
 		{"", "group:gpt-image"},
