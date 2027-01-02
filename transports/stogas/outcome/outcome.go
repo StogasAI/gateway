@@ -29,7 +29,7 @@ const (
 	// The provider refused the account behind the credential.
 	AuthenticationError Outcome = "authentication_error"
 	PermissionError     Outcome = "permission_error"
-	OverBudget          Outcome = "over_budget"
+	QuotaExceeded       Outcome = "quota_exceeded"
 	RateLimited         Outcome = "rate_limited"
 
 	// The provider does not serve the model here, or to nobody any more.
@@ -54,7 +54,7 @@ const (
 // access, its credit or its rate limit, which another account of the deployment can pass.
 func (o Outcome) Account() bool {
 	switch o {
-	case AuthenticationError, PermissionError, OverBudget, RateLimited:
+	case AuthenticationError, PermissionError, QuotaExceeded, RateLimited:
 		return true
 	}
 	return false
@@ -100,7 +100,7 @@ func Of(failure *schemas.BifrostError) Outcome {
 			continue
 		}
 		if outcome == RateLimited && failure.StatusCode != nil && *failure.StatusCode == http.StatusPaymentRequired {
-			return OverBudget
+			return QuotaExceeded
 		}
 		return outcome
 	}
@@ -148,7 +148,7 @@ func ofStatus(status int, param string) Outcome {
 	case http.StatusUnauthorized:
 		return AuthenticationError
 	case http.StatusPaymentRequired:
-		return OverBudget
+		return QuotaExceeded
 	case http.StatusForbidden:
 		return PermissionError
 	case http.StatusNotFound:
@@ -204,7 +204,7 @@ var names = index(map[Outcome][]string{
 		// AWS, as a 400, a 403 and a 404.
 		"NotAuthorized", "AccessDeniedException", "FTUFormNotFilled",
 	},
-	OverBudget: {
+	QuotaExceeded: {
 		"billing_error", "insufficient_quota", "billing_disabled",
 		// Anthropic's monthly spend cap, a 429 that no wait passes before the next month.
 		"enforced_spend_limit_reached",
@@ -289,14 +289,14 @@ var sayings = []struct {
 }{
 	// The account refuses rather than the request. Anthropic's spend limits, of its own or of the
 	// account's owner: https://platform.claude.com/docs/en/api/rate-limits#setting-your-own-spend-limit
-	{"you have reached your ", "api usage limits", OverBudget},
-	{"your credit balance is too low", "", OverBudget},
+	{"you have reached your ", "api usage limits", QuotaExceeded},
+	{"your credit balance is too low", "", QuotaExceeded},
 	// Google AI Studio, as the 429 of a rate limit, for the cap that a project or its billing account
 	// has for a month: https://aistudio.google.com/docs/billing#spend-caps
-	{"your project has exceeded its monthly spending cap", "", OverBudget},
-	{"your billing account has exceeded its monthly spending cap", "", OverBudget},
+	{"your project has exceeded its monthly spending cap", "", QuotaExceeded},
+	{"your billing account has exceeded its monthly spending cap", "", QuotaExceeded},
 	// The same, for a model that the project's plan leaves out, which no wait brings back.
-	{"you exceeded your current quota", "limit: 0,", OverBudget},
+	{"you exceeded your current quota", "limit: 0,", QuotaExceeded},
 	{"inference_geo ", " is not allowed for this workspace", PermissionError},
 	// Bedrock, as a 400, for an account that AWS blocked from every model.
 	{"error 002: access to bedrock models is not allowed for this account", "", PermissionError},

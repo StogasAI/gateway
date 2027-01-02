@@ -97,7 +97,7 @@ func TestEveryRecordedRefusalIsRead(t *testing.T) {
 	other := func(name string, status int) Outcome {
 		switch {
 		case name == "anthropic/monthly-spend-cap: message", status == http.StatusPaymentRequired:
-			return OverBudget
+			return QuotaExceeded
 		case name == "google-ai-studio/rejected-key: no key",
 			name == "google-cloud/generate-content-storage-files: a file of the Gemini Developer API":
 			return PermissionError
@@ -106,7 +106,7 @@ func TestEveryRecordedRefusalIsRead(t *testing.T) {
 		// A project without billing has no quota for some models. Google refuses a tool that such a project lacks
 		// in the words of a rate limit, and so does OpenAI on Google Cloud a project that it has not approved.
 		case strings.HasPrefix(name, "google-ai-studio/generate-content-free-tier: Gemini 4 "):
-			return OverBudget
+			return QuotaExceeded
 		case strings.HasPrefix(name, "google-ai-studio/generate-content-free-tier: "),
 			strings.HasPrefix(name, "google-ai-studio/generate-content-daily-limit: "),
 			strings.HasPrefix(name, "google-cloud/openai-responses-access: "):
@@ -175,7 +175,7 @@ func TestReadTakesTheInnermostErrorOfEveryForm(t *testing.T) {
 		"google-ai-studio/rejected-key: an unknown key": {
 			AuthenticationError, 400, "API key not valid. Please pass a valid API key.", "API_KEY_INVALID", "INVALID_ARGUMENT", ""},
 		"google-ai-studio/depleted-credits: a stream": {
-			OverBudget, 402, "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay.",
+			QuotaExceeded, 402, "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits. See your progress at https://aistudio.google.com/billing. For billing questions, contact Cloud Billing support. Learn more at https://aistudio.google.com/docs/billing#prepay.",
 			"", "RESOURCE_EXHAUSTED", ""},
 		"google-ai-studio/count-tokens-files: file of another project": {
 			InvalidRequest, 403, "You do not have permission to access the File abc-123 or it may not exist.", "", "PERMISSION_DENIED", ""},
@@ -241,7 +241,7 @@ func TestReadKnowsTheDocumentedErrors(t *testing.T) {
 		// https://docs.cloud.google.com/apis/design/errors
 		"Google's disabled billing": {403, nil,
 			`{"error":{"code":403,"message":"This API method requires billing to be enabled.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.Help"},{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"BILLING_DISABLED"}]}}`,
-			reading{OverBudget, 403, "This API method requires billing to be enabled.", "BILLING_DISABLED", "PERMISSION_DENIED", ""}},
+			reading{QuotaExceeded, 403, "This API method requires billing to be enabled.", "BILLING_DISABLED", "PERMISSION_DENIED", ""}},
 		"AWS names the error in a header": {403, map[string]string{"X-Amzn-Errortype": "UnrecognizedClientException:http://internal.amazon.com/coral/com.amazon.coral.service/"},
 			`{"message":"The security token included in the request is invalid."}`,
 			reading{AuthenticationError, 403, "The security token included in the request is invalid.", "", "UnrecognizedClientException", ""}},

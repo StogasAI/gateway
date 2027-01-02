@@ -30,7 +30,7 @@ var answers = map[Outcome]Answer{
 
 	AuthenticationError: {http.StatusFailedDependency, "upstream_error", "upstream_authentication_failed", "The provider rejected the credential."},
 	PermissionError:     {http.StatusFailedDependency, "upstream_error", "upstream_access_denied", "The provider credential does not have access to the model."},
-	OverBudget:          {http.StatusFailedDependency, "upstream_error", "upstream_quota_exceeded", "The provider account exceeded its quota."},
+	QuotaExceeded:       {http.StatusFailedDependency, "upstream_error", "upstream_quota_exceeded", "The provider account exceeded its quota."},
 	RateLimited:         {http.StatusTooManyRequests, "rate_limit_error", "upstream_rate_limit_error", "The provider's rate limit was exceeded."},
 
 	ModelUnavailable: {http.StatusNotFound, "invalid_request_error", "model_not_found", "The provider could not find the requested model."},

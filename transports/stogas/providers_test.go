@@ -460,7 +460,7 @@ func TestAStreamsOwnErrorSaysWhatFailed(t *testing.T) {
 			outcome.ProviderOverloaded, "server_is_overloaded", "Our servers are overloaded."},
 		{schemas.Azure, schemas.Azure, true, []string{created}, []string{added, text},
 			`{"type":"error","sequence_number":3,"code":"insufficient_quota","message":"You exceeded your quota.","param":null}`,
-			outcome.OverBudget, "insufficient_quota", "You exceeded your quota."},
+			outcome.QuotaExceeded, "insufficient_quota", "You exceeded your quota."},
 		{schemas.Anthropic, schemas.Anthropic, false, []string{claude}, []string{block, delta},
 			`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_1"}`,
 			outcome.ProviderOverloaded, "overloaded_error", "Overloaded"},

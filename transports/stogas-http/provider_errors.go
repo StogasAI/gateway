@@ -76,7 +76,7 @@ func failureAnswer(failure *schemas.BifrostError, use providerMessageUse) (outco
 		}
 		// A provider that does not serve the account's region refuses the account.
 		return accountAnswer(outcome.PermissionError.Answer(), failure.Error.Message, use), ""
-	case outcome.AuthenticationError, outcome.PermissionError, outcome.OverBudget, outcome.RateLimited:
+	case outcome.AuthenticationError, outcome.PermissionError, outcome.QuotaExceeded, outcome.RateLimited:
 		return accountAnswer(answer, failure.Error.Message, use), ""
 	case outcome.ProviderUnavailable, outcome.ProviderOverloaded, outcome.ProviderError:
 		if status >= http.StatusInternalServerError {

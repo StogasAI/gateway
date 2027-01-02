@@ -24,7 +24,7 @@ func TestOf(t *testing.T) {
 		want                Outcome
 	}{
 		"401":                   {401, "", "", "", AuthenticationError},
-		"402":                   {402, "", "", "", OverBudget},
+		"402":                   {402, "", "", "", QuotaExceeded},
 		"403":                   {403, "", "", "", PermissionError},
 		"404":                   {404, "", "", "", ModelUnavailable},
 		"408":                   {408, "", "", "", Timeout},
@@ -43,8 +43,8 @@ func TestOf(t *testing.T) {
 		"no status and no name": {0, "", "", "quota exhausted", ProviderError},
 
 		// A name says more than its status.
-		"OpenAI's empty account":             {429, "insufficient_quota", "insufficient_quota", "", OverBudget},
-		"OpenAI's spend limit of a key":      {429, "api_key_spend_limit_exceeded", "insufficient_quota", "", OverBudget},
+		"OpenAI's empty account":             {429, "insufficient_quota", "insufficient_quota", "", QuotaExceeded},
+		"OpenAI's spend limit of a key":      {429, "api_key_spend_limit_exceeded", "insufficient_quota", "", QuotaExceeded},
 		"OpenAI's sudden growth":             {503, "slow_down", "service_unavailable_error", "", RateLimited},
 		"OpenAI's Flex tier without room":    {429, "flex_unavailable", "rate_limit_error", "", ProviderOverloaded},
 		"OpenAI's restricted key":            {401, "missing_scope", invalid, "", PermissionError},
@@ -52,7 +52,7 @@ func TestOf(t *testing.T) {
 		"OpenAI's model of other projects":   {403, "model_not_found", invalid, "", PermissionError},
 		"OpenAI's region":                    {403, "unsupported_country_region_territory", "request_forbidden", "", ModelUnavailable},
 		"OpenAI's image":                     {400, "failed_to_download_image", invalid, "", InvalidImage},
-		"Anthropic's spend cap":              {429, "enforced_spend_limit_reached", "rate_limit_error", "", OverBudget},
+		"Anthropic's spend cap":              {429, "enforced_spend_limit_reached", "rate_limit_error", "", QuotaExceeded},
 		"Anthropic's overload":               {529, "", "overloaded_error", "", ProviderOverloaded},
 		"Azure's filter":                     {400, "content_filter", "", "", ContentFilter},
 		"Azure's identity without a role":    {401, "PermissionDenied", "", "", PermissionError},
@@ -72,15 +72,15 @@ func TestOf(t *testing.T) {
 		"a refusal's name under a 500":       {500, "", invalid, "", ProviderError},
 		"a provider's own fault under a 503": {503, "server_error", "server_error", "", ProviderUnavailable},
 		// Only a status that asks for payment says more than the name.
-		"Google's account without credits": {402, "", "RESOURCE_EXHAUSTED", "", OverBudget},
+		"Google's account without credits": {402, "", "RESOURCE_EXHAUSTED", "", QuotaExceeded},
 
 		// Failures that only their message tells apart.
-		"Anthropic's spend limit":                 {400, "", invalid, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC.", OverBudget},
-		"Anthropic's credit":                      {400, "", invalid, "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", OverBudget},
+		"Anthropic's spend limit":                 {400, "", invalid, "You have reached your specified workspace API usage limits. You will regain access on 2026-12-01 at 00:00 UTC.", QuotaExceeded},
+		"Anthropic's credit":                      {400, "", invalid, "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", QuotaExceeded},
 		"Anthropic's workspace geography":         {400, "", invalid, "inference_geo 'global' is not allowed for this workspace. Allowed values: ['us']", PermissionError},
 		"a wrong geography":                       {400, "", invalid, "inference_geo: Input should be 'global' or 'us'", InvalidRequest},
-		"Google's monthly cap of a project":       {429, "", "RESOURCE_EXHAUSTED", "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap.", OverBudget},
-		"Google's monthly cap of an account":      {429, "", "RESOURCE_EXHAUSTED", "Your billing account has exceeded its monthly spending cap.", OverBudget},
+		"Google's monthly cap of a project":       {429, "", "RESOURCE_EXHAUSTED", "Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap.", QuotaExceeded},
+		"Google's monthly cap of an account":      {429, "", "RESOURCE_EXHAUSTED", "Your billing account has exceeded its monthly spending cap.", QuotaExceeded},
 		"Google's file of another project":        {403, "", "PERMISSION_DENIED", "You do not have permission to access the File abc-123 or it may not exist.", InvalidRequest},
 		"AWS's blocked account":                   {400, "validation_error", invalid, "Error 002: Access to Bedrock models is not allowed for this account", PermissionError},
 		"OpenAI's restricted key without a code":  {401, "", invalid, "You have insufficient permissions for this operation. Missing scopes: api.responses.write.", PermissionError},
@@ -153,7 +153,7 @@ func TestOfReadsTheGatewaysOwnFailures(t *testing.T) {
 func TestEveryFailureHasAnAnswer(t *testing.T) {
 	for _, outcome := range []Outcome{
 		InvalidRequest, ContextLengthExceeded, RequestTooLarge, InvalidImage, ContentFilter, AuthenticationError, PermissionError,
-		OverBudget, RateLimited, ModelUnavailable, ModelRetired, ProviderUnavailable, ProviderOverloaded, ProviderError, Timeout,
+		QuotaExceeded, RateLimited, ModelUnavailable, ModelRetired, ProviderUnavailable, ProviderOverloaded, ProviderError, Timeout,
 		ConnectionError, InvalidResponse, Cancelled, Unknown,
 	} {
 		answer := outcome.Answer()

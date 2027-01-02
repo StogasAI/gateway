@@ -109,7 +109,7 @@ func TestAProvidersWaitHoldsItsPair(t *testing.T) {
 // the request's record.
 func TestARefusalKeepsTheCodeOfTheEarlierCalls(t *testing.T) {
 	for _, ended := range []outcome.Outcome{
-		outcome.AuthenticationError, outcome.PermissionError, outcome.OverBudget, outcome.RateLimited, outcome.ModelUnavailable, outcome.ModelRetired,
+		outcome.AuthenticationError, outcome.PermissionError, outcome.QuotaExceeded, outcome.RateLimited, outcome.ModelUnavailable, outcome.ModelRetired,
 		outcome.ProviderUnavailable, outcome.ProviderOverloaded, outcome.ProviderError, outcome.Timeout, outcome.ConnectionError, outcome.InvalidResponse,
 	} {
 		run := waitingRun(t, &Server{}, "stored", "org", "openai-gpt-5.6-sol")
@@ -178,7 +178,7 @@ func TestFailuresInARowHoldTheirPair(t *testing.T) {
 // account or of the model there. A refusal of what this request asks for neither counts nor clears.
 func TestOnlyAPairsOwnFailuresCount(t *testing.T) {
 	counted := map[outcome.Outcome]bool{
-		outcome.AuthenticationError: true, outcome.PermissionError: true, outcome.OverBudget: true, outcome.RateLimited: true,
+		outcome.AuthenticationError: true, outcome.PermissionError: true, outcome.QuotaExceeded: true, outcome.RateLimited: true,
 		outcome.ModelUnavailable: true, outcome.ModelRetired: true,
 		outcome.ProviderUnavailable: true, outcome.ProviderOverloaded: true, outcome.ProviderError: true, outcome.Timeout: true,
 		outcome.ConnectionError: true, outcome.InvalidResponse: true,

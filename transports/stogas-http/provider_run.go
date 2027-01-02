@@ -368,7 +368,7 @@ func localCause(err error) catalog.FailureCause {
 // model declined the request. Any other failure is the deployment's.
 func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
 	switch ended := outcome.Of(failure); {
-	case ended == outcome.AuthenticationError, ended == outcome.OverBudget:
+	case ended == outcome.AuthenticationError, ended == outcome.QuotaExceeded:
 		return catalog.CredentialFailure
 	case ended.Account():
 		return catalog.AccountFailure
