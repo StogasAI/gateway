@@ -18,6 +18,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/customerkey"
 	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 func TestImagesHoldOneImageAndPreserveProviderPayload(t *testing.T) {
@@ -739,7 +740,7 @@ func heldInput(state *State) int {
 // OpenAI bills audio as input tokens, 1,200 a minute, and a reply's input_tokens counts a clip by
 // its length (capture openai/audio-understanding), so settlement prices audio from usage as it
 // prices text. The gateway takes the requests that OpenAI took and refuses the ones that it
-// refused: Chat's audio object on Responses, and audio for a model that reads none.
+// refused: audio for a model that reads none.
 func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 	catalogtest.UseFallback(t)
 	exchanges := providerCapture(t, "openai/audio-understanding")
@@ -788,12 +789,19 @@ func TestOpenAIAudioOnResponsesIsCountedByItsLength(t *testing.T) {
 	if _, err := catalog.ResolveRequest(catalog.RequestInput{Path: "/v1/chat/completions", Body: []byte(named)}); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
 		t.Errorf("audio on the Chat Completions route: %v", err)
 	}
-	for name, refusal := range map[string]struct{ model, words string }{
-		"Chat Completions' audio object": {"deployment:openai-gpt-6.3-astra", "'input[0].content[0]' requires exactly one of 'audio_url' and 'file_id'"},
-		"another model":                  {"deployment:openai-gpt-6-luna", "audio input is not supported"},
-	} {
-		if err := validate(name, refusal.model); err == nil || !strings.Contains(err.Error(), refusal.words) {
-			t.Errorf("%s: %v", name, err)
+	// OpenAI refuses the audio object of Chat Completions on Responses, so it gets the form that it takes there.
+	sentInput := func(name string) json.RawMessage {
+		body, err := sjson.Set(string(exchange(t, exchanges, name).Request.Body), "model", "deployment:openai-gpt-6.3-astra")
+		if err != nil {
+			t.Fatal(err)
 		}
+		sent, _, _ := providerBody(t, "/v1/responses", body)
+		return sent["input"]
+	}
+	if got, want := sentInput("Chat Completions' audio object"), sentInput("one second"); !sameJSON(t, got, want) {
+		t.Errorf("an audio object became %.200s, want %.200s", got, want)
+	}
+	if err := validate("one second", "deployment:openai-gpt-6-luna"); err == nil || !strings.Contains(err.Error(), "audio input is not supported") {
+		t.Errorf("audio for a model that reads none: %v", err)
 	}
 }

@@ -515,6 +515,9 @@ func (p *processor) block(part Part, responses bool) (json.RawMessage, error) {
 	case responses && kind == "input_audio":
 		sourceURL, id, audio = stringField(block, "audio_url"), stringField(block, "file_id"), true
 		needed = "exactly one of 'audio_url' and 'file_id'"
+		if block["input_audio"] != nil { // FoldFiles leaves one that holds nothing, or stands beside another source.
+			return nil, refuse("requires " + needed)
+		}
 		// A format describes raw samples, which no header precedes.
 		if format, err := rawjson.Object(block["format"]); err == nil {
 			_ = sonic.Unmarshal(format["sample_rate"], &length.rawRate)

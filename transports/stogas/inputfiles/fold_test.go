@@ -113,3 +113,45 @@ func TestFilesStandUnderTheNameOfTheirSource(t *testing.T) {
 		}
 	}
 }
+
+// TestAudioOfChatCompletionsOnResponses writes the input_audio object of Chat Completions, which OpenRouter's Responses
+// take too, as the audio_url of Responses, in a message and in a tool's result, with everything beside it. An object
+// that holds no audio, or stands beside another source, stays and is refused.
+func TestAudioOfChatCompletionsOnResponses(t *testing.T) {
+	const marks = `,"prompt_cache_breakpoint":{}`
+	const refused = "' requires exactly one of 'audio_url' and 'file_id'"
+	for sent, want := range map[string]string{
+		`"input_audio":{"data":"SUQz","format":"mp3"}`:                        `"audio_url":"data:audio/mpeg;base64,SUQz"`,
+		`"input_audio" : { "format" : "WAV", "data" : "UklG\u002f" }`:         `"audio_url":"data:audio/wav;base64,UklG/"`,
+		`"input_audio":{"data":"data:audio/ogg;base64,T2dn","format":"ogg"}`:  `"audio_url":"data:audio/ogg;base64,T2dn"`,
+		`"input_audio":{"data":"AAAA","format":"pcm","sample_rate":16000}`:    `"audio_url":"data:audio/pcm;base64,AAAA","format":{"type":"audio/pcm","sample_rate":16000}`,
+		`"input_audio":{"data":"AAAA","format":"wav\",\"file_id\":\"file-1"}`: `"audio_url":"data:audio/wav\",\"file_id\":\"file-1;base64,AAAA"`,
+		`"input_audio":{"data":"AAAA","format":"wav"},"audio_url":""`:         `"audio_url":"data:audio/wav;base64,AAAA"`,
+		`"input_audio":{"data":"AAAA"}`:                                       `"audio_url":"data:;base64,AAAA"`,
+		`"audio_url":"data:audio/wav;base64,UklG"`:                            `"audio_url":"data:audio/wav;base64,UklG"`,
+		`"input_audio":{"data":"","format":"wav"}`:                            refused,
+		`"input_audio":{}`: refused,
+		`"input_audio":{"data":"AAAA"},"audio_url":"https://example.com/a"`: refused,
+		`"input_audio":{"data":"AAAA","format":"wav"},"file_id":"file-1"`:   refused,
+	} {
+		for _, place := range []struct{ before, after, path string }{
+			{`[{"role":"user","content":[{"type":"input_text","text":"input_audio"},{"type":"input_audio",`, marks + `}]}]`, "input[0].content[1]"},
+			{`[{"type":"function_call_output","call_id":"c","output":[{"type":"input_audio",`, marks + `}]}]`, "input[0].output[0]"},
+		} {
+			fields := map[string]json.RawMessage{"input": json.RawMessage(place.before + sent + place.after)}
+			if err := FoldFiles(fields, true); err != nil {
+				t.Fatal(err)
+			}
+			if want == refused {
+				if _, err := Process(fields, true, Options{}); err == nil || !strings.Contains(err.Error(), "'"+place.path+refused) {
+					t.Errorf("%s became %s: %v", sent, fields["input"], err)
+				}
+				continue
+			}
+			var got, expected any
+			if json.Unmarshal(fields["input"], &got) != nil || json.Unmarshal([]byte(place.before+want+place.after), &expected) != nil || !reflect.DeepEqual(got, expected) {
+				t.Errorf("%s became %s, want %s", sent, fields["input"], want)
+			}
+		}
+	}
+}

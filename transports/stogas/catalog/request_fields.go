@@ -195,7 +195,10 @@ var (
 	responsesAttachments = map[string]fields{
 		"input_image": each(stringValue, "type", "image_url", "file_id", "detail").and(markFields),
 		"input_file":  each(stringValue, "type", "file_data", "file_url", "file_id", "filename", "file_type", "detail").and(markFields),
-		"input_audio": each(stringValue, "type", "audio_url", "file_id").and(markFields, fields{"format": leaves("type", "sample_rate")}),
+		"input_audio": each(stringValue, "type", "audio_url", "file_id").and(markFields, fields{
+			"format":      leaves("type", "sample_rate"),
+			"input_audio": exact{each(stringValue, "data", "format").and(leaves("sample_rate"))}, // inputfiles.FoldFiles
+		}),
 		"input_video": each(stringValue, "type", "video_url").and(markFields),
 	}
 	responsesPartNeeds = map[string][]string{"input_video": {"video_url"}}

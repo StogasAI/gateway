@@ -17,6 +17,10 @@ import (
 //
 // A URL stands in file_url and a data URL in file_data, whichever of the two the client wrote it in, because
 // OpenRouter's Chat Completions take both in file_data.
+//
+// Audio on Responses stands in audio_url, the only form that OpenAI takes there (capture openai/audio-understanding).
+// The input_audio object of Chat Completions, which OpenRouter's Responses and the types of OpenAI's own SDKs have
+// there too, becomes the data URL that holds the same audio.
 func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 	field, video, document := "messages", "video_url", "file"
 	if responses {
@@ -25,11 +29,15 @@ func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 	starts := func(name, prefix string) bool {
 		return slices.ContainsFunc(rawjson.Members(fields[field], name), func(value json.RawMessage) bool { return bytes.HasPrefix(value, []byte(`"`+prefix)) })
 	}
-	if !rawjson.Holds(fields[field], video) && !starts("file_data", "http") && !starts("file_url", "data:") {
+	audio := responses && len(rawjson.Members(fields[field], "input_audio")) > 0
+	if !audio && !rawjson.Holds(fields[field], video) && !starts("file_data", "http") && !starts("file_url", "data:") {
 		return nil
 	}
 	return VisitParts(fields, responses, func(part Part) (json.RawMessage, error) {
 		block, kind := part.Fields, stringField(part.Fields, "type")
+		if audio && kind == "input_audio" {
+			return foldAudio(block)
+		}
 		if kind != video && kind != document {
 			return nil, nil
 		}
@@ -70,6 +78,32 @@ func FoldFiles(fields map[string]json.RawMessage, responses bool) error {
 		}
 		return rawjson.Encode(block)
 	})
+}
+
+// foldAudio writes a part's input_audio object as the audio_url of Responses, and the rate of raw samples as its format.
+// An object beside another source stays, and Process refuses it.
+func foldAudio(block map[string]json.RawMessage) (json.RawMessage, error) {
+	audio, _ := rawjson.Object(block["input_audio"])
+	data, mediaType := audio["data"], AudioMediaType(stringField(audio, "format"))
+	if stringField(block, "audio_url")+stringField(block, "file_id") != "" || len(data) <= len(`""`) {
+		return nil, nil
+	}
+	if !bytes.HasPrefix(data, []byte(`"data:`)) {
+		header, err := rawjson.Encode("data:" + mediaType + ";base64,")
+		if err != nil {
+			return nil, err
+		}
+		data = slices.Concat(header[:len(header)-1], data[1:])
+	}
+	delete(block, "input_audio")
+	block["audio_url"] = data
+	if rate := audio["sample_rate"]; rate != nil {
+		var err error
+		if block["format"], err = rawjson.Encode(map[string]any{"type": mediaType, "sample_rate": rate}); err != nil {
+			return nil, err
+		}
+	}
+	return rawjson.Encode(block)
 }
 
 // isWebURL reports whether a text is a URL that a provider fetches without the rights of any account.
