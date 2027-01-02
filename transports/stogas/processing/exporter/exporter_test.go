@@ -460,6 +460,8 @@ func TestHostileReceiverResponsesStayBounded(t *testing.T) {
 				e.Start(testConfig("http://receiver.example/"), "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
 				for e.Diagnostics().PendingDeliveries != 0 {
 					time.Sleep(10 * time.Millisecond)
+					// A delivery that ends at this very moment ends first.
+					synctest.Wait()
 				}
 				took := time.Since(start)
 				e.Close()
