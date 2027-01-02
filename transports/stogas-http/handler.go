@@ -52,8 +52,9 @@ type requestContext struct {
 	// providerRan reports that a provider ran the request or may still be
 	// running it, so that a retry by the client could run it twice.
 	providerRan atomic.Bool
-	// finalize settles a finished inference after its response is complete.
-	finalize func()
+	// ending says of a finished inference that its response leaves now, and finalize settles it after
+	// its response is complete.
+	ending, finalize func()
 	// share is the request's place among the requests that prepare, once it has one.
 	share *shareTicket
 }

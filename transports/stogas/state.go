@@ -70,11 +70,12 @@ type State struct {
 	Signals       Signals
 	observedUsage *StandardSignals
 	// runningUsage is set by MarkRunningUsage.
-	runningUsage     atomic.Bool
-	UpstreamCostUSD  string
-	FinalMeters      []catalog.MeterEstimate
-	FinalEvent       *billing.RequestEvent
-	BillingFinalized bool
+	runningUsage    atomic.Bool
+	UpstreamCostUSD string
+	FinalMeters     []catalog.MeterEstimate
+	FinalEvent      *billing.RequestEvent
+	// Ended is set by EndState, and BillingFinalized by FinalizeState.
+	Ended, BillingFinalized bool
 	// KeepMemory keeps the request's memory charge after the request ends,
 	// until the returned function runs.
 	KeepMemory func() (release func())

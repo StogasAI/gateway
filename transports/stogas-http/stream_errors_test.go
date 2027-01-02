@@ -140,8 +140,8 @@ func TestAResponsesStreamWhoseCallsFailEndsWithItsResponse(t *testing.T) {
 			t.Fatal("the silent call did not outlast the keepalive")
 		}
 		body := readResponseBodyStream(t, server.startSSEStream(ctx, run, started, pending, call, func() {}))
-		if !strings.HasPrefix(body, ": STOGAS PROCESSING\n\n") {
-			t.Fatalf("stream = %q", body)
+		if !strings.HasPrefix(body, ": STOGAS PROCESSING\n\n") || !state.Ended {
+			t.Fatalf("stream = %q, and the request ended before its last event: %t", body, state.Ended)
 		}
 		read := readFailedStream(t, strings.ReplaceAll(body, ": STOGAS PROCESSING\n\n", ""))
 		if len(read.names) != 2 || read.error.SequenceNumber != 0 || read.failed.Response["id"] != "resp_018f4f70-7c88-7b9a-baf8-31a93d2cf614" {

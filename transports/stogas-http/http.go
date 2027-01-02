@@ -468,6 +468,7 @@ func (r *providerRun) report(memory *requestMemoryLease, last *schemas.BifrostEr
 // finalizeAfterResponse settles the request once its response is complete.
 // call is the context of the call whose result the request reports.
 func (s *Server) finalizeAfterResponse(ctx *requestContext, run *providerRun, call *schemas.BifrostContext) {
+	ctx.ending = func() { stogas.EndState(s.runtime.Billing(), run.state) }
 	ctx.finalize = func() {
 		run.cancel()
 		s.finalizeState(run, call, ctx.memory)

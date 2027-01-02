@@ -54,6 +54,7 @@ func (e *statusError) StatusCode() int {
 type fakeBillingAuthorizer struct {
 	requests    []billing.HoldRequest
 	errors      []error
+	ended       int
 	finalEvents []billing.RequestEvent
 	finalErr    error
 	// stops receives each stop of an Azure target, which runs beside the request.
@@ -68,6 +69,10 @@ func (f *fakeBillingAuthorizer) Authorize(_ context.Context, request billing.Hol
 		return nil, f.errors[index]
 	}
 	return nil, nil
+}
+
+func (f *fakeBillingAuthorizer) EndRequest(*billing.Authorization) {
+	f.ended++
 }
 
 func (f *fakeBillingAuthorizer) FinalizeRequest(authorization *billing.Authorization, event *billing.RequestEvent) error {
@@ -1959,6 +1964,25 @@ func TestAnthropicMappedServiceTierHoldCoversFinalUsage(t *testing.T) {
 				t.Fatalf("Anthropic mapped service-tier hold must cover final: hold=%s final=%s holdMeters=%#v finalMeters=%#v", state.Hold.EstimatedUpstreamCostUSD, state.UpstreamCostUSD, state.Hold.Meters, state.FinalMeters)
 			}
 		})
+	}
+}
+
+// A request whose client left before its response ended counts against the concurrency limits until it settles.
+func TestARequestEndsOnceBeforeItSettles(t *testing.T) {
+	for _, answered := range []bool{true, false} {
+		authorizer := &fakeBillingAuthorizer{}
+		state := testState(&State{
+			Resolution:    &catalog.ResolvedRequest{Route: catalog.RouteChat, Provider: schemas.OpenAI, Model: "gpt-5"},
+			Authorization: &billing.Authorization{RequestID: "request"},
+		})
+		if answered {
+			EndState(authorizer, state)
+			EndState(authorizer, state)
+		}
+		FinalizeState(t.Context(), authorizer, state)
+		if authorizer.ended != 1 || len(authorizer.finalEvents) != 1 {
+			t.Errorf("answered %t: the request ended %d times and settled %d times", answered, authorizer.ended, len(authorizer.finalEvents))
+		}
 	}
 }
 

@@ -78,7 +78,7 @@ type finalizationState struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	workers    sync.WaitGroup
-	// finished lists each organization's requests whose responses ended and
+	// finished lists each organization's requests that ended (EndRequest) and
 	// whose logs have not settled, in the order they ended. Their holds no
 	// longer count as running requests.
 	finished map[string][]uuid.UUID
@@ -169,6 +169,12 @@ func (s *Service) FinalizationReady() bool {
 	return s.FinalizationRefusal() == ""
 }
 
+// EndRequest counts a request out of the concurrency limits until FinalizeRequest, which must
+// follow, has settled it. Nothing of the request may run any more.
+func (s *Service) EndRequest(authorization *Authorization) {
+	s.finalizations.finish(authorization)
+}
+
 // FinalizeRequest settles the request's hold with its log and returns once the
 // database has decided. The caller keeps the request's admission until then. The
 // event receives the row's normalized costs and its place in the signed log, so an
@@ -180,6 +186,7 @@ func (s *Service) FinalizeRequest(authorization *Authorization, event *RequestEv
 	if authorization.releaseFinalization != nil {
 		defer authorization.releaseFinalization()
 	}
+	defer s.finalizations.forget(authorization)
 	upstreamCostRaw := event.Usage.UpstreamCostUSD
 	if upstreamCostRaw == "" {
 		upstreamCostRaw = ZeroChargeUSD
@@ -206,26 +213,31 @@ func (s *Service) FinalizeRequest(authorization *Authorization, event *RequestEv
 	}
 	payload := withHoldParamsHash(row, createHoldParamsHash(authorization.ProviderKey, authorization.ProductKey, authorization.UpstreamTargetJSON))
 	item := &settlement{requestID: authorization.RequestID, payload: payload, done: make(chan error, 1)}
-	if requestID, err := uuid.Parse(authorization.RequestID); err == nil {
-		s.finalizations.finish(authorization.OrganizationID, requestID)
-		defer s.finalizations.forget(authorization.OrganizationID, requestID)
-	}
 	s.submitSettlements(item)
 	return <-item.done
 }
 
-func (f *finalizationState) finish(organizationID string, requestID uuid.UUID) {
+func (f *finalizationState) finish(authorization *Authorization) {
+	requestID, err := uuid.Parse(authorization.RequestID)
+	if err != nil {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.finished == nil {
 		f.finished = make(map[string][]uuid.UUID)
 	}
-	f.finished[organizationID] = append(f.finished[organizationID], requestID)
+	f.finished[authorization.OrganizationID] = append(f.finished[authorization.OrganizationID], requestID)
 }
 
-func (f *finalizationState) forget(organizationID string, requestID uuid.UUID) {
+func (f *finalizationState) forget(authorization *Authorization) {
+	requestID, err := uuid.Parse(authorization.RequestID)
+	if err != nil {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	organizationID := authorization.OrganizationID
 	finished := f.finished[organizationID]
 	if index := slices.Index(finished, requestID); index >= 0 {
 		finished = slices.Delete(finished, index, index+1)

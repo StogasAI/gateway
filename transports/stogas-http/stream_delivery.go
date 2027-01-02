@@ -78,6 +78,8 @@ type streamDelivery struct {
 	// usageOnly says that a failure on the gateway's side has ended the delivery and the export, and
 	// that the rest of the stream is read for its usage alone.
 	usageOnly bool
+	// over says that no call runs any more and none follows.
+	over bool
 }
 
 // heldChunk is a provider chunk of a held reply with the client's chunks for it, and the bytes
@@ -147,6 +149,12 @@ func (s *Server) startSSEStream(ctx *requestContext, run *providerRun, started p
 	}
 	if d.reader.pacing > 0 {
 		state.Paced = d.reader.paced
+	}
+	d.reader.ending = func() {
+		// A stream can end before its call does, which then goes on for its usage.
+		if d.over {
+			stogas.EndState(s.runtime.Billing(), state)
+		}
 	}
 	if pending == nil {
 		d.call = started.ctx
@@ -287,6 +295,7 @@ func (d *streamDelivery) callReturned(started providerStreamStart, open provider
 		d.run.commit()
 		return d.begin(started)
 	}
+	d.over = true
 	last, attempt := d.run.end()
 	switch {
 	case last != nil:
@@ -326,14 +335,16 @@ func (d *streamDelivery) take(chunk *schemas.BifrostStreamChunk) (ended bool) {
 		return false
 	}
 	if err := d.state.Adapter.IngestChunk(d.state, chunk); err != nil {
+		d.over = true
 		d.failProvider(err)
 		return true
 	}
+	terminal := stogas.ProviderStreamTerminal(d.state)
+	d.over = terminal || chunk.BifrostError != nil
 	d.wait.observe(d.state.LastOutputAt)
 	if d.wait.timedOut() && d.connected {
 		d.endWait()
 	}
-	terminal := stogas.ProviderStreamTerminal(d.state)
 	switch {
 	case d.usageOnly:
 		return terminal || chunk.BifrostError != nil
@@ -344,6 +355,7 @@ func (d *streamDelivery) take(chunk *schemas.BifrostStreamChunk) (ended bool) {
 	}
 	chunks, err := clientStreamChunks(d.bridge, chunk)
 	if err != nil {
+		d.over = true
 		d.failProvider(err)
 		return true
 	}
@@ -362,6 +374,7 @@ func (d *streamDelivery) take(chunk *schemas.BifrostStreamChunk) (ended bool) {
 
 // endStream ends the client's stream after the provider ended its own without a last chunk.
 func (d *streamDelivery) endStream() {
+	d.over = true
 	if d.usageOnly {
 		return
 	}

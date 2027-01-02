@@ -33,9 +33,11 @@ type sseStreamReader struct {
 	closeOnce      sync.Once
 	doneOnce       sync.Once
 	deliveryMemory *requestMemoryLease
-	readMu         sync.Mutex
-	consumerDone   bool
-	producerDone   bool
+	// ending, if set, runs before the event that ends the stream leaves.
+	ending       func()
+	readMu       sync.Mutex
+	consumerDone bool
+	producerDone bool
 	// pacing is the time between two writes of a paced stream, whose pace starts at startedAt, and zero for any other.
 	// begun marks the first token and the first answer once the writer has taken them, and sentAfter says how long
 	// after the start their write ended, or zero until then.
@@ -232,6 +234,7 @@ func (r *sseStreamReader) sendReserved(event sseStreamEvent, send func(sseStream
 }
 
 func (r *sseStreamReader) sendUnreserved(ctx context.Context, event sseStreamEvent) bool {
+	r.end(event)
 	select {
 	case r.eventCh <- event:
 		return true
@@ -244,6 +247,7 @@ func (r *sseStreamReader) sendUnreserved(ctx context.Context, event sseStreamEve
 
 // trySendUnreserved sends an event only if the consumer's queue has room for it now.
 func (r *sseStreamReader) trySendUnreserved(event sseStreamEvent) bool {
+	r.end(event)
 	select {
 	case r.eventCh <- event:
 		return true
@@ -251,6 +255,12 @@ func (r *sseStreamReader) trySendUnreserved(event sseStreamEvent) bool {
 	}
 	r.releaseEvent(event)
 	return false
+}
+
+func (r *sseStreamReader) end(event sseStreamEvent) {
+	if event.last && r.ending != nil {
+		r.ending()
+	}
 }
 
 func (r *sseStreamReader) reserveEvent(event *sseStreamEvent) bool {

@@ -346,8 +346,8 @@ func TestStreamKeepsTheTimeoutWhenTheHeldReplyIsRefusedLater(t *testing.T) {
 
 		stream <- heldReplyChunk("Call +44 20 7123 4567", false)
 		body := readResponseBodyStream(t, reader)
-		if payload := requireSSEErrorPayload(t, body); payload["code"] != "request_timeout" {
-			t.Fatalf("error = %v in %q", payload, body)
+		if payload := requireSSEErrorPayload(t, body); payload["code"] != "request_timeout" || state.Ended {
+			t.Fatalf("error = %v in %q, and a request whose provider goes on ended: %t", payload, body, state.Ended)
 		}
 		stream <- heldReplyChunk(".", true)
 		stream <- heldReplyUsage()

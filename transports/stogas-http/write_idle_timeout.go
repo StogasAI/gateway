@@ -115,6 +115,9 @@ func boundedResponse(ctx *requestContext, padding responsePadding) *responseWrit
 
 // writeResponse sends a whole JSON document.
 func (s *Server) writeResponse(ctx *requestContext, status int, data []byte) {
+	if ctx.ending != nil {
+		ctx.ending()
+	}
 	ctx.writer.Header().Set("Content-Type", "application/json")
 	ctx.writer.WriteHeader(status)
 	_, _ = boundedResponse(ctx, padJSON).Write(data)

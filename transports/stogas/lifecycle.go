@@ -27,6 +27,7 @@ type PublicBillingError struct {
 
 type billingAuthorizer interface {
 	Authorize(ctx context.Context, request gatewaybilling.HoldRequest) (*gatewaybilling.Authorization, error)
+	EndRequest(authorization *gatewaybilling.Authorization)
 	FinalizeRequest(authorization *gatewaybilling.Authorization, event *gatewaybilling.RequestEvent) error
 	StopAzureTarget(ctx context.Context, organizationID, bindingID, observed string) error
 }
@@ -226,12 +227,25 @@ func literalSecret(value string) schemas.SecretVar {
 	return schemas.SecretVar{Val: value, SecretType: schemas.SecretTypePlainText}
 }
 
+// EndState counts a request out of the concurrency limits. Nothing of it runs any more, and the end of its response
+// leaves next. Its client can send another request as soon as it has that, before FinalizeState has settled this one.
+func EndState(billing billingAuthorizer, state *State) {
+	if state.Ended {
+		return
+	}
+	state.Ended = true
+	if state.Authorization != nil && !state.BillingFinalized {
+		billing.EndRequest(state.Authorization)
+	}
+}
+
 // FinalizeState settles a request that has ended, and returns whether its organization has paid for it.
 func FinalizeState(ctx context.Context, billing billingAuthorizer, state *State) (paid bool) {
 	defer FinalizeExportState(state)
 	if billing == nil || state.Authorization == nil || state.BillingFinalized {
 		return false
 	}
+	EndState(billing, state)
 	state.BillingFinalized = true
 	event := PrepareFinalState(state)
 	if event == nil {

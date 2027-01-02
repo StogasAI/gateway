@@ -719,6 +719,30 @@ func TestSettlementReportsEachResult(t *testing.T) {
 	}
 }
 
+// A client can send its next request as soon as it has the end of a response, and no limit may still
+// count the last one then. What becomes of its log decides about its hold.
+func TestAnEndedRequestCountsNoMoreUntilItIsFinalized(t *testing.T) {
+	s := newFakeSettlementDatabase(t, settleAll).service
+	running, _ := settlementRequest(t, s)
+	for cost, reason := range map[string]string{"0.5": "", "unknown": "encoding_failed"} {
+		authorization, event := settlementRequest(t, s)
+		event.Usage.UpstreamCostUSD = cost
+		s.EndRequest(authorization)
+		ended := s.finalizations.finishedRequests(running.OrganizationID)
+		if len(ended) != 1 || ended[0].String() != authorization.RequestID {
+			t.Fatalf("finished requests = %v, want only %s", ended, authorization.RequestID)
+		}
+		if err := s.FinalizeRequest(authorization, &event); (reason == "") != (err == nil) || err != nil && settlementReason(err) != reason {
+			t.Fatalf("cost %q: error = %v, want %q", cost, err, reason)
+		}
+		if ended := s.finalizations.finishedRequests(running.OrganizationID); len(ended) != 0 {
+			t.Fatalf("cost %q: %v still count as finished", cost, ended)
+		}
+		// A request that cannot be encoded stops the gateway, which the next one here needs.
+		s.finalizations.encodingFailed.Store(false)
+	}
+}
+
 func TestSettlementShutdownAnswersEveryWaitingRequest(t *testing.T) {
 	stop := make(chan struct{})
 	db := newFakeSettlementDatabase(t, func(call settlementCall) settlementReply {
