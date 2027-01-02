@@ -22,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/maximhq/bifrost/transports/stogas/accesstoken"
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
+	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient/webhooktest"
 )
 
@@ -307,7 +308,7 @@ func TestFailuresNameTheHost(t *testing.T) {
 		{exportconfig.Destination{URL: "https://%ff.example/"}, "\ufffd.example"},
 		{exportconfig.Destination{URL: "https://logs.example/", Private: true}, ""},
 	} {
-		e.fail("organization", &destination{Destination: tc.destination}, reason{failedStatus, 401}, 1)
+		e.fail("organization", &destination{Destination: tc.destination}, reason{webhookclient.FailedStatus, 401}, 1)
 		if got := timeless(e.failures.take()); len(got) != 1 || got[0].Host != tc.host || got[0].Status != 401 {
 			t.Errorf("%s: %+v", tc.destination.URL, got)
 		}
@@ -339,7 +340,7 @@ func TestFailuresAreReportedOnceAMinute(t *testing.T) {
 		}
 		e := New(context.Background(), options)
 		fail := func(organization string, status, records int) {
-			e.fail(organization, &destination{Destination: testConfig("https://logs.example/").Destinations[0]}, reason{failedStatus, status}, records)
+			e.fail(organization, &destination{Destination: testConfig("https://logs.example/").Destinations[0]}, reason{webhookclient.FailedStatus, status}, records)
 		}
 		last := func(count int, want ...Failure) {
 			t.Helper()
@@ -404,7 +405,7 @@ func TestFailuresThatWaitStayBounded(t *testing.T) {
 	e := New(context.Background(), testOptions(16<<20))
 	defer e.Close()
 	fail := func(organization string, port int) {
-		e.fail(organization, &destination{Destination: exportconfig.Destination{URL: fmt.Sprintf("https://logs.example:%d/", port)}}, reason{failedStatus, 401}, 1)
+		e.fail(organization, &destination{Destination: exportconfig.Destination{URL: fmt.Sprintf("https://logs.example:%d/", port)}}, reason{webhookclient.FailedStatus, 401}, 1)
 	}
 	for port := range 2 * organizationFailures {
 		fail("large", 1024+port)

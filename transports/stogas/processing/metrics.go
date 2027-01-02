@@ -78,12 +78,23 @@ type ExportMetrics struct {
 // the services, ResponseDurationUS how long its complete response did, and FirstTokenDelayUS how long the first token
 // of a stream did. The record names no service, because a policy may encrypt them.
 type ScreeningMetrics struct {
-	Calls              uint32 `json:"calls"`
-	FailedCalls        uint32 `json:"failed_calls"`
-	DurationUS         uint32 `json:"duration_us"`
-	ResponseDurationUS uint32 `json:"response_duration_us,omitempty"`
-	FirstTokenDelayUS  uint32 `json:"first_token_delay_us,omitempty"`
+	Calls              uint32            `json:"calls"`
+	FailedCalls        uint32            `json:"failed_calls"`
+	LastFailure        *ScreeningFailure `json:"last_failure,omitempty"`
+	DurationUS         uint32            `json:"duration_us"`
+	ResponseDurationUS uint32            `json:"response_duration_us,omitempty"`
+	FirstTokenDelayUS  uint32            `json:"first_token_delay_us,omitempty"`
 }
+
+// ScreeningFailure is why a call to a screening service failed: a word of webhookclient, or InvalidAnswer.
+// Status is that of an answer with another status than a successful one.
+type ScreeningFailure struct {
+	Reason string `json:"reason"`
+	Status int    `json:"status,omitempty"`
+}
+
+// InvalidAnswer is an answer that says neither yes nor no.
+const InvalidAnswer = "invalid_response"
 
 // RedactionMetrics counts the values that redaction replaced in the request and in the
 // response, the values that it put back in the response, and the matches that it flagged and

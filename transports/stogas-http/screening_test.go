@@ -365,8 +365,12 @@ func TestServicesCheckAWholeReply(t *testing.T) {
 	}
 }
 
-// unanswered is what the client gets when a service gives no answer about its response.
-const unanswered = "A required screening service did not respond, so the response was blocked. It is still billed. Check the service before you retry."
+// What the client gets when a service does not answer about its response within three seconds, and when its
+// answer says neither yes nor no.
+const (
+	unanswered = "A required screening service did not respond within 3 seconds, so the response was blocked. It is still billed. Check the service before you retry."
+	undecided  = "A required screening service sent an invalid response, so the response was blocked. It is still billed. Check the service before you retry."
+)
 
 // What ends the check of a reply, streamed or whole. A client that is still there learns why it gets no reply, and one
 // that left costs its services no more time. The gateway's own lack of room lets no reply pass.
@@ -395,7 +399,7 @@ func TestWhatEndsTheCheckOfAReply(t *testing.T) {
 		"no answer": {service: screeningconfig.Service{TimeoutSeconds: new(3)}, answer: func(*checkedReply) http.HandlerFunc { return silent },
 			status: 503, code: "screening_unavailable", message: unanswered, asked: 1, took: 3 * time.Second},
 		"no answer twice": {answer: func(*checkedReply) http.HandlerFunc { return says(``) },
-			status: 503, code: "screening_unavailable", message: unanswered, asked: 2, took: 250 * time.Millisecond},
+			status: 503, code: "screening_unavailable", message: undecided, asked: 2, took: 250 * time.Millisecond},
 		"no answer from a service that may fail": {service: screeningconfig.Service{TimeoutSeconds: new(3), OnFailure: screeningconfig.FailureAllow},
 			answer: func(*checkedReply) http.HandlerFunc { return silent }, status: 200, asked: 1, took: 3 * time.Second},
 		"a client that leaves": {service: screeningconfig.Service{TimeoutSeconds: new(30)}, answer: func(c *checkedReply) http.HandlerFunc {

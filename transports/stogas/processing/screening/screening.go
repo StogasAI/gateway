@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,9 +45,10 @@ const (
 type Refusal struct {
 	// Service is the identity of the service's check (screeningconfig.Service).
 	Service [64]byte
-	// Answered is false for a service that gave no answer.
+	// Answered is false for a service whose call failed.
 	Answered bool
-	// Reason is what the service tells the caller, or empty.
+	// Reason is what the service tells the caller, or empty. For a call that failed, it says how, such as
+	// "A required screening service responded with HTTP 500".
 	Reason string
 }
 
@@ -259,10 +261,12 @@ func (m *Message) payload(service screeningconfig.Service) (payload, error) {
 	return built, nil
 }
 
-// answer is what a service said. One that is not decided said nothing that the gateway can use.
+// answer is what a service said. One that is not decided said nothing that the gateway can use, which
+// failure explains.
 type answer struct {
 	decided, allowed bool
 	reason           string
+	failure          processing.ScreeningFailure
 }
 
 // verdict is what the answer to a question means for the request.
@@ -270,7 +274,28 @@ func (a answer) verdict(q question) error {
 	if a.decided && a.allowed || !a.decided && q.service.AllowsFailure() {
 		return nil
 	}
+	if !a.decided {
+		a.reason = q.failureText(a.failure)
+	}
 	return Refusal{Service: q.key.service, Answered: a.decided, Reason: a.reason}
+}
+
+// failureText says how a call failed.
+func (q question) failureText(failure processing.ScreeningFailure) string {
+	const service = "A required screening service "
+	switch failure.Reason {
+	case webhookclient.FailedTimeout:
+		seconds := "1 second"
+		if wait := int(q.service.Timeout() / time.Second); wait != 1 {
+			seconds = strconv.Itoa(wait) + " seconds"
+		}
+		return service + "did not respond within " + seconds
+	case webhookclient.FailedStatus:
+		return service + "responded with HTTP " + strconv.Itoa(failure.Status)
+	case processing.InvalidAnswer:
+		return service + "sent an invalid response"
+	}
+	return "The connection to a required screening service failed"
 }
 
 // Run asks the services of one request: about the request for each pair that it may go to, and about
@@ -280,6 +305,7 @@ func (a answer) verdict(q question) error {
 type Run struct {
 	answers       map[questionKey]answer
 	calls, failed uint32
+	lastFailure   *processing.ScreeningFailure
 }
 
 // questionKey names a question: the service's check with its settings, and all that it gets.
@@ -290,7 +316,7 @@ func (r *Run) Metrics() *processing.ScreeningMetrics {
 	if r == nil || r.calls == 0 {
 		return nil
 	}
-	return &processing.ScreeningMetrics{Calls: r.calls, FailedCalls: r.failed}
+	return &processing.ScreeningMetrics{Calls: r.calls, FailedCalls: r.failed, LastFailure: r.lastFailure}
 }
 
 // Questions are what the services of a pair still have to answer about a request or its response.
@@ -411,6 +437,7 @@ func (r *Run) Ask(ctx context.Context, client *webhookclient.Client, organizatio
 		}
 		if !got.decided {
 			r.failed++
+			r.lastFailure = &got.failure
 		}
 		if err := got.verdict(got.question); err != nil {
 			return err
@@ -449,9 +476,12 @@ func (q question) ask(ctx context.Context, client *webhookclient.Client, organiz
 // service that gives no answer decides nothing, and the error is webhookclient.ErrCapacity alone, which
 // is the gateway's failure and not the service's.
 func (q question) send(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {
+	failed := func(err error) answer {
+		return answer{failure: processing.ScreeningFailure{Reason: webhookclient.FailureReason(err)}}
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, q.service.URL, source.body(q.payload.parts))
 	if err != nil {
-		return answer{}, nil
+		return failed(err), nil
 	}
 	request.GetBody = func() (io.ReadCloser, error) { return source.body(q.payload.parts), nil }
 	request.ContentLength, request.Header = q.payload.size, q.header
@@ -460,19 +490,25 @@ func (q question) send(ctx context.Context, client *webhookclient.Client, organi
 	case errors.Is(err, webhookclient.ErrCapacity):
 		return answer{}, err
 	case err != nil:
-		return answer{}, nil
+		return failed(err), nil
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, webhookclient.AnswerLimit+1))
-	if err != nil || len(body) > webhookclient.AnswerLimit {
-		return answer{}, nil
+	if err != nil {
+		return failed(err), nil
 	}
-	// A no holds with every status, because a service may well send it as 403, and a yes only with
-	// a successful one.
-	if said := readAnswer(body); !said.allowed || response.StatusCode >= 200 && response.StatusCode < 300 {
-		return said, nil
+	successful := response.StatusCode >= 200 && response.StatusCode < 300
+	if len(body) <= webhookclient.AnswerLimit {
+		// A no holds with every status, because a service may well send it as 403, and a yes only with
+		// a successful one.
+		if said := readAnswer(body); said.decided && (!said.allowed || successful) {
+			return said, nil
+		}
 	}
-	return answer{}, nil
+	if !successful {
+		return answer{failure: processing.ScreeningFailure{Reason: webhookclient.FailedStatus, Status: response.StatusCode}}, nil
+	}
+	return answer{failure: processing.ScreeningFailure{Reason: processing.InvalidAnswer}}, nil
 }
 
 // readAnswer reads {"allowed": true} or {"allowed": false, "reason": "…"}. A no counts whatever

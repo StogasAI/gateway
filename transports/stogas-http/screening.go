@@ -53,9 +53,9 @@ func screeningAnswer(resolution *catalog.ResolvedRequest, refusal screening.Refu
 	switch {
 	case !refusal.Answered:
 		public.StatusCode, public.Code, public.Type = http.StatusServiceUnavailable, "screening_unavailable", "service_unavailable"
-		public.Message = "A required screening service did not respond. Try again."
+		public.Message = refusal.Reason + ". Try again, or check the service."
 		if check == screeningconfig.CheckResponse {
-			public.Message = "A required screening service did not respond, so the response was blocked. It is still billed. Check the service before you retry."
+			public.Message = refusal.Reason + ", so the response was blocked. It is still billed. Check the service before you retry."
 		}
 	case refusal.Reason != "":
 		public.Message = "A screening service blocked this " + check + ": " + refusal.Reason

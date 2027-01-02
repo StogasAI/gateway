@@ -288,7 +288,7 @@ func TestWhatEndsTheCheckOfAPart(t *testing.T) {
 		// The next part holds the one that nobody judged.
 		"one part without an answer":      {answer: nth(3, says(`oops`)), words: seconds, asked: 11, ends: (seconds + 1) * time.Second},
 		"one part whose answer is late":   {service: screeningconfig.Service{TimeoutSeconds: new(3)}, answer: nth(3, silent), words: seconds, asked: 9, ends: (seconds + 1) * time.Second},
-		"no answer to any part":           {answer: always(says(`oops`)), code: "screening_unavailable", message: unanswered, asked: 12, ends: (seconds+1)*time.Second + 250*time.Millisecond},
+		"no answer to any part":           {answer: always(says(`oops`)), code: "screening_unavailable", message: undecided, asked: 12, ends: (seconds+1)*time.Second + 250*time.Millisecond},
 		"no answer in time":               {service: screeningconfig.Service{TimeoutSeconds: new(3)}, answer: always(silent), code: "screening_unavailable", message: unanswered, asked: 5, ends: (seconds + 1 + 3) * time.Second},
 		"no answer, which may be skipped": {service: screeningconfig.Service{TimeoutSeconds: new(3), OnFailure: screeningconfig.FailureAllow}, answer: always(silent), words: seconds, asked: 5, ends: (seconds + 1 + 3) * time.Second},
 		"a client that leaves": {answer: func(c *checkedReply) http.HandlerFunc {

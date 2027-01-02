@@ -970,7 +970,7 @@ func (e *Engine) finishDelivery(d destination, r *record, result attempt) {
 	case why == (reason{}) && e.ctx.Err() != nil:
 		why = reason{name: failedStop}
 	case why == (reason{}):
-		why = reason{name: failedTimeout}
+		why = reason{name: webhookclient.FailedTimeout}
 	}
 	if result.delivered {
 		e.delivered.Add(1)

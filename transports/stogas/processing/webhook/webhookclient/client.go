@@ -48,6 +48,39 @@ var (
 	errHandshake = errors.New("the receiver's TLS handshake is too long")
 )
 
+// Why a receiver gave no answer. Whoever runs a receiver writes its answer and its certificate, and an
+// error quotes them, so these words alone leave the gateway, with the status of an answer.
+const (
+	FailedTimeout     = "timeout"
+	FailedDNS         = "dns"
+	FailedAddress     = "address"
+	FailedConnection  = "connection"
+	FailedTLS         = "tls"
+	FailedCertificate = "certificate"
+	// FailedStatus is an answer whose status says that the receiver failed.
+	FailedStatus = "status"
+)
+
+// FailureReason is why a call ended with an error of the receiver or of the way to it.
+func FailureReason(err error) string {
+	var certificate *tls.CertificateVerificationError
+	var name *net.DNSError
+	var wait net.Error
+	switch {
+	case errors.Is(err, ErrAddress):
+		return FailedAddress
+	case errors.As(err, &name):
+		return FailedDNS
+	case errors.As(err, &certificate):
+		return FailedCertificate
+	case errors.As(err, &wait) && wait.Timeout():
+		return FailedTimeout
+	case errors.Is(err, ErrHandshake):
+		return FailedTLS
+	}
+	return FailedConnection
+}
+
 // Gateway is what the calls take of the gateway, each for the organization whose policy names the
 // receiver. Its own refusals are ErrCapacity.
 type Gateway interface {

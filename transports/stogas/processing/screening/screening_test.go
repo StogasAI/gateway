@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maximhq/bifrost/transports/stogas/processing"
 	"github.com/maximhq/bifrost/transports/stogas/processing/screening/screeningconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient/webhooktest"
@@ -95,8 +96,16 @@ func testMessage(t *testing.T, body string) *Message {
 	return message
 }
 
-// noAnswer refuses for a service that must allow a request and gave no answer.
-var noAnswer = Refusal{}
+// What a service that must allow a request refuses with when its call fails.
+var (
+	noAnswer   = Refusal{Reason: "A required screening service did not respond within 1 second"}
+	noDecision = Refusal{Reason: "A required screening service sent an invalid response"}
+	noWay      = Refusal{Reason: "The connection to a required screening service failed"}
+)
+
+func status(code string) Refusal {
+	return Refusal{Reason: "A required screening service responded with HTTP " + code}
+}
 
 // by returns the refusal with the service that it names, or another want as it is.
 func by(service screeningconfig.Service, want error) error {
@@ -134,21 +143,22 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 		{"no with a reason that is no text", 200, `{"allowed":false,"reason":{"code":7}}`, Refusal{Answered: true}, false},
 		{"no as 403", 403, `{"allowed":false,"reason":"Blocked"}`, Refusal{Answered: true, Reason: "Blocked"}, false},
 		{"no as 500", 500, `{"allowed":false}`, Refusal{Answered: true}, false},
-		{"yes as 500", 500, `{"allowed":true}`, noAnswer, true},
-		{"yes after a redirect", 307, `{"allowed":true}`, noAnswer, true},
-		{"an error page", 502, `<html>Bad gateway</html>`, noAnswer, true},
-		{"nothing", 204, ``, noAnswer, true},
-		{"no boolean", 200, `{"allowed":"true"}`, noAnswer, true},
-		{"null", 200, `{"allowed":null}`, noAnswer, true},
-		{"another answer", 200, `{"verdict":true}`, noAnswer, true},
-		{"a bare boolean", 200, `true`, noAnswer, true},
-		{"an unfinished answer", 200, `{"allowed":true`, noAnswer, true},
+		{"yes as 500", 500, `{"allowed":true}`, status("500"), true},
+		{"yes after a redirect", 307, `{"allowed":true}`, status("307"), true},
+		{"an error page", 502, `<html>Bad gateway</html>`, status("502"), true},
+		{"a message that is too large for it", 413, strings.Repeat("x", 2*webhookclient.AnswerLimit), status("413"), true},
+		{"nothing", 204, ``, noDecision, true},
+		{"no boolean", 200, `{"allowed":"true"}`, noDecision, true},
+		{"null", 200, `{"allowed":null}`, noDecision, true},
+		{"another answer", 200, `{"verdict":true}`, noDecision, true},
+		{"a bare boolean", 200, `true`, noDecision, true},
+		{"an unfinished answer", 200, `{"allowed":true`, noDecision, true},
 		{"a yes after a no", 200, `{"allowed":false,"reason":"Blocked","allowed":true}`, Refusal{Answered: true, Reason: "Blocked"}, false},
 		{"a no after a yes", 200, `{"allowed":true,"allowed":false}`, Refusal{Answered: true}, false},
 		{"a yes twice", 200, `{"allowed":true,"allowed":true}`, nil, true},
-		{"a yes with more after it", 200, `{"allowed":true} {"allowed":true}`, noAnswer, true},
-		{"a no with more after it", 200, `{"allowed":false}x`, noAnswer, true},
-		{"an answer over the limit", 200, `{"allowed":true,"note":"` + strings.Repeat("x", webhookclient.AnswerLimit) + `"}`, noAnswer, true},
+		{"a yes with more after it", 200, `{"allowed":true} {"allowed":true}`, noDecision, true},
+		{"a no with more after it", 200, `{"allowed":false}x`, noDecision, true},
+		{"an answer over the limit", 200, `{"allowed":true,"note":"` + strings.Repeat("x", webhookclient.AnswerLimit) + `"}`, noDecision, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url := service(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -165,12 +175,15 @@ func TestWhatAnAnswerDecides(t *testing.T) {
 				if want = by(asked, want); err != want {
 					t.Errorf("on failure %q: %#v, want %#v", onFailure, err, want)
 				}
-				unanswered := uint32(0)
-				if tc.want == noAnswer {
-					unanswered = 1
+				metrics := processing.ScreeningMetrics{Calls: 1}
+				if refusal, ok := tc.want.(Refusal); ok && !refusal.Answered {
+					metrics.FailedCalls, metrics.LastFailure = 1, &processing.ScreeningFailure{Reason: processing.InvalidAnswer}
+					if tc.want != noDecision {
+						metrics.LastFailure = &processing.ScreeningFailure{Reason: webhookclient.FailedStatus, Status: tc.status}
+					}
 				}
-				if metrics := run.Metrics(); metrics == nil || metrics.Calls != 1 || metrics.FailedCalls != unanswered {
-					t.Errorf("on failure %q: metrics %+v", onFailure, metrics)
+				if got := run.Metrics(); !reflect.DeepEqual(got, &metrics) {
+					t.Errorf("on failure %q: metrics %+v, want %+v", onFailure, got, metrics)
 				}
 			}
 		})
@@ -194,20 +207,25 @@ func TestServicesThatCannotBeReached(t *testing.T) {
 	for name, tc := range map[string]struct {
 		client *webhookclient.Client
 		url    string
+		want   error
+		reason string // in the record
 	}{
-		"down":                          {client, closed.URL},
-		"silent":                        {client, silent},
-		"silent after it starts":        {client, started},
-		"closes without an answer":      {client, aborted},
-		"plain HTTP outside a test":     {hosted, silent},
-		"an address inside the network": {hosted, "https://localhost:1/"},
+		"down":                          {client, closed.URL, noWay, webhookclient.FailedConnection},
+		"silent":                        {client, silent, noAnswer, webhookclient.FailedTimeout},
+		"silent after it starts":        {client, started, noAnswer, webhookclient.FailedTimeout},
+		"closes without an answer":      {client, aborted, noWay, webhookclient.FailedConnection},
+		"plain HTTP outside a test":     {hosted, silent, noWay, webhookclient.FailedAddress},
+		"an address inside the network": {hosted, "https://localhost:1/", noWay, webhookclient.FailedAddress},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			at := time.Now()
-			services := []screeningconfig.Service{{URL: tc.url, TimeoutSeconds: new(1)}}
-			if err := ask(t.Context(), &Run{}, tc.client, services, testMessage(t, chat)); err != by(services[0], noAnswer) {
-				t.Errorf("required: %v", err)
+			services, run := []screeningconfig.Service{{URL: tc.url, TimeoutSeconds: new(1)}}, &Run{}
+			if err := ask(t.Context(), run, tc.client, services, testMessage(t, chat)); err != by(services[0], tc.want) {
+				t.Errorf("required: %#v", err)
+			}
+			if failure := run.Metrics().LastFailure; *failure != (processing.ScreeningFailure{Reason: tc.reason}) {
+				t.Errorf("the record says %+v, want %s", failure, tc.reason)
 			}
 			if took := time.Since(at); took > 5*time.Second {
 				t.Errorf("the question took %s", took)
@@ -372,7 +390,7 @@ func TestAnswersLastForTheRequest(t *testing.T) {
 	}{
 		{"yes", screeningconfig.Service{URL: counted(`{"allowed":true}`)}, nil, 1, 2},
 		{"no", screeningconfig.Service{URL: counted(`{"allowed":false,"reason":"No."}`)}, Refusal{Answered: true, Reason: "No."}, 1, 2},
-		{"no answer", screeningconfig.Service{URL: counted(``)}, noAnswer, 1, 2},
+		{"no answer", screeningconfig.Service{URL: counted(``)}, noDecision, 1, 2},
 		{"a service that gets no content", screeningconfig.Service{URL: counted(`{"allowed":true}`), Content: screeningconfig.ContentNone}, nil, 1, 1},
 	} {
 		calls.Store(0)
@@ -625,11 +643,11 @@ func TestAServiceWithoutAnAnswerIsAskedAgainAboutAResponse(t *testing.T) {
 	}{
 		{"an answer at once", []string{`{"allowed":true}`}, false, nil, nil, nil, 1},
 		{"a no at once", []string{`{"allowed":false,"reason":"No."}`}, false, nil, Refusal{Answered: true, Reason: "No."}, Refusal{Answered: true, Reason: "No."}, 1},
-		{"a yes at the second try", []string{``, `{"allowed":true}`}, false, nil, noAnswer, nil, 2},
+		{"a yes at the second try", []string{``, `{"allowed":true}`}, false, nil, noDecision, nil, 2},
 		{"a no at the second try", []string{``, `{"allowed":false}`}, true, nil, nil, Refusal{Answered: true}, 2},
-		{"no answer twice", []string{``, ``, `{"allowed":true}`}, false, nil, noAnswer, noAnswer, 2},
+		{"no answer twice", []string{``, ``, `{"allowed":true}`}, false, nil, noDecision, noDecision, 2},
 		{"no answer twice from a service that may fail", []string{``, ``, `{"allowed":false}`}, true, nil, nil, nil, 2},
-		{"a second try that takes too long", []string{``}, false, nil, noAnswer, noAnswer, 2},
+		{"a second try that takes too long", []string{``}, false, nil, noDecision, noAnswer, 2},
 		{"no room for the second try", []string{``, `{"allowed":true}`}, true, &onceSent{refuse: full}, nil, full, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

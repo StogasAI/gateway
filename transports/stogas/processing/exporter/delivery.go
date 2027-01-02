@@ -293,7 +293,7 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 	if delivered {
 		return attempt{delivered: true, rejected: rejected}, sent
 	}
-	failed := reason{failedStatus, response.StatusCode}
+	failed := reason{webhookclient.FailedStatus, response.StatusCode}
 	switch response.StatusCode {
 	case http.StatusInternalServerError:
 		// Object stores ask for another PUT after an error of their own. Another

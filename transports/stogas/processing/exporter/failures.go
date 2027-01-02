@@ -2,9 +2,7 @@ package exporter
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
-	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -16,23 +14,15 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 )
 
-// reason is why a destination did not get a record. It is a word of ours, with the status of an answer that
-// took no record. Whoever runs a receiver writes the rest of its answer and its certificate, and an error
-// quotes them, so none of those leaves the gateway.
+// reason is why a destination did not get a record: a word of webhookclient or of this package, with the
+// status of an answer that took no record.
 type reason struct {
 	name   string
 	status int
 }
 
 const (
-	failedStatus      = "status"
-	failedTimeout     = "timeout"
-	failedDNS         = "dns"
-	failedAddress     = "address"
-	failedConnection  = "connection"
-	failedTLS         = "tls"
-	failedCertificate = "certificate"
-	failedAWSRole     = "aws_role"
+	failedAWSRole = "aws_role"
 	// A receiver of traces can take a request and reject some of its spans.
 	failedSpans = "rejected_spans"
 	// These are the gateway's own, whatever the destination: no room for a record, a stop before it could be
@@ -49,9 +39,6 @@ func (r reason) ours() bool {
 
 // reasonOf is why an attempt without an answer failed, or no reason when its record left or its time ended.
 func reasonOf(ctx context.Context, err error) reason {
-	var certificate *tls.CertificateVerificationError
-	var name *net.DNSError
-	var wait net.Error
 	switch {
 	case errors.Is(err, errRecordReleased), errors.Is(ctx.Err(), context.Canceled):
 		return reason{}
@@ -61,18 +48,8 @@ func reasonOf(ctx context.Context, err error) reason {
 		return reason{name: failedAWSRole}
 	case ctx.Err() != nil:
 		return reason{}
-	case errors.Is(err, webhookclient.ErrAddress):
-		return reason{name: failedAddress}
-	case errors.As(err, &name):
-		return reason{name: failedDNS}
-	case errors.As(err, &certificate):
-		return reason{name: failedCertificate}
-	case errors.As(err, &wait) && wait.Timeout():
-		return reason{name: failedTimeout}
-	case errors.Is(err, webhookclient.ErrHandshake):
-		return reason{name: failedTLS}
 	}
-	return reason{name: failedConnection}
+	return reason{name: webhookclient.FailureReason(err)}
 }
 
 // spansAnswer is as much of an answer to a trace export as rejectedSpans reads. The count of a Protobuf
