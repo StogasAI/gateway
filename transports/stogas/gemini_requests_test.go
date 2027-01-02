@@ -268,8 +268,8 @@ func TestGeminiGetsMessagesAsGoogleTookThem(t *testing.T) {
 			for _, provider := range []string{"google-cloud", "google-ai-studio"} {
 				if provider == "google-cloud" && (strings.HasPrefix(capture, "google-ai-studio") && name == "docx") ||
 					provider == "google-ai-studio" && (strings.Contains(string(recorded.Request.Body), "gs://") || strings.HasSuffix(name, " first")) {
-					// Agent Platform reads no Word document, and the Developer API nothing in Cloud Storage and no
-					// conversation that starts with a call.
+					// Agent Platform reads no Word document for this model, and the Developer API nothing in Cloud
+					// Storage and no conversation that starts with a call.
 					continue
 				}
 				if provider == "google-ai-studio" && strings.HasSuffix(capture, "function-media") && strings.Contains(name, "image url") {
@@ -424,8 +424,8 @@ func geminiFileParts(t *testing.T, path, deployment, part string) (map[string]gj
 // TestGeminiGetsEachFileUnderItsType sends a file under the type that it states, or else that of its URL or
 // name. Core calls an inline file without a type a PDF, as which Google finds no pages in any other, and
 // Google refuses a file that is only binary, or answers without having read it (capture
-// google-ai-studio/count-tokens-file-types). Agent Platform reads a text file as text/plain and no Office
-// file.
+// google-ai-studio/count-tokens-file-types). Agent Platform reads a text file as text/plain, and an Office
+// file for Gemini 4 Hydrogen and not for 3.8 Flash.
 func TestGeminiGetsEachFileUnderItsType(t *testing.T) {
 	catalogtest.UseFallback(t)
 	const (
@@ -473,7 +473,15 @@ func TestGeminiGetsEachFileUnderItsType(t *testing.T) {
 		"an archive":                            {`"file_data":"data:application/zip;base64,UEsDBA=="`, refused, refused},
 		"a type of binary Office files":         {`"filename":"a.xls","file_data":"0M8R4KGxGuE="`, "application/vnd.ms-excel", refused},
 	} {
-		for deployment, want := range map[string]string{"google-ai-studio-gemini-3.8-flash": test.studio, "google-cloud-gemini-3.8-flash": test.cloud} {
+		hydrogen := test.cloud
+		if hydrogen == refused {
+			hydrogen = test.studio
+		}
+		for deployment, want := range map[string]string{
+			"google-ai-studio-gemini-3.8-flash": test.studio,
+			"google-cloud-gemini-3.8-flash":     test.cloud,
+			"google-cloud-gemini-4-hydrogen":    hydrogen,
+		} {
 			for path, part := range map[string]string{geminiChatPath: `{"type":"file","file":{` + test.file + `}}`, geminiResponsesPath: `{"type":"input_file",` + test.file + `}`} {
 				t.Run(name+" for "+deployment+path, func(t *testing.T) {
 					places, err := geminiFileParts(t, path, deployment, part)
@@ -497,7 +505,7 @@ func TestGeminiGetsEachFileUnderItsType(t *testing.T) {
 			}
 		}
 	}
-	for _, deployment := range []string{"google-ai-studio-gemini-3.8-flash", "google-cloud-gemini-3.8-flash"} {
+	for _, deployment := range []string{"google-ai-studio-gemini-3.8-flash", "google-cloud-gemini-3.8-flash", "google-cloud-gemini-4-hydrogen"} {
 		state, err := resolveGoogleState(t, geminiChatPath, `{"model":"deployment:`+deployment+`","messages":[{"role":"user","content":"hi"}]}`)
 		if err != nil {
 			t.Fatal(err)
@@ -512,6 +520,26 @@ func TestGeminiGetsEachFileUnderItsType(t *testing.T) {
 			}
 		}
 	}
+}
+
+// geminiRecordedFile is the file part of a client that states the type of a recorded part, and that type.
+func geminiRecordedFile(t *testing.T, asked gjson.Result) (part, mediaType string) {
+	t.Helper()
+	uri := asked.Get("fileData.fileUri").String()
+	mediaType = asked.Get("inlineData.mimeType").String() + asked.Get("fileData.mimeType").String()
+	file := map[string]string{}
+	switch {
+	case strings.HasPrefix(uri, "gs://"):
+		file["file_id"] = uri
+	case uri != "":
+		file["file_url"] = uri
+	default:
+		file["file_data"] = asked.Get("inlineData.data").String()
+	}
+	if mediaType != "" {
+		file["file_type"] = mediaType
+	}
+	return `{"type":"file","file":` + encodeJSON(t, file) + `}`, mediaType
 }
 
 // TestGeminiGetsFilesAsGoogleReadThem sends each recorded file from a client that states the recorded type.
@@ -532,19 +560,8 @@ func TestGeminiGetsFilesAsGoogleReadThem(t *testing.T) {
 			if strings.HasSuffix(name, "in a result") {
 				asked = gjson.GetBytes(recorded.Request.Body, "contents.2.parts.0.functionResponse.parts.0")
 			}
-			data, uri := asked.Get("inlineData.data").String(), asked.Get("fileData.fileUri").String()
-			mediaType := asked.Get("inlineData.mimeType").String() + asked.Get("fileData.mimeType").String()
-			file := map[string]string{"file_data": data}
-			switch {
-			case strings.HasPrefix(uri, "gs://"):
-				file = map[string]string{"file_id": uri}
-			case uri != "":
-				file = map[string]string{"file_url": uri}
-			}
-			if mediaType != "" {
-				file["file_type"] = mediaType
-			}
-			places, err := geminiFileParts(t, geminiChatPath, deployment, `{"type":"file","file":`+encodeJSON(t, file)+`}`)
+			file, mediaType := geminiRecordedFile(t, asked)
+			places, err := geminiFileParts(t, geminiChatPath, deployment, file)
 			if recorded.Response.Status != http.StatusOK {
 				refused++
 				if sent := places["a message"]; err == nil && sent.Get("*.mimeType").String() == mediaType {
@@ -570,6 +587,41 @@ func TestGeminiGetsFilesAsGoogleReadThem(t *testing.T) {
 		if read < 28 || refused < 3 {
 			t.Errorf("%s: the capture holds %d files that Google read and %d that it refused", deployment, read, refused)
 		}
+	}
+}
+
+// TestGeminiGetsOfficeFilesWhereGoogleTakesThem sends the Office and OpenDocument files that Google's free
+// counter on Agent Platform took or refused, for each model. What it took arrives under its type, and what it
+// refused for a model never leaves the gateway.
+func TestGeminiGetsOfficeFilesWhereGoogleTakesThem(t *testing.T) {
+	catalogtest.UseFallback(t)
+	taken, refused := 0, 0
+	for name, recorded := range providerCapture(t, "google-cloud/count-tokens-office-files") {
+		model, _, _ := strings.Cut(name, ":")
+		t.Run(name, func(t *testing.T) {
+			asked := gjson.GetBytes(recorded.Request.Body, "contents.0.parts.0")
+			file, mediaType := geminiRecordedFile(t, asked)
+			places, err := geminiFileParts(t, geminiChatPath, "google-cloud-"+model, file)
+			if recorded.Response.Status != http.StatusOK {
+				refused++
+				if err == nil || !strings.Contains(err.Error(), mediaType+", which is not supported by") {
+					t.Fatalf("not refused for its type: %v, %v", places, err)
+				}
+				return
+			}
+			taken++
+			if err != nil {
+				t.Fatal(err)
+			}
+			for place, got := range places {
+				if !sameJSON(t, []byte(got.Raw), []byte(asked.Raw)) {
+					t.Errorf("%s became %.200s", place, got.Raw)
+				}
+			}
+		})
+	}
+	if taken < 16 || refused < 13 {
+		t.Errorf("the capture holds %d files that Google took and %d that it refused", taken, refused)
 	}
 }
 
