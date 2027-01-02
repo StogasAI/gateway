@@ -630,6 +630,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	for i := range MaxMetadataEntries {
 		event.Metadata[quotes(MaxMetadataKeyBytes-2)+fmt.Sprintf("%02d", i)] = quotes(MaxMetadataValueBytes)
 	}
+	event.Metadata = largestPolicyMetadata(t, quotes).Record(event.Metadata)
 	// Every saved policy that a request can have, and the request's own, each as long as a saved one.
 	for range policy.MaxSources + 1 {
 		*event.PolicyVersions = append(*event.PolicyVersions, LoggedPolicyVersion{
@@ -706,7 +707,68 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 	if _, err := verifier.LogRowLeaf([]byte(row)); err != nil {
 		t.Fatalf("the largest log cannot be signed: %v", err)
 	}
-	t.Logf("largest request log: %d of %d bytes", len(withHoldParamsHash(row, strings.Repeat("h", 128))), requestLogMaxEventBytes)
+	stored := withHoldParamsHash(row, strings.Repeat("h", 128))
+	// As Postgres writes it. Any other byte between two strings belongs to a literal.
+	text, quoted := len(stored)+5*327, false
+	for i := 0; i < len(stored); i++ {
+		switch stored[i] {
+		case '\\':
+			i++
+		case '"':
+			quoted = !quoted
+		case ':', ',':
+			if !quoted {
+				text++
+			}
+		}
+	}
+	const postgresBytes = 256 * 1024
+	if text > postgresBytes {
+		t.Fatalf("Postgres stores the largest log as %d bytes, limit is %d", text, postgresBytes)
+	}
+	t.Logf("largest request log: %d of %d bytes, %d of %d in Postgres", len(stored), requestLogMaxEventBytes, text, postgresBytes)
+}
+
+// largestPolicyMetadata is what the longest line of policies gives a record, each with as many and as long
+// pairs as a policy takes, none of which another one or the request sets.
+func largestPolicyMetadata(t *testing.T, text func(int) string) policy.PolicyMetadata {
+	t.Helper()
+	source := func(scope policy.Scope, name string, pairs, keyBytes, valueBytes int) (policy.ScopedSource, error) {
+		metadata := map[string]string{}
+		for i := range pairs {
+			own := fmt.Sprintf("%s%02d", name, i)
+			metadata[text(keyBytes-len(own))+own] = text(valueBytes)
+		}
+		raw, err := json.Marshal(map[string]any{"metadata": metadata})
+		if err != nil {
+			t.Fatal(err)
+		}
+		compiled, err := policy.CompileSource(raw)
+		return policy.ScopedSource{Scope: scope, ID: uuid.NewString(), Value: compiled}, err
+	}
+	const pairs, keyBytes, valueBytes = 16, 64, 128
+	for _, over := range [][3]int{{pairs + 1, keyBytes, valueBytes}, {pairs, keyBytes + 1, valueBytes}, {pairs, keyBytes, valueBytes + 1}} {
+		if _, err := source(policy.OrganizationScope, "o", over[0], over[1], over[2]); err == nil {
+			t.Fatalf("a policy takes more metadata than the largest log is measured with: %v", over)
+		}
+	}
+	scopes := []policy.Scope{policy.OrganizationScope}
+	for range policy.MaxFolderSources {
+		scopes = append(scopes, policy.FolderScope)
+	}
+	var chain []policy.ScopedSource
+	for i, scope := range append(scopes, policy.KeyScope, policy.RequestScope) {
+		entry, err := source(scope, fmt.Sprint(i), pairs, keyBytes, valueBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain = append(chain, entry)
+	}
+	composed, err := policy.ComposeSources(chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return composed.PolicyMetadata()
 }
 
 // emptyFields names the fields of a value that hold nothing, so that no field that a later change

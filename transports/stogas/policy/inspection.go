@@ -264,6 +264,9 @@ func (v *Inspector) Finish() (*Inspection, error) {
 	if compiled.Timeouts != nil {
 		effective["timeouts"] = compiled.Timeouts
 	}
+	if pairs := compiled.metadata.pairs(); len(pairs) > 0 {
+		effective["metadata"], effective["metadataFrom"] = v.metadata(pairs)
+	}
 	if err := inspectProcessing(compiled.ProcessingSources, effective); err != nil {
 		return nil, err
 	}

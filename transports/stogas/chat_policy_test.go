@@ -21,6 +21,7 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 )
 
 func TestChatPolicyRejectsUnsupportedFields(t *testing.T) {
@@ -1035,30 +1036,97 @@ func TestAnthropicOutboundServiceTierMapping(t *testing.T) {
 	}
 }
 
+// A request's record and the services that screen it get its metadata: what its policies require, what it
+// sent for other keys, and its policies' defaults for the rest. The provider gets none of it, and a reply
+// repeats what the client sent.
 func TestMetadataReachesRequestRecordsButNotProviders(t *testing.T) {
-	resolution, err := catalog.ResolveRequest(catalog.RequestInput{
-		Path: "/v1/chat/completions",
-		Body: []byte(`{"model":"provider:openai gpt-5.5","messages":[{"role":"user","content":"hi"}],"metadata":{"tenant":"test"}}`),
-	})
+	var chain []policy.ScopedSource
+	for _, entry := range []struct {
+		scope    policy.Scope
+		document string
+	}{
+		{policy.OrganizationScope, `{"metadata":{"company":"contoso"},"rules":{"labels":{"mode":"default","metadata":{"env":"unknown","region":"unknown","team":"unknown"}}}}`},
+		{policy.FolderScope, `{"metadata":{"company":"fabrikam","cost center":"4711"}}`},
+		{policy.KeyScope, `{"rules":{"labels":{"mode":"default","metadata":{"env":"staging","company":"unknown"}}}}`},
+	} {
+		source, err := policy.CompileSource([]byte(entry.document))
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain = append(chain, policy.ScopedSource{Scope: entry.scope, Value: source})
+	}
+	composed, err := policy.ComposeSources(chain)
 	if err != nil {
-		t.Fatalf("ResolveRequest returned error: %v", err)
+		t.Fatal(err)
 	}
-	state := NewState(resolution, "sk-test")
-	if err := ValidateRequest(state); err != nil {
-		t.Fatalf("ValidateRequest returned error: %v", err)
-	}
-	if !reflect.DeepEqual(state.Metadata, map[string]string{"tenant": "test"}) {
-		t.Fatalf("request records lost the metadata: %#v", state.Metadata)
-	}
-	if err := state.Adapter.SanitizeRequest(state); err != nil {
-		t.Fatalf("SanitizeRequest returned error: %v", err)
-	}
-	bifrostReq, err := resolution.ToBifrost(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline))
-	if err != nil {
-		t.Fatalf("ToBifrost returned error: %v", err)
-	}
-	if bifrostReq.ChatRequest.Params.Metadata != nil {
-		t.Fatalf("expected metadata to be sanitized before upstream, got %#v", bifrostReq.ChatRequest.Params.Metadata)
+	policies := map[string]string{"company": "contoso", "cost center": "4711", "env": "staging", "region": "unknown", "team": "unknown"}
+	for _, test := range []struct {
+		name         string
+		policy       *policy.Config
+		body, header string
+		want         map[string]string
+	}{
+		{name: "no policy sets any", body: `{"tenant":"test"}`, want: map[string]string{"tenant": "test"}},
+		{name: "a request without metadata", policy: composed, want: policies},
+		{name: "a request with empty metadata", policy: composed, body: `{}`, want: policies},
+		{name: "a request with its own", policy: composed, body: `{"company":"mine","env":"production","tenant":"test"}`, header: `{"region":"eu","env":"header"}`,
+			want: map[string]string{"company": "contoso", "cost center": "4711", "env": "production", "region": "eu", "team": "unknown", "tenant": "test"}},
+		{name: "an empty value", policy: composed, body: `{"team":""}`,
+			want: map[string]string{"company": "contoso", "cost center": "4711", "env": "staging", "region": "unknown", "team": ""}},
+	} {
+		for path, input := range map[string]string{"/v1/chat/completions": `"messages":[{"role":"user","content":"hi"}]`, "/v1/responses": `"input":"hi"`} {
+			t.Run(test.name+path, func(t *testing.T) {
+				body := `{"model":"provider:openai gpt-5.5",` + input
+				if test.body != "" {
+					body += `,"metadata":` + test.body
+				}
+				resolution, err := catalog.ResolveRequest(catalog.RequestInput{Path: path, Policy: test.policy, Body: []byte(body + "}")})
+				if err != nil {
+					t.Fatal(err)
+				}
+				state := NewState(resolution, "sk-test")
+				if test.header != "" {
+					state.MetadataHeader = []string{test.header}
+				}
+				if err := ValidateRequest(state); err != nil {
+					t.Fatal(err)
+				}
+				if facts := state.screeningFacts(); !maps.Equal(state.Metadata, test.want) || !maps.Equal(facts.Metadata, test.want) {
+					t.Fatalf("the record has the metadata %v and a service gets %v, want %v", state.Metadata, facts.Metadata, test.want)
+				}
+				if err := state.Adapter.SanitizeRequest(state); err != nil {
+					t.Fatal(err)
+				}
+				request, err := resolution.ToBifrost(schemas.NewBifrostContext(context.Background(), schemas.NoDeadline))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if request.ChatRequest != nil {
+					if sent := request.ChatRequest.Params.Metadata; sent != nil {
+						t.Fatalf("the provider gets the metadata %v", *sent)
+					}
+					return
+				}
+				if sent := request.ResponsesRequest.Params.Metadata; sent != nil {
+					t.Fatalf("the provider gets the metadata %v", *sent)
+				}
+				reply := validUnaryResponsesProviderResponse("resp_1")
+				if err := echoRequest(resolution, reply); err != nil {
+					t.Fatal(err)
+				}
+				repeated := "null"
+				if reply.Metadata != nil {
+					raw, err := json.Marshal(reply.Metadata)
+					if err != nil {
+						t.Fatal(err)
+					}
+					repeated = string(raw)
+				}
+				if want := cmp.Or(test.body, repeated); repeated != want {
+					t.Fatalf("the reply repeats the metadata %s, want %s", repeated, want)
+				}
+			})
+		}
 	}
 }
 

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -47,7 +47,7 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 	}
 	parsed := make(map[string]string, len(metadata))
 	for key, value := range metadata {
-		if key == "" || len(key) > billing.MaxMetadataKeyBytes || !metadataText(key) {
+		if key == "" || len(key) > billing.MaxMetadataKeyBytes || !policy.MetadataText(key) {
 			return nil, invalidRequest("The keys of 'metadata' must be strings of 1 to 64 bytes without control characters.")
 		}
 		// The key passed the checks above, so the error can name it.
@@ -55,7 +55,7 @@ func parseMetadata(raw json.RawMessage, header []string) (map[string]string, err
 		if !ok {
 			return nil, invalidRequest("'metadata." + key + "' must be a string.")
 		}
-		if len(text) > billing.MaxMetadataValueBytes || !metadataText(text) {
+		if len(text) > billing.MaxMetadataValueBytes || !policy.MetadataText(text) {
 			return nil, invalidRequest("'metadata." + key + "' must be a string of up to 512 bytes without control characters.")
 		}
 		parsed[key] = text
@@ -77,10 +77,6 @@ func parseLabels(raw json.RawMessage) map[string]string {
 		return nil
 	}
 	return labels
-}
-
-func metadataText(text string) bool {
-	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 })
 }
 
 // RequestSessionID reads the ID that groups a request with others in its
@@ -121,7 +117,7 @@ func RequestSessionID(body map[string]json.RawMessage, header http.Header) (stri
 }
 
 func validSessionID(id string) bool {
-	return len(id) <= billing.MaxSessionIDBytes && metadataText(id)
+	return len(id) <= billing.MaxSessionIDBytes && policy.MetadataText(id)
 }
 
 // RequestApp reads the headers that name the application that sent a request: Stogas-App-Title
@@ -136,7 +132,7 @@ func RequestApp(header http.Header) billing.App {
 	var app billing.App
 	for _, name := range []string{"Stogas-App-Title", "X-Openrouter-Title", "X-Title"} {
 		if title := strings.TrimSpace(singleHeader(header, name)); title != "" {
-			if len(title) <= billing.MaxMetadataValueBytes && metadataText(title) {
+			if len(title) <= billing.MaxMetadataValueBytes && policy.MetadataText(title) {
 				app.Title = title
 			}
 			break
@@ -192,7 +188,7 @@ func appURL(value string) string {
 		return ""
 	}
 	text := scheme + "://" + strings.ToLower(parsed.Host) + strings.TrimRight(parsed.EscapedPath(), "/")
-	if len(text) > billing.MaxMetadataValueBytes || !metadataText(text) {
+	if len(text) > billing.MaxMetadataValueBytes || !policy.MetadataText(text) {
 		return ""
 	}
 	return text

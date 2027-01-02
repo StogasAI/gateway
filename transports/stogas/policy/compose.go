@@ -142,7 +142,7 @@ func (s ScopedSource) Fits() error {
 		return err
 	}
 	if scope == CredentialScope && source.requestWide() {
-		return configError("The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing")
+		return configError("The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, metadata, padding or pacing")
 	}
 	if !inLine && source.setsFallbackOrder() {
 		return configError("The policy of a %s cannot set routing.fallbackOrder", scope)
@@ -157,6 +157,10 @@ func (s ScopedSource) Fits() error {
 	}
 	if !inLine && source.orders() {
 		return configError("The policy of a %s cannot set routing.sort", scope)
+	}
+	// Of a key that several policies set, one value is recorded, so it needs the line as well.
+	if !inLine && source.setsMetadata() {
+		return configError("The policy of a %s cannot set metadata", scope)
 	}
 	// The nearest default of a setting applies, which needs one line of policies. Someone can
 	// hold several roles, and none of them is nearer than another.
@@ -184,6 +188,7 @@ func (c *composer) add(entry ScopedSource, index int) {
 	c.addAccess(config.Access, allowed)
 	c.addRouting(source, allowed)
 	c.addOrder(source, index)
+	c.out.metadata.add(source, index)
 	c.addProcessing(entry, index, allowed)
 }
 

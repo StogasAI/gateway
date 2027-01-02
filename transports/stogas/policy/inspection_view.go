@@ -95,6 +95,16 @@ func (v *Inspector) effectiveRouting(compiled *Config) map[string]any {
 	return shown
 }
 
+// metadata shows the pairs that the policies give a request which sent none itself, and the policy that sets
+// each of them.
+func (v *Inspector) metadata(pairs map[string]placedPair) (Metadata, map[string]any) {
+	shown, from := Metadata{}, map[string]any{}
+	for key, pair := range pairs {
+		shown[key], from[key] = pair.value, v.setIn(pair.origin)
+	}
+	return shown, from
+}
+
 // sortFrom names the policy of each run of criteria that one policy sets, and the rule of a default
 // run. The editor links each policy object.
 func (v *Inspector) sortFrom(origins []Origin) []map[string]any {
@@ -261,11 +271,12 @@ func (v *Inspector) ruleConfig(index int, rule Rule) map[string]json.RawMessage 
 		delete(config, "exclude")
 	}
 	// A default ordering joins routing.sort, whose sortFrom names its
-	// rule, and a default affinity routing.affinity, whose affinityFrom
-	// names it, so the rule lists only its other settings, if it has any.
-	ordering, affinity := source.defaultOrdering, source.defaultAffinity
-	if ordering != nil && ordering.rule == rule.Name || affinity != nil && affinity.rule == rule.Name {
-		if config = withoutOrdering(config); len(ruleSettings(config)) == 0 {
+	// rule, a default affinity routing.affinity, whose affinityFrom
+	// names it, and default metadata the metadata, whose metadataFrom does,
+	// so the rule lists only its other settings, if it has any.
+	ordering, affinity, metadata := source.defaultOrdering, source.defaultAffinity, source.defaultMetadata
+	if ordering != nil && ordering.rule == rule.Name || affinity != nil && affinity.rule == rule.Name || metadata != nil && metadata.rule == rule.Name {
+		if config = withoutPlaced(config); len(ruleSettings(config)) == 0 {
 			return nil
 		}
 	}
@@ -286,7 +297,8 @@ func (v *Inspector) encryptedSections() []map[string]any {
 
 // setBy names the policies that set each combined setting outside rules. Where every policy's value
 // combines, that is each policy that sets one. Where the smallest value or the stricter choice wins,
-// it is the first policy that sets the winning value. Ordering names its policy in routing.sortFrom.
+// it is the first policy that sets the winning value. Ordering names its policy in routing.sortFrom, and
+// each pair of the metadata in metadataFrom.
 func (v *Inspector) setBy(compiled *Config) []map[string]any {
 	var out []map[string]any
 	name := func(setting string, index int) {

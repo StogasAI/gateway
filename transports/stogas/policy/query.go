@@ -60,7 +60,7 @@ func (c *Config) CompositionBytes() int64 {
 	if c == nil {
 		return 0
 	}
-	total := int64(unsafe.Sizeof(*c)) + int64(cap(c.sources))*int64(unsafe.Sizeof(ScopedSource{})) + c.copiedBytes
+	total := int64(unsafe.Sizeof(*c)) + int64(cap(c.sources))*int64(unsafe.Sizeof(ScopedSource{})) + c.copiedBytes + c.metadata.bytes()
 	total += int64(cap(c.ProcessingSources))*8 + int64(cap(c.processingOrigins))*int64(unsafe.Sizeof(Origin{}))
 	total += int64(cap(c.ActiveEncryptedSections))*int64(unsafe.Sizeof(EncryptedSections{})) + int64(cap(c.RequiredEncryptionKeys))*16
 	total += int64(cap(c.ActiveLimits)) * int64(unsafe.Sizeof(LimitMatch{}))

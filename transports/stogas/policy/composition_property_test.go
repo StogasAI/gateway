@@ -268,8 +268,8 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		// Every policy's value must stay true of the result. A "restriction"
 		// bounds what a request may do, so every bound holds and the narrowest
 		// applies. A "step" makes the gateway do work, so every step runs and the
-		// most work applies. An "order" ranks candidates; two orders cannot both
-		// hold, so scope decides.
+		// most work applies. An "order" ranks candidates, or gives a key of the
+		// record one value; two cannot both hold, so scope decides.
 		kind    string
 		combine string
 	}
@@ -290,6 +290,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		"padding":                       {"request", "step", "on when any policy sets it, then off"},
 		"pacing":                        {"request", "step", "the longest interval"},
 		"limits":                        {"saved", "restriction", "every limit applies"},
+		"metadata":                      {"request", "order", "every pair, and of one key the broadest required, else the request's own, else the closest default"},
 		"redaction":                     {"candidate", "step", "union of presets and expressions"},
 		"encrypted":                     {"candidate", "step", "hides an export, instructions, a redaction or a screening, which then combine as readable"},
 		"textExtraction.text":           {"candidate", "step", "the strongest mode: always, then auto, then off"},
@@ -334,7 +335,7 @@ func TestEverySettingDeclaresItsScopeAndCombination(t *testing.T) {
 		}
 		switch setting.kind {
 		case "order":
-			// One request has one order of candidates.
+			// One request has one order of candidates and one record.
 			if setting.scope != "request" {
 				t.Fatalf("%s orders candidates for one candidate", section)
 			}

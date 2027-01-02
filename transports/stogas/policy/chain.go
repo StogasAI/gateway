@@ -21,8 +21,8 @@ const (
 // lineScopes form one line from the organization to the request: the organization, each
 // folder from the top level inward, the key and the request. A policy's place in the line ranks
 // it. Role and member policies apply beside the line in no order, and a credential policy applies
-// to only some candidates, so none of them can hold a default, set an ordering or choose between
-// orders.
+// to only some candidates, so none of them can hold a default, set an ordering or metadata, or choose
+// between orders.
 var lineScopes = map[Scope]bool{OrganizationScope: true, FolderScope: true, KeyScope: true, RequestScope: true}
 
 type Scope string

@@ -152,11 +152,11 @@ type replaceableSetting struct {
 
 // replaceableSettings names each kind of setting that a requirement or a nearer default replaces,
 // in name order. Orderings are never replaced: a default ordering orders the
-// ties that the others leave. A default affinity is moved to its policy, so no
+// ties that the others leave. A default affinity or metadata is moved to its policy, so no
 // activated rule holds one.
 var replaceableSettings = func() []replaceableSetting {
 	var settings []replaceableSetting
-	kinds := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncrypted
+	kinds := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionMetadata &^ permissionEncrypted
 	for name, kind := range permissionSections {
 		if !sectionGroups[name] && kind&(kind-1) == 0 && kind&kinds == kind {
 			settings = append(settings, replaceableSetting{name, kind})
@@ -165,6 +165,10 @@ var replaceableSettings = func() []replaceableSetting {
 	slices.SortFunc(settings, func(a, b replaceableSetting) int { return strings.Compare(a.name, b.name) })
 	return settings
 }()
+
+// combinedSettings are the kinds of setting of which one policy's value does not say alone what a request
+// gets. Metadata is no replaceable setting, because a requirement replaces single pairs of it.
+var combinedSettings = slices.Concat(replaceableSettings, []replaceableSetting{{"metadata", permissionMetadata}})
 
 // RequestOrigin locates the first policy whose delegation.requests leaves out a section that the
 // request sets. None does when the policies above withhold it from the only policy that lists it.

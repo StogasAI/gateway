@@ -542,7 +542,7 @@ func TestRuleOrderingsAreUnconditionalDefaults(t *testing.T) {
 		`{"rules":{"r":{"when":"[1].exists(deployment, deployment == 1)","routing":{"sort":[{"by":"random()"}]}}}}`,
 	} {
 		if _, err := CompileSource([]byte(raw)); err == nil ||
-			err.Error() != `rules.r: A rule can set routing.sort or routing.affinity only with "mode": "default" and without "when", "include" or "exclude"` {
+			err.Error() != `rules.r: A rule can set routing.sort, routing.affinity or metadata only with "mode": "default" and without "when", "include" or "exclude"` {
 			t.Fatalf("conditional or required rule ordering accepted: %s: %v", raw, err)
 		}
 	}
@@ -728,7 +728,7 @@ func TestEveryReplaceableKindHasOneName(t *testing.T) {
 		kinds |= setting.kind
 		names = append(names, setting.name)
 	}
-	if want := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionEncrypted; kinds != want {
+	if want := requestPermissions &^ permissionSort &^ permissionAffinity &^ permissionMetadata &^ permissionEncrypted; kinds != want {
 		t.Fatalf("named kinds %b, want %b", kinds, want)
 	}
 	if want := []string{
@@ -815,7 +815,7 @@ func TestOnlyTheOrderingChainSetsOrderings(t *testing.T) {
 		`{"timeouts":{"totalSeconds":60}}`,
 		`{"rules":{"r":{"when":"request.interface == 'chat_completions'","timeouts":{"totalSeconds":60}}}}`,
 	} {
-		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || err.Error() != "The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, padding or pacing" {
+		if _, err := ComposeSources([]ScopedSource{{Scope: OrganizationScope, Value: org}, {Scope: CredentialScope, Value: ruleSource(t, raw)}}); err == nil || err.Error() != "The policy of a credential cannot set routing.sort, routing.affinity, routing.fallbacks, routing.fallbackOrder, timeouts.totalSeconds, metadata, padding or pacing" {
 			t.Fatalf("credential request-wide setting accepted: %s: %v", raw, err)
 		}
 	}

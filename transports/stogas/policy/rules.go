@@ -129,9 +129,10 @@ func compileRule(name string, document ruleDocument, processing map[[64]byte]*Pr
 	}
 	// Every default ordering of a chain applies to every request and candidate, and composition
 	// places each without reading rules; sort expressions can read request fields instead. The
-	// affinity is what random() in the ordering draws from, so it is set where the ordering is.
-	if rule.Value.settings&(permissionSort|permissionAffinity) != 0 && (!rule.Default || rule.When != nil || rule.listed()) {
-		return rule, configError(`A rule can set routing.sort or routing.affinity only with "mode": "default" and without "when", "include" or "exclude"`)
+	// affinity is what random() in the ordering draws from, so it is set where the ordering is. Metadata
+	// labels every request of a policy, and what tells requests apart is in their records already.
+	if rule.Value.settings&(permissionSort|permissionAffinity|permissionMetadata) != 0 && (!rule.Default || rule.When != nil || rule.listed()) {
+		return rule, configError(`A rule can set routing.sort, routing.affinity or metadata only with "mode": "default" and without "when", "include" or "exclude"`)
 	}
 	// One fallback count, one total wait and one reply apply to every candidate, so only a
 	// condition on the request may set them.
@@ -285,9 +286,9 @@ type ReportOnlyRule struct {
 // themselves.
 const reportSettings = accessUnits | permissionNodes | permissionFilter | permissionDropParameters
 
-// One order, fallback count and order, total wait, and padding and pacing of the reply apply to
-// every candidate of a request. Each call's output idle wait and retries come from its own pair.
-const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionPadding | permissionPacing
+// One order, fallback count and order, total wait, metadata, and padding and pacing of the reply apply
+// to every candidate of a request. Each call's output idle wait and retries come from its own pair.
+const requestWidePermissions = permissionSort | permissionAffinity | permissionFallbacks | permissionFallbackOrder | permissionTotalTimeout | permissionMetadata | permissionPadding | permissionPacing
 
 // settingsMask turns sections into the kinds of setting that combine. A processing
 // section is one kind, encrypted or not.

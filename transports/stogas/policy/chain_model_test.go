@@ -195,7 +195,15 @@ type modelResult struct {
 	// sorts lists the criteria of the orderings by their expressions.
 	sorts                   []string
 	affinity, fallbackOrder string
-	reports                 []string
+	// pairs are what the policies say about the metadata, by key.
+	pairs   map[string]modelPair
+	reports []string
+}
+
+// modelPair is the value of a key of the metadata, the policy that decides it and, for a default, its rule.
+type modelPair struct {
+	value, rule string
+	policy      int
 }
 
 func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
@@ -242,7 +250,7 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 		settings := maps.Clone(part.settings)
 		sections := map[string]bool{}
 		for path := range settings {
-			if path != "routing.sort" && path != "routing.affinity" {
+			if !slices.Contains(placedPaths, path) {
 				sections[modelSection(path)] = true
 			}
 		}
@@ -314,6 +322,16 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 			result.affinity = value
 		}
 	}
+	// Every pair applies, and of one key the broadest requirement, or else the nearest default.
+	result.pairs = map[string]modelPair{}
+	for _, part := range result.parts {
+		pairs, _ := part.settings["metadata"].(map[string]any)
+		for key, value := range pairs {
+			if found, set := result.pairs[key]; part.preferred && (!set || found.rule != "") || !part.preferred && !set {
+				result.pairs[key] = modelPair{value.(string), part.rule, part.policy}
+			}
+		}
+	}
 	// The broadest requirement gives the fallback order, and a policy's rule before its own setting.
 	// Without one, only the nearest default is left.
 	for policy := range chain {
@@ -329,8 +347,12 @@ func modelOutcome(chain []modelPolicy, request modelRequest) modelResult {
 	return result
 }
 
-// orderingPaths follow scope, so the plain chain leaves them out.
-var orderingPaths = []string{"routing.sort", "routing.affinity", "routing.fallbackOrder"}
+// orderingPaths follow scope, so the plain chain leaves them out. placedPaths are those of them that a rule
+// sets only as a default for every request.
+var (
+	orderingPaths = []string{"routing.sort", "routing.affinity", "metadata", "routing.fallbackOrder"}
+	placedPaths   = orderingPaths[:3]
+)
 
 // compileModel compiles a document as a gateway does, with encrypted sections left closed.
 func compileModel(t testing.TB, document map[string]any) *Source {
@@ -461,6 +483,17 @@ func checkChain(t testing.TB, chain []modelPolicy, config *Config, request model
 	if !slices.Equal(sorts, want.sorts) || active.Routing.Affinity != want.affinity || active.Routing.FallbackOrder != want.fallbackOrder || !slices.Equal(reports, want.reports) {
 		t.Fatalf("%+v: sort %q affinity %q order %q reports %q, want %+v\n%s", request, sorts, active.Routing.Affinity, active.Routing.FallbackOrder, reports, want, describeChain(chain))
 	}
+	// What a request sends replaces a default and never a requirement.
+	sent := map[string]string{"team": "sent", "own": "sent"}
+	recorded := maps.Clone(sent)
+	for key, pair := range want.pairs {
+		if _, own := sent[key]; !own || pair.rule == "" {
+			recorded[key] = pair.value
+		}
+	}
+	if got := active.PolicyMetadata().Record(maps.Clone(sent)); !maps.Equal(got, recorded) {
+		t.Fatalf("%+v: recorded %v, want %v\n%s", request, got, recorded, describeChain(chain))
+	}
 }
 
 // checkOrigins compares the policy or the rule that each refusal names with the model: the first of
@@ -563,7 +596,7 @@ func TestTheChainModelCoversEverySetting(t *testing.T) {
 	for _, choice := range requirementChoices {
 		covered |= sectionPermission(modelSection(choice.path))
 	}
-	if want := requestPermissions &^ (permissionSort | permissionAffinity | permissionFallbackOrder | permissionEncrypted); covered != want {
+	if want := requestPermissions &^ (permissionSort | permissionAffinity | permissionFallbackOrder | permissionMetadata | permissionEncrypted); covered != want {
 		t.Fatalf("settings without values: %q", (want &^ covered).sectionNames())
 	}
 }
@@ -709,6 +742,14 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 	order := func() string {
 		return []string{FallbackOrderFailure, FallbackOrderCredentials, FallbackOrderDeployments}[rng.IntN(3)]
 	}
+	pairs := func() map[string]any {
+		own := string(policy.scope) + policy.id
+		out := map[string]any{[]string{"team", "env"}[rng.IntN(2)]: own}
+		if rng.IntN(2) == 0 {
+			out["cost center"] = own
+		}
+		return out
+	}
 	targets := func() modelTargets {
 		var out modelTargets
 		if !above {
@@ -748,11 +789,15 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 	if line && rng.IntN(4) == 0 {
 		policy.own["routing.affinity"] = affinity()
 	}
+	if line && rng.IntN(3) == 0 {
+		policy.own["metadata"] = pairs()
+		seen["metadata"]++
+	}
 	if line && rng.IntN(6) == 0 {
 		policy.own["routing.fallbackOrder"] = order()
 	}
 	policy.rules, policy.limits = map[string]modelRule{}, map[string]modelLimit{}
-	ordered := false
+	ordered, labeled := false, false
 	for index := range rng.IntN(4) {
 		rule := modelRule{mode: []string{"", "required", "default", "default", "report_only"}[rng.IntN(5)]}
 		if rng.IntN(2) == 0 {
@@ -772,6 +817,10 @@ func randomPolicy(rng *rand.Rand, policy *modelPolicy, ids map[Scope][]string, e
 			if rng.IntN(2) == 0 {
 				rule.settings["routing.affinity"] = affinity()
 			}
+		}
+		if rule.mode == "default" && plain && !labeled && rng.IntN(2) == 0 {
+			rule.settings["metadata"], labeled = pairs(), true
+			seen["default metadata"]++
 		}
 		if line && !candidate && rule.mode != "report_only" && rng.IntN(3) == 0 &&
 			!slices.ContainsFunc(slices.Collect(maps.Values(policy.rules)), func(other modelRule) bool { return other.settings["routing.fallbackOrder"] != nil }) {
@@ -837,7 +886,7 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 			replaced, _ := item["replaced"].([]map[string]any)
 			for path := range rule.settings {
 				section := modelSection(path)
-				if path == "routing.sort" || path == "routing.affinity" || rule.mode != "default" || item["skipped"] != nil {
+				if slices.Contains(placedPaths, path) || rule.mode != "default" || item["skipped"] != nil {
 					continue
 				}
 				mark := slices.IndexFunc(replaced, func(entry map[string]any) bool { return entry["setting"] == section })
@@ -858,11 +907,12 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 	}
 	for position, policy := range saved {
 		for name, rule := range policy.rules {
-			ordering := maps.Clone(rule.settings)
-			delete(ordering, "routing.sort")
-			delete(ordering, "routing.affinity")
+			unplaced := maps.Clone(rule.settings)
+			for _, path := range placedPaths {
+				delete(unplaced, path)
+			}
 			skipped := excluded(rule.modelTargets, position)
-			if (skipped || !rule.skips(saved, position)) && len(ordering) > 0 {
+			if (skipped || !rule.skips(saved, position)) && len(unplaced) > 0 {
 				want = append(want, fmt.Sprint("rules", position, name, skipped))
 			}
 		}
@@ -878,6 +928,18 @@ func checkInspection(t testing.TB, chain []modelPolicy) {
 	if !slices.Equal(shown, want) {
 		t.Fatalf("the combined view lists %q, want %q\n%s", shown, want, describeChain(saved))
 	}
+	pairs, values := map[string]modelPair{}, Metadata{}
+	from, _ := inspection.Effective["metadataFrom"].(map[string]any)
+	effective, _ := inspection.Effective["metadata"].(Metadata)
+	for key, value := range from {
+		entry := value.(map[string]any)
+		rule, _ := entry["rule"].(string)
+		position := slices.IndexFunc(saved, func(policy modelPolicy) bool { return policy.id == entry["policy"].(map[string]any)["id"] })
+		pairs[key], values[key] = modelPair{effective[key], rule, position}, effective[key]
+	}
+	if want := outcomes[modelRequests[0]].pairs; !maps.Equal(pairs, want) || !maps.Equal(values, effective) {
+		t.Fatalf("the combined view shows the metadata %v of %v, want %v\n%s", effective, from, want, describeChain(saved))
+	}
 }
 
 // Each setting alone, over every chain of the organization, two folders, a key and a request, in
@@ -889,6 +951,7 @@ func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
 	choices := map[string][]any{
 		"routing.affinity":      {AffinityNone, AffinityConversation},
 		"routing.fallbackOrder": {FallbackOrderCredentials, FallbackOrderDeployments, FallbackOrderFailure},
+		"metadata":              {map[string]any{"team": "a"}, map[string]any{"team": "b", "env": "b"}, map[string]any{"env": "c"}},
 	}
 	for _, choice := range requirementChoices {
 		choices[choice.path] = choice.values
@@ -911,8 +974,8 @@ func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
 					{rules: map[string]modelRule{"r": {mode: "default", settings: here, when: when}}},
 					{own: here, rules: map[string]modelRule{"r": {mode: "default", settings: other}}},
 				} {
-					// One rule at most sets the affinity, and only as a default for every request.
-					if rule := policy.rules["r"]; path == "routing.affinity" && rule.settings != nil && (rule.mode != "default" || rule.when != "") {
+					// One rule at most sets the affinity or metadata, and only as a default for every request.
+					if rule := policy.rules["r"]; slices.Contains(placedPaths, path) && rule.settings != nil && (rule.mode != "default" || rule.when != "") {
 						continue
 					}
 					policy.scope, policy.id = scope, modelID(position)
@@ -956,7 +1019,7 @@ func TestEachSettingFollowsRequirementsThenTheNearestDefault(t *testing.T) {
 // (Control's own tests), so this is the one statement of what a policy may say.
 func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 	other := modelID(7)
-	values := map[string]any{"routing.sort": []any{map[string]any{"by": "provider.id"}}, "routing.affinity": "none", "routing.fallbackOrder": "credentials"}
+	values := map[string]any{"routing.sort": []any{map[string]any{"by": "provider.id"}}, "routing.affinity": "none", "routing.fallbackOrder": "credentials", "metadata": map[string]any{"team": "support"}}
 	for _, choice := range requirementChoices {
 		values[choice.path] = choice.values[0]
 	}
@@ -1018,7 +1081,7 @@ func TestEverySettingAtEveryPlaceOfEveryPolicy(t *testing.T) {
 				rule.settings = map[string]any{path: value}
 				listed := rule.include != nil || rule.exclude != nil
 				want := allowed && (!listed || above)
-				if path == "routing.sort" || path == "routing.affinity" {
+				if slices.Contains(placedPaths, path) {
 					want = want && rule.mode == "default" && rule.when == "" && !listed
 				}
 				want = want && !(modelConditions[rule.when].candidate && wide) && !(rule.mode == "default" && !line) &&

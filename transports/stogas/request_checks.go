@@ -34,10 +34,11 @@ func ValidateRequest(state *State) error {
 			return catalog.ManagedFileIDRefusal(part)
 		}
 	}
-	var err error
-	if state.Metadata, err = parseMetadata(raw["metadata"], state.MetadataHeader); err != nil {
+	sent, err := parseMetadata(raw["metadata"], state.MetadataHeader)
+	if err != nil {
 		return err
 	}
+	state.Metadata = resolution.RecordedMetadata(sent)
 	state.Labels = parseLabels(raw["labels"])
 	if err := resolution.CheckCiphertexts(); err != nil {
 		return err

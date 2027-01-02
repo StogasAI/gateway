@@ -86,7 +86,8 @@ func requirements(sources []ScopedSource) []replacer {
 // decides it: a default yields each kind that a policy's own settings or a required rule sets, and
 // each kind that a default of a nearer policy sets, on the requests that those rules match.
 // Orderings are never replaced: a default ordering orders the ties that the others leave. The
-// affinity's origin is in affinityFrom, which names the policy that decided.
+// affinity's origin is in affinityFrom and that of each pair of the metadata in metadataFrom, which
+// name the policy that decided.
 func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, required []replacer) []replacedDefault {
 	var out []replacedDefault
 	requirements := map[Permission]replacers{}
@@ -101,8 +102,8 @@ func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, requi
 			}
 			for _, setting := range ruleSettings(documents[i].rules[rule.Name].fields) {
 				kind := settingsMask(sectionPermission(setting))
-				// A default ordering or affinity names its rule in sortFrom or affinityFrom.
-				if kind&(permissionSort|permissionAffinity) != 0 {
+				// A default ordering, affinity or pair names its rule in sortFrom, affinityFrom or metadataFrom.
+				if kind&(permissionSort|permissionAffinity|permissionMetadata) != 0 {
 					continue
 				}
 				if _, found := requirements[kind]; !found {
@@ -132,18 +133,19 @@ func replacedDefaults(documents []*SourceDocument, sources []ScopedSource, requi
 	return out
 }
 
-// withoutOrdering copies a rule's fields without routing.sort and
+// withoutPlaced copies a rule's fields without metadata, routing.sort and
 // routing.affinity, and without routing when nothing else remains in it. A
-// default rule sets each of them only without when, so it moves both to its
+// default rule sets each of them only without when, so it moves them to its
 // policy.
-func withoutOrdering(fields map[string]json.RawMessage) map[string]json.RawMessage {
+func withoutPlaced(fields map[string]json.RawMessage) map[string]json.RawMessage {
+	out := maps.Clone(fields)
+	delete(out, "metadata")
 	var routing map[string]json.RawMessage
 	if json.Unmarshal(fields["routing"], &routing) != nil {
-		return fields
+		return out
 	}
 	delete(routing, "sort")
 	delete(routing, "affinity")
-	out := maps.Clone(fields)
 	if len(routing) == 0 {
 		delete(out, "routing")
 	} else if raw, err := json.Marshal(routing); err == nil {
@@ -227,9 +229,10 @@ func replacedNotes(entries []InspectionSource, defaults []replacedDefault, edit 
 
 // combinedNotes tells the edited policy which other policies require
 // settings that it requires too, in its own settings or a required rule.
-// Requirements combine, so where both apply the stricter value does, and the
-// policy's value alone does not say what a request gets. Limits and orderings
-// are left out, because every limit counts and every criterion orders.
+// Requirements combine, so where both apply the stricter value does, or for a
+// key of the metadata the broader policy's, and the policy's value alone does not
+// say what a request gets. Limits and orderings are left out, because every limit
+// counts and every criterion orders.
 func combinedNotes(entries []InspectionSource, sources []ScopedSource, required []replacer, edit *InspectionEdit) []InspectionNote {
 	edited := map[int]bool{}
 	var own Permission
@@ -250,7 +253,7 @@ func combinedNotes(entries []InspectionSource, sources []ScopedSource, required 
 		if edited[r.source] {
 			continue
 		}
-		for _, setting := range replaceableSettings {
+		for _, setting := range combinedSettings {
 			if setting.kind&own&r.kinds != 0 && !slices.Contains(shared[r.source], setting.name) {
 				shared[r.source] = append(shared[r.source], setting.name)
 			}

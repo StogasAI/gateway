@@ -139,6 +139,7 @@ type ResolvedRequest struct {
 	padding       string
 	obfuscation   *bool
 	promptCaching string
+	metadata      policy.PolicyMetadata
 	plan          *requestPlan
 	// reportOnlyRules are the report-only rules of the candidate's policies that would have removed
 	// it, and reportOnlyFailures those of them whose expression failed.
@@ -165,6 +166,7 @@ func (r *ResolvedRequest) retainPolicyDecision(config *policy.Config) {
 		r.retries = config.Routing.Retries
 		r.promptCaching = config.PromptCaching()
 		r.classifiers = config.Classification()
+		r.metadata = config.PolicyMetadata()
 	}
 }
 
@@ -204,6 +206,12 @@ func (r *ResolvedRequest) CatalogIdentity() Identity {
 		return Identity{}
 	}
 	return r.Deployment.snapshot.identity
+}
+
+// RecordedMetadata is the metadata of the request's record: what the request sent, and what its policies add
+// and replace.
+func (r *ResolvedRequest) RecordedMetadata(sent map[string]string) map[string]string {
+	return r.metadata.Record(sent)
 }
 
 // AccountOptions lists, in the provider's order, the account options of the pair's credential

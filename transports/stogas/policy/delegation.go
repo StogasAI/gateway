@@ -56,6 +56,7 @@ const (
 	permissionInstructions
 	permissionOnExceed
 	permissionFallbackAfter
+	permissionMetadata
 	permissionPadding
 	allPermissions     = permissionPadding | (permissionPadding - 1)
 	requestPermissions = allPermissions &^ (permissionLimits | permissionDelegation)
@@ -85,6 +86,7 @@ var permissionSections = map[string]Permission{
 	"output.maxReasoningEffort":     permissionMaxReasoningEffort,
 	"output.onExceed":               permissionOnExceed,
 	"limits":                        permissionLimits,
+	"metadata":                      permissionMetadata,
 	"timeouts":                      permissionTotalTimeout | permissionOutputIdleTimeout,
 	"timeouts.totalSeconds":         permissionTotalTimeout,
 	"timeouts.outputIdleSeconds":    permissionOutputIdleTimeout,

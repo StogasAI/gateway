@@ -52,8 +52,10 @@ type Source struct {
 	// replaces.
 	yielded         Permission
 	defaultOrdering *ordering
-	// defaultAffinity is the routing.affinity of the policy's default rule.
+	// defaultAffinity is the routing.affinity of the policy's default rule, and defaultMetadata the
+	// metadata.
 	defaultAffinity   *affinityRule
+	defaultMetadata   *metadataRule
 	encryptedSections *SourceDocument
 	// RequiredEncryptionKeyIDs names the roots of the sections that opening
 	// this source decrypted.
@@ -129,6 +131,7 @@ type sourceBody struct {
 	Input    *Input          `json:"input"`
 	Output   *Output         `json:"output"`
 	Limits   json.RawMessage `json:"limits"`
+	Metadata Metadata        `json:"metadata"`
 	Timeouts *Timeouts       `json:"timeouts"`
 	Routing  *struct {
 		Nodes     *NodeLists `json:"nodes"`
@@ -368,7 +371,7 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 			return nil, setting.Within(section.name, setting.AddOne(section.settings))
 		}
 	}
-	config := &Config{Access: doc.Access, Input: doc.Input, Output: doc.Output, Timeouts: doc.Timeouts, Routing: Routing{Fallbacks: DefaultFallbacks}}
+	config := &Config{Access: doc.Access, Input: doc.Input, Output: doc.Output, Metadata: doc.Metadata, Timeouts: doc.Timeouts, Routing: Routing{Fallbacks: DefaultFallbacks}}
 	source := &Source{Config: config, Digest: d.digest, Delegation: doc.Delegation, work: compiler.work()}
 	source.settings = settingsMask(d.ownSections())
 
@@ -423,8 +426,8 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 	for _, rule := range source.Rules {
 		source.targets = source.targets || rule.listed()
 		// Rules have no order and a request can match several, so one rule at most sets each of what
-		// decides the order of candidates.
-		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder)
+		// decides the order of candidates, and the default metadata.
+		orders := rule.Value.settings & (permissionSort | permissionAffinity | permissionFallbackOrder | permissionMetadata)
 		if again := orders & ordered; again != 0 {
 			name := again.sectionNames()[0]
 			return nil, setting.At("rules."+rule.Name+"."+name, "Only one rule can set %s", name)
@@ -436,6 +439,12 @@ func (d *SourceDocument) compile(processing map[[64]byte]*Processing, compiler *
 		if orders&permissionSort != 0 {
 			source.defaultOrdering = rule.Value.takeOrdering(rule.Name)
 		}
+		if orders&permissionMetadata != 0 {
+			source.defaultMetadata = rule.Value.takeMetadata(rule.Name)
+		}
+	}
+	if err := source.checkMetadata(); err != nil {
+		return nil, err
 	}
 	if compiler.prepare {
 		// A stored policy that only a combined view shows passed these checks

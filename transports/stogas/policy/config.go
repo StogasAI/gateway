@@ -51,6 +51,9 @@ type Config struct {
 	ProcessingSources      []*Processing `json:"-"`
 	// processingOrigins locates the policy or the rule of each of ProcessingSources.
 	processingOrigins []Origin
+	// metadata holds the pairs of a composed chain, and Metadata those of one policy.
+	metadata          PolicyMetadata
+	Metadata          Metadata          `json:"-"`
 	Access            *Access           `json:"access"`
 	Input             *Input            `json:"input,omitempty"`
 	Output            *Output           `json:"output,omitempty"`
@@ -67,6 +70,7 @@ func (c *Config) validate() error {
 		setting.Within("access", c.Access.validate()),
 		setting.Within("input", c.Input.validate()),
 		setting.Within("output", c.Output.validate()),
+		setting.Within("metadata", c.Metadata.validate()),
 		c.Processing.validate(),
 	)
 }

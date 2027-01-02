@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/policy"
 	"github.com/maximhq/bifrost/transports/stogas/processing"
 )
 
@@ -288,8 +289,8 @@ type RequestParams struct {
 // bytes and values up to 512 bytes. A session ID follows OpenRouter's limit of
 // 256 characters, counted in bytes.
 const (
-	MaxMetadataEntries    = 16
-	MaxMetadataKeyBytes   = 64
+	MaxMetadataEntries    = policy.MaxMetadataPairs
+	MaxMetadataKeyBytes   = policy.MaxMetadataKeyBytes
 	MaxMetadataValueBytes = 512
 	MaxSessionIDBytes     = 256
 )
@@ -492,14 +493,11 @@ type EventMeters map[string]EventMeter
 // deployment comes near this number. The largest log is measured with this many.
 const MaxEventMeters = 64
 
-// The largest log that clients, providers and the catalog can cause is about 182 KiB
-// (TestLargestRequestLogFitsTheLimit). Postgres checks its text, with the hold
-// binding, against 256 KiB. That text adds a space after each colon and comma, which
-// can make the other fields half as long again, and writes a number in exponent
-// notation in full, up to 327 bytes for each decimal setting. The offered tools, the
-// tool calls and their namespaces, and the servers of MCP calls, about 51 KiB at most,
-// are long names with few separators and gain only a few spaces each.
-const requestLogMaxEventBytes = 184 * 1024
+// The largest log that clients, policies, providers and the catalog can cause is about 218 KiB. Postgres checks
+// its text against 256 KiB. That text adds a space after each colon and comma, and writes a number in
+// exponent notation in full, up to 327 bytes for each decimal setting. TestLargestRequestLogFitsTheLimit
+// measures both.
+const requestLogMaxEventBytes = 232 * 1024
 
 // encodeRequestRow encodes a row as analytics stores it. It writes missing meters into the
 // event as the empty object that the row holds, so an export of the event matches the row.
