@@ -32,6 +32,7 @@ import (
 	stogas "github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/confidential/boottest"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/clock"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof"
 	"github.com/maximhq/bifrost/transports/stogas/confidential/proof/prooftest"
@@ -899,18 +900,14 @@ func TestWriteSSEStreamRetainsProofFailureAtCompletion(t *testing.T) {
 
 func testProofService(t *testing.T) (*proofhttp.Service, reference.PublicKey, [64]byte) {
 	t.Helper()
-	keys, document, nodeID, err := fixtureNode("testdata/node-boot-v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(keys.Close)
-	service, err := proofhttp.New(sha512.Sum512(document), nodeID, keys)
+	boot := boottest.Shared(t)
+	digest := sha512.Sum512(boot.Document)
+	service, err := proofhttp.New(digest, reference.SNPNodeID([32]byte{9}), boot.Keys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(service.Close)
-	// Go derives the same keys independently from the public fixture seeds.
-	return service, reference.NewSigner(bytes.Repeat([]byte{42}, reference.SecretBytes)).Public, sha512.Sum512(document)
+	return service, boot.Public, digest
 }
 
 func TestRequireInferenceEnvelopeChecksAPIKeyBeforeBodyValidation(t *testing.T) {
