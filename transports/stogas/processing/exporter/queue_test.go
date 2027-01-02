@@ -600,6 +600,8 @@ func TestSilenceIsNoAnswer(t *testing.T) {
 		if d := e.Diagnostics(); d.Failed != records || d.PendingDeliveries != 0 {
 			t.Errorf("diagnostics %+v", d)
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		if len(calls) == 0 || len(calls) > records/20 {
 			t.Errorf("%d requests", len(calls))
 		}
@@ -619,17 +621,17 @@ func TestSilenceIsNoAnswer(t *testing.T) {
 // nothing waited for them in between.
 func TestReceiversThatAnswerHaveTheirOwnWay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		status := http.StatusOK
+		var status atomic.Int32
 		server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
 			io.Copy(io.Discard, r.Body)
-			w.WriteHeader(status)
+			w.WriteHeader(int(status.Load()))
 		})
 		answer, others := &network{Gateway: options.Trials}, &network{Gateway: options.Trials}
 		options.Receivers.Gateway, options.Trials = answer, others
 		e := New(context.Background(), options)
-		step := func(name string, answers int, up bool) {
+		step := func(name string, answers int32, up bool) {
 			t.Helper()
-			status = answers
+			status.Store(answers)
 			was, tried := answer.bytes.Load(), others.bytes.Load()
 			export(e, testConfig("http://receiver.example/"), "organization", name, 10)
 			synctest.Wait()
@@ -750,9 +752,11 @@ func TestAttemptsFitTheRoom(t *testing.T) {
 				synctest.Wait()
 				accepted := 100 - e.Diagnostics().Dropped
 				time.Sleep(3 * time.Minute)
+				mu.Lock()
 				if most < tc.low || most > tc.high {
 					t.Errorf("%d requests at once", most)
 				}
+				mu.Unlock()
 				if d := e.Diagnostics(); d.Delivered != accepted || accepted == 0 || d.PendingDeliveries != 0 || d.WaitingBytes != 0 {
 					t.Errorf("%d accepted: %+v", accepted, d)
 				}
