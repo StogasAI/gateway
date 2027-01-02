@@ -2,6 +2,7 @@ package ingress
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -985,6 +986,112 @@ func TestRequestsBeginOneAfterTheOther(t *testing.T) {
 				_ = server.Close()
 				synctest.Wait()
 				idle(t, turns)
+			})
+		})
+	}
+}
+
+// timedConn is the gateway's end of a connection that notes when each write after the handshake leaves.
+type timedConn struct {
+	net.Conn
+	gateway *Conn
+	mu      sync.Mutex
+	left    []time.Time
+}
+
+func (c *timedConn) Write(data []byte) (int, error) {
+	if c.gateway.greeted.Load() {
+		c.mu.Lock()
+		c.left = append(c.left, time.Now())
+		c.mu.Unlock()
+	}
+	return c.Conn.Write(data)
+}
+
+// The proof of a connection fits into the packets that TCP sends before it hears from the client, if
+// nothing leaves before it. Whoever asks for no proof waits for nothing.
+func TestTheFirstAnswerLeavesInOnePiece(t *testing.T) {
+	certificate := testCertificate(t)
+	hybrid, alone := []tls.CurveID{tls.SecP384r1MLKEM1024}, []tls.CurveID{tls.MLKEM1024}
+	body := make([]byte, 200_000)
+	_, _ = cryptorand.Read(body)
+	after := func(wait time.Duration, size int) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			time.Sleep(wait)
+			_, _ = w.Write(body[:size])
+		}
+	}
+	events := func(w http.ResponseWriter) {
+		for i := range 5 {
+			_, _ = w.Write(body[100*i : 100*(i+1)])
+			_ = http.NewResponseController(w).Flush()
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	const ms = time.Millisecond
+	for _, test := range []struct {
+		name           string
+		client, server []tls.CurveID
+		protocol       string
+		answer         func(http.ResponseWriter)
+		size           int
+		// left is when something leaves, and whole whether that is one write.
+		left  []time.Duration
+		whole bool
+	}{
+		{name: "a proof", client: hybrid, answer: after(8*ms, 12_000), size: 12_000, left: []time.Duration{8 * ms}, whole: true},
+		{name: "a proof with ML-KEM-1024 alone", client: alone, server: alone, answer: after(8*ms, 12_000), size: 12_000, left: []time.Duration{8 * ms}, whole: true},
+		{name: "a short answer", client: hybrid, answer: after(0, 10), size: 10, left: []time.Duration{0}, whole: true},
+		{name: "an answer without content", client: hybrid, answer: func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }, left: []time.Duration{0}, whole: true},
+		{name: "a slow proof", client: hybrid, answer: after(time.Second, 12_000), size: 12_000, left: []time.Duration{answerTime, time.Second}},
+		{name: "events", client: hybrid, answer: events, size: 500, left: []time.Duration{answerTime, 60 * ms, 80 * ms, 100 * ms}},
+		{name: "an answer larger than a record", client: hybrid, answer: after(8*ms, len(body)), size: len(body), left: []time.Duration{8 * ms}},
+		{name: "a client with a choice", answer: after(8*ms, 12_000), size: 12_000, left: []time.Duration{0, 8 * ms}},
+		{name: "HTTP/1.1", client: hybrid, protocol: "http/1.1", answer: events, size: 500, left: []time.Duration{0, 20 * ms, 40 * ms, 60 * ms, 80 * ms, 100 * ms}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				protocol := cmp.Or(test.protocol, "h2")
+				protocols := new(http.Protocols)
+				protocols.SetHTTP1(true)
+				protocols.SetHTTP2(true)
+				server := &http.Server{Protocols: protocols, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { test.answer(w) })}
+				defer server.Close()
+				listener := make(servedConns)
+				go server.Serve(listener)
+				near, far := sockets(t)
+				timed := &timedConn{Conn: near}
+				timed.gateway = newTurns(processors).Server(timed, ForClients(&tls.Config{
+					Certificates: []tls.Certificate{*certificate}, NextProtos: []string{protocol}, CurvePreferences: test.server, DynamicRecordSizingDisabled: true,
+				}))
+				transport := &http.Transport{Protocols: protocols, DisableCompression: true, DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+					listener <- servedConn{timed.gateway}
+					client := tls.Client(far, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{protocol}, CurvePreferences: test.client})
+					return client, client.HandshakeContext(ctx)
+				}}
+				defer transport.CloseIdleConnections()
+				started := time.Now()
+				response, err := (&http.Client{Transport: transport}).Get("https://gateway")
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := io.ReadAll(response.Body)
+				if err != nil || !bytes.Equal(got, body[:test.size]) {
+					t.Fatalf("read %d of %d bytes: %v", len(got), test.size, err)
+				}
+				synctest.Wait()
+				timed.mu.Lock()
+				var left []time.Duration
+				for _, at := range timed.left {
+					left = append(left, at.Sub(started).Round(ms))
+				}
+				timed.mu.Unlock()
+				if count := len(left); test.whole && count != 1 {
+					t.Errorf("the answer left in %d writes", count)
+				}
+				if left = slices.Compact(left); !slices.Equal(left, test.left) {
+					t.Errorf("something left after %v instead of %v", left, test.left)
+				}
 			})
 		})
 	}

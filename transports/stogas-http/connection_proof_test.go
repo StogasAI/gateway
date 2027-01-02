@@ -1,11 +1,14 @@
 package stogashttp
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -334,5 +337,76 @@ func TestClientsShareAReportAndNoProof(t *testing.T) {
 	}
 	if len(reports) != int(reporter.calls.Load()) || len(reports) > clients/2 {
 		t.Fatalf("%d reports for %d clients", len(reports), clients)
+	}
+}
+
+// receivedConn keeps what a client receives, as the network carries it.
+type receivedConn struct {
+	net.Conn
+	bytes.Buffer
+}
+
+func (c *receivedConn) Read(data []byte) (int, error) {
+	n, err := c.Conn.Read(data)
+	c.Buffer.Write(data[:n])
+	return n, err
+}
+
+func (c *receivedConn) Write(data []byte) (int, error) { return c.Conn.Write(data) }
+
+// A client asks for the proof with the last message of its handshake, and TCP sends ten packets before
+// it hears from the client again. So the proof comes after one round trip if it fits into those with
+// everything that the gateway says before it. One packet stays free for a network whose packets are
+// smaller.
+func TestAProofComesAfterOneRoundTrip(t *testing.T) {
+	gateway := newRelayFleet(t, func(*relayGateway, *requestContext) {}, "owner").gateways[0]
+	protocols := new(http.Protocols)
+	protocols.SetHTTP2(true)
+	for _, test := range []struct {
+		name    string
+		groups  []tls.CurveID
+		resumes bool
+	}{
+		{"attested TLS", []tls.CurveID{tls.SecP384r1MLKEM1024}, false},
+		{"attested TLS for CNSA 2.0", []tls.CurveID{tls.MLKEM1024}, false},
+		{"another client", nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			tickets := tls.NewLRUClientSessionCache(1)
+			var received *receivedConn
+			var greeting int
+			transport := &http.Transport{Protocols: protocols, DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				raw, err := gateway.connect(ctx, "192.0.2.10:1")
+				if err != nil {
+					return nil, err
+				}
+				received = &receivedConn{Conn: raw}
+				conn := tls.Client(received, &tls.Config{
+					InsecureSkipVerify: true, ServerName: "gateway.test", CurvePreferences: test.groups, NextProtos: []string{"h2"}, ClientSessionCache: tickets,
+				})
+				err = conn.HandshakeContext(ctx)
+				greeting = received.Len()
+				return conn, err
+			}}
+			defer transport.CloseIdleConnections()
+			response, err := (&http.Client{Transport: transport}).Get(relayURL + sessionPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readConnectionProof(response); err != nil {
+				t.Fatal(err)
+			}
+			if _, resumes := tickets.Get("gateway.test"); resumes != test.resumes {
+				t.Errorf("the client has a ticket: %v", resumes)
+			}
+			if test.resumes {
+				return
+			}
+			const packet = 1448 // bytes that an Ethernet packet has for TLS
+			answer := received.Bytes()[greeting:]
+			if records := bytes.Count(answer[:5], []byte{23, 3, 3}); records != 1 || len(answer) != 5+int(binary.BigEndian.Uint16(answer[3:])) || len(answer) > 9*packet {
+				t.Errorf("%d bytes came, which begin with %x", len(answer), answer[:5])
+			}
+		})
 	}
 }

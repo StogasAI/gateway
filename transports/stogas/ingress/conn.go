@@ -7,6 +7,8 @@ import (
 	"crypto/tls"
 	"net"
 	"net/netip"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -35,6 +37,14 @@ const (
 	alertBytes = 64
 )
 
+const (
+	// answerTime is how long a first answer waits for its end. It is more than a proof takes, also when
+	// the report for other clients has to end first.
+	answerTime = 50 * time.Millisecond
+	// recordBytes is the most that a TLS record carries.
+	recordBytes = 16 << 10
+)
+
 // Conn is a client's TLS connection with the gateway. It has a place for a key exchange while the
 // gateway works on its handshake, and none while that waits for the client or for the socket. The
 // gateway looks at what the client sends, and begins each of its requests, only once it is the
@@ -50,6 +60,7 @@ type Conn struct {
 	payer   atomic.Pointer[string]
 	written atomic.Int64 // bytes of answers that no turn has counted yet
 	greeted atomic.Bool  // once the TLS handshake is over
+	first   firstAnswer
 	// received is all bytes that have come from the client.
 	received atomic.Int64
 	// order is where the client came among others as the connection did. began is when the gateway
@@ -91,9 +102,19 @@ func ForClients(config *tls.Config) *tls.Config {
 		if err = w.take(); err == nil {
 			w.above.began.Store(time.Now().UnixNano())
 		}
+		if WantsProof(hello) {
+			w.above.first.begin()
+		}
 		return chosen, err
 	}
 	return config
+}
+
+// WantsProof tells a client of attested TLS by its hello, which offers one key exchange and nothing
+// but HTTP/2. It asks for the proof of the connection with the last message of its handshake. Other
+// gateways greet the same way.
+func WantsProof(hello *tls.ClientHelloInfo) bool {
+	return len(hello.SupportedCurves) == 1 && slices.Equal(hello.SupportedProtos, []string{"h2"})
 }
 
 // Start lets a client in once it is its turn, and does the TLS handshake. The address is invalid
@@ -223,12 +244,86 @@ func (c *Conn) Read(data []byte) (int, error) {
 }
 
 func (c *Conn) Write(data []byte) (int, error) {
+	held, err := c.first.hold(data, c.write)
+	switch {
+	case !held:
+		return c.write(data)
+	case err != nil:
+		return 0, err
+	}
+	return len(data), nil
+}
+
+// Close sends what Write holds.
+func (c *Conn) Close() error {
+	c.first.send(c.write)
+	return c.Conn.Close()
+}
+
+func (c *Conn) write(data []byte) (int, error) {
 	if c.written.Add(int64(len(data))) >= int64(slice/writtenByteWork) {
 		if err := c.take(time.Duration(c.written.Swap(0)) * writtenByteWork); err != nil {
 			return 0, err
 		}
 	}
 	return c.Conn.Write(data)
+}
+
+// firstAnswer is what the gateway writes on a connection until its first answer ends. All of it leaves
+// at once, because TCP sends ten packets before it hears from the client, and a short one counts as much
+// as a full one. The proof that a client asks for with the last message of its handshake takes nine.
+// Behind packets with only the settings of HTTP/2, its end would come a round trip later.
+type firstAnswer struct {
+	mu     sync.Mutex
+	waits  bool // for its end
+	frames messages
+	held   []byte
+}
+
+func (f *firstAnswer) begin() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.waits, f.frames = true, messages{header: make([]byte, 0, 9), length: frameLength}
+}
+
+// hold keeps data until the answer ends or has waited for answerTime, and then writes all of it. It
+// returns false for what comes later, or does not fit into a record with the rest.
+func (f *firstAnswer) hold(data []byte, write func([]byte) (int, error)) (held bool, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.held)+len(data) > recordBytes {
+		_ = f.leave(write)
+	}
+	if !f.waits {
+		return false, nil
+	}
+	if f.held == nil {
+		time.AfterFunc(answerTime, func() { f.send(write) })
+	}
+	f.held = append(f.held, data...)
+	for header, rest := f.frames.next(data); header != nil; header, rest = f.frames.next(rest) {
+		if (header[3] == dataFrame || header[3] == headersFrame) && header[4]&endStream != 0 {
+			return true, f.leave(write)
+		}
+	}
+	return true, nil
+}
+
+// send writes what has come of the answer. Its rest no longer waits.
+func (f *firstAnswer) send(write func([]byte) (int, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_ = f.leave(write)
+}
+
+// leave writes under the lock, so that nothing overtakes the answer. A record does not wait for the
+// client, because nothing else has filled the socket since the handshake.
+func (f *firstAnswer) leave(write func([]byte) (int, error)) (err error) {
+	if len(f.held) > 0 {
+		_, err = write(f.held)
+	}
+	f.waits, f.held = false, nil
+	return err
 }
 
 // pay waits for the turn of the work on what the client has sent.
@@ -278,6 +373,8 @@ func (m *messages) next(data []byte) (header, rest []byte) {
 
 const (
 	prefaceBytes      = 24 // that begin a connection over HTTP/2
+	endStream         = 1  // flag of the last frame of a message
+	dataFrame         = 0
 	headersFrame      = 1
 	settingsFrame     = 4
 	pingFrame         = 6

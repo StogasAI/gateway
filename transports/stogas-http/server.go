@@ -569,6 +569,10 @@ func (s *Server) ordinaryTLSConfig() *tls.Config {
 	return &tls.Config{
 		MinVersion: tls.VersionTLS12,
 		NextProtos: []string{"h2", "http/1.1"},
+		// Go's first records would be as short as a packet, so that a client can read the beginning of
+		// an answer sooner. A client uses ours only once an event or all of it has come, and each event
+		// has a record of its own anyway.
+		DynamicRecordSizingDisabled: true,
 		CipherSuites: []uint16{
 			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
 			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
@@ -623,24 +627,33 @@ func strongestKeyExchange(config *tls.Config) *tls.Config {
 	}
 	strongest, alone := only(tls.VersionTLS13, tls.SecP384r1MLKEM1024), only(tls.VersionTLS13, tls.MLKEM1024)
 	weakest := only(config.MinVersion, tls.X25519, tls.CurveP256)
-	selected := config.Clone()
-	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+	choose := func(hello *tls.ClientHelloInfo) *tls.Config {
 		offers := func(group tls.CurveID) bool { return slices.Contains(hello.SupportedCurves, group) }
 		// TLS 1.2 has none of the post-quantum groups.
 		if slices.Contains(hello.SupportedVersions, tls.VersionTLS13) {
 			switch {
 			case offers(tls.SecP384r1MLKEM1024):
-				return strongest, nil
+				return strongest
 			case slices.ContainsFunc(keyexchange.PostQuantum, offers):
-				return nil, nil
+				return config
 			case offers(tls.MLKEM1024):
-				return alone, nil
+				return alone
 			}
 		}
 		if !offers(tls.CurveP384) {
-			return weakest, nil
+			return weakest
 		}
-		return nil, nil
+		return config
+	}
+	selected := config.Clone()
+	selected.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		chosen := choose(hello)
+		if ingress.WantsProof(hello) {
+			// A proof is for one connection, so there is nothing to resume.
+			chosen = chosen.Clone()
+			chosen.SessionTicketsDisabled = true
+		}
+		return chosen, nil
 	}
 	return selected
 }

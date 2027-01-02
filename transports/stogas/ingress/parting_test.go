@@ -7,11 +7,14 @@ import (
 	"io"
 	"math/rand/v2"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/net/http2"
 )
 
 // distantClient connects a client over TCP, as the load balancer does. It never closes by itself.
@@ -318,5 +321,34 @@ func TestAConnectionEndsOnce(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if all.Load() != connections || twice.Load() != 0 {
 		t.Fatalf("%d of %d connections ended, %d twice", all.Load(), connections, twice.Load())
+	}
+}
+
+// What a connection holds for its first answer reaches the client also if that never comes.
+func TestAConnectionEndsWithWhatItHolds(t *testing.T) {
+	near, far := distantClient(t)
+	gateway, result := start(t, newTurns(processors), &tls.Config{Certificates: []tls.Certificate{*testCertificate(t)}, NextProtos: []string{"h2"}}, near)
+	client := tls.Client(far, &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"h2"}, CurvePreferences: []tls.CurveID{tls.SecP384r1MLKEM1024}})
+	if err := errors.Join(client.HandshakeContext(t.Context()), <-result); err != nil {
+		t.Fatal(err)
+	}
+	var sent bytes.Buffer
+	framer := http2.NewFramer(&sent, nil)
+	if err := errors.Join(framer.WriteSettings(), framer.WriteGoAway(0, http2.ErrCodeProtocol, nil)); err != nil {
+		t.Fatal(err)
+	}
+	for frame := range slices.Chunk(sent.Bytes(), 9) {
+		if _, err := gateway.Write(frame); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := gateway.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(client); err != nil || !bytes.Equal(got, sent.Bytes()) {
+		t.Fatalf("read %x instead of %x: %v", got, sent.Bytes(), err)
+	}
+	if _, err := gateway.Write(sent.Bytes()); err == nil {
+		t.Fatal("a closed connection still takes something")
 	}
 }
