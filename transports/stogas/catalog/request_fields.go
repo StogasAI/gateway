@@ -129,6 +129,14 @@ var (
 		"custom":   {"type": anyValue, "custom": leaves("name")},
 	}
 
+	chatTools = listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: map[string]fields{
+		"function": leaves("type").and(cacheControlFields, fields{"function": leaves("name", "description", "parameters", "strict")}),
+		"custom": {"type": anyValue, "custom": leaves("name", "description").and(fields{
+			"format": fields{"type": anyValue, "grammar": leaves("definition", "syntax")}})},
+	}}}
+	// The tools of such a message join the request's (takeMessageTools).
+	chatInstruction = chatMessage.and(fields{"tools": chatTools})
+
 	chatBody = leaves(
 		"store", "user", "safety_identifier",
 		"max_completion_tokens", "max_tokens", "temperature", "top_p", "top_k", "frequency_penalty", "presence_penalty",
@@ -148,8 +156,8 @@ var (
 		"stop":               orTexts{stringValue},
 		"context_management": exact{contextEdits},
 		"messages": listShape{taggedShape{tag: "role", needs: map[string][]string{"tool": {"tool_call_id"}}, shapes: map[string]fields{
-			"system":    chatMessage,
-			"developer": chatMessage,
+			"system":    chatInstruction,
+			"developer": chatInstruction,
 			"user":      chatMessage,
 			"assistant": chatMessage.and(leaves("refusal", "reasoning", "reasoning_content"), fields{
 				"audio":         refusedShape{message: "'audio' is not supported in a message. Send the text of the response in 'content'."},
@@ -165,11 +173,7 @@ var (
 			}),
 			"tool": chatMessage.and(leaves("tool_call_id", "is_error")),
 		}}},
-		"tools": listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: map[string]fields{
-			"function": leaves("type").and(cacheControlFields, fields{"function": leaves("name", "description", "parameters", "strict")}),
-			"custom": {"type": anyValue, "custom": leaves("name", "description").and(fields{
-				"format": fields{"type": anyValue, "grammar": leaves("definition", "syntax")}})},
-		}}},
+		"tools": chatTools,
 		"tool_choice": textOrObject{choiceWords, taggedShape{needs: chatNeeds, tag: "type", shapes: joinShapes(chatSelectors, map[string]fields{
 			"allowed_tools": {"type": anyValue, "allowed_tools": fields{"mode": listModes,
 				"tools": listShape{taggedShape{needs: chatNeeds, tag: "type", shapes: chatSelectors}}}},

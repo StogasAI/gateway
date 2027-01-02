@@ -7,10 +7,11 @@ import (
 
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
+	"github.com/tidwall/sjson"
 )
 
-// addDeclaredTools adds the tools of a Responses request's additional_tools input items to the
-// top-level tools, the form that every check, policy, hold and provider reads. Codex declares its
+// addDeclaredTools adds the tools that a conversation declares, such as those of a Responses request's
+// additional_tools input items, to the top-level tools, the form that every check, policy, hold and provider reads. Codex declares its
 // tools in such an item instead of in tools for the models whose metadata selects OpenAI's Responses
 // Lite, such as GPT-6.1 Sol, and adds another item when its tools change during a conversation. Tools
 // merge as Bifrost core merges them (core/responsestools.go): a later declaration of a function or
@@ -40,20 +41,70 @@ func addDeclaredTools(rawData map[string]json.RawMessage, declared []declaredToo
 	return sources, nil
 }
 
+// takeMessageTools takes the tools out of the system and developer messages of a Chat Completions request. Moonshot's
+// API loads tools for Kimi K3 inside a conversation that way, in a message without content
+// (https://platform.kimi.ai/docs/guide/use-dynamic-tool-loading). They join the request's tools, as those of an
+// additional_tools item do, so that every model can call them. A message that says nothing else leaves the conversation.
+func takeMessageTools(rawData map[string]json.RawMessage) (settingItems, error) {
+	raw := rawData["messages"]
+	if !rawjson.Holds(raw, "tools") {
+		return settingItems{}, nil
+	}
+	messages, err := rawjson.Array(raw)
+	if err != nil {
+		return settingItems{}, nil
+	}
+	var declared []declaredTool
+	taken, kept := settingItems{list: "messages"}, messages[:0]
+	for index, raw := range messages {
+		message, err := rawjson.Object(raw)
+		role := rawStringValue(message["role"])
+		if err != nil || !rawJSONValueSet(message["tools"]) || role != "system" && role != "developer" {
+			kept = append(kept, raw)
+			continue
+		}
+		tools, err := rawjson.Array(message["tools"])
+		if err != nil {
+			return settingItems{}, invalidField("messages["+strconv.Itoa(index)+"].tools", message["tools"], "an array")
+		}
+		for position, tool := range tools {
+			declared = append(declared, declaredTool{raw: tool, place: toolPlace{item: index, index: position, member: -1}})
+		}
+		if content := message["content"]; !rawJSONValueSet(content) || string(content) == `""` {
+			taken.positions = append(taken.positions, index)
+			continue
+		}
+		if raw, err = sjson.DeleteBytes(raw, "tools"); err != nil {
+			return settingItems{}, ErrInvalidJSON
+		}
+		kept = append(kept, raw)
+	}
+	if len(declared) == 0 && len(taken.positions) == 0 {
+		return settingItems{}, nil
+	}
+	if len(kept) == 0 {
+		return settingItems{}, invalidRequest("messages", "'messages' needs at least one message besides those that only declare tools.")
+	}
+	rawData["messages"] = joinRawArray(kept)
+	taken.tools, err = addDeclaredTools(rawData, declared)
+	return taken, err
+}
+
 // declaredTool is a tool and where the client wrote it.
 type declaredTool struct {
 	raw   json.RawMessage
 	place toolPlace
 }
 
-// toolPlace is where a client wrote a tool: its index in the tools of the input item, or of the
-// request where item is -1, and its index among the members of that namespace, or -1.
+// toolPlace is where a client wrote a tool: its index in the tools of the input item or message, or of
+// the request where item is -1, and its index among the members of that namespace, or -1.
 type toolPlace struct{ item, index, member int }
 
-func (p toolPlace) path() string {
+// path names the place in a request whose conversation is the field of that name.
+func (p toolPlace) path(conversation string) string {
 	path := "tools[" + strconv.Itoa(p.index) + "]"
 	if p.item >= 0 {
-		path = "input[" + strconv.Itoa(p.item) + "]." + path
+		path = conversation + "[" + strconv.Itoa(p.item) + "]." + path
 	}
 	if p.member >= 0 {
 		path += ".tools[" + strconv.Itoa(p.member) + "]"
@@ -115,6 +166,11 @@ func mergeToolDeclarations(top []json.RawMessage, declared []declaredTool) ([]js
 			return
 		}
 		kind, name := rawStringValue(tool["type"]), rawStringValue(tool["name"])
+		if name == "" {
+			// Chat Completions keeps the name of a tool under its type.
+			own, _ := rawObjectValue(tool[kind])
+			name = rawStringValue(own["name"])
+		}
 		switch {
 		case kind == "namespace" && name != "":
 			members, err := rawjson.Array(tool["tools"])

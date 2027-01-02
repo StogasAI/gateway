@@ -133,3 +133,73 @@ func TestAdditionalToolsKeepToolChoice(t *testing.T) {
 		t.Fatalf("tools = %+v, want delete_db", params.Tools)
 	}
 }
+
+// Moonshot's API loads tools for Kimi K3 in a system message without content, after the message that asks for them. The
+// first body is the example of its guide.
+func TestToolsOfAChatMessageJoinTheRequest(t *testing.T) {
+	calculator := `{"type":"function","function":{"name":"Calculator","parameters":{"type":"object","properties":{"expr":{"type":"string"}},"required":["expr"]}}}`
+	for name, test := range map[string]struct{ body, tools, messages string }{
+		"Moonshot's example": {
+			`"messages":[{"role":"system","content":"You are Kimi."},{"role":"user","content":"What is 23 * 47?"},{"role":"system","tools":[` + calculator + `]}]`,
+			`[` + calculator + `]`,
+			`[{"role":"system","content":"You are Kimi."},{"role":"user","content":"What is 23 * 47?"}]`,
+		},
+		"beside the request's own, in the place of an older declaration": {
+			`"tools":[{"type":"function","function":{"name":"Calculator"}},{"type":"function","function":{"name":"search"}}],"messages":[{"role":"user","content":"hi"},` +
+				`{"role":"system","content":"","tools":[` + calculator + `,{"type":"custom","custom":{"name":"patch"}}]},{"role":"assistant","content":"Done."},{"role":"developer","content":null,"tools":[{"type":"function","function":{"name":"search","description":"Newer."}}]},{"role":"user","content":"again"}]`,
+			`[` + calculator + `,{"type":"function","function":{"name":"search","description":"Newer."}},{"type":"custom","custom":{"name":"patch"}}]`,
+			`[{"role":"user","content":"hi"},{"role":"assistant","content":"Done."},{"role":"user","content":"again"}]`,
+		},
+		"with a text, which stays": {
+			`"messages":[{"role":"user","content":"hi"},{"role":"system","content":"Use the \"tools\" <now>.","tools":[` + calculator + `]}]`,
+			`[` + calculator + `]`,
+			`[{"role":"user","content":"hi"},{"role":"system","content":"Use the \"tools\" <now>."}]`,
+		},
+		"of a user's message, which declares none": {
+			`"messages":[{"role":"user","content":"hi","tools":[` + calculator + `]}]`, ``,
+			`[{"role":"user","content":"hi","tools":[` + calculator + `]}]`,
+		},
+		"an empty list":       {`"messages":[{"role":"user","content":"hi"},{"role":"system","tools":[]}]`, ``, `[{"role":"user","content":"hi"}]`},
+		"null is no list":     {`"messages":[{"role":"user","content":"hi"},{"role":"system","content":"Be brief.","tools":null}]`, ``, `[{"role":"user","content":"hi"},{"role":"system","content":"Be brief.","tools":null}]`},
+		"a text that says it": {`"messages":[{"role":"user","content":"tools"}]`, ``, `[{"role":"user","content":"tools"}]`},
+	} {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte("{"+test.body+"}"), &fields); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := takeMessageTools(fields); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := string(fields["messages"]); got != test.messages {
+			t.Errorf("%s: messages are\n%s\nnot\n%s", name, got, test.messages)
+		}
+		if got := string(fields["tools"]); got != test.tools {
+			t.Errorf("%s: tools are\n%s\nnot\n%s", name, got, test.tools)
+		}
+	}
+}
+
+// A refusal names the message and the tool as the client sent them, also behind a message that left the conversation.
+func TestRefusalsNameToolsOfAChatMessage(t *testing.T) {
+	loadTestCatalog(t)
+	const declares = `{"role":"system","tools":[{"type":"function","function":{"name":"read"}}]}`
+	for _, test := range []struct{ name, messages, message, param string }{
+		{"no array", `{"role":"system","tools":{}}`, "Invalid type for 'messages[1].tools': expected an array, but got an object instead.", "messages[1].tools"},
+		{"a tool without a name", `{"role":"system","tools":[{"type":"function","function":{}}]}`, "Missing required parameter: 'messages[1].tools[0].function.name'.", "messages[1].tools[0].function.name"},
+		{"parameters that are no schema", declares + `,{"role":"system","tools":[{"type":"function","function":{"name":"write","parameters":[]}}]}`, "Invalid type for 'messages[2].tools[0].function.parameters': expected an object, but got an array instead.", "messages[2].tools[0].function.parameters"},
+		{"a part behind the tools", declares + `,{"role":"user","content":[{"type":"file","file":{"file_data":"data:application/pdf;base64,!"}}]}`, "'messages[2].content[0]' is not valid base64.", "messages[2].content[0]"},
+		{"nothing to answer", "", "'messages' needs at least one message besides those that only declare tools.", "messages"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			messages := `{"role":"user","content":"hi"},` + test.messages
+			if test.messages == "" {
+				messages = declares
+			}
+			_, err := ResolveRequest(RequestInput{Path: "/v1/chat/completions", Body: []byte(`{"model":"deployment:openai-gpt-5.5-2026-04-23","messages":[` + messages + `]}`)})
+			var refusal APIError
+			if !errors.As(err, &refusal) || refusal.StatusCode != 400 || refusal.Message != test.message || refusal.Param != test.param {
+				t.Errorf("err = %+v, want %q at %s", err, test.message, test.param)
+			}
+		})
+	}
+}

@@ -129,7 +129,7 @@ func readRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	// Tools declared in input items are tools before the defaults that only a request without
+	// Tools declared in a conversation are tools before the defaults that only a request without
 	// tools may drop, such as tool_choice none.
 	var updateItems []configurationUpdate
 	if route == RouteResponses {
@@ -137,6 +137,8 @@ func readRoutes(input RequestInput, route Route, rawData map[string]json.RawMess
 			return nil, err
 		}
 		taken.messages, _ = input.messagesContext[messagesPlacesKey{}].(map[string]string)
+	} else if taken, err = takeMessageTools(rawData); err != nil {
+		return nil, err
 	}
 	dropNoOpCompatibilityFields(rawData, route)
 	input.obfuscation = takeObfuscation(rawData)

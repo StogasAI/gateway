@@ -58,9 +58,11 @@ type configurationUpdate struct {
 	format json.RawMessage
 }
 
-// settingItems are the items that takeSettingItems took out of a client's input: their positions, in
-// order, and the path of the one whose format the request takes as its own.
+// settingItems are the items that takeSettingItems took out of a client's input, or the messages that
+// takeMessageTools did: the field of the conversation, their positions, in order, and the path of the one
+// whose format the request takes as its own.
 type settingItems struct {
+	list      string
 	positions []int
 	format    string
 	// tools are where the client wrote each tool of the request, when it has those of the items too or goes
@@ -91,8 +93,8 @@ func (e clientRefusal) As(target any) bool {
 // requestPath matches a path in a request, such as tools[0].tools[1].name.
 var requestPath = regexp.MustCompile(`[a-z_]+(?:\[[0-9]+\]|\.[a-z_]+)+`)
 
-// indexedPath matches the start of a path to an input item or a tool.
-var indexedPath = regexp.MustCompile(`^(input|tools)\[([0-9]+)\](?:\.tools\[([0-9]+)\])?`)
+// indexedPath matches the start of a path to an input item, a message or a tool.
+var indexedPath = regexp.MustCompile(`^(input|messages|tools)\[([0-9]+)\](?:\.tools\[([0-9]+)\])?`)
 
 // source returns where the client wrote a tool of the request.
 func (taken settingItems) source(index int) toolSource {
@@ -103,7 +105,7 @@ func (taken settingItems) source(index int) toolSource {
 }
 
 // clientPath returns a path that a check names as the client's own request has it. The checks count
-// only the input items that takeSettingItems left, count the tools that those items declared among
+// only the items and messages that were left, count the tools that the others declared among
 // the request's and none that the request goes without, and read the format of an update as the
 // request's own.
 func (taken settingItems) clientPath(path string) string {
@@ -118,13 +120,13 @@ func (taken settingItems) clientPath(path string) string {
 		return path
 	}
 	index, _ := strconv.Atoi(path[match[4]:match[5]])
-	if path[:match[3]] == "input" {
+	if list := path[:match[3]]; list != "tools" {
 		for _, position := range taken.positions {
 			if position <= index {
 				index++
 			}
 		}
-		return "input[" + strconv.Itoa(index) + path[match[5]:]
+		return list + "[" + strconv.Itoa(index) + path[match[5]:]
 	}
 	source := taken.source(index)
 	place, rest := source.toolPlace, path[match[5]+1:]
@@ -132,7 +134,7 @@ func (taken settingItems) clientPath(path string) string {
 		member, _ := strconv.Atoi(path[match[6]:match[7]])
 		place, rest = source.memberPlace(member), path[match[1]:]
 	}
-	path = place.path() + rest
+	path = place.path(taken.list) + rest
 	if taken.messages != nil {
 		return strings.NewReplacer("[", ".", "]", "").Replace(path)
 	}
@@ -211,7 +213,7 @@ func takeSettingItems(rawData map[string]json.RawMessage) ([]configurationUpdate
 	var (
 		declared []declaredTool
 		updates  []configurationUpdate
-		taken    settingItems
+		taken    = settingItems{list: "input"}
 	)
 	for index, itemRaw := range items {
 		kind := ""
