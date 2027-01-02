@@ -375,7 +375,7 @@ func messageParts(t *testing.T, message json.RawMessage) json.RawMessage {
 	return encryptedReasoning.ReplaceAll(json.RawMessage(encodeJSON(t, parts)), []byte("$1"))
 }
 
-var encryptedReasoning = regexp.MustCompile(`("data":"openai:[^:]+:)[\w=-]+`)
+var encryptedReasoning = regexp.MustCompile(`("data":"brid_[^:]+:openai:[^:]+:)[\w=-]+`)
 
 // wireInterface is the path of the interface that a request reaches its provider on.
 func wireInterface(state *State) string {

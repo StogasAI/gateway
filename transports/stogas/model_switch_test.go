@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
@@ -29,8 +30,9 @@ type earlierReply struct {
 // TestEveryRecordedReplyGoesOnWithEveryModel sends the recorded replies of every provider back as an earlier turn, on
 // each interface, to a deployment of each form, as a client does that changes the model within a conversation. Each
 // model gets every text, every call and result of a tool, and what code and MCP servers returned. It gets its own
-// author's reasoning and no other's. Only a compaction holds a conversation back, because nothing else says what came
-// before it. TestEveryModelGoesOnFromEarlierHostedCalls says which other calls of hosted tools a model gets.
+// author's reasoning and no other's, and a model that reasons in plain text gets any that nothing signed. Only a
+// compaction holds a conversation back, because nothing else says what came before it.
+// TestEveryModelGoesOnFromEarlierHostedCalls says which other calls of hosted tools a model gets.
 func TestEveryRecordedReplyGoesOnWithEveryModel(t *testing.T) {
 	catalogtest.UseFallback(t)
 	replies := earlierReplies(t)
@@ -41,9 +43,7 @@ func TestEveryRecordedReplyGoesOnWithEveryModel(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			t.Parallel()
 			for _, reply := range replies {
-				if reply.api != "/v1/messages" || strings.Contains(target, "claude") {
-					checkSwitch(t, reply, target)
-				}
+				checkSwitch(t, reply, target)
 			}
 		})
 	}
@@ -56,11 +56,11 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 	if reply.api == "/v1/responses" {
 		field, limit = "input", "max_output_tokens"
 	}
-	sameReader := readerOf(reply.from) == readerOf(target)
+	reader := readerOf(target)
 	state, err := switchState(t, reply.api, map[string]json.RawMessage{
 		field: reply.turns, "model": json.RawMessage(`"deployment:` + target + `"`), limit: json.RawMessage(`4096`)})
 	if err != nil {
-		if sameReader || !strings.Contains(string(reply.turns), `"type":"compaction"`) {
+		if reader == readerOf(reply.from) || !strings.Contains(string(reply.turns), `"type":"compaction"`) {
 			t.Errorf("%s is refused: %v", where, err)
 		}
 		return
@@ -82,8 +82,8 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 		switch {
 		case part.kind == reasoningPart:
 			arrives = arrives || strings.Contains(body, part.text)
-			reasons, reads = true, reads || arrives
-			if arrives && !sameReader {
+			reasons, reads = reasons || part.reader == reader, reads || arrives
+			if arrives && part.reader != reader {
 				t.Errorf("%s shows it the reasoning of another author: %.120q", where, part.text)
 			}
 		case !arrives && part.kind == "":
@@ -91,7 +91,7 @@ func checkSwitch(t *testing.T, reply earlierReply, target string) {
 		}
 	}
 	// Claude does not take the thinking back that is bound to a call which it does not get as it was.
-	if reasons && !reads && sameReader && !hosted {
+	if reasons && !reads && !hosted {
 		t.Errorf("%s lost the reply's reasoning", where)
 	}
 }
@@ -150,6 +150,8 @@ type replyPart struct {
 	// hosted reports a call that the provider ran, and asText what the call reads as in the place of its ID.
 	hosted bool
 	asText []string
+	// reader names what reads a part of the reasoning, as readerOf does, or is empty for a summary, which no model reads.
+	reader string
 }
 
 const (
@@ -157,9 +159,9 @@ const (
 	accountTagPrefix = "account-of-"
 )
 
-// ownReasoning is a provider's own content of reasoning, without the account to which the gateway bound it.
+// ownReasoning is a provider's own content of reasoning, without the item and the account to which the gateway bound it.
 func ownReasoning(content string) string {
-	content = schemas.ReasoningTokenPayload(content)
+	_, content, _ = providerutils.ExtractReasoningItemID(schemas.ReasoningTokenPayload(content))
 	for _, prefix := range []string{"openai:", "gemini:", "model:"} {
 		if bound, ok := strings.CutPrefix(content, prefix); ok {
 			_, content, _ = strings.Cut(bound, ":")
@@ -174,19 +176,31 @@ func ownReasoning(content string) string {
 func partsOf(reply earlierReply) (parts []replyPart) {
 	add := func(kind, text string) {
 		if strings.TrimSpace(text) != "" {
-			parts = append(parts, replyPart{kind: kind, text: text})
+			parts = append(parts, replyPart{kind: kind, text: text, reader: readerOf(reply.from)})
 		}
 	}
 	for _, item := range gjson.ParseBytes(reply.turns).Array() {
 		switch kind := item.Get("type").Str; {
 		case reply.api == "/v1/messages":
+			sealed := item.Get(`content.#(type=="redacted_thinking")`).Exists() || item.Get(`content.#(signature!="").signature`).Exists()
 			for _, block := range item.Get("content").Array() {
 				name, id := block.Get("name").Str, block.Get("id").Str
 				switch block.Get("type").Str {
 				case "text":
 					add("", block.Get("text").Str)
 				case "thinking":
-					add(reasoningPart, block.Get("signature").Str)
+					if signature := block.Get("signature").Str; signature != "" {
+						add(reasoningPart, signature)
+						continue
+					}
+					// A block names no author.
+					part := replyPart{kind: reasoningPart, text: block.Get("thinking").Str, reader: "text"}
+					if sealed {
+						part.reader = ""
+					}
+					parts = append(parts, part)
+				case "redacted_thinking":
+					add(reasoningPart, ownReasoning(block.Get("data").Str))
 				case "tool_use":
 					add("", name)
 				case "server_tool_use":
@@ -200,9 +214,9 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 					case strings.HasPrefix(name, "tool_search_tool_"):
 						name = "tool_search"
 					}
-					parts = append(parts, replyPart{name, id, true, asText})
+					parts = append(parts, replyPart{kind: name, text: id, hosted: true, asText: asText})
 				case "mcp_tool_use":
-					parts = append(parts, replyPart{"mcp", id, true, []string{" called " + name + " of the MCP server " + block.Get("server_name").Str}})
+					parts = append(parts, replyPart{kind: "mcp", text: id, hosted: true, asText: []string{" called " + name + " of the MCP server " + block.Get("server_name").Str}})
 				case "web_fetch_tool_result", "web_search_tool_result", "code_execution_tool_result", "bash_code_execution_tool_result",
 					"text_editor_code_execution_tool_result", "mcp_tool_result", "tool_search_tool_result":
 					// Its call can stand in an earlier reply, which this conversation lacks.
@@ -225,7 +239,7 @@ func partsOf(reply earlierReply) (parts []replyPart) {
 			add("", "shell")
 			add("", item.Get("action.commands.0").Str)
 		case strings.HasSuffix(kind, "_call"):
-			call := replyPart{strings.TrimSuffix(kind, "_call"), item.Get("id").Str, true, nil}
+			call := replyPart{kind: strings.TrimSuffix(kind, "_call"), text: item.Get("id").Str, hosted: true}
 			for _, path := range []string{"code", "code_execution_input", "action.commands.0", "outputs.#(type==logs).logs", "output", "output.0.text", "error.message", "error.content"} {
 				if text := strings.TrimSpace(item.Get(path).String()); text != "" {
 					call.asText = append(call.asText, "\n"+text+"\n```")
@@ -337,9 +351,6 @@ func earlierReplies(t *testing.T) []earlierReply {
 			for api, field := range map[string]string{"/v1/chat/completions": "messages", "/v1/responses": "input", "/v1/messages": "messages"} {
 				request := map[string]json.RawMessage{"model": json.RawMessage(`"deployment:` + deployment + `"`), field: json.RawMessage(`[{"role":"user","content":"Do it."}]`)}
 				if api == "/v1/messages" {
-					if format != "messages" {
-						continue
-					}
 					request["max_tokens"] = json.RawMessage("1024")
 				}
 				state, err := switchState(t, api, request)

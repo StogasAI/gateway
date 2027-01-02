@@ -1,6 +1,8 @@
 package stogas
 
 import (
+	"slices"
+
 	"github.com/maximhq/bifrost/core/bridge"
 	anthropicprovider "github.com/maximhq/bifrost/core/providers/anthropic"
 	providerutils "github.com/maximhq/bifrost/core/providers/utils"
@@ -57,6 +59,14 @@ func BridgedResponse(state *State, response *schemas.BifrostResponse) (*schemas.
 
 // ClaudeReply is a whole reply of another model than Claude as a Messages client gets it.
 func ClaudeReply(state *State, reply *schemas.BifrostResponsesResponse) *anthropicprovider.AnthropicMessageResponse {
+	if reply != nil {
+		named := *reply
+		named.Output = slices.Clone(reply.Output)
+		for index := range named.Output {
+			named.Output[index] = *catalog.ReasoningWithID(&named.Output[index])
+		}
+		reply = &named
+	}
 	message := anthropicprovider.ToAnthropicResponsesResponse(state.Resolution.MessagesReplyContext(), reply)
 	// Only Claude goes on in the container of an earlier reply, and only Claude's states when it expires, which clients
 	// require. A stream names no other container either.
@@ -134,7 +144,9 @@ func (s *BridgedStream) claudeEvents(events []*schemas.BifrostStreamChunk) ([]*s
 		if event.BifrostResponsesStreamResponse == nil {
 			return nil, ErrProviderResponseMalformed
 		}
-		for _, claude := range anthropicprovider.ToAnthropicResponsesStreamResponse(s.toClaude, event.BifrostResponsesStreamResponse) {
+		named := *event.BifrostResponsesStreamResponse
+		named.Item = catalog.ReasoningWithID(named.Item)
+		for _, claude := range anthropicprovider.ToAnthropicResponsesStreamResponse(s.toClaude, &named) {
 			raw, err := schemas.Marshal(claude)
 			if err == nil && claude.Type == anthropicprovider.AnthropicStreamEventTypeContentBlockDelta {
 				// Core writes the null stop_sequence of a message's delta on each piece of a block too. Anthropic

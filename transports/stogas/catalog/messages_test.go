@@ -68,14 +68,15 @@ type recordedMessage struct {
 // not know.
 func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 	// The route sends these on: routing refuses a tool that no deployment runs, a message's effort can become
-	// the request's, and system messages before the conversation become its system prompt. Anthropic itself
-	// answers for the others.
+	// the request's, system messages before the conversation become its system prompt, and thinking without a
+	// signature is that of another model. Anthropic itself answers for the others.
 	later := []string{
 		"any with a thinking budget", "any on a model that takes no forced tool", "web fetch that only code may call",
 		"on an older model", "an effort on an older model", "before the conversation",
 		"before a user message", "after the assistant's turn", "two toolsets of one server",
 		"any without tools", "any with empty tools", "any with an MCP server alone",
 		"an MCP server's tool", "a tool without tools", "an undeclared tool",
+		"thinking without its signature",
 	}
 	checked, without := 0, 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {

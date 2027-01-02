@@ -1,8 +1,10 @@
 package catalog
 
 import (
+	"net/url"
 	"strings"
 
+	providerutils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
@@ -193,6 +195,34 @@ func (r *ResolvedRequest) BindGeminiSignature(signature string) (string, bool) {
 		return "", false
 	}
 	return geminiSignaturePrefix + r.accountTag + ":" + signature, true
+}
+
+// ReasoningWithID returns an item of reasoning whose encrypted content also names the item, and any other item itself, for
+// a client of the Messages API, whose blocks have no field for an ID. OpenAI refuses its reasoning under another ID, and
+// the ID of a signature of Gemini's says which call it signs. Core reads the ID from the block that comes back
+// (sentReasoningID), up to the first colon, and Google Cloud's IDs for Meta's models hold one.
+func ReasoningWithID(item *schemas.ResponsesMessage) *schemas.ResponsesMessage {
+	if item == nil || item.ID == nil || item.Type == nil || *item.Type != schemas.ResponsesMessageTypeReasoning ||
+		item.ResponsesReasoning == nil || item.ResponsesReasoning.EncryptedContent == nil || *item.ResponsesReasoning.EncryptedContent == "" {
+		return item
+	}
+	named, reasoning := *item, *item.ResponsesReasoning
+	reasoning.EncryptedContent = new(providerutils.EmbedReasoningItemID(new(url.QueryEscape(*item.ID)), *reasoning.EncryptedContent))
+	named.ResponsesReasoning = &reasoning
+	return &named
+}
+
+// sentReasoningID is the ID that ReasoningWithID gave a block of a Messages request, or nil without one, where core makes
+// one up.
+func sentReasoningID(item *schemas.ResponsesMessage) *string {
+	if !item.RecoveredID {
+		return nil
+	}
+	id, err := url.QueryUnescape(*item.ID)
+	if err != nil {
+		return nil
+	}
+	return &id
 }
 
 // claudeReasoning reports whether encrypted reasoning holds what a block of Claude's thinking goes back with, its

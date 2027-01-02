@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -171,7 +172,7 @@ var (
 			}}},
 	}
 	// Core's conversion leaves out a block that lacks one of these, which Anthropic requires.
-	messagesBlockNeeds = map[string][]string{"image": {"source"}, "document": {"source"}, "thinking": {"signature"},
+	messagesBlockNeeds = map[string][]string{"image": {"source"}, "document": {"source"},
 		"redacted_thinking": {"data"}, "tool_use": {"id", "name"}, "tool_result": {"tool_use_id"}}
 	// The tools of Claude's own that a server_tool_use can call.
 	messagesServerTools = map[string]oneOf{"server_tool_use": {"web_search", "web_fetch", "code_execution", "bash_code_execution",
@@ -390,6 +391,32 @@ func messagesFieldError(found *misfit) error {
 	}
 }
 
+// messagesThinking returns the blocks of a message with their thinking in the form that core carries. Thinking without a
+// signature is reasoning in plain text (PlainReasoning), as the gateway returns that of most models, with an empty one.
+// It goes to no model when it says nothing, or beside thinking that is signed or encrypted, whose summary it is. The
+// signature of Claude's thinking stands for a text that the client left out.
+func messagesThinking(blocks []anthropicprovider.AnthropicContentBlock) []anthropicprovider.AnthropicContentBlock {
+	says := func(text *string) bool { return text != nil && *text != "" }
+	signed := func(block anthropicprovider.AnthropicContentBlock) bool {
+		return block.Type == anthropicprovider.AnthropicContentBlockTypeRedactedThinking ||
+			block.Type == anthropicprovider.AnthropicContentBlockTypeThinking && says(block.Signature)
+	}
+	sealed, kept := slices.ContainsFunc(blocks, signed), blocks[:0]
+	for _, block := range blocks {
+		switch {
+		case block.Type != anthropicprovider.AnthropicContentBlockTypeThinking:
+		case signed(block):
+			block.Thinking = cmp.Or(block.Thinking, new(""))
+		case sealed || !says(block.Thinking):
+			continue
+		default:
+			block.Signature = nil
+		}
+		kept = append(kept, block)
+	}
+	return kept
+}
+
 // messagesDocuments returns the blocks of a message or a tool result with their documents in the form that core carries.
 //
 // A plain text document gets a base64 text/plain source. Core would carry a text source's text in file_data, where file
@@ -605,15 +632,18 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	files := messagesFiles(request.Messages)
 	for m := range request.Messages {
 		content := &request.Messages[m].Content
-		content.ContentBlocks = messagesDocuments(content.ContentBlocks)
+		content.ContentBlocks = messagesDocuments(messagesThinking(content.ContentBlocks))
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 	converted := request.ToBifrostResponsesRequest(ctx)
 	for index := range converted.Input {
 		item := &converted.Input[index]
-		if item.Type == nil || *item.Type == schemas.ResponsesMessageTypeMessage || *item.Type == schemas.ResponsesMessageTypeFunctionCall {
+		switch {
+		case item.Type == nil, *item.Type == schemas.ResponsesMessageTypeMessage, *item.Type == schemas.ResponsesMessageTypeFunctionCall:
 			// Core makes one up, so that one request would never have the same body twice. No provider needs it.
 			item.ID = nil
+		case *item.Type == schemas.ResponsesMessageTypeReasoning:
+			item.ID = sentReasoningID(item)
 		}
 	}
 	responses := make(map[string]json.RawMessage, len(fields))

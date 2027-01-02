@@ -16,6 +16,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/processing/redaction"
+	"github.com/tidwall/gjson"
 )
 
 // testAccount is the provider account that the credential of every test pair reaches.
@@ -412,6 +413,57 @@ func TestReasoningItemsWithNothingToContinueFromAreLeftOut(t *testing.T) {
 		}
 		if plain := strings.Contains(history, "Paris, then."); plain != slices.Contains(openModels, model) {
 			t.Fatalf("%s plain reasoning sent = %v: %s", model, plain, history)
+		}
+	}
+}
+
+// TestThinkingOfAMessagesRequest sends each form of an earlier thinking block to a model of each kind. Claude gets what it
+// signed, also where the client left out the empty text of thinking that Claude did not show. Only the models that reason
+// in plain text get thinking that nothing signed, which is how the gateway returns theirs. Beside signed or encrypted
+// thinking it is the summary of that, and no model gets it. OpenAI gets its own under the ID of its item.
+func TestThinkingOfAMessagesRequest(t *testing.T) {
+	const hidden = `type="thinking" thinking="" signature="sig"`
+	summary := func(beside string) string {
+		return `{"type":"thinking","thinking":"Summary.","signature":""},` + beside
+	}
+	encrypted := func(content string) string { return `{"type":"redacted_thinking","data":"` + content + `"}` }
+	for name, test := range map[string]struct {
+		blocks, claude string
+		plain, openai  bool
+	}{
+		"signed":                              {blocks: `{"type":"thinking","thinking":"Plan.","signature":"sig"}`, claude: `type="thinking" thinking="Plan." signature="sig"`},
+		"signed and not shown":                {blocks: `{"type":"thinking","thinking":"","signature":"sig"}`, claude: hidden},
+		"signed, without the empty text":      {blocks: `{"type":"thinking","signature":"sig"}`, claude: hidden},
+		"with an empty signature":             {blocks: `{"type":"thinking","thinking":"Plan.","signature":""}`, plain: true},
+		"without a signature":                 {blocks: `{"type":"thinking","thinking":"Plan."}`, plain: true},
+		"without anything":                    {blocks: `{"type":"thinking","thinking":"","signature":""}`},
+		"beside what Claude signed":           {blocks: summary(`{"type":"thinking","thinking":"Plan.","signature":"sig"}`), claude: `type="thinking" thinking="Plan." signature="sig"`},
+		"beside what Claude encrypted":        {blocks: summary(encrypted("EmwKAhgB")), claude: `type="redacted_thinking" data="EmwKAhgB"`},
+		"beside what OpenAI encrypted":        {blocks: summary(encrypted("brid_rs_1:" + boundReasoning("gAAAAopaque"))), openai: true},
+		"of another account, and its summary": {blocks: summary(encrypted("brid_rs_1:openai:acct-other:gAAAAopaque"))},
+	} {
+		for _, model := range historyDeployments {
+			body, _, _ := providerBody(t, "/v1/messages", `{"model":"`+model+`","max_tokens":2048,"messages":[{"role":"user","content":"hi"},`+
+				`{"role":"assistant","content":[`+test.blocks+`,{"type":"text","text":"Hello."}]},{"role":"user","content":"again"}]}`)
+			history := providerHistory(body)
+			if !strings.Contains(history, "Hello.") || strings.Contains(history, "Summary.") || strings.Contains(history, "brid_") {
+				t.Errorf("%s: %s got %s", name, model, history)
+			}
+			if strings.Contains(model, "claude") {
+				want := strings.TrimPrefix(test.claude+"\n"+`type="text"`, "\n")
+				if got := blockFields(assistantBlocks(t, body)[0], "type", "thinking", "signature", "data"); got != want {
+					t.Errorf("%s: Claude got\n%s\nnot\n%s", name, got, want)
+				}
+				continue
+			}
+			if got := strings.Contains(history, "Plan."); got != (test.plain && slices.Contains(openModels, model)) {
+				t.Errorf("%s: %s gets the text: %v: %s", name, model, got, history)
+			}
+			item := gjson.GetBytes(body["input"], `#(type=="reasoning")`)
+			if got := item.Get("id").Str + " " + item.Get("encrypted_content").Str; test.openai && strings.Contains(model, "gpt") && got != "rs_1 gAAAAopaque" ||
+				!test.openai && item.Exists() {
+				t.Errorf("%s: %s gets the item %s", name, model, item.Raw)
+			}
 		}
 	}
 }
@@ -1175,6 +1227,19 @@ func TestRedactionScansOnlyReasoningHistoryWithoutASignature(t *testing.T) {
 		`"reasoning_details":[{"index":0,"type":"reasoning.text","text":"Mail owner@corp.io."}]}`))
 	if messages := string(body["messages"]); strings.Contains(messages, "owner@corp.io") || !strings.Contains(messages, "Mail <EMAIL_ADDRESS>.") {
 		t.Fatalf("plain reasoning reached the provider as %s", messages)
+	}
+
+	// So does the thinking of a Messages request, whose signature is empty where a model other than Claude wrote it.
+	for blocks, want := range map[string]string{
+		`{"type":"thinking","thinking":"Mail owner@corp.io.","signature":""}`:    "Mail <EMAIL_ADDRESS>.",
+		`{"type":"thinking","thinking":"Mail owner@corp.io."}`:                   "Mail <EMAIL_ADDRESS>.",
+		`{"type":"thinking","thinking":"Mail owner@corp.io.","signature":"sig"}`: "",
+	} {
+		body, _, _ = providerBodyOf(t, catalog.RequestInput{Path: "/v1/messages", RedactionPolicy: policy, Body: []byte(`{"model":"deployment:chutes-glm-5.2","max_tokens":64,"messages":[` +
+			`{"role":"user","content":"Who owns the repository?"},{"role":"assistant","content":[` + blocks + `,{"type":"text","text":"The owner."}]},{"role":"user","content":"Thanks."}]}`)})
+		if messages := string(body["messages"]); strings.Contains(messages, "owner@corp.io") || !strings.Contains(messages, want) {
+			t.Fatalf("the thinking %s reached the provider as %s", blocks, messages)
+		}
 	}
 
 	// A Responses item with encrypted content or a signature stays as the client sent it: Claude
