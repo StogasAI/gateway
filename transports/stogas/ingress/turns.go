@@ -104,7 +104,9 @@ func (t *Turns) Diagnostics() Diagnostics {
 		KeyExchanges: ExchangeDiagnostics{Places: t.exchanges.places, Running: t.exchanges.running, QueuesDiagnostics: t.exchanges.diagnostics()},
 		Reading:      ReadingDiagnostics{QueuesDiagnostics: t.reading.diagnostics(), Arrivals: t.reading.arrivals.stats},
 		Traffic:      TrafficDiagnostics{Greetings: t.traffic.greetings.stats, Answers: t.traffic.answers.stats},
-		Receivers:    ReceiverDiagnostics{Questions: t.receivers.questions.stats, Exports: t.receivers.exports.stats, Answers: t.receivers.answers.stats},
+		Receivers: ReceiverDiagnostics{
+			Questions: t.receivers.questions.stats, Exports: t.receivers.exports.stats, Trials: t.receivers.trials.stats, Answers: t.receivers.answers.stats,
+		},
 	}
 }
 

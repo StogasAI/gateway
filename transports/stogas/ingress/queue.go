@@ -53,9 +53,10 @@ type queue struct {
 	stats   QueueDiagnostics
 
 	// Only the queues for time that comes back have these: where they take it from, how much of it at
-	// once, and a timer that gives it to those that wait.
+	// once, how much they leave of what they share, and a timer that gives it to those that wait.
 	budgets   []*budget
 	slice     time.Duration
+	leaves    time.Duration
 	timer     *time.Timer
 	scheduled bool
 }

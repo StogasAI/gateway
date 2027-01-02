@@ -82,16 +82,6 @@ func traceResource(attributes map[string]string, version string, size int64) []b
 	return append(spans.data, p.data...)
 }
 
-// resourceBytes bounds what traceResource writes: at most 16 bytes frame an
-// attribute, and 8 more the resource and its spans.
-func resourceBytes(attributes map[string]string, version string) int {
-	size := 2*8 + 2*16 + len("service.name") + len(traceService) + len("service.version") + len(version)
-	for name, value := range attributes {
-		size += 16 + len(name) + len(value)
-	}
-	return size
-}
-
 // traceSpans encodes a request record as the spans of one resource, which
 // traceResource describes.
 // The request is one span with the GenAI attributes and every other field of
@@ -267,44 +257,28 @@ func traceSize(record int, bodies *traceBodies) int {
 // list comes from.
 func (b *traceBodies) textSize() int { return max(len(b.request), len(b.response)) + 4<<10 }
 
-// traceForm builds the record's trace form within admitted memory: the trace
-// itself, and for structured messages, the text of each list.
-// Refused memory ends the capture, as every refused admission does, and
-// returns errMemory. A record that has no trace form returns another error and
-// leaves the capture to its other forms, with the memory that the trace was
-// admitted, which the record releases.
+// traceForm builds the record's trace form. A record that has none returns an error and leaves the capture to its
+// other forms.
 func (c *Capture) traceForm(event []byte, f form) ([]byte, error) {
 	v, content := f.trace()
+	scratch := c.engine.holding(c.organization)
+	defer scratch.release()
 	var bodies *traceBodies
-	text := 0
 	if content {
 		if c.withheld {
 			event = slices.Concat(event[:len(event)-1], []byte(withheldContent+"}"))
 		}
 		bodies = &traceBodies{request: c.request, response: c.response}
 		if v == conventions01 {
-			text = bodies.textSize()
+			// Structured messages are decoded from the text of each list.
+			scratch.add(bodies.textSize())
 		}
 	}
 	size := traceSize(len(event)+len(c.metadata), bodies)
-	scratch := c.engine.reserve(c.organization)
-	defer scratch.release()
-	if !scratch.grow(text) {
-		c.end(failedCapacity)
-		return nil, errMemory
-	}
-	if !c.grow(size) {
-		return nil, errMemory
-	}
+	c.holding.add(size)
 	trace, err := traceSpans(event, c.metadata, c.trace, bodies, v)
-	if err != nil {
-		return nil, err
-	}
-	if !c.grow(cap(trace) - size) {
-		clear(trace)
-		return nil, errMemory
-	}
-	return trace, nil
+	c.holding.add(cap(trace) - size)
+	return trace, err
 }
 
 func (p *protobuf) genAIAttributes(record, served map[string]any, trace Trace, failure, finish string) {

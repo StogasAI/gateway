@@ -1,8 +1,8 @@
 package exporter
 
 import (
+	"bytes"
 	"encoding/json"
-	"errors"
 	"slices"
 	"time"
 	"unsafe"
@@ -14,7 +14,7 @@ import (
 )
 
 // Input copies the processed request before its pooled storage is released,
-// with each inline attachment replaced by its description, and admits the values
+// with each inline attachment replaced by its description, and counts the values
 // that go back into its reply. The transport has already removed policy and
 // encryption credentials.
 func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
@@ -35,9 +35,7 @@ func (c *Capture) Input(body map[string]json.RawMessage, responses bool) {
 	for key, value := range body {
 		size += len(key)*6 + len(value) + 4
 	}
-	if !c.grow(size) {
-		return
-	}
+	c.holding.add(size)
 	c.request = make([]byte, 0, size)
 	c.request = append(c.request, '{')
 	for key, value := range body {
@@ -64,12 +62,9 @@ func (c *Capture) Response(body []byte) {
 		c.end(failedWrite)
 		return
 	}
-	if !c.grow(len(body)) {
-		return
-	}
+	c.holding.add(len(body))
 	clear(c.response)
-	c.response = make([]byte, len(body))
-	copy(c.response, body)
+	c.response = bytes.Clone(body)
 }
 func (c *Capture) Event(body []byte) {
 	if !c.Active() || c.failed {
@@ -85,7 +80,7 @@ func (c *Capture) Event(body []byte) {
 		return
 	}
 	c.streamed += grown
-	c.grow(grown)
+	c.holding.add(grown)
 }
 
 // Error copies the error that a caller gets in place of a response, and ErrorEvent the one that ends a
@@ -120,20 +115,22 @@ func (c *Capture) Refused() {
 
 // join writes the reply of a stream that has ended, which takes no more than its parts.
 func (c *Capture) join() {
-	if c.stream == nil || !c.grow(c.streamed) {
+	if c.stream == nil {
 		return
 	}
+	c.holding.add(c.streamed)
 	c.response, c.unfinished = c.stream.End()
 	c.stream = nil
 }
 
 // Metadata retains the exact signed object independently of response framing.
 func (c *Capture) Metadata(body []byte) {
-	if !c.grow(len(body)) {
+	if !c.held() {
 		return
 	}
+	c.holding.add(len(body))
 	clear(c.metadata)
-	c.metadata = append([]byte(nil), body...)
+	c.metadata = bytes.Clone(body)
 }
 
 // withheldContent goes with a record whose content could not be redacted, so that a receiver of content knows
@@ -173,36 +170,26 @@ func (c *Capture) redact(pause func() error) error {
 			}
 		}
 	}()
-	scratch, before := c.engine.reserve(c.organization), c.contentBytes()
+	// The changed content is made beside the captured one.
+	scratch, before := c.engine.holding(c.organization), c.contentBytes()
 	defer scratch.release()
-	reserve := func(bytes int) error {
-		if !scratch.grow(bytes) {
-			return errMemory
-		}
-		return nil
-	}
+	scratch.add(before)
 	var stopped error
-	if err == nil {
-		// The changed content is made beside the captured one.
-		err = reserve(before)
-	}
 	if err == nil {
 		exchange := redaction.Exchange{
 			Request: c.request, Response: c.response, Unfinished: c.unfinished,
 			Format: c.redaction.Format, JSONOutput: c.redaction.JSONOutput, Values: values,
 		}
+		reserve := func(bytes int) error { scratch.add(bytes); return nil }
 		err = exchange.Redact(policy, request, reserve, func() error { stopped = pause(); return stopped })
 		c.request, c.response = exchange.Request, exchange.Response
 	}
-	switch {
-	case stopped != nil:
+	if stopped != nil {
 		return stopped
-	case errors.Is(err, errMemory):
-		c.end(failedCapacity)
-	case err != nil:
-		c.request, c.response, c.withheld = nil, nil, true
-	default:
-		c.grow(c.contentBytes() - before)
 	}
+	if err != nil {
+		c.request, c.response, c.withheld = nil, nil, true
+	}
+	c.holding.add(c.contentBytes() - before)
 	return nil
 }

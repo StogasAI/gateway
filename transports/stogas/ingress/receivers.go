@@ -12,8 +12,8 @@ import (
 // for exports, and for what the services answer. The policies of one request can name hundreds of them,
 // so a few kilobytes from a client become megabytes, on the way out that all gateways share for their
 // calls to providers. Somebody waits for a question and nobody for an export, so neither holds up the
-// other.
-type receivers struct{ questions, exports, answers queue }
+// other. Nor do exports to services that do not answer hold up those to services that do.
+type receivers struct{ questions, exports, trials, answers queue }
 
 // Receivers get as much of the network as strangers do (byteTime), in each direction. The questions of
 // a few large requests pass at once.
@@ -21,9 +21,12 @@ const savedQuestions = 4 * savedTraffic
 
 func newReceivers() receivers {
 	all := newBudget(1, savedQuestions)
-	r := receivers{questions: newQueue(0), exports: newQueue(0), answers: newQueue(0)}
+	r := receivers{questions: newQueue(0), exports: newQueue(0), trials: newQueue(0), answers: newQueue(0)}
 	r.questions.share(trafficSlice, newBudget(1./2, savedQuestions), all)
-	r.exports.share(trafficSlice, newBudget(1./2, savedTraffic), all)
+	r.exports.share(trafficSlice, newBudget(3./8, savedTraffic), all)
+	// Trials take only what would otherwise be lost, because the others have saved all that they can.
+	r.trials.share(trafficSlice, newBudget(1./8, savedTraffic), all)
+	r.trials.leaves = all.most - mostOwed
 	r.answers.share(trafficSlice, newBudget(1, savedTraffic))
 	return r
 }
@@ -33,18 +36,16 @@ func newReceivers() receivers {
 type ReceiverDiagnostics struct {
 	Questions QueueDiagnostics `json:"questions"`
 	Exports   QueueDiagnostics `json:"exports"`
+	Trials    QueueDiagnostics `json:"trials"`
 	Answers   QueueDiagnostics `json:"answers"`
 }
 
 // Send returns once the network has time for some bytes that services of an organization get, or once
-// ctx ends. The step is Question or Export. The smaller ones of an organization come before the larger, as
+// ctx ends. The step is Question, Export or Trial. The smaller ones of an organization come before the larger, as
 // in the processors' share, so one large file does not hold up every small request beside it. Those that are
 // refusable come after all others, and get ErrBusy once the network has had no time for them for maxWait.
 func (t *Turns) Send(ctx context.Context, organization string, step Step, bytes int64, refusable bool) error {
-	own, among := &t.receivers.questions, [2]int64{0, int64(bits.Len64(uint64(bytes)) / 2)}
-	if step == Export {
-		own = &t.receivers.exports
-	}
+	own, among := t.receivers.sends(step), [2]int64{0, int64(bits.Len64(uint64(bytes)) / 2)}
 	if refusable {
 		among[0] = 1
 	}
@@ -56,6 +57,38 @@ func (t *Turns) Send(ctx context.Context, organization string, step Step, bytes 
 	}
 	t.mu.Unlock()
 	return t.wait(ctx, turn)
+}
+
+// Unsent gives back the time for bytes that Send took it for and that did not leave, because a service was down or
+// answered early. Otherwise the services that are down would use up the time of all others.
+func (t *Turns) Unsent(organization string, step Step, bytes int64) {
+	if bytes <= 0 {
+		return
+	}
+	own, client := t.receivers.sends(step), clientStep{Payer(organization), step}
+	work, now := time.Duration(bytes)*byteTime, time.Now()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.count(own, client, -work, now)
+	own.stats.WorkMicros -= uint64(work.Microseconds())
+	for _, budget := range own.budgets {
+		budget.refill(now)
+		budget.left = min(budget.left+work, budget.most)
+	}
+	if own.scheduled {
+		t.schedule(own, now)
+	}
+}
+
+// sends is the queue for what services get in a step, which is Question, Export or Trial.
+func (r *receivers) sends(step Step) *queue {
+	switch step {
+	case Export:
+		return &r.exports
+	case Trial:
+		return &r.trials
+	}
+	return &r.questions
 }
 
 // Receiver returns the gateway's side of a connection to a service of an organization. The service can

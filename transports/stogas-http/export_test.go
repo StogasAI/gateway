@@ -3,9 +3,11 @@ package stogashttp
 import (
 	"cmp"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,98 +26,101 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient/webhooktest"
 )
 
-// Exports wait in memory for their receivers, which can take a minute. They get only what nobody else
-// needs: beyond three quarters of the guest a new one takes the place of an older one, a request of the
-// same organization takes theirs before it is refused, and a request that needs the last of the memory
-// takes any. They end nothing themselves.
-func TestExportsGiveWayToRequests(t *testing.T) {
-	const export = 4 << 20 // of content, which costs twice as much
+// A record counts for its organization while its request runs, and nothing refuses it then, because the request was
+// admitted with much more. Once finished it waits with all others in a part of the guest of a fixed size, and counts
+// for nobody. So services that are down take nothing from requests, of their own organization either.
+func TestExportsTakeNothingFromRequests(t *testing.T) {
+	const mebibyte = 1 << 20
 	synctest.Test(t, func(t *testing.T) {
-		s := &Server{memory: &requestMemoryAdmission{budget: 128 << 20}}
-		s.exports = exporter.New(context.Background(), exporter.Options{
-			NewLease: s.memory.newExportLease,
-			Receivers: webhookclient.Options{Local: true, Gateway: webhooktest.Gateway{
-				Connect: func(ctx context.Context, _ string) (net.Conn, error) { <-ctx.Done(); return nil, ctx.Err() },
-			}},
-		})
-		s.memory.reclaimExports = s.reclaimExports
-		s.memory.reclaim = func(int64) bool {
+		s := &Server{memory: &requestMemoryAdmission{budget: 128 * mebibyte, reclaim: func(int64) bool {
 			t.Error("an export ends something else")
 			return false
-		}
+		}}}
+		down := webhooktest.Gateway{Connect: func(ctx context.Context, _ string) (net.Conn, error) { <-ctx.Done(); return nil, ctx.Err() }}
+		s.exports = exporter.New(context.Background(), exporter.Options{
+			NewLease: s.memory.newExportLease, Room: s.memory.exportRoom(),
+			Receivers: webhookclient.Options{Local: true, Gateway: down}, Trials: down,
+		})
+		defer s.exports.Close()
 		config := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: "http://receiver.example/"}}}
-		finish := func(organization string, size int) {
+		random := rand.NewChaCha8([32]byte{})
+		start := func(organization string, size int) *exporter.Capture {
+			text := make([]byte, size/2)
+			random.Read(text)
 			c := s.exports.Start(config, organization, "id", "", exporter.Trace{})
-			c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + strings.Repeat("x", size) + `"`)}, true)
+			c.Input(map[string]json.RawMessage{"input": json.RawMessage(`"` + hex.EncodeToString(text) + `"`)}, true)
+			return c
+		}
+		finish := func(c *exporter.Capture) {
 			c.Finish("id", "success", map[string]string{"request_id": "id"})
 			synctest.Wait()
 		}
-		held := func() string {
+		held := func(organization string) int64 {
 			s.memory.share.mu.Lock()
 			defer s.memory.share.mu.Unlock()
-			mebibytes := func(organization string) int64 {
-				if o := s.memory.share.owners[organization]; o != nil {
-					return (o.held.Load() + 1<<19) >> 20
-				}
-				return 0
+			if o := s.memory.share.owners[organization]; o != nil {
+				return o.held.Load()
 			}
-			return fmt.Sprintf("busy %d, other %d", mebibytes("busy"), mebibytes("other"))
-		}
-		check := func(step, want string, dropped uint64) {
-			t.Helper()
-			// An export that ends gives its memory back at once and is counted a moment later.
-			synctest.Wait()
-			if got := held(); got != want || s.exports.Diagnostics().Dropped != dropped {
-				t.Fatalf("%s: %s MiB with %d exports dropped, want %s with %d: %+v %d", step, got, s.exports.Diagnostics().Dropped, want, dropped, s.exports.Diagnostics(), s.memory.reserved.Load())
-			}
+			return 0
 		}
 		request := func(organization string, mebibytes int64) (*requestMemoryLease, error) {
 			lease := s.memory.newLeaseFor(organization, requestLifetimeMemory)
-			return lease, lease.charge(mebibytes << 20)
+			err := lease.charge(mebibytes * mebibyte)
+			if err != nil {
+				lease.release()
+			}
+			return lease, err
 		}
 
-		for range 11 {
-			finish("busy", export)
+		running := start("down", 4*mebibyte)
+		if got := held("down"); got < 8*mebibyte || got > 9*mebibyte {
+			t.Fatalf("a record of 4 MiB counts as %d bytes while its request runs", got)
 		}
-		check("three quarters", "busy 88, other 0", 0)
-		for range 3 {
-			finish("busy", export)
+		// Hundreds of organizations whose services are down fill the eighth that all records share.
+		for i := range 400 {
+			finish(start(fmt.Sprint("down ", i), 64<<10))
 		}
-		check("beyond them", "busy 88, other 0", 3)
-		finish("other", export)
-		check("another organization", "busy 80, other 8", 4)
+		d := s.memory.diagnostics()
+		if waits := d.ExportReservedBytes - held("down"); waits < 15*mebibyte || waits > 16*mebibyte || d.Share.Organizations != 1 {
+			t.Fatalf("records that wait cost %d bytes of %d, and %d organizations hold something", waits, d.BudgetBytes, d.Share.Organizations)
+		}
+		if d := s.exports.Diagnostics(); d.Dropped == 0 || d.PendingDeliveries == 0 || d.Dropped+uint64(d.PendingDeliveries) != 400 {
+			t.Fatalf("diagnostics %+v", d)
+		}
 
-		small, err := request("other", 12)
+		// Beyond three quarters of the guest, one of them still gets what any other organization gets.
+		busy, err := request("busy", 70)
 		if err != nil {
 			t.Fatal(err)
 		}
-		check("a request within the last quarter", "busy 80, other 20", 4)
-		// Only as many exports end as the request needs, though their organization holds far more than its part.
-		large, err := request("busy", 32)
-		if err != nil {
-			t.Fatalf("a request that the exports of its organization keep out: %v", err)
-		}
-		check("a request that needs the place of exports", "busy 72, other 20", 9)
-
-		// A request that runs may need the last of the memory, which ends exports of any organization.
-		s.memory.reclaim = s.reclaimIdleMemory
-		if !large.grow(int(s.memory.budgetBytes() - large.weight - small.weight)) {
-			t.Fatal("exports keep a request that runs from its memory")
-		}
-		check("a full guest", "busy 116, other 12", 15)
-		s.memory.reclaim = nil
-		finish("other", export)
-		check("an export without room", "busy 116, other 12", 16)
-		if s.memory.diagnostics().ExportReservedBytes != 0 {
-			t.Fatalf("exports hold %d bytes", s.memory.diagnostics().ExportReservedBytes)
+		for _, organization := range []string{"down 0", "up"} {
+			lease, err := request(organization, 20)
+			if err != nil {
+				t.Fatalf("%s: %v", organization, err)
+			}
+			if _, err := request(organization, 4); err == nil {
+				t.Fatalf("%s holds more than its part", organization)
+			}
+			lease.release()
 		}
 
-		large.release()
-		small.release()
-		finish("other", export)
-		check("room again", "busy 0, other 8", 16)
-		s.exports.Reclaim("", 1<<30)
-		synctest.Wait()
+		// A full guest refuses requests, and still no record of a request that runs.
+		rest := s.memory.newLease(scratchMemory)
+		if !rest.grow(int(s.memory.budgetBytes() - s.memory.reserved.Load())) {
+			t.Fatal("no room for the rest")
+		}
+		late := start("late", mebibyte)
+		if got := held("late"); got < 2*mebibyte {
+			t.Fatalf("a record of a full guest counts as %d bytes", got)
+		}
+		finish(late)
+		finish(running)
+		if held("late") != 0 || held("down") != 0 {
+			t.Fatal("finished records count for their organizations")
+		}
+		busy.release()
+		rest.release()
+		time.Sleep(3 * time.Minute)
 		s.exports.Close()
 		if d := s.memory.diagnostics(); d.ReservedBytes != 0 || d.Share.Organizations != 0 {
 			t.Fatalf("the end leaves %+v", d)
@@ -133,9 +138,10 @@ func TestExportsHoldNoValueThatARedactionHides(t *testing.T) {
 		receiver <- body
 	}))
 	defer collector.Close()
+	memory := &requestMemoryAdmission{budget: 128 << 20}
 	engine := exporter.New(context.Background(), exporter.Options{
-		Receivers: webhookclient.Options{Local: true, Gateway: webhooktest.Gateway{}},
-		NewLease:  (&requestMemoryAdmission{budget: 128 << 20}).newExportLease,
+		Receivers: webhookclient.Options{Local: true, Gateway: webhooktest.Gateway{}}, Trials: webhooktest.Gateway{},
+		NewLease: memory.newExportLease, Room: memory.exportRoom(),
 	})
 	defer engine.Close()
 	// start is the state of a request whose record the collector gets.

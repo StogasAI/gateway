@@ -131,6 +131,10 @@ func shareClass(bytes int) int {
 
 // enter waits for the place of a request's first preparation, which works on bytes.
 func (c *cpuShare) enter(ctx *requestContext, org string, bytes int) (*shareTicket, error) {
+	return c.enterWithin(ctx, org, bytes, shareMaxWait)
+}
+
+func (c *cpuShare) enterWithin(ctx *requestContext, org string, bytes int, limit time.Duration) (*shareTicket, error) {
 	if c == nil || org == "" {
 		return nil, nil
 	}
@@ -138,7 +142,7 @@ func (c *cpuShare) enter(ctx *requestContext, org string, bytes int) (*shareTick
 	t := &shareTicket{share: c, ctx: ctx, org: org, class: shareClass(bytes), arrived: now, fresh: true}
 	c.mu.Lock()
 	c.sweep(now)
-	if err := t.wait(c.org(org), shareMaxWait); err != nil {
+	if err := t.wait(c.org(org), limit); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -261,9 +265,10 @@ func (t *shareTicket) resize(bytes int) {
 
 // run does work of an organization in a place of its own: what several requests
 // wait for, such as compiling their policies, or what outlives one, such as its
-// export. The work waits at most as long as a request, and ctx ends its waits.
-func (c *cpuShare) run(ctx context.Context, org string, bytes int, do func(*shareTicket) error) error {
-	t, err := c.enter(&requestContext{request: new(http.Request).WithContext(ctx)}, org, bytes)
+// export. The work waits for its place for at most limit, or for as long as ctx
+// lasts when that is zero.
+func (c *cpuShare) run(ctx context.Context, org string, bytes int, limit time.Duration, do func(*shareTicket) error) error {
+	t, err := c.enterWithin(&requestContext{request: new(http.Request).WithContext(ctx)}, org, bytes, limit)
 	if err != nil {
 		return err
 	}

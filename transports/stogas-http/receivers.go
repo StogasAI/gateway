@@ -26,8 +26,9 @@ const (
 	// public address has 64,000 ports for all connections to the same place, and it may be a provider.
 	receiverAddressConnections = 8 << 10
 	// receiverLookups is how many names a gateway looks up within lookupRemembered. A public resolver
-	// answers a caller only so often, and every request to a provider needs it.
-	receiverLookups = 4 << 10
+	// answers a caller only so often, Google's 1,500 times a second, and every request to a provider needs
+	// it. All gateways of a network are one caller, so at this rate there is enough for five.
+	receiverLookups = 8 << 10
 
 	// Routers and firewalls remember a connection for 10 seconds after a reset, for two minutes while
 	// nothing answers, and the packets of a lookup for 30 seconds.
@@ -35,11 +36,10 @@ const (
 	unansweredRemembered = 2 * time.Minute
 	lookupRemembered     = 30 * time.Second
 
-	// receiverNames is how many names are remembered at least, each for nameTime. A service that moves
-	// gets its calls at the new address after that, and one that closes each connection takes a lookup
-	// only that often. A failed lookup answers for as long.
-	receiverNames = 4 << 10
-	nameTime      = 5 * time.Second
+	// nameTime is how long a name is remembered. A service that moves gets its calls at the new address
+	// after that, and one that closes each connection takes a lookup only that often. A failed lookup
+	// answers for as long.
+	nameTime = 5 * time.Second
 	// receiverAttempt is the least time that one of several addresses has to answer, as in Go's dialer.
 	receiverAttempt = 2 * time.Second
 
@@ -70,24 +70,25 @@ type receivers struct {
 func newReceivers(memory *requestMemoryAdmission, share *cpuShare, turns *ingress.Turns, local bool) *receivers {
 	return &receivers{memory: memory, share: share, turns: turns, local: local, resolver: net.DefaultResolver,
 		connections: newPlaces(receiverConnections), addresses: make(map[netip.AddrPort]*places),
-		lookups: newPlaces(receiverLookups), names: recent.NewMap[nameKey, *receiverName](receiverNames)}
+		lookups: newPlaces(receiverLookups), names: recent.NewMap[nameKey, *receiverName](receiverLookups)}
 }
 
-func (r *receivers) questions() receiverCalls {
-	return receiverCalls{r, ingress.Question, requestLifetimeMemory}
-}
+func (r *receivers) questions() receiverCalls { return receiverCalls{r, ingress.Question} }
 
-func (r *receivers) exports() receiverCalls {
-	return receiverCalls{r, ingress.Export, exportMemory}
-}
+func (r *receivers) exports() receiverCalls { return receiverCalls{r, ingress.Export} }
+
+// trials are exports to services that have not answered.
+func (r *receivers) trials() receiverCalls { return receiverCalls{r, ingress.Trial} }
 
 // receiverCalls are the calls for one purpose. Its refusals say how the client of a request that needs
 // the call comes back.
 type receiverCalls struct {
 	*receivers
-	step  ingress.Step
-	class memoryReservationClass
+	step ingress.Step
 }
+
+// awaited is whether a request waits for the calls. Nobody waits for an export.
+func (c receiverCalls) awaited() bool { return c.step == ingress.Question }
 
 func (c receiverCalls) Send(ctx context.Context, organization string, bytes int64, refusable bool) error {
 	err := c.turns.Send(ctx, organization, c.step, bytes, refusable)
@@ -97,9 +98,21 @@ func (c receiverCalls) Send(ctx context.Context, organization string, bytes int6
 	return err
 }
 
+func (c receiverCalls) Unsent(organization string, bytes int64) {
+	c.turns.Unsent(organization, c.step, bytes)
+}
+
+// Work waits for its place as long as a request does, or for as long as it can when nobody waits for it.
 func (c receiverCalls) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {
-	err := c.share.run(ctx, organization, bytes, func(ticket *shareTicket) error { return do(receiverPlace{ticket}) })
-	if refusal := (billingFailure{}); errors.As(err, &refusal) {
+	limit, began := shareMaxWait, false
+	if !c.awaited() {
+		limit = 0
+	}
+	err := c.share.run(ctx, organization, bytes, limit, func(ticket *shareTicket) error {
+		began = true
+		return do(receiverPlace{ticket})
+	})
+	if refusal := (billingFailure{}); errors.As(err, &refusal) || err != nil && !began && !c.awaited() {
 		return noRoom(err)
 	}
 	return err
@@ -125,9 +138,8 @@ func (c receiverCalls) Dial(ctx context.Context, organization, address string) (
 	if err != nil {
 		return nil, err
 	}
-	lease := c.memory.newLeaseFor(organization, c.class)
-	if err := lease.charge(receiverConnectionBytes); err != nil {
-		lease.release()
+	lease, err := c.hold(organization)
+	if err != nil {
 		return nil, noRoom(err)
 	}
 	for index, ip := range addresses {
@@ -145,6 +157,22 @@ func (c receiverCalls) Dial(ctx context.Context, organization, address string) (
 	return nil, err
 }
 
+// hold counts the memory of a connection. One that carries exports counts for no organization and is never refused,
+// so that receivers which are down keep nothing from the organization's requests.
+func (c receiverCalls) hold(organization string) (*requestMemoryLease, error) {
+	if !c.awaited() {
+		lease := c.memory.newLease(exportMemory)
+		lease.count(receiverConnectionBytes)
+		return lease, nil
+	}
+	lease := c.memory.newLeaseFor(organization, requestLifetimeMemory)
+	err := lease.charge(receiverConnectionBytes)
+	if err != nil {
+		lease.release()
+	}
+	return lease, err
+}
+
 // receiverTime is the time for the next of some addresses, an equal part of what is left.
 func receiverTime(ctx context.Context, addresses int) time.Duration {
 	end, _ := ctx.Deadline()
@@ -152,8 +180,8 @@ func receiverTime(ctx context.Context, addresses int) time.Duration {
 }
 
 // connect opens a connection to an address, and returns with it the function that frees its place.
-func (r *receivers) connect(ctx context.Context, organization string, address netip.AddrPort) (net.Conn, func(), error) {
-	free := r.place(organization, address)
+func (c receiverCalls) connect(ctx context.Context, organization string, address netip.AddrPort) (net.Conn, func(), error) {
+	free := c.place(organization, address)
 	if free == nil {
 		return nil, nil, noRoom(billingFailure{billing.RateLimited(resetRemembered)})
 	}
@@ -175,26 +203,26 @@ func (r *receivers) connect(ctx context.Context, organization string, address ne
 }
 
 // place takes the place of a connection, or returns nil when the organization has its part.
-func (r *receivers) place(organization string, address netip.AddrPort) (free func()) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	at := r.addresses[address]
+func (c receiverCalls) place(organization string, address netip.AddrPort) (free func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at, trial := c.addresses[address], c.step == ingress.Trial
 	if at == nil {
 		at = newPlaces(receiverAddressConnections)
 	}
-	if !at.fits(organization) || !r.connections.fits(organization) {
-		r.connections.refuse()
+	if !at.fits(organization, trial) || !c.connections.fits(organization, trial) {
+		c.connections.refuse()
 		return nil
 	}
-	r.addresses[address] = at
-	at.add(organization, 1)
-	r.connections.add(organization, 1)
+	c.addresses[address] = at
+	at.add(organization, 1, trial)
+	c.connections.add(organization, 1, trial)
 	return func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.connections.add(organization, -1)
-		if at.add(organization, -1); at.taken == 0 {
-			delete(r.addresses, address)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.connections.add(organization, -1, trial)
+		if at.add(organization, -1, trial); at.taken == 0 {
+			delete(c.addresses, address)
 		}
 	}
 }
@@ -212,33 +240,33 @@ type receiverName struct {
 }
 
 // lookup returns the addresses of a service. Calls that need the same name at once share one lookup.
-func (r *receivers) lookup(ctx context.Context, organization, host string) ([]netip.Addr, error) {
+func (c receiverCalls) lookup(ctx context.Context, organization, host string) ([]netip.Addr, error) {
 	if ip, err := netip.ParseAddr(host); err == nil {
-		return r.permitted(host, ip.AsSlice())
+		return c.permitted(host, ip.AsSlice())
 	}
-	now, key := time.Now(), nameKey{organization, host}
-	r.mu.Lock()
-	name := r.names.Get(key)
+	now, key, trial := time.Now(), nameKey{organization, host}, c.step == ingress.Trial
+	c.mu.Lock()
+	name := c.names.Get(key)
 	if name == nil || now.Sub(name.at) >= nameTime {
-		if !r.lookups.fits(organization) {
-			r.lookups.refuse()
-			r.mu.Unlock()
+		if !c.lookups.fits(organization, trial) {
+			c.lookups.refuse()
+			c.mu.Unlock()
 			return nil, noRoom(billingFailure{billing.RateLimited(lookupRemembered)})
 		}
 		name = &receiverName{at: now, done: make(chan struct{})}
-		r.names.Put(key, name)
-		r.lookups.add(organization, 1)
+		c.names.Put(key, name)
+		c.lookups.add(organization, 1, trial)
 		time.AfterFunc(lookupRemembered, func() {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			r.lookups.add(organization, -1)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.lookups.add(organization, -1, trial)
 		})
 		go func() {
 			defer close(name.done)
-			name.addresses, name.err = r.resolve(host)
+			name.addresses, name.err = c.resolve(host)
 		}()
 	}
-	r.mu.Unlock()
+	c.mu.Unlock()
 	select {
 	case <-name.done:
 		return name.addresses, name.err
@@ -247,11 +275,12 @@ func (r *receivers) lookup(ctx context.Context, organization, host string) ([]ne
 	}
 }
 
-// resolve asks for the addresses of a name.
+// resolve asks for the addresses of a name. Guests have no IPv6, so asking for both kinds would only take twice the
+// queries.
 func (r *receivers) resolve(host string) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), nameTime)
 	defer cancel()
-	found, err := r.resolver.LookupIP(ctx, "ip", host)
+	found, err := r.resolver.LookupIP(ctx, "ip4", host)
 	if err != nil {
 		return nil, err
 	}
@@ -281,24 +310,32 @@ func noRoom(refusal error) error {
 }
 
 // places shares a number of something among organizations. Each may have as many as are still free, so
-// one that is alone gets half of them, and another one always finds some.
+// one that is alone gets half of them, and another one always finds some. Trials take a quarter of them at most, so
+// that services that are down leave the rest to requests and to exports that arrive.
 type places struct {
-	maximum, taken int
-	organizations  map[string]int
-	refused        uint64
-	lastRefused    time.Time
+	maximum, taken, trials int
+	organizations          map[string]int
+	refused                uint64
+	lastRefused            time.Time
 }
 
 func newPlaces(maximum int) *places {
 	return &places{maximum: maximum, organizations: make(map[string]int)}
 }
 
-func (p *places) fits(organization string) bool {
-	return p.organizations[organization] < p.maximum-p.taken
+func (p *places) fits(organization string, trial bool) bool {
+	free := p.maximum - p.taken
+	if trial {
+		free = min(free, p.maximum/4-p.trials)
+	}
+	return p.organizations[organization] < free
 }
 
-func (p *places) add(organization string, count int) {
+func (p *places) add(organization string, count int, trial bool) {
 	p.taken += count
+	if trial {
+		p.trials += count
+	}
 	if p.organizations[organization] += count; p.organizations[organization] == 0 {
 		delete(p.organizations, organization)
 	}

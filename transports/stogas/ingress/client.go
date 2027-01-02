@@ -88,10 +88,11 @@ const (
 	Setup
 	FirstTurn
 	Turn
-	// What the services get that an organization names: questions about its requests, and exports. The
-	// other two are the work on what they answer, and its bytes.
+	// What the services get that an organization names: questions about its requests, exports, and the
+	// exports to those that have not answered. The other two are the work on what they answer, and its bytes.
 	Question
 	Export
+	Trial
 	receiverMessage
 	receiverBytes
 )

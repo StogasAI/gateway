@@ -90,18 +90,13 @@ func (b *budget) refill(now time.Time) {
 	b.at = now
 }
 
-// until is how long it takes until some time is left.
-func (b *budget) until() time.Duration {
-	return time.Duration(math.Ceil(float64(-b.left) / b.rate))
-}
-
 // spend takes time for the queue from its first budget that has some, and from those that hold the
 // time of that one too. It reports whether there was any. With owes it also takes some that
 // has yet to come back.
 func (q *queue) spend(work time.Duration, now time.Time, owes bool) bool {
 	for i, budget := range q.budgets {
 		budget.refill(now)
-		if budget.left < 0 && !(owes && budget.left > -min(budget.most, mostOwed)) {
+		if left := q.left(i); left < 0 && !(owes && left > -min(budget.most, mostOwed)) {
 			continue
 		}
 		budget.left -= work
@@ -112,6 +107,15 @@ func (q *queue) spend(work time.Duration, now time.Time, owes bool) bool {
 		return true
 	}
 	return false
+}
+
+// left is the time that a queue may take from one of its budgets, of which it leaves some to those that share it.
+func (q *queue) left(budget int) time.Duration {
+	left := q.budgets[budget].left
+	if budget > 0 {
+		left -= q.leaves
+	}
+	return left
 }
 
 // reader is the queue in which a client waits until the gateway deals with what it sends.
@@ -207,14 +211,20 @@ func (t *Turns) grant(q *queue) {
 	}
 }
 
+// until is the wait until one of the budgets of a queue may have time for it.
+func (q *queue) until(now time.Time) time.Duration {
+	next := time.Duration(math.MaxInt64)
+	for i, budget := range q.budgets {
+		budget.refill(now)
+		next = min(next, max(0, time.Duration(math.Ceil(float64(-q.left(i))/budget.rate))))
+	}
+	return next
+}
+
 // schedule calls grant once there may be time for a queue. Until then others can only take some, so
 // the moment never has to come earlier: Go looks through all of its timers for one that changes.
 func (t *Turns) schedule(q *queue, now time.Time) {
-	next := time.Duration(math.MaxInt64)
-	for _, budget := range q.budgets {
-		budget.refill(now)
-		next = min(next, max(0, budget.until()))
-	}
+	next := q.until(now)
 	q.scheduled = true
 	if q.timer == nil {
 		q.timer = time.AfterFunc(next, func() { t.grant(q) })

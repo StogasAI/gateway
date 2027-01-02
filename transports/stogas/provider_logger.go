@@ -43,5 +43,9 @@ func providerLogSource() string {
 	if !ok {
 		return ""
 	}
+	return shortSource(file, line)
+}
+
+func shortSource(file string, line int) string {
 	return path.Base(path.Dir(file)) + "/" + path.Base(file) + ":" + strconv.Itoa(line)
 }

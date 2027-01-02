@@ -110,37 +110,21 @@ func (a *requestMemoryAdmission) count(org string, lease *requestMemoryLease) *m
 	return o
 }
 
-// fitsPart reports whether an organization may hold bytes more than it does. Its exports give way to
-// its requests, until the guest holds the shared part or the organization its own.
+// fitsPart reports whether an organization may hold bytes more than it does.
 func (a *requestMemoryAdmission) fitsPart(o *memoryOwner, bytes int64) bool {
-	beyond := a.reserved.Load() + bytes - a.sharedBytes()
-	if o == nil || beyond <= 0 {
+	if o == nil || a.reserved.Load()+bytes <= a.sharedBytes() {
 		return true
 	}
 	s := &a.share
 	now := time.Now()
 	s.mu.Lock()
-	over := min(beyond, o.held.Load()+bytes-a.shareLevel(now))
-	s.mu.Unlock()
-	if over <= 0 || a.endExports(o.id, over) {
+	defer s.mu.Unlock()
+	if o.held.Load()+bytes <= a.shareLevel(now) {
 		return true
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.refused++
 	s.lastRefusedAt = now
 	return false
-}
-
-// replaceExports makes room for bytes of an export. An export gets only what nobody else needs: while
-// the guest holds more than the shared part, a new one takes the place of older ones.
-func (a *requestMemoryAdmission) replaceExports(bytes int64) bool {
-	over := min(bytes, a.reserved.Load()+bytes-a.sharedBytes())
-	return over <= 0 || a.endExports("", over)
-}
-
-func (a *requestMemoryAdmission) endExports(org string, bytes int64) bool {
-	return a.reclaimExports != nil && a.reclaimExports(org, bytes) >= bytes
 }
 
 // detach ends one lease's count for o, and forgets o once no lease counts for

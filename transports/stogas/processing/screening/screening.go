@@ -379,8 +379,8 @@ func (q *question) sign() {
 		q.header.Set(name, value)
 	}
 	q.header.Set("Content-Type", "application/json")
-	// The key lets net/http send a question again when a reused connection closed before the
-	// service saw it, and lets the service tell the two apart from two questions.
+	// The client sends a question again when a reused connection closed before the service saw it, and
+	// the key lets the service tell the two apart from two questions.
 	id := "msg_" + rand.Text()
 	q.header.Set("Idempotency-Key", id)
 	if keys := webhook.SigningKeys(q.service.SigningSecret, q.service.PreviousSigningSecret); keys != nil {
@@ -472,7 +472,7 @@ func (q question) ask(ctx context.Context, client *webhookclient.Client, organiz
 	return q.send(ctx, client, organization, source)
 }
 
-// send sends a service its message, which net/http repeats when a reused connection has closed. A
+// send sends a service its message, which the client repeats when a reused connection has closed. A
 // service that gives no answer decides nothing, and the error is webhookclient.ErrCapacity alone, which
 // is the gateway's failure and not the service's.
 func (q question) send(ctx context.Context, client *webhookclient.Client, organization string, source *source) (answer, error) {

@@ -61,7 +61,7 @@ func timeless(failures []Failure) []Failure {
 	return failures
 }
 
-// fullFrom is a gateway without room for the upload of an attempt and of those after it.
+// fullFrom is a gateway whose network has no time for an attempt and for those after it.
 type fullFrom struct {
 	webhooktest.Gateway
 	attempt int32
@@ -102,18 +102,18 @@ func TestFailuresSayWhy(t *testing.T) {
 		answers []http.HandlerFunc
 		// connect takes the place of the receiver's connections.
 		connect func(context.Context, string) (net.Conn, error)
-		// fullFrom is the first attempt for which the gateway has no room, or 0.
+		// fullFrom is the first attempt for which the network has no time, or 0.
 		fullFrom int32
 		role     error
-		// stops closes the engine after a second.
-		stops bool
+		// stops closes the engine after that, or once the time of the record is over.
+		stops time.Duration
 		want  Failure
 	}{
 		"a refusal":                             {answers: []http.HandlerFunc{answer(401, "")}, want: Failure{Host: host, Reason: "status", Status: 401}},
 		"a redirect":                            {answers: []http.HandlerFunc{answer(302, "")}, want: Failure{Host: host, Reason: "status", Status: 302}},
-		"unavailable for the whole minute":      {answers: []http.HandlerFunc{answer(503, "")}, want: Failure{Host: host, Reason: "status", Status: 503}},
-		"a wait past the minute":                {answers: []http.HandlerFunc{answer(429, "120")}, want: Failure{Host: host, Reason: "status", Status: 429}},
-		"the minute ends after a refusal":       {answers: []http.HandlerFunc{answer(429, "55"), silent}, want: Failure{Host: host, Reason: "status", Status: 429}},
+		"unavailable for the whole time":        {answers: []http.HandlerFunc{answer(503, "")}, want: Failure{Host: host, Reason: "status", Status: 503}},
+		"a wait past the time":                  {answers: []http.HandlerFunc{answer(429, "300")}, want: Failure{Host: host, Reason: "status", Status: 429}},
+		"the time ends after a refusal":         {answers: []http.HandlerFunc{answer(429, "295"), silent}, want: Failure{Host: host, Reason: "status", Status: 429}},
 		"no answer":                             {answers: []http.HandlerFunc{silent}, want: Failure{Host: host, Reason: "timeout"}},
 		"no answer any more":                    {answers: []http.HandlerFunc{answer(503, ""), silent}, want: Failure{Host: host, Reason: "timeout"}},
 		"a closed connection":                   {answers: []http.HandlerFunc{closes}, want: Failure{Host: host, Reason: "connection"}},
@@ -123,11 +123,11 @@ func TestFailuresSayWhy(t *testing.T) {
 		"a connection that takes too long":      {connect: func(ctx context.Context, _ string) (net.Conn, error) { <-ctx.Done(); return nil, ctx.Err() }, want: Failure{Host: host, Reason: "timeout"}},
 		"a role that AWS refuses":               {role: fmt.Errorf("%w: role", accesstoken.ErrCredential), want: Failure{Host: host, Reason: "aws_role"}},
 		"no sign-in to AWS":                     {role: accesstoken.ErrUnavailable, want: Failure{Host: host, Reason: "aws_role"}},
-		"no room in the gateway":                {fullFrom: 1, want: Failure{Reason: "gateway_capacity"}},
-		"no room after a refusal":               {answers: []http.HandlerFunc{answer(503, "")}, fullFrom: 2, want: Failure{Host: host, Reason: "status", Status: 503}},
-		"a gateway that stops":                  {answers: []http.HandlerFunc{silent}, stops: true, want: Failure{Reason: "gateway_stopped"}},
-		"a gateway that stops after a refusal":  {answers: []http.HandlerFunc{answer(503, "")}, stops: true, want: Failure{Host: host, Reason: "status", Status: 503}},
-		"a gateway that stops while it is full": {fullFrom: 1, stops: true, want: Failure{Reason: "gateway_stopped"}},
+		"no connection left for the record":     {connect: unreached(fmt.Errorf("%w: too many", webhookclient.ErrCapacity)), want: Failure{Reason: "gateway_capacity"}},
+		"a gateway that stops":                  {answers: []http.HandlerFunc{silent}, stops: time.Second, want: Failure{Reason: "gateway_stopped"}},
+		"a gateway that stops after a refusal":  {answers: []http.HandlerFunc{answer(503, "")}, stops: time.Second, want: Failure{Host: host, Reason: "status", Status: 503}},
+		"a gateway that stops while it is busy": {fullFrom: 1, stops: time.Second, want: Failure{Reason: "gateway_stopped"}},
+		"one that is busy after a refusal":      {answers: []http.HandlerFunc{answer(503, "")}, fullFrom: 2, stops: 10 * time.Second, want: Failure{Host: host, Reason: "status", Status: 503}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -141,7 +141,7 @@ func TestFailuresSayWhy(t *testing.T) {
 				if tc.connect != nil {
 					connects.Connect = tc.connect
 				}
-				options.Receivers.Gateway = fullFrom{Gateway: connects, attempt: tc.fullFrom, sent: new(atomic.Int32)}
+				options.through(fullFrom{Gateway: connects, attempt: tc.fullFrom, sent: new(atomic.Int32)})
 				options.RoleCredentials = func(context.Context, string, string, string) (aws.Credentials, error) {
 					return aws.Credentials{}, tc.role
 				}
@@ -153,11 +153,7 @@ func TestFailuresSayWhy(t *testing.T) {
 				started := time.Now()
 				e := New(context.Background(), options)
 				e.Start(config, "organization", "id", "", Trace{}).Finish("id", "success", testRecord("id"))
-				if tc.stops {
-					time.Sleep(time.Second)
-				} else {
-					time.Sleep(2 * deliveryWindow)
-				}
+				time.Sleep(cmp.Or(tc.stops, 2*deliveryWindow))
 				e.Close()
 				server.Close()
 				tc.want.Organization, tc.want.Records = "organization", 1
@@ -172,8 +168,8 @@ func TestFailuresSayWhy(t *testing.T) {
 	}
 }
 
-// Records that wait behind others for the whole minute, because the destination takes as many attempts as it
-// may have, failed for the reason of those before them.
+// Records that wait behind others for the whole time, because their receiver fails, failed for the reason of those
+// before them.
 func TestRecordsBehindARefusalFailForItsReason(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var seen attempts
@@ -181,7 +177,7 @@ func TestRecordsBehindARefusalFailForItsReason(t *testing.T) {
 			io.Copy(io.Discard, r.Body)
 			seen.add()
 			time.Sleep(9 * time.Second)
-			w.Header().Set("Retry-After", "120")
+			w.Header().Set("Retry-After", "300")
 			w.WriteHeader(http.StatusServiceUnavailable)
 		})
 		reported := reportsOf(&options)
@@ -293,7 +289,7 @@ func TestRejectedSpansCountAsFailedRecords(t *testing.T) {
 // The report names a host as one name, however the policy writes it, and never one that nobody outside the
 // gateway may read.
 func TestFailuresNameTheHost(t *testing.T) {
-	e := New(context.Background(), testOptions(16<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	long := strings.Repeat("a", 300)
 	for _, tc := range []struct {
@@ -327,7 +323,7 @@ func TestFailuresAreReportedOnceAMinute(t *testing.T) {
 		var got []report
 		var refuses bool
 		started := time.Now()
-		options := testOptions(16 << 20)
+		options := testOptions()
 		options.Report = func(ctx context.Context, failures []Failure) error {
 			if end, limited := ctx.Deadline(); !limited || time.Until(end) > reportTimeout {
 				t.Errorf("a report may take until %v", end)
@@ -402,7 +398,7 @@ func TestFailuresAreReportedOnceAMinute(t *testing.T) {
 // Customers choose hosts and answers, so what waits for a report has a bound for each organization and one
 // for all of them, and every organization still gets a failure of its own into it.
 func TestFailuresThatWaitStayBounded(t *testing.T) {
-	e := New(context.Background(), testOptions(16<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	fail := func(organization string, port int) {
 		e.fail(organization, &destination{Destination: exportconfig.Destination{URL: fmt.Sprintf("https://logs.example:%d/", port)}}, reason{webhookclient.FailedStatus, 401}, 1)

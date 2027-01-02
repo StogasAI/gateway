@@ -29,7 +29,7 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		}
 		took := func(name string, took, want time.Duration) {
 			t.Helper()
-			if took > want+4*trafficSlice || took < want-4*trafficSlice {
+			if took > want+6*trafficSlice || took < want-6*trafficSlice {
 				t.Errorf("%s took %v instead of %v", name, took, want)
 			}
 		}
@@ -37,11 +37,12 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		took("a question that is alone", send("customer", Question, 6e6), time.Second)
 		took("an export that is alone", send("customer", Export, 6e6), time.Second)
 
-		// Both at once share the time, and neither gets less than its half.
+		// All at once share the time, and each gets the part that it is sure of.
 		drainReceivers(turns, 0)
 		var both sync.WaitGroup
-		both.Go(func() { took("a question beside an export", send("customer", Question, 3e6), time.Second) })
-		both.Go(func() { took("an export beside a question", send("customer", Export, 6e6), 1500*time.Millisecond) })
+		both.Go(func() { took("a question beside the others", send("customer", Question, 3e6), time.Second) })
+		both.Go(func() { took("an export beside the others", send("customer", Export, 6e6*3/8), time.Second) })
+		both.Go(func() { took("a trial beside the others", send("customer", Trial, 6e6/8), time.Second) })
 		both.Wait()
 
 		// Whoever has sent least comes first, however many of another organization wait already.
@@ -54,6 +55,19 @@ func TestReceiversGetASmallPartOfTheNetwork(t *testing.T) {
 		synctest.Wait()
 		took("another organization's question", send("new", Question, 10_000), 0)
 		took("another organization's export", send("new", Export, 10_000), 0)
+		stop()
+		both.Wait()
+
+		// However much goes to services that do not answer, those that do get all but an eighth.
+		ctx, stop = context.WithCancel(t.Context())
+		for i := range 1000 {
+			both.Go(func() { _ = turns.Send(ctx, strconv.Itoa(i), Trial, 1e6, false) })
+		}
+		synctest.Wait()
+		for _, step := range []Step{Question, Export} {
+			drainReceivers(turns, 0)
+			took("a call beside a thousand trials", send("customer", step, 6e6*7/8), time.Second)
+		}
 		stop()
 		both.Wait()
 		idleReceivers(t, turns)
@@ -146,7 +160,7 @@ func TestALightOrganizationWaitsOnlyForAMoment(t *testing.T) {
 func drainReceivers(turns *Turns, missing time.Duration) {
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
-	for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.answers} {
+	for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.trials, &turns.receivers.answers} {
 		for _, budget := range q.budgets {
 			budget.miss(missing)
 		}
@@ -158,10 +172,84 @@ func idleReceivers(t *testing.T, turns *Turns) {
 	idle(t, turns)
 	turns.mu.Lock()
 	defer turns.mu.Unlock()
-	for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.answers} {
+	for _, q := range []*queue{&turns.receivers.questions, &turns.receivers.exports, &turns.receivers.trials, &turns.receivers.answers} {
 		if q.stats.Waiting != 0 || len(q.clients) != 0 || len(q.byName) != 0 {
 			t.Fatalf("receivers remain in the queue: %+v", q.stats)
 		}
+	}
+}
+
+// What a service did not get takes no time of the network, and counts for nobody in the order. So however many
+// services are down, the others get theirs at once.
+func TestWhatDidNotLeaveTakesNoTime(t *testing.T) {
+	for _, step := range []Step{Question, Export} {
+		synctest.Test(t, func(t *testing.T) {
+			turns := newTurns(processors)
+			send := func(organization string, bytes int64) time.Duration {
+				started := time.Now()
+				if err := turns.Send(t.Context(), organization, step, bytes, false); err != nil {
+					t.Error(err)
+				}
+				return time.Since(started)
+			}
+			stats := func() QueueDiagnostics { return turns.receivers.sends(step).stats }
+			// A hundred megabytes for services that are down take as long as nothing.
+			for range 100 {
+				if took := send("down", 1e6); took != 0 {
+					t.Fatalf("it takes %v", took)
+				}
+				turns.Unsent("down", step, 1e6)
+			}
+			if stats().WorkMicros != 0 {
+				t.Errorf("they count as %d microseconds", stats().WorkMicros)
+			}
+			// What did leave counts, and so does everything when nothing comes back.
+			send("busy", 1e6)
+			turns.Unsent("busy", step, 4e5)
+			for _, nothing := range []int64{0, -1e6} {
+				turns.Unsent("busy", step, nothing)
+			}
+			if got, want := time.Duration(stats().WorkMicros)*time.Microsecond, 6e5*byteTime; got.Round(time.Millisecond) != want.Round(time.Millisecond) {
+				t.Errorf("600 KB count as %v, want %v", got, want)
+			}
+			// The one whose service is down still comes before the one that has sent something.
+			drainReceivers(turns, time.Second)
+			var order []string
+			var waits sync.WaitGroup
+			var mu sync.Mutex
+			for _, organization := range []string{"busy", "down"} {
+				waits.Go(func() {
+					send(organization, 1e5)
+					mu.Lock()
+					defer mu.Unlock()
+					order = append(order, organization)
+				})
+				synctest.Wait()
+			}
+			waits.Wait()
+			if !slices.Equal(order, []string{"down", "busy"}) {
+				t.Errorf("the order is %v", order)
+			}
+			// Time that comes back goes at once to whoever waits for it.
+			drainReceivers(turns, time.Second)
+			waits.Go(func() {
+				if took := send("other", 1e5); took != 100*time.Millisecond {
+					t.Errorf("it waited %v", took)
+				}
+			})
+			time.Sleep(100 * time.Millisecond)
+			turns.Unsent("down", step, 1e7)
+			waits.Wait()
+			// It is never more than what the network saves of any other time.
+			time.Sleep(time.Minute)
+			turns.Unsent("down", step, 1e9)
+			for _, budget := range turns.receivers.sends(step).budgets {
+				if budget.left != budget.most {
+					t.Errorf("a budget of at most %v has %v", budget.most, budget.left)
+				}
+			}
+			idleReceivers(t, turns)
+		})
 	}
 }
 

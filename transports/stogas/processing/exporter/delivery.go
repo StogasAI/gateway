@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -21,16 +22,16 @@ import (
 )
 
 const (
-	// Kong HTTP Log's retry time, OpenTelemetry's maximum export time and
-	// APISIX's buffer duration all bound in-memory delivery to one minute.
-	deliveryWindow = time.Minute
+	// The OpenTelemetry Collector's exporters try for as long by default. So a
+	// receiver can be down for some minutes and still get every record.
+	deliveryWindow = 5 * time.Minute
 	// OpenTelemetry's default export timeout and Kong HTTP Log's default timeout.
 	// It bounds the wait for an answer and reading it, as the client bounds
 	// connecting; large uploads are bounded by the delivery window instead.
 	attemptTimeout = 10 * time.Second
-	// OpenTelemetry's exporters retry until their one minute ends, after 5
-	// seconds and then 1.5 times longer each time, up to 30 seconds, each wait
-	// randomized by half in either direction.
+	// The Collector's exporters retry after 5 seconds and then 1.5 times longer
+	// each time, up to 30 seconds, each wait randomized by half in either
+	// direction.
 	retryDelay    = 5 * time.Second
 	maxRetryDelay = 30 * time.Second
 	shutdownDrain = 5 * time.Second
@@ -49,142 +50,81 @@ const (
 	// the size that Activity streams send, a fifth of Langfuse Cloud's limit.
 	batchDelay = 200 * time.Millisecond
 	batchBytes = 1_000_000
-	// Go 1.27 measured about 13 KiB per delivery waiting for a connection,
-	// mostly goroutine stacks.
-	deliveryStateBytes = 20 << 10
 )
 
-var (
-	errRecordReleased = errors.New("export record released")
-	errCredentials    = errors.New("export credentials refused")
-	// errMemory is the shared budget refusing memory for a record.
-	errMemory = errors.New("export memory unavailable")
-)
+var errCredentials = errors.New("export credentials refused")
 
 type deliveryClient struct {
 	*webhookclient.Client
 	options Options
 }
 
-func newDeliveryClient(options Options) deliveryClient {
-	options.Receivers.AnswerTimeout = attemptTimeout
+func newDeliveryClient(options Options, gateway webhookclient.Gateway) deliveryClient {
+	options.Receivers.AnswerTimeout, options.Receivers.Gateway = attemptTimeout, gateway
 	return deliveryClient{webhookclient.New(options.Receivers), options}
 }
 
-// entry is a record in the form that a delivery sends it, between what the
-// destination's own settings add: the resource of a trace before it, and the
-// end of an NDJSON line after it. Its size counts all three.
-type entry struct {
-	record        *record
-	form          form
-	before, after []byte
-	size          int64
-}
-
-// part is the entry's part at an index, whose payload has the given parts.
-func (e entry) part(parts [][]byte, index int) []byte {
-	switch index {
-	case 0:
-		return e.before
-	case len(parts) + 1:
-		return e.after
-	}
-	return parts[index-1]
-}
-
-// unreleased are the entries whose records still hold their payload, and the
-// bytes that they send.
-func unreleased(entries []entry) ([]entry, int64) {
-	live := make([]entry, 0, len(entries))
-	var size int64
-	for _, e := range entries {
-		e.record.mu.Lock()
-		if !e.record.released {
-			live = append(live, e)
-			size += e.size
-		}
-		e.record.mu.Unlock()
-	}
-	return live, size
-}
-
-// HTTP transports may still read a request body after Do returns. Every read
-// takes the record's lock, so releasing a record erases its payload safely,
-// and a body whose record is released fails rather than send part of it.
-type deliveryBody struct {
-	entries             []entry
-	entry, part, offset int
-}
-
-func (b *deliveryBody) Read(dst []byte) (int, error) {
-	n := 0
-	for b.entry < len(b.entries) && n < len(dst) {
-		e := b.entries[b.entry]
-		e.record.mu.Lock()
-		if e.record.released {
-			e.record.mu.Unlock()
-			return n, errRecordReleased
-		}
-		parts := e.record.payloads[e.form].parts
-		end := len(parts) + 2
-		for b.part < end && n < len(dst) {
-			part := e.part(parts, b.part)
-			copied := copy(dst[n:], part[b.offset:])
-			n += copied
-			b.offset += copied
-			if b.offset == len(part) {
-				b.part++
-				b.offset = 0
-			}
-		}
-		e.record.mu.Unlock()
-		if b.part == end {
-			b.entry++
-			b.part = 0
-		}
-	}
-	if n == 0 && b.entry == len(b.entries) {
-		return 0, io.EOF
-	}
-	return n, nil
-}
-func (b *deliveryBody) Close() error { return nil }
-
-// attempt is the result of one attempt. released marks one that failed
-// because reclaim took one of its records, which the next attempt leaves out.
+// attempt is the result of one attempt.
 type attempt struct {
-	delivered, retryable, released bool
-	retryAfter                     *time.Duration
+	delivered, retryable bool
+	retryAfter           time.Duration
 	// failed is why the receiver did not get the records, or no reason when
 	// their time ended before it answered.
 	failed reason
 	// rejected counts the spans that it did not take of delivered records.
 	rejected int64
+	// busy says that the gateway itself did not get to the receiver.
+	busy bool
 }
 
-// request builds one attempt's request of the records that are not released,
-// each in its form, and returns them. A receiver of batches gets several: lines
+// signIn gets the credentials that sign a destination's requests: its access key, or those of a role that AWS signs
+// the organization in to.
+func (c deliveryClient) signIn(ctx context.Context, organization string, s *exportconfig.SigV4) (aws.Credentials, error) {
+	switch {
+	case s == nil:
+		return aws.Credentials{}, nil
+	case s.RoleARN == "":
+		return aws.Credentials{AccessKeyID: s.AccessKeyID, SecretAccessKey: s.SecretAccessKey}, nil
+	case c.options.RoleCredentials == nil:
+		return aws.Credentials{}, errCredentials
+	}
+	credentials, err := c.options.RoleCredentials(ctx, organization, s.Region, s.RoleARN)
+	if err != nil {
+		return credentials, fmt.Errorf("%w: %w", errCredentials, err)
+	}
+	return credentials, nil
+}
+
+// request makes the request of one attempt. A receiver of batches gets several records: lines
 // of JSON, or OTLP export requests, which are one export request of all their
-// spans when they follow one another. The first record names the request, also
-// when it is released since, so that a retry keeps the name. It returns no
-// records when none is left. Signing hashes them all, which place is for.
-func (c deliveryClient) request(ctx context.Context, place webhookclient.Place, d destination, entries []entry) (*http.Request, []entry, error) {
-	live, size := unreleased(entries)
-	if len(live) == 0 {
-		return nil, nil, errRecordReleased
+// spans when they follow one another. The first record names the request. A compressed body takes
+// about as much as packed. Compressing and signing read all of it, so pause lets others go first
+// meanwhile.
+func (c deliveryClient) request(ctx context.Context, d destination, entries []entry, packed int64, credentials aws.Credentials, pause func() error) (*http.Request, error) {
+	body, size := func() io.Reader { return &outgoing{entries: entries} }, int64(0)
+	for _, e := range entries {
+		size += e.size
+	}
+	encoding := d.Encoding()
+	if encoding != "" {
+		member, err := compress(body(), packed, pause)
+		if err != nil {
+			return nil, err
+		}
+		body, size = func() io.Reader { return bytes.NewReader(member) }, int64(len(member))
 	}
 	method := http.MethodPost
 	if d.Stores() {
 		method = http.MethodPut
 	}
 	first := entries[0].record
-	req, err := http.NewRequestWithContext(ctx, method, d.Target(first.requestID, first.fields.started()), &deliveryBody{entries: live})
+	req, err := http.NewRequestWithContext(ctx, method, d.Target(first.requestID, first.fields.started()), body())
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	// The key lets receivers drop retried duplicates and lets net/http replay a
 	// request whose reused connection closed before the receiver saw it.
-	req.GetBody = func() (io.ReadCloser, error) { return &deliveryBody{entries: live}, nil }
+	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(body()), nil }
 	for key, value := range d.Headers {
 		req.Header.Set(key, value)
 	}
@@ -196,51 +136,27 @@ func (c deliveryClient) request(ctx context.Context, place webhookclient.Place, 
 	default:
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if d.Compression != "" {
-		req.Header.Set("Content-Encoding", d.Compression)
+	if encoding != "" {
+		req.Header.Set("Content-Encoding", encoding)
 	}
 	req.Header.Set("Idempotency-Key", first.requestID)
 	req.ContentLength = size
 	if keys := webhook.SigningKeys(d.SigningSecret, d.PreviousSigningSecret); keys != nil {
-		if err := signWebhook(req, keys, live[0]); err != nil {
-			return nil, live, err
+		signature := webhook.NewSignature(keys, first.requestID, time.Now())
+		if _, err := io.Copy(signature, pausedReader{body(), pause}); err != nil {
+			return nil, err
 		}
+		maps.Copy(req.Header, signature.Headers())
 	}
 	if d.SigV4 != nil {
-		if err := c.signAWS(ctx, place, req, d.SigV4, first.organization); err != nil {
-			return nil, live, err
-		}
+		err = signAWS(ctx, req, d.SigV4, credentials)
 	}
-	return req, live, nil
-}
-
-// signWebhook adds the Standard Webhooks headers of the one record that a
-// signed destination gets in a request, whose ID is the record's.
-func signWebhook(req *http.Request, keys [][]byte, e entry) error {
-	e.record.mu.Lock()
-	defer e.record.mu.Unlock()
-	if e.record.released {
-		return errRecordReleased
-	}
-	maps.Copy(req.Header, webhook.Sign(keys, e.record.requestID, time.Now(), e.record.payloads[e.form].parts...))
-	return nil
+	return req, err
 }
 
 // signAWS signs the request as complete: every header and the body that it
 // sends.
-func (c deliveryClient) signAWS(ctx context.Context, place webhookclient.Place, req *http.Request, s *exportconfig.SigV4, organization string) error {
-	credentials := aws.Credentials{AccessKeyID: s.AccessKeyID, SecretAccessKey: s.SecretAccessKey}
-	if s.RoleARN != "" {
-		if c.options.RoleCredentials == nil {
-			return errCredentials
-		}
-		if err := place.Outside(func() (err error) {
-			credentials, err = c.options.RoleCredentials(ctx, organization, s.Region, s.RoleARN)
-			return err
-		}); err != nil {
-			return fmt.Errorf("%w: %w", errCredentials, err)
-		}
-	}
+func signAWS(ctx context.Context, req *http.Request, s *exportconfig.SigV4, credentials aws.Credentials) error {
 	hash, err := awsauth.HashBody(req)
 	if err != nil {
 		return err
@@ -256,27 +172,14 @@ func (c deliveryClient) signAWS(ctx context.Context, place webhookclient.Place, 
 	return awsauth.Sign(ctx, req, credentials, hash, service, s.Region)
 }
 
-// send makes one attempt for the entries that are not released and returns
-// them with its result. OTLP's retryable statuses earn a retry, and so does
+// call sends one request. OTLP's retryable statuses earn a retry, and so does
 // a failure without an answer.
-func (c deliveryClient) send(ctx context.Context, d destination, entries []entry) (attempt, []entry) {
+func (c deliveryClient) call(ctx context.Context, organization string, d destination, req *http.Request) attempt {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	organization := entries[0].record.organization
-	sent, size := unreleased(entries)
-	if err := c.Send(ctx, organization, size, false); err != nil {
-		return heldUp(ctx, err), sent
-	}
-	var req *http.Request
-	if err := c.Work(ctx, organization, int(size), func(place webhookclient.Place) (err error) {
-		req, sent, err = c.request(ctx, place, d, entries)
-		return err
-	}); err != nil {
-		return heldUp(ctx, err), sent
-	}
-	response, err := c.Do(organization, req)
+	response, err := c.Do(organization, req.WithContext(ctx))
 	if err != nil {
-		return failedAttempt(ctx, err), sent
+		return failedAttempt(ctx, err)
 	}
 	// Reading the answer lets the connection carry another attempt, for as long
 	// as a receiver gets to answer.
@@ -291,7 +194,7 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 	stop.Stop()
 	response.Body.Close()
 	if delivered {
-		return attempt{delivered: true, rejected: rejected}, sent
+		return attempt{delivered: true, rejected: rejected}
 	}
 	failed := reason{webhookclient.FailedStatus, response.StatusCode}
 	switch response.StatusCode {
@@ -303,37 +206,37 @@ func (c deliveryClient) send(ctx context.Context, d destination, entries []entry
 		}
 		fallthrough
 	case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return attempt{failed: failed, retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}, sent
+		return attempt{failed: failed, retryable: true, retryAfter: retryAfter(response.Header.Get("Retry-After"))}
 	}
-	return attempt{failed: failed}, sent
+	return attempt{failed: failed}
 }
 
 // failedAttempt is the result of an attempt that got no answer. AWS refuses a
 // role until its owner changes it, a refused address stays refused, and a
 // receiver whose certificate fails verification or that does not speak TLS
-// keeps doing so. Anything else passes, but for the memory that a record needs.
+// keeps doing so. Anything else passes.
 func failedAttempt(ctx context.Context, err error) attempt {
 	var certificate *tls.CertificateVerificationError
 	var header tls.RecordHeaderError
 	lasting := errors.Is(err, accesstoken.ErrCredential) || errors.Is(err, webhookclient.ErrAddress) ||
-		errors.As(err, &certificate) || errors.As(err, &header) || errors.Is(err, errMemory)
-	return attempt{failed: reasonOf(ctx, err), retryable: ctx.Err() == nil && !lasting, released: errors.Is(err, errRecordReleased)}
+		errors.As(err, &certificate) || errors.As(err, &header)
+	return attempt{failed: reasonOf(ctx, err), retryable: ctx.Err() == nil && !lasting}
 }
 
-// heldUp is the result of an attempt that found no room in the gateway, also
-// one whose time ended while it waited for some.
-func heldUp(ctx context.Context, err error) attempt {
-	result := failedAttempt(ctx, err)
-	if result.failed == (reason{}) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		result.failed.name = failedCapacity
+// busyAttempt is the result of an attempt that did not get to its receiver: the gateway had no time or no room for it,
+// or could not write its request.
+func busyAttempt(ctx context.Context, err error) attempt {
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return attempt{busy: true}
+	case ctx.Err() != nil || errors.Is(err, webhookclient.ErrCapacity):
+		return attempt{failed: reason{name: failedCapacity}, retryable: ctx.Err() == nil, busy: true}
 	}
-	return result
+	return attempt{failed: reason{name: failedWrite}, busy: true}
 }
 
-// retryAfter is the wait that a destination asks for, nil without one.
-func retryAfter(value string) *time.Duration {
-	if wait, ok := retry.After(value, time.Now()); ok {
-		return &wait
-	}
-	return nil
+// retryAfter is the wait that a destination asks for, if it does.
+func retryAfter(value string) time.Duration {
+	wait, _ := retry.After(value, time.Now())
+	return wait
 }

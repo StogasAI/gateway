@@ -32,8 +32,10 @@ type names struct {
 	wait      chan struct{} // or nil to answer at once
 }
 
-func (n *names) LookupIP(ctx context.Context, _, host string) (found []net.IP, err error) {
-	n.asked.Add(1)
+func (n *names) LookupIP(ctx context.Context, network, host string) (found []net.IP, err error) {
+	if n.asked.Add(1); network != "ip4" {
+		return nil, errors.New("guests have no IPv6")
+	}
 	if n.wait != nil {
 		select {
 		case <-n.wait:
@@ -162,7 +164,7 @@ func TestNamesAreRemembered(t *testing.T) {
 		resolver := &names{addresses: map[string][]string{"service.example": {"127.0.0.1"}}, wait: make(chan struct{})}
 		r.resolver = resolver
 		look := func(organization, host string) error {
-			_, err := r.lookup(t.Context(), organization, host)
+			_, err := r.questions().lookup(t.Context(), organization, host)
 			return err
 		}
 		var calls sync.WaitGroup
@@ -177,7 +179,7 @@ func TestNamesAreRemembered(t *testing.T) {
 		// A call that ends leaves the lookup to the others.
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := r.lookup(ctx, "first", "service.example"); !errors.Is(err, context.Canceled) {
+		if _, err := r.questions().lookup(ctx, "first", "service.example"); !errors.Is(err, context.Canceled) {
 			t.Fatalf("a call that ended got %v", err)
 		}
 		close(resolver.wait)
@@ -212,18 +214,7 @@ func TestReceiversShareTheNetwork(t *testing.T) {
 		r := localReceivers(newRequestMemoryAdmission())
 		r.connections, r.lookups = newPlaces(16), newPlaces(8)
 		r.addresses[netip.MustParseAddrPort(address)] = newPlaces(8)
-		open := func(organization, address string) (conns []net.Conn) {
-			for {
-				conn, err := dial(t.Context(), r.exports(), organization, address)
-				if errors.Is(err, webhookclient.ErrCapacity) && localErrorResponse(err).status == http.StatusTooManyRequests {
-					return conns
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				conns = append(conns, conn)
-			}
-		}
+		open := func(organization, address string) []net.Conn { return openAll(t, r.exports(), organization, address) }
 		// Each may have as many as are free: of eight to one address the first gets four and the next
 		// two, and of the sixteen for all addresses the first then has half.
 		first := open("first", address)
@@ -259,26 +250,98 @@ func TestReceiversShareTheNetwork(t *testing.T) {
 
 		resolver := &names{addresses: map[string][]string{}}
 		r.resolver = resolver
-		look := func(organization string) (names int) {
-			for {
-				_, err := r.lookup(t.Context(), organization, fmt.Sprint(names, ".example"))
-				if errors.Is(err, webhookclient.ErrCapacity) {
-					return names
-				}
-				names++
-			}
-		}
+		look := func(organization string) int { return lookAll(t, r.exports(), organization) }
 		if first, second := look("first"), look("second"); first != 4 || second != 2 {
 			t.Fatalf("%d and %d lookups", first, second)
 		}
 		// What is remembered needs no lookup.
-		if _, err := r.lookup(t.Context(), "first", "0.example"); errors.Is(err, webhookclient.ErrCapacity) {
+		if _, err := r.exports().lookup(t.Context(), "first", "0.example"); errors.Is(err, webhookclient.ErrCapacity) {
 			t.Fatal(err)
 		}
 		time.Sleep(lookupRemembered)
 		synctest.Wait()
 		if r.lookups.taken != 0 || look("second") != 4 {
 			t.Fatalf("%d lookups after the network has forgotten them", r.lookups.taken)
+		}
+	})
+}
+
+// openAll opens connections for an organization until it has its part.
+func openAll(t *testing.T, calls receiverCalls, organization, address string) (conns []net.Conn) {
+	t.Helper()
+	for {
+		conn, err := dial(t.Context(), calls, organization, address)
+		if errors.Is(err, webhookclient.ErrCapacity) && localErrorResponse(err).status == http.StatusTooManyRequests {
+			return conns
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns = append(conns, conn)
+	}
+}
+
+// lookAll looks names up for an organization until it has its part, and returns how many.
+func lookAll(t *testing.T, calls receiverCalls, organization string) (names int) {
+	t.Helper()
+	for {
+		_, err := calls.lookup(t.Context(), organization, fmt.Sprint(names, ".example"))
+		if errors.Is(err, webhookclient.ErrCapacity) {
+			return names
+		}
+		names++
+	}
+}
+
+// However many organizations have services that are down, three quarters of the connections and lookups stay for
+// requests and for exports that arrive. And what those leave, an export to a new service gets.
+func TestServicesThatAreDownLeaveMostOfTheNetwork(t *testing.T) {
+	address, other := service(t, "127.0.0.1:0"), service(t, "127.0.0.1:0")
+	synctest.Test(t, func(t *testing.T) {
+		r := localReceivers(newRequestMemoryAdmission())
+		r.resolver = &names{addresses: map[string][]string{}}
+		end := func(conns []net.Conn) {
+			for _, conn := range conns {
+				conn.Close()
+			}
+			time.Sleep(lookupRemembered)
+			synctest.Wait()
+			if r.connections.taken != 0 || r.connections.trials != 0 || r.lookups.taken != 0 || r.lookups.trials != 0 {
+				t.Fatalf("connections %+v and lookups %+v once all have ended", r.connections, r.lookups)
+			}
+		}
+		for _, calls := range []receiverCalls{r.questions(), r.exports()} {
+			for _, most := range [][2]int{{16, 64}, {64, 16}} { // connections in all and to one address
+				r.connections, r.lookups = newPlaces(most[0]), newPlaces(16)
+				r.addresses[netip.MustParseAddrPort(address)] = newPlaces(most[1])
+				var conns []net.Conn
+				var names int
+				for down := range 20 {
+					organization := fmt.Sprint("down", down)
+					conns = append(conns, openAll(t, r.trials(), organization, address)...)
+					names += lookAll(t, r.trials(), organization)
+				}
+				if len(conns) != 4 || names != 4 {
+					t.Fatalf("services that are down took %d connections and %d lookups of 16", len(conns), names)
+				}
+				alive := openAll(t, calls, "alive", address)
+				if names := lookAll(t, calls, "alive"); len(alive) != 6 || names != 6 {
+					t.Fatalf("beside them another organization got %d connections and %d lookups of 12", len(alive), names)
+				}
+				end(append(conns, alive...))
+			}
+			// Connections that carry something can take all but the last.
+			r.connections, r.lookups = newPlaces(16), newPlaces(16)
+			var conns []net.Conn
+			for _, organization := range []string{"first", "second", "third"} {
+				conns = append(conns, openAll(t, calls, organization, other)...)
+				lookAll(t, calls, organization)
+			}
+			last := openAll(t, r.trials(), "new", address)
+			if names := lookAll(t, r.trials(), "new"); len(conns) != 14 || len(last) != 1 || names != 1 {
+				t.Fatalf("beside %d connections a new service got %d and %d lookups", len(conns), len(last), names)
+			}
+			end(append(conns, last...))
 		}
 	})
 }
@@ -299,7 +362,7 @@ func TestUnansweredConnectionsKeepTheirPlace(t *testing.T) {
 	}
 }
 
-// Connections and exports cost memory of the organization that causes them. One that has its part of a
+// Connections for questions cost memory of the organization that causes them. One that has its part of a
 // busy guest comes back later, and a full guest refuses everybody.
 func TestReceiversSpendTheMemoryOfTheirOrganization(t *testing.T) {
 	address := service(t, "127.0.0.1:0")
@@ -338,6 +401,21 @@ func TestReceiversSpendTheMemoryOfTheirOrganization(t *testing.T) {
 	if r.diagnostics().Connections.Taken != 2 {
 		t.Fatalf("refused calls took places: %+v", r.diagnostics().Connections)
 	}
+	// A connection for exports costs as much, but nobody's part, and nothing refuses it.
+	held := r.memory.reserved.Load()
+	for _, organization := range []string{"organization", "other"} {
+		conn, err := dial(t.Context(), r.exports(), organization, address)
+		if err != nil {
+			t.Fatalf("an export of %s got %v", organization, err)
+		}
+		if d := r.memory.shareDiagnostics(); r.memory.reserved.Load() != held+receiverConnectionBytes || d.Organizations != 1 || d.TopOrganizationBytes != most.weight {
+			t.Fatalf("a connection for exports: %d bytes more, shares %+v", r.memory.reserved.Load()-held, d)
+		}
+		conn.Close()
+	}
+	if got := r.memory.reserved.Load(); got != held {
+		t.Fatalf("closed connections for exports keep %d bytes", got-held)
+	}
 	most.release()
 	rest.release()
 }
@@ -362,6 +440,14 @@ func TestWorkForReceiversTakesTurns(t *testing.T) {
 		defer cancel()
 		if err := r.questions().Work(ctx, "organization", 0, func(webhookclient.Place) error { return nil }); err == nil || errors.Is(err, webhookclient.ErrCapacity) {
 			t.Fatalf("work whose call ended got %v", err)
+		}
+		// Nobody waits for an export, so its work waits for a place for as long as it may.
+		later, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		started = time.Now()
+		err = r.exports().Work(later, "organization", 0, func(webhookclient.Place) error { ran = true; return nil })
+		if ran || time.Since(started) != time.Minute || !errors.Is(err, webhookclient.ErrCapacity) {
+			t.Fatalf("the work of an export without a place ended with %v after %v", err, time.Since(started))
 		}
 		close(busy)
 		// While it waits for something else, work leaves its place to others.

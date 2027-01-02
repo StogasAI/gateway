@@ -36,7 +36,7 @@ var (
 // The rest of the record and a destination without content are the same as ever.
 func TestContentLeavesRedacted(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/json"},
@@ -85,7 +85,7 @@ func TestContentLeavesRedacted(t *testing.T) {
 // stream, and a destination's own redaction reads them there. Until the record is made, they count for its memory.
 func TestARecordGetsTheValuesBackThatItsRequestKept(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	const phone = "+44 20 7123 4567"
 	request := json.RawMessage(`[{"role":"user","content":"I am on ` + phone + `"}]`)
@@ -144,7 +144,7 @@ func TestARecordGetsTheValuesBackThatItsRequestKept(t *testing.T) {
 // the content at all.
 func TestContentThatCannotBeRedactedStaysInTheGateway(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(8<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/json"},
@@ -189,28 +189,10 @@ func TestContentThatCannotBeRedactedStaysInTheGateway(t *testing.T) {
 	}
 }
 
-// The redaction makes its text beside the captured one. A gateway without room for both drops the export, as
-// it does without room for the content.
-func TestARedactionWithoutRoomDropsTheExport(t *testing.T) {
-	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(600<<10))
-	defer e.Close()
-	response := []byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"` + strings.Repeat("Dial +44 20 7123 4567. ", 11<<10) + `"}}]}`)
-	for _, redaction := range []Redaction{{}, exportRedaction(t, redaction.ReplyChat, replacePhones)} {
-		c := e.Start(testConfig(server.URL), "organization", "record", "", Trace{}).Redacted(redaction)
-		c.Response(response)
-		c.Finish("record", "success", testRecord("record"))
-		await(t, func() bool { d := e.Diagnostics(); return d.PendingDeliveries == 0 && d.ReservedBytes == 0 })
-	}
-	if d := e.Diagnostics(); d.Delivered != 1 || d.Dropped != 1 || d.Failed != 0 || len(got()) != 1 || !strings.Contains(string(got()[0].body), "7123") {
-		t.Errorf("diagnostics: %+v with %d records", d, len(got()))
-	}
-}
-
 // An export that waits for its record, such as a rejection, is redacted when it leaves.
 func TestAHeldExportLeavesRedacted(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	c := e.Start(testConfig(server.URL), "organization", "record", "", Trace{}).Redacted(exportRedaction(t, redaction.ReplyChat, replacePhones))
 	c.Error([]byte(`{"error":{"message":"No model answers +44 20 7123 4567."}}`))
@@ -226,7 +208,7 @@ func TestAHeldExportLeavesRedacted(t *testing.T) {
 // ends before what could become a match. A reply that a redaction refused leaves nothing but that error.
 func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	const piece = `{"choices":[{"index":0,"delta":{"content":"Dial +44 20 71"}}]}`
 	for name, test := range map[string]struct {
@@ -283,7 +265,7 @@ func TestAnErrorEndsWhatAnExportKeeps(t *testing.T) {
 // A gateway that stops ends a redaction between two of its steps.
 func TestAStoppedGatewayEndsARedaction(t *testing.T) {
 	stopped := errors.New("stopped")
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	c := e.Start(testConfig("http://127.0.0.1:1"), "organization", "record", "", Trace{}).Redacted(exportRedaction(t, redaction.ReplyChat, replacePhones))
 	c.Response([]byte(`{"choices":[{"index":0,"message":{"content":"+44 20 7123 4567"}}]}`))
@@ -309,7 +291,7 @@ func finds(presets ...string) *redactionconfig.Detectors {
 // alike share the work.
 func TestEachDestinationRedactsItsOwnRecords(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
-	e := New(context.Background(), testOptions(8<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 		{URL: server.URL + "/bare", Content: &exportconfig.Content{}},
@@ -375,54 +357,44 @@ func TestEachDestinationRedactsItsOwnRecords(t *testing.T) {
 	}
 }
 
-// What the redaction of one destination cannot do, for want of work or of memory, costs the others nothing.
+// A redaction that needs more work than it may take withholds the content from its destination, and costs the
+// others nothing. Its text is made beside the captured one, and counts for the organization for as long.
 func TestTheRedactionOfADestinationFailsAlone(t *testing.T) {
 	server, got := receiver(t, func(int) int { return 200 })
 	response := []byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"` + strings.Repeat("a", 32768) + `"}}]}`)
-	for name, test := range map[string]struct {
-		redaction *redactionconfig.Detectors
-		budget    int64
-		bodies    []string
-		dropped   uint64
-	}{
-		"work":   {&redactionconfig.Detectors{CustomPattern: new(`a.*z|a`)}, 8 << 20, []string{"redaction_failed", "aaaa"}, 0},
-		"memory": {finds("email_address"), 2*deliveryStateBytes + 40<<10, []string{"aaaa"}, 1},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var spent atomic.Int64
-			e := New(context.Background(), Options{Receivers: testReceivers, NewLease: func(string) Lease { return &budgetLease{spent: &spent, budget: test.budget} }})
-			defer e.Close()
-			before := len(got())
-			c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{{URL: server.URL + "/redacted", Redaction: test.redaction}, {URL: server.URL + "/whole"}}}, "organization", "record", "", Trace{})
-			c.Response(response)
-			c.Finish("record", "success", testRecord("record"))
-			await(t, func() bool {
-				d := e.Diagnostics()
-				return len(got()) == before+len(test.bodies) && d.PendingDeliveries == 0 && d.ReservedBytes == 0
-			})
-			var bodies []string
-			for _, sent := range got()[before:] {
-				if bodies = append(bodies, string(sent.body)); sent.path == "/whole" == strings.Contains(string(sent.body), "redaction_failed") {
-					t.Errorf("%s got %.200s", sent.path, sent.body)
-				}
-			}
-			for _, want := range test.bodies {
-				if !slices.ContainsFunc(bodies, func(body string) bool { return strings.Contains(body, want) }) {
-					t.Errorf("no record holds %q", want)
-				}
-			}
-			if d := e.Diagnostics(); d.Dropped != test.dropped || d.Failed != 0 || d.Delivered != uint64(len(test.bodies)) {
-				t.Errorf("diagnostics: %+v", d)
-			}
-		})
+	options, counted := testOptions().counted()
+	e := New(context.Background(), options)
+	defer e.Close()
+	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
+		{URL: server.URL + "/redacted", Redaction: &redactionconfig.Detectors{CustomPattern: new(`a.*z|a`)}}, {URL: server.URL + "/whole"},
+	}}
+	c := e.Start(config, "organization", "record", "", Trace{})
+	c.Response(response)
+	c.Finish("record", "success", testRecord("record"))
+	await(t, func() bool { return e.Diagnostics().PendingDeliveries == 0 })
+	if len(got()) != 2 {
+		t.Fatalf("%d records arrived", len(got()))
+	}
+	for _, sent := range got() {
+		if withheld := strings.Contains(string(sent.body), "redaction_failed"); withheld != (sent.path == "/redacted") || withheld == strings.Contains(string(sent.body), "aaaa") {
+			t.Errorf("%s got %.200s", sent.path, sent.body)
+		}
+	}
+	if d := e.Diagnostics(); d.Failed != 0 || d.Dropped != 0 || d.Delivered != 2 || d.ReservedBytes != 0 {
+		t.Errorf("diagnostics: %+v", d)
+	}
+	counted.mu.Lock()
+	defer counted.mu.Unlock()
+	if most := counted.most["organization"]; most < 3*len(response) || len(counted.held) != 0 {
+		t.Errorf("the organization held at most %d bytes for two copies and a redaction of %d, and %v at the end", most, len(response), counted.held)
 	}
 }
 
-// interrupted is a gateway that stops at a pause of its first work, or has no place for it at all.
+// interrupted is a gateway that stops after some pauses of its first work, or before it. The work can also panic then.
 type interrupted struct {
 	webhooktest.Gateway
 	pauses int
-	err    error
+	panics bool
 	worked atomic.Bool
 }
 
@@ -431,55 +403,79 @@ type interruptedPlace struct {
 	*interrupted
 }
 
+var errInterrupted = errors.New("the gateway stops")
+
 func (g *interrupted) Work(ctx context.Context, organization string, bytes int, do func(webhookclient.Place) error) error {
 	switch {
 	case g.worked.Swap(true):
 		return g.Gateway.Work(ctx, organization, bytes, do)
 	case g.pauses < 0:
-		return g.err
+		return errInterrupted
 	}
 	return g.Gateway.Work(ctx, organization, bytes, func(place webhookclient.Place) error { return do(interruptedPlace{place, g}) })
 }
 
 func (p interruptedPlace) Pause() error {
 	if p.pauses--; p.pauses < 0 {
-		return p.err
+		if p.panics {
+			panic("what a customer wrote")
+		}
+		return errInterrupted
 	}
 	return nil
 }
 
-// Every destination that gets no record counts once, whichever part of the work ended.
-func TestAnInterruptedRedactionCountsEveryDestination(t *testing.T) {
-	stopped := errors.New("the gateway stops")
-	for name, test := range map[string]struct {
-		pauses                     int
-		err                        error
-		delivered, failed, dropped uint64
-	}{
-		"no place":                     {-1, webhookclient.ErrCapacity, 0, 0, 3},
-		"at the first of two groups":   {0, stopped, 0, 3, 0},
-		"at the second of two groups":  {1, stopped, 1, 2, 0},
-		"without room at the second":   {1, webhookclient.ErrCapacity, 1, 0, 2},
-		"after both groups were ready": {2, stopped, 3, 0, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			server, _ := receiver(t, func(int) int { return 200 })
-			options := testOptions(1 << 20)
-			options.Receivers.Gateway = &interrupted{pauses: test.pauses, err: test.err}
+// Every destination that gets no record counts once, at whichever step the work on the record ends or panics. Those
+// that redact alike get theirs together. The next record is exported as any other.
+func TestInterruptedWorkCountsEveryDestination(t *testing.T) {
+	server, _ := receiver(t, nil)
+	for _, panics := range []bool{false, true} {
+		seen := map[uint64]bool{}
+		for pauses := -1; !seen[3]; pauses++ {
+			options, counted := testOptions().counted()
+			options.through(&interrupted{pauses: pauses, panics: panics})
+			var panicked atomic.Int32
+			options.Panicked = func() { panicked.Add(1) }
+			reported := reportsOf(&options)
 			e := New(context.Background(), options)
-			defer e.Close()
-			c := e.Start(&exportconfig.Config{Destinations: []exportconfig.Destination{
+			config := &exportconfig.Config{Destinations: []exportconfig.Destination{
 				{URL: server.URL + "/1", Redaction: finds("phone_number")}, {URL: server.URL + "/2", Redaction: finds("email_address")}, {URL: server.URL + "/3", Redaction: finds("email_address")},
-			}}, "organization", "record", "", Trace{})
-			c.Event([]byte(`{"choices":[{"index":0,"delta":{"content":` + holdsAll + `}}]}`))
-			c.Finish("record", "success", testRecord("record"))
-			await(t, func() bool {
-				d := e.Diagnostics()
-				return d.PendingDeliveries == 0 && d.ReservedBytes == 0 && d.Delivered+d.Failed+d.Dropped == 3
-			})
-			if d := e.Diagnostics(); d.Delivered != test.delivered || d.Failed != test.failed || d.Dropped != test.dropped {
-				t.Errorf("diagnostics: %+v", d)
+			}}
+			finish := func() (d Diagnostics) {
+				before := e.Diagnostics()
+				c := e.Start(config, "organization", "record", "", Trace{})
+				c.Event([]byte(`{"choices":[{"index":0,"delta":{"content":` + holdsAll + `}}]}`))
+				c.Finish("record", "success", testRecord("record"))
+				await(t, func() bool {
+					d = e.Diagnostics()
+					return d.PendingDeliveries == 0 && d.ReservedBytes == 0 && d.Delivered+d.Failed == before.Delivered+before.Failed+3
+				})
+				return d
 			}
-		})
+			first := finish()
+			if next := finish(); next.Delivered != first.Delivered+3 {
+				t.Fatalf("the next record after %d pauses: %+v, %+v", pauses, first, next)
+			}
+			e.Close()
+			if d := e.Diagnostics(); d.Dropped != 0 || len(counted.held) != 0 {
+				t.Fatalf("after %d pauses: %+v, %v", pauses, d, counted.held)
+			}
+			why, panicking := "gateway_stopped", int32(0)
+			if panics && pauses >= 0 {
+				why, panicking = "gateway_error", 1
+			}
+			if first.Failed == 0 {
+				panicking = 0
+			} else if got := reported.failures(); !slices.Equal(got, []Failure{{Organization: "organization", Reason: why, Records: int64(first.Failed)}}) {
+				t.Errorf("after %d pauses: reported %+v", pauses, got)
+			}
+			if panicked.Load() != panicking {
+				t.Errorf("after %d pauses: %d panics", pauses, panicked.Load())
+			}
+			seen[first.Delivered] = true
+		}
+		if len(seen) != 3 || !seen[0] || !seen[1] {
+			t.Errorf("the work ended after %v records", seen)
+		}
 	}
 }

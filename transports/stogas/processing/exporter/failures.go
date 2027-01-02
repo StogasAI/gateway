@@ -37,17 +37,17 @@ func (r reason) ours() bool {
 	return r.name == failedCapacity || r.name == failedStop || r.name == failedWrite
 }
 
-// reasonOf is why an attempt without an answer failed, or no reason when its record left or its time ended.
+// reasonOf is why an attempt without an answer failed, or no reason when its time or the engine ended.
 func reasonOf(ctx context.Context, err error) reason {
 	switch {
-	case errors.Is(err, errRecordReleased), errors.Is(ctx.Err(), context.Canceled):
+	case errors.Is(ctx.Err(), context.Canceled):
 		return reason{}
-	case errors.Is(err, errMemory), errors.Is(err, webhookclient.ErrCapacity):
+	case errors.Is(err, webhookclient.ErrCapacity):
 		return reason{name: failedCapacity}
-	case errors.Is(err, errCredentials):
-		return reason{name: failedAWSRole}
 	case ctx.Err() != nil:
 		return reason{}
+	case errors.Is(err, errCredentials):
+		return reason{name: failedAWSRole}
 	}
 	return reason{name: webhookclient.FailureReason(err)}
 }

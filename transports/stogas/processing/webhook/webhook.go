@@ -9,6 +9,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"hash"
 	"maps"
 	"net/netip"
 	"net/textproto"
@@ -176,20 +177,43 @@ const (
 	headerSignature = "webhook-signature"
 )
 
-// Sign returns the Standard Webhooks headers of one message: its ID, the time of the attempt, and
-// for each key the HMAC-SHA256 of both and the body as sent. A second attempt signs again, so that
-// its receiver's check of the time passes.
+// Sign returns the Standard Webhooks headers of one message (Signature).
 func Sign(keys [][]byte, id string, at time.Time, body ...[]byte) map[string][]string {
-	timestamp := strconv.FormatInt(at.Unix(), 10)
-	signatures := make([]string, len(keys))
+	signature := NewSignature(keys, id, at)
+	for _, part := range body {
+		_, _ = signature.Write(part)
+	}
+	return signature.Headers()
+}
+
+// Signature signs the body that is written to it: with each key the HMAC-SHA256 of the message's ID, the time of the
+// attempt, and the body as sent. A second attempt signs again, so that its receiver's check of the time passes.
+type Signature struct {
+	id, timestamp string
+	macs          []hash.Hash
+}
+
+func NewSignature(keys [][]byte, id string, at time.Time) *Signature {
+	s := &Signature{id: id, timestamp: strconv.FormatInt(at.Unix(), 10), macs: make([]hash.Hash, len(keys))}
 	for i, key := range keys {
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte(id + "." + timestamp + "."))
-		for _, part := range body {
-			mac.Write(part)
-		}
+		s.macs[i] = hmac.New(sha256.New, key)
+	}
+	_, _ = s.Write([]byte(s.id + "." + s.timestamp + "."))
+	return s
+}
+
+func (s *Signature) Write(body []byte) (int, error) {
+	for _, mac := range s.macs {
+		mac.Write(body)
+	}
+	return len(body), nil
+}
+
+// Headers are those of the message. The specification separates the signatures of several secrets with spaces.
+func (s *Signature) Headers() map[string][]string {
+	signatures := make([]string, len(s.macs))
+	for i, mac := range s.macs {
 		signatures[i] = "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 	}
-	// The specification separates the signatures of several secrets with spaces.
-	return map[string][]string{headerID: {id}, headerTimestamp: {timestamp}, headerSignature: {strings.Join(signatures, " ")}}
+	return map[string][]string{headerID: {s.id}, headerTimestamp: {s.timestamp}, headerSignature: {strings.Join(signatures, " ")}}
 }

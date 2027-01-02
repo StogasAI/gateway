@@ -147,10 +147,15 @@ func TestAWaitEndsWhenTimeHasComeBack(t *testing.T) {
 	now := time.Now()
 	for _, rate := range []float64{1. / 8, 1. / 3, 1, 3, 64} {
 		for missing := range time.Duration(200) {
-			b := budget{rate: rate, most: time.Second, left: -missing, at: now}
-			wait := b.until()
-			if b.refill(now.Add(wait)); b.left < 0 || float64(b.left) > rate {
-				t.Fatalf("%v is left %v after %d was missing at a rate of %v", b.left, wait, missing, rate)
+			for _, leaves := range []time.Duration{0, time.Millisecond} {
+				own := &budget{rate: rate / 1000, left: -time.Second, at: now} // has time much later
+				shared := &budget{rate: rate, most: time.Second, left: leaves - missing, at: now}
+				q := queue{budgets: []*budget{own, shared}, leaves: leaves}
+				wait := q.until(now)
+				shared.refill(now.Add(wait))
+				if left := q.left(1); left < 0 || float64(left) > rate {
+					t.Fatalf("%v is left %v after %d was missing at a rate of %v", left, wait, missing, rate)
+				}
 			}
 		}
 	}

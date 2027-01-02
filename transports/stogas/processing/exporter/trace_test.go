@@ -1,6 +1,7 @@
 package exporter
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/hex"
@@ -133,8 +134,12 @@ type wireTrace struct {
 	resourceSpansCount int
 }
 
+// decodeTrace reads a trace as a receiver gets it, compressed unless its destination says otherwise.
 func decodeTrace(t *testing.T, data []byte) wireTrace {
 	t.Helper()
+	if bytes.HasPrefix(data, []byte{0x1f, 0x8b}) {
+		data = gunzip(t, data)
+	}
 	var trace wireTrace
 	for _, resourceSpans := range wireFields(t, data) {
 		if resourceSpans.number != 1 {
@@ -985,7 +990,7 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 		mu.Unlock()
 	}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(1<<20))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	none := exportconfig.Content{}
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
@@ -1042,8 +1047,7 @@ func TestDestinationsGetTheirOwnFormat(t *testing.T) {
 
 // A trace receiver gets the records that finish together in one request,
 // whose resource spans are each record's trace, while a JSON receiver still
-// gets one request for each record. A batch goes when it holds batchBytes,
-// and a record that reclaim takes while it waits leaves its batch.
+// gets one request for each record. A batch goes when it holds batchBytes.
 func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 	type delivery struct {
 		key  string
@@ -1058,7 +1062,7 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 		mu.Unlock()
 	}))
 	defer receiver.Close()
-	e := New(context.Background(), testOptions(4*batchBytes))
+	e := New(context.Background(), testOptions())
 	defer e.Close()
 	none := exportconfig.Content{}
 	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
@@ -1107,52 +1111,13 @@ func TestTraceReceiversGetRecordsThatFinishTogetherInOneRequest(t *testing.T) {
 		t.Fatalf("got %d trace requests", requests)
 	}
 
-	// Reclaim takes the oldest record that waits, and the others still go.
-	for i, id := range []string{"req_d", "req_e"} {
-		event := traceEvent()
-		event.RequestID = id
-		e.Start(large, "organization", id, "", Trace{Model: "gpt-5.6-sol"}).Finish(id, "success", event)
-		await(t, func() bool { return waiting(e, "organization") == i+1 })
-	}
-	if e.Reclaim("", 1) == 0 {
-		t.Fatal("reclaim freed nothing")
-	}
-	await(t, func() bool {
-		d := e.Diagnostics()
-		return d.Delivered == 8 && d.Dropped == 1 && d.PendingDeliveries == 0
-	})
-	mu.Lock()
-	last := decodeTrace(t, got["/v1/traces"][2].body)
-	mu.Unlock()
-	if last.resourceSpansCount != 1 || last.spans[0].attributes["stogas.request_id"] != "req_e" || e.Diagnostics().ReservedBytes != 0 {
-		t.Fatalf("the batch after reclaim holds %d traces, the first of %v", last.resourceSpansCount, last.spans[0].attributes["stogas.request_id"])
-	}
-
 	// Closing sends a batch that waits.
 	event = traceEvent()
 	event.RequestID = "req_closing"
 	e.Start(large, "organization", "req_closing", "", Trace{Model: "gpt-5.6-sol"}).Finish("req_closing", "success", event)
 	e.Close()
-	if e.Diagnostics().Delivered != 9 || e.Diagnostics().PendingDeliveries != 0 {
+	if e.Diagnostics().Delivered != 8 || e.Diagnostics().PendingDeliveries != 0 {
 		t.Fatalf("close left %d deliveries and delivered %d", e.Diagnostics().PendingDeliveries, e.Diagnostics().Delivered)
-	}
-}
-
-// Memory that the trace cannot have ends the capture, as every refused
-// admission does, and counts each of its destinations.
-func TestTraceExportDropsWithoutMemory(t *testing.T) {
-	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer receiver.Close()
-	e := New(context.Background(), testOptions(64<<10))
-	defer e.Close()
-	config := &exportconfig.Config{Destinations: []exportconfig.Destination{
-		{URL: receiver.URL}, {URL: receiver.URL, Format: exportconfig.FormatOTLPGenAI141}, {URL: receiver.URL, Format: exportconfig.FormatOTLPGenAI01},
-	}}
-	c := e.Start(config, "organization", "id", "", Trace{})
-	c.Response([]byte(`{"choices":[{"message":{"role":"assistant","content":"` + strings.Repeat("x", 16<<10) + `"}}]}`))
-	c.Finish("id", "success", traceEvent())
-	if d := e.Diagnostics(); d.Dropped != 3 || d.ReservedBytes != 0 || d.PendingDeliveries != 0 || c.held() {
-		t.Fatalf("unexpected diagnostics: %+v", d)
 	}
 }
 

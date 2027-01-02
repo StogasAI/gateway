@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -135,6 +137,30 @@ func RecordHTTP2Error(reason string) {
 // limit's fixed name, so that a limit that is too low for real requests shows.
 func RecordRefusedLimit(limit, requestID string) {
 	writeOperationalLog(operationalLogEvent{Event: "request_above_limit", ReasonCode: limit, RequestID: requestID, Severity: "warn"})
+}
+
+// RecordPanic counts a panic by the place in the code where it began, for a function that recovers from it. Its value
+// can quote a customer's content, so that never enters the log.
+func RecordPanic(event string) {
+	writeOperationalLog(operationalLogEvent{Event: event, Severity: "error", Source: panicSource()})
+}
+
+// panicSource is the line of the innermost function that is not of Go's runtime, below the panic that unwinds.
+func panicSource() string {
+	callers := make([]uintptr, 32)
+	frames := runtime.CallersFrames(callers[:runtime.Callers(1, callers)])
+	for panicked := false; ; {
+		frame, more := frames.Next()
+		switch {
+		case frame.Function == "runtime.gopanic":
+			panicked = true
+		case panicked && !strings.HasPrefix(frame.Function, "runtime."):
+			return shortSource(frame.File, frame.Line)
+		}
+		if !more {
+			return ""
+		}
+	}
 }
 
 func writeOperationalLog(event operationalLogEvent) {

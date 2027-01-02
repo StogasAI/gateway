@@ -8,10 +8,14 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -29,7 +33,9 @@ const (
 	// Idle connections stay charged until they close. This keeps enough of them for one receiver to
 	// take an organization's requests as they come.
 	maxIdlePerHost = 128
-	idleTimeout    = time.Minute
+	// idleTimeout is that of connections to providers too. Each place of an idle connection is one that
+	// another organization cannot have, and most organizations send a request only now and then.
+	idleTimeout = 30 * time.Second
 	// A receiver chooses the work of its handshake. Go tries up to a hundred signatures to build a
 	// chain of the certificates that it sends, which take a processor a third of a second in 64 KiB.
 	// Usual chains have less than 8 KiB.
@@ -89,6 +95,8 @@ type Gateway interface {
 	// Send returns once the network has time for some bytes that receivers get. It refuses them only when they are
 	// refusable, because nothing has been paid for yet and whoever needs them can come back.
 	Send(ctx context.Context, organization string, bytes int64, refusable bool) error
+	// Unsent gives back the network's time for bytes that Send took it for and that did not leave.
+	Unsent(organization string, bytes int64)
 	// Work runs do, which works on something of a size, once the organization has a place among all
 	// work that the processors do.
 	Work(ctx context.Context, organization string, bytes int, do func(Place) error) error
@@ -146,17 +154,77 @@ type pool struct {
 	connecting map[string]chan struct{} // the connections to an address that begin
 }
 
-// Do sends a request of an organization. It refuses plain HTTP outside local development with
-// ErrAddress. A caller reads at most AnswerLimit bytes of the answer.
+// Do sends a request of an organization, for whose body the caller has taken the network's time (Send). It refuses
+// plain HTTP outside local development with ErrAddress. A receiver can get the request twice, which its
+// Idempotency-Key tells. A caller reads at most AnswerLimit bytes of the answer and closes it, and nothing of the
+// request leaves after that.
 func (c *Client) Do(organization string, request *http.Request) (*http.Response, error) {
-	if !c.options.Local && request.URL.Scheme != "https" {
-		return nil, ErrAddress
-	}
 	if request.Header.Get("User-Agent") == "" {
 		request.Header.Set("User-Agent", c.options.UserAgent)
 	}
 	call := request.Context()
-	return c.pool(organization).RoundTrip(request.WithContext(context.WithValue(call, callKey{}, call)))
+	request = request.WithContext(context.WithValue(call, callKey{}, call))
+	sent := &upload{}
+	sent.left.Store(request.ContentLength)
+	again := request.GetBody
+	request.Body = uploading{request.Body, sent}
+	request.GetBody = func() (io.ReadCloser, error) {
+		body, err := again()
+		return uploading{body, sent}, err
+	}
+	// A receiver that is down takes none of the network's time from the others.
+	end := sync.OnceFunc(func() { c.Unsent(organization, sent.end()) })
+	if !c.options.Local && request.URL.Scheme != "https" {
+		end()
+		return nil, ErrAddress
+	}
+	response, err := c.pool(organization).send(request)
+	if err != nil {
+		end()
+		return nil, err
+	}
+	response.Body = answer{response.Body, end}
+	return response, nil
+}
+
+// upload is the body of a request on its way, over every connection that net/http tries.
+type upload struct {
+	left  atomic.Int64 // bytes of it that have not left
+	ended atomic.Bool
+}
+
+// end stops the upload, which net/http would otherwise go on with after an early answer, and returns what
+// is left of it.
+func (u *upload) end() int64 {
+	u.ended.Store(true)
+	return u.left.Load()
+}
+
+type uploading struct {
+	io.ReadCloser
+	*upload
+}
+
+var errUploadEnded = errors.New("the receiver has answered")
+
+func (u uploading) Read(data []byte) (int, error) {
+	if u.ended.Load() {
+		return 0, errUploadEnded
+	}
+	n, err := u.ReadCloser.Read(data)
+	u.left.Add(-int64(n))
+	return n, err
+}
+
+// answer ends the upload with the answer.
+type answer struct {
+	io.ReadCloser
+	end func()
+}
+
+func (a answer) Close() error {
+	a.end()
+	return a.ReadCloser.Close()
 }
 
 func (c *Client) pool(organization string) *pool {
@@ -187,6 +255,28 @@ func (c *Client) pool(organization string) *pool {
 	}
 	p.used = now
 	return p
+}
+
+// send sends a request, and sends it again when it went out on a connection that the receiver had closed
+// while nobody used it. Many receivers do that after a few seconds. net/http repeats only what fails before a part of
+// the body has left, or after all of it has.
+func (p *pool) send(request *http.Request) (*http.Response, error) {
+	var reused, answered atomic.Bool
+	response, err := p.RoundTrip(request.WithContext(httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{
+		GotConn:              func(conn httptrace.GotConnInfo) { reused.Store(conn.Reused) },
+		GotFirstResponseByte: func() { answered.Store(true) },
+	})))
+	closed := errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, net.ErrClosed)
+	if !closed || !reused.Load() || answered.Load() {
+		return response, err
+	}
+	body, err := request.GetBody()
+	if err != nil {
+		return nil, err
+	}
+	again := request.WithContext(request.Context())
+	again.Body = body
+	return p.RoundTrip(again)
 }
 
 // Close closes the connections that carry no call.

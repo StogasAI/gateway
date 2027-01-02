@@ -1,6 +1,7 @@
 package webhookclient_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -120,6 +121,145 @@ func TestACallReachesTheReceiverAlone(t *testing.T) {
 	}
 	if elsewhere.Load() != 0 {
 		t.Fatal("a call reached another receiver")
+	}
+}
+
+// unsent counts the bytes that a client gives back.
+type unsent struct {
+	webhooktest.Gateway
+	bytes atomic.Int64
+}
+
+func (g *unsent) Unsent(organization string, bytes int64) {
+	if organization == "organization" {
+		g.bytes.Add(bytes)
+	}
+}
+
+// The network's time for what does not leave comes back, once for each call. An answer ends the upload, also one that
+// comes before the receiver has read all of it.
+func TestACallGivesBackWhatDoesNotLeave(t *testing.T) {
+	const size = 16 << 20
+	release := make(chan struct{})
+	gateway := &unsent{}
+	server, client := receiver(t, gateway, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/early":
+			_, _ = io.CopyN(io.Discard, r.Body, size/16)
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			_ = http.NewResponseController(w).Flush()
+			<-release // the connection stays open
+		case "/silent":
+			_, _ = io.CopyN(io.Discard, r.Body, size/16)
+			<-release
+		default:
+			_, _ = io.Copy(io.Discard, r.Body)
+		}
+	})
+	defer close(release)
+	for _, test := range []struct {
+		name, url string
+		status    int
+		// low and high bound the part of the body that comes back, in sixteenths. Buffers on the way hold some.
+		low, high int64
+	}{
+		{"all of it read", server.URL, http.StatusOK, 0, 0},
+		{"an early answer", server.URL + "/early", http.StatusRequestEntityTooLarge, 4, 15},
+		{"no answer", server.URL + "/silent", 0, 4, 15},
+		{"no connection", "https://127.0.0.1:1", 0, 16, 16},
+		{"an address that is refused", "http://receiver.example", 0, 16, 16},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			gateway.bytes.Store(0)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			request, err := http.NewRequestWithContext(ctx, http.MethodPost, test.url, bytes.NewReader(make([]byte, size)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := client.Do("organization", request)
+			status := 0
+			if err == nil {
+				status = response.StatusCode
+				if early := gateway.bytes.Load(); early != 0 {
+					t.Errorf("%d bytes came back before the answer was read", early)
+				}
+				response.Body.Close()
+				response.Body.Close()
+			}
+			if status != test.status || (err != nil) != (test.status == 0) {
+				t.Fatalf("status %d, %v", status, err)
+			}
+			if got := gateway.bytes.Load(); got < test.low*size/16 || got > test.high*size/16 {
+				t.Errorf("%d of %d bytes came back", got, size)
+			}
+		})
+	}
+}
+
+// A receiver may close a connection in the moment in which a call begins on it, as many do after a few seconds
+// without one. The call then goes out again, whatever the size of its body. What left of both counts as sent, so
+// nothing comes back.
+func TestACallSurvivesAConnectionThatClosed(t *testing.T) {
+	for name, size := range map[string]int{"a few bytes": 7, "a megabyte": 1 << 20} {
+		t.Run(name, func(t *testing.T) {
+			gateway := &unsent{}
+			var got atomic.Int64
+			server, client := receiver(t, gateway, func(_ http.ResponseWriter, r *http.Request) {
+				n, _ := io.Copy(io.Discard, r.Body)
+				got.Add(n)
+			})
+			for range 50 {
+				request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL, bytes.NewReader(make([]byte, size)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.Header.Set("Idempotency-Key", "id")
+				got.Store(0)
+				response, err := client.Do("organization", request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, _ = io.Copy(io.Discard, response.Body)
+				response.Body.Close()
+				if got.Load() != int64(size) {
+					t.Fatalf("the receiver got %d bytes of %d", got.Load(), size)
+				}
+				server.CloseClientConnections()
+			}
+			if got := gateway.bytes.Load(); got > 0 {
+				t.Errorf("%d bytes came back", got)
+			}
+		})
+	}
+}
+
+// A receiver that answers and ends the connection before it has read everything gets a call at most twice.
+func TestACallIsRepeatedOnce(t *testing.T) {
+	var calls atomic.Int32
+	server, client := receiver(t, webhooktest.Gateway{}, func(_ http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/abort" {
+			_, _ = io.Copy(io.Discard, r.Body)
+			return
+		}
+		calls.Add(1)
+		panic(http.ErrAbortHandler)
+	})
+	for range 20 {
+		// Several connections that are free, so that a call that goes on with the next one would go on for long.
+		var busy sync.WaitGroup
+		for range 8 {
+			busy.Go(func() { _, _ = call(t.Context(), client, "organization", server.URL) })
+		}
+		busy.Wait()
+		calls.Store(0)
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/abort", bytes.NewReader(make([]byte, 1<<20)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := client.Do("organization", request); err == nil || calls.Load() < 1 || calls.Load() > 2 {
+			t.Fatalf("%d calls ended with %v", calls.Load(), err)
+		}
 	}
 }
 

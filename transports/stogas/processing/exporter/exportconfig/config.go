@@ -47,8 +47,11 @@ const (
 	FormatOTLPGenAI01 = "otlp-genai-0.1"
 )
 
-// CompressionGzip sends each request body as one gzip member.
-const CompressionGzip = "gzip"
+// CompressionGzip sends each request body as one gzip member, and CompressionNone as it is.
+const (
+	CompressionGzip = "gzip"
+	CompressionNone = "none"
+)
 
 // The placeholders of a URL's path. Each request replaces them with the values
 // of its record, or of the first of several: the record's ID, and the day and
@@ -157,6 +160,15 @@ func (s *SigV4) validate() error {
 // Trace reports whether the destination gets its records as OTLP traces.
 func (d Destination) Trace() bool {
 	return d.Format == FormatOTLPGenAI141 || d.Format == FormatOTLPGenAI01
+}
+
+// Encoding is the Content-Encoding of each request, or empty. Every receiver of OTLP has to read gzip, which
+// OpenTelemetry's Collector sends by default, so traces have it unless the destination says none.
+func (d Destination) Encoding() string {
+	if d.Compression == CompressionGzip || d.Compression == "" && d.Trace() {
+		return CompressionGzip
+	}
+	return ""
 }
 
 // Batches reports whether one request can hold several records: lines or
@@ -453,7 +465,7 @@ func (d *Destination) Validate() error {
 		d.validatePlaceholders(),
 		webhook.Validate(d.URL, d.Headers, d.SigningSecret, d.PreviousSigningSecret),
 		setting.Choice("format", d.Format, FormatNDJSON, FormatOTLPGenAI01, FormatOTLPGenAI141),
-		setting.Choice("compression", d.Compression, CompressionGzip),
+		setting.Choice("compression", d.Compression, CompressionGzip, CompressionNone),
 		setting.Choice("sampleBy", d.SampleBy, SampleBySession),
 		d.validateSignatures(),
 		setting.Within("resourceAttributes", d.validateResource()),
@@ -476,7 +488,7 @@ func (d *Destination) validatePlaceholders() error {
 // validateSignatures checks the signature of the records, which covers one record as its receiver reads
 // it, and that of the requests, which writes headers of its own.
 func (d *Destination) validateSignatures() error {
-	if d.SigningSecret != "" && (d.Format != "" || d.Compression != "") {
+	if d.SigningSecret != "" && (d.Format != "" || d.Encoding() != "") {
 		return setting.At("signingSecret", `A signing secret works only without "format" and "compression". Remove it, or remove them`)
 	}
 	if d.SigV4 == nil {
@@ -579,7 +591,8 @@ func Combine(configs ...*Config) *Config {
 }
 
 func (d Destination) Identity() [64]byte {
-	d.Headers, d.Content, d.Sample = webhook.CanonicalHeaders(d.Headers), nil, nil
+	// The compression that a format has by itself makes no other destination.
+	d.Headers, d.Compression, d.Content, d.Sample = webhook.CanonicalHeaders(d.Headers), d.Encoding(), nil, nil
 	var redaction []byte
 	if d.Redaction != nil {
 		digest := d.Redaction.Digest()

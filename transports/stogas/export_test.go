@@ -18,8 +18,8 @@ import (
 
 type exportTestLease struct{}
 
-func (exportTestLease) Grow(int) bool { return true }
-func (exportTestLease) Release()      {}
+func (exportTestLease) Add(int)  {}
+func (exportTestLease) Release() {}
 
 // The request record marks export only when a destination gets the record,
 // and only then does the record leave.
@@ -28,8 +28,8 @@ func TestExportFollowsTheRequestOutcome(t *testing.T) {
 	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { received.Add(1) }))
 	defer receiver.Close()
 	engine := exporter.New(context.Background(), exporter.Options{
-		Receivers: webhookclient.Options{Gateway: webhooktest.Gateway{}, Local: true},
-		NewLease:  func(string) exporter.Lease { return exportTestLease{} },
+		Receivers: webhookclient.Options{Gateway: webhooktest.Gateway{}, Local: true}, Trials: webhooktest.Gateway{},
+		NewLease: func(string) exporter.Lease { return exportTestLease{} }, Room: 1 << 20,
 	})
 	defer engine.Close()
 	failures := &exportconfig.Config{Destinations: []exportconfig.Destination{{URL: receiver.URL, Sample: &exportconfig.Sample{0, 1, 0, 1, 0}}}}

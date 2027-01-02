@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"math"
 	"math/rand/v2"
 	"runtime/debug"
 	"sync"
@@ -70,9 +71,6 @@ type requestMemoryAdmission struct {
 	// Installed before serving. It only releases independently owned idle state.
 	reclaim   func(needed int64) bool
 	reclaimMu sync.Mutex
-	// reclaimExports ends old exports and returns the bytes that it freed. It takes those of an
-	// organization, or without one, of whichever organization's exports hold the most.
-	reclaimExports func(organization string, needed int64) int64
 
 	reserved     atomic.Int64
 	peakReserved atomic.Int64
@@ -150,7 +148,6 @@ type requestMemoryDiagnostics struct {
 	DatabaseWaitReservedBytes        int64  `json:"databaseWaitReservedBytes"`
 	DownstreamReservationFailures    uint64 `json:"downstreamReservationFailures"`
 	DownstreamReservedBytes          int64  `json:"downstreamReservedBytes"`
-	ExportReservationFailures        uint64 `json:"exportReservationFailures"`
 	ExportReservedBytes              int64  `json:"exportReservedBytes"`
 	PeakReservedBytes                int64  `json:"peakReservedBytes"`
 	ProviderResponseCapacityFailures uint64 `json:"providerResponseCapacityFailures"`
@@ -246,8 +243,8 @@ func (a *requestMemoryAdmission) reserveWithin(class memoryReservationClass, byt
 	// A request can hold a lock that reclamation needs, so it tries once and only while no other
 	// caller reclaims. A connection, a quote and an encrypted session hold none when they start.
 	// They wait for their turn, and again while something was freed, because a flood of others
-	// can take it first. An export ends nothing but older exports (replaceExports).
-	patient, reclaimed := class == confidentialStateMemory, class == exportMemory
+	// can take it first.
+	patient, reclaimed := class == confidentialStateMemory, false
 	for {
 		current := a.reserved.Load()
 		if bytes > budget || current > budget-bytes {
@@ -457,8 +454,8 @@ func (l *requestMemoryLease) shrink(bytes int) {
 func (l *requestMemoryLease) release() { l.reclaim() }
 
 // charge takes bytes more for what is no request's own, such as a connection to a service of a
-// customer or an export. It counts for the lease's organization, and gets no more than a request that
-// has not started.
+// customer. It counts for the lease's organization, and gets no more than a request that has not
+// started.
 func (l *requestMemoryLease) charge(bytes int64) error {
 	if l == nil {
 		return nil
@@ -475,17 +472,31 @@ func (l *requestMemoryLease) charge(bytes int64) error {
 	return nil
 }
 
+// count takes bytes more, or gives some back when they are negative, whatever the budget has left. It is for what
+// was admitted with a request or has a bound of its own, as exports have: only what starts later finds less room.
+func (l *requestMemoryLease) count(bytes int64) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.released.Load() {
+		return
+	}
+	if bytes < 0 {
+		l.give(l.class, -bytes)
+	} else {
+		l.take(bytes, math.MaxInt64)
+	}
+	l.weight += bytes
+}
+
 // admit takes bytes more for a request. Until its first provider body is ready, it gets nothing
 // beyond its organization's part, nor what the budget keeps for the requests that run. Callers hold
 // l.mu.
 func (l *requestMemoryLease) admit(bytes int64, runs bool) error {
 	budget := l.admission.budgetBytes()
-	switch {
-	case l.class == exportMemory:
-		if !l.admission.replaceExports(bytes) {
-			return errRequestMemoryCapacity
-		}
-	case !runs:
+	if !runs {
 		if !l.admission.fitsPart(l.owner, bytes) {
 			return errRequestMemoryShare
 		}
@@ -735,7 +746,6 @@ func (a *requestMemoryAdmission) diagnostics() requestMemoryDiagnostics {
 	out.DatabaseWaitReservedBytes = a.databaseWaitReserved.Load()
 	out.DownstreamReservationFailures = a.classFailures[downstreamDeliveryMemory].Load()
 	out.DownstreamReservedBytes = a.classReserved[downstreamDeliveryMemory].Load()
-	out.ExportReservationFailures = a.classFailures[exportMemory].Load()
 	out.ExportReservedBytes = a.classReserved[exportMemory].Load()
 	out.PeakReservedBytes = a.peakReserved.Load()
 	out.PreparingReservedBytes = a.preparingReserved.Load()

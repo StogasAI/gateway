@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -103,6 +105,43 @@ func TestProviderLibraryLoggerDiscardsAllUntrustedContent(t *testing.T) {
 		if !strings.HasPrefix(event.Source, "stogas/operational_log_test.go:") || strings.Count(event.Source, "/") != 1 {
 			t.Fatalf("wrong caller or absolute build path in source: %q", event.Source)
 		}
+	}
+}
+
+// A panic is counted by the line where it began, whether the code or Go's runtime raised it, and never with its
+// value.
+func TestPanicsAreCountedByTheirLine(t *testing.T) {
+	event := fmt.Sprint("test_panicked_", time.Now().UnixNano()) // counts last as long as the process
+	var none []int
+	var want []string
+	here := func() {
+		_, _, line, _ := runtime.Caller(1)
+		want = append(want, fmt.Sprintf("stogas/operational_log_test.go:%d error 1", line))
+	}
+	recovered := func(do func()) {
+		defer func() {
+			if recover() != nil {
+				RecordPanic(event)
+			}
+		}()
+		do()
+	}
+	recovered(func() { here(); panic("customer-content") })
+	recovered(func() { here(); _ = none[len("customer-content")] })
+	recovered(func() {
+		// One that is raised again counts where that happens.
+		defer func() { here(); panic(recover()) }()
+		panic("customer-content")
+	})
+	recovered(func() {})
+	var found []string
+	for _, series := range OperationalLogDiagnostics() {
+		if series.Event == event {
+			found = append(found, fmt.Sprint(series.Source, " ", series.Severity, " ", series.Occurrences))
+		}
+	}
+	if slices.Sort(found); !slices.Equal(found, want) {
+		t.Fatalf("counted %q, want %q", found, want)
 	}
 }
 

@@ -39,16 +39,15 @@ const (
 	encryptedSessionRetainedBytes = 1024 * 1024
 )
 
-// Finished exports are best effort and yield first, then the encrypted sessions
-// that nobody has paid to use, because anyone can open them at will. Unpaid
-// responses whose clients stopped reading go next, then sockets that are not
-// running a request; those clients only retry or reconnect. An
-// idle session costs its client a new handshake and attestation, and one that
-// its client still uses also the next request. So those go only from the
-// organization with the most. The slowest upload goes last, because its client
-// must send the request again.
+// The encrypted sessions that nobody has paid to use yield first, because anyone
+// can open them at will. Unpaid responses whose clients stopped reading go next,
+// then sockets that are not running a request; those clients only retry or
+// reconnect. An idle session costs its client a new handshake and attestation,
+// and one that its client still uses also the next request. So those go only from
+// the organization with the most. The slowest upload goes last, because its
+// client must send the request again.
 func (s *Server) reclaimIdleMemory(needed int64) bool {
-	remaining := needed - s.reclaimExports("", needed)
+	remaining := needed
 	reclaimEach := func(reclaim func() int64) {
 		for remaining > 0 {
 			freed := reclaim()

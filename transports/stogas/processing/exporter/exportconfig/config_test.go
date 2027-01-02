@@ -439,7 +439,7 @@ func TestReceiverIdentityAndCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Destination){
-		"compression": func(d *Destination) { d.Compression = "" },
+		"compression": func(d *Destination) { d.Compression = CompressionNone },
 		"format":      func(d *Destination) { d.Format = FormatOTLPGenAI01 },
 		"attributes":  func(d *Destination) { d.ResourceAttributes = map[string]string{"service.name": "other"} },
 		"signature":   func(d *Destination) { d.SigV4 = nil },
@@ -458,6 +458,12 @@ func TestReceiverIdentityAndCopies(t *testing.T) {
 		if base.Receiver() == other.Receiver() {
 			t.Errorf("%s: one receiver", name)
 		}
+	}
+	// Traces are compressed without the setting too.
+	byDefault := base
+	byDefault.Compression = ""
+	if base.Receiver() != byDefault.Receiver() {
+		t.Error("the compression that traces have by themselves made another receiver")
 	}
 	sampled := base
 	sampled.Sample, sampled.Content, sampled.SampleBy = &Sample{0.5, 0.5, 0.5, 0.5, 0.5}, &Content{}, SampleBySession

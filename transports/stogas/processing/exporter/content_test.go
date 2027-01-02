@@ -20,7 +20,7 @@ func TestCapturedRepliesDescribeTheirFiles(t *testing.T) {
 		"response": {(*Capture).Response, `{"output":[`, `]}`},
 		"event":    {(*Capture).Event, `{"type":"response.output_item.done","output_index":0,"item":`, `}`},
 	} {
-		e := New(context.Background(), testOptions(16<<20))
+		e := New(context.Background(), testOptions())
 		c := e.Start(testConfig("https://example.com/webhook"), "organization", "id", "", Trace{}).Redacted(Redaction{Format: redaction.ReplyResponses})
 		test.capture(c, []byte(test.before+call+test.end))
 		c.join()

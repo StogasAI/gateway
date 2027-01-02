@@ -156,7 +156,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	}
 	share := newCPUShare()
 	runtime.Billing().ShareCPU(func(organization string, compile func()) error {
-		return share.run(context.Background(), organization, 0, func(*shareTicket) error { compile(); return nil })
+		return share.run(context.Background(), organization, 0, shareMaxWait, func(*shareTicket) error { compile(); return nil })
 	})
 	lists := startNetworkLists(ctx, confidentialruntime.NewArtifacts(config.Confidential.Environment, config.EvidenceOrigin))
 
@@ -177,7 +177,8 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	s.receivers = newReceivers(memory, share, turns, localReceivers)
 	s.exports = exporter.New(context.Background(), exporter.Options{
 		Receivers: webhookclient.Options{Gateway: s.receivers.exports(), Local: localReceivers, UserAgent: userAgent},
-		NewLease:  memory.newExportLease, RoleCredentials: runtime.AWSRoleCredentials,
+		Trials:    s.receivers.trials(),
+		NewLease:  memory.newExportLease, Room: memory.exportRoom(), RoleCredentials: runtime.AWSRoleCredentials,
 		Report: func(ctx context.Context, failures []exporter.Failure) error {
 			encoded, err := json.Marshal(failures)
 			if err == nil {
@@ -188,6 +189,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 			}
 			return err
 		},
+		Panicked: func() { stogas.RecordPanic("export_panicked") },
 	})
 	s.screening = webhookclient.New(webhookclient.Options{Gateway: s.receivers.questions(), Local: localReceivers, UserAgent: userAgent})
 	if secure != nil {
@@ -196,7 +198,7 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		s.sessionNodeID = secure.NodeID()
 		s.connections = secure.Connections
 	}
-	memory.reclaim, memory.reclaimExports = s.reclaimIdleMemory, s.reclaimExports
+	memory.reclaim = s.reclaimIdleMemory
 	s.routes()
 	return s, nil
 }

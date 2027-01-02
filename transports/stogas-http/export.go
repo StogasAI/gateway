@@ -6,20 +6,18 @@ import (
 	"github.com/maximhq/bifrost/transports/stogas/processing/exporter"
 )
 
-// exportLease charges what an export keeps, which stays until its receivers have it.
+// exportLease counts what an export keeps, which stays until its receivers have it.
 type exportLease struct{ *requestMemoryLease }
 
-func (l exportLease) Grow(bytes int) bool { return l.charge(heldByteCost*int64(bytes)) == nil }
-func (l exportLease) Release()            { l.release() }
+func (l exportLease) Add(bytes int) { l.count(heldByteCost * int64(bytes)) }
+func (l exportLease) Release()      { l.release() }
 
 func (a *requestMemoryAdmission) newExportLease(organization string) exporter.Lease {
 	return exportLease{a.newLeaseFor(organization, exportMemory)}
 }
 
-// reclaimExports ends old exports until their cost of needed bytes is free (exporter.Engine.Reclaim).
-func (s *Server) reclaimExports(organization string, needed int64) int64 {
-	return heldByteCost * s.exports.Reclaim(organization, (needed+heldByteCost-1)/heldByteCost)
-}
+// exportRoom is how many bytes of finished records may wait for their receivers. They cost an eighth of the budget.
+func (a *requestMemoryAdmission) exportRoom() int { return int(a.budgetBytes() / 8 / heldByteCost) }
 
 // Unary exports keep the provider result even when the caller stopped waiting
 // or its receipt failed; the canonical event records those outcomes.
