@@ -39,9 +39,10 @@ type Options struct {
 	Room int
 	// RoleCredentials signs an organization in to AWS as a role that trusts it.
 	RoleCredentials func(ctx context.Context, organizationID, region, roleARN string) (aws.Credentials, error)
-	// Report takes the records that destinations did not get, at most once a minute and when the engine
-	// closes. Those that it refuses come again.
-	Report func(ctx context.Context, failures []Failure) error
+	// Failed takes the records that destinations did not get, at most once a minute and when the engine
+	// closes, and Succeeded after that the hosts that got one. What they refuse comes again.
+	Failed    func(ctx context.Context, failures []Failure) error
+	Succeeded func(ctx context.Context, successes []Success) error
 	// Panicked learns of a panic while it unwinds. The record that caused it fails alone.
 	Panicked func()
 }
@@ -78,8 +79,10 @@ type Engine struct {
 	queues         map[queueKey]*queue
 	// up holds the receivers whose last attempt got an answer that lasts. Those never wait for the others, which get at
 	// most half of the room and, while anybody else asks for the network, an eighth of it.
-	up   *recent.Map[uint64, bool]
-	seed maphash.Seed
+	up *recent.Map[uint64, bool]
+	// succeeded holds when a host was last reported to get records, in Unix seconds, or 0 once it missed one (note).
+	succeeded *recent.Map[uint64, int64]
+	seed      maphash.Seed
 	// waiting counts what the room holds.
 	waiting                             Lease
 	deliveries                          sync.WaitGroup
@@ -121,6 +124,7 @@ type destination struct {
 	position float64
 	content  bool
 	receiver [64]byte
+	host     string
 }
 
 // form is the shape of a record that a destination takes: its format, with or
@@ -242,7 +246,7 @@ func (c *Capture) measure(startedAt time.Time) {
 
 func New(ctx context.Context, options Options) *Engine {
 	e := &Engine{
-		options: options, client: newDeliveryClient(options, options.Receivers.Gateway), trials: newDeliveryClient(options, options.Trials), room: newRoom(options.Room), queues: map[queueKey]*queue{}, up: recent.NewMap[uint64, bool](rememberedReceivers), seed: maphash.MakeSeed(),
+		options: options, client: newDeliveryClient(options, options.Receivers.Gateway), trials: newDeliveryClient(options, options.Trials), room: newRoom(options.Room), queues: map[queueKey]*queue{}, up: recent.NewMap[uint64, bool](rememberedReceivers), succeeded: recent.NewMap[uint64, int64](rememberedReceivers), seed: maphash.MakeSeed(),
 		waiting: options.NewLease(""), failures: failures{some: make(chan struct{}, 1)}, reported: make(chan struct{}),
 	}
 	e.ctx, e.cancel = context.WithCancel(ctx)
@@ -313,7 +317,7 @@ func (c *Capture) take(outcome string) {
 			continue
 		}
 		d.content = d.position < d.ContentRate(outcome)
-		d.receiver = d.Receiver()
+		d.receiver, d.host = d.Receiver(), hostOf(d.Destination)
 		if i, found := named[d.receiver]; found && due[i].SampleBy != d.SampleBy {
 			due[i].content = due[i].content || d.content
 			continue

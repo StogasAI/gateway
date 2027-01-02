@@ -639,7 +639,8 @@ func scriptedService(t *testing.T, connections int, answer func(fakeStatement) (
 		closeRequestQuery:   db.functionQuery("close_gateway_request", "result", closeRequestArguments),
 		keyConfigQuery:      db.functionQuery("gateway_api_key_config", keyConfigColumns, keyConfigArguments),
 
-		recordExportFailuresQuery: db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
+		exportFailuresQuery:  db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
+		exportSuccessesQuery: db.functionQuery("gateway_record_export_successes", "*", "$1::jsonb"),
 	}
 	t.Cleanup(service.Close)
 	return service
@@ -711,7 +712,7 @@ func servePostgres(conn net.Conn, answer func(fakeStatement) ([]fakeRow, *pgprot
 				break
 			}
 			fields := fakeFields(query)
-			if statement.products == nil && !strings.Contains(query, `"gateway_api_key_config"`) && !strings.Contains(query, `"gateway_record_export_failures"`) {
+			if statement.products == nil && !strings.Contains(query, `"gateway_api_key_config"`) && !strings.Contains(query, `"gateway_record_export_`) {
 				backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("closed")}})
 				backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
 				break

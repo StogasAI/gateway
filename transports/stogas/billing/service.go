@@ -258,7 +258,8 @@ type Service struct {
 	stopAzureTargetQuery       string
 	recordByokCheckQuery       string
 	peersQuery                 string
-	recordExportFailuresQuery  string
+	exportFailuresQuery        string
+	exportSuccessesQuery       string
 	// Each hold records the boot that owns it, so Control can release the
 	// holds of a boot that stopped.
 	nodeID                  string
@@ -335,7 +336,8 @@ func NewService(
 		apiKeyPepperFingerprint: apiKeyPepperFingerprint(apiKeyPepper),
 		byok:                    byok,
 
-		recordExportFailuresQuery: db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
+		exportFailuresQuery:  db.functionQuery("gateway_record_export_failures", "*", "$1::jsonb"),
+		exportSuccessesQuery: db.functionQuery("gateway_record_export_successes", "*", "$1::jsonb"),
 	}
 	if err := db.checkQueries(
 		ctx,
@@ -350,7 +352,8 @@ func NewService(
 		service.stopAzureTargetQuery,
 		service.recordByokCheckQuery,
 		service.peersQuery,
-		service.recordExportFailuresQuery,
+		service.exportFailuresQuery,
+		service.exportSuccessesQuery,
 	); err != nil {
 		db.Close()
 		return nil, err
@@ -785,7 +788,7 @@ func authorizationResultError(result string, waitMS *int64, by RefusedBy, use li
 		}
 		var err error = refusal
 		if by != (RefusedBy{}) {
-			err = policyRefusal(refusal, by, waitMS)
+			err = policyRefusal(refusal, by, use, waitMS)
 		}
 		if waitMS != nil && *waitMS != neverFits {
 			// A reset can be up to 1,000 years away, past the longest Duration.

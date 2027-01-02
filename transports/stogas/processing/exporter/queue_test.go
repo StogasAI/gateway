@@ -1028,7 +1028,7 @@ func TestEveryDeliveryEndsOnce(t *testing.T) {
 				options.Room = 1 << (16 + draw(10))
 				options, held := options.counted()
 				var reported atomic.Int64
-				options.Report = func(_ context.Context, failures []Failure) error {
+				options.Failed = func(_ context.Context, failures []Failure) error {
 					for _, failure := range failures {
 						reported.Add(failure.Records)
 					}

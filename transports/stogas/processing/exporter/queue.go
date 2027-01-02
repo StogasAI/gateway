@@ -22,8 +22,8 @@ const (
 	// attemptBytes is what an attempt takes beside the block that it reads. Go 1.27 measured about 13 KiB for one that
 	// waits for a connection, mostly goroutine stacks.
 	attemptBytes = 20 << 10
-	// rememberedReceivers is how many receivers a gateway knows at least, two for each of 100,000 organizations. One
-	// takes about 20 bytes.
+	// rememberedReceivers is how many receivers a gateway knows at least, and as many hosts, two for each of 100,000
+	// organizations. One takes about 20 bytes.
 	rememberedReceivers = 256 << 10
 )
 
@@ -417,6 +417,9 @@ func (e *Engine) finish(q *queue, b *batch, result attempt) {
 		if e.ctx.Err() != nil {
 			why.name = failedStop
 		}
+	}
+	if result.delivered || !why.ours() {
+		e.note(q.key.organization, q.destination.host, result.delivered && result.rejected <= 0)
 	}
 	for _, en := range b.entries {
 		switch {

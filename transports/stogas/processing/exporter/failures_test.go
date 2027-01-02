@@ -28,19 +28,39 @@ import (
 
 // reports are what an engine reports, each time in a list of its own.
 type reports struct {
-	mu   sync.Mutex
-	each [][]Failure
+	mu        sync.Mutex
+	each      [][]Failure
+	succeeded [][]Success
 }
 
 func reportsOf(options *Options) *reports {
 	r := &reports{}
-	options.Report = func(_ context.Context, failures []Failure) error {
+	options.Failed = func(_ context.Context, failures []Failure) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.each = append(r.each, failures)
 		return nil
 	}
+	options.Succeeded = func(_ context.Context, successes []Success) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.succeeded = append(r.succeeded, successes)
+		return nil
+	}
 	return r
+}
+
+// successes are the hosts of every report since the last call, in a fixed order.
+func (r *reports) successes() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	hosts := []string{}
+	for _, success := range slices.Concat(r.succeeded...) {
+		hosts = append(hosts, success.Organization+" "+success.Host)
+	}
+	slices.Sort(hosts)
+	r.succeeded = nil
+	return hosts
 }
 
 // failures are those of every report in a fixed order, without their times.
@@ -288,9 +308,7 @@ func TestRejectedSpansCountAsFailedRecords(t *testing.T) {
 
 // The report names a host as one name, however the policy writes it, and never one that nobody outside the
 // gateway may read.
-func TestFailuresNameTheHost(t *testing.T) {
-	e := New(context.Background(), testOptions())
-	defer e.Close()
+func TestReportsNameTheHost(t *testing.T) {
 	long := strings.Repeat("a", 300)
 	for _, tc := range []struct {
 		destination exportconfig.Destination
@@ -304,9 +322,8 @@ func TestFailuresNameTheHost(t *testing.T) {
 		{exportconfig.Destination{URL: "https://%ff.example/"}, "\ufffd.example"},
 		{exportconfig.Destination{URL: "https://logs.example/", Private: true}, ""},
 	} {
-		e.fail("organization", &destination{Destination: tc.destination}, reason{webhookclient.FailedStatus, 401}, 1)
-		if got := timeless(e.failures.take()); len(got) != 1 || got[0].Host != tc.host || got[0].Status != 401 {
-			t.Errorf("%s: %+v", tc.destination.URL, got)
+		if host := hostOf(tc.destination); host != tc.host {
+			t.Errorf("%s: %q, want %q", tc.destination.URL, host, tc.host)
 		}
 	}
 }
@@ -324,7 +341,7 @@ func TestFailuresAreReportedOnceAMinute(t *testing.T) {
 		var refuses bool
 		started := time.Now()
 		options := testOptions()
-		options.Report = func(ctx context.Context, failures []Failure) error {
+		options.Failed = func(ctx context.Context, failures []Failure) error {
 			if end, limited := ctx.Deadline(); !limited || time.Until(end) > reportTimeout {
 				t.Errorf("a report may take until %v", end)
 			}
@@ -336,7 +353,7 @@ func TestFailuresAreReportedOnceAMinute(t *testing.T) {
 		}
 		e := New(context.Background(), options)
 		fail := func(organization string, status, records int) {
-			e.fail(organization, &destination{Destination: testConfig("https://logs.example/").Destinations[0]}, reason{webhookclient.FailedStatus, status}, records)
+			e.fail(organization, &destination{host: "logs.example"}, reason{webhookclient.FailedStatus, status}, records)
 		}
 		last := func(count int, want ...Failure) {
 			t.Helper()
@@ -401,13 +418,13 @@ func TestFailuresThatWaitStayBounded(t *testing.T) {
 	e := New(context.Background(), testOptions())
 	defer e.Close()
 	fail := func(organization string, port int) {
-		e.fail(organization, &destination{Destination: exportconfig.Destination{URL: fmt.Sprintf("https://logs.example:%d/", port)}}, reason{webhookclient.FailedStatus, 401}, 1)
+		e.fail(organization, &destination{host: fmt.Sprintf("logs.example:%d", port)}, reason{webhookclient.FailedStatus, 401}, 1)
 	}
 	for port := range 2 * organizationFailures {
 		fail("large", 1024+port)
 	}
 	fail("large", 1024)
-	taken := e.failures.take()
+	taken, _ := e.failures.take()
 	if len(taken) != organizationFailures || e.Diagnostics().Failed != 2*organizationFailures+1 {
 		t.Fatalf("%d kinds of %d failures", len(taken), e.Diagnostics().Failed)
 	}
@@ -423,11 +440,221 @@ func TestFailuresThatWaitStayBounded(t *testing.T) {
 	fail("late", 1024)
 	fail("late", 1025)
 	kinds := map[string]int{}
-	taken = e.failures.take()
+	taken, _ = e.failures.take()
 	for _, failure := range taken {
 		kinds[failure.Organization]++
 	}
 	if len(taken) != gatewayFailures+1 || len(kinds) != organizations+1 || kinds["late"] != 1 {
 		t.Fatalf("%d kinds of %d organizations, %d of the last", len(taken), len(kinds), kinds["late"])
 	}
+}
+
+// A host that gets a record is reported at once after it missed some, and then every ten minutes at most while it
+// works. A new token or path makes another receiver of the same host. Nothing that the gateway itself lacked
+// and no answer that took only some spans says that a host works.
+func TestSuccessesEndWhatAHostMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		broken := map[string]bool{}
+		var mu sync.Mutex
+		server, options := memoryReceiver(func(w http.ResponseWriter, r *http.Request) {
+			io.Copy(io.Discard, r.Body)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case broken[r.Host] || r.Header.Get("Authorization") == "Bearer wrong":
+				w.WriteHeader(http.StatusUnauthorized)
+			case r.URL.Path == "/v1/traces":
+				io.WriteString(w, `{"partialSuccess":{"rejectedSpans":"1"}}`)
+			}
+		})
+		defer server.Close()
+		breaks := func(host string, breaks bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			broken[host] = breaks
+		}
+		reported := reportsOf(&options)
+		e := New(context.Background(), options)
+		defer e.Close()
+		records := 0
+		sends := func(organization string, destinations ...exportconfig.Destination) {
+			records++
+			event := traceEvent()
+			event.RequestID = fmt.Sprint("id", records)
+			e.Start(&exportconfig.Config{Destinations: destinations}, organization, event.RequestID, "", Trace{Model: "gpt-5.6-sol"}).Finish(event.RequestID, "success", event)
+		}
+		is := func(what string, want ...string) {
+			t.Helper()
+			// A report comes a minute after the one before at the latest.
+			time.Sleep(time.Minute + time.Second)
+			if got := reported.successes(); !slices.Equal(got, slices.Concat([]string{}, want)) {
+				t.Errorf("%s: %q, want %q", what, got, want)
+			}
+		}
+		to := func(url string, token ...string) exportconfig.Destination {
+			d := exportconfig.Destination{URL: url}
+			if len(token) > 0 {
+				d.Headers = map[string]string{"Authorization": "Bearer " + token[0]}
+			}
+			return d
+		}
+		logs, secret := to("http://logs.example/in"), to("http://secret.example/in")
+		secret.Private = true
+
+		sends("one", logs)
+		sends("two", logs, to("http://traces.example/"), secret)
+		is("the first records", "one logs.example", "two ", "two logs.example", "two traces.example")
+		sends("one", logs)
+		is("the next one")
+		time.Sleep(successInterval)
+		sends("one", logs)
+		is("ten minutes later", "one logs.example")
+
+		sends("one", to("http://logs.example/in", "wrong"))
+		is("a wrong token")
+		sends("two", logs)
+		is("another organization's record on the same host", "two logs.example")
+		sends("one", to("http://logs.example/in", "right"))
+		is("the right token", "one logs.example")
+		sends("one", to("http://logs.example/in", "wrong"), to("http://logs.example/other"))
+		// The two end in any order. If the success came first, the next record is the first after the failure.
+		time.Sleep(time.Minute + time.Second)
+		reported.successes()
+		sends("one", to("http://logs.example/in", "wrong"))
+		is("a wrong token again")
+		sends("one", to("http://logs.example/other"))
+		is("another path of the host", "one logs.example")
+
+		breaks("secret.example", true)
+		sends("two", secret)
+		is("a private destination that refuses")
+		breaks("secret.example", false)
+		sends("two", secret)
+		is("a private destination that takes records again", "two ")
+
+		traces := exportconfig.Destination{URL: "http://some.example/v1/traces", Format: exportconfig.FormatOTLPGenAI141}
+		sends("one", traces)
+		is("an answer that rejects a span")
+		if got := reported.failures(); !slices.ContainsFunc(got, func(f Failure) bool { return f.Host == "some.example" && f.Reason == failedSpans }) {
+			t.Errorf("the rejected span is not reported: %+v", got)
+		}
+		traces.URL = "http://some.example/takes/all"
+		sends("one", traces)
+		is("an answer that rejects none", "one some.example")
+
+		// A record for which the gateway has no room says nothing about its host.
+		e.mu.Lock()
+		e.room.limit = 0
+		e.mu.Unlock()
+		sends("one", traces)
+		is("no room")
+		e.mu.Lock()
+		e.room.limit = 1 << 30
+		e.mu.Unlock()
+		sends("one", traces)
+		is("room again")
+	})
+}
+
+// The failures come first and the successes after them, and what was not taken comes again, each record once.
+func TestReportsThatNobodyTookComeAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var got []string
+		refused := ""
+		refuse := func(kind string) {
+			mu.Lock()
+			defer mu.Unlock()
+			refused = kind
+		}
+		report := func(kind string, count int64) error {
+			mu.Lock()
+			defer mu.Unlock()
+			if kind == refused {
+				got = append(got, kind+" refused")
+				return errors.New("no database")
+			}
+			got = append(got, fmt.Sprint(kind, " ", count))
+			return nil
+		}
+		options := testOptions()
+		options.Failed = func(_ context.Context, failures []Failure) error { return report("failures", failures[0].Records) }
+		options.Succeeded = func(_ context.Context, successes []Success) error {
+			return report("successes", int64(len(successes)))
+		}
+		e := New(context.Background(), options)
+		is := func(what string, want ...string) {
+			t.Helper()
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %q, want %q", what, got, want)
+			}
+			got = nil
+		}
+		// The first report comes after a second, and each of the others a minute after the one before.
+		wait := 30 * time.Second
+		next := func(what string, want ...string) {
+			t.Helper()
+			time.Sleep(wait)
+			wait = time.Minute
+			is(what, want...)
+		}
+		ends := func(got bool) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if !got {
+				e.fail("one", &destination{host: "logs.example"}, reason{webhookclient.FailedStatus, 401}, 1)
+			}
+			e.note("one", "logs.example", got)
+		}
+		ends(false)
+		ends(true)
+		next("both", "failures 1", "successes 1")
+		refuse("failures")
+		ends(false)
+		ends(true)
+		next("the failures are refused, so the successes wait", "failures refused")
+		refuse("successes")
+		ends(false)
+		next("the successes are refused, which counts no failure again", "failures 2", "successes refused")
+		refuse("")
+		next("and then taken", "successes 1")
+		next("nothing is left")
+		ends(true)
+		e.Close()
+		is("the end", "successes 1")
+	})
+}
+
+// Hosts that work wait for a report within the same bounds as failures, and one past them comes with a later record.
+func TestSuccessesThatWaitStayBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := New(context.Background(), testOptions())
+		defer e.Close()
+		works := func(organization string, port int) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.note(organization, fmt.Sprintf("logs.example:%d", port), true)
+		}
+		waiting := func(what string, want int) {
+			t.Helper()
+			if _, taken := e.failures.take(); len(taken) != want {
+				t.Errorf("%s: %d hosts wait, want %d", what, len(taken), want)
+			}
+		}
+		for port := range 2 * organizationFailures {
+			works("large", port)
+		}
+		works("small", 1)
+		waiting("one organization with too many", organizationFailures+1)
+		for port := range 2 * organizationFailures {
+			works("large", port)
+		}
+		waiting("those that found no room", organizationFailures)
+		for organization := range 2 * gatewayFailures {
+			works(fmt.Sprint(organization), 1)
+		}
+		waiting("all organizations", gatewayFailures)
+	})
 }

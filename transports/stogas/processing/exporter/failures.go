@@ -3,6 +3,7 @@ package exporter
 import (
 	"context"
 	"errors"
+	"hash/maphash"
 	"net/url"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/tidwall/gjson"
 	"google.golang.org/protobuf/encoding/protowire"
 
+	"github.com/maximhq/bifrost/transports/stogas/processing/exporter/exportconfig"
 	"github.com/maximhq/bifrost/transports/stogas/processing/webhook/webhookclient"
 )
 
@@ -92,7 +94,7 @@ func rejectedSpans(answer []byte) int64 {
 // Failure is how many records of an organization a destination did not get for one reason.
 type Failure struct {
 	Organization string `json:"organization"`
-	// Host is the destination's, or empty when it is private or the gateway itself failed.
+	// Host is the destination's (hostOf), or empty when the gateway itself failed.
 	Host string `json:"host"`
 	// Status is that of the answers, or 0 for another reason.
 	Reason  string    `json:"reason"`
@@ -102,14 +104,24 @@ type Failure struct {
 	LastAt  time.Time `json:"last_at"`
 }
 
+// Success is when a host got a record, which ends what it missed before.
+type Success struct {
+	Organization string    `json:"organization"`
+	Host         string    `json:"host"`
+	DeliveredAt  time.Time `json:"delivered_at"`
+}
+
 const (
 	// The first failure is reported soon, for whoever tries a destination that they just set up.
 	reportDelay    = time.Second
 	reportInterval = time.Minute
 	reportTimeout  = 5 * time.Second
+	// A host that works is reported this often, because another gateway may have reported what it missed.
+	successInterval = 10 * time.Minute
 	// Customers choose hosts, and receivers their answers, so the kinds of failures that wait for a report
 	// have a bound for each organization and one for all, below which every organization still gets one. The
-	// counters of Diagnostics hold what is past it.
+	// counters of Diagnostics hold what is past it. Successes have the same bounds, and one past them comes with
+	// the host's next record.
 	organizationFailures = 100
 	gatewayFailures      = 10_000
 	// maxHostBytes is a DNS name's longest form with a port.
@@ -121,13 +133,15 @@ type failureKind struct {
 	reason
 }
 
-// failures are those since the last report.
+// failures are those since the last report, and beside them the successes.
 type failures struct {
 	// some holds a value while there are any.
 	some          chan struct{}
 	mu            sync.Mutex
 	organizations map[string]map[failureKind]*Failure
 	kinds         int
+	successes     map[string]map[string]time.Time // by organization and host
+	hosts         int
 }
 
 func (f *failures) add(failure Failure) {
@@ -156,28 +170,87 @@ func (f *failures) add(failure Failure) {
 	}
 	kept[kind] = &failure
 	f.kinds++
+	f.signal()
+}
+
+// succeed keeps when a host got a record, and reports whether there is room for it.
+func (f *failures) succeed(success Success) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	kept := f.successes[success.Organization]
+	if at, found := kept[success.Host]; found {
+		if success.DeliveredAt.After(at) {
+			kept[success.Host] = success.DeliveredAt
+		}
+		return true
+	}
+	if len(kept) >= organizationFailures || f.hosts >= gatewayFailures {
+		return false
+	}
+	if kept == nil {
+		if f.successes == nil {
+			f.successes = make(map[string]map[string]time.Time)
+		}
+		kept = make(map[string]time.Time)
+		f.successes[success.Organization] = kept
+	}
+	kept[success.Host] = success.DeliveredAt
+	f.hosts++
+	f.signal()
+	return true
+}
+
+func (f *failures) signal() {
 	select {
 	case f.some <- struct{}{}:
 	default:
 	}
 }
 
-// take returns the failures and forgets them.
-func (f *failures) take() []Failure {
+// take returns the failures and the successes, and forgets them.
+func (f *failures) take() ([]Failure, []Success) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	taken := make([]Failure, 0, f.kinds)
+	failed, succeeded := make([]Failure, 0, f.kinds), make([]Success, 0, f.hosts)
 	for _, kept := range f.organizations {
 		for _, failure := range kept {
-			taken = append(taken, *failure)
+			failed = append(failed, *failure)
 		}
 	}
-	f.organizations, f.kinds = nil, 0
+	for organization, kept := range f.successes {
+		for host, at := range kept {
+			succeeded = append(succeeded, Success{organization, host, at})
+		}
+	}
+	f.organizations, f.kinds, f.successes, f.hosts = nil, 0, nil, 0
 	select {
 	case <-f.some:
 	default:
 	}
-	return taken
+	return failed, succeeded
+}
+
+// hostOf is the host by which a report names a destination, as one name however the policy writes it, or
+// empty for a private one.
+func hostOf(d exportconfig.Destination) string {
+	u, err := url.Parse(d.URL)
+	if err != nil || d.Private {
+		return ""
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Host), ":443")
+	return strings.ToValidUTF8(host[:min(len(host), maxHostBytes)], "")
+}
+
+// note keeps whether a host got its last record. The first that it gets after one that it missed is a success to
+// report, and while it works so is one every successInterval. It goes by host, because whoever corrects a token
+// or a path makes another receiver of it. The caller holds e.mu.
+func (e *Engine) note(organization, host string, got bool) {
+	key, now := maphash.Comparable(e.seed, [2]string{organization, host}), time.Now().UTC()
+	if !got {
+		e.succeeded.Put(key, 0)
+	} else if now.Unix()-e.succeeded.Get(key) >= int64(successInterval/time.Second) && e.failures.succeed(Success{organization, host, now}) {
+		e.succeeded.Put(key, now.Unix())
+	}
 }
 
 // fail counts records that a destination, or none in particular, did not get.
@@ -191,32 +264,32 @@ func (e *Engine) fail(organization string, d *destination, why reason, records i
 		e.failed.Add(uint64(records))
 	}
 	now, host := time.Now().UTC(), ""
-	if d != nil && !d.Private && !why.ours() {
-		if u, err := url.Parse(d.URL); err == nil {
-			host = strings.TrimSuffix(strings.ToLower(u.Host), ":443")
-			host = strings.ToValidUTF8(host[:min(len(host), maxHostBytes)], "")
-		}
+	if d != nil && !why.ours() {
+		host = d.host
 	}
 	e.failures.add(Failure{Organization: organization, Host: host, Reason: why.name, Status: why.status, Records: int64(records), FirstAt: now, LastAt: now})
 }
 
-// report hands the failures over, and keeps them for the next time when that fails.
+// report hands over the failures and after them the successes, which say nothing about failures that come later.
+// It keeps for the next time what was not taken.
 func (e *Engine) report() {
-	taken := e.failures.take()
-	if len(taken) == 0 || e.options.Report == nil {
-		return
-	}
+	failed, succeeded := e.failures.take()
 	ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
 	defer cancel()
-	if e.options.Report(ctx, taken) != nil {
-		for _, failure := range taken {
+	refused := len(failed) > 0 && e.options.Failed != nil && e.options.Failed(ctx, failed) != nil
+	if refused {
+		for _, failure := range failed {
 			e.failures.add(failure)
+		}
+	}
+	if len(succeeded) > 0 && e.options.Succeeded != nil && (refused || e.options.Succeeded(ctx, succeeded) != nil) {
+		for _, success := range succeeded {
+			e.failures.succeed(success)
 		}
 	}
 }
 
-// reports hands the failures over until the engine stops, a minute apart at least. Close hands over the
-// last ones.
+// reports hands them over until the engine stops, a minute apart at least. Close hands over the last ones.
 func (e *Engine) reports() {
 	defer close(e.reported)
 	var next time.Time

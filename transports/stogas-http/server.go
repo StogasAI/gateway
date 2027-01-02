@@ -179,17 +179,9 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 		Receivers: webhookclient.Options{Gateway: s.receivers.exports(), Local: localReceivers, UserAgent: userAgent},
 		Trials:    s.receivers.trials(),
 		NewLease:  memory.newExportLease, Room: memory.exportRoom(), RoleCredentials: runtime.AWSRoleCredentials,
-		Report: func(ctx context.Context, failures []exporter.Failure) error {
-			encoded, err := json.Marshal(failures)
-			if err == nil {
-				err = runtime.Billing().RecordExportFailures(ctx, encoded)
-			}
-			if err != nil {
-				slog.Warn("export failures not recorded", "error", err)
-			}
-			return err
-		},
-		Panicked: func() { stogas.RecordPanic("export_panicked") },
+		Failed:    inJSON[exporter.Failure](runtime.Billing().RecordExportFailures),
+		Succeeded: inJSON[exporter.Success](runtime.Billing().RecordExportSuccesses),
+		Panicked:  func() { stogas.RecordPanic("export_panicked") },
 	})
 	s.screening = webhookclient.New(webhookclient.Options{Gateway: s.receivers.questions(), Local: localReceivers, UserAgent: userAgent})
 	if secure != nil {
@@ -201,6 +193,17 @@ func New(ctx context.Context, config stogas.Config) (*Server, error) {
 	memory.reclaim = s.reclaimIdleMemory
 	s.routes()
 	return s, nil
+}
+
+// inJSON is a function that takes a list as its JSON.
+func inJSON[T any](take func(context.Context, json.RawMessage) error) func(context.Context, []T) error {
+	return func(ctx context.Context, list []T) error {
+		encoded, err := json.Marshal(list)
+		if err != nil {
+			return err
+		}
+		return take(ctx, encoded)
+	}
 }
 
 func classifyConfidentialRuntimeInitializationError(err error) error {
