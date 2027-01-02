@@ -154,7 +154,7 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 			if snapshot.conditionalSources == nil {
 				snapshot.conditionalSources = map[string]*sharedPolicySource{}
 			}
-			snapshot.conditionalSources[source.cacheKey], snapshot.memory = source, 0
+			snapshot.conditionalSources[source.cacheKey], snapshot.parts = source, nil
 			source.refs++
 			c.bytes += conditionalReferenceBytes(source)
 			c.trimLocked()
@@ -166,7 +166,7 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 	if err != nil {
 		return nil, err
 	}
-	sections := active.ProcessingSources
+	sections, own := active.ProcessingSources, int64(0)
 	parts := make([]*redaction.Policy, 0, len(sections))
 	for _, processing := range sections {
 		// Only redaction compiles to a matcher.
@@ -186,7 +186,7 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 			if err != nil {
 				return nil, err
 			}
-			parts = append(parts, compiled)
+			parts, own = append(parts, compiled), own+compiled.MemoryBytes()
 			continue
 		}
 		compiled, err := plan.get()
@@ -202,7 +202,7 @@ func (snapshot *KeyConfigSnapshot) ActiveProcessing(config *policy.Config, keys 
 	if err != nil {
 		return nil, err
 	}
-	return &policy.ActiveProcessing{Config: active, Redaction: combined, Export: active.ExportConfig(), Screening: active.ScreeningConfig()}, nil
+	return &policy.ActiveProcessing{Config: active, Redaction: combined, Export: active.ExportConfig(), Screening: active.ScreeningConfig(), OwnBytes: own}, nil
 }
 
 func conditionalReferenceBytes(source *sharedPolicySource) int64 {

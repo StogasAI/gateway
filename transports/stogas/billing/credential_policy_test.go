@@ -17,9 +17,16 @@ import (
 
 func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization string, organizationPolicy json.RawMessage, credentials map[string][]json.RawMessage) *KeyConfigSnapshot {
 	t.Helper()
+	return cacheKeySettings(t, cache, organization, "key", 1, organizationPolicy, credentials, time.Now())
+}
+
+// cacheKeySettings caches the settings of a key as PostgreSQL sends them, with one revision for the
+// policies of its organization and of its credentials.
+func cacheKeySettings(t testing.TB, cache *keyConfigCache, organization, key string, revision int, organizationPolicy json.RawMessage, credentials map[string][]json.RawMessage, now time.Time) *KeyConfigSnapshot {
+	t.Helper()
 	records := []policySourceRecord{
-		{Scope: policy.OrganizationScope, ID: organization, Revision: 1, Source: organizationPolicy},
-		{Scope: policy.KeyScope, ID: "key", Revision: 1, Source: json.RawMessage(`null`)},
+		{Scope: policy.OrganizationScope, ID: organization, Revision: revision, Source: organizationPolicy},
+		{Scope: policy.KeyScope, ID: key, Revision: 1, Source: json.RawMessage(`null`)},
 	}
 	sources, err := cache.acquireSourceDelta(records, policySourcePins{})
 	if err != nil {
@@ -37,12 +44,12 @@ func credentialPolicySnapshot(t testing.TB, cache *keyConfigCache, organization 
 		for index, source := range sources {
 			id := fmt.Sprintf("credential-%s-%d", provider, index)
 			selections[provider] = append(selections[provider], CredentialSelection{Mode: "stored", ID: id, Credential: &CachedCredential{ID: id, OrganizationID: organization, Provider: provider, Kind: "stored", Enabled: true, EncryptedSecret: "ciphertext", Policy: credentialPolicyRecord{
-				policySourceRecord: policySourceRecord{PolicyVersion: PolicyVersion{Scope: policy.CredentialScope, ID: id, Revision: 1}, Source: source}, Enabled: true,
+				policySourceRecord: policySourceRecord{PolicyVersion: PolicyVersion{Scope: policy.CredentialScope, ID: id, Revision: revision}, Source: source}, Enabled: true,
 			}}})
 		}
 	}
 
-	return cache.put("key", &KeyConfigSnapshot{Config: config, Digest: policy.ChainDigest(values), Versions: &versions, sourceRefs: sources, Claims: &APIKeyClaims{OrganizationID: organization, KeyID: "key"}, CredentialsGeneration: 1, Credentials: selections}, time.Now())
+	return cache.put(key, &KeyConfigSnapshot{Config: config, Digest: policy.ChainDigest(values), Versions: &versions, sourceRefs: sources, Claims: &APIKeyClaims{OrganizationID: organization, KeyID: key}, CredentialsGeneration: 1, Credentials: selections}, now)
 }
 
 func TestCredentialPolicyCacheIsolationAndEviction(t *testing.T) {
@@ -346,19 +353,31 @@ func TestDifferentCredentialIdentitiesShareOnePolicyDocument(t *testing.T) {
 	if len(cache.credentialSources) != 1 {
 		t.Fatal("equal credential policies were not shared")
 	}
-	if snapshot.MemoryBytes()+int64(len("key")) != cache.bytes {
+	// The index of policies serves every key, so no request pays for it.
+	index := int64(0)
+	for owner := range cache.sourceOwners {
+		index += sourceOwnerBytes(owner)
+	}
+	if partsBytes(snapshot)+int64(len("key"))+index != cache.bytes {
 		t.Fatal("request memory accounting lost or duplicated shared credential content")
 	}
 	cache.remove("key")
 	if cache.bytes != 0 || len(cache.credentialSources) != 0 {
 		t.Fatal("shared document survived its final credential")
 	}
-	if snapshot.MemoryBytes() == 0 {
+	if partsBytes(snapshot) == 0 {
 		t.Fatal("cache eviction hid memory retained by an active request")
 	}
 }
 
-// A key keeps what MemoryBytes found, because each request asks, and measures it again once a policy
+func partsBytes(snapshot *KeyConfigSnapshot) (bytes int64) {
+	for _, part := range snapshot.Parts() {
+		bytes += part.Bytes
+	}
+	return bytes
+}
+
+// A key keeps what Parts found, because each request asks, and measures it again once a policy
 // joins the key, a dictionary is built or a request opens an encrypted section.
 func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 	raw, organization, key := encryptedPolicyFixture(t)
@@ -372,12 +391,12 @@ func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 	last := int64(0)
 	grew := func(step string) {
 		t.Helper()
-		kept := snapshot.MemoryBytes()
-		if kept != snapshot.MemoryBytes() || kept <= last {
+		kept := partsBytes(snapshot)
+		if first, again := snapshot.Parts(), snapshot.Parts(); &first[0] != &again[0] || kept <= last {
 			t.Fatalf("%s: %d bytes after %d", step, kept, last)
 		}
-		snapshot.memory = 0
-		if measured := snapshot.MemoryBytes(); measured != kept {
+		snapshot.parts = nil
+		if measured := partsBytes(snapshot); measured != kept {
 			t.Fatalf("%s: the key kept %d bytes and holds %d", step, kept, measured)
 		}
 		last = kept
@@ -405,6 +424,54 @@ func TestKeyMemoryFollowsWhatTheKeyHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	grew("a dictionary")
+}
+
+// A request pays for the matcher of its own policy, because no cache keeps one and no other request shares it.
+// The policies that its organization saved add nothing to that.
+func TestARequestReportsWhatItsOwnPolicyCompilesTo(t *testing.T) {
+	var cache keyConfigCache
+	defer cache.close()
+	names := func(count int) string {
+		values := make([]string, count)
+		for i := range values {
+			values[i] = fmt.Sprintf(`"PRIVATE_NAME_%d"`, i)
+		}
+		return `"redaction":{"literals":[{"values":[` + strings.Join(values, ",") + `]}]}`
+	}
+	snapshot := credentialPolicySnapshot(t, &cache, "org", json.RawMessage(`{`+names(100)+`,"delegation":{"requests":{"allow":["redaction","input"]}}}`), nil)
+	own := func(raw string) int64 {
+		t.Helper()
+		config := snapshot.Config
+		if raw != "" {
+			request, err := policy.CompileRequest([]byte(raw), "org", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if config, err = policy.ApplyRequest(config, request); err != nil {
+				t.Fatal(err)
+			}
+		}
+		active, err := config.Activate(conditionalPolicyValues{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		processing, err := snapshot.ActiveProcessing(active, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return processing.OwnBytes
+	}
+	if saved, unrelated := own(""), own(`{"input":{"asciiOnly":true}}`); saved != 0 || unrelated != 0 {
+		t.Fatalf("saved policies cost the request %d bytes, and a policy without a redaction %d", saved, unrelated)
+	}
+	cached := cache.bytes
+	small, large := own(`{`+names(1)+`}`), own(`{`+names(400)+`}`)
+	if small <= 0 || large < 10*small || own(`{`+names(400)+`}`) != large {
+		t.Fatalf("one name costs %d bytes and 400 names %d", small, large)
+	}
+	if cache.bytes != cached {
+		t.Fatal("the cache kept the policy of a request")
+	}
 }
 
 // A request's credentials can each bring a policy near the size of one

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
 // memoryShare keeps one organization from holding the request memory that the
@@ -59,6 +61,88 @@ type memoryOwner struct {
 	held atomic.Int64
 	// leases counts the leases that count for the owner, under memoryShare.mu.
 	leases int
+	// parts are what the saved policies of its requests keep in memory, by the part that they point to.
+	partsMu sync.Mutex
+	parts   map[any]*heldPart
+}
+
+// heldPart is a part of an organization's policies that some of its requests hold.
+type heldPart struct {
+	cost     int64
+	requests int
+}
+
+// holdPolicies charges the lease's organization for what the policies of its request keep in memory, until the
+// request ends. All requests of an organization share one dictionary, so each part costs once, however many of
+// them hold it. The cache can let go of a part that they still need, so its own budget does not cover them.
+func (l *requestMemoryLease) holdPolicies(parts []billing.PolicyPart) error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.released.Load() {
+		return errRequestMemoryCapacity
+	}
+	// A request asks again after each step that can load more of its policies.
+	o := l.owner
+	if o == nil || len(parts) == len(l.parts) && (len(parts) == 0 || &parts[0] == &l.parts[0]) {
+		return nil
+	}
+	o.partsMu.Lock()
+	if missing := o.missing(parts); missing > 0 {
+		if err := l.admit(missing, l.holding.prepared); err != nil {
+			o.partsMu.Unlock()
+			return err
+		}
+	}
+	for _, part := range parts {
+		held := o.parts[part.Of]
+		if held == nil {
+			if o.parts == nil {
+				o.parts = make(map[any]*heldPart)
+			}
+			held = &heldPart{}
+			o.parts[part.Of] = held
+		}
+		held.cost = max(held.cost, heldByteCost*part.Bytes)
+		held.requests++
+	}
+	o.partsMu.Unlock()
+	l.dropPolicies()
+	l.parts = parts
+	return nil
+}
+
+// missing is what parts cost beyond those that the organization's requests hold. Callers hold o.partsMu.
+func (o *memoryOwner) missing(parts []billing.PolicyPart) (cost int64) {
+	for _, part := range parts {
+		needs := heldByteCost * part.Bytes
+		if held := o.parts[part.Of]; held != nil {
+			needs = max(0, needs-held.cost)
+		}
+		cost += needs
+	}
+	return cost
+}
+
+// dropPolicies gives back the parts that no other request of the organization holds. Callers hold l.mu.
+func (l *requestMemoryLease) dropPolicies() {
+	if len(l.parts) == 0 {
+		return
+	}
+	o, freed := l.owner, int64(0)
+	o.partsMu.Lock()
+	for _, part := range l.parts {
+		held := o.parts[part.Of]
+		if held.requests--; held.requests == 0 {
+			freed += held.cost
+			delete(o.parts, part.Of)
+		}
+	}
+	o.partsMu.Unlock()
+	l.parts = nil
+	l.give(l.class, freed)
 }
 
 func (o *memoryOwner) add(bytes int64) {

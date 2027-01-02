@@ -764,10 +764,9 @@ func (s *KeyConfigSnapshot) selectionPolicy(selection CredentialSelection, now t
 	if previous := s.credentialPolicies[selection.ID]; previous != nil {
 		return previous, nil
 	}
-	s.credentialPolicies[selection.ID], s.memory = compiled, 0
+	s.credentialPolicies[selection.ID], s.parts = compiled, nil
 	if s.retained {
-		c.retainPolicyLocked(compiled)
-		c.indexSourcesLocked(s.Claims, compiled)
+		c.retainPolicyLocked(s.Claims, compiled)
 		c.trimLocked()
 	} else {
 		// A request may finish preparation after its key was evicted. Retain

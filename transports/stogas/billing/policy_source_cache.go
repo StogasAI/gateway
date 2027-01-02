@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"iter"
 	"reflect"
 	"slices"
 	"strconv"
@@ -23,15 +24,19 @@ type sharedPolicySource struct {
 	otherPlans []*sharedRedactionPlan
 	bytes      int64
 	refs       int
-	owners     map[policySourceOwner]struct{}
 }
 
 type policySourceOwner struct {
 	organization, identity string
 }
+
+// ownedPolicySource is the newest source of a policy that cached settings apply, and holders is how many
+// of them do. Most organizations share the source of an empty policy, so a list of its owners that stayed
+// until the source itself goes would grow with every organization that ever sent a request.
 type ownedPolicySource struct {
 	source   *sharedPolicySource
 	revision int
+	holders  int
 }
 type policySourcePins struct {
 	sources []*sharedPolicySource
@@ -39,39 +44,56 @@ type policySourcePins struct {
 	byID    map[string]*sharedPolicySource
 }
 
+// owned yields the policies of a key's settings that the index names, and their places among the sources.
+func (snapshot *PolicySnapshot) owned(claims *APIKeyClaims) iter.Seq2[policySourceOwner, int] {
+	return func(yield func(policySourceOwner, int) bool) {
+		if claims == nil || snapshot.Versions == nil || len(snapshot.sourceRefs) != len(*snapshot.Versions) {
+			return
+		}
+		for i, version := range *snapshot.Versions {
+			if snapshot.sourceRefs[i] != nil && version.ID != "" && version.Revision > 0 &&
+				!yield(policySourceOwner{claims.OrganizationID, version.identity()}, i) {
+				return
+			}
+		}
+	}
+}
+
 // Owner indexes only identify reusable content. Every reference must be
 // confirmed by PostgreSQL before it becomes part of a request snapshot.
 func (c *keyConfigCache) indexSourcesLocked(claims *APIKeyClaims, snapshot *PolicySnapshot) {
-	if claims == nil || snapshot.Versions == nil || len(snapshot.sourceRefs) != len(*snapshot.Versions) {
-		return
-	}
-	for i, version := range *snapshot.Versions {
-		source := snapshot.sourceRefs[i]
-		if source == nil || version.ID == "" || version.Revision < 1 {
-			continue
-		}
-		owner := policySourceOwner{claims.OrganizationID, version.identity()}
-		previous, exists := c.sourceOwners[owner]
-		if exists && previous.revision > version.Revision {
-			continue
-		}
-		if exists && previous.source != source {
-			delete(previous.source.owners, owner)
-			previous.source.bytes -= sourceOwnerBytes(owner)
-			c.bytes -= sourceOwnerBytes(owner)
-		}
-		if c.sourceOwners == nil {
-			c.sourceOwners = map[policySourceOwner]ownedPolicySource{}
-		}
-		c.sourceOwners[owner] = ownedPolicySource{source, version.Revision}
-		if _, exists := source.owners[owner]; !exists {
-			if source.owners == nil {
-				source.owners = map[policySourceOwner]struct{}{}
+	for owner, i := range snapshot.owned(claims) {
+		source, revision := snapshot.sourceRefs[i], (*snapshot.Versions)[i].Revision
+		entry := c.sourceOwners[owner]
+		if entry == nil {
+			if c.sourceOwners == nil {
+				c.sourceOwners = map[policySourceOwner]*ownedPolicySource{}
 			}
-			source.owners[owner] = struct{}{}
-			source.bytes += sourceOwnerBytes(owner)
+			entry = &ownedPolicySource{}
+			c.sourceOwners[owner] = entry
 			c.bytes += sourceOwnerBytes(owner)
 		}
+		entry.holders++
+		if revision >= entry.revision {
+			source.refs++
+			c.releaseSourceLocked(entry.source)
+			entry.source, entry.revision = source, revision
+		}
+	}
+}
+
+// unindexSourcesLocked forgets the policies that no other cached settings apply.
+func (c *keyConfigCache) unindexSourcesLocked(claims *APIKeyClaims, snapshot *PolicySnapshot) {
+	for owner := range snapshot.owned(claims) {
+		entry := c.sourceOwners[owner]
+		if entry.holders--; entry.holders == 0 {
+			delete(c.sourceOwners, owner)
+			c.bytes -= sourceOwnerBytes(owner)
+			c.releaseSourceLocked(entry.source)
+		}
+	}
+	if len(c.sourceOwners) == 0 {
+		c.sourceOwners = nil
 	}
 }
 
@@ -304,12 +326,6 @@ func (c *keyConfigCache) releaseSourceLocked(source *sharedPolicySource) {
 	}
 	source.refs--
 	if source.refs == 0 {
-		for owner := range source.owners {
-			delete(c.sourceOwners, owner)
-		}
-		if len(c.sourceOwners) == 0 {
-			c.sourceOwners = nil
-		}
 		delete(c.sources, source.cacheKey)
 		c.bytes -= source.bytes
 		c.releasePlanLocked(source.plan)

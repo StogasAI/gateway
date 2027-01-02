@@ -11,6 +11,7 @@ import (
 
 	openaiprovider "github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
 // What a request takes of the budget. TestRequestPreparationFitsItsMemoryCharges measures the live
@@ -112,6 +113,8 @@ type requestMemoryLease struct {
 	// owner is the organization whose request the lease serves, once the
 	// request names one. Only a request's own lease has one.
 	owner *memoryOwner
+	// parts are what the saved policies of the request keep in memory (holdPolicies).
+	parts []billing.PolicyPart
 }
 
 // requestHolding is what a request costs, by what it needs the memory for.
@@ -125,6 +128,8 @@ type requestHolding struct {
 	awaited, reply int64
 	// screened is the cost of the questions to screening services, and of the reply that they are about.
 	screened int64
+	// compiled is the cost of what the request's own policy compiled to, which no other request shares.
+	compiled int64
 	// values is the cost of the JSON values of its body, which each preparation decodes.
 	values int64
 	// prepared is set once a provider body was ready.
@@ -135,7 +140,7 @@ type requestHolding struct {
 func (h requestHolding) forReply() int64 { return max(h.awaited, h.reply) }
 
 func (h requestHolding) weight() int64 {
-	return max(minimumRequestWeightBytes, h.held+h.preparing+h.screened+h.forReply())
+	return max(minimumRequestWeightBytes, h.held+h.preparing+h.screened+h.compiled+h.forReply())
 }
 
 type requestMemoryDiagnostics struct {
@@ -349,6 +354,11 @@ func (l *requestMemoryLease) prepare(body, beside int) error {
 	})
 }
 
+// compile charges bytes that the request's own policy compiled to for a pair, which its reply needs too.
+func (l *requestMemoryLease) compile(bytes int64) error {
+	return l.update(func(h *requestHolding) { h.compiled += heldByteCost * bytes })
+}
+
 // hold ends a preparation. From then on the request costs what it keeps and what its reply takes,
 // and nothing but a full guest refuses it more. The preparation's charge covers both. A request that
 // is almost only tools can keep more than that, and a full guest leaves it with that charge.
@@ -534,6 +544,7 @@ func (l *requestMemoryLease) attach(o *memoryOwner) {
 		return
 	}
 	if previous := l.owner; previous != nil {
+		l.dropPolicies()
 		previous.add(-l.weight)
 		l.admission.detach(previous)
 	}
@@ -575,6 +586,7 @@ func (l *requestMemoryLease) reclaim() int64 {
 		return 0
 	}
 	l.give(l.class, freed)
+	l.dropPolicies()
 	l.settle()
 	return freed
 }

@@ -86,7 +86,7 @@ func (s *Server) dryRun(ctx *requestContext, run *providerRun, first *catalog.Re
 		if run.share.resume() != nil {
 			break
 		}
-		err := run.accountPolicyMemory()
+		err := run.holdPolicies()
 		if err == nil && separator != "" {
 			if refusal := s.runtime.Billing().AdmitPreparation(run.credential.Claims, run.credential.Token); refusal != nil {
 				err = billingFailure{refusal}

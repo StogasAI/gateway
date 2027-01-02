@@ -35,8 +35,6 @@ type providerRun struct {
 	plan                *catalog.ResolvedRequest
 	credential          apiCredential
 	keyConfig           *billing.KeyConfigSnapshot
-	policyMemory        *requestMemoryLease
-	policyBytes         int64
 	planBytes           int // the request that the plan keeps for later pairs
 	prepared            *billing.PreparedCredential
 	bodyBytes           int
@@ -328,7 +326,7 @@ func (r *providerRun) advance(failure error, cause catalog.FailureCause) bool {
 			resolution, err = r.plan.NextPair(failure, cause)
 		}
 		if err == nil {
-			err = r.accountPolicyMemory()
+			err = r.holdPolicies()
 		}
 		if err == nil {
 			err = r.bind(resolution)
@@ -380,17 +378,8 @@ func failureCause(failure *schemas.BifrostError) catalog.FailureCause {
 	return catalog.DeploymentFailure
 }
 
-// accountPolicyMemory charges the policy content that resolving pairs loaded.
-func (r *providerRun) accountPolicyMemory() error {
-	bytes := r.keyConfig.MemoryBytes()
-	if grown := bytes - r.policyBytes; grown > 0 {
-		if !r.policyMemory.grow(int(grown)) {
-			return errRequestMemoryCapacity
-		}
-		r.policyBytes = bytes
-	}
-	return nil
-}
+// holdPolicies charges for the policies that resolving pairs loaded.
+func (r *providerRun) holdPolicies() error { return r.client.memory.holdPolicies(r.keyConfig.Parts()) }
 
 // stopsRequest reports a failure before a provider call that no other pair
 // avoids. Billing refusals of one pair, catalog checks and request preparation
@@ -475,7 +464,6 @@ func (r *providerRun) releasePlan() {
 	r.credential.EncryptionKeys.Clear()
 	r.prepared.Clear()
 	r.prepared = nil
-	r.policyMemory.release()
 }
 
 // abandon drops a run that holds nothing and called no provider, as if the

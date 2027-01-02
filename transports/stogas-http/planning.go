@@ -43,7 +43,7 @@ func routingInput(config *billing.KeyConfigSnapshot, now time.Time) catalog.Requ
 
 // admit refuses a request that the key's policy does not let in, whatever it asks for.
 func (r *providerRun) admit(arrival policy.Arrival) error {
-	if err := r.accountPolicyMemory(); err != nil {
+	if err := r.holdPolicies(); err != nil {
 		return err
 	}
 	return refuseArrival(r.keyConfig, arrival, r.startedAt)
@@ -110,7 +110,7 @@ func (r *providerRun) resolve(fields map[string]json.RawMessage, arrival policy.
 	}
 	first, err := catalog.ResolveRequest(input)
 	if err == nil {
-		err = r.accountPolicyMemory()
+		err = r.holdPolicies()
 	}
 	return first, planned.logRoots(err)
 }
@@ -178,11 +178,14 @@ func (p *planning) credentialPolicy(provider schemas.ModelProvider, index int) (
 	return catalog.RequestPolicy{
 		Config: selected.Config, Versions: selected.Versions,
 		LoadActiveProcessing: func(config *policy.Config) (*policy.ActiveProcessing, error) {
-			compiled, err := run.keyConfig.ActiveProcessing(config, run.credential.EncryptionKeys)
+			active, err := run.keyConfig.ActiveProcessing(config, run.credential.EncryptionKeys)
 			if err != nil {
 				return nil, publicCatalogError(err)
 			}
-			return compiled, nil
+			if err := run.client.memory.compile(active.OwnBytes); err != nil {
+				return nil, catalog.NoCapacity(err)
+			}
+			return active, nil
 		},
 	}, nil
 }

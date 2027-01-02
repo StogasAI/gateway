@@ -22,6 +22,8 @@ type ActiveProcessing struct {
 	Redaction *redaction.Policy
 	Export    *exportconfig.Config
 	Screening *screeningconfig.Config
+	// OwnBytes is the memory of what only this request compiled, which is its own policy.
+	OwnBytes int64
 }
 
 // processingParts are the processing sections that apply: those that a chain composed, or the

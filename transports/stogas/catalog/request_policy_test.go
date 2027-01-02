@@ -1197,10 +1197,21 @@ func TestLocalPairFailuresUseTheirSlots(t *testing.T) {
 		t.Fatalf("a fourth pair or the wrong first error: %+v %v", last, err)
 	}
 
-	// Every pair needs the same memory, so a failed reservation stops the walk.
+	// Every pair needs the same memory, so a failed reservation stops the walk, for the body as for what a
+	// policy compiles to.
 	capacity, reserved := errors.New("memory unavailable"), 0
 	if _, err := ResolveRequest(input(func(int, int) error { reserved++; return capacity })); !errors.Is(err, capacity) || reserved != 1 {
 		t.Fatalf("reservations=%d error=%v", reserved, err)
+	}
+	compiled, full := 0, input(nil)
+	full.CredentialPolicy = func(schemas.ModelProvider, int) (RequestPolicy, error) {
+		return RequestPolicy{Config: open, LoadActiveProcessing: func(*policy.Config) (*policy.ActiveProcessing, error) {
+			compiled++
+			return nil, NoCapacity(capacity)
+		}}, nil
+	}
+	if _, err := ResolveRequest(full); !errors.Is(err, capacity) || compiled != 1 {
+		t.Fatalf("compiled %d policies, error=%v", compiled, err)
 	}
 }
 

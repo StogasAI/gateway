@@ -113,8 +113,7 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, startedA
 	}
 	run := &providerRun{
 		server: s, client: ctx, credential: credential, keyConfig: keyConfig, share: ctx.share,
-		policyMemory: s.memory.newLease(requestLifetimeMemory),
-		bodyBytes:    len(ctx.body), startedAt: startedAt,
+		bodyBytes: len(ctx.body), startedAt: startedAt,
 	}
 	refuse := func(err error) (*providerRun, *refusedRun) {
 		run.releasePlan()

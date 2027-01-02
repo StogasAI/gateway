@@ -40,7 +40,7 @@ type keyConfigCache struct {
 	entries           map[string]*list.Element
 	policies          map[string]*sharedKeyPolicy
 	sources           map[string]*sharedPolicySource
-	sourceOwners      map[policySourceOwner]ownedPolicySource
+	sourceOwners      map[policySourceOwner]*ownedPolicySource
 	sourceFlights     singleflight.Group
 	plans             map[[64]byte]*sharedRedactionPlan
 	credentials       map[[64]byte]*sharedCredential
@@ -126,7 +126,7 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 	copy.owner, copy.retained = c, false
 	copy.credentialRefs = nil
 	copy.conditionalSources = nil
-	copy.memory = 0
+	copy.parts = nil
 	copy.Credentials = make(map[string][]CredentialSelection, len(snapshot.Credentials))
 	copy.index = indexCredentials(copy.Credentials)
 	contents := make(map[string]sharedCredential, len(snapshot.Credentials))
@@ -171,8 +171,7 @@ func (c *keyConfigCache) put(key string, snapshot *KeyConfigSnapshot, now time.T
 	if c.entries == nil {
 		c.entries = make(map[string]*list.Element)
 	}
-	c.retainPolicyLocked(&snapshot.PolicySnapshot)
-	c.indexSourcesLocked(snapshot.Claims, &snapshot.PolicySnapshot)
+	c.retainPolicyLocked(snapshot.Claims, &snapshot.PolicySnapshot)
 	snapshot.retained = true
 
 	for provider, selections := range snapshot.Credentials {
@@ -248,7 +247,7 @@ func selectionBytes(selection CredentialSelection) int64 {
 	return bytes
 }
 
-func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
+func (c *keyConfigCache) retainPolicyLocked(claims *APIKeyClaims, snapshot *PolicySnapshot) {
 	if snapshot.Config != nil {
 		if c.policies == nil {
 			c.policies = make(map[string]*sharedKeyPolicy)
@@ -278,6 +277,7 @@ func (c *keyConfigCache) retainPolicyLocked(snapshot *PolicySnapshot) {
 			source.refs++
 		}
 	}
+	c.indexSourcesLocked(claims, snapshot)
 	c.bytes += policyReferenceBytes(snapshot)
 }
 
@@ -345,9 +345,9 @@ func (c *keyConfigCache) removeLocked(element *list.Element) {
 	entry := element.Value.(keyConfigCacheEntry)
 	c.bytes -= entry.weight
 	entry.snapshot.retained = false
-	c.releasePolicyLocked(&entry.snapshot.PolicySnapshot)
+	c.releasePolicyLocked(entry.snapshot.Claims, &entry.snapshot.PolicySnapshot)
 	for _, variant := range entry.snapshot.credentialPolicies {
-		c.releasePolicyLocked(variant)
+		c.releasePolicyLocked(entry.snapshot.Claims, variant)
 	}
 	for _, source := range entry.snapshot.conditionalSources {
 		c.bytes -= conditionalReferenceBytes(source)
@@ -381,8 +381,9 @@ func (c *keyConfigCache) removeLocked(element *list.Element) {
 	}
 }
 
-func (c *keyConfigCache) releasePolicyLocked(snapshot *PolicySnapshot) {
+func (c *keyConfigCache) releasePolicyLocked(claims *APIKeyClaims, snapshot *PolicySnapshot) {
 	c.bytes -= policyReferenceBytes(snapshot)
+	c.unindexSourcesLocked(claims, snapshot)
 	if shared := snapshot.shared; shared != nil {
 		shared.refs--
 		if shared.refs == 0 {
@@ -398,25 +399,32 @@ func (c *keyConfigCache) releasePolicyLocked(snapshot *PolicySnapshot) {
 	}
 }
 
-// MemoryBytes includes objects this request can retain after cache eviction.
-// Sharing counts once within a snapshot; admission may conservatively charge
-// concurrent requests for the same objects until their holds finish.
-func (s *KeyConfigSnapshot) MemoryBytes() int64 {
+// PolicyPart is something that a key's settings keep in memory. Keys and requests share most parts.
+type PolicyPart struct {
+	// Of points to the part, so it is the same wherever the part is.
+	Of    any
+	Bytes int64
+}
+
+// Parts are what a request of the key keeps in memory, also when the cache lets go of it meanwhile. The
+// caller only reads them.
+func (s *KeyConfigSnapshot) Parts() []PolicyPart {
 	if s == nil || s.owner == nil {
-		return 0
+		return nil
 	}
 	s.owner.mu.Lock()
 	defer s.owner.mu.Unlock()
 	// Each request asks, under a lock that every key shares, and a key can hold many credentials.
-	if s.memory > 0 && s.memoryBuilds == s.owner.planStats.Builds {
-		return s.memory
+	if s.parts != nil && s.partsBuilds == s.owner.planStats.Builds {
+		return s.parts
 	}
 	total := int64(keyConfigEntryBytes)
 	seen := make(map[any]bool)
+	parts := make([]PolicyPart, 1, 8)
 	add := func(identity any, bytes int64) {
 		if !seen[identity] {
 			seen[identity] = true
-			total += bytes
+			parts = append(parts, PolicyPart{identity, bytes})
 		}
 	}
 	addPlan := func(plan *sharedRedactionPlan) {
@@ -467,8 +475,10 @@ func (s *KeyConfigSnapshot) MemoryBytes() int64 {
 		addSource(source)
 		total += conditionalReferenceBytes(source)
 	}
-	s.memory, s.memoryBuilds = total, s.owner.planStats.Builds
-	return total
+	// What no other key shares.
+	parts[0] = PolicyPart{s, total}
+	s.parts, s.partsBuilds = parts, s.owner.planStats.Builds
+	return parts
 }
 
 func (c *keyConfigCache) releasePlanLocked(plan *sharedRedactionPlan) {

@@ -101,13 +101,21 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	costs("the plan and a provider body", 16*mib+usualReplyCost, 0, usualReplyCost)
 	lease.hold(10 * mib)
 	costs("a provider body", 10*mib+usualReplyCost, 0, usualReplyCost)
+	// What the request's own policy compiles to for a pair stays, because the reply meets the same policy.
+	step(lease.compile(mib))
+	costs("its own policy", 12*mib+usualReplyCost, 0, usualReplyCost)
+	if err := lease.compile(requestMemoryBudgetBytes); !errors.Is(err, errRequestMemoryCapacity) {
+		t.Fatalf("a policy beyond the budget: %v", err)
+	}
+	costs("a refused policy", 12*mib+usualReplyCost, 0, usualReplyCost)
 	step(lease.prepare(4<<20, 0))
-	costs("the next pair", 42*mib+usualReplyCost+structure, 32*mib+structure, usualReplyCost)
+	step(lease.compile(mib))
+	costs("the next pair", 46*mib+usualReplyCost+structure, 32*mib+structure, usualReplyCost)
 	// What stays can cost more than the preparation did, as far as the budget has room for it.
 	lease.hold(100 * mib)
-	costs("a request that keeps much", 100*mib, 0, 0)
+	costs("a request that keeps much", 104*mib, 0, 0)
 	lease.hold(1 << 40)
-	costs("a request that keeps too much", 100*mib, 0, 0)
+	costs("a request that keeps too much", 104*mib, 0, 0)
 	step(lease.prepare(4<<20, 0))
 	lease.hold(10 * mib)
 
@@ -115,12 +123,12 @@ func TestARequestCostsWhatItHolds(t *testing.T) {
 	if !lease.ReserveResponse(10<<10, 10) {
 		t.Fatal("a usual reply was refused")
 	}
-	costs("a usual reply", 10*mib+usualReplyCost, 0, usualReplyCost)
+	costs("a usual reply", 14*mib+usualReplyCost, 0, usualReplyCost)
 	if !lease.ReserveResponse(1<<20, values) {
 		t.Fatal("a long reply was refused")
 	}
 	reply := replyByteCost*(1<<20+10<<10) + (values+10)*requestJSONValueBytes
-	costs("a long reply", 10*mib+reply, 0, reply)
+	costs("a long reply", 14*mib+reply, 0, reply)
 
 	release, ok := lease.retain(100)
 	if !ok {

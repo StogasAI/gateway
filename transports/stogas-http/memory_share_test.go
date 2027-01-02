@@ -1,6 +1,7 @@
 package stogashttp
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -207,10 +208,146 @@ func TestMemoryShareCountsWhatTheRequestHolds(t *testing.T) {
 	}
 }
 
-// Concurrent requests of several organizations, with streams and retained
-// bytes that end in any order, leave no count behind.
+// Requests of an organization share what its policies keep in memory, so each part costs the organization once,
+// from the first request that holds it until the last one ends. Another organization pays for itself.
+func TestAnOrganizationPaysOnceForItsPolicies(t *testing.T) {
+	admission := &requestMemoryAdmission{budget: requestMemoryBudgetBytes}
+	requests := map[string]int64{}
+	start := func(org string) *requestMemoryLease {
+		t.Helper()
+		lease, ok := admission.acquire(0)
+		if !ok || !admission.admitOrganization(org, lease) {
+			t.Fatal("refused")
+		}
+		requests[org]++
+		return lease
+	}
+	end := func(org string, lease *requestMemoryLease) {
+		lease.release()
+		requests[org]--
+	}
+	hold := func(lease *requestMemoryLease, parts []billing.PolicyPart) {
+		t.Helper()
+		if err := lease.holdPolicies(parts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// costs checks what the policies of each organization cost beside its requests.
+	costs := func(step string, want map[string]int64) {
+		t.Helper()
+		total := int64(0)
+		for org, policies := range want {
+			held := policies*heldByteCost + requests[org]*minimumRequestWeightBytes
+			if owner := admission.share.owners[org]; owner == nil || owner.held.Load() != held {
+				t.Fatalf("%s: %q holds %+v, want %d", step, org, owner, held)
+			}
+			total += held
+		}
+		if reserved := admission.reserved.Load(); reserved != total || len(admission.share.owners) != len(want) {
+			t.Fatalf("%s: %d bytes for %d organizations, want %d for %d", step, reserved, len(admission.share.owners), total, len(want))
+		}
+	}
+	const dictionary = 1 << 20
+	part := func(of *string, bytes int64) billing.PolicyPart { return billing.PolicyPart{Of: of, Bytes: bytes} }
+	firstKey, secondKey, shared, late := new(string), new(string), new(string), new(string)
+	settings := []billing.PolicyPart{part(firstKey, 1000), part(shared, dictionary)}
+
+	one, two, three, foreign := start("a"), start("a"), start("a"), start("b")
+	costs("before any policy", map[string]int64{"a": 0, "b": 0})
+	hold(one, settings)
+	costs("the first request", map[string]int64{"a": 1000 + dictionary, "b": 0})
+	hold(two, settings)
+	hold(one, settings)
+	costs("another request of the key", map[string]int64{"a": 1000 + dictionary, "b": 0})
+	hold(three, []billing.PolicyPart{part(secondKey, 500), part(shared, dictionary)})
+	costs("a request of another key", map[string]int64{"a": 1500 + dictionary, "b": 0})
+	hold(foreign, []billing.PolicyPart{part(shared, dictionary)})
+	costs("another organization", map[string]int64{"a": 1500 + dictionary, "b": dictionary})
+
+	// A dictionary grows when it is built, and a request can load more policies as it goes on.
+	built := []billing.PolicyPart{part(firstKey, 1000), part(shared, 3*dictionary), part(late, 200)}
+	hold(one, built)
+	hold(two, built)
+	costs("a dictionary that was built", map[string]int64{"a": 1700 + 3*dictionary, "b": dictionary})
+	// A request can know only its size from before.
+	before := start("a")
+	hold(before, settings)
+	costs("settings from before the build", map[string]int64{"a": 1700 + 3*dictionary, "b": dictionary})
+	end("a", before)
+
+	end("a", one)
+	costs("the end of one of two", map[string]int64{"a": 1700 + 3*dictionary, "b": dictionary})
+	end("a", two)
+	costs("the last request of a key", map[string]int64{"a": 500 + 3*dictionary, "b": dictionary})
+	end("a", three)
+	delete(requests, "a")
+	costs("the end of an organization", map[string]int64{"b": dictionary})
+	if err := three.holdPolicies(settings); err == nil {
+		t.Fatal("a request that had ended took memory")
+	}
+	// A request counts for the last organization that it was given, with its policies.
+	if !admission.admitOrganization("c", foreign) {
+		t.Fatal("refused")
+	}
+	requests = map[string]int64{"c": 1}
+	costs("another organization's request", map[string]int64{"c": 0})
+	hold(foreign, settings)
+	costs("its policies", map[string]int64{"c": 1000 + dictionary})
+	foreign.release()
+	if admission.reserved.Load() != 0 || len(admission.share.owners) != 0 {
+		t.Fatalf("left %d bytes and %d organizations", admission.reserved.Load(), len(admission.share.owners))
+	}
+}
+
+// While the guest is short of memory, a request whose policies no longer fit its organization's part is refused
+// and holds no more than before, and one that needs nothing new goes on.
+func TestPoliciesBeyondAnOrganizationsPartAreRefused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		admission := &requestMemoryAdmission{budget: budgetToStart(16 * memoryShareFloor)}
+		start := func(org string, body int64) *requestMemoryLease {
+			t.Helper()
+			lease, ok := admission.acquire(int(body / heldByteCost))
+			if !ok || !admission.admitOrganization(org, lease) {
+				t.Fatal("refused")
+			}
+			return lease
+		}
+		known := []billing.PolicyPart{{Of: new(string), Bytes: 1 << 20}}
+		first := start("heavy", admission.sharedBytes()-memoryShareFloor/2)
+		if err := first.holdPolicies(known); err != nil {
+			t.Fatal(err)
+		}
+		second, others := start("heavy", 0), start("others", memoryShareFloor)
+		reserved := admission.reserved.Load()
+		more := append([]billing.PolicyPart{{Of: new(string), Bytes: 1 << 20}}, known...)
+		if err := second.holdPolicies(more); !errors.Is(err, errRequestMemoryShare) || admission.reserved.Load() != reserved {
+			t.Fatalf("%v with %d bytes, want a refusal with %d", err, admission.reserved.Load(), reserved)
+		}
+		if err := second.holdPolicies(known); err != nil || admission.reserved.Load() != reserved {
+			t.Fatalf("%v with %d bytes for what its organization holds, want %d", err, admission.reserved.Load(), reserved)
+		}
+		// Beyond the budget, every organization is refused.
+		full := start("light", 0)
+		if err := full.holdPolicies([]billing.PolicyPart{{Of: new(string), Bytes: admission.budgetBytes()}}); err == nil || admission.reserved.Load() != reserved+minimumRequestWeightBytes {
+			t.Fatalf("%v with %d bytes", err, admission.reserved.Load())
+		}
+		for _, lease := range []*requestMemoryLease{first, second, others, full} {
+			lease.release()
+		}
+		if admission.reserved.Load() != 0 || len(admission.share.owners) != 0 {
+			t.Fatalf("left %d bytes and %d organizations", admission.reserved.Load(), len(admission.share.owners))
+		}
+	})
+}
+
+// Concurrent requests of several organizations, with policies that they share and with streams and
+// retained bytes that end in any order, leave no count behind.
 func TestMemoryShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 	admission := &requestMemoryAdmission{budget: 64 * minimumRequestWeightBytes}
+	policies := make([]billing.PolicyPart, 8)
+	for index := range policies {
+		policies[index] = billing.PolicyPart{Of: new(string), Bytes: int64(1) << (10 + index)}
+	}
 	var group sync.WaitGroup
 	for worker := range 16 {
 		group.Go(func() {
@@ -223,6 +360,10 @@ func TestMemoryShareKeepsItsCountsUnderRandomLoad(t *testing.T) {
 				if !admission.admitOrganization(fmt.Sprint(random.IntN(4)), lease) {
 					lease.release()
 					continue
+				}
+				for range random.IntN(4) {
+					from := random.IntN(len(policies))
+					_ = lease.holdPolicies(policies[from : from+1+random.IntN(len(policies)-from)])
 				}
 				stream := lease.newRetainedLease(downstreamDeliveryMemory)
 				stream.grow(random.IntN(1 << 12))

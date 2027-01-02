@@ -179,10 +179,10 @@ type KeyConfigSnapshot struct {
 	index                 *credentialIndex
 	owner                 *keyConfigCache
 	retained              bool
-	// memory is what MemoryBytes found when the cache had made as many redaction builds. A policy
-	// that joins the snapshot clears it.
-	memory       int64
-	memoryBuilds uint64
+	// parts are what Parts found when the cache had made as many redaction builds. A policy that joins
+	// the snapshot clears them.
+	parts       []PolicyPart
+	partsBuilds uint64
 	// failure is why a policy in Versions does not compile. The entry keeps it like any other
 	// settings, so a client that retries reaches neither PostgreSQL nor the compiler.
 	failure error

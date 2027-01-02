@@ -124,6 +124,9 @@ type capacityError struct{ error }
 
 func (e capacityError) Unwrap() error { return e.error }
 
+// NoCapacity marks a refusal of the gateway's memory.
+func NoCapacity(err error) error { return capacityError{err} }
+
 // StopsPlan reports errors that another pair cannot avoid. A client key that
 // fails to open its content must not route the request elsewhere, and a caller
 // that left, or whose time ran out, gets no other pair.

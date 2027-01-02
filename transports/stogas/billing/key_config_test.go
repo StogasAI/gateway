@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -480,6 +482,126 @@ func TestSiblingKeyPinsReuseConfirmedSourcesAcrossEviction(t *testing.T) {
 	cache.releaseSources(reused)
 	if cache.bytes != 0 || len(cache.sourceOwners) != 0 {
 		t.Fatal("source pins or owner indexes leaked after eviction")
+	}
+}
+
+// Almost every organization shares the source of an empty policy. What a key keeps in memory must not
+// depend on how many others do, and nothing may stay of those that the cache has let go of.
+func TestOrganizationsWithEqualPoliciesCostEachOtherNothing(t *testing.T) {
+	var cache keyConfigCache
+	defer cache.close()
+	now := time.Now()
+	arrive := func(organization string) *KeyConfigSnapshot {
+		empty := json.RawMessage(`null`)
+		settings := cacheKeySettings(t, &cache, organization, organization, 1, empty, map[string][]json.RawMessage{"openai": {empty}}, now)
+		if _, err := settings.PolicyForCredential("openai", 0, nil, now); err != nil {
+			t.Fatal(err)
+		}
+		return settings
+	}
+	first := arrive("first")
+	alone, cached, policies := partsBytes(first), cache.bytes, len(cache.sourceOwners)
+	const others = 2000
+	for i := range others {
+		arrive(fmt.Sprintf("organization %d", i))
+	}
+	first.parts = nil
+	if beside := partsBytes(first); beside != alone || len(cache.entries) != 1+others || len(cache.sources) != 1 {
+		t.Fatalf("a key keeps %d bytes alone and %d beside %d organizations with %d policies", alone, beside, len(cache.entries)-1, len(cache.sources))
+	}
+	for i := range others {
+		cache.remove(fmt.Sprintf("organization %d", i))
+	}
+	if cache.bytes != cached || len(cache.sourceOwners) != policies {
+		t.Fatalf("organizations that left keep %d bytes and %d policies", cache.bytes-cached, len(cache.sourceOwners)-policies)
+	}
+}
+
+// Keys come, change and go in any order, and an older answer can arrive after a newer one. After each step
+// the index holds exactly the policies that cached settings apply, each with the source of its newest
+// revision, and every source has the references that the settings, the index and the pins hold.
+func TestTheIndexOfPoliciesFollowsTheCachedKeys(t *testing.T) {
+	document := func(revision int) json.RawMessage {
+		return []json.RawMessage{
+			json.RawMessage(`{}`), json.RawMessage(`{"input":{"asciiOnly":true}}`), json.RawMessage(`{"redaction":{"literals":[{"values":["SECRET"]}]}}`),
+		}[revision%3]
+	}
+	for seed := range uint64(20) {
+		random := rand.New(rand.NewPCG(seed, 0))
+		var cache keyConfigCache
+		var pins []policySourcePins
+		now, revisions := time.Now(), map[string]int{}
+		check := func(step int) {
+			t.Helper()
+			holders, newest, references := map[policySourceOwner]int{}, map[policySourceOwner]int{}, map[*sharedPolicySource]int{}
+			for _, element := range cache.entries {
+				settings := element.Value.(keyConfigCacheEntry).snapshot
+				for _, applied := range append(slices.Collect(maps.Values(settings.credentialPolicies)), &settings.PolicySnapshot) {
+					for i, version := range *applied.Versions {
+						owner := policySourceOwner{settings.Claims.OrganizationID, version.identity()}
+						holders[owner]++
+						newest[owner] = max(newest[owner], version.Revision)
+						references[applied.sourceRefs[i]]++
+					}
+				}
+			}
+			for owner, indexed := range cache.sourceOwners {
+				if indexed.holders != holders[owner] || indexed.revision < newest[owner] {
+					t.Fatalf("seed %d, step %d: %v has %d holders and revision %d, want %d and at least %d", seed, step, owner, indexed.holders, indexed.revision, holders[owner], newest[owner])
+				}
+				if !strings.HasPrefix(owner.identity, "key:") && string(indexed.source.raw) != string(document(indexed.revision)) {
+					t.Fatalf("seed %d, step %d: revision %d of %v is %s", seed, step, indexed.revision, owner, indexed.source.raw)
+				}
+				references[indexed.source]++
+			}
+			for _, pinned := range pins {
+				for _, source := range pinned.sources {
+					references[source]++
+				}
+			}
+			if len(cache.sourceOwners) != len(holders) || len(cache.sources) != len(references) {
+				t.Fatalf("seed %d, step %d: %d policies and %d sources, want %d and %d", seed, step, len(cache.sourceOwners), len(cache.sources), len(holders), len(references))
+			}
+			for source, count := range references {
+				if source.refs != count {
+					t.Fatalf("seed %d, step %d: a source has %d references, want %d", seed, step, source.refs, count)
+				}
+			}
+		}
+		for step := range 150 {
+			now = now.Add(time.Second)
+			organization := fmt.Sprint("organization ", random.IntN(3))
+			key := fmt.Sprint(organization, " key ", random.IntN(3))
+			switch random.IntN(6) {
+			case 0:
+				cache.remove(key)
+			case 1:
+				pins = append(pins, cache.pinSourcesForClaims(&APIKeyClaims{OrganizationID: organization, KeyID: key}, nil))
+			case 2:
+				if len(pins) > 0 {
+					cache.releaseSources(pins[0].sources)
+					pins = pins[1:]
+				}
+			default:
+				revisions[organization] += random.IntN(2)
+				revision := 1 + max(0, revisions[organization]-random.IntN(3))
+				source := document(revision)
+				settings := cacheKeySettings(t, &cache, organization, key, revision, source, map[string][]json.RawMessage{"openai": {source, source}}, now)
+				for credential := range random.IntN(3) {
+					if _, err := settings.PolicyForCredential("openai", credential, nil, now); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			check(step)
+		}
+		for _, pinned := range pins {
+			cache.releaseSources(pinned.sources)
+		}
+		cache.close()
+		if cache.bytes != 0 || len(cache.sources) != 0 || len(cache.sourceOwners) != 0 {
+			t.Fatalf("seed %d: left %d bytes, %d sources and %d policies", seed, cache.bytes, len(cache.sources), len(cache.sourceOwners))
+		}
 	}
 }
 
