@@ -3,13 +3,21 @@ description: Build the static C archive used by the gateway Go dependency.
 outputs:
   cgo-ldflags:
     description: CGO_LDFLAGS for the steps that build the gateway.
-    value: ${{ steps.build.outputs.cgo-ldflags }}
+    value: -L${{ runner.temp }}/verifier
 runs:
   using: composite
   steps:
+    # These three files decide what the archive holds. It takes a minute and a half to build.
+    - name: Restore the static archive
+      id: archive
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/verifier
+        key: verifier-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('stogas/release/pins.lock.json', 'stogas/scripts/verifier-native.sh', 'transports/go.mod') }}
     - name: Build the static archive
-      id: build
+      if: steps.archive.outputs.cache-hit != 'true'
       shell: bash
       run: |
         native="$(stogas/scripts/verifier-native.sh)"
-        echo "cgo-ldflags=-L$native" >> "$GITHUB_OUTPUT"
+        mkdir -p "$RUNNER_TEMP/verifier"
+        cp "$native"/*.a "$RUNNER_TEMP/verifier/"

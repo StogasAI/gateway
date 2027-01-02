@@ -70,15 +70,17 @@ jobs:
             transports/go.sum
       - id: verifier
         uses: $/.github/actions/setup-verifier
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: stogas/pdftext
       # The gateway starts this program for each PDF that it reads, and the tests start it too.
+      - name: Restore the PDF reader
+        id: pdf-reader
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: stogas/pdftext/target/release/stogas-pdftext
+          key: pdf-reader-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('stogas/pdftext/Cargo.*', 'stogas/pdftext/src/**') }}
       - name: Build the PDF reader
+        if: steps.pdf-reader.outputs.cache-hit != 'true'
         working-directory: stogas/pdftext
-        run: |
-          cargo build --quiet --locked --release
-          echo "STOGAS_PDFTEXT=$PWD/target/release/stogas-pdftext" >> "$GITHUB_ENV"
+        run: cargo build --quiet --locked --release
       # go test runs only a few of go vet's checks by default. -vet=all runs them all, on tests too.
       # The largest package can take more than the 10 minutes after which go test stops one unless
       # -timeout says otherwise.
@@ -89,6 +91,7 @@ jobs:
           GOWORK: 'off'
           PICK: ${{ matrix.pick }}
           LEAVE: ${{ matrix.leave }}
+          STOGAS_PDFTEXT: ${{ github.workspace }}/stogas/pdftext/target/release/stogas-pdftext
         run: |
           packages=$(go list -tags=stogas_gateway ./... | grep -E "$PICK" | grep -vE "${LEAVE:-^$}")
           go test -tags=stogas_gateway -vet=all -race -shuffle=on -count=1 -timeout 25m -skip "$TIMING_TESTS|$DATA_TESTS" -coverprofile="$RUNNER_TEMP/transports.cover" $packages
