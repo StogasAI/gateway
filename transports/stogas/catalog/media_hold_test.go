@@ -4,10 +4,12 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"hash/crc32"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/tidwall/gjson"
 )
 
 // pngOf is the start of a PNG of a size, which holds everything that a reader of its size needs.
@@ -150,6 +152,32 @@ func TestAFileOfUnknownLengthHoldsOneFigure(t *testing.T) {
 			}
 		})
 		near(t, field+" and a document", added, 2*FileHoldTokens)
+	}
+}
+
+// The figure for a file covers ten pages that each hold a picture, in a PDF and in a Word file, as every provider counted
+// them, and Gemini's pages of a Word file that are blank.
+func TestTheFigureForAFileCoversTenPages(t *testing.T) {
+	data, err := os.ReadFile("../testdata/provider/openai/document-tokens.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare, files := map[string]int64{}, 0
+	gjson.GetBytes(data, "exchanges").ForEach(func(_, exchange gjson.Result) bool {
+		model, file, _ := strings.Cut(exchange.Get("name").String(), ": ")
+		counted := exchange.Get("response.body.input_tokens").Int() + exchange.Get("response.body.totalTokens").Int()
+		if file == "no file" {
+			bare[model] = counted
+			return true
+		}
+		files++
+		if added := counted - bare[model]; added <= 0 || bare[model] == 0 || added > FileHoldTokens {
+			t.Errorf("%s counts %d tokens for %s, and a file holds %d", model, added, file, FileHoldTokens)
+		}
+		return true
+	})
+	if files != 42 {
+		t.Errorf("the capture holds %d files", files)
 	}
 }
 
