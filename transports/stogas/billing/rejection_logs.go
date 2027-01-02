@@ -58,10 +58,11 @@ type RejectionInput struct {
 	// MissingEncryptionKeyIDs those that it did not send and whose pairs left
 	// its plan for that.
 	EncryptionKeyIDs, MissingEncryptionKeyIDs []string
-	// TraceID and SkippedCandidates go only to the rejection's own row, never
-	// to a count, so groups never split by them.
-	TraceID           string
-	SkippedCandidates []SkippedCandidate
+	// RequestedModels, UserAgent, TraceID and SkippedCandidates go only to the
+	// rejection's own row, never to a count, so groups never split by them.
+	RequestedModels    []string
+	UserAgent, TraceID string
+	SkippedCandidates  []SkippedCandidate
 }
 
 // windowed names a key or an organization in one window.
@@ -91,8 +92,9 @@ type RejectionLogDiagnostics struct {
 }
 
 type rejectionLogRequest struct {
-	id, at, trace string
-	skipped       []SkippedCandidate
+	id, at, trace, userAgent string
+	models                   []string
+	skipped                  []SkippedCandidate
 	// The row's place in the signed log, given when the rejection arrived.
 	place *LogPosition
 }
@@ -135,7 +137,8 @@ type rejectionLogBuffer struct {
 // NewRejectionEvent gives authenticated pre-authorization failures the same
 // customer-visible representation in telemetry and optional content exports.
 // Rejections share records, so none keeps a request's session ID or metadata,
-// and only a rejection's own row keeps its trace ID and skipped candidates.
+// and only a rejection's own row keeps the models it asked for, its user agent,
+// its trace ID and its skipped candidates.
 func NewRejectionEvent(input RejectionInput) RequestEvent {
 	at := input.CreatedAt.UTC()
 	if at.IsZero() {
@@ -145,7 +148,7 @@ func NewRejectionEvent(input RejectionInput) RequestEvent {
 	zero := ZeroChargeUSD
 	requestInterface, stream := requestShape(input.Interface, input.RequestType)
 	return RequestEvent{
-		Interface: requestInterface, Stream: stream,
+		Interface: requestInterface, Stream: stream, RequestedModels: []string{},
 		SchemaVersion: RequestLogSchemaVersion,
 		RequestID:     input.RequestID, CreatedAt: stamp, LastRequestAt: stamp, RequestCount: 1,
 		PolicyVersions: input.PolicyVersions,
@@ -272,7 +275,10 @@ func (s *Service) recordRejection(input RejectionInput, export *RejectionExport)
 		}
 		// The row that nextBatch sends takes its place in the signed log now, so
 		// its export carries the row that analytics stores.
-		request := rejectionLogRequest{id: input.RequestID, at: stamp, trace: input.TraceID, skipped: orEmpty(input.SkippedCandidates)}
+		request := rejectionLogRequest{
+			id: input.RequestID, at: stamp, trace: input.TraceID, userAgent: input.UserAgent,
+			models: orEmpty(input.RequestedModels), skipped: orEmpty(input.SkippedCandidates),
+		}
 		row := group.individualRow(request)
 		s.placeRow(&row)
 		request.place = row.LogBatch
@@ -364,6 +370,7 @@ func (g *rejectionLogGroup) readyAt(key rejectionLogKey, now time.Time) time.Tim
 func (g *rejectionLogGroup) individualRow(request rejectionLogRequest) RequestEvent {
 	row := g.RequestEvent
 	row.RequestID, row.CreatedAt, row.LastRequestAt, row.RequestCount = request.id, request.at, request.at, 1
+	row.RequestedModels, row.UserAgent = request.models, request.userAgent
 	row.TraceID, row.SkippedCandidates, row.LogBatch = request.trace, request.skipped, request.place
 	return row
 }

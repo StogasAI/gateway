@@ -88,6 +88,8 @@ func newRequestContext(ctx *requestContext, startedAt time.Time, resolution *cat
 	state.Trace = stogas.RequestTrace(ctx.request.Header)
 	state.MetadataHeader = ctx.request.Header.Values(stogas.MetadataHeader)
 	state.App = stogas.RequestApp(ctx.request.Header)
+	state.UserAgent = stogas.RequestUserAgent(ctx.request.Header)
+	state.RequestedModels = ctx.requestedModels
 	state.EncryptionKeyIDs = ctx.encryptionKeyIDs
 	state.MissingEncryptionKeyIDs = ctx.missingEncryptionKeyIDs
 	state.Transport = ctx.transport()

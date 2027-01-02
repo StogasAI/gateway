@@ -584,7 +584,7 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 		},
 		Authentication: "workload", WorkloadIdentityID: uuid.NewString(),
 		SessionID: quotes(MaxSessionIDBytes), TraceID: strings.Repeat("f", 32), Metadata: map[string]string{},
-		AppTitle: quotes(MaxMetadataValueBytes), AppURL: quotes(MaxMetadataValueBytes),
+		AppTitle: quotes(MaxMetadataValueBytes), AppURL: quotes(MaxMetadataValueBytes), UserAgent: plain(MaxUserAgentBytes),
 		AgentID: quotes(MaxSessionIDBytes), ParentAgentID: quotes(MaxSessionIDBytes), AgentName: quotes(MaxSessionIDBytes),
 		Transport: policy.TransportAttestedTLS, KeyExchange: policy.KeyExchangeMLKEM1024X448SNTRUP1277, ClientCountry: location.Unknown, ClientStopMS: &count, CatalogVersion: new(uint64(maxExactJSONInteger)),
 		PolicyVersions: &LoggedPolicyVersions{}, NodeID: strings.Repeat("f", 64), GatewayVersion: "v" + strings.Repeat("9", 31),
@@ -603,6 +603,10 @@ func TestLargestRequestLogFitsTheLimit(t *testing.T) {
 			Instructions: &processing.InstructionsMetrics{Bytes: count}},
 		LogBatch:           &LogPosition{Sequence: count, Index: count},
 		ReceiptCommitments: &ReceiptCommitments{Request: strings.Repeat("f", 128), Response: strings.Repeat("f", 128), Events: strings.Repeat("f", 128)},
+	}
+	// A request names at most 33 models, its first one and a list of 32.
+	for range 33 {
+		event.RequestedModels = append(event.RequestedModels, plain(MaxRequestedModelsBytes/33-len(`""`)))
 	}
 	for range MaxReportOnlyRules {
 		event.ReportOnlyRules = append(event.ReportOnlyRules, ReportOnlyRule{

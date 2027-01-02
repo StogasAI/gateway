@@ -138,7 +138,10 @@ type RequestEvent struct {
 	// Interface is the API that the client called, as policies spell it.
 	Interface string `json:"interface"`
 	// Stream is true when the request body asked for a stream.
-	Stream                  bool              `json:"stream"`
+	Stream bool `json:"stream"`
+	// RequestedModels are the models that the request named, as it wrote them and in its order, whether or not the
+	// catalog knows them. Attempts name what ran.
+	RequestedModels         []string          `json:"requested_models"`
 	RequestParams           RequestParams     `json:"request_params"`
 	SessionID               string            `json:"session_id"`
 	TraceID                 string            `json:"trace_id"`
@@ -149,6 +152,8 @@ type RequestEvent struct {
 	// headers give it; each is empty when absent.
 	AppTitle string `json:"app_title"`
 	AppURL   string `json:"app_url"`
+	// UserAgent names the program that sent the request, with its version, as its User-Agent header gives it.
+	UserAgent string `json:"user_agent"`
 	// AgentID names the agent of the session that sent the request, empty for the main
 	// conversation; ParentAgentID names the agent that started it, empty for the main
 	// conversation; AgentName is the agent's kind or name, empty when the client sends none.
@@ -287,6 +292,14 @@ const (
 	MaxMetadataKeyBytes   = 64
 	MaxMetadataValueBytes = 512
 	MaxSessionIDBytes     = 256
+)
+
+// MaxRequestedModelsBytes bounds the names of a record's requested models as JSON. It fits the
+// longest model expression, or a full list of ordinary names. MaxUserAgentBytes fits what programs
+// and browsers send.
+const (
+	MaxRequestedModelsBytes = 2048
+	MaxUserAgentBytes       = 256
 )
 
 const (

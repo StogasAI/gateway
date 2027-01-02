@@ -56,12 +56,12 @@ const (
 	maxToolCallIDBytes   = 40
 )
 
-// toolCallText is a tool name or call ID as the request log keeps it: its first limit characters,
-// each of them printable ASCII other than the quotation mark and the backslash, which JSON writes
-// in two bytes. Any other character becomes a question mark, so the largest log has a known size.
-// Providers take only such names and issue only such IDs, so the log changes only what a client
-// wrote outside their rules.
-func toolCallText(text string, limit int) string {
+// RecordText is a name or an ID from a client as the request record keeps it: its first limit
+// characters, each of them printable ASCII other than the quotation mark and the backslash, which
+// JSON writes in two bytes. Any other character becomes a question mark, so the largest record has a
+// known size. Providers take only such tool names and issue only such IDs, so the record changes only
+// what a client wrote outside their rules.
+func RecordText(text string, limit int) string {
 	var kept strings.Builder
 	for _, char := range text {
 		if kept.Len() == limit {
@@ -84,10 +84,10 @@ func requestToolCalls(calls []ToolCallInput, startedAt time.Time, totalMS uint32
 	logged := make([]ToolCall, len(calls))
 	for index, call := range calls {
 		logged[index].Type = call.Type
-		logged[index].Name = toolCallText(call.Name, maxToolCallNameBytes)
-		logged[index].Namespace = toolCallText(call.Namespace, maxToolCallNameBytes)
-		logged[index].Server = toolCallText(call.Server, maxToolCallNameBytes)
-		logged[index].CallID = toolCallText(call.CallID, maxToolCallIDBytes)
+		logged[index].Name = RecordText(call.Name, maxToolCallNameBytes)
+		logged[index].Namespace = RecordText(call.Namespace, maxToolCallNameBytes)
+		logged[index].Server = RecordText(call.Server, maxToolCallNameBytes)
+		logged[index].CallID = RecordText(call.CallID, maxToolCallIDBytes)
 		if call.StartedAt.IsZero() || call.StartedAt.Before(startedAt) {
 			continue
 		}
@@ -128,9 +128,9 @@ type OfferedTools struct {
 
 func (o *OfferedTools) add(toolType, namespace, name string) {
 	tool := Tool{
-		Type:      toolCallText(toolType, maxToolTypeBytes),
-		Name:      toolCallText(name, maxToolCallNameBytes),
-		Namespace: toolCallText(namespace, maxToolCallNameBytes),
+		Type:      RecordText(toolType, maxToolTypeBytes),
+		Name:      RecordText(name, maxToolCallNameBytes),
+		Namespace: RecordText(namespace, maxToolCallNameBytes),
 	}
 	if tool.Type == "" || o.seen[tool] {
 		return
@@ -202,7 +202,7 @@ func requestAnsweredCalls(callIDs []string) []string {
 	}
 	kept := make([]string, len(callIDs))
 	for index, id := range callIDs {
-		kept[index] = toolCallText(id, maxToolCallIDBytes)
+		kept[index] = RecordText(id, maxToolCallIDBytes)
 	}
 	return kept
 }

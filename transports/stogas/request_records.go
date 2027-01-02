@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maximhq/bifrost/transports/stogas/billing"
+	"github.com/maximhq/bifrost/transports/stogas/catalog"
 	"github.com/maximhq/bifrost/transports/stogas/rawjson"
 )
 
@@ -148,6 +149,30 @@ func RequestApp(header http.Header) billing.App {
 		}
 	}
 	return app
+}
+
+// RequestedModels reads the models that a request names, for its record: as it wrote them and in its
+// order, as many as fit. A record keeps them also when the catalog knows none of them, because
+// nothing else in it says what a refused request asked for.
+func RequestedModels(body map[string]json.RawMessage) []string {
+	var models []string
+	room := billing.MaxRequestedModelsBytes
+	for name := range catalog.RequestedModels(body) {
+		if room -= len(name); room < 0 {
+			break
+		}
+		text, _ := rawjson.String(name)
+		if text = strings.TrimSpace(text); text != "" {
+			models = append(models, billing.RecordText(text, len(text)))
+		}
+	}
+	return models
+}
+
+// RequestUserAgent reads the client's User-Agent header for the request's record. Its first words
+// name the program and its version, so a longer one keeps those.
+func RequestUserAgent(header http.Header) string {
+	return billing.RecordText(strings.TrimSpace(singleHeader(header, "User-Agent")), billing.MaxUserAgentBytes)
 }
 
 func singleHeader(header http.Header, name string) string {

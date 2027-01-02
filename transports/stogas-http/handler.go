@@ -33,6 +33,8 @@ type requestContext struct {
 	encrypted   *channel.ServerRequest
 	requestID   string
 	requestType string
+	// requestedModels are the models that the request names, for its record.
+	requestedModels []string
 	// encryptionKeyIDs are the roots the request needs, and
 	// missingEncryptionKeyIDs those that it did not send and whose pairs left
 	// its plan for that.

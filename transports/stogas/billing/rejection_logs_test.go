@@ -36,8 +36,8 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 	input := rejectionFixture()
 	// A future minute stays open until the drain, whenever the sender ticks.
 	input.CreatedAt = input.CreatedAt.Add(time.Hour).Truncate(rejectionLogWindow)
-	// Each request has its own trace and skipped candidate, which only its own
-	// row keeps, so they never split a group.
+	// Each request has its own models, user agent, trace and skipped candidate,
+	// which only its own row keeps, so they never split a group.
 	requests := make([]RejectionInput, 100)
 	traces, skipped := make(map[string]string, len(requests)), make(map[string]string, len(requests))
 	for i := range requests {
@@ -45,6 +45,7 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		request.RequestID = uuid.Must(uuid.NewV7()).String()
 		request.CreatedAt = input.CreatedAt.Add(time.Duration(i) * time.Millisecond)
 		request.TraceID = fmt.Sprintf("%032x", i+1)
+		request.RequestedModels, request.UserAgent = []string{"model-" + request.TraceID}, "client/"+request.TraceID
 		request.SkippedCandidates = []SkippedCandidate{{Deployment: request.TraceID, EventError: EventError{Code: "upstream_timeout", Status: 504}}}
 		requests[i], traces[request.RequestID] = request, request.TraceID
 		skipped[request.RequestID] = `{"deployment":"` + request.TraceID + `","byok":null,"code":"upstream_timeout","status":504}`
@@ -84,16 +85,18 @@ func TestRejectionLogsCountConcurrentRequestsAndKeepKeysReasonsAndWindowsSeparat
 		if err := json.Unmarshal(raw, &row); err != nil {
 			t.Fatal(err)
 		}
-		// A count names no trace and no candidate, and a stored row always holds each list.
+		// A count has none of them, and a stored row always holds each list.
 		wantTrace, wantSkipped := `"trace_id":""`, `"skipped_candidates":[]`
-		if row.RequestCount == 1 && traces[row.RequestID] != "" {
-			wantTrace, wantSkipped = `"trace_id":"`+traces[row.RequestID]+`"`, `"skipped_candidates":[`+skipped[row.RequestID]+`]`
+		wantModels, wantAgent := `"requested_models":[]`, `"user_agent":""`
+		if trace := traces[row.RequestID]; row.RequestCount == 1 && trace != "" {
+			wantTrace, wantSkipped = `"trace_id":"`+trace+`"`, `"skipped_candidates":[`+skipped[row.RequestID]+`]`
+			wantModels, wantAgent = `"requested_models":["model-`+trace+`"]`, `"user_agent":"client/`+trace+`"`
 		}
 		wantKeys := `"encryption_key_ids":[],"missing_encryption_key_ids":[]`
 		if row.RequestID == missing.RequestID {
 			wantKeys = `"encryption_key_ids":[],"missing_encryption_key_ids":["` + strings.Repeat("a", 128) + `"]`
 		}
-		for _, want := range []string{wantTrace, wantSkipped, wantKeys, `"report_only_rules":[]`} {
+		for _, want := range []string{wantTrace, wantSkipped, wantModels, wantAgent, wantKeys, `"report_only_rules":[]`} {
 			if !strings.Contains(string(raw), want) {
 				t.Fatalf("rejection row %s lacks %s", raw, want)
 			}

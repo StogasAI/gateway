@@ -98,7 +98,6 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 	if startedAt.IsZero() {
 		startedAt = time.Now()
 	}
-	traceID := stogas.RequestTrace(ctx.request.Header).TraceID
 	route, _ := catalog.RouteForPath(ctx.request.URL.Path)
 	s.runtime.Billing().RecordRejection(billing.RejectionInput{
 		PolicyVersions: ctx.policyVersions, Claims: claims, RequestID: requestID, RequestType: requestType,
@@ -106,8 +105,9 @@ func (s *Server) recordAdmissionRejection(ctx *requestContext, status int, code 
 		StatusCode: status, RefusedBy: by, CreatedAt: startedAt, NodeID: s.nodeID(), GatewayVersion: stogas.GatewayVersion,
 		Transport: ctx.transport(), KeyExchange: ctx.keyExchange(), ClientCountry: s.client(ctx).RecordedCountry(),
 		Token:            ctx.tokenCredential,
-		EncryptionKeyIDs: ctx.encryptionKeyIDs, MissingEncryptionKeyIDs: ctx.missingEncryptionKeyIDs, TraceID: traceID,
-		SkippedCandidates: ctx.skippedCandidates,
+		EncryptionKeyIDs: ctx.encryptionKeyIDs, MissingEncryptionKeyIDs: ctx.missingEncryptionKeyIDs,
+		RequestedModels: ctx.requestedModels, UserAgent: stogas.RequestUserAgent(ctx.request.Header),
+		TraceID: stogas.RequestTrace(ctx.request.Header).TraceID, SkippedCandidates: ctx.skippedCandidates,
 	}, export)
 	export = nil
 }

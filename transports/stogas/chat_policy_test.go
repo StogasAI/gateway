@@ -1148,6 +1148,75 @@ func TestRequestAppReadsTheAttributionHeaders(t *testing.T) {
 	}
 }
 
+// A record names the models that a request asked for as the request wrote them, whether or not it can be served.
+func TestRequestedModelsAreThoseThatTheRequestNames(t *testing.T) {
+	many := func(count int) (list string, names []string) {
+		for i := range count {
+			names = append(names, "model-"+strconv.Itoa(i))
+		}
+		return `["` + strings.Join(names, `","`) + `"]`, names
+	}
+	full, fullNames := many(32)
+	beyond, _ := many(40)
+	long := strings.Repeat("m", billing.MaxRequestedModelsBytes-2)
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"one model", `{"model":"gpt-6"}`, []string{"gpt-6"}},
+		{"none", `{}`, nil},
+		{"null", `{"model":null}`, nil},
+		{"blank", `{"model":"  ","models":[""]}`, nil},
+		{"no text", `{"model":7,"models":[{},[],{"model":false},"b"]}`, []string{"b"}},
+		{"an expression", `{"model":" provider:openai  GPT-6 "}`, []string{"provider:openai  GPT-6"}},
+		{"a list after the model", `{"model":"a","models":["b","c","a"]}`, []string{"a", "b", "c", "a"}},
+		{"a list alone", `{"models":["b","c"]}`, []string{"b", "c"}},
+		{"a list of objects", `{"model":"a","fallbacks":[{"model":"b","messages":[]},"c"]}`, []string{"a", "b", "c"}},
+		{"both names of the list", `{"model":"a","models":["b"],"fallbacks":["c"]}`, []string{"a", "b"}},
+		{"an empty list and the other name", `{"model":"a","models":[],"fallbacks":["c"]}`, []string{"a", "c"}},
+		{"a list that is no list", `{"model":"a","models":"b"}`, []string{"a"}},
+		{"a full list", `{"model":"a","models":` + full + `}`, append([]string{"a"}, fullNames...)},
+		{"more than a request may list", `{"model":"a","models":` + beyond + `}`, append([]string{"a"}, fullNames...)},
+		{"characters that JSON escapes", `{"model":"a\"b\\c\u0000d\ne é"}`, []string{"a?b?c?d?e ?"}},
+		{"the longest name", `{"model":"` + long + `"}`, []string{long}},
+		{"a longer name", `{"model":"` + long + `m"}`, nil},
+		{"names beyond the room", `{"model":"a","models":["` + long + `","b"]}`, []string{"a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(tc.body), &body); err != nil {
+				t.Fatal(err)
+			}
+			if got := RequestedModels(body); !slices.Equal(got, tc.want) {
+				t.Fatalf("RequestedModels() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A record keeps the start of a client's User-Agent header, which names the program.
+func TestRequestUserAgentKeepsWhatTheClientSent(t *testing.T) {
+	browser := "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36"
+	for _, tc := range []struct {
+		name string
+		sent []string
+		want string
+	}{
+		{"none", nil, ""},
+		{"an SDK", []string{" OpenAI/Python 3.1.0 "}, "OpenAI/Python 3.1.0"},
+		{"a browser", []string{browser}, browser},
+		{"two headers", []string{"a", "b"}, ""},
+		{"characters that JSON escapes", []string{"a\"b\\c\td\x80"}, "a?b?c?d?"},
+		{"a long one", []string{"claude-cli/2.1 " + strings.Repeat("x", 4096)}, "claude-cli/2.1 " + strings.Repeat("x", billing.MaxUserAgentBytes-15)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := RequestUserAgent(http.Header{"User-Agent": tc.sent}); got != tc.want {
+				t.Fatalf("RequestUserAgent() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRequestSessionIDPrefersTheBodyThenXSessionID(t *testing.T) {
 	long := strings.Repeat("é", billing.MaxSessionIDBytes/2)
 	cases := []struct {

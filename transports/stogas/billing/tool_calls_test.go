@@ -25,8 +25,8 @@ func TestToolCallTextKeepsWhatTheLogCanHold(t *testing.T) {
 		{"bad\xffbyte", maxToolCallNameBytes, "bad?byte"},
 		{"call 1/2+3=4|x.y:z#\u00e4" + strings.Repeat("a", 60), maxToolCallIDBytes, "call 1/2+3=4|x.y:z#?" + strings.Repeat("a", 20)},
 	} {
-		if got := toolCallText(test.text, test.limit); got != test.want {
-			t.Errorf("toolCallText(%q, %d) = %q, want %q", test.text, test.limit, got, test.want)
+		if got := RecordText(test.text, test.limit); got != test.want {
+			t.Errorf("RecordText(%q, %d) = %q, want %q", test.text, test.limit, got, test.want)
 		}
 	}
 }

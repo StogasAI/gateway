@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/maximhq/bifrost/transports/stogas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 )
 
@@ -82,8 +83,8 @@ func (s *Server) planRun(ctx *requestContext, credential apiCredential, startedA
 	}
 	// The place ends with the first preparation, when this function returns.
 	defer func() { ctx.share.leave() }()
-	// A refusal before the plan resolves logs the type that the body asks for.
-	ctx.requestType, ctx.skippedCandidates = requestTypeOf(ctx.request.URL.Path, fields), nil
+	// A refusal before the plan resolves logs the type and the models that the body asks for.
+	ctx.requestType, ctx.requestedModels, ctx.skippedCandidates = requestTypeOf(ctx.request.URL.Path, fields), stogas.RequestedModels(fields), nil
 	var err error
 	credential.EncryptionKeys, err = takeEncryptionKeys(fields)
 	if err != nil {

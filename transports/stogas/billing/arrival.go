@@ -6,11 +6,15 @@ import "time"
 // which gateway took it.
 type Arrival struct {
 	StartedAt time.Time
+	// RequestedModels are the models that the request named, as the record keeps them.
+	RequestedModels []string
 	// Token is what the request carried in place of the key's secret, or nil.
 	Token     *TokenCredential
 	SessionID string
 	Trace     TraceContext
 	App       App
+	// UserAgent is what the client's User-Agent header says, as the record keeps it.
+	UserAgent string
 	Agent     Agent
 	// Metadata is the caller's, as the redaction of its policies left it.
 	Metadata map[string]string

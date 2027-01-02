@@ -3,6 +3,7 @@ package catalog
 import (
 	"encoding/json"
 	"errors"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,40 @@ import (
 // modelLists are the names of the list of models that a request tries after the one in its model field: OpenRouter's,
 // and that of LiteLLM and Bifrost, whose entries can be objects that name the model.
 var modelLists = []string{"models", "fallbacks"}
+
+// listedModels is the list of models that a request names, with the name that the request gives it.
+func listedModels(rawData map[string]json.RawMessage) (field string, list json.RawMessage) {
+	for _, field = range modelLists {
+		if list = rawData[field]; !rawJSONEmpty(list) {
+			break
+		}
+	}
+	return field, list
+}
+
+// namedModel is the model's name in an entry of the list, and the member of the entry that holds it.
+func namedModel(entry json.RawMessage) (name json.RawMessage, member string) {
+	if object, _ := rawObjectValue(entry); object != nil {
+		return object["model"], ".model"
+	}
+	return entry, ""
+}
+
+// RequestedModels yields the models that a request names, as the JSON that names each: that of its model field, then
+// those of its list. It judges none of them, so that a record can hold what a refused request asked for.
+func RequestedModels(rawData map[string]json.RawMessage) iter.Seq[json.RawMessage] {
+	return func(yield func(json.RawMessage) bool) {
+		if name, sent := rawData["model"]; sent && !yield(name) {
+			return
+		}
+		_, list := listedModels(rawData)
+		for index, entry := range rawjson.Items(list) {
+			if name, _ := namedModel(entry); index == maxRoutingItems || !yield(name) {
+				return
+			}
+		}
+	}
+}
 
 // requestedModel is one of the models that a request names.
 type requestedModel struct {
@@ -61,22 +96,16 @@ func (s *snapshot) requestedModels(rawData map[string]json.RawMessage, messages 
 			return nil, err
 		}
 	}
-	field := modelLists[0]
-	switch other := modelLists[1]; {
-	case rawJSONEmpty(rawData[field]):
-		field = other
-	case !rawJSONEmpty(rawData[other]) && contradict(rawData[field], rawData[other]):
+	field, list := listedModels(rawData)
+	if other := modelLists[1]; !rawJSONEmpty(rawData[other]) && contradict(list, rawData[other]) {
 		return nil, invalidRequest(other, "'"+field+"' and '"+other+"' have different values. Send only one of them.")
 	}
-	for index, entry := range rawjson.Items(rawData[field]) {
+	for index, entry := range rawjson.Items(list) {
 		if index == maxRoutingItems {
 			return nil, invalidRequest(field, "'"+field+"' has too many models. Use at most "+strconv.Itoa(maxRoutingItems)+".")
 		}
-		place, member := elementPlace(field, index, messages), ""
-		if object, _ := rawObjectValue(entry); object != nil {
-			entry, member = object["model"], ".model"
-		}
-		if err := add(place+member, entry); err != nil {
+		name, member := namedModel(entry)
+		if err := add(elementPlace(field, index, messages)+member, name); err != nil {
 			return nil, err
 		}
 	}
