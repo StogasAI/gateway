@@ -174,18 +174,14 @@ func TestClaudesProvidersGetWhatTheGatewayDoesNotKnow(t *testing.T) {
 			map[string]string{"tools": `[{"type":"advisor_20260301","name":"advisor","model":"claude-opus-5-5"}]`}, "unknown"},
 		"a tool beside one of the client": {hi + `,"tools":[{"name":"look","input_schema":{"type":"object"}},` + oracle + `],"tool_choice":{"type":"auto","disable_parallel_tool_use":true}`,
 			map[string]string{"tools.0.name": `"look"`, "tools.1": oracle, "tool_choice": `{"type":"auto","disable_parallel_tool_use":true}`}, "unknown"},
-		"blocks of the client": {turns(`[{"type":"search_result","source":"s","title":"t","content":[{"type":"text","text":"x"}],"citations":{"enabled":true}},{"type":"text","text":"hi"}]`,
+		"blocks of the client": {turns(`[{"type":"passage_20270101","about":{"b":1,"a":2}},{"type":"text","text":"hi"}]`,
 			`"Yes?"`, `[{"type":"container_upload","file_id":"file_1"},{"type":"text","text":"Read it."}]`),
-			map[string]string{"messages.0.content.0": `{"type":"search_result","source":"s","title":"t","content":[{"type":"text","text":"x"}],"citations":{"enabled":true}}`,
+			map[string]string{"messages.0.content.0": `{"type":"passage_20270101","about":{"b":1,"a":2}}`,
 				"messages.2.content.0": `{"type":"container_upload","file_id":"file_1"}`}, "unknown"},
-		"a reply that cites such a block": {turns(`[{"type":"search_result","source":"s","title":"t","content":[{"type":"text","text":"x"}],"citations":{"enabled":true}},{"type":"text","text":"hi"}]`,
-			`[{"type":"text","text":"x","citations":[{"type":"search_result_location","source":"s","title":"t","cited_text":"x","search_result_index":0,"start_block_index":0,"end_block_index":1}]}]`, `"Thanks."`),
-			map[string]string{"messages.1.content.0.citations.0.search_result_index": "0", "messages.1.content.0.citations.0.end_block_index": "1",
-				"messages.1.content.0.citations.0.source": `"s"`, "messages.1.content.0.citations.0.type": `"search_result_location"`}, "unknown"},
 		"a block in a tool's result": {turns(`"hi"`, `[{"type":"tool_use","id":"toolu_1","name":"look","input":{}}]`,
-			`[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"a"},{"type":"search_result","source":"s","title":"t","content":[]}]}]`) +
+			`[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"text","text":"a"},{"type":"passage_20270101","about":{"b":1,"a":2}}]}]`) +
 			`,"tools":[{"name":"look","input_schema":{"type":"object"}}]`,
-			map[string]string{"messages.2.content.0.content.1": `{"type":"search_result","source":"s","title":"t","content":[]}`}, "unknown"},
+			map[string]string{"messages.2.content.0.content.1": `{"type":"passage_20270101","about":{"b":1,"a":2}}`}, "unknown"},
 		"the calls of a tool and their results": {turns(`"hi"`, `[{"type":"text","text":"Asking."},{"type":"server_tool_use","id":"srvtoolu_1","name":"oracle","input":{"b":1,"a":2}},`+
 			`{"type":"oracle_tool_result","tool_use_id":"srvtoolu_1","content":{"b":1,"a":2}},{"type":"text","text":"It says yes."}]`, `"Thanks."`) + `,"tools":[` + oracle + `]`,
 			map[string]string{"messages.#.role": `["user","assistant","assistant","assistant","assistant","user"]`,

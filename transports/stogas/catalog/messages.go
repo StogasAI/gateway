@@ -49,6 +49,11 @@ var (
 			"url":    {"type": stringValue, "url": stringValue},
 			"file":   {"type": stringValue, "file_id": stringValue},
 		}}}
+	// A search result of the client's own, such as a passage of its documents, which Claude cites by its texts
+	// (https://platform.claude.com/docs/en/build-with-claude/search-results). Another model reads it as text
+	// (bridge.WrittenBlocksAsText).
+	messagesSearchResult = fields{"type": stringValue, "source": stringValue, "title": stringValue, "cache_control": cacheControl,
+		"citations": fields{"enabled": boolValue}, "content": listShape{taggedShape{tag: "type", shapes: map[string]fields{"text": messagesText}}}}
 	// Claude cites a document of the request by its place there, a text by its characters, a PDF by its pages
 	// and a document of blocks by those.
 	messagesDocumentCitation = fields{"type": stringValue, "cited_text": stringValue, "document_index": integerValue,
@@ -91,12 +96,12 @@ var (
 				"content_block_location": messagesDocumentCitation.and(fields{"start_block_index": integerValue, "end_block_index": integerValue}),
 				"web_search_result_location": {"type": stringValue, "url": stringValue, "title": stringValue,
 					"encrypted_index": stringValue, "cited_text": stringValue},
-				// Of a search_result block of the client's, which goes to Claude as written.
 				"search_result_location": {"type": stringValue, "source": stringValue, "title": stringValue, "cited_text": stringValue,
 					"search_result_index": integerValue, "start_block_index": integerValue, "end_block_index": integerValue},
 			}}}},
 		"image":             messagesImage,
 		"document":          messagesDocument,
+		"search_result":     messagesSearchResult,
 		"thinking":          {"type": stringValue, "thinking": stringValue, "signature": stringValue},
 		"redacted_thinking": {"type": stringValue, "data": stringValue},
 		"compaction": {"type": stringValue, "content": stringValue, "encrypted_content": stringValue,
@@ -106,10 +111,11 @@ var (
 		"tool_result": {"type": stringValue, "tool_use_id": stringValue, "is_error": boolValue,
 			"cache_control": cacheControl, "toolset_name": stringValue,
 			"status": stringValue, // Whether the call still runs (AnthropicWaitToolType).
-			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: []string{"browser_state"}, shapes: map[string]fields{
+			"content": contentShape{text: true, taggedShape: taggedShape{tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: messagesUntyped, shapes: map[string]fields{
 				"text":           messagesText,
 				"image":          messagesImage,
 				"document":       messagesDocument,
+				"search_result":  messagesSearchResult,
 				"tool_reference": messagesLoadedTool,
 				// The client's browser after a call of its toolset.
 				"browser_state": {"type": stringValue,
@@ -171,16 +177,17 @@ var (
 				"text_editor_code_execution_tool_result_error": {"type": stringValue, "error_code": stringValue, "error_message": stringValue},
 			}}},
 	}
+	messagesUntyped = []string{"search_result", "browser_state"}
 	// Core's conversion leaves out a block that lacks one of these, which Anthropic requires.
 	messagesBlockNeeds = map[string][]string{"image": {"source"}, "document": {"source"},
 		"redacted_thinking": {"data"}, "tool_use": {"id", "name"}, "tool_result": {"tool_use_id"}}
 	// The tools of Claude's own that a server_tool_use can call.
 	messagesServerTools = map[string]oneOf{"server_tool_use": {"web_search", "web_fetch", "code_execution", "bash_code_execution",
 		"text_editor_code_execution", "tool_search_tool_bm25", "tool_search_tool_regex"}}
-	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools, shapes: messagesBlockShapes}
+	messagesBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: messagesUntyped, named: messagesServerTools, shapes: messagesBlockShapes}
 	// Claude writes the calls of its MCP connector and their results in its own messages, and
 	// Anthropic refuses them in a user message (capture anthropic/mcp-connector).
-	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, named: messagesServerTools,
+	messagesAssistantBlocks = contentShape{text: true, tag: "type", needs: messagesBlockNeeds, native: nativeBlock, untyped: messagesUntyped, named: messagesServerTools,
 		shapes: joinShapes(messagesBlockShapes, map[string]fields{
 			"mcp_tool_use": {"type": stringValue, "id": stringValue, "name": stringValue, "server_name": stringValue,
 				"input": objectValue, "cache_control": cacheControl},
@@ -240,6 +247,7 @@ var (
 			"clear_at_least": claudeAmount, "keep": claudeAmount, "trigger": claudeAmount},
 		"compact_20260112": {"type": anyValue, "instructions": stringValue, "pause_after_compaction": boolValue, "trigger": claudeAmount},
 	}}}}
+	messagesFormat = taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}
 	// What Claude does with thinking that no longer fits the conversation before it.
 	messagesBlockBinding = fields{"prefix_mismatch_behavior": stringValue}
 	// messagesBody lists the fields of a Messages request: Anthropic's that the gateway carries, those that
@@ -260,7 +268,7 @@ var (
 		"temperature":    numberValue,
 		"top_k":          integerValue,
 		"top_p":          numberValue,
-		"thinking": taggedShape{tag: "type", untagged: "adaptive", needs: map[string][]string{"enabled": {"budget_tokens"}}, shapes: map[string]fields{
+		"thinking": taggedShape{tag: "type", untagged: "adaptive", shapes: map[string]fields{
 			"adaptive":      {"type": stringValue, "display": stringValue, "block_binding": messagesBlockBinding},
 			"between_tools": {"type": stringValue},
 			"disabled":      {"type": stringValue},
@@ -273,8 +281,10 @@ var (
 			"tool": {"type": stringValue, "name": stringValue, "disable_parallel_tool_use": boolValue},
 			"none": {"type": stringValue},
 		}},
-		"output_config": fields{"effort": effortWords, "task_budget": taskBudget,
-			"format": taggedShape{tag: "type", plain: true, shapes: map[string]fields{"json_schema": {"type": stringValue, "schema": objectValue}}}},
+		"output_config": fields{"effort": effortWords, "task_budget": taskBudget, "format": messagesFormat},
+		// Anthropic still takes the name that the format had in its beta, as older SDKs send it
+		// (https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
+		"output_format":      messagesFormat,
 		"context_management": contextEdits,
 		// The container of an earlier reply, in which the request's code goes on, by its ID, or an object that also
 		// lists the skills which the container loads.
@@ -293,7 +303,6 @@ var (
 		// Fields of Anthropic's that decide what a request holds, what its reply is or who pays for it.
 		"billing_policy": refusedShape{message: "'billing_policy' is not supported. The credential that sends a request pays for it."},
 		"compaction":     refusedShape{message: "'compaction' is not supported. Use the compact_20260112 edit in 'context_management'."},
-		"output_format":  refusedShape{message: "'output_format' is not supported. Use 'output_config.format' instead."},
 		"thread":         refusedShape{message: "'thread' is not supported. Send the whole conversation in 'messages'."},
 		"mcp_servers": listShape{taggedShape{tag: "type", plain: true, needs: map[string][]string{"url": {"url", "name"}}, shapes: map[string]fields{
 			"url": {"type": stringValue, "url": stringValue, "name": stringValue, "authorization_token": stringValue},
@@ -579,6 +588,28 @@ func messagesPlaces(sent map[string][]string, items []schemas.ResponsesMessage) 
 	return places
 }
 
+// nameMessagesFormat gives the output format of an older SDK the name that it has today.
+func nameMessagesFormat(fields map[string]json.RawMessage) error {
+	format := fields["output_format"]
+	delete(fields, "output_format")
+	if !rawJSONValueSet(format) {
+		return nil
+	}
+	config := map[string]json.RawMessage{}
+	if sent := fields["output_config"]; rawJSONValueSet(sent) {
+		if err := json.Unmarshal(sent, &config); err != nil {
+			return ErrInvalidJSON
+		}
+	}
+	if contradict(format, config["format"]) {
+		return messagesError("", "'output_format' and 'output_config.format' have different values. Send only one of them.")
+	}
+	config["format"] = format
+	renamed, err := json.Marshal(config)
+	fields["output_config"] = renamed
+	return err
+}
+
 // messagesToResponses checks a Messages request and returns its Responses form, with the values that core's
 // conversion keeps on its context to write the client's own thinking, effort and tools back into each
 // hosting's body. They hold nothing of the client's body.
@@ -594,6 +625,9 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 	}
 	if rawJSONNullOrEmptyArray(fields["messages"]) {
 		return nil, nil, messagesError("messages", "at least one message is required")
+	}
+	if err := nameMessagesFormat(fields); err != nil {
+		return nil, nil, err
 	}
 	speed := rawStringValue(fields["speed"])
 	if rawJSONValueSet(fields["speed"]) && speed != "standard" && speed != "fast" {
@@ -613,10 +647,12 @@ func messagesToResponses(fields map[string]json.RawMessage) (map[string]json.Raw
 		return nil, nil, err
 	}
 	if thinking := request.Thinking; thinking != nil {
-		switch thinking.Type {
-		case "":
+		switch {
+		case thinking.Type == "", thinking.Type == "enabled" && thinking.BudgetTokens == nil:
+			// DeepSeek and Moonshot turn thinking on without a budget in their versions of this API
+			// (https://api-docs.deepseek.com/guides/anthropic_api).
 			thinking.Type = "adaptive"
-		case "between_tools":
+		case thinking.Type == "between_tools":
 			// One model's own name for thinking that is off. Every deployment gets the form that it
 			// takes.
 			thinking.Type = "disabled"

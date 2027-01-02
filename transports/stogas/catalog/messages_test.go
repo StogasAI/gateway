@@ -76,7 +76,7 @@ func TestMessagesRefusalsUseAnthropicsWords(t *testing.T) {
 		"before a user message", "after the assistant's turn", "two toolsets of one server",
 		"any without tools", "any with empty tools", "any with an MCP server alone",
 		"an MCP server's tool", "a tool without tools", "an undeclared tool",
-		"thinking without its signature",
+		"thinking without its signature", "enabled thinking without a budget",
 	}
 	checked, without := 0, 0
 	for _, id := range []string{"anthropic/messages-refusals", "anthropic/system-message-placement", "anthropic/tool-choice"} {
@@ -239,6 +239,10 @@ func TestMessagesReasoningKeepsClaudeCodesControls(t *testing.T) {
 			schemas.ResponsesParametersReasoning{Effort: new("high"), MaxTokens: new(31999), Summary: omitted}},
 		{"adaptive thinking with an effort", `"thinking":{"type":"adaptive","display":"omitted"},"output_config":{"effort":"high"}`,
 			schemas.ResponsesParametersReasoning{Effort: new("high"), Summary: omitted}},
+		// As clients of DeepSeek's and Moonshot's Messages APIs send it.
+		{"thinking without a budget", `"thinking":{"type":"enabled","display":"omitted"}`, schemas.ResponsesParametersReasoning{Summary: omitted}},
+		{"thinking whose budget is null, with an effort", `"thinking":{"type":"enabled","budget_tokens":null,"display":"omitted"},"output_config":{"effort":"high"}`,
+			schemas.ResponsesParametersReasoning{Effort: new("high"), Summary: omitted}},
 	} {
 		body := `{"model":"m","max_tokens":32000,"messages":[{"role":"user","content":"hi"}],` + test.fields + `}`
 		responses, _, err := messagesToResponses(messagesFields(t, body))
@@ -252,6 +256,38 @@ func TestMessagesReasoningKeepsClaudeCodesControls(t *testing.T) {
 		if !reflect.DeepEqual(got, test.want) {
 			t.Errorf("%s: reasoning = %s, want %+v", test.name, responses["reasoning"], test.want)
 		}
+	}
+}
+
+// An output format works under the name of its beta as under today's, beside the other members of output_config, and no
+// request holds two formats.
+func TestMessagesOutputFormat(t *testing.T) {
+	const format, other = `{"type":"json_schema","schema":{"type":"object","properties":{"city":{"type":"string"}}}}`, `{"type":"json_schema","schema":{"type":"object"}}`
+	read := func(fields string) (map[string]json.RawMessage, error) {
+		responses, _, err := messagesToResponses(messagesFields(t, `{"model":"m","max_tokens":64,"messages":[{"role":"user","content":"hi"}]`+fields+`}`))
+		return responses, err
+	}
+	for former, want := range map[string]string{
+		`,"output_format":` + format:                                                `,"output_config":{"format":` + format + `}`,
+		`,"output_format":` + format + `,"output_config":{"effort":"low"}`:          `,"output_config":{"effort":"low","format":` + format + `}`,
+		`,"output_format":` + format + `,"output_config":null`:                      `,"output_config":{"format":` + format + `}`,
+		`,"output_format":` + format + `,"output_config":{"format":null}`:           `,"output_config":{"format":` + format + `}`,
+		`,"output_format":` + format + `,"output_config":{"format":` + format + `}`: `,"output_config":{"format":` + format + `}`,
+		`,"output_format":null,"output_config":{"format":` + format + `}`:           `,"output_config":{"format":` + format + `}`,
+		`,"output_format":null`:                                                     ``,
+	} {
+		got, err := read(former)
+		if err != nil {
+			t.Errorf("%s: %v", former, err)
+			continue
+		}
+		if same, err := read(want); err != nil || !reflect.DeepEqual(got, same) {
+			t.Errorf("%s is %s, want %s (%v)", former, got, same, err)
+		}
+	}
+	const two = "'output_format' and 'output_config.format' have different values. Send only one of them."
+	if _, err := read(`,"output_format":` + format + `,"output_config":{"format":` + other + `}`); err == nil || err.Error() != two {
+		t.Errorf("two formats: %v, want %q", err, two)
 	}
 }
 

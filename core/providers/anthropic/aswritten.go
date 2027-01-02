@@ -51,7 +51,7 @@ func asWrittenBlockToResponsesMessage(block *AnthropicContentBlock, role *schema
 	return schemas.ResponsesMessage{
 		Type: schemas.Ptr(schemas.ResponsesMessageTypeMessage), Role: role,
 		Content: &schemas.ResponsesMessageContent{ContentBlocks: []schemas.ResponsesMessageContentBlock{
-			{Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: block.AsWritten},
+			{Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: block.AsWritten, CacheControl: block.CacheControl},
 		}},
 	}
 }

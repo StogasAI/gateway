@@ -374,13 +374,13 @@ func withoutUnknownFields(tools []schemas.ResponsesTool) []schemas.ResponsesTool
 	return known
 }
 
-// asWritten returns a tool or a block of a type that no shape lists as core carries it. Policies and records know the
-// tool by its name.
+// asWritten returns a tool or a block that core has no type for as core carries it. Policies and records know the tool by
+// its name, and a block's prompt cache mark is one of the request's.
 func asWritten(kind string, raw json.RawMessage) json.RawMessage {
 	carried := map[string]json.RawMessage{"type": quotedJSON(kind), asWrittenField: raw}
 	for member, value := range rawjson.Fields(raw) {
-		if _, text := rawjson.String(value); member == "name" && text {
-			carried["name"] = value
+		if _, text := rawjson.String(value); member == "name" && text || member == "cache_control" {
+			carried[member] = value
 		}
 	}
 	return joinRawObject(carried)

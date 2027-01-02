@@ -95,6 +95,7 @@ func TestEveryParameterHasOneName(t *testing.T) {
 		{RouteMessages, claude, `"max_tokens":9000,"thinking":{"type":"between_tools"}`, "max_output_tokens model reasoning_enabled"},
 		{RouteMessages, claude, `"max_tokens":9000,"output_config":{"task_budget":{"type":"tokens","total":50000},"format":{"type":"json_schema","schema":{"type":"object"}}}`,
 			"max_output_tokens model response_format task_budget"},
+		{RouteMessages, claude, `"max_tokens":9000,"output_format":{"type":"json_schema","schema":{"type":"object"}}`, "max_output_tokens model response_format"},
 		{RouteMessages, "anthropic-claude-haiku-4-5", `"max_tokens":9000,"tools":[{"name":"look","input_schema":{"type":"object"}}],"tool_choice":{"type":"any","disable_parallel_tool_use":true}`,
 			"max_output_tokens model parallel_tool_calls tool_choice tools"},
 		{RouteMessages, claude, `"max_tokens":9000,"tools":[{"type":"mcp_toolset","mcp_server_name":"w"}],"mcp_servers":[{"type":"url","name":"w","url":"https://w.example/mcp"}]`,

@@ -50,33 +50,18 @@ func CallAsFunction(item *schemas.ResponsesMessage) (schemas.ResponsesMessage, b
 }
 
 // ToolsetCallsAsFunctions returns input with each call of a tool of Anthropic's computer or browser toolset, and its
-// result, as those of a function with the tool's name, for a model that has no such toolset. The state of a browser in a
-// result, which no other API has a part for, becomes the text of its JSON.
+// result, as those of a function with the tool's name, for a model that has no such toolset.
 func ToolsetCallsAsFunctions(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
-	state := func(block schemas.ResponsesMessageContentBlock) bool { return block.AsWritten != nil }
 	shared := true
 	for index, item := range input {
-		call := item.ResponsesToolMessage
-		if call == nil || call.ToolsetName == nil && (call.Output == nil || !slices.ContainsFunc(call.Output.ResponsesFunctionToolCallOutputBlocks, state)) {
+		if item.ResponsesToolMessage == nil || item.ToolsetName == nil {
 			continue
 		}
 		if shared {
 			input, shared = slices.Clone(input), false
 		}
-		function := *call
+		function := *item.ResponsesToolMessage
 		function.ToolsetName = nil
-		if call.Output != nil {
-			output := *call.Output
-			output.ResponsesFunctionToolCallOutputBlocks = slices.Clone(output.ResponsesFunctionToolCallOutputBlocks)
-			for at, block := range output.ResponsesFunctionToolCallOutputBlocks {
-				if state(block) {
-					output.ResponsesFunctionToolCallOutputBlocks[at] = schemas.ResponsesMessageContentBlock{
-						Type: schemas.ResponsesInputMessageContentBlockTypeText, Text: schemas.Ptr(string(block.AsWritten)), CacheControl: block.CacheControl,
-					}
-				}
-			}
-			function.Output = &output
-		}
 		input[index].ResponsesToolMessage = &function
 	}
 	return input

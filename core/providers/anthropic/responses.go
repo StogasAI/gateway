@@ -7761,7 +7761,7 @@ func convertAnthropicContentBlocksToResponsesMessagesGrouped(contentBlocks []Ant
 							}
 						case AnthropicContentBlockTypeAsWritten: // Stogas
 							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
-								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten,
+								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten, CacheControl: contentBlock.CacheControl,
 							})
 						}
 					}
@@ -8685,7 +8685,7 @@ func convertAnthropicContentBlocksToResponsesMessagesOrdered(ctx *schemas.Bifros
 							}
 						case AnthropicContentBlockTypeAsWritten: // Stogas
 							toolMsgContentBlocks = append(toolMsgContentBlocks, schemas.ResponsesMessageContentBlock{
-								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten,
+								Type: schemas.ResponsesMessageContentBlockTypeAsWritten, AsWritten: contentBlock.AsWritten, CacheControl: contentBlock.CacheControl,
 							})
 						}
 					}

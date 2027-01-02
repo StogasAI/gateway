@@ -64,14 +64,14 @@ func (r *ResolvedRequest) KeepReadableHistory() error {
 // withoutClaudesOwn is an input as another author's model reads it, without what only Claude's API knows:
 //   - A system message for one turn (clear_at) goes once a user message follows it, and so does one that only offered or
 //     withdrew tools that this model lacks (withoutToolChanges).
-//   - A call of Claude's computer or browser toolset becomes one of a function.
+//   - A call of Claude's computer or browser toolset becomes one of a function, and a search result of the client's text.
 //   - A summary of Claude's (compact_20260112) stands for everything before it but the system prompt
 //     (https://platform.claude.com/docs/en/build-with-claude/compaction-threshold), so it is the message with which the
 //     conversation starts.
 //   - The line with which Claude Code names itself (claudeCodeAttribution) differs in each conversation, so no other
 //     provider's prompt cache could read the system prompt and the tools after it again.
 func withoutClaudesOwn(input []schemas.ResponsesMessage) []schemas.ResponsesMessage {
-	input = bridge.ToolsetCallsAsFunctions(anthropicprovider.WithoutClearedMessages(input))
+	input = bridge.WrittenBlocksAsText(bridge.ToolsetCallsAsFunctions(anthropicprovider.WithoutClearedMessages(input)))
 	if empty := func(item schemas.ResponsesMessage) bool {
 		return systemMessage(&item) && item.OutputConfig == nil && item.Content != nil && item.Content.ContentStr == nil && len(item.Content.ContentBlocks) == 0
 	}; slices.ContainsFunc(input, empty) {

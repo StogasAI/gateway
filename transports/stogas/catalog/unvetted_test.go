@@ -36,7 +36,7 @@ func TestAnUnknownFieldIsLeftOutAndNamed(t *testing.T) {
 		"/v1/messages": {
 			"messages<assistant>.content<mcp_tool_listing>.tools.annotations", "messages<assistant>.content<mcp_tool_listing>.tools.input_schema",
 			"messages<assistant>.content<mcp_tool_use>.input", "messages<assistant>.content<server_tool_use>.input", "messages<assistant>.content<tool_use>.input",
-			"messages<system>.content<tool_addition>.tool<tool_definition>.definition<custom>.input_schema", "output_config.format<json_schema>.schema",
+			"messages<system>.content<tool_addition>.tool<tool_definition>.definition<custom>.input_schema", "output_config.format<json_schema>.schema", "output_format<json_schema>.schema",
 			"tools.input_schema", "tools<custom>.input_schema", "tools<custom>.input_examples", "tools<bash_20250124>.input_examples",
 			"tools<text_editor_20250728>.input_examples", "tools<memory_20250818>.input_examples", "tools<mcp_toolset>.tools.input_schema", "tools<mcp_toolset>.tools.annotations",
 			"safeguards<dangerous_tool_use>.classifier_context",
@@ -312,7 +312,7 @@ func TestAFieldThatARequestNeedsIsRefused(t *testing.T) {
 		},
 		"/v1/messages": {
 			"billing_policy": `{"type":"billing_policy","bill_to":"user_profile"}`, "compaction": `{"type":"summarize"}`, "input": `"hi"`, "instructions": `"Be brief."`,
-			"max_completion_tokens": `16`, "max_output_tokens": `16`, "output_format": `{"type":"json_schema","schema":{"type":"object"}}`,
+			"max_completion_tokens": `16`, "max_output_tokens": `16`,
 			"response_format": `{"type":"json_object"}`, "text": `{"format":{"type":"json_object"}}`, "thread": `{"type":"continue","previous_message_id":"msg_1"}`,
 			"web_search_options": `{"search_context_size":"low"}`,
 		},
