@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	"github.com/maximhq/bifrost/transports/stogas/billing"
 	"github.com/maximhq/bifrost/transports/stogas/catalog"
+	"github.com/maximhq/bifrost/transports/stogas/catalog/catalogtest"
 )
 
 func validUnaryChatProviderResponse() *schemas.BifrostChatResponse {
@@ -451,6 +453,88 @@ func TestChunksHaveOneIDOneTimeAndOneRole(t *testing.T) {
 				time.Sleep(time.Minute)
 			}
 		})
+	}
+}
+
+// TestAChatReplyHoldsOnlyWhatItsReceiptSigns sends a reply in which every field that core reads is set, also those that
+// only other providers give or that belong to features which no request can ask for. It names no object, as some
+// providers do, and its stream goes on with the ID, the type and the name of a call as empty texts. The client gets
+// what the receipt of a stream can sign, in a whole reply too. A field that core adds fails here until someone decides
+// whether clients get it.
+func TestAChatReplyHoldsOnlyWhatItsReceiptSigns(t *testing.T) {
+	catalogtest.UseFallback(t)
+	filledReply := filled(reflect.TypeFor[schemas.BifrostChatResponse](), 20).Interface().(schemas.BifrostChatResponse)
+	filledReply.Usage, filledReply.Choices[0].Index = nil, 0
+	// A message has one of two forms of content, and the model's is no result of a tool.
+	message := filledReply.Choices[0].Message
+	message.Content, message.ChatToolMessage = &schemas.ChatMessageContent{ContentStr: new("x")}, nil
+	// A call is a function's or a custom tool's.
+	call := filledReply.Choices[0].Delta.ToolCalls[0]
+	function, custom := call, call
+	function.Custom, custom.Index, custom.Type = nil, 1, new("custom")
+	function.Index, function.Type = 0, new("function")
+	calls := []schemas.ChatAssistantMessageToolCall{function, custom}
+	filledReply.Choices[0].Delta.ToolCalls, filledReply.Choices[0].Message.ToolCalls = calls, calls
+	form := func(whole bool, without ...string) json.RawMessage {
+		reply := filledReply
+		reply.Choices = slices.Clone(reply.Choices)
+		if choice := &reply.Choices[0]; whole {
+			choice.ChatStreamResponseChoice, choice.FinishReason = nil, new("tool_calls")
+		} else {
+			choice.ChatNonStreamResponseChoice, choice.FinishReason = nil, nil
+		}
+		text := encodeJSON(t, reply)
+		for _, path := range append(without, "object", "extra_fields", "usage") {
+			text, _ = sjson.Delete(text, path)
+		}
+		return json.RawMessage(text)
+	}
+	later := `{"id":"x","model":"x","created":1,"choices":[{"index":0,"delta":{"tool_calls":[` +
+		`{"index":0,"id":"","type":"","function":{"name":"","arguments":"y"}},{"index":1,"id":"","type":"","custom":{"name":"","input":"y"}}]}}]}`
+	usage := `"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}`
+	end := `{"id":"x","model":"x","created":1,"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],` + usage + `}`
+
+	for _, streaming := range []bool{true, false} {
+		request := map[string]json.RawMessage{"model": json.RawMessage(`"deployment:azure-kimi-k2.6"`),
+			"messages": json.RawMessage(`[{"role":"user","content":"hi"}]`), "stream": json.RawMessage(strconv.FormatBool(streaming))}
+		state, err := recordedState(t, "/v1/chat/completions", request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var answer providerExchange
+		answer.Request.Path, answer.Response.Status = "/v1/chat/completions", http.StatusOK
+		if streaming {
+			answer.Response.Events = []json.RawMessage{form(false), json.RawMessage(later), json.RawMessage(end)}
+		} else {
+			answer.Response.Body = json.RawMessage(strings.TrimSuffix(string(form(true)), "}") + "," + usage + "}")
+		}
+		call, err := runCall(t, state, answerWithEventNames(answer))
+		if err != nil || call.failure != nil {
+			t.Fatalf("streaming %v: %v, %+v", streaming, err, call.failure)
+		}
+		events, object := clientEvents(t, "/v1/chat/completions", call), "chat.completion.chunk"
+		if !streaming {
+			// A whole reply holds what one chunk of its stream would.
+			whole, _ := sjson.Delete(encodeJSON(t, call.reply.ChatResponse), "extra_fields")
+			object = gjson.Get(whole, "object").Str
+			if object != "chat.completion" {
+				t.Errorf("a whole reply is a %q", object)
+			}
+			chunk, _ := sjson.Set(whole, "object", "chat.completion.chunk")
+			chunk, _ = sjson.SetRaw(chunk, "choices.0.delta", gjson.Get(whole, "choices.0.message").Raw)
+			chunk, _ = sjson.Delete(chunk, "choices.0.message")
+			events = []json.RawMessage{json.RawMessage(chunk)}
+		}
+		if fault := receiptFault(state, events); fault != nil {
+			t.Errorf("streaming %v: %v", streaming, fault)
+		}
+		calls := "xxy xxy"
+		if !streaming {
+			calls = "xx xx"
+		}
+		if got, want := wordsOf("/v1/chat/completions", nil, events), "text: x\nreasoning: x\nrefusal: x\ncalls: "+calls+"\nend: done"; got != want {
+			t.Errorf("streaming %v: the client gets %s", streaming, got)
+		}
 	}
 }
 

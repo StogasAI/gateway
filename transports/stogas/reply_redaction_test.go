@@ -758,9 +758,6 @@ func scriptedReplies(t testing.TB, prose, document, content string) map[string]s
 				}},
 				{path: "choices.0.message.tool_calls.0.function.arguments", text: document, chunk: func(piece string) *schemas.BifrostStreamChunk { return chatArguments(0, piece) }},
 				{path: "choices.0.message.tool_calls.1.custom.input", text: prose, chunk: func(piece string) *schemas.BifrostStreamChunk { return chatCustomInput(1, piece) }},
-				{path: "choices.0.message.audio.transcript", text: prose, chunk: func(piece string) *schemas.BifrostStreamChunk {
-					return chatDelta(0, schemas.ChatStreamResponseChoiceDelta{Audio: &schemas.ChatAudioMessageAudio{Transcript: piece}})
-				}},
 			},
 		},
 		"responses": responses(),

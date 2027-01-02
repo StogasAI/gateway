@@ -127,6 +127,7 @@ func (r *replyReader) read(reply *schemas.BifrostResponse) error {
 
 // readChat reads a Chat Completions reply, or one chunk of its stream.
 func (r *replyReader) readChat(response *schemas.BifrostChatResponse, streaming bool) error {
+	keepChatFields(response, streaming)
 	reply := &r.chat
 	if streaming {
 		// Every chunk has the ID and the time of its reply, and OpenAI's Go SDK drops one with another ID.
@@ -150,11 +151,8 @@ func (r *replyReader) readChat(response *schemas.BifrostChatResponse, streaming 
 		if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
 			r.readChatDelta(stream.Delta)
 		}
-		if whole := choice.ChatNonStreamResponseChoice; whole != nil {
-			whole.StopString = nil // core's old name for the stop sequence
-			if whole.Message != nil && whole.Message.ChatAssistantMessage != nil {
-				r.readChatCalls(whole.Message.ToolCalls, false)
-			}
+		if whole := choice.ChatNonStreamResponseChoice; whole != nil && whole.Message != nil && whole.Message.ChatAssistantMessage != nil {
+			r.readChatCalls(whole.Message.ToolCalls, false)
 		}
 		if refusal := r.gemini.Refusal(stringValue(choice.FinishReason)); refusal != nil {
 			choice.StopDetails = refusal
@@ -173,6 +171,56 @@ func (r *replyReader) readChat(response *schemas.BifrostChatResponse, streaming 
 		reply.usageEnded = streaming && response.Usage != nil
 	}
 	return nil
+}
+
+// keepChatFields leaves in a reply the fields that the gateway documents, which its receipt signs (the SDK's
+// receipt/chat.rs). Core also reads those of features that no request can ask for: Perplexity's sources, audio, Azure's
+// answers from a customer's own data, Together's copy of the text, the signatures that Google and Databricks write beside
+// a call, and the format of MiniMax's reasoning. Nothing redacts or screens them. Some providers also leave out the
+// constant object, and some repeat the ID and the name of a call as empty texts in its later pieces.
+func keepChatFields(response *schemas.BifrostChatResponse, streaming bool) {
+	response.Object = "chat.completion"
+	if streaming {
+		response.Object = "chat.completion.chunk"
+	}
+	response.SearchResults, response.Videos, response.Citations = nil, nil, nil
+	keep := func(calls []schemas.ChatAssistantMessageToolCall, reasoning []schemas.ChatReasoningDetails) {
+		stated := func(text *string) *string {
+			if stringValue(text) == "" {
+				return nil
+			}
+			return text
+		}
+		for index := range calls {
+			call := &calls[index]
+			call.ID, call.Type, call.Function.Name = stated(call.ID), stated(call.Type), stated(call.Function.Name)
+			if call.Custom != nil {
+				call.Custom.Name = stated(call.Custom.Name)
+			}
+			call.ExtraContent, call.ThoughtSignature = nil, nil
+		}
+		for index := range reasoning {
+			reasoning[index].ID, reasoning[index].Format = stated(reasoning[index].ID), nil
+		}
+	}
+	for index := range response.Choices {
+		choice := &response.Choices[index]
+		choice.TextCompletionResponseChoice = nil
+		if choice.LogProbs != nil {
+			choice.LogProbs.TextCompletionLogProb = nil
+		}
+		if stream := choice.ChatStreamResponseChoice; stream != nil && stream.Delta != nil {
+			stream.Delta.Audio, stream.Delta.Context, stream.Delta.ExtraContent = nil, nil, nil
+			keep(stream.Delta.ToolCalls, stream.Delta.ReasoningDetails)
+		}
+		if whole := choice.ChatNonStreamResponseChoice; whole != nil {
+			whole.StopString = nil // core's old name for the stop sequence
+			if whole.Message != nil && whole.Message.ChatAssistantMessage != nil {
+				whole.Message.Name, whole.Message.Audio, whole.Message.Context = nil, nil, nil
+				keep(whole.Message.ToolCalls, whole.Message.ReasoningDetails)
+			}
+		}
+	}
 }
 
 func (r *replyReader) readChatDelta(delta *schemas.ChatStreamResponseChoiceDelta) {
@@ -254,14 +302,13 @@ func EmptyChatChoices(chunk *schemas.BifrostChatResponse) bool {
 }
 
 func emptyChatChoice(choice schemas.BifrostResponseChoice) bool {
-	if choice.FinishReason != nil || choice.LogProbs != nil || choice.TextCompletionResponseChoice != nil ||
-		choice.ChatNonStreamResponseChoice != nil || choice.ChatStreamResponseChoice == nil || choice.ChatStreamResponseChoice.Delta == nil {
+	if choice.FinishReason != nil || choice.LogProbs != nil || choice.ChatNonStreamResponseChoice != nil ||
+		choice.ChatStreamResponseChoice == nil || choice.ChatStreamResponseChoice.Delta == nil {
 		return false
 	}
 	delta := choice.ChatStreamResponseChoice.Delta
-	return delta.Role == nil && delta.Content == nil && delta.Refusal == nil && delta.Audio == nil &&
-		delta.Reasoning == nil && len(delta.ReasoningDetails) == 0 && len(delta.Annotations) == 0 &&
-		len(delta.ToolCalls) == 0 && len(delta.ExtraContent) == 0
+	return delta.Role == nil && delta.Content == nil && delta.Refusal == nil && delta.Reasoning == nil &&
+		len(delta.ReasoningDetails) == 0 && len(delta.Annotations) == 0 && len(delta.ToolCalls) == 0
 }
 
 // readResponses reads a whole Responses reply, or the response that an event of a stream holds.

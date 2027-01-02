@@ -209,7 +209,6 @@ const (
 	chatTextCustomInput
 	chatTextDetail
 	chatTextDetailSummary
-	chatTextTranscript
 )
 
 // responsesReplyText names one text of a streamed Responses reply. A command of a hosted shell
@@ -593,9 +592,6 @@ func replyDeltas(chunk *schemas.BifrostStreamChunk, visit func(key any, delta *s
 			add(chatReplyText{choice: choice.Index, kind: chatTextContent}, delta.Content, false)
 			add(chatReplyText{choice: choice.Index, kind: chatTextRefusal}, delta.Refusal, false)
 			add(chatReplyText{choice: choice.Index, kind: chatTextReasoning}, delta.Reasoning, false)
-			if delta.Audio != nil {
-				add(chatReplyText{choice: choice.Index, kind: chatTextTranscript}, &delta.Audio.Transcript, false)
-			}
 			for j := range delta.ToolCalls {
 				call := &delta.ToolCalls[j]
 				add(chatReplyText{choice: choice.Index, index: int(call.Index), kind: chatTextArguments}, &call.Function.Arguments, true)
